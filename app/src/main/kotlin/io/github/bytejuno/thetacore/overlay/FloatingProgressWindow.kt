@@ -135,6 +135,11 @@ internal class FloatingProgressView(context: Context, stop: (FloatingTask) -> Un
     }
 
     fun bind(value: FloatingTask) {
+        if (task?.taskId != value.taskId) {
+            // Retire a press or posted click admitted for the previous task before rebinding.
+            stopButton.cancelPendingInputEvents()
+            stopButton.isPressed = false
+        }
         task = value
         val text = when (value.phase) {
             TaskPhase.TOOL -> context.getString(R.string.floating_progress_tool, value.toolName.orEmpty().take(80))

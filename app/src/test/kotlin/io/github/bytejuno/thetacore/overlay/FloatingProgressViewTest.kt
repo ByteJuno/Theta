@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.LocaleList
+import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
@@ -20,6 +21,47 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], application = Application::class)
 class FloatingProgressViewTest {
+    @Test fun rebindingTaskCancelsHeldPressAndPostedClickButAllowsFreshStop() {
+        val app = RuntimeEnvironment.getApplication()
+        val manager = Shadows.shadowOf(app.getSystemService(WindowManager::class.java)) as org.robolectric.shadows.ShadowWindowManagerImpl
+        for (rebindBeforeUp in listOf(true, false)) {
+            val stopped = mutableListOf<FloatingTask>()
+            val window = FloatingProgressWindow(app, { stopped += it }, {})
+            try {
+                val original = FloatingTask("original", TaskPhase.APPROVAL, null)
+                val replacement = FloatingTask("replacement", TaskPhase.RECOVERY, null)
+                window.render(original)
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                val view = manager.views.single() as FloatingProgressView
+                fun touch(action: Int) {
+                    val event = MotionEvent.obtain(1, 10, action, 5f, 5f, 0)
+                    try { view.stopButton.dispatchTouchEvent(event) } finally { event.recycle() }
+                }
+                touch(MotionEvent.ACTION_DOWN)
+                if (rebindBeforeUp) window.render(replacement)
+                touch(MotionEvent.ACTION_UP)
+                if (!rebindBeforeUp) window.render(replacement)
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                assertTrue("A previous task's gesture must not stop its replacement", stopped.isEmpty())
+
+                touch(MotionEvent.ACTION_DOWN)
+                touch(MotionEvent.ACTION_UP)
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                assertEquals(listOf(replacement), stopped)
+
+                // Progress changes within one execution must keep its stop gesture usable.
+                touch(MotionEvent.ACTION_DOWN)
+                val progressed = replacement.copy(phase = TaskPhase.TOOL, toolName = "screen_tap")
+                window.render(progressed)
+                touch(MotionEvent.ACTION_UP)
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                assertEquals(listOf(replacement, progressed), stopped)
+                view.stopButton.performClick()
+                assertEquals(listOf(replacement, progressed, progressed), stopped)
+            } finally { window.render(null) }
+        }
+    }
+
     @Test fun windowActuallyDetachesDuringCaptureAndWhenIdleOrPermissionIsRevoked() {
         val app = RuntimeEnvironment.getApplication()
         val manager = Shadows.shadowOf(app.getSystemService(WindowManager::class.java)) as org.robolectric.shadows.ShadowWindowManagerImpl
