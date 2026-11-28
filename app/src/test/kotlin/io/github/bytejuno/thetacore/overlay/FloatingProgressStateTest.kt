@@ -52,15 +52,16 @@ class FloatingProgressStateTest {
         s.clear("run"); assertNull(visible)
     }
 
-    @Test fun realCaptureControllerOrdersHideCaptureRestoreOnSuccessFailureAndCancellation() = runBlocking {
-        for (outcome in listOf("success", "failure", "cancel")) {
+    @Test fun realControllerOrdersHideActionRestoreOnSuccessFailureAndCancellation() = runBlocking {
+        for (action in listOf("screen_capture", "screen_tap", "screen_long_press", "screen_swipe"))
+          for (outcome in listOf("success", "failure", "cancel")) {
             val events = mutableListOf<String>()
             val s = FloatingProgressState { events += if (it == null) "hidden" else "visible" }
             s.enabled(true); s.permission(true); s.present(task()); events.clear()
             val backend = object : ScreenControlBackend {
                 override val ready = true
                 override suspend fun execute(action: ScreenAction): ScreenReply {
-                    events += "capture"
+                    events += "action"
                     when (outcome) {
                         "failure" -> error("capture failed")
                         "cancel" -> throw CancellationException("cancelled capture")
@@ -72,10 +73,10 @@ class FloatingProgressStateTest {
                 override suspend fun beforeCapture() = s.beforeCapture()
                 override suspend fun afterCapture() = s.afterCapture()
             }
-            try { ScreenController(backend, backend, { "unavailable" }, hook).execute(ScreenAction("screen_capture", buildJsonObject {})) }
+            try { ScreenController(backend, backend, { "unavailable" }, hook).execute(ScreenAction(action, buildJsonObject {})) }
             catch (_: CancellationException) { assertEquals("cancel", outcome) }
             catch (_: IllegalStateException) { assertEquals("failure", outcome) }
-            assertEquals(listOf("hidden", "capture", "visible"), events)
+            assertEquals("$action/$outcome", listOf("hidden", "action", "visible"), events)
         }
     }
 

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="floating_progress_title">控屏悬浮进度条</string>
-    <string name="floating_progress_description">控屏、后台运行或需要你处理时显示进度胶囊。拖动文字可避让，点击可回到 Theta。停止会立即请求取消；已在运行的工具可能仍需时间退出。</string>
+    <string name="floating_progress_description">控屏、后台运行或需要你处理时显示进度胶囊。拖动文字可避让，点击可回到 Theta。截屏和自动手势期间胶囊暂时隐藏，仍可通过任务通知停止。停止会立即请求取消；已在运行的工具可能仍需时间退出。</string>
     <string name="floating_progress_fallback">未授予悬浮窗权限时，任务进度仍通过通知显示。请在系统设置中允许通知。</string>
     <string name="floating_progress_granted">已授予悬浮窗权限。关闭此开关可立即移除胶囊。</string>
     <string name="floating_progress_grant">允许显示在其他应用上层</string>

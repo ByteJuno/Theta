@@ -35,8 +35,10 @@ internal class ScreenController(
 ) {
     suspend fun execute(action: ScreenAction): ToolResult {
         currentCoroutineContext().ensureActive()
+        // A capsule omitted from a screenshot must not intercept the subsequent tool gesture.
+        val hideOverlay = action.name in setOf("screen_capture", "screen_tap", "screen_long_press", "screen_swipe")
         try {
-            if (action.name == "screen_capture") visibility?.beforeCapture()
+            if (hideOverlay) visibility?.beforeCapture()
             if (root.ready) {
                 val reply = root.execute(action)
                 if (!reply.unavailableBeforeStart) return reply.result
@@ -45,7 +47,7 @@ internal class ScreenController(
             if (accessibility.ready) return accessibility.execute(action).result
             return ToolResult(unavailableMessage(), isError = true, effect = ToolEffect.NONE)
         } finally {
-            if (action.name == "screen_capture") withContext(NonCancellable) { visibility?.afterCapture() }
+            if (hideOverlay) withContext(NonCancellable) { visibility?.afterCapture() }
         }
     }
 }
