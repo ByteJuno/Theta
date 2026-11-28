@@ -60,23 +60,25 @@ class ScreenControllerTest {
     }
 
     @Test fun cancellationJoinsBackendAndRestoresCaptureVisibility() = runBlocking {
-        val entered = CompletableDeferred<Unit>(); val exit = CompletableDeferred<Unit>()
-        val events = mutableListOf<String>()
-        val backend = object : ScreenControlBackend {
-            override val ready = true
-            override suspend fun execute(action: ScreenAction): ScreenReply {
-                entered.complete(Unit)
-                try { awaitCancellation() } finally { withContext(NonCancellable) { exit.await(); events += "exited" } }
+        for (action in listOf("screen_capture", "screen_tap", "screen_long_press", "screen_swipe")) {
+            val entered = CompletableDeferred<Unit>(); val exit = CompletableDeferred<Unit>()
+            val events = mutableListOf<String>()
+            val backend = object : ScreenControlBackend {
+                override val ready = true
+                override suspend fun execute(action: ScreenAction): ScreenReply {
+                    entered.complete(Unit)
+                    try { awaitCancellation() } finally { withContext(NonCancellable) { exit.await(); events += "exited" } }
+                }
             }
+            val hook = object : ScreenCaptureVisibilityHook {
+                override suspend fun beforeCapture() { events += "hidden" }
+                override suspend fun afterCapture() { events += "visible" }
+            }
+            val job = launch { ScreenController(backend, backend, { "missing" }, hook).execute(ScreenAction(action, buildJsonObject { })) }
+            entered.await(); job.cancel(); yield()
+            assertFalse(job.isCompleted); assertEquals(listOf("hidden"), events)
+            exit.complete(Unit); job.join(); assertEquals(listOf("hidden", "exited", "visible"), events)
         }
-        val hook = object : ScreenCaptureVisibilityHook {
-            override suspend fun beforeCapture() { events += "hidden" }
-            override suspend fun afterCapture() { events += "visible" }
-        }
-        val job = launch { ScreenController(backend, backend, { "missing" }, hook).execute(ScreenAction("screen_capture", buildJsonObject { })) }
-        entered.await(); job.cancel(); yield()
-        assertFalse(job.isCompleted); assertEquals(listOf("hidden"), events)
-        exit.complete(Unit); job.join(); assertEquals(listOf("hidden", "exited", "visible"), events)
     }
 
     @Test fun visibilityRestoredWhenCaptureFailsBeforeStarting() = runBlocking {
