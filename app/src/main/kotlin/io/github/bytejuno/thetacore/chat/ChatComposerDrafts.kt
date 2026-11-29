@@ -2,6 +2,7 @@ package io.github.bytejuno.thetacore.chat
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
@@ -29,7 +30,11 @@ internal class ChatComposerDraft(
     var textVersion by mutableStateOf(version)
     var images by mutableStateOf(emptyList<PendingUserImage>())
     var documents by mutableStateOf(emptyList<ComposerDocument>())
-    var importing by mutableStateOf(false)
+    private var pickerImporting by mutableStateOf(false)
+    var entryImporting by mutableStateOf(false)
+    var importing: Boolean
+        get() = pickerImporting || entryImporting
+        set(value) { pickerImporting = value }
     var error by mutableStateOf<Int?>(null)
 
     fun edit(text: String) {
@@ -80,6 +85,26 @@ internal class ChatComposerDrafts(private val store: () -> SessionComposerStore?
     }
 
     fun isLiveDraft(id: String?, draft: ChatComposerDraft): Boolean = sessions[id] === draft
+
+    fun sharedImportSession(requestId: String): String? = requireNotNull(store()).sharedImportSession(requestId)
+
+    fun commitSharedImport(id: String, requestId: String, draft: ChatComposerDraft,
+        text: String, images: List<PendingUserImage>, documents: List<ComposerDocument>) {
+        check(isLiveDraft(id, draft))
+        val version = UUID.randomUUID().toString()
+        val snapshot = ComposerSnapshot(version, text, images.map { ComposerImage(it.localId, it.mimeType, it.bytes) }, documents)
+        val baseline = saved[id]
+        val activeStore = requireNotNull(store())
+        check(activeStore.saveSharedImport(id, requestId, snapshot,
+            baseline?.imageIds.orEmpty(), baseline?.documentIds.orEmpty(), draft.textVersion))
+        // No suspension or observable draft mutation before the durable import commits.
+        val committed = activeStore.read(id)
+        draft.input = committed.text
+        draft.textVersion = requireNotNull(committed.version)
+        draft.images = committed.images.map { PendingUserImage(it.id, it.mime, it.bytes) }
+        draft.documents = committed.documents
+        saved[id] = draft.identity()
+    }
 
     // A restored Activity can receive its picker result before chat initialization completes.
     suspend fun pickerTarget(id: String?, openStore: suspend () -> Unit): ChatComposerDraft? {
@@ -250,8 +275,18 @@ internal suspend fun reconcileDraftsAsync(
 
 @Composable
 internal fun rememberChatComposerDrafts(owner: ChatSessionOwner): ChatComposerDrafts {
-    val drafts = rememberSaveable(saver = ChatComposerDrafts.saver { owner.composerStore }) {
-        ChatComposerDrafts { owner.composerStore }
+    // All host Activities edit the same objects. Separate caches can overwrite one another
+    // when a quick entry expands into an already-created main Activity.
+    val drafts = rememberSaveable(owner, saver = Saver<ChatComposerDrafts, Int>(
+        save = { it.checkpoint() }, restore = { owner.composerDrafts },
+    )) { owner.composerDrafts }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, drafts) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) drafts.checkpoint()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer); drafts.checkpoint() }
     }
     LaunchedEffect(owner, drafts) {
         owner.state

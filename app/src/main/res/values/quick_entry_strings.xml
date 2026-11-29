@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="quick_label">Ask Theta</string>
+    <string name="quick_share_label">Share to Theta</string>
+    <string name="quick_expand">Open full chat</string>
+    <string name="quick_capture">Attach current screen</string>
+    <string name="quick_capturing">Capturing screen…</string>
+    <string name="quick_capture_failed">Could not capture the screen. Enable Theta accessibility or root access, then try again.</string>
+    <string name="quick_share_ready">Added to your draft. Review it, then tap Send.</string>
+    <string name="quick_share_session_unavailable">This share belongs to another conversation. Finish the current task, then retry to open it.</string>
+    <string name="quick_share_retry">Retry share</string>
+    <string name="quick_share_pending_navigation">The share was not added. Your draft is unchanged. Return to the share to retry or dismiss it.</string>
+    <string name="quick_share_return">Return to share</string>
+    <string name="quick_share_dismiss">Dismiss share</string>
+    <string name="quick_share_invalid">Could not add this share. Use text up to 32,000 characters, or up to 4 images and 4 supported documents with read access.</string>
+</resources>

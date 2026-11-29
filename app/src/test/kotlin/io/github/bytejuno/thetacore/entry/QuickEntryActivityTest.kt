@@ -1,0 +1,643 @@
+package io.github.bytejuno.thetacore.entry
+
+import android.content.Intent
+import android.os.Bundle
+import android.view.View
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.semantics.*
+import android.os.Looper
+import org.robolectric.Shadows.shadowOf
+import java.time.Duration
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import io.github.bytejuno.thetacore.MainActivity
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.ThetaApplication
+import io.github.bytejuno.thetacore.chat.*
+import io.github.bytejuno.thetacore.agent.provider.openai.OpenAiProviderSettings
+import io.github.bytejuno.thetacore.agent.provider.openai.OpenAiRunSnapshot
+import io.github.bytejuno.thetacore.agent.provider.openai.NoAuthCredentials
+import io.github.bytejuno.thetacore.agent.protocol.ModelProvider
+import io.github.bytejuno.thetacore.agent.protocol.ModelEvent
+import io.github.bytejuno.thetacore.agent.protocol.ChatRequest
+import io.github.bytejuno.thetacore.agent.protocol.Credentials
+import io.github.bytejuno.thetacore.agent.protocol.ModelExecutionMode
+import io.github.bytejuno.thetacore.agent.run.ModelTarget
+import io.github.bytejuno.thetacore.agent.ledger.*
+import io.github.bytejuno.thetacore.plugin.*
+import io.github.bytejuno.thetacore.screen.*
+import io.github.bytejuno.thetacore.sdk.*
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import org.junit.*
+import org.junit.Assert.*
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowApplication
+import org.robolectric.annotation.LooperMode
+
+/** Replace only process bootstrap; Activities, Compose, drafts, ledger and SQLite stay real. */
+@Implements(ThetaApplication::class)
+class QuickEntryTestApplication : ShadowApplication() {
+    @Implementation fun onCreate() { }
+}
+
+/** Leave binding pending to exercise the real parser connection deadline. */
+@Implements(className = "android.app.ContextImpl", isInAndroidSdk = false)
+class PendingShareBinding : org.robolectric.shadows.ShadowContextImpl() {
+    @Implementation override fun bindService(intent: Intent, connection: android.content.ServiceConnection, flags: Int): Boolean = true
+    @Implementation override fun unbindService(connection: android.content.ServiceConnection) { }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@LooperMode(LooperMode.Mode.PAUSED)
+@Config(application = ThetaApplication::class, shadows = [QuickEntryTestApplication::class], sdk = [33],
+    qualifiers = "en-w400dp-h800dp-mdpi")
+class QuickEntryActivityTest {
+    @get:Rule val compose = createEmptyComposeRule()
+    private var renderedView: View? = null
+    private fun pump() {
+        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(32))
+        renderedView?.let { view ->
+            view.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+            view.layout(0, 0, 400, 800)
+        }
+    }
+    private fun await(condition: () -> Boolean) {
+        val deadline = System.nanoTime() + 5_000_000_000L
+        while (!condition() && System.nanoTime() < deadline) { pump(); Thread.sleep(5) }
+        assertTrue("Condition must complete within five seconds", condition())
+    }
+    private lateinit var host: ThetaApplication
+    private lateinit var store: AndroidAgentStore
+    private lateinit var owner: ChatSessionOwner
+    private var budget = PluginExecutionBudget()
+    private lateinit var service: HostToolExecutionService
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private lateinit var session: String
+    private var captureReply: (suspend () -> ScreenReply)? = null
+    private var holdModel = false
+
+    @Before fun prepare() = runBlocking {
+        host = RuntimeEnvironment.getApplication() as ThetaApplication
+        store = AndroidAgentStore.open(host.noBackupFilesDir, BundledSQLiteDriver())
+        val backend = object : ScreenControlBackend {
+            override val ready get() = captureReply != null
+            override suspend fun execute(action: ScreenAction): ScreenReply = captureReply?.invoke() ?: error("Unavailable")
+        }
+        service = HostToolBridgeRoot(budget).initialize(screenTools = listOf(
+            ScreenTool("screen_capture", ScreenController(backend, backend, { "unavailable" })))) { store }
+        owner = ChatSessionOwner(scope, { service }, {
+            check(holdModel) { "Must not invoke a model" }
+            OpenAiRunSnapshot(OpenAiProviderSettings("chat", "https://example.invalid/v1", "model"), NoAuthCredentials)
+        }, targetForRun = { ModelTarget("chat", object : ModelProvider {
+            override fun executionMode(request: ChatRequest) = ModelExecutionMode.GENERATION_ONLY
+            override fun chat(request: ChatRequest, auth: Credentials) = kotlinx.coroutines.flow.flow<ModelEvent> { awaitCancellation() }
+        }, NoAuthCredentials) })
+        owner.open().join()
+        session = requireNotNull(owner.state.value.sessionId)
+        fun field(name: String, value: Any) {
+            ThetaApplication::class.java.getDeclaredField(name).apply { isAccessible = true }.set(host, value)
+        }
+        field("chat\$delegate", lazy { owner })
+        field("hostToolsStartup", CompletableDeferred(service))
+        field("crashRecovery", PluginCrashRecovery(FilePluginRecoveryStorage(File(host.noBackupFilesDir, "recovery-test")),
+            object : PluginRecoveryClock { override fun wallMillis() = 1_000L; override fun elapsedMillis() = 1_000L }, pid = 42))
+        Unit
+    }
+
+    @After fun close() {
+        val job = scope.coroutineContext[Job]!!
+        job.cancel()
+        await { job.isCompleted }
+        budget.close(); store.close()
+    }
+
+    @Test fun staleSavedStateDoesNotReplayCompletedActivityShare() {
+        val intent = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "shared once")
+        val first = Robolectric.buildActivity(QuickAskActivity::class.java, intent).create()
+        val saved = Bundle()
+        first.saveInstanceState(saved)
+        first.start().resume()
+        await { store.composerDrafts.read(session).text == "shared once" }
+        first.pause().stop().destroy()
+        val second = Robolectric.buildActivity(QuickAskActivity::class.java, intent).create(saved).start().restoreInstanceState(saved).resume()
+        try {
+            repeat(10) { pump() }
+            assertEquals("shared once", owner.composerDrafts[session].input)
+            assertEquals("shared once", store.composerDrafts.read(session).text)
+            assertEquals(0L, owner.state.value.acceptedMessages)
+        } finally { second.pause().stop().destroy() }
+    }
+
+    @Test fun deletedSessionCannotReplayShareFromStateSavedBeforeImport() = checkDeletedSessionReplay(false)
+
+    @Test fun deletedSessionCannotReplayShareFromStateSavedAfterImport() = checkDeletedSessionReplay(true)
+
+    private fun checkDeletedSessionReplay(completed: Boolean) {
+        val intent = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "shared then deleted")
+        val first = Robolectric.buildActivity(QuickAskActivity::class.java, intent)
+        val saved = Bundle()
+        try {
+            if (completed) {
+                first.create().start().resume()
+                await { entryMessage(first.get()) == R.string.quick_share_ready }
+                first.saveInstanceState(saved)
+                assertEquals(session, saved.getString("entry_session"))
+                assertTrue(saved.getBoolean("share_consumed"))
+            } else {
+                // create() starts receiveShare immediately; PAUSED only controls the main
+                // looper, not open() on Dispatchers.IO. Hold the owner's operation gate so
+                // state is saved before target selection/import on every host speed.
+                val gate = ChatSessionOwner::class.java.getDeclaredField("gate")
+                    .apply { isAccessible = true }.get(owner) as Mutex
+                assertTrue(gate.tryLock())
+                try {
+                    first.create()
+                    first.saveInstanceState(saved)
+                    assertNull(saved.getString("entry_session"))
+                    assertFalse(saved.getBoolean("share_consumed"))
+                    assertNull(store.composerDrafts.sharedImportSession(requireNotNull(saved.getString("share_request_id"))))
+                    assertEquals("", store.composerDrafts.read(session).text)
+                } finally { gate.unlock() }
+                first.start().resume()
+                await { entryMessage(first.get()) == R.string.quick_share_ready }
+            }
+            assertEquals("shared then deleted", store.composerDrafts.read(session).text)
+        } finally { first.pause().stop().destroy() }
+        val request = requireNotNull(saved.getString("share_request_id"))
+        runBlocking { owner.deleteCurrentSession(session).join() }
+        val next = requireNotNull(owner.state.value.sessionId)
+        assertNotEquals(session, next)
+        assertEquals(session, store.composerDrafts.sharedImportSession(request))
+        val second = Robolectric.buildActivity(QuickAskActivity::class.java, intent).create(saved).start().restoreInstanceState(saved).resume()
+        try {
+            await { importJob(second.get())?.isCompleted == true }
+            assertEquals(R.string.quick_share_invalid, entryMessage(second.get()))
+            assertEquals(next, owner.state.value.sessionId)
+            assertEquals(session, store.composerDrafts.sharedImportSession(request))
+            assertEquals("", owner.composerDrafts[next].input)
+            assertEquals("", store.composerDrafts.read(next).text)
+            assertEquals("", store.composerDrafts.read(session).text)
+            assertEquals(0L, owner.state.value.acceptedMessages)
+        } finally { second.pause().stop().destroy() }
+    }
+
+    @Test @Config(shadows = [QuickEntryTestApplication::class, PendingShareBinding::class])
+    fun parserBindingTimeoutReportsFailureAndKeepsRequestRetryable() {
+        val intent = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, android.net.Uri.parse("content://external.files/one"))
+        val first = Robolectric.buildActivity(QuickAskActivity::class.java, intent).setup()
+        val saved = Bundle()
+        try {
+            await { owner.composerDrafts[session].importing }
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(11))
+            await { importJob(first.get())?.isCompleted == true }
+            assertEquals(R.string.quick_share_invalid, entryMessage(first.get()))
+            assertFalse(owner.composerDrafts[session].importing)
+            first.saveInstanceState(saved)
+            assertFalse(saved.getBoolean("share_consumed"))
+            assertNull(store.composerDrafts.sharedImportSession(requireNotNull(saved.getString("share_request_id"))))
+        } finally { first.pause().stop().destroy() }
+        val second = Robolectric.buildActivity(QuickAskActivity::class.java, intent).create(saved).start().restoreInstanceState(saved).resume()
+        try {
+            await { owner.composerDrafts[session].importing }
+            val job = requireNotNull(importJob(second.get()))
+            second.pause().stop().destroy()
+            await { job.isCompleted }
+            assertTrue("Lifecycle destruction must cancel pending parsing", job.isCancelled)
+            assertFalse(owner.composerDrafts[session].importing)
+        } finally { if (!second.get().isDestroyed) second.pause().stop().destroy() }
+    }
+
+    private fun importJob(activity: QuickAskActivity) = QuickAskActivity::class.java.getDeclaredField("importJob")
+        .apply { isAccessible = true }.get(activity) as? Job
+    private fun entryMessage(activity: QuickAskActivity) = (QuickAskActivity::class.java.getDeclaredField("message\$delegate")
+        .apply { isAccessible = true }.get(activity) as androidx.compose.runtime.State<*>).value
+
+    private fun semantics(view: View): SemanticsOwner? {
+        view.javaClass.methods.firstOrNull { it.name == "getSemanticsOwner" && it.parameterCount == 0 }
+            ?.let { return it.invoke(view) as SemanticsOwner }
+        if (view is android.view.ViewGroup) for (index in 0 until view.childCount)
+            semantics(view.getChildAt(index))?.let { return it }
+        return null
+    }
+    private fun nodes(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::nodes)
+    private fun retryNode(): SemanticsNode? {
+        compose.mainClock.advanceTimeBy(32)
+        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        return semantics(requireNotNull(renderedView))?.let { owner ->
+        nodes(owner.unmergedRootSemanticsNode).firstOrNull { node ->
+            node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == host.getString(R.string.quick_share_retry) } == true
+        }
+        }
+    }
+
+    @Test fun restoredPendingShareSelectsOriginalSessionAndExpansionKeepsIt() = checkRestoredSession(false)
+    @Test fun restoredCompletedShareUsesDurableReceiptTargetInsteadOfCurrentSession() = checkRestoredSession(true)
+
+    private fun checkRestoredSession(completed: Boolean) {
+        val intent = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "share for original")
+        val first = Robolectric.buildActivity(QuickAskActivity::class.java, intent).create()
+        val saved = Bundle()
+        first.saveInstanceState(saved)
+        if (completed) {
+            first.start().resume()
+            await { entryMessage(first.get()) == R.string.quick_share_ready }
+            first.pause().stop().destroy()
+        } else first.destroy()
+        // A pending Activity has already selected a target but may not have committed the share.
+        if (!completed) saved.putString("entry_session", session)
+        runBlocking { owner.newSession().join() }
+        val other = requireNotNull(owner.state.value.sessionId)
+        val second = Robolectric.buildActivity(QuickAskActivity::class.java, intent).create(saved).start().restoreInstanceState(saved).resume()
+        try {
+            await { entryMessage(second.get()) == R.string.quick_share_ready }
+            assertEquals(session, owner.state.value.sessionId)
+            assertEquals("share for original", owner.composerDrafts[owner.state.value.sessionId].input)
+            assertEquals("", owner.composerDrafts[other].input)
+            // Expansion must locate the same target even after another surface changes selection.
+            runBlocking { owner.select(other).join() }
+            QuickAskActivity::class.java.getDeclaredMethod("expand").apply { isAccessible = true }.invoke(second.get())
+            await { second.get().isFinishing }
+            assertEquals(session, owner.state.value.sessionId)
+            val full = shadowOf(second.get()).nextStartedActivity
+            assertEquals(QuickEntryContract.ACTION_FULL_CHAT, full.action)
+            assertEquals("share for original", store.composerDrafts.read(session).text)
+        } finally { second.pause().stop().destroy() }
+    }
+
+    @Test fun busyDifferentSessionShowsFailureAndRetryRestoresPendingShare() {
+        runBlocking { owner.newSession().join() }
+        val other = requireNotNull(owner.state.value.sessionId)
+        holdModel = true
+        runBlocking { owner.send("busy task").join() }
+        await { owner.state.value.active }
+        val saved = Bundle().apply { putString("entry_session", session); putString("share_request_id", "pending-request") }
+        val intent = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "pending share")
+        val controller = Robolectric.buildActivity(QuickAskActivity::class.java, intent).create(saved).start().restoreInstanceState(saved).resume().visible()
+        renderedView = controller.get().window.decorView
+        try {
+            await { importJob(controller.get())?.isCompleted == true }
+            assertEquals(R.string.quick_share_session_unavailable, entryMessage(controller.get()))
+            assertEquals(other, owner.state.value.sessionId)
+            assertNull(store.composerDrafts.sharedImportSession("pending-request"))
+            assertEquals("", owner.composerDrafts[session].input)
+            QuickAskActivity::class.java.getDeclaredMethod("expand").apply { isAccessible = true }.invoke(controller.get())
+            await { importJob(controller.get())?.isCompleted == true }
+            assertNull(shadowOf(controller.get()).nextStartedActivity)
+            assertFalse(controller.get().isFinishing)
+            assertEquals(other, owner.state.value.sessionId)
+            val retryState = Bundle(); controller.saveInstanceState(retryState)
+            assertFalse(retryState.getBoolean("share_consumed"))
+            assertEquals(session, retryState.getString("entry_session"))
+            // Saving state moves ComponentActivity's lifecycle to CREATED; resume the
+            // actual window before asserting and clicking its Compose content.
+            controller.pause().resume().visible()
+            repeat(5) { pump() }
+            owner.stop(); await { !owner.state.value.active }
+            // Use the same bounded frame/semantics inspection as QuickEntryLayoutTest.
+            // Espresso's drain-until-idle loops on this resized Robolectric window.
+            repeat(5) { pump() }
+            val tree = nodes(requireNotNull(semantics(requireNotNull(renderedView))).unmergedRootSemanticsNode)
+            tree.firstNotNullOfOrNull { it.config.getOrNull(SemanticsActions.ScrollBy)?.action }?.invoke(0f, 10_000f)
+            await { retryNode() != null }
+            var actionNode = requireNotNull(retryNode())
+            assertTrue(actionNode.boundsInRoot.width > 0 && actionNode.boundsInRoot.height > 0)
+            while (actionNode.config.getOrNull(SemanticsActions.OnClick) == null) actionNode = requireNotNull(actionNode.parent)
+            assertTrue(requireNotNull(actionNode.config.getOrNull(SemanticsActions.OnClick)?.action).invoke())
+            await { entryMessage(controller.get()) == R.string.quick_share_ready }
+            assertEquals(session, owner.state.value.sessionId)
+            assertEquals("pending share", owner.composerDrafts[session].input)
+            assertEquals("pending share", store.composerDrafts.read(session).text)
+            assertEquals(session, store.composerDrafts.sharedImportSession("pending-request"))
+            await { retryNode() == null }
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun captureFailureRestoresWindowBusyStateAndFeedback() {
+        val controller = Robolectric.buildActivity(QuickAskActivity::class.java, Intent(Intent.ACTION_ASSIST)).setup()
+        try {
+            await { owner.state.value.sessionId != null }
+            QuickAskActivity::class.java.getDeclaredMethod("capture").apply { isAccessible = true }.invoke(controller.get())
+            await {
+                QuickAskActivity::class.java.getDeclaredField("capturing\$delegate").let { field ->
+                    field.isAccessible = true
+                    !(field.get(controller.get()) as androidx.compose.runtime.State<*>).value.let { it as Boolean }
+                } && !owner.composerDrafts[session].importing
+            }
+            val message = QuickAskActivity::class.java.getDeclaredField("message\$delegate").apply { isAccessible = true }
+            assertEquals(R.string.quick_capture_failed, (message.get(controller.get()) as androidx.compose.runtime.State<*>).value)
+            assertEquals(View.VISIBLE, controller.get().window.decorView.visibility)
+            assertTrue(owner.composerDrafts[session].images.isEmpty())
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun failedOversizeShareExpandsWithoutRetryAndReturnsToRecoverableShare() {
+        val original = "draft ".repeat(5_333) + "xx"
+        assertEquals(32_000, original.length)
+        owner.composerDrafts[session].edit(original)
+        owner.composerDrafts.checkpoint()
+        val intent = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "incoming")
+        val quick = Robolectric.buildActivity(QuickAskActivity::class.java, intent).setup()
+        val saved = Bundle()
+        try {
+            await { importJob(quick.get())?.isCompleted == true }
+            assertEquals(R.string.quick_share_invalid, entryMessage(quick.get()))
+            quick.saveInstanceState(saved)
+            val request = requireNotNull(saved.getString("share_request_id"))
+            quick.pause().resume()
+            QuickAskActivity::class.java.getDeclaredMethod("expand").apply { isAccessible = true }.invoke(quick.get())
+            await { importJob(quick.get())?.isCompleted == true }
+            val navigation = requireNotNull(shadowOf(quick.get()).nextStartedActivity)
+            assertEquals(QuickEntryContract.ACTION_FULL_CHAT, navigation.action)
+            assertEquals(0, navigation.flags and Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            assertFalse("The failed share remains below full chat", quick.get().isFinishing)
+            assertEquals(R.string.quick_share_invalid, entryMessage(quick.get()))
+            assertEquals(original, store.composerDrafts.read(session).text)
+            assertNull(store.composerDrafts.sharedImportSession(request))
+            quick.saveInstanceState(saved)
+            quick.pause().stop()
+            val full = Robolectric.buildActivity(MainActivity::class.java, navigation).setup().visible()
+            try {
+                compose.onNodeWithText(host.getString(R.string.quick_share_pending_navigation)).assertExists()
+                compose.onNodeWithText(host.getString(R.string.quick_share_return)).performClick()
+                assertTrue(full.get().isFinishing)
+            } finally { full.pause().stop().destroy() }
+        } finally { quick.destroy() }
+        // Even process recreation preserves the failure and waits for an explicit retry.
+        val restored = Robolectric.buildActivity(QuickAskActivity::class.java, intent)
+            .create(saved).start().restoreInstanceState(saved).resume().visible()
+        renderedView = restored.get().window.decorView
+        try {
+            repeat(5) { pump() }
+            assertNull(importJob(restored.get()))
+            assertEquals(R.string.quick_share_invalid, entryMessage(restored.get()))
+            assertEquals(original, owner.composerDrafts[session].input)
+            owner.composerDrafts[session].edit("edited")
+            val tree = nodes(requireNotNull(semantics(requireNotNull(renderedView))).unmergedRootSemanticsNode)
+            tree.firstNotNullOfOrNull { it.config.getOrNull(SemanticsActions.ScrollBy)?.action }?.invoke(0f, 10_000f)
+            await { retryNode() != null }
+            clickNode(requireNotNull(retryNode()))
+            await { entryMessage(restored.get()) == R.string.quick_share_ready }
+            assertTrue(store.composerDrafts.read(session).text.contains("incoming"))
+            assertTrue(store.composerDrafts.read(session).text.contains("edited"))
+            assertEquals(session, store.composerDrafts.sharedImportSession(requireNotNull(saved.getString("share_request_id"))))
+            assertEquals(0L, owner.state.value.acceptedMessages)
+        } finally { restored.pause().stop().destroy() }
+    }
+
+    private fun clickNode(node: SemanticsNode) {
+        var actionNode = node
+        while (actionNode.config.getOrNull(SemanticsActions.OnClick) == null) actionNode = requireNotNull(actionNode.parent)
+        assertTrue(requireNotNull(actionNode.config.getOrNull(SemanticsActions.OnClick)?.action).invoke())
+    }
+
+    @Test fun runningQuickCaptureColdRecoveryIsVisibleAndRequiresExplicitUserDecision() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val bytes = byteArrayOf(1, 2, 3)
+        captureReply = {
+            entered.complete(Unit); release.await()
+            ScreenReply(ToolResult(effect = ToolEffect.NONE).withContent(
+                listOf(ToolContent.Media(ToolMediaKind.IMAGE, "image/png", bytes))))
+        }
+        val capture = scope.async { captureQuickAttachment(service, session) { ValidatedUserImage("image/png", 1, 1, it) } }
+        withTimeout(5_000) { entered.await() }
+        val running = store.records().single()
+        assertEquals(Status.RUNNING, running.state)
+        assertEquals(InstanceState.UNCONFIRMED, running.instance!!.state)
+        // SQLite itself snapshots the live database/WAL while the real backend waits,
+        // before exit cleanup. This also respects Windows' SQLite file range locks.
+        val coldRoot = java.nio.file.Files.createTempDirectory("quick-cold").toFile()
+        try {
+            BundledSQLiteDriver().open(File(host.noBackupFilesDir, AgentDatabase.FILE_NAME).path).use { db ->
+                db.prepare("VACUUM INTO ?").use { statement ->
+                    statement.bindText(1, File(coldRoot, AgentDatabase.FILE_NAME).path)
+                    statement.step()
+                }
+            }
+        } finally { release.complete(Unit) }
+        withTimeout(5_000) { capture.await() }
+        budget.close(); store.close()
+        store = AndroidAgentStore.open(coldRoot, BundledSQLiteDriver())
+        budget = PluginExecutionBudget()
+        var coldCaptures = 0
+        val backend = object : ScreenControlBackend {
+            override val ready = true
+            override suspend fun execute(action: ScreenAction): ScreenReply {
+                coldCaptures++
+                return ScreenReply(ToolResult(effect = ToolEffect.NONE).withContent(
+                    listOf(ToolContent.Media(ToolMediaKind.IMAGE, "image/png", bytes))))
+            }
+        }
+        service = HostToolBridgeRoot(budget).initialize(screenTools = listOf(
+            ScreenTool("screen_capture", ScreenController(backend, backend, { "unavailable" })))) { store }
+        owner = ChatSessionOwner(scope, { service }, { error("No model in recovery") })
+        owner.open().join()
+        ThetaApplication::class.java.getDeclaredField("chat\$delegate").apply { isAccessible = true }.set(host, lazy { owner })
+        ThetaApplication::class.java.getDeclaredField("hostToolsStartup").apply { isAccessible = true }.set(host, CompletableDeferred(service))
+        assertEquals(session, owner.state.value.sessionId)
+        val request = service.ledger.pendingRecoveries().single()
+        assertEquals(running.callId, request.callId)
+        assertTrue(owner.state.value.messages.isEmpty())
+        assertTrue(owner.state.value.records.containsKey(running.callId))
+        assertEquals(request, owner.state.value.recoveries[running.callId])
+        try { captureQuickAttachment(service, session) { ValidatedUserImage("image/png", 1, 1, it) }; fail("Recovery must block capture") }
+        catch (_: IllegalStateException) { }
+        assertEquals(0, coldCaptures)
+        owner.deleteCurrentSession(session).join()
+        assertEquals(session, owner.state.value.sessionId)
+        assertEquals(R.string.chat_delete_recovery_required, owner.state.value.error)
+        owner.newSession().join()
+        assertTrue(owner.state.value.recoveries.isEmpty())
+        owner.select(session).join()
+        val screen = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        try {
+            compose.onNodeWithText(host.getString(R.string.chat_recovery_warning)).performScrollTo().assertExists()
+            assertTrue(service.ledger.get(running.callId)!!.recoveryPending)
+            compose.onNodeWithText(host.getString(R.string.chat_accept_unknown)).performScrollTo().performClick()
+            await { !service.ledger.get(running.callId)!!.recoveryPending }
+            assertEquals(RecoveryResolution.ACCEPTED_UNCERTAINTY, service.ledger.get(running.callId)!!.isolation!!.resolution)
+            try { captureQuickAttachment(service, session) { ValidatedUserImage("image/png", 1, 1, it) }; fail("Uncertainty keeps isolation") }
+            catch (_: IllegalStateException) { }
+            assertEquals(0, coldCaptures)
+            compose.onNodeWithText(host.getString(R.string.chat_verified_clear)).performScrollTo().performClick()
+            await { service.ledger.get(running.callId)!!.isolation!!.resolution == RecoveryResolution.VERIFIED_CLEAR &&
+                owner.state.value.recoveries.isEmpty() }
+            assertEquals(Status.LOST, service.ledger.get(running.callId)!!.state)
+            assertTrue(owner.state.value.recoveries.isEmpty())
+            captureQuickAttachment(service, session) { ValidatedUserImage("image/png", 1, 1, it) }
+            assertEquals(1, coldCaptures)
+        } finally { screen.pause().stop().destroy() }
+        owner.deleteCurrentSession(session).join()
+        assertNotEquals(session, owner.state.value.sessionId)
+        assertFalse(store.sessionIds().contains(session))
+    }
+
+    @Test @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun pickerCompletionDuringCapturePreservesFullDraftAndReportsFailureThenCanRetry() {
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val bitmap = android.graphics.Bitmap.createBitmap(2, 2, android.graphics.Bitmap.Config.ARGB_8888)
+        val png = ByteArrayOutputStream().also { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        bitmap.recycle()
+        captureReply = {
+            entered.complete(Unit); release.await()
+            ScreenReply(ToolResult(effect = ToolEffect.NONE).withContent(
+                listOf(ToolContent.Media(ToolMediaKind.IMAGE, "image/png", png))))
+        }
+        val controller = Robolectric.buildActivity(QuickAskActivity::class.java, Intent(Intent.ACTION_ASSIST)).setup()
+        val capture = QuickAskActivity::class.java.getDeclaredMethod("capture").apply { isAccessible = true }
+        try {
+            val draft = owner.composerDrafts[session]
+            draft.edit("keep text")
+            capture.invoke(controller.get())
+            await { entered.isCompleted }
+            draft.images = (1..4).map { PendingUserImage("picked-$it", "image/png", png) }
+            owner.composerDrafts.checkpoint()
+            val picked = draft.images.map { it.localId }
+            release.complete(Unit)
+            await { !draft.importing }
+            assertEquals(picked, draft.images.map { it.localId })
+            assertEquals(picked, store.composerDrafts.read(session).images.map { it.id })
+            assertEquals("keep text", draft.input)
+            assertEquals("keep text", store.composerDrafts.read(session).text)
+            assertEquals(R.string.quick_capture_failed, entryMessage(controller.get()))
+            assertEquals(View.VISIBLE, controller.get().window.decorView.visibility)
+            // Removing one image allows a new capture without losing the other picker results.
+            draft.images = draft.images.dropLast(1); owner.composerDrafts.checkpoint()
+            capture.invoke(controller.get())
+            await { !draft.importing }
+            assertEquals(4, draft.images.size)
+            assertEquals(picked.take(3), draft.images.take(3).map { it.localId })
+            assertEquals(draft.images.map { it.localId }, store.composerDrafts.read(session).images.map { it.id })
+            assertNull(entryMessage(controller.get()))
+        } finally { release.complete(Unit); controller.pause().stop().destroy() }
+    }
+
+    @Test @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun ordinaryCameraResultSurvivesRecreation() = cameraAcrossRecreation(false)
+
+    @Test @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun expandedCameraResultSurvivesRecreation() = cameraAcrossRecreation(true)
+
+    private fun cameraAcrossRecreation(expanded: Boolean) {
+        val intent = Intent(host, MainActivity::class.java).apply {
+            if (expanded) action = QuickEntryContract.ACTION_FULL_CHAT
+        }
+        val first = Robolectric.buildActivity(MainActivity::class.java, intent).setup().visible()
+        val saved = Bundle()
+        val requestCode: Int
+        try {
+            compose.onNodeWithContentDescription(host.getString(R.string.chat_add_attachment)).performClick()
+            compose.onNodeWithText(host.getString(R.string.chat_image_take_photo)).performClick()
+            val started = requireNotNull(shadowOf(first.get()).nextStartedActivityForResult)
+            requestCode = started.requestCode
+            assertEquals(android.provider.MediaStore.ACTION_IMAGE_CAPTURE, started.intent.action)
+            first.saveInstanceState(saved)
+        } finally { first.pause().stop().destroy() }
+        val restored = Robolectric.buildActivity(MainActivity::class.java, intent)
+            .create(saved).start().restoreInstanceState(saved).resume().visible()
+        try {
+            compose.waitForIdle()
+            val bitmap = android.graphics.Bitmap.createBitmap(2, 2, android.graphics.Bitmap.Config.ARGB_8888)
+            val dispatched = restored.get().activityResultRegistry.dispatchResult(requestCode, android.app.Activity.RESULT_OK,
+                Intent().putExtra("data", bitmap))
+            val deadline = System.nanoTime() + 5_000_000_000L
+            while (owner.composerDrafts[session].images.isEmpty() && System.nanoTime() < deadline) { pump(); Thread.sleep(5) }
+            val images = owner.composerDrafts[session].images.size
+            assertTrue("The restored Activity must recognize the original result request", dispatched)
+            assertEquals("A returned photo must reach its original composer after recreation", 1, images)
+        } finally { restored.pause().stop().destroy() }
+    }
+
+    @Test fun restoredExpansionDoesNotOverrideLaterPluginNavigation() {
+        val intent = Intent(host, MainActivity::class.java).setAction(QuickEntryContract.ACTION_FULL_CHAT)
+        val first = Robolectric.buildActivity(MainActivity::class.java, intent).setup().visible()
+        val saved = Bundle()
+        try {
+            compose.onNodeWithContentDescription(host.getString(R.string.chat_open_drawer)).performClick()
+            compose.onNodeWithText(host.getString(R.string.chat_plugins)).performClick()
+            compose.onNodeWithText(host.getString(R.string.plugins_title)).assertExists()
+            first.saveInstanceState(saved)
+        } finally { first.pause().stop().destroy() }
+        val restored = Robolectric.buildActivity(MainActivity::class.java, intent)
+            .create(saved).start().restoreInstanceState(saved).resume().visible()
+        try {
+            compose.onNodeWithText(host.getString(R.string.plugins_title)).assertExists()
+            restored.newIntent(Intent(host, MainActivity::class.java).setAction(QuickEntryContract.ACTION_FULL_CHAT))
+            compose.onNodeWithContentDescription(host.getString(R.string.chat_add_attachment)).assertExists()
+            compose.onNodeWithText(host.getString(R.string.plugins_title)).assertDoesNotExist()
+        } finally { restored.pause().stop().destroy() }
+    }
+
+    @Test fun expandingClosesCodePageAndClearsItsJournal() = checkExpansion(false)
+    @Test fun expandingClosesDataPageAndClearsItsJournal() = checkExpansion(true)
+
+    private fun checkExpansion(data: Boolean) {
+        val restored = scope.launch { host.plugins.restore() }
+        await { restored.isCompleted }
+        owner.composerDrafts[session].edit("keep my draft")
+        owner.composerDrafts.checkpoint()
+        val pageId = if (data) "test.entrydata" else "test.entrycode"
+        if (data) {
+            val bytes = ByteArrayOutputStream().also { output -> ZipOutputStream(output).use { zip ->
+                val manifest = """{"schema":1,"type":"data","id":"$pageId","name":"Data page","version":"1","versionCode":1,"apiLevel":1}"""
+                for ((path, text) in listOf("theta-plugin.json" to manifest, "skills/example/SKILL.md" to "Example")) {
+                    zip.putNextEntry(ZipEntry(path)); zip.write(text.toByteArray()); zip.closeEntry()
+                }
+            } }.toByteArray()
+            val catalog = PluginDataCatalog(host.filesDir, 1)
+            val stage = catalog.stage(bytes.inputStream())
+            val selection = catalog.install(stage, stage.sha256, true)
+            val page = ManagedPluginData(selection, false)
+            host.plugins.dataPlugins.add(page)
+            host.plugins.dataInventory.add(ManagedDataRecord(PluginDataRecord(pageId, selection.state, selection), page))
+        } else {
+            val context = HostPluginContext(pageId, host, File(host.filesDir, "code-test").apply { mkdirs() }, scope, budget,
+                PluginSettingsStorage(File(host.filesDir, "code-test"), androidPluginSettingsCipher(pageId)), onFault = {})
+            context.register(object : SettingsPage {
+                override val id = "entry-page"
+                override val title = "Open code page"
+                @Composable override fun Content() { Text("Code page visible") }
+            })
+            context.activateExtensions()
+            host.plugins.plugins.add(ManagedPlugin(PluginManifest(pageId, "Code page", "1", 1, 1, "test.Entry"), PluginState())
+                .apply { runtime = PluginRuntime(context, 1).apply { active = true } })
+        }
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        renderedView = controller.get().window.decorView
+        try {
+            compose.onNodeWithContentDescription(host.getString(R.string.chat_open_drawer)).performClick()
+            compose.onNodeWithText(host.getString(R.string.chat_plugins)).performClick()
+            val label = if (data) host.getString(R.string.view_data_content) else "Open code page"
+            compose.onNodeWithText(label).performScrollTo().performClick()
+            if (data) compose.onNodeWithText(host.getString(R.string.data_plain_text_notice)).assertExists()
+            else compose.onNodeWithText("Code page visible").assertExists()
+            controller.newIntent(Intent(host, MainActivity::class.java).setAction(QuickEntryContract.ACTION_FULL_CHAT))
+            repeat(10) { pump() }
+            compose.onNodeWithText("keep my draft").assertExists()
+            if (data) compose.onNodeWithText(host.getString(R.string.data_plain_text_notice)).assertDoesNotExist()
+            else compose.onNodeWithText("Code page visible").assertDoesNotExist()
+            assertEquals(session, owner.state.value.sessionId)
+            assertEquals("keep my draft", store.composerDrafts.read(session).text)
+            val stateField = PluginCrashRecovery::class.java.getDeclaredField("state").apply { isAccessible = true }
+            val recovery = stateField.get(host.crashRecovery)
+            val recoverySession = recovery.javaClass.getDeclaredField("session").apply { isAccessible = true }.get(recovery)
+            assertNull(recoverySession.javaClass.getDeclaredField("page").apply { isAccessible = true }.get(recoverySession))
+        } finally { controller.pause().stop().destroy() }
+    }
+}

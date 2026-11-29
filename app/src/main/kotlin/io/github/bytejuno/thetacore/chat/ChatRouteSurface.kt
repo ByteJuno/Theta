@@ -17,6 +17,7 @@ import kotlinx.coroutines.*
 internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts, state: ChatState,
     composer: ChatComposerDraft, stream: String, models: ChatModelSelection, modelState: ModelSelectionState,
     approval: ChatApprovalSettings, launchTask: (() -> Unit) -> Unit, onPlugins: () -> Unit,
+    quick: io.github.bytejuno.thetacore.entry.QuickEntryControls? = null,
     gallery: () -> Unit, camera: () -> Unit, files: () -> Unit) {
     val owner = host.chat
     val scope = rememberCoroutineScope()
@@ -66,7 +67,8 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
     val destination = settings.navigation.current
     CompositionLocalProvider(LocalToolInputDrafts provides toolInputDrafts) {
         pages.SaveableStateProvider(destination ?: SettingsDestination.CHAT) {
-            if (destination == null) DefaultChatSurface(snapshot, actions)
+            if (destination == null && quick != null) io.github.bytejuno.thetacore.entry.QuickEntrySurface(snapshot, actions, quick)
+            else if (destination == null) DefaultChatSurface(snapshot, actions)
             else SettingsScreen(host, destination, settings::open, ::backSettings, !locked())
         }
     }

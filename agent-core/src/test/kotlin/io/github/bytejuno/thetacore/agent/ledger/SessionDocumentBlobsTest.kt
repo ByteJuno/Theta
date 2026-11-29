@@ -200,6 +200,7 @@ class SessionDocumentBlobsTest {
                 SqliteRunHistory.create(db, "session").close()
                 SessionComposerStore(db).save("session", ComposerSnapshot("v", "draft", emptyList()), emptyList())
                 db.connection.execute("DROP TABLE document_blobs")
+                db.connection.execute("DROP TABLE shared_import_receipts")
                 db.connection.execute("DROP TABLE memories"); db.connection.execute("DROP TABLE memory_settings"); db.connection.execute("PRAGMA user_version=7")
             }
             AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->

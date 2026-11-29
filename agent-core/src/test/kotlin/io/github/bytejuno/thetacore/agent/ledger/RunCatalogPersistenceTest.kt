@@ -129,6 +129,7 @@ class RunCatalogPersistenceTest {
             db.connection.execute("DROP TABLE composer_parts")
             db.connection.execute("DROP TABLE run_catalog_chunks")
             db.connection.execute("DROP TABLE run_catalogs")
+            db.connection.execute("DROP TABLE shared_import_receipts")
             db.connection.execute("DROP TABLE memories"); db.connection.execute("DROP TABLE memory_settings"); db.connection.execute("PRAGMA user_version=5")
         }
         openDb(file).use { db ->

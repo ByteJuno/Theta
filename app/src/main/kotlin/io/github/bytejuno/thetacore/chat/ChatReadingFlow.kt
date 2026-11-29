@@ -15,7 +15,8 @@ import io.github.bytejuno.thetacore.agent.run.RunState
 import io.github.bytejuno.thetacore.chat.markdown.MarkdownText
 
 @Composable
-internal fun ColumnScope.ChatReadingFlow(snapshot: ChatUiSnapshot, actions: ChatUiActions) {
+internal fun ColumnScope.ChatReadingFlow(snapshot: ChatUiSnapshot, actions: ChatUiActions,
+    entryFeedback: (@Composable () -> Unit)? = null) {
     val strings = uiStrings()
     val state = snapshot.chat
     val stream = snapshot.stream
@@ -41,6 +42,7 @@ internal fun ColumnScope.ChatReadingFlow(snapshot: ChatUiSnapshot, actions: Chat
         itemsIndexed(state.messages) { _, message ->
             ChatMessage(message, snapshot, actions)
         }
+        if (state.recoveries.isNotEmpty()) item { io.github.bytejuno.thetacore.entry.QuickCaptureRecoveryCards(snapshot, actions) }
 
         if (state.journal.isNotEmpty() || state.olderJournal != null) item {
             Text(strings.get(R.string.chat_reply_archive), style = MaterialTheme.typography.titleSmall)
@@ -76,6 +78,7 @@ internal fun ColumnScope.ChatReadingFlow(snapshot: ChatUiSnapshot, actions: Chat
                 ChatDiagnostics(state)
             }
         }
+        if (entryFeedback != null) item { entryFeedback() }
         if (state.active) item { Text(strings.get(if (state.records.values.any { it.pending != null })
             R.string.chat_tool_approval else R.string.chat_running)) }
         state.error?.let { error -> item { Text(strings.get(error), color = MaterialTheme.colorScheme.error) } }

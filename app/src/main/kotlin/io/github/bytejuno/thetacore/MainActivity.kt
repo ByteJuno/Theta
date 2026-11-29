@@ -61,6 +61,7 @@ import kotlinx.coroutines.CancellationException
 class MainActivity : ComponentActivity() {
     private var incoming by mutableStateOf<Uri?>(null)
     private var resumed by mutableStateOf(false)
+    private var fullChatRequest by mutableIntStateOf(0)
     private lateinit var pageLease: HostPageLease
 
     private companion object {
@@ -87,14 +88,21 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        fullChatRequest = savedInstanceState?.getInt(io.github.bytejuno.thetacore.entry.QuickEntryContract.SAVED_FULL_CHAT_REQUEST) ?: 0
         if (savedInstanceState == null) receive(intent)
         val host = application as ThetaApplication
         val manager = host.plugins
         val recovery = intent.getBooleanExtra("skip_plugins", false)
         pageLease = HostPageLease(pageAttribution, host.crashRecovery::enterPluginPage, host.crashRecovery::leavePluginPage)
         setContent {
-            ThetaCoreApp(manager, incoming, recovery, host.crashRecovery, pageLease, resumed, onIncomingTaken = { incoming = null })
+            ThetaCoreApp(manager, incoming, recovery, host.crashRecovery, pageLease, resumed, fullChatRequest, onIncomingTaken = { incoming = null })
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        // This is also ChatRoute's saveable-state identity, including pending picker results.
+        outState.putInt(io.github.bytejuno.thetacore.entry.QuickEntryContract.SAVED_FULL_CHAT_REQUEST, fullChatRequest)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -104,6 +112,7 @@ class MainActivity : ComponentActivity() {
 
     private fun receive(intent: Intent) {
         if (intent.action == Intent.ACTION_VIEW) incoming = intent.data
+        if (intent.action == io.github.bytejuno.thetacore.entry.QuickEntryContract.ACTION_FULL_CHAT) fullChatRequest++
     }
 }
 
@@ -115,6 +124,7 @@ private fun ThetaCoreApp(
     crashRecovery: PluginCrashRecovery,
     pageLease: HostPageLease,
     resumed: Boolean,
+    fullChatRequest: Int,
     onIncomingTaken: () -> Unit,
 ) {
     var showPlugins by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(recovery || incoming != null) }
@@ -161,6 +171,15 @@ private fun ThetaCoreApp(
         pageLease.beforeRender(null)
         openPage = null
         dataPage = null
+    }
+
+    var handledFullChatRequest by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(fullChatRequest) {
+        if (fullChatRequest > handledFullChatRequest) {
+            leavePage()
+            showPlugins = false
+            handledFullChatRequest = fullChatRequest
+        }
     }
 
     fun operate(action: suspend () -> Unit) {
@@ -254,6 +273,7 @@ private fun ThetaCoreApp(
     io.github.bytejuno.thetacore.ui.theme.ThetaTheme(manager = manager) {
         Surface(modifier = Modifier.fillMaxSize()) {
             Column(modifier = Modifier.safeDrawingPadding()) {
+                io.github.bytejuno.thetacore.entry.PendingQuickShareNotice()
                 if ((activeDataPage != null || activePage != null) && !pageAdmitted) {
                     Text(if (!resumed || !pageLease.ownsPage) strings.get(R.string.plugin_page_paused)
                         else strings.get(R.string.plugin_page_journal_blocked))
@@ -265,7 +285,7 @@ private fun ThetaCoreApp(
                     BackHandler { leavePage() }
                     activePage.Content()
                 } else if (!showPlugins) {
-                    io.github.bytejuno.thetacore.chat.ChatScreen(application, drafts, resumed) { showPlugins = true }
+                    androidx.compose.runtime.key(fullChatRequest) { io.github.bytejuno.thetacore.chat.ChatScreen(application, drafts, resumed) { showPlugins = true } }
                 } else {
                     BackHandler { showPlugins = false }
                     io.github.bytejuno.thetacore.ui.plugins.PluginsScreen(

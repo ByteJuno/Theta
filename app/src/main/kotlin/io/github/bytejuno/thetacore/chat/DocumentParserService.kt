@@ -39,6 +39,10 @@ internal class DocumentParserService : Service() {
                 cacheDir.listFiles { _, name -> name.startsWith("document-result-") }?.forEach { it.delete() }
                 PDFBoxResourceLoader.init(applicationContext)
                 DataOutputStream(File(cacheDir, "document-result-$request").outputStream().buffered()).use { output ->
+                    if (data.getBoolean("shared")) {
+                        io.github.bytejuno.thetacore.entry.writeSharedAttachmentResult(contentResolver, uri, scratch, output)
+                        return@use
+                    }
                     val document = try {
                         readProviderDocument(contentResolver, uri, scratch)
                     } catch (error: Exception) {

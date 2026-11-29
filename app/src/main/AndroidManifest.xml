@@ -50,6 +50,36 @@
                 android:value="User-started interactive agent inference and local tool execution; stops while awaiting user input" />
         </service>
         <receiver android:name=".chat.ChatTaskStopReceiver" android:exported="false" />
+        <service android:name=".entry.QuickAskTileService" android:exported="true"
+            android:icon="@drawable/ic_chat_task" android:label="@string/quick_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
+        <activity android:name=".entry.QuickAskActivity" android:exported="false"
+            android:theme="@style/Theme.ThetaCore.QuickAsk" android:excludeFromRecents="true"
+            android:label="@string/quick_label" />
+        <activity-alias android:name=".entry.ShareActivity" android:targetActivity=".entry.QuickAskActivity"
+            android:exported="true" android:label="@string/quick_share_label">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/*" /><data android:mimeType="image/*" />
+                <data android:mimeType="application/pdf" /><data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/json" /><data android:mimeType="application/xml" />
+                <data android:mimeType="application/ld+json" /><data android:mimeType="application/x-javascript" />
+                <data android:mimeType="application/javascript" /><data android:mimeType="application/x-sh" />
+                <data android:mimeType="application/sql" /><data android:mimeType="application/yaml" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".entry.AssistActivity" android:targetActivity=".entry.QuickAskActivity"
+            android:exported="true" android:label="@string/quick_label">
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <action android:name="io.github.bytejuno.thetacore.action.QUICK_ASK" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
         <provider
             android:name=".hook.TrustedXposedProvider"
             android:authorities="${applicationId}.XposedService"
