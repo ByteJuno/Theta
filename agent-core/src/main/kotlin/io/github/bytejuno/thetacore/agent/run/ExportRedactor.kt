@@ -2,6 +2,7 @@ package io.github.bytejuno.thetacore.agent.run
 
 import java.io.StringWriter
 import java.io.Writer
+import java.util.BitSet
 
 /** Export-scoped filtering. Original text is inspected before title compaction or markup escaping. */
 class ExportRedactor(secrets: Collection<String> = emptyList()) {
@@ -34,6 +35,7 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
         // Track the entire span before a label, independently of the bounded recognition window.
         private var codeLength = 0
         private var codeRun = 0
+        private var codeEscaped = false
         private var quoted: Char? = null
         private var singleQuotePending = false
         private var escaped = false
@@ -48,6 +50,7 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
         private val pem = StringBuilder()
         private val pending = StringBuilder()
         private val line = StringBuilder()
+        private val masked = BitSet()
         private var oversized = false
         private val urlPrefix = StringBuilder()
         private var inUrl = false
@@ -72,15 +75,14 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
                 val prefix = secrets.any { it.startsWith(pending) }
                 if (prefix && !final) return
                 val exact = secrets.firstOrNull { pending.startsWith(it) }
-                when {
-                    exact != null -> { emit("[REDACTED]"); pending.delete(0, exact.length) }
-                    prefix -> { emit("[REDACTED]"); pending.setLength(0) }
-                    else -> { accept(pending[0]); pending.deleteCharAt(0) }
-                }
+                // Mark the matched input for rendering. Syntax inspection always sees the
+                // original characters, including delimiters and newlines inside a secret.
+                val count = exact?.length ?: if (prefix) pending.length else 1
+                for (i in 0 until count) accept(pending[i], exact != null || prefix)
+                pending.delete(0, count)
             }
         }
-        private fun emit(text: String) { for (character in text) accept(character) }
-        private fun accept(character: Char) {
+        private fun accept(character: Char, hide: Boolean) {
             if (character == '\n') { flushLine(); output.write("\n") }
             else {
                 // Inspect even characters omitted from the output buffer. Truncation is not a
@@ -98,10 +100,14 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
                     // The prefix can straddle a discarded output segment. Keep recognition
                     // independent of that segment and omit every suffix until a real terminator.
                     line.setLength(maxOf(0, line.length - scheme.length + 1))
+                    if (masked.length() > line.length) masked.clear(line.length, masked.length())
                     for (safe in "[URL omitted]") appendOutput(safe)
                     inUrl = true
                     urlPrefix.setLength(0)
-                } else appendOutput(character)
+                } else {
+                    if (hide && line.length < 65_536) masked.set(line.length)
+                    appendOutput(character)
+                }
             }
         }
         private fun appendOutput(character: Char) {
@@ -114,7 +120,7 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
                 sensitive || (atIndent && scalarIndent != null) -> "[REDACTED]"
                 else -> redactLine(raw)
             })
-            line.setLength(0); oversized = false
+            line.setLength(0); masked.clear(); oversized = false
             if (endOfLine) {
                 inspectCode('\n')
                 inUrl = false; urlPrefix.setLength(0)
@@ -134,6 +140,10 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
             }
         }
         private fun inspectCode(character: Char) {
+            // Outside code, a backslash escapes the next character. Inside code it is
+            // literal: even a backslash immediately before an exact closing run cannot
+            // extend that span. Keep this state across adjacent parts and output caps.
+            if (codeEscaped) { codeEscaped = false; return }
             if (character == '`') {
                 if (codeRun < Int.MAX_VALUE) codeRun++
                 return
@@ -144,6 +154,7 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
                 else if (codeRun == codeLength && codeRun < Int.MAX_VALUE) codeLength = 0
                 codeRun = 0
             }
+            codeEscaped = codeLength == 0 && character == '\\'
             if (awaitingValue && labelCodeLength > 0 && codeLength == 0) labelCodeLength = 0
         }
         private fun inspect(character: Char) {
@@ -260,7 +271,25 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
             window.append(character)
         }
         private fun redactLine(input: String): String {
-            var text = TOKEN.replace(input, "[REDACTED]")
+            // Find token and encoded-data boundaries on the original line as well. Masking
+            // a substring must not fragment a larger protected value into visible pieces.
+            for (match in TOKEN.findAll(input)) masked.set(match.range.first, match.range.last + 1)
+            for (match in BINARY.findAll(input)) {
+                if (masked.nextSetBit(match.range.first) in match.range) {
+                    masked.set(match.range.first, match.range.last + 1)
+                }
+            }
+            var text = if (masked.isEmpty) input else buildString {
+                var start = 0
+                var hidden = masked.nextSetBit(start)
+                while (hidden >= 0) {
+                    append(input, start, hidden)
+                    append("[REDACTED]")
+                    start = masked.nextClearBit(hidden)
+                    hidden = masked.nextSetBit(start)
+                }
+                append(input, start, input.length)
+            }
             text = BINARY.replace(text, "[Encoded content omitted]")
             return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
                 .replace("![", "[Image omitted] [")

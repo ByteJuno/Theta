@@ -12,6 +12,49 @@ import java.time.Instant
 import kotlin.test.*
 
 class SessionMarkdownExportTest {
+    @Test fun configuredSecretsCannotHideCredentialSyntaxFromTheScanner() {
+        val configured = listOf("password", "token", "secret", "'first", "use `", "https", "sk-")
+        for (label in listOf("password", "access_token", "client_secret")) {
+            for (input in listOf(
+                "$label: 'first\nprivate-tail'\nordinary prose.",
+                "use `$label: first\nprivate-tail`\nordinary prose.",
+                "$label: private-tail\nordinary prose."
+            )) {
+                for (parts in listOf(listOf(input), input.map { it.toString() })) {
+                    assertPrivateExport(input, listOf("private-tail", "first", label), "ordinary prose", parts, configured)
+                }
+            }
+        }
+        val out = StringWriter()
+        ExportRedactor(configured).stream(out).block("https://example.invalid/private-tail sk-privateValue ordinary prose."
+            .asSequence().map { it.toString() })
+        assertFalse(out.toString().contains("private-tail"))
+        assertFalse(out.toString().contains("privateValue"))
+        assertTrue(out.toString().endsWith("ordinary prose."))
+        assertEquals("ordinary pro[REDACTED]", ExportRedactor(configured).text("ordinary prose"))
+    }
+    @Test fun escapedBackticksBeforeCredentialDoNotCloseItsMultilineValue() {
+        for (slashes in listOf(1, 3)) {
+            for (prefix in listOf("note ", "note\n", "ordinary ".repeat(20))) {
+                for (label in listOf("password", "密码", "**api_key**")) {
+                    val input = "\\".repeat(slashes) + "` " + prefix + label + ": `first\namberMoth729`\nordinary prose"
+                    for (parts in listOf(listOf(input), input.map { it.toString() })) {
+                        assertPrivateExport(input, listOf("first", "amberMoth729"), "ordinary prose", parts)
+                    }
+                }
+            }
+        }
+    }
+    @Test fun escapedBackslashesAndLiteralBackslashesInsideCodePreserveExactSpanEndings() {
+        for (slashes in listOf(2, 4)) {
+            for (ticks in listOf("`", "``")) {
+                val input = "\\".repeat(slashes) + ticks + "use password: first\namberMoth729\\" + ticks + "\nordinary prose"
+                for (parts in listOf(listOf(input), input.map { it.toString() })) {
+                    assertPrivateExport(input, listOf("first", "amberMoth729"), "ordinary prose", parts)
+                }
+            }
+        }
+    }
     @Test fun codeSpanBeforeCredentialLabelSurvivesOrdinaryTextAndLineBoundaries() {
         for (ticks in listOf("`", "``")) {
             for (prefix in listOf("use ", "use\n", "use " + "ordinary ".repeat(20))) {
@@ -325,7 +368,7 @@ class SessionMarkdownExportTest {
         assertTrue(sink.written < 20_000)
     }
     private fun assertPrivateExport(input: String, secrets: List<String>, following: String?,
-        parts: List<String> = listOf(input)) = database().use { db ->
+        parts: List<String> = listOf(input), configured: List<String> = emptyList()) = database().use { db ->
         SqliteRunHistory.create(db, "s").use { history ->
             history.append(0, listOf(message(Role.USER, *parts.map { textPart(it) }.toTypedArray())))
             // Both automatic and explicit titles use the same redaction before compaction.
@@ -334,7 +377,7 @@ class SessionMarkdownExportTest {
             }?.let(::normalizedSessionTitle)
             for (title in listOfNotNull(input, legalTitle).distinct() + listOf(null)) {
                 val out = StringWriter()
-                exportSessionMarkdown(history, title, out, ExportRedactor())
+                exportSessionMarkdown(history, title, out, ExportRedactor(configured))
                 val markdown = out.toString()
                 val heading = markdown.substringBefore('\n')
                 val body = markdown.substringAfter("## User\n\n")
