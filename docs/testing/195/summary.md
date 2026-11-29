@@ -1,5 +1,31 @@
 # Issue 195 validation
 
+Current implementation: `fc571cd396bd305182553bb19e3b8285b43fd5fd`
+Validated tree: `3835a04461d38059e5702cd6b56cdeb75ae52181`
+Base included: `a7a42a85f44418be33b7e77635f38f28d6e47a7d`
+Remote PR branch included: `37c9f2292596ce63308e359c298e6feac29f575b`
+Branch: `auto/195-session-management`
+APK SHA: not generated.
+
+Third RETURN repairs YAML doubled single quotes and Markdown fenced credential values. Sensitive context survives adjacent text parts and over-limit lines, ends only on a confirmed closing delimiter, and conservatively omits unclosed blocks. One/two marker scalars resume same-line field scanning. Three new permanent regressions cover automatic/explicit titles and body privacy, ordinary text recovery, doubled-quote/backslash combinations, short/wrong/trailing-content/overindented endings, missing close, every-character part boundaries and 16 MiB lazy input. Recognition uses counters and existing bounded buffers. Earlier export filtering and search/paging fixes remain included. Existing assertions/timeouts remain intact. Only two agent-core source/test files changed; no protected files or dependencies changed.
+
+Full `python scripts/preflight.py` passed in 235.7s: core760/1skip, app1075/9skips, zero failures/errors; strict configuration cache reused and build cache disabled. Bilingual resources, storage fixture source/compile and lint passed (0 errors/117 warnings). Specified GPU `/opt/homelab-report/theta-gpu-test` passed19/19 in112.7s on the identical final tree: SessionMarkdownExportTest and ChatSessionManagementTest; TEST_HOST=gpu, GRADLE_EXIT=0. Commit tree equals tested tree.
+
+Failure history this round (raw evidence retained locally):
+- Independent reviewer third RETURN:2 tests executed,2 failed,BUILD FAILED in24s. YAML doubled quotes and Markdown fenced credentials leaked in both title and body. Original verdict/execution log preserved.
+- Local permanent red before production fix:13 tests,2 failures,23.3s. Expanded initial green:14/14 in19.1s.
+- First candidate tree33740b2741266ccb273fd5dcf5c9689803ad46e9: GPU19/19 in107.9s; full preflight passed239.8s. Not rebound to final head.
+- Additional boundary counterexample (one/two leading markers followed by another credential field) failed14/1 in17.0s. Fixed production scanning; retained assertions. Final full preflight/GPU above reran successfully on corrected tree.
+- Initial publication metadata validation stopped before file/state write due to an overbroad closing-reference string check. Corrected prose; implementation and test evidence unchanged.
+
+未生成 APK（APK SHA 未生成）；未操作手机或模拟器，当前构建视觉未验证。本轮只修复导出脱敏逻辑，没有界面改动。GPU 为 JVM/Robolectric 测试，不替代当前 APK 的系统保存选择器、文件提供方失败/进程重建、小屏/大字体/中英文/明暗主题和 API33 设备验收。超过 8 MiB 的单个历史批次仍安全拒绝；超长行、附件、原始工具参数/结果、回放数据和 URL 仍省略。脱敏覆盖配置凭据、标记凭据及 PEM；未闭合敏感引号/围栏保守省略，不宣称识别任意无标记未知秘密。新 head CI、R8/签名及正式最终回归仍由发布器和独立审核端继续。
+
+Raw evidence: `E:\Desktop\AI研究\theta-auto-loop\event-runs\0af766db-821d-4671-b881-94513952616c`. Publisher owns this unique summary and remote publication; independent reviewer owns CI/final regression/merge. Writer did not commit this summary or any probes/raw evidence.
+
+## Historical evidence (not rebound to current head)
+
+# Issue 195 validation
+
 Current implementation: `5c7688dae42265b9d28c9b9fb27540c033773269`
 Validated tree: `be9d5702d8d068b1a483ee3954b4ed45e4b0614d`
 Base included: `a7a42a85f44418be33b7e77635f38f28d6e47a7d`
