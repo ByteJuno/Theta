@@ -138,7 +138,8 @@ class ThetaAccessibilityService : AccessibilityService() {
                         if (node.isPassword) "" else shortScreenText(node.text?.toString().orEmpty()),
                         if (node.isPassword) "" else shortScreenText(node.contentDescription?.toString().orEmpty()),
                         bounds.left.coerceAtLeast(0), bounds.top.coerceAtLeast(0), bounds.right.coerceAtMost(32767), bounds.bottom.coerceAtMost(32767),
-                        node.isVisibleToUser, node.isClickable, node.isEditable, node.isScrollable, node.isPassword)
+                        node.isVisibleToUser, node.isClickable, node.isEditable, node.isScrollable, node.isPassword,
+                        node.viewIdResourceName.orEmpty(), node.isCheckable, node.isChecked, node.isSelected)
                     count++
                     for (i in 0 until node.childCount) {
                         if (count + queue.size >= SCREEN_SCAN_LIMIT) { truncated = true; break }
