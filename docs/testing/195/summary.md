@@ -1,5 +1,33 @@
 # Issue 195 validation
 
+Current implementation: `2ea1239f948d2ef5eb00247b7064ed7f47d903bc`
+Validated tree: `4b7dfeab7329ecb4899b996ec04e837e3adabb0b`
+Branch: `auto/195-session-management`
+APK SHA: not generated.
+
+Repaired the verified fifth privacy RETURN. Inline code containing both a credential label and its value retains the original backtick length until a matching end; incomplete spans remain private. URL recognition now uses a separate bounded streaming prefix/state, so discarding an oversized output segment cannot expose later URL parameters. Real URL terminators preserve following ordinary text; credential scanning continues through omitted URLs.
+
+Added three permanent regressions covering single/double backticks, English/Chinese/decorated labels, missing/mismatched/partial delimiters, adjacent character parts, supported URL scheme splits, real terminators, overlapping credential/URL context, automatic/custom titles, body output and lazy 16 MiB input. Existing 65,536-character output cap, 128-character context windows and all prior privacy assertions remain intact; URL recognition adds an 8-character window. Only two agent-core source/test files changed; no dependencies, host wiring or protected files changed.
+
+Implementation `2ea1239f948d2ef5eb00247b7064ed7f47d903bc`; validated tree `4b7dfeab7329ecb4899b996ec04e837e3adabb0b`. Final fetch included main `64c71d05068ea06ddb955ebcef8e9c319bde0e59` and remote PR head `718612fb3a02a6a2354c70488c919e3564c57dc4`. Both were ancestors before final checks; no merge was needed. Commit tree exactly matches final validation inputs.
+
+Full `python scripts/preflight.py` passed in 338.7s: fresh core767/1skip and app1105/9skips, zero failures/errors. Strict configuration cache stored; build cache disabled. Storage fixture source/compile, paired resources and lint passed (0 errors/121 warnings). Specified `/opt/homelab-report/theta-gpu-test` passed26/26 in125.1s on the same final tree: SessionMarkdownExportTest and ChatSessionManagementTest; TEST_HOST=gpu, GRADLE_EXIT=0.
+
+Failure history this round (original evidence retained locally):
+- Independent reviewer at `718612fb3a02a6a2354c70488c919e3564c57dc4`:2 tests/2 failures/25 seconds. Retrieved the matching verdict and execution log; both title/body leaks verified.
+- Local permanent red before production fix:21 tests/3 failures in41.96s, including the bounded oversized-context regression. First fix passed21/21 in34.58s. Added URL terminator, partial-label-close and mixed-context variants before final full preflight/GPU; all passed without further production edits.
+- Initial broad rules/state display had encoding/truncation; reread complete rules as UTF-8 and parsed entire state before lock acquisition. rg unavailable; used git/Python searches.
+- Read-only thread snapshots during full app tests showed the existing plugin startup-timeout case; the same run completed successfully without intervention or timeout changes. Second snapshot raced worker exit; this was diagnostic only. No assertion was removed or timeout expanded.
+- First publication metadata check stopped before file/state writes: an overly broad closing-reference word check also matched ordinary prose about delimiter endings. Corrected the prose/check; implementation and passing validation were unchanged.
+
+未生成 APK（APK SHA 未生成）；未操作手机或模拟器，当前构建视觉未验证。本轮仅修复 agent-core 导出脱敏逻辑，没有界面改动。GPU 为 JVM/Robolectric 回归，不替代当前 APK 的系统保存选择器、文件提供方失败/进程重建、小屏/大字体/中英文/明暗主题及 API33 设备验收。8 MiB 单批次安全拒绝、超长行/附件/原始工具数据省略保持；无法确认结束的敏感上下文保守省略，不宣称识别任意无标记未知秘密。新 head CI、R8/签名和正式最终回归由发布器及独立审核端继续。
+
+Raw evidence: `E:\Desktop\AI研究\theta-auto-loop\event-runs\c3aa34b0-21b3-4602-96c6-23baeb029f3f`. Writer committed implementation/tests only. No logs, XML, APKs or temporary probes committed.
+
+## Preserved previous evidence and failure history (historical SHAs only)
+
+# Issue 195 validation
+
 Current implementation: `3d8a3741e5b2c6a25c60115e6306bbb572a822f3`
 Validated tree: `e862b69549992da6ca90703b98a6bb996f5ed07f`
 Branch: `auto/195-session-management`
