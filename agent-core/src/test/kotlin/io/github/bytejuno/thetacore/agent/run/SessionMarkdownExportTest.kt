@@ -1,6 +1,7 @@
 package io.github.bytejuno.thetacore.agent.run
 
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import io.github.bytejuno.thetacore.agent.ledger.normalizedSessionTitle
 import io.github.bytejuno.thetacore.agent.ledger.AgentDatabase
 import io.github.bytejuno.thetacore.agent.protocol.*
 import org.junit.Test
@@ -11,6 +12,76 @@ import java.time.Instant
 import kotlin.test.*
 
 class SessionMarkdownExportTest {
+    @Test fun decoratedCredentialLabelsKeepTheirValuesPrivateAcrossTextParts() {
+        for (name in listOf("password", "api_key", "token", "密码", "密钥")) {
+            for (wrapper in listOf("**", "__", "`", "``", "**`")) {
+                val close = wrapper.reversed()
+                for (label in listOf("$wrapper$name$close:", "$wrapper$name:$close")) {
+                    val input = "$label amberMoth729\nordinary prose"
+                    for (parts in listOf(listOf(input), input.map { it.toString() })) {
+                        assertPrivateExport(input, listOf("amberMoth729"), "ordinary prose", parts)
+                    }
+                }
+            }
+        }
+        assertPrivateExport("**密码**：amberMoth729\nordinary prose", listOf("amberMoth729"), "ordinary prose")
+    }
+    @Test fun labelClosingMarkupCannotConsumeTheFollowingQuotedOrFencedValue() {
+        for (label in listOf("**password:**", "__密码：__", "`password:`", "``密钥：``", "**`password:`**")) {
+            for (value in listOf("\n```text\namberMoth729\n```", " \"first\namberMoth729\"", " `first\namberMoth729`")) {
+                val input = "$label$value\nordinary prose"
+                for (parts in listOf(listOf(input), input.map { it.toString() })) {
+                    assertPrivateExport(input, listOf("amberMoth729", "first"), "ordinary prose", parts)
+                }
+            }
+        }
+    }
+    @Test fun multilineInlineCredentialValuesRequireAnExactlyMatchingBacktickRun() {
+        for (ticks in listOf("`", "``")) {
+            val other = if (ticks.length == 1) "``" else "`"
+            val input = "password: "+ticks+"first\n"+other+"wrong-close\nlast-private"+ticks+"\nordinary prose"
+            for (parts in listOf(listOf(input), input.map { it.toString() })) {
+                assertPrivateExport(input, listOf("first", "wrong-close", "last-private"), "ordinary prose", parts)
+            }
+            assertPrivateExport("password: "+ticks+"first\nlast-private", listOf("first", "last-private"), null)
+            assertPrivateExport("password: "+ticks+"first\nlast-private"+other+"\nstill-private",
+                listOf("first", "last-private", "still-private"), null)
+            assertPrivateExport("password: "+ticks+"first\n  last-private"+ticks+", access_token:\n'other-private'\nordinary prose",
+                listOf("first", "last-private", "other-private"), "ordinary prose")
+            assertPrivateExport("password: "+ticks+"first"+ticks+", access_token:\n'other-private'\nordinary prose",
+                listOf("first", "other-private"), "ordinary prose")
+            assertPrivateExport("password: "+ticks+"first\\"+ticks+"\nordinary prose", listOf("first"), "ordinary prose")
+        }
+    }
+    @Test fun decoratedInlineCredentialsStayBoundedBeyondTheLineCap() {
+        for (ticks in listOf("`", "``")) {
+            val sink = object : Writer() {
+                var written = 0
+                val tail = StringBuilder()
+                override fun write(chars: CharArray, offset: Int, length: Int) {
+                    written += length
+                    for (i in offset until offset + length) {
+                        if (tail.length == 64) tail.deleteCharAt(0)
+                        tail.append(chars[i])
+                    }
+                }
+                override fun flush() {}
+                override fun close() {}
+            }
+            ExportRedactor().stream(sink).block(sequence {
+                yield("**password:"); yield("** "+ticks)
+                repeat(256) { yield("x".repeat(65_537)) }
+                yield("\nprivate-tail"); for (tick in ticks) yield(tick.toString())
+                yield("\nordinary prose")
+            })
+            assertTrue(sink.written < 20_000)
+            assertFalse(sink.tail.contains("private-tail"))
+            assertTrue(sink.tail.endsWith("ordinary prose"))
+        }
+        assertPrivateExport("x".repeat(65_536)+" **password:**\n``first\nprivate-tail``\nordinary prose",
+            listOf("first", "private-tail"), "ordinary prose")
+    }
+
     @Test fun yamlDoubledSingleQuotesKeepCredentialPrivateUntilTheClosingQuote() {
         for (value in listOf("first''fragment", "first''''fragment", "first\\''fragment")) {
             val input = "password: '$value\n  secret-tail'\nother: ordinary prose"
@@ -124,7 +195,10 @@ class SessionMarkdownExportTest {
         SqliteRunHistory.create(db, "s").use { history ->
             history.append(0, listOf(message(Role.USER, *parts.map { textPart(it) }.toTypedArray())))
             // Both automatic and explicit titles use the same redaction before compaction.
-            for (title in listOf(null, input)) {
+            val legalTitle = input.map { if (it.isWhitespace()) ' ' else it }.joinToString("").takeIf {
+                it.codePointCount(0, it.length) <= io.github.bytejuno.thetacore.agent.ledger.SESSION_TITLE_LIMIT
+            }?.let(::normalizedSessionTitle)
+            for (title in listOfNotNull(input, legalTitle).distinct() + listOf(null)) {
                 val out = StringWriter()
                 exportSessionMarkdown(history, title, out, ExportRedactor())
                 val markdown = out.toString()

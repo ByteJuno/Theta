@@ -29,6 +29,7 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
     internal inner class Stream(private val output: Writer) {
         private var privateKey = false
         private var awaitingValue = false
+        private var labelClosing = ""
         private var quoted: Char? = null
         private var singleQuotePending = false
         private var escaped = false
@@ -120,9 +121,10 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
             fence?.let {
                 sensitive = true
                 if (it.accept(character)) return
-                // One/two leading markers are a scalar. Resume scanning this same character
-                // so a subsequent field on the line can still start a multiline credential.
+                // A confirmed inline close (or a short tilde scalar) releases this character
+                // to field scanning, so another credential on the same line is still found.
                 fence = null
+                continuation = false; field.setLength(0)
             }
             appendWindow(pem, character)
             // Incomplete or unfamiliar PEM headers are conservatively private until a complete
@@ -156,6 +158,15 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
             if (awaitingValue) {
                 sensitive = true
                 if (character.isWhitespace()) return
+                if (labelClosing.isNotEmpty()) {
+                    if (character == labelClosing[0]) {
+                        labelClosing = labelClosing.drop(1)
+                        return
+                    }
+                    // A value can itself be styled inside a wider bold/code span. Only consume
+                    // the exact pending label suffix; a different marker begins the value.
+                    labelClosing = ""
+                }
                 awaitingValue = false
                 field.setLength(0)
                 if (character in "\"'") {
@@ -177,7 +188,14 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
                 val match = CREDENTIAL.find(field)
                 if (match != null && match.range.last == field.length - 1) {
                     sensitive = true; awaitingValue = true; valueIndent = indent
-                    scalarIndent = null; field.setLength(0)
+                    scalarIndent = null
+                    // CREDENTIAL starts at the label, leaving its adjacent opening wrappers in
+                    // the bounded window. Consume only their still-unclosed reversed suffix.
+                    val opening = field.substring(0, match.range.first).takeLastWhile { it in "*_`" }
+                    val closing = opening.reversed()
+                    val consumed = match.groups[2]?.value.orEmpty().filter { it in "*_`" }
+                    labelClosing = if (closing.startsWith(consumed)) closing.drop(consumed.length) else ""
+                    field.setLength(0)
                 }
             }
         }
@@ -193,26 +211,41 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
                 .replace("![", "[Image omitted] [")
         }
     }
-    /** Constant-space fence recognition, including over-limit lines and split delimiters. */
+    /** Constant-space Markdown delimiters, including over-limit lines and split runs.
+     * Inline code closes on an exact backtick run; fenced blocks close on a line-only run.
+     * Unlike a rendering parser, an unclosed sensitive span never falls back to literal text.
+     */
     private class CredentialFence(private val marker: Char) {
         var length = 1
             private set
         private var opening = true
         private var openingRun = true
+        private var inline = false
         private var closingLength = 0
         private var leadingSpaces = 0
         private var trailingSpace = false
         private var closingValid = true
 
         fun accept(character: Char): Boolean {
-            if (opening) {
-                if (openingRun && character == marker) {
+            if (openingRun) {
+                if (character == marker) {
                     if (length < Int.MAX_VALUE) length++
-                } else {
-                    openingRun = false
-                    if (length < 3) return false
+                    return true
                 }
-            } else if (closingValid) {
+                openingRun = false
+                if (length < 3) {
+                    if (marker != '`') return false
+                    inline = true
+                }
+            }
+            if (inline) {
+                if (character == marker) {
+                    if (closingLength < Int.MAX_VALUE) closingLength++
+                } else {
+                    if (closingLength == length && length < Int.MAX_VALUE) return false
+                    closingLength = 0
+                }
+            } else if (!opening && closingValid) {
                 when {
                     closingLength == 0 && character == ' ' -> {
                         leadingSpaces++
@@ -229,9 +262,18 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
         }
 
         fun endLine(): Boolean {
+            if (openingRun) {
+                openingRun = false
+                inline = marker == '`' && length < 3
+            }
+            if (inline) {
+                val closed = closingLength == length && length < Int.MAX_VALUE
+                closingLength = 0
+                return closed
+            }
             if (opening) {
                 opening = false
-                return length < 3 // A plain scalar starting with one/two markers, not a fence.
+                return length < 3 // One/two tildes remain a plain scalar.
             }
             val closed = closingValid && closingLength >= length && length < Int.MAX_VALUE
             closingLength = 0; leadingSpaces = 0; trailingSpace = false; closingValid = true
@@ -241,7 +283,7 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
     override fun toString() = "ExportRedactor([REDACTED])"
     companion object {
         private val PEM_END = Regex("-----END [A-Z0-9 ]+-----$")
-        private val CREDENTIAL = Regex("(?i)(?:api[ _-]?key|access[ _-]?token|refresh[ _-]?token|id[ _-]?token|client[ _-]?secret|password|passwd|authorization|cookie|credential|secret|密钥|密码|令牌|凭据|\\btoken\\b)[\\\"'\\s]*[:=：]|\\b(?:bearer|basic)\\s+")
+        private val CREDENTIAL = Regex("(?i)(api[ _-]?key|access[ _-]?token|refresh[ _-]?token|id[ _-]?token|client[ _-]?secret|password|passwd|authorization|cookie|credential|secret|密钥|密码|令牌|凭据|(?<![\\p{L}\\p{N}])token)([\\\"'\\s*_`]*)([:=：])|\\b(?:bearer|basic)\\s+")
         private val TOKEN = Regex("(?:\\b(?:sk-|gh[pousr]_|github_pat_|AIza)[A-Za-z0-9_-]+|\\beyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)?)")
         private val URL = Regex("(?i)(?:https?://|data:|file:|content:)[^\\s<>]+")
         private val BINARY = Regex("[A-Za-z0-9+/=_-]{128,}")
