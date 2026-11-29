@@ -528,6 +528,62 @@ class QuickEntryActivityTest {
         } finally { release.complete(Unit); controller.pause().stop().destroy() }
     }
 
+    @Test @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun ordinaryCameraResultSurvivesRecreation() = cameraAcrossRecreation(false)
+
+    @Test @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun expandedCameraResultSurvivesRecreation() = cameraAcrossRecreation(true)
+
+    private fun cameraAcrossRecreation(expanded: Boolean) {
+        val intent = Intent(host, MainActivity::class.java).apply {
+            if (expanded) action = QuickEntryContract.ACTION_FULL_CHAT
+        }
+        val first = Robolectric.buildActivity(MainActivity::class.java, intent).setup().visible()
+        val saved = Bundle()
+        val requestCode: Int
+        try {
+            compose.onNodeWithContentDescription(host.getString(R.string.chat_add_attachment)).performClick()
+            compose.onNodeWithText(host.getString(R.string.chat_image_take_photo)).performClick()
+            val started = requireNotNull(shadowOf(first.get()).nextStartedActivityForResult)
+            requestCode = started.requestCode
+            assertEquals(android.provider.MediaStore.ACTION_IMAGE_CAPTURE, started.intent.action)
+            first.saveInstanceState(saved)
+        } finally { first.pause().stop().destroy() }
+        val restored = Robolectric.buildActivity(MainActivity::class.java, intent)
+            .create(saved).start().restoreInstanceState(saved).resume().visible()
+        try {
+            compose.waitForIdle()
+            val bitmap = android.graphics.Bitmap.createBitmap(2, 2, android.graphics.Bitmap.Config.ARGB_8888)
+            val dispatched = restored.get().activityResultRegistry.dispatchResult(requestCode, android.app.Activity.RESULT_OK,
+                Intent().putExtra("data", bitmap))
+            val deadline = System.nanoTime() + 5_000_000_000L
+            while (owner.composerDrafts[session].images.isEmpty() && System.nanoTime() < deadline) { pump(); Thread.sleep(5) }
+            val images = owner.composerDrafts[session].images.size
+            assertTrue("The restored Activity must recognize the original result request", dispatched)
+            assertEquals("A returned photo must reach its original composer after recreation", 1, images)
+        } finally { restored.pause().stop().destroy() }
+    }
+
+    @Test fun restoredExpansionDoesNotOverrideLaterPluginNavigation() {
+        val intent = Intent(host, MainActivity::class.java).setAction(QuickEntryContract.ACTION_FULL_CHAT)
+        val first = Robolectric.buildActivity(MainActivity::class.java, intent).setup().visible()
+        val saved = Bundle()
+        try {
+            compose.onNodeWithContentDescription(host.getString(R.string.chat_open_drawer)).performClick()
+            compose.onNodeWithText(host.getString(R.string.chat_plugins)).performClick()
+            compose.onNodeWithText(host.getString(R.string.plugins_title)).assertExists()
+            first.saveInstanceState(saved)
+        } finally { first.pause().stop().destroy() }
+        val restored = Robolectric.buildActivity(MainActivity::class.java, intent)
+            .create(saved).start().restoreInstanceState(saved).resume().visible()
+        try {
+            compose.onNodeWithText(host.getString(R.string.plugins_title)).assertExists()
+            restored.newIntent(Intent(host, MainActivity::class.java).setAction(QuickEntryContract.ACTION_FULL_CHAT))
+            compose.onNodeWithContentDescription(host.getString(R.string.chat_add_attachment)).assertExists()
+            compose.onNodeWithText(host.getString(R.string.plugins_title)).assertDoesNotExist()
+        } finally { restored.pause().stop().destroy() }
+    }
+
     @Test fun expandingClosesCodePageAndClearsItsJournal() = checkExpansion(false)
     @Test fun expandingClosesDataPageAndClearsItsJournal() = checkExpansion(true)
 

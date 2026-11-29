@@ -88,6 +88,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        fullChatRequest = savedInstanceState?.getInt(io.github.bytejuno.thetacore.entry.QuickEntryContract.SAVED_FULL_CHAT_REQUEST) ?: 0
         if (savedInstanceState == null) receive(intent)
         val host = application as ThetaApplication
         val manager = host.plugins
@@ -96,6 +97,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             ThetaCoreApp(manager, incoming, recovery, host.crashRecovery, pageLease, resumed, fullChatRequest, onIncomingTaken = { incoming = null })
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        // This is also ChatRoute's saveable-state identity, including pending picker results.
+        outState.putInt(io.github.bytejuno.thetacore.entry.QuickEntryContract.SAVED_FULL_CHAT_REQUEST, fullChatRequest)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -166,7 +173,14 @@ private fun ThetaCoreApp(
         dataPage = null
     }
 
-    LaunchedEffect(fullChatRequest) { if (fullChatRequest > 0) { leavePage(); showPlugins = false } }
+    var handledFullChatRequest by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(fullChatRequest) {
+        if (fullChatRequest > handledFullChatRequest) {
+            leavePage()
+            showPlugins = false
+            handledFullChatRequest = fullChatRequest
+        }
+    }
 
     fun operate(action: suspend () -> Unit) {
         scope.launch {
