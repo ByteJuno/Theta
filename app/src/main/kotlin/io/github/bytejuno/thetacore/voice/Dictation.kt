@@ -1,0 +1,98 @@
+package io.github.bytejuno.thetacore.voice
+
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import androidx.compose.runtime.*
+import io.github.bytejuno.thetacore.R
+
+internal interface DictationBackend {
+    fun start(partial: (String) -> Unit, finish: (String?, Int?) -> Unit)
+    fun stop()
+    fun close()
+}
+
+internal fun appendDictation(draft: String, result: String): String {
+    val words = result.trim()
+    if (words.isEmpty()) return draft
+    return if (draft.isEmpty() || draft.last().isWhitespace()) draft + words else "$draft $words"
+}
+
+internal class Dictation(private val create: () -> DictationBackend, private val append: (String) -> Unit) {
+    private var backend: DictationBackend? = null
+    var listening by mutableStateOf(false)
+        private set
+    var preview by mutableStateOf("")
+        private set
+    var error by mutableStateOf<Int?>(null)
+        private set
+
+    fun start(granted: Boolean) {
+        close()
+        error = null
+        if (!granted) { error = R.string.voice_permission; return }
+        try {
+            val current = create()
+            backend = current
+            listening = true
+            current.start({ if (backend === current) preview = it }) { result, failure ->
+                if (backend === current) {
+                    close()
+                    error = failure
+                    if (!result.isNullOrBlank()) append(result)
+                }
+            }
+        } catch (_: SecurityException) { fail(R.string.voice_permission) }
+        catch (_: RuntimeException) { fail(R.string.voice_recognizer_missing) }
+    }
+
+    fun stop() {
+        try { backend?.stop() } catch (_: RuntimeException) { fail(R.string.voice_recognition_failed) }
+    }
+
+    private fun fail(reason: Int) { close(); error = reason }
+
+    fun close() {
+        val previous = backend
+        backend = null
+        listening = false
+        preview = ""
+        previous?.close()
+    }
+}
+
+internal class SystemDictation(context: Context) : DictationBackend {
+    private val recognizer = run {
+        check(SpeechRecognizer.isRecognitionAvailable(context))
+        SpeechRecognizer.createSpeechRecognizer(context)
+    }
+    override fun start(partial: (String) -> Unit, finish: (String?, Int?) -> Unit) {
+        fun first(bundle: Bundle?) = bundle?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+        recognizer.setRecognitionListener(object : RecognitionListener {
+            override fun onPartialResults(partialResults: Bundle?) { first(partialResults)?.let(partial) }
+            override fun onResults(results: Bundle?) {
+                val text = first(results)
+                finish(text, if (text.isNullOrBlank()) R.string.voice_no_speech else null)
+            }
+            override fun onError(error: Int) = finish(null, when (error) {
+                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> R.string.voice_permission
+                SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> R.string.voice_no_speech
+                else -> R.string.voice_recognition_failed
+            })
+            override fun onReadyForSpeech(params: Bundle?) = Unit
+            override fun onBeginningOfSpeech() = Unit
+            override fun onRmsChanged(rmsdB: Float) = Unit
+            override fun onBufferReceived(buffer: ByteArray?) = Unit
+            override fun onEndOfSpeech() = Unit
+            override fun onEvent(eventType: Int, params: Bundle?) = Unit
+        })
+        recognizer.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true))
+    }
+    override fun stop() = recognizer.stopListening()
+    override fun close() = recognizer.destroy()
+}
