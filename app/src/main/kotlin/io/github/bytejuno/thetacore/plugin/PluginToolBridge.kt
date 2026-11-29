@@ -319,6 +319,9 @@ internal class PluginToolBridge(
                     if (!shouldRetry) return
                     capacity.nextRelease.await()
                 } catch (timeout: MetadataCaptureTimeoutException) {
+                    // Publish the diagnostic before marking the initial registration settled.
+                    // A startup waiter (or a concurrent reconciliation) can resume immediately.
+                    onRegistrationError(binding.pluginId, next.id, timeout)
                     val hasMorePending = synchronized(lock) {
                         if (binding.inFlight?.registrationId == next.registrationId) binding.inFlight = null
                         if (!binding.closed && binding.tools.any { it.registrationId == next.registrationId }) {
@@ -331,7 +334,6 @@ internal class PluginToolBridge(
                             entry.registrationId !in binding.registered && entry.registrationId !in binding.failed
                         }
                     }
-                    onRegistrationError(binding.pluginId, next.id, timeout)
                     if (hasMorePending && !target.isBudgetClosed()) {
                         timeout.actualExited.await()
                     }

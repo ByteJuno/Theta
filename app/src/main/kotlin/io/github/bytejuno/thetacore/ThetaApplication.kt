@@ -26,7 +26,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 
-class ThetaApplication : Application() {
+class ThetaApplication : Application(), androidx.work.Configuration.Provider {
+    override val workManagerConfiguration get() = androidx.work.Configuration.Builder().build()
+    internal val automation by lazy { io.github.bytejuno.thetacore.automation.AutomationRuntime(this) }
     internal val plugins by lazy { PluginManager(this) }
     internal val approvalSettings by lazy { io.github.bytejuno.thetacore.chat.ChatApprovalSettingsStore.android(this) }
     internal val providerSettings by lazy { io.github.bytejuno.thetacore.provider.OpenAiSettingsStore.android(this) }
@@ -123,5 +125,6 @@ class ThetaApplication : Application() {
                 throw error
             }
         }
+        automation.install()
     }
 }

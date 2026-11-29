@@ -96,6 +96,14 @@ class OpenAiSettingsStore internal constructor(
             .withReasoningCapabilityRecorder { recordUnsupportedReasoning(catalog, requireNotNull(catalog.bindings.activeChatModelRef)) }
     }
 
+    /** A scheduled task binds a model without changing the interactive selection. */
+    internal fun snapshotForScheduledRun(ref: ModelRef): OpenAiRunSnapshot = synchronized(lock) {
+        val catalog = readConnections()
+        require(catalog.resolve(ref).second.chat)
+        catalog.snapshot(ref).withImageSnapshot(catalog.bindings.activeImageModelRef?.let { catalog.snapshot(it, image = true) })
+            .withReasoningCapabilityRecorder { recordUnsupportedReasoning(catalog, ref) }
+    }
+
     private fun recordUnsupportedReasoning(admitted: ConnectionsRecord, ref: ModelRef) = synchronized(lock) {
         val current = readConnections()
         val (old, model) = admitted.resolve(ref)

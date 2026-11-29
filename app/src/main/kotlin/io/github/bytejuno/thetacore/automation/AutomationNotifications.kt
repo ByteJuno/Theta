@@ -1,0 +1,58 @@
+package io.github.bytejuno.thetacore.automation
+
+import android.Manifest
+import android.app.*
+import android.content.*
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.os.Build
+import androidx.work.ForegroundInfo
+import io.github.bytejuno.thetacore.MainActivity
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.entry.QuickEntryContract
+
+internal const val AUTOMATION_SESSION = "automation_session"
+private const val AUTOMATION_CHANNEL = "scheduled_tasks"
+
+internal fun scheduledStatusLabel(status: ScheduledStatus): Int = when (status) {
+    ScheduledStatus.READY -> R.string.automation_ready
+    ScheduledStatus.RUNNING -> R.string.automation_running
+    ScheduledStatus.COMPLETE -> R.string.automation_complete
+    ScheduledStatus.ATTENTION -> R.string.automation_attention
+    ScheduledStatus.FAILED -> R.string.automation_failed
+    ScheduledStatus.SAFE_MODE -> R.string.automation_safe_mode
+    ScheduledStatus.BUSY -> R.string.automation_busy
+    ScheduledStatus.INTERRUPTED -> R.string.automation_interrupted
+}
+
+internal fun automationSessionIntent(context: Context, session: String?) = Intent(context, MainActivity::class.java)
+    .setAction(QuickEntryContract.ACTION_FULL_CHAT).putExtra(AUTOMATION_SESSION, session)
+    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+
+private fun automationNotification(context: Context, task: ScheduledTask, running: Boolean, executionId: String? = null): Notification {
+    val manager = context.getSystemService(NotificationManager::class.java)
+    manager.createNotificationChannel(NotificationChannel(AUTOMATION_CHANNEL,
+        context.getString(R.string.automation_title), NotificationManager.IMPORTANCE_DEFAULT))
+    val status = context.getString(scheduledStatusLabel(if (running) ScheduledStatus.RUNNING else task.status))
+    val text = listOf(status, task.summary).filter { it.isNotBlank() }.joinToString("\n")
+    val intent = automationSessionIntent(context, task.sessionId).setData(android.net.Uri.parse("theta-automation:${task.id}"))
+    val pending = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    return Notification.Builder(context, AUTOMATION_CHANNEL).setSmallIcon(R.drawable.ic_chat_task)
+        .setContentTitle(task.name).setContentText(status).setStyle(Notification.BigTextStyle().bigText(text))
+        .setContentIntent(pending).setVisibility(Notification.VISIBILITY_PRIVATE).setOnlyAlertOnce(running)
+        .setOngoing(running).setAutoCancel(!running).setCategory(if (running) Notification.CATEGORY_SERVICE else Notification.CATEGORY_STATUS)
+        .apply { executionId?.let { token -> addAction(io.github.bytejuno.thetacore.chat.chatTaskStopAction(context, token)) } }
+        .build()
+}
+
+internal fun automationForeground(context: Context, task: ScheduledTask, executionId: String): ForegroundInfo {
+    val notification = automationNotification(context, task, true, executionId)
+    return if (Build.VERSION.SDK_INT >= 34) ForegroundInfo(18201, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        else ForegroundInfo(18201, notification)
+}
+
+internal fun notifyAutomation(context: Context, task: ScheduledTask) {
+    if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+    context.getSystemService(NotificationManager::class.java).notify("automation:${task.id}", 18202,
+        automationNotification(context, task, false))
+}
