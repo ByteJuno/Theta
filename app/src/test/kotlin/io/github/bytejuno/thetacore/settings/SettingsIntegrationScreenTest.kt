@@ -1,0 +1,140 @@
+package io.github.bytejuno.thetacore.settings
+
+import android.app.Application
+import androidx.activity.ComponentActivity
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.unit.Density
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.root.RootPermissionCheck
+import io.github.bytejuno.thetacore.storage.AesGcmSecretCipher
+import io.github.bytejuno.thetacore.web.*
+import kotlinx.coroutines.*
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.nio.file.Files
+import javax.crypto.KeyGenerator
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [33], qualifiers = "en-w360dp-h640dp-mdpi")
+class SettingsIntegrationScreenTest {
+    @get:Rule val rule = createEmptyComposeRule()
+    private fun screen(fontScale: Float = 1f, dark: Boolean = false, content: @Composable () -> Unit,
+        block: (ComponentActivity) -> Unit) {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            activity.setContentView(ComposeView(activity).apply {
+                setContent {
+                    CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
+                        MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) { content() }
+                    }
+                }
+            })
+            rule.waitForIdle(); block(activity)
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun hubHasOneSearchAndOneDeviceEntryAndNavigatesBackToHub() {
+        val navigator = SettingsNavigator(SettingsNavigation().open(SettingsDestination.HOME))
+        screen(content = {
+            when (navigator.navigation.current) {
+                SettingsDestination.HOME -> SettingsHome(navigator::open, navigator::back)
+                else -> SettingsPage("Child", navigator::back) {}
+            }
+        }) { activity ->
+            for ((label, destination) in listOf(R.string.web_title to SettingsDestination.WEB_SEARCH,
+                R.string.device_permissions_title to SettingsDestination.DEVICE_PERMISSIONS)) {
+                rule.onAllNodesWithText(activity.getString(label)).assertCountEquals(1)
+                rule.onNodeWithText(activity.getString(label)).performScrollTo().performClick()
+                assertEquals(destination, navigator.navigation.current)
+                rule.onNodeWithContentDescription(activity.getString(R.string.settings_back)).performClick()
+                assertEquals(SettingsDestination.HOME, navigator.navigation.current)
+            }
+        }
+    }
+
+    @Test fun openingAndRecomposingDiagnosticsNeverRunsRootUntilClick() {
+        var checks = 0
+        var redraw by mutableStateOf(false)
+        screen(content = {
+            Text(if (redraw) "B" else "A")
+            DevicePermissionsScreen(back = {}, checkPermission = { checks++; RootPermissionCheck.UNAVAILABLE })
+        }) { activity ->
+            assertEquals(0, checks)
+            rule.runOnIdle { redraw = true }; rule.waitForIdle()
+            assertEquals(0, checks)
+            rule.onNodeWithText(activity.getString(R.string.device_root_check)).performScrollTo().performClick()
+            rule.waitForIdle(); assertEquals(1, checks)
+            rule.onNodeWithText(activity.getString(R.string.device_root_unavailable)).assertExists()
+        }
+    }
+
+    private fun permissionsLayout(fontScale: Float, dark: Boolean) {
+        var root = 0; var accessibility = 0; var overlay = 0
+        screen(fontScale, dark, content = {
+            DevicePermissionsContent(DevicePermissionsStatus(false, true, false), false, RootPermissionCheck.DENIED,
+                true, {}, { root++ }, { accessibility++ }, { overlay++ })
+        }) { activity ->
+            rule.onNodeWithText(activity.getString(R.string.device_control_accessibility)).assertExists()
+            for (id in listOf(R.string.device_root_check, R.string.device_accessibility_open, R.string.device_overlay_open)) {
+                val node = rule.onNodeWithText(activity.getString(id)).performScrollTo()
+                val bounds = node.fetchSemanticsNode().boundsInRoot
+                assertTrue("$id $bounds", bounds.left >= 0f && bounds.right <= 360f && bounds.height >= 48f)
+                node.performClick()
+            }
+            rule.onNodeWithText(activity.getString(R.string.device_settings_failed)).performScrollTo().assertIsDisplayed()
+            assertEquals(listOf(1, 1, 1), listOf(root, accessibility, overlay))
+        }
+    }
+    @Test fun englishSmallScreenLargeTextActionsRemainReachable() = permissionsLayout(1.6f, false)
+    @Test @Config(qualifiers = "zh-w360dp-h640dp-mdpi")
+    fun chineseSmallScreenLargeTextDarkActionsRemainReachable() = permissionsLayout(1.6f, true)
+
+    @Test fun checkingDisablesRepeatedRootActionAndShowsProgress() {
+        screen(content = {
+            DevicePermissionsContent(DevicePermissionsStatus(true, true, null), true, null, false, {},
+                { error("Disabled") }, {}, {})
+        }) { activity ->
+            rule.onNodeWithText(activity.getString(R.string.device_control_root)).assertExists()
+            rule.onNodeWithText(activity.getString(R.string.device_root_checking)).performScrollTo().assertIsNotEnabled()
+        }
+    }
+
+    @Test fun fullScreenWebSearchKeepsEncryptedKeyAndRequiresClearConfirmation() = runBlocking {
+        val directory = Files.createTempDirectory("settings-web-test").toFile()
+        val job = SupervisorJob()
+        val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val store = WebSearchSettingsStore(directory, AesGcmSecretCipher("settings-test") { key }, CoroutineScope(job + Dispatchers.IO))
+        try {
+            store.save(WebSearchSettings(SearchBackend.BRAVE, WebSearchSettings.BRAVE_ENDPOINT, "test-only-credential"))
+            var back = 0
+            screen(content = { WebSearchSettingsScreen(store) { back++ } }) { activity ->
+                rule.waitUntil { rule.onAllNodesWithText(activity.getString(R.string.web_keep_key)).fetchSemanticsNodes().isNotEmpty() }
+                rule.onAllNodesWithText(activity.getString(R.string.web_title)).assertCountEquals(1)
+                rule.onNodeWithText("test-only-credential", substring = true).assertDoesNotExist()
+                rule.onNodeWithText(activity.getString(R.string.web_save)).performScrollTo().performClick()
+                rule.waitUntil { rule.onAllNodesWithText(activity.getString(R.string.web_saved)).fetchSemanticsNodes().isNotEmpty() }
+                assertEquals("test-only-credential", runBlocking { store.read().value!!.key })
+                rule.onNodeWithText(activity.getString(R.string.web_clear)).performScrollTo().performClick()
+                rule.onNodeWithText(activity.getString(R.string.web_cancel)).performClick()
+                assertNotNull(runBlocking { store.read().value })
+                rule.onNodeWithText(activity.getString(R.string.web_clear)).performClick()
+                rule.onNodeWithText(activity.getString(R.string.web_confirm)).performClick()
+                rule.waitUntil { rule.onAllNodesWithText(activity.getString(R.string.web_cleared)).fetchSemanticsNodes().isNotEmpty() }
+                assertNull(runBlocking { store.read().value })
+                rule.onNodeWithContentDescription(activity.getString(R.string.settings_back)).performClick()
+                assertEquals(1, back)
+            }
+        } finally { job.cancelAndJoin(); directory.deleteRecursively() }
+    }
+}

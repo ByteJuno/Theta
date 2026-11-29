@@ -14,20 +14,7 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
     navigate: (SettingsDestination) -> Unit, back: () -> Unit, personaEnabled: Boolean) {
     val strings = uiStrings()
     when (destination) {
-        SettingsDestination.HOME -> SettingsPage(strings.get(R.string.chat_settings), back) {
-            SettingsGroup(R.string.settings_models_agent, listOf(
-                R.string.providers_title to SettingsDestination.PROVIDERS,
-                R.string.settings_personas_skills to SettingsDestination.PERSONAS,
-                R.string.memory_title to SettingsDestination.MEMORY,
-                R.string.automation_title to SettingsDestination.AUTOMATION,
-                R.string.mcp_title to SettingsDestination.MCP), navigate)
-            SettingsGroup(R.string.settings_safety, listOf(R.string.chat_approval_settings to SettingsDestination.SAFETY), navigate)
-            SettingsGroup(R.string.settings_customization, listOf(R.string.settings_appearance to SettingsDestination.APPEARANCE), navigate)
-            SettingsGroup(R.string.settings_system, listOf(
-                R.string.language_title to SettingsDestination.LANGUAGE,
-                R.string.floating_progress_title to SettingsDestination.FLOATING_PROGRESS,
-                R.string.background_title to SettingsDestination.BACKGROUND), navigate)
-        }
+        SettingsDestination.HOME -> SettingsHome(navigate, back)
         SettingsDestination.PROVIDERS -> ProviderScreen(host, back)
         SettingsDestination.SAFETY -> ChatApprovalDialog(host, back) { navigate(SettingsDestination.TOOLS) }
         SettingsDestination.TOOLS -> ToolApprovalDialog(host, back)
@@ -39,7 +26,29 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
         SettingsDestination.LANGUAGE -> SettingsPage(strings.get(R.string.language_title), back) { AppLanguageSetting() }
         SettingsDestination.BACKGROUND -> SettingsPage(strings.get(R.string.background_title), back) { BackgroundDiagnostics() }
         SettingsDestination.FLOATING_PROGRESS -> io.github.bytejuno.thetacore.overlay.FloatingProgressSettings(host, back)
+        SettingsDestination.WEB_SEARCH -> io.github.bytejuno.thetacore.web.WebSearchSettingsScreen(back)
+        SettingsDestination.DEVICE_PERMISSIONS -> DevicePermissionsScreen(back)
         SettingsDestination.CHAT -> Unit
+    }
+}
+
+@Composable
+internal fun SettingsHome(navigate: (SettingsDestination) -> Unit, back: () -> Unit) {
+    SettingsPage(uiStrings().get(R.string.chat_settings), back) {
+        SettingsGroup(R.string.settings_models_agent, listOf(
+            R.string.providers_title to SettingsDestination.PROVIDERS,
+            R.string.settings_personas_skills to SettingsDestination.PERSONAS,
+            R.string.memory_title to SettingsDestination.MEMORY,
+            R.string.web_title to SettingsDestination.WEB_SEARCH,
+            R.string.automation_title to SettingsDestination.AUTOMATION,
+            R.string.mcp_title to SettingsDestination.MCP), navigate)
+        SettingsGroup(R.string.settings_safety, listOf(R.string.chat_approval_settings to SettingsDestination.SAFETY), navigate)
+        SettingsGroup(R.string.settings_customization, listOf(R.string.settings_appearance to SettingsDestination.APPEARANCE), navigate)
+        SettingsGroup(R.string.settings_system, listOf(
+            R.string.device_permissions_title to SettingsDestination.DEVICE_PERMISSIONS,
+            R.string.language_title to SettingsDestination.LANGUAGE,
+            R.string.floating_progress_title to SettingsDestination.FLOATING_PROGRESS,
+            R.string.background_title to SettingsDestination.BACKGROUND), navigate)
     }
 }
 

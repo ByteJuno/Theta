@@ -114,6 +114,14 @@ class PluginsScreenTest {
         assertTrue("Footer must be scroll-reachable", matches(text(R.string.plugin_env_advisory_notice)).single().boundsInRoot.height > 0f)
     }
 
+    @Test fun webSearchConfigurationIsNoLongerEmbeddedInAnyPluginFilter() = withScreen {
+        for (tab in listOf(R.string.plugins_filter_all, R.string.plugins_filter_code, R.string.plugins_filter_data,
+            R.string.plugins_filter_environment)) {
+            click(tab)
+            assertEquals(0, count(R.string.web_title))
+        }
+    }
+
     @Test fun everyFilterShowsOnlyItsSectionsAndOneDisclaimer() = withScreen {
         for ((tab, sections) in listOf(
             R.string.plugins_filter_code to listOf(1, 0, 0), R.string.plugins_filter_data to listOf(0, 1, 0),

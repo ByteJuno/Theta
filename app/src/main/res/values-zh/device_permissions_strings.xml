@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_permissions_title">设备权限与控屏诊断</string>
+    <string name="device_control_title">控屏后端</string>
+    <string name="device_control_root">Root 优先</string>
+    <string name="device_control_accessibility">无障碍回退</string>
+    <string name="device_control_not_ready">未就绪</string>
+    <string name="device_permissions_advisory">依据上次 Root 检测结果与当前无障碍服务连接状态。可用性可能变化，每次操作仍会核对权限。</string>
+    <string name="device_root_title">Root 桥</string>
+    <string name="device_root_confirmed">上次显式操作已确认 Root 权限。</string>
+    <string name="device_root_unconfirmed">尚未确认 Root 权限，或上次操作未能获得权限。</string>
+    <string name="device_root_explicit">打开此页不会请求 Root。点击检测后，Root 管理器可能弹出授权提示。</string>
+    <string name="device_root_check">检测 Root 权限</string>
+    <string name="device_root_checking">正在检测 Root…</string>
+    <string name="device_root_success">已确认 Root 权限。</string>
+    <string name="device_root_denied">Root 权限被拒绝。可在 Root 管理器中允许 Theta 后重试。</string>
+    <string name="device_root_unavailable">当前设备无法使用 Root。</string>
+    <string name="device_root_failed">Root 检测未成功完成。请检查 Root 管理器后重试。</string>
+    <string name="device_accessibility_title">无障碍控屏服务</string>
+    <string name="device_accessibility_ready">Theta 无障碍服务已连接，可以使用。</string>
+    <string name="device_accessibility_not_ready">Theta 无障碍服务未开启或尚未连接。请在系统无障碍设置中启用 Theta。</string>
+    <string name="device_accessibility_open">打开无障碍设置</string>
+    <string name="device_overlay_title">悬浮进度条权限</string>
+    <string name="device_overlay_granted">已允许显示在其他应用上层。悬浮进度条仍由设置中的独立开关控制。</string>
+    <string name="device_overlay_denied">未允许显示在其他应用上层。控屏功能不依赖此权限。</string>
+    <string name="device_overlay_unknown">无法读取权限状态，请前往系统设置核对。</string>
+    <string name="device_overlay_open">打开悬浮窗权限设置</string>
+    <string name="device_settings_failed">无法打开系统设置。请手动打开 Android 设置，在无障碍或显示在其他应用上层中找到 Theta。</string>
+</resources>
