@@ -50,3 +50,11 @@ Publisher must record this single summary, fetch/recheck both remote refs, then 
 - 失败历史：首跑 2 项探针中 1 项失败，原因是审核探针错误假定成功完成后的任务链仍禁止新请求，并在异步请求结束前观察状态；迟到退出核对探针通过。改为区分完成和暂停、等待执行结束后，2 项探针通过：完成后的显式新请求成功，暂停后的发送确实被拒绝。另一个界面探针首跑因测试夹具公开成员暴露 internal 类型而编译失败（0 项执行）；限定夹具可见性后 1 项通过，确认无效继续按钮。未放宽超时或删除原有断言。
 - 修复后使用指定 `/opt/homelab-report/theta-gpu-test :app:testDebugUnitTest` 运行 `ChatScheduledBoundaryProbe`、`ChatScheduledPendingProbe`、`ChatScheduledPresenceTest`、`ChatScheduledRecoveryTest`、`ChatCompactLayoutTest` 和 `ChatRecoveryTest`：`TEST_HOST=gpu`，`GRADLE_EXIT=0`，**16 项、0 失败**。覆盖两处控件修复、完成后新请求、停止后新建会话、实际退出前禁止核对及迟到退出自动展示核对、普通聊天和冷恢复。探针输出与结论一致；Probe 文件未暂存或提交。
 - 中英文定时任务资源各 60 项且键一致，`git diff --check` 通过。固定 API 扫描已通过（minSdk=33，0 命中）。原有全量测试结果不转记为审核修复后的全量结果；本轮没有生成 APK 或取得当前构建截图，视觉仍未验证。最终提交的规定回归由外层脚本执行，厂商锁屏调度和真实服务商行为留给真机试用。
+
+## 当前 head 独立复核（2026-11-29）
+
+- 审核输入 `248d34f19ba353edabbb1353f2d7d5c2855952f7`，base `a7a42a85f44418be33b7e77635f38f28d6e47a7d`。已读全部生产代码差异、相关协议与设计章节及新增测试。输入与已测实现 `996ddfa84502fc4f8da3b4ed808e513ce13e1815` 仅摘要不同，已核对其树为 `6298108b18dedff82d50fd80511efffe08f109a2`；采信上方 118 项受影响测试及完整预检，不重复执行。累计代码退回仍为 **2**，本次直接修复。
+- GPU 探针 `ScheduledEditProbe` 确认保存竞态：旧编辑快照在一次运行结束后保存，会清空新结果会话和最近运行时间；结束状态为 ATTENTION 时还把 `enabled=false` 改为 `true`，重新安排后续执行。首跑 `TEST_HOST=gpu`、`GRADLE_EXIT=0`，1 项通过；断言及 PROBE 输出共同确认缺陷，并非正确行为的通过证据。
+- 修复提交 `6ed200d64844f9fc4e7152c1d19781551c2ab206`：保存只从编辑器取名称、提示词、计划、模型和人设，保留门锁内读取到的最新启用状态、结果状态、会话、摘要和运行标识。已停用任务保持无下次调度；运行中仍拒绝编辑。新增两项持久化回归，覆盖五种结束状态、手动停用、冷恢复、旧请求拒绝及显式重新启用。原有断言与超时未改动。
+- 修复后指定入口 `/opt/homelab-report/theta-gpu-test :app:testDebugUnitTest` 运行 `ScheduledEditProbe`、`ScheduledTasksTest`、`AutomationEditorTest`、`WorkTaskSchedulerTest`：`TEST_HOST=gpu`、`GRADLE_EXIT=0`，**15 项、0 失败**。探针确认 COMPLETE 保留结果，ATTENTION 保持 `enabled=false`、`nextAt=null` 且保留新结果。本轮 GPU 无失败；上方历史失败记录保持原样。探针未暂存或提交。
+- 固定 API 扫描通过（minSdk=33，0 命中）；中英文资源各 60 项，键一致；`git diff --check` 通过。新增的两个 WorkManager 依赖仍为 2.12.0，复用上一轮 Apache-2.0 许可证探针证据；存储使用现有 DataStore。本次未生成 APK，当前构建视觉仍未验证；旧全量结果未转记为修复后的全量结果，最终提交的规定回归由外层脚本执行。
