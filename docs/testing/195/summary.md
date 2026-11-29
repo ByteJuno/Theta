@@ -1,5 +1,29 @@
 # Issue 195 validation
 
+Current implementation: `5c7688dae42265b9d28c9b9fb27540c033773269`
+Validated tree: `be9d5702d8d068b1a483ee3954b4ed45e4b0614d`
+Base included: `a7a42a85f44418be33b7e77635f38f28d6e47a7d`
+Remote PR branch included: `bf76cb3ff11b1394ac17316868d3565fab9b7103`
+Branch: `auto/195-session-management`
+APK SHA: not generated.
+
+Second RETURN repairs credential context across multiple fields on one line, YAML plain-scalar continuation and over-limit lines. The bounded streaming scanner inspects discarded characters and preserves state across adjacent parts; incomplete/unfamiliar PEM headers are conservatively hidden until a complete end marker. Quoted fields resume scanning after closing quotes. Three permanent regressions check automatic and explicit titles, body secrecy, following ordinary prose, escaped quotes, markers crossing the 65536-character cap/part boundary, long whitespace, unknown PEM headers and about 16 MiB of lazy input with bounded output. Existing assertions/timeouts remain unchanged. Only two agent-core source/test files changed; no protected files, new dependencies, temporary probes or raw evidence committed.
+
+Final `python scripts/preflight.py` passed in 246.6s, strict configuration cache (stored), build cache disabled. Core757/1skip and app1075/9skips, zero failures/errors. UI resources, storage fixture source/compile and lint passed (0 errors,117 warnings). Full local tests reran on the final tree. Specified GPU `/opt/homelab-report/theta-gpu-test` passed16/16 in105.0s on the identical tree: SessionMarkdownExportTest and ChatSessionManagementTest; TEST_HOST=gpu, GRADLE_EXIT=0. Commit tree equals tested tree.
+
+Failure history this round (raw evidence retained locally):
+- Independent reviewer second RETURN:3 tests executed,3 failed,BUILD FAILED in25s. Multi-field JSON, YAML continuation and oversized PEM all leaked into exported titles. Original verdict and execution log preserved; no temporary Probe committed.
+- Local permanent red before production fix:11 tests,3 failures,22.0s; original log/XML preserved.
+- Initial fix green:11/11 in15.3s. Added boundary variants before final full preflight/GPU; both final validations passed without further code edits.
+
+未生成 APK（APK SHA 未生成）；未操作手机或模拟器，当前构建视觉未验证。本轮仅修复导出脱敏状态，无界面改动。GPU 为 JVM/Robolectric 测试，不替代当前 APK 系统保存选择器、文件提供方失败/进程重建、小屏/大字体/中英文/明暗主题及 API33 设备验收。超过 8 MiB 的单个历史批次仍安全拒绝；超长行、附件、原始工具参数/结果、回放数据和 URL 仍省略。脱敏覆盖配置凭据、标记凭据及 PEM；不完整 PEM 保守省略至完整结束标记，不宣称识别任意无标记未知秘密。新 head CI、R8/签名和正式最终模拟器回归由发布器及独立审核端继续。
+
+Raw logs/XML and reviewer diagnostics: `E:\Desktop\AI研究\theta-auto-loop\event-runs\353569d1-0e1f-45a9-bb13-222a5b103ebd`. Publisher owns this unique summary and remote publication; independent reviewer owns CI/final regression/merge.
+
+## Historical evidence (not rebound to current head)
+
+# Issue 195 validation
+
 Current implementation: `3026ed1b91df1068f20b1ca16f0ea2408865b708`
 Validated tree: `9deda7614e068405d2507cecd30267e25fd76186`
 Base included: `a7a42a85f44418be33b7e77635f38f28d6e47a7d`
