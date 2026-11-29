@@ -10,7 +10,8 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 
 internal data class McpConnectionView(val id: String, val name: String, val url: String,
-    val enabled: Boolean, val hasToken: Boolean, val header: String, val state: String = "disabled", val tools: Int = 0)
+    val enabled: Boolean, val hasToken: Boolean, val header: String, val state: String = "disabled", val tools: Int = 0,
+    val oauthClient: String? = null, val authorized: Boolean = false)
 
 /** One process owner. IO never holds DefinitionGate; epochs prevent stale refresh publication. */
 internal class McpManager(private val store: McpConnectionStore, private val scope: CoroutineScope,
@@ -18,6 +19,7 @@ internal class McpManager(private val store: McpConnectionStore, private val sco
     private val blocked = MutableStateFlow(!dataAdmissionAllowed())
     val recoveryBlocked: StateFlow<Boolean> = blocked.asStateFlow()
     private val mutex = Mutex()
+    private val oauth = McpOAuth()
     private val states = MutableStateFlow<List<McpConnectionView>>(emptyList())
     val connections: StateFlow<List<McpConnectionView>> = states.asStateFlow()
     private val errors = MutableStateFlow(false)
@@ -26,10 +28,14 @@ internal class McpManager(private val store: McpConnectionStore, private val sco
     val replacementAllowed: StateFlow<Boolean> = recovery.asStateFlow()
     private var catalog: FrozenToolCatalog? = null
     private val bindings = mutableMapOf<String, Binding>()
-    internal fun exportSecrets(): List<String> = store.read().map { it.token }
+    internal fun exportSecrets(): List<String> = store.read().flatMap {
+        listOfNotNull(it.token, it.grant?.access, it.grant?.refresh, it.login?.verifier)
+    }
     private class Binding(val connection: McpConnection) {
         val version = connection.revision
         val requests = McpRequestScope()
+        lateinit var tokens: McpTokenSource
+        var discovered: McpOAuthMetadata? = null
         lateinit var client: McpClient
         val clientGeneration = AtomicLong()
         var initialized = false
@@ -108,6 +114,61 @@ internal class McpManager(private val store: McpConnectionStore, private val sco
         }
     }
 
+    suspend fun beginLogin(id: String?, name: String, url: String, clientId: String): String = withContext(Dispatchers.IO) {
+        val old = mutex.withLock {
+            check(admissionAllowedLocked())
+            id?.let { credentials { store.read() }.first { record -> record.id == id } }
+        }
+        val connectionId = old?.id ?: UUID.randomUUID().toString()
+        val target = validateMcpUrl(url.trim())
+        val discovered = mutex.withLock { bindings[connectionId]?.takeIf { it.connection.url == target }?.discovered }
+        val authorization = oauth.begin(connectionId, target, clientId, discovered)
+        mutex.withLock {
+            check(admissionAllowedLocked())
+            val current = credentials { store.read() }.firstOrNull { it.id == connectionId }
+            check(current?.revision == old?.revision && current?.enabled == old?.enabled)
+            val record = McpConnection(connectionId, name.trim(), target, old?.enabled ?: true,
+                oauthClient = clientId.trim(), login = authorization.pending)
+            installOAuthLocked(record)
+        }
+        authorization.browserUrl
+    }
+
+    suspend fun finishLogin(state: String, code: String?, issuer: String?) = withContext(Dispatchers.IO) {
+        val id = state.substringBeforeLast('.')
+        val record = mutex.withLock {
+            check(admissionAllowedLocked())
+            val current = credentials { store.read() }.first { it.id == id }
+            check(current.login?.state == state)
+            credentials { store.save(current.authorization(null, null)) }
+            current
+        }
+        val grant = oauth.exchange(checkNotNull(record.login), state, requireNotNull(code), issuer)
+        mutex.withLock {
+            check(admissionAllowedLocked())
+            val current = credentials { store.read() }.first { it.id == id }
+            check(current.revision == record.revision && current.enabled == record.enabled)
+            installOAuthLocked(current.authorization(grant, null))
+        }
+    }
+
+    suspend fun logout(id: String) = withContext(Dispatchers.IO) { mutex.withLock {
+        val current = credentials { store.read() }.first { it.id == id && it.oauthClient != null }
+        installOAuthLocked(McpConnection(id, current.name, current.url, false, oauthClient = current.oauthClient))
+    } }
+
+    private fun installOAuthLocked(record: McpConnection) {
+        credentials { store.save(record) }
+        stopLocked(record.id)
+        states.value = states.value.filterNot { it.id == record.id } + view(record, if (record.enabled) "refreshing" else "disabled")
+        if (record.enabled) startLocked(record)
+    }
+
+    private fun currentLocked(b: Binding): McpConnection {
+        check(admissionAllowedLocked() && bindings[b.connection.id] === b)
+        return credentials { store.read() }.first { it.id == b.connection.id && it.revision == b.version }
+    }
+
     private fun admissionAllowedLocked(): Boolean {
         blocked.value = !dataAdmissionAllowed()
         if (blocked.value) {
@@ -117,8 +178,17 @@ internal class McpManager(private val store: McpConnectionStore, private val sco
         return !blocked.value
     }
     private fun startLocked(connection: McpConnection) {
+        if (connection.oauthClient != null && connection.grant == null) return
         if (!admissionAllowedLocked() || catalog == null) return
         val b = Binding(connection)
+        if (connection.oauthClient != null) b.tokens = McpRefreshingTokens(oauth,
+            read = { mutex.withLock { currentLocked(b).grant } },
+            replace = { expected, grant -> mutex.withLock {
+                val current = currentLocked(b)
+                check(current.grant?.access == expected)
+                val next = current.authorization(grant, null)
+                if (grant == null) installOAuthLocked(next) else credentials { store.save(next) }
+            } })
         b.client = client(b)
         bindings[connection.id] = b
         requestRefreshLocked(b)
@@ -127,7 +197,9 @@ internal class McpManager(private val store: McpConnectionStore, private val sco
         val connection = b.connection
         val generation = catalog?.gate?.withGate { b.clientGeneration.incrementAndGet() }
             ?: b.clientGeneration.incrementAndGet()
-        return McpClient(McpEndpoint(connection.url, connection.token, connection.header), requests = b.requests, sessionInvalid = {
+        val endpoint = McpEndpoint(connection.url, connection.token, connection.header,
+            if (connection.oauthClient != null) b.tokens else null)
+        return McpClient(endpoint, requests = b.requests, sessionInvalid = {
             catalog?.gate?.withGate {
                 if (b.clientGeneration.get() != generation) return@withGate
                 b.invalidations.incrementAndGet()
@@ -228,16 +300,30 @@ internal class McpManager(private val store: McpConnectionStore, private val sco
                 if (c !is TimeoutCancellationException || !currentCoroutineContext().isActive) throw c
                 mutex.withLock { if (bindings[b.connection.id] === b && b.client === refreshClient) update(b.connection.id, "failed", 0) }
             }
-            catch (_: Exception) { mutex.withLock {
-                if (bindings[b.connection.id] === b && b.client === refreshClient) update(b.connection.id, "failed", 0)
-                // Existing registrations remain REFRESH_PENDING. Explicit retry can restore them.
-            } }
+            catch (failure: Exception) {
+                val hint = (failure as? McpException)?.bearerChallenge
+                val discovered = if (hint != null && b.connection.oauthClient == null && b.connection.url.startsWith("https://")) {
+                    withContext(Dispatchers.IO) {
+                        try { oauth.discover(b.connection.url, hint) }
+                        catch (cancelled: CancellationException) { throw cancelled }
+                        catch (_: Exception) { null }
+                    }
+                } else null
+                mutex.withLock {
+                    if (bindings[b.connection.id] === b && b.client === refreshClient) {
+                        b.discovered = discovered
+                        update(b.connection.id, if (discovered != null) "oauth_available" else "failed", 0)
+                    }
+                    // Existing registrations remain REFRESH_PENDING. Explicit retry can restore them.
+                }
+            }
         }
     }
     private fun update(id: String, state: String, count: Int) {
         states.value = states.value.map { if (it.id == id) it.copy(state = state, tools = count) else it }
     }
     private fun view(c: McpConnection, state: String) = McpConnectionView(c.id, c.name, c.url, c.enabled,
-        c.token.isNotEmpty(), c.header, state)
+        c.token.isNotEmpty(), c.header, if (c.oauthClient != null && c.grant == null) "login_required" else state,
+        oauthClient = c.oauthClient, authorized = c.grant != null)
     private fun McpConnection.hasCredentials() = token.isNotEmpty()
 }
