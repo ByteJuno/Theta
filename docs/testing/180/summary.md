@@ -1,5 +1,27 @@
 # Issue 180 validation
 
+Implementation SHA: `344a71f40dff04b13c8e9b282399c34e9484e3ad`.
+Tested tree: `90913ee71f90e6bf1cab57268afcfe07241dd764`.
+Sixth RETURN source head: `9cc3036479a4b4e8f24700b9fc8800bb66a4fbe3`.
+Latest fetched main: `cafd4c64c4a23a14c61eb8fd7a70ba956b0bcde2`.
+APK / SHA-256: not generated.
+
+The sixth RETURN fixes durable standalone capture recovery visibility and failed-share full-chat navigation. Recovery projection uses existing ledger records and existing explicit user decisions in the owning session, never inventing a model turn or exit. Full chat preserves the failed share Activity, URI grant and request identity with explicit return/retry/dismiss; unavailable-target navigation remains blocked. Two added permanent regressions cover real RUNNING capture SQLite snapshot/cold initialization, UI recovery controls, persistent isolation, subsequent capture/deletion, and 32,000-character draft import rejection, expansion, return/recreation and explicit retry. Existing regression assertions and production deadlines remain intact.
+
+Validation for implementation 344a71f40dff04b13c8e9b282399c34e9484e3ad: full `python scripts/preflight.py` passed in 205.0s with --configuration-cache --configuration-cache-problems=fail --no-build-cache; configuration cache reused. App: 1038 tests, 1029 passed / 9 skipped, zero failures/errors. Core: UP-TO-DATE, reusing 738 tests (737 passed / 1 skipped) on unchanged inputs, not a fresh run. Resources: 797 English/Chinese keys. Lint: 0 errors / 115 warnings. Storage fixture source validation passed; compile UP-TO-DATE. GPU host gpu: 74 related cases passed on tree 80d38cf0115b1f36e54dd89b3753af03aecf4d1a in 139.4s; after the LocalActivity-only lint correction, all 13 Activity cases passed on final tree 90913ee71f90e6bf1cab57268afcfe07241dd764 in 101.2s. No previous-head CI rebound.
+
+Current reviewer failures retained outside Git in reviewer-verdict.json/log, bound to 9cc3036479a4b4e8f24700b9fc8800bb66a4fbe3: QuickCaptureRecoveryProbe reported pending=1, visibleRecoveries=0, visibleRecords=0 and blocked capture/deletion until a direct recovery API call. FailedShareExpandProbe reported expandStarted=null, finishing=false, importRetried=true with 32,000-character draft unchanged. Both probes failed; none was committed. Previous fifth RETURN VERIFY_S1_EXIT=1/signature-skip evidence remains in the historical summary below.
+
+This round also preserves unsuccessful candidate attempts: targeted-r1 resource PSI check rejected non-UI constants in new Composable files; constants moved into the existing contract. targeted-r2 exposed Windows file-range locks when copying live SQLite bytes, fixed by SQLite VACUUM INTO while the real backend waits. targeted-r3 exposed a missing wait for UI projection after durable recovery, corrected using the existing five-second bound. r2/r3 workers also reported OOM while two resized Activities remained resumed; the fixture now follows real pause/stop before full-chat launch, with unchanged heap/timeout. The isolated oversize test then passed. targeted-r4 caught restoration suppressing the existing parser-timeout retry; suppression is now limited to an explicitly expanded failed share, preserving the old regression. First full preflight completed 1038 app tests without failure but failed lint on LocalContext-to-Activity cast; LocalActivity corrected it and final full preflight passed. All logs/XML remain outside Git. No probe, raw evidence or docs/testing summary was committed by the writer.
+
+未生成 APK（APK SHA 未生成）；未操作手机或模拟器，当前 APK 视觉未验证。Robolectric Compose 语义/点击与 SQLite 快照冷恢复属于 JVM 证据，不等于真实进程死亡、Android 任务栈或设备验收。待审核端验证失败分享展开/返回/放弃在小屏、大字体、中英文及明暗主题下的当前 APK 渲染，URI 授权、系统旋转/进程回收、QS/默认助手、IME/合成器、OEM/Root/无障碍、API33 真机、R8/签名及 S1/S2 最终回归。新实现 SHA 的远端 CI 尚未运行，未复用旧 head CI。
+
+Evidence: `E:\Desktop\AI研究\theta-auto-loop\event-runs\eddfe18e-14e0-4376-9d47-dbd470213fff`.
+
+## Preserved historical evidence (bound to original heads)
+
+# Issue 180 validation
+
 Implementation SHA: `81ebea60a60642d661c5591e35f31ad5fe625a30`.
 Tested tree: `80dcff8a03194704d6f071c2e0ff7611a5ace9d6`.
 Fifth RETURN source head: `8d8ebc2b3b3355f89c20443972f0e8d7ef7432c5`.
