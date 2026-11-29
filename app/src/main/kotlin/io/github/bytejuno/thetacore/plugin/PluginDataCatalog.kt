@@ -187,7 +187,7 @@ internal class PluginDataCatalog(
         var text: String? = null
         validateSelection(selection.manifest.id, current) { name, bytes ->
             paths += name
-            if (name == path) text = if (name.startsWith("themes/")) {
+            if (name == path) text = if (name.startsWith("themes/") || name.startsWith("locales/")) {
                 // Invalid theme bytes are isolated by readThemes, not a package failure.
                 // The management preview stays inert and readable even for invalid UTF-8.
                 bytes.toString(Charsets.UTF_8).map { if (it.isISOControl() && it !in "\n\r\t") '\uFFFD' else it }.joinToString("")

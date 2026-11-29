@@ -12,6 +12,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import io.github.bytejuno.thetacore.plugin.PluginLocalePack
+import io.github.bytejuno.thetacore.plugin.compatibleTranslation
+import java.util.Locale
 
 /** Resource IDs are stable semantic keys; a future language overlay can resolve them here.
  * Never store localized strings in process-owned managers: store UiText and resolve at render time.
@@ -19,8 +23,20 @@ import androidx.compose.ui.platform.LocalContext
 internal data class UiText(val key: Int, val arguments: List<Any> = emptyList())
 internal fun uiText(key: Int, vararg arguments: Any) = UiText(key, arguments.toList())
 
-internal class UiStrings(private val resources: Resources) {
-    fun get(key: Int, vararg arguments: Any): String = resources.getString(key, *arguments)
+internal class UiStrings(
+    private val resources: Resources,
+    private val pack: PluginLocalePack? = null,
+    private val defaults: Resources = resources,
+) {
+    fun get(key: Int, vararg arguments: Any): String {
+        if (pack != null) {
+            val text = pack.entries[resources.getResourceEntryName(key)]
+            if (text != null && compatibleTranslation(defaults.getString(key), text)) {
+                return String.format(pack.locale, text, *arguments)
+            }
+        }
+        return resources.getString(key, *arguments)
+    }
     fun dateTime(timestamp: Long): String = java.text.DateFormat.getDateTimeInstance(
         java.text.DateFormat.DEFAULT, java.text.DateFormat.DEFAULT, resources.configuration.locales[0],
     ).format(java.util.Date(timestamp))
@@ -35,26 +51,35 @@ internal fun uiStrings(): UiStrings {
     // Read configuration as Compose state. The immutable snapshot also gives asynchronous
     // formatting a locale-scoped context rather than a retained Application/Activity context.
     val configuration = Configuration(LocalConfiguration.current)
-    return remember(context, configuration) {
-        UiStrings(context.createConfigurationContext(configuration).resources)
+    val pack = LocalLocalePacks.current.selected
+    return remember(context, configuration, pack) {
+        val resources = context.createConfigurationContext(configuration).resources
+        val defaults = if (pack == null) resources else context.createConfigurationContext(
+            Configuration(configuration).apply { setLocale(Locale.ENGLISH) },
+        ).resources
+        UiStrings(resources, pack, defaults)
     }
 }
 
 @Composable
 internal fun AppLanguageSetting() {
-    val strings = uiStrings()
     val context = LocalContext.current
+    val choices = LocalLocalePacks.current
     val manager = context.getSystemService(LocaleManager::class.java)
     // LocaleManager is the only persistence owner (minSdk 33). Empty means follow system.
     // No configChanges interception or manual restart: Android recreates the Activity.
     val selected = manager.applicationLocales.let { if (it.isEmpty) "" else it[0].language }
     Column {
-        Text(strings.get(R.string.language_title))
+        Text(stringResource(R.string.language_title))
         listOf("" to R.string.language_system, "zh" to R.string.language_zh, "en" to R.string.language_en).forEach { (tag, label) ->
-            TextButton(onClick = { manager.applicationLocales = LocaleList.forLanguageTags(tag) }) {
-                RadioButton(selected = selected == tag, onClick = null)
-                Text(strings.get(label))
+            TextButton(onClick = {
+                choices.choose(null)
+                manager.applicationLocales = LocaleList.forLanguageTags(tag)
+            }) {
+                RadioButton(selected = choices.selected == null && selected == tag, onClick = null)
+                Text(stringResource(label))
             }
         }
+        LocalePackOptions(choices)
     }
 }

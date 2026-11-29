@@ -95,7 +95,9 @@ class MainActivity : ComponentActivity() {
         val recovery = intent.getBooleanExtra("skip_plugins", false)
         pageLease = HostPageLease(pageAttribution, host.crashRecovery::enterPluginPage, host.crashRecovery::leavePluginPage)
         setContent {
-            ThetaCoreApp(manager, incoming, recovery, host.crashRecovery, pageLease, resumed, fullChatRequest, onIncomingTaken = { incoming = null })
+            ProvideLocalePacks(manager) {
+                ThetaCoreApp(manager, incoming, recovery, host.crashRecovery, pageLease, resumed, fullChatRequest, onIncomingTaken = { incoming = null })
+            }
         }
     }
 

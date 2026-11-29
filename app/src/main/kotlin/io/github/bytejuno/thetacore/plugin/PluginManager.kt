@@ -476,6 +476,22 @@ internal class PluginManager(context: Context,
         collected.sortedBy { it.key }
     }
 
+    suspend fun activeLocalePacks(): List<PluginLocalePack> = operation {
+        if (!restored) return@operation emptyList()
+        val collected = mutableListOf<PluginLocalePack>()
+        for (page in dataPlugins.filter { it.providesLocales }) {
+            val errors = mutableListOf<String>()
+            try {
+                collected += withContext(Dispatchers.IO) { dataCatalog.readLocalePacks(page.selection, errors::add) }
+                errors.forEach { if (it !in failures) failures += it }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) {
+                themeLifecycle.quarantine(dataInventory, dataPlugins, page, error.message ?: "Invalid language archive")
+            }
+        }
+        collected.sortedBy { it.key }
+    }
+
     suspend fun activeProviderTemplates(): List<ProviderTemplate> = operation {
         restoreInternal()
         val activePages = dataPlugins.filter { it.active }
