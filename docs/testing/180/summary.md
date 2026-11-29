@@ -1,5 +1,18 @@
 # Issue 180 validation
 
+## Seventh review correction
+
+Reviewed PR head: `1f98bb236a457e7686e9b89820b10d2ad145a275`.
+Reviewer implementation SHA: `f09c4956864741d57084bffdbc6e2b1b9ffb7fed`.
+
+A new GPU probe reproduced silent loss of a camera result after expanding quick entry into full chat and recreating MainActivity: Android's result registry accepted the result, but the expanded route retained zero images with no error; the ordinary-launch control retained one image. The original probe run had 2 tests / 1 failure. The fix saves the full-chat route identity and separately saves whether its navigation request has been handled, preserving pending picker callbacks without overriding later navigation during recreation.
+
+Added permanent regressions cover both camera-result paths and plugin navigation surviving recreation while a subsequent explicit expansion still returns to chat. GPU `:app:testDebugUnitTest --tests '*QuickEntryActivityTest*' --tests '*ExpandedPickerRestoreProbe*'` passed all 18 cases (16 permanent Activity tests and 2 untracked probes), `GRADLE_EXIT=0`; both probe paths received exactly one image without an error. An intermediate validation failed during the build with zero executed tests; the new non-UI saved-state key was moved into QuickEntryContract before the successful run. No existing assertions, deadlines or skips changed. Probes and raw test output remain outside Git.
+
+This focused result covers the reviewer implementation above. The earlier full preflight below remains bound to its original implementation, not reassigned to this correction. 未生成 APK，当前 APK 视觉未验证；最终提交的完整回归仍由外层脚本执行。
+
+## Writer implementation evidence
+
 Implementation SHA: `344a71f40dff04b13c8e9b282399c34e9484e3ad`.
 Tested tree: `90913ee71f90e6bf1cab57268afcfe07241dd764`.
 Sixth RETURN source head: `9cc3036479a4b4e8f24700b9fc8800bb66a4fbe3`.
