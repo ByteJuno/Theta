@@ -63,7 +63,7 @@ internal fun ChatMessageActions(message: Message, snapshot: ChatUiSnapshot, acti
         TextButton(enabled = enabled, onClick = {
             if (message.role == Role.USER) { edited = text; editing = true } else actions.fork(requireNotNull(point), null)
         }) { Text(strings.get(if (message.role == Role.USER) R.string.chat_controls_edit_resend else R.string.chat_controls_regenerate)) }
-        if (message.role == Role.ASSISTANT) io.github.bytejuno.thetacore.voice.ReadAloudAction(message, text)
+        if (message.role == Role.ASSISTANT) io.github.bytejuno.thetacore.voice.ReadAloudAction(message)
     }
     if (snapshot.chat.forkBlocked || snapshot.chat.pending) Text(strings.get(R.string.chat_controls_recovery_required), style = MaterialTheme.typography.bodySmall)
     if (editing) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {

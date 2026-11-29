@@ -7,6 +7,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.chat.ChatState
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -26,7 +27,7 @@ class PlaybackLifecycleTest {
         val context = activity.get()
         var state by mutableStateOf(ChatState(sessionId = "first", loading = false))
         var closes = 0
-        val key = Any()
+        val reply = message(Role.ASSISTANT, textPart("reply"))
         val factory = { object : SpeechOutput {
             override fun speak(text: String, rate: Float, finished: (Boolean) -> Unit) = Unit
             override fun close() { closes++ }
@@ -38,7 +39,7 @@ class PlaybackLifecycleTest {
             compose.onNodeWithText(context.getString(R.string.voice_stop_read)).assertIsDisplayed()
         }
         try {
-            context.setContent { ChatVoicePlayback(state, true, factory) { ReadAloudAction(key, "reply") } }
+            context.setContent { ChatVoicePlayback(state, true, factory) { ReadAloudAction(reply) } }
             start()
             compose.runOnIdle { state = state.copy(sessionId = "second") }
             start()

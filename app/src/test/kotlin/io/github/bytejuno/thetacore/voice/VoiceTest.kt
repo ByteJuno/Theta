@@ -1,6 +1,7 @@
 package io.github.bytejuno.thetacore.voice
 
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.agent.protocol.*
 import java.nio.file.Files
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
@@ -67,7 +68,12 @@ class VoiceTest {
 
     @Test fun speechUsesVisibleMarkdownLabelsAndSkipsFencedCode() {
         val source = "# Title\n\n**Hello** [reader](https://example.org)\n\n~~~kotlin\nsecret code\n~~~"
-        assertEquals("Title\nHello reader\nCode omitted.", spokenReply(source, "Code omitted."))
+        assertEquals("Title\nHello reader\nCode omitted.", spokenReply(message(Role.ASSISTANT, textPart(source)), "Code omitted."))
+    }
+
+    @Test fun indentedCodeInSeparatePartIsNotReadAsParagraphContinuation() {
+        val reply = message(Role.ASSISTANT, textPart("Example:"), textPart("    sample_code()"), textPart("Next."))
+        assertEquals("Example:\nCode omitted.\nNext.", spokenReply(reply, "Code omitted."))
     }
 
     private class Output : SpeechOutput {

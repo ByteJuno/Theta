@@ -6,13 +6,13 @@ import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.compose.runtime.*
+import io.github.bytejuno.thetacore.agent.protocol.ContentPart
+import io.github.bytejuno.thetacore.agent.protocol.Message
+import io.github.bytejuno.thetacore.chat.markdown.MAX_MARKDOWN_CHARS
 import io.github.bytejuno.thetacore.chat.markdown.MarkdownBlock
 import io.github.bytejuno.thetacore.chat.markdown.MarkdownParser
 
-internal fun spokenReply(source: String, codeLabel: String): String {
-    val document = MarkdownParser.parse(source)
-    // The display parser intentionally returns raw source for oversized or complex input.
-    if (document.plainFallback) return ""
+internal fun spokenReply(message: Message, codeLabel: String): String {
     fun render(block: MarkdownBlock): String = when (block) {
         is MarkdownBlock.Paragraph -> block.runs.joinToString("") { it.text }
         is MarkdownBlock.Code -> codeLabel
@@ -20,7 +20,15 @@ internal fun spokenReply(source: String, codeLabel: String): String {
         is MarkdownBlock.Quote -> block.blocks.joinToString("\n", transform = ::render)
         MarkdownBlock.Rule -> ""
     }
-    return document.blocks.joinToString("\n", transform = ::render).trim()
+    val parts = message.parts.filterIsInstance<ContentPart.Text>()
+    if (parts.sumOf { it.text.length.toLong() } + parts.size - 1 > MAX_MARKDOWN_CHARS) return ""
+    return buildList {
+        for (part in parts) {
+            val document = MarkdownParser.parse(part.text)
+            if (document.plainFallback) return ""
+            document.blocks.mapTo(this, ::render)
+        }
+    }.joinToString("\n").trim()
 }
 
 internal interface SpeechOutput {

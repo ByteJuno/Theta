@@ -4,6 +4,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.agent.protocol.ContentPart
+import io.github.bytejuno.thetacore.agent.protocol.Message
 import io.github.bytejuno.thetacore.chat.ChatState
 import io.github.bytejuno.thetacore.uiStrings
 
@@ -31,13 +33,13 @@ internal fun ChatVoicePlayback(state: ChatState, visible: Boolean,
 }
 
 @Composable
-internal fun ReadAloudAction(key: Any, text: String) {
+internal fun ReadAloudAction(message: Message) {
     val playback = LocalPlayback.current ?: return
-    if (text.isBlank()) return
+    if (message.parts.none { it is ContentPart.Text && it.text.isNotBlank() }) return
     val strings = uiStrings()
-    val active = playback.reader.current === key
+    val active = playback.reader.current === message
     TextButton(onClick = {
-        val spoken = if (active) "" else spokenReply(text, strings.get(R.string.voice_code))
-        playback.reader.toggle(key, spoken, playback.rate)
+        val spoken = if (active) "" else spokenReply(message, strings.get(R.string.voice_code))
+        playback.reader.toggle(message, spoken, playback.rate)
     }) { Text(strings.get(if (active) R.string.voice_stop_read else R.string.voice_read)) }
 }
