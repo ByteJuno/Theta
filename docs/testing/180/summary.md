@@ -1,5 +1,25 @@
 # Issue 180 validation
 
+Implementation SHA: `81ebea60a60642d661c5591e35f31ad5fe625a30`.
+Tested tree: `80dcff8a03194704d6f071c2e0ff7611a5ace9d6`.
+Fifth RETURN source head: `8d8ebc2b3b3355f89c20443972f0e8d7ef7432c5`.
+Latest fetched main: `cafd4c64c4a23a14c61eb8fd7a70ba956b0bcde2`.
+APK / SHA-256: not generated.
+
+This RETURN fixes a regression test scheduling race, not production sharing logic. The original GPU full-regression XML records QuickEntryActivityTest.deletedSessionCannotReplayShareFromStateSavedBeforeImport failing at line 148: assertNull(entry_session) saw an already-selected session. The failure happened before deletion or replay assertions. Robolectric PAUSED mode does not stop ChatSessionOwner.open on Dispatchers.IO. The test now holds the existing owner's operation gate while saving state, retaining the null target/unconsumed assertions and adding no-receipt/empty-draft checks. Releasing the gate permits the real import and durable receipt. Both save-before-import and new save-after-import scenarios delete the session, restore the actual Activity, and verify failure feedback, unchanged current session, original receipt ownership, empty memory/SQLite drafts and zero accepted messages. No production code, deadlines, existing assertions, test skips or protected files changed.
+
+Validation for implementation 81ebea60a60642d661c5591e35f31ad5fe625a30: full `python scripts/preflight.py` passed in 212.2s with --configuration-cache --configuration-cache-problems=fail --no-build-cache (configuration cache stored). App: 1036 tests freshly executed, 1027 passed, 9 skipped, zero failures/errors. Core: :agent-core:test UP-TO-DATE; unchanged core inputs reuse the previous 738-test result (737 passed, 1 skipped), not a fresh core run. Resources: 794 English/Chinese keys. Lint: 0 errors / 115 warnings. Storage fixture source validation passed and compilation was UP-TO-DATE. GPU host gpu: all 11 QuickEntryActivityTest cases passed in 99.5s, GRADLE_EXIT=0 on the exact candidate tree. Source remained unchanged during validation. No need to merge: current remote PR branch and origin/main are already ancestors.
+
+Original failure evidence retained outside Git: reviewer-failed.xml and reviewer-regression.log from GPU run 20261129-032722, exactly bound to source 8d8ebc2b3b3355f89c20443972f0e8d7ef7432c5. The previous head's app suite ran 1035 tests with one failed precondition, VERIFY_S1_EXIT=1 after 334s; signatures were skipped. reviewer-verdict.json records code review merge recommendation before this final regression failure; it is not final approval and is not rebound to this implementation.
+
+未生成 APK（APK SHA 未生成），未操作手机或模拟器。本轮只改测试，未新增界面变化；当前 APK 视觉仍未验证。GPU 主机 JVM 测试不等于设备验收。真实 URI 授权/解析子进程、系统旋转/进程死亡、QS/默认助手、IME/合成器、OEM/Root/无障碍、API33 真机、R8/签名及 S1/S2 最终回归交独立审核端；新提交的远端 CI 尚未运行，不复用旧 head CI。
+
+Evidence: `E:\Desktop\AI研究\theta-auto-loop\event-runs\cf7e16f6-ecd2-4de5-a843-f1632b47e496`.
+
+## Preserved historical evidence (bound to the original heads)
+
+# Issue 180 validation
+
 Implementation SHA: `be9503edcc93e614f6f303fa5b0e3dced7ff3060`.
 Tested tree: `7be80312ba26e87df4e86174c383e31e2b11c68a`.
 Fourth RETURN source head: `e6035e0266cfbe0324e17a8190cb5c363a2b7a6f`.
