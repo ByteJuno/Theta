@@ -1,0 +1,10 @@
+<resources>
+    <string name="utility_clipboard_empty">没有可读取的剪贴板文本。请将 Theta 切到前台，或复制文本后重试。</string>
+    <string name="utility_clipboard_unavailable">Android 拒绝了剪贴板访问。请将 Theta 切到前台后重试。</string>
+    <string name="utility_clipboard_invalid">请输入不含空字符的有效 UTF-8 文本。正文最多 64 KiB，标签最多 256 字节。</string>
+    <string name="utility_clipboard_written">已复制到剪贴板。</string>
+    <string name="utility_url_invalid">请输入包含主机名且不含登录信息的完整 HTTP 或 HTTPS 链接。</string>
+    <string name="utility_url_missing">没有可打开此网页链接的应用。</string>
+    <string name="utility_url_denied">Android 阻止了此次打开网页链接的操作。</string>
+    <string name="utility_url_opened">已将链接交给外部应用。</string>
+</resources>
