@@ -53,10 +53,10 @@ class SessionForkContent(private val database: AgentDatabase) {
                 }
             }
             for (key in images) {
-                db.prepare("INSERT INTO private_image_attempts SELECT ?,call_id,size,hash FROM private_image_attempts WHERE session_id=? AND call_id=?").use {
+                db.prepare("INSERT OR IGNORE INTO private_image_attempts SELECT ?,call_id,size,hash FROM private_image_attempts WHERE session_id=? AND call_id=?").use {
                     it.bindText(1, target); it.bindText(2, source); it.bindText(3, key); it.step()
                 }
-                db.prepare("INSERT INTO private_image_chunks SELECT ?,call_id,ordinal,bytes FROM private_image_chunks WHERE session_id=? AND call_id=?").use {
+                db.prepare("INSERT OR IGNORE INTO private_image_chunks SELECT ?,call_id,ordinal,bytes FROM private_image_chunks WHERE session_id=? AND call_id=?").use {
                     it.bindText(1, target); it.bindText(2, source); it.bindText(3, key); it.step()
                 }
             }

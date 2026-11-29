@@ -27,8 +27,11 @@ internal class AndroidAgentStore private constructor(
     val privateImages = io.github.bytejuno.thetacore.agent.ledger.PrivateImageStore(database)
     val documentBlobs = io.github.bytejuno.thetacore.agent.ledger.SessionDocumentBlobs(database)
     val composerDrafts = io.github.bytejuno.thetacore.agent.ledger.SessionComposerStore(database)
-    fun copyChatForkContent(source: String, target: String, messages: List<io.github.bytejuno.thetacore.agent.protocol.Message>) =
-        io.github.bytejuno.thetacore.agent.ledger.SessionForkContent(database).copy(source, target, messages, records(),
+    fun copyChatForkContent(source: String, target: String, messages: List<io.github.bytejuno.thetacore.agent.protocol.Message>,
+        record: (String) -> io.github.bytejuno.thetacore.agent.ledger.InvocationRecord?) =
+        io.github.bytejuno.thetacore.agent.ledger.SessionForkContent(database).copy(source, target, messages,
+            messages.flatMap { it.parts.filterIsInstance<io.github.bytejuno.thetacore.agent.protocol.ContentPart.ToolCall>() }
+                .map { requireNotNull(record(it.binding.callId)) },
             messages.flatMap { it.parts.filterIsInstance<io.github.bytejuno.thetacore.agent.protocol.ContentPart.Text>() }
                 .flatMap { io.github.bytejuno.thetacore.chat.documentMessageBlobIds(it.text) }.toSet())
     fun sessionIds(before: String? = null) = database.sessionIds(before)

@@ -621,8 +621,8 @@ open class SqliteRunHistory internal constructor(
         appendBatch(expectedRevision, listOf(input), null, false, admission, acceptedResult, draft)
     }
 
-    /** Admit a new fork from a complete replay prefix without manufacturing another user turn.
-     * Only a fresh session can import; context and recovery identity commit with its history. */
+    /** Import a read-through prefix with one complete protocol transaction resident at a time.
+     * All batches, context and recovery identity commit atomically in this fresh session. */
     @Synchronized fun appendChatFork(messages: List<Message>, identity: RunIdentity, context: ChatTaskContext) {
         ready()
         require(head.revision == 0L && head.messageCount == 0L && identity.sessionId == sessionId)
@@ -630,8 +630,52 @@ open class SqliteRunHistory internal constructor(
         require(context.priorMessageCount in messages.indices && messages[context.priorMessageCount].role == Role.USER)
         require(!identity.unattended && !hasPendingIntent())
         val accounting = RunAccounting(sessionId, identity.taskChainId, identity.runId, 0, 0, false)
-        appendBatch(0, messages, null, false, accounting,
-            RunResult(RunState.PAUSED, "Fork accepted; awaiting foreground admission", 0, 0), forkContext = context)
+        var imported = head
+        var preview: String? = null
+        transaction("fork") {
+            for (batch in chatForkBatches(messages)) {
+                val value = HistoryBatch(sessionId = sessionId, revision = Math.addExact(imported.revision, 1),
+                    previousHash = imported.hash, previousCount = imported.messageCount,
+                    messages = batch.map(HistoryCodec::encodeMessage))
+                // Count the actual escaped UTF-8 and framing, without allocating an encoded batch.
+                var bytes = 0L
+                val sink = object : OutputStream() {
+                    override fun write(b: Int) {
+                        if (++bytes > MAX_RUNTIME_BATCH_BYTES) throw HistoryViewLimitException()
+                    }
+                    override fun write(b: ByteArray, off: Int, len: Int) {
+                        bytes += len
+                        if (bytes > MAX_RUNTIME_BATCH_BYTES) throw HistoryViewLimitException()
+                    }
+                }
+                HistoryFrameOutput(sink).apply { HistoryCodec.writeValue(value, this); finish() }
+                val hash = hash(value)
+                for (call in batch.flatMap { it.parts.filterIsInstance<ContentPart.ToolCall>() }) {
+                    val path = callPath(call.binding.callId)
+                    require(!hasValue(path)) { "Duplicate call identity" }
+                    writeValue(path, CallLocation(call.binding.callId, value.revision, hash))
+                }
+                writeValue(batchPath(value.revision), value)
+                if (preview == null) preview = batch.asSequence().filter { it.role == Role.USER }
+                    .mapNotNull(::firstUserText).firstOrNull()
+                imported = HistoryHead(sessionId = sessionId, revision = value.revision,
+                    messageCount = Math.addExact(imported.messageCount, batch.size.toLong()), hash = hash)
+            }
+            require(imported.messageCount == messages.size.toLong())
+            db.prepare("UPDATE sessions SET revision=? WHERE session_id=? AND revision=0").use {
+                it.bindLong(1, imported.revision); it.bindText(2, sessionId); it.step()
+            }
+            require(db.longValue("SELECT changes()") == 1L) { "Revision conflict" }
+            writeValue("head", imported)
+            preview?.let { writeValue(SESSION_PREVIEW_KEY, "1$it") }
+            writeValue(accountingPath(identity.taskChainId), accounting)
+            writeValue("chat-context", HistoryCodec.json.encodeToString(context))
+            writeValue("chat-result", HistoryCodec.json.encodeToString(
+                RunResult(RunState.PAUSED, "Fork accepted; awaiting foreground admission", 0, 0)))
+        }
+        head = imported
+        verifiedChainHead = null
+        verifiedDigests.clear()
     }
 
     /** The loop selects this path only after the final model event has been validated. */
@@ -644,8 +688,7 @@ open class SqliteRunHistory internal constructor(
     }
 
     private fun appendBatch(expectedRevision: Long, messages: List<Message>, completion: RunAccounting?, rotateChain: Boolean,
-        admission: RunAccounting? = null, acceptedResult: RunResult? = null, draft: ComposerConsumption? = null,
-        forkContext: ChatTaskContext? = null) {
+        admission: RunAccounting? = null, acceptedResult: RunResult? = null, draft: ComposerConsumption? = null) {
         ready(); check(expectedRevision == head.revision) { "History changed during run" }
         val next = freezeMessages(messages)
         require(next.isNotEmpty()); validateHistory(next) // only the new, complete transaction
@@ -686,7 +729,6 @@ open class SqliteRunHistory internal constructor(
             if (admission != null) {
                 writeValue(accountingPath(admission.taskChainId), admission)
             }
-            if (forkContext != null) writeValue("chat-context", HistoryCodec.json.encodeToString(forkContext))
             if (acceptedResult != null) writeValue("chat-result", HistoryCodec.json.encodeToString(acceptedResult))
             if (completion != null) {
                 writeValue(accountingPath(completion.taskChainId), completion)

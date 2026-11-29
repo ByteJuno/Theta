@@ -22,7 +22,9 @@ internal fun createChatFork(source: SqliteRunHistory, host: HostToolExecutionSer
     require(point.index in 0 until messages.size.toLong())
     val selected = point.index.toInt()
     require(messages[selected].role == point.role)
-    val user = if (point.role == Role.USER) selected else (selected downTo 0).first { messages[it].role == Role.USER }
+    var user = -1
+    for (index in 0..selected) if (messages[index].role == Role.USER) user = index
+    require(user >= 0)
     require(edited == null || point.role == Role.USER && edited.length <= 32_000)
     val original = messages[user]
     val input = if (edited == null) original else message(Role.USER, *original.parts.map { part ->
@@ -32,10 +34,14 @@ internal fun createChatFork(source: SqliteRunHistory, host: HostToolExecutionSer
     val store = requireNotNull(host.sessionStore)
     val id = "${System.currentTimeMillis()}-${UUID.randomUUID()}"
     store.createHistory(id).use { target ->
-        val retained = if (point.role == Role.ASSISTANT) messages.subList(0, selected).toList()
-            else messages.subList(0, user) + input
-        validateHistory(retained)
-        store.copyChatForkContent(source.sessionId, id, retained)
+        val retained = object : AbstractList<Message>() {
+            override val size = if (point.role == Role.ASSISTANT) selected else user + 1
+            override fun get(index: Int): Message {
+                if (index !in indices) throw IndexOutOfBoundsException(index.toString())
+                return if (index == user && point.role == Role.USER) input else messages[index]
+            }
+        }
+        for (batch in chatForkBatches(retained)) store.copyChatForkContent(source.sessionId, id, batch, host.ledger::get)
         val chain = target.chatTaskChainId()
         val context = ChatTaskContext(chain, input.parts.filterIsInstance<ContentPart.Text>()
             .joinToString("\n") { it.text }.trim().ifEmpty { IMAGE_ONLY_GOAL_FALLBACK }, user,

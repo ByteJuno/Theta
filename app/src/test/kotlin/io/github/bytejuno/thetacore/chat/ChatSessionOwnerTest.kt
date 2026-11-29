@@ -1181,6 +1181,36 @@ class ChatSessionOwnerTest {
         } finally { f.close(); root.deleteRecursively() }
     }
 
+    @Test fun largeHistoryForksFromActualChatEntryWithoutMaterializingThePrefix() = runBlocking {
+        val root = Files.createTempDirectory("chat-large-fork").toFile()
+        val f = fixture(root, AtomicInteger(), provider(false))
+        try {
+            val sourceId = "large-source"
+            f.store.createHistory(sourceId).use { source ->
+                repeat(18) { source.append(source.revision(), listOf(message(Role.USER, textPart("old-$it".padEnd(500_000, 'x'))))) }
+                source.append(source.revision(), listOf(message(Role.USER, textPart("last"))))
+                source.append(source.revision(), listOf(message(Role.ASSISTANT, textPart("answer"))))
+                val revision = source.revision()
+                for ((index, role, edit) in listOf(Triple(19L, Role.ASSISTANT, null), Triple(18L, Role.USER, "corrected"))) {
+                    val identity = createChatFork(source, f.host, ChatForkPoint(sourceId, revision, index, role), edit)
+                    f.store.openHistory(identity.sessionId).use { fork ->
+                        assertEquals(identity, fork.chatRecoveryIdentity())
+                        assertEquals(19, fork.runSnapshot().messages.size)
+                        assertEquals(edit ?: "last", messageCopyText(fork.recent(1).messages.single()))
+                        assertNotNull(fork.recent(1).older)
+                        assertEquals(18, fork.chatContext()!!.priorMessageCount)
+                    }
+                }
+                assertEquals(revision, source.revision())
+                val unchanged = source.runSnapshot().messages
+                repeat(18) { assertEquals("old-$it".padEnd(500_000, 'x'), messageCopyText(unchanged[it])) }
+                assertEquals("last", messageCopyText(unchanged[18]))
+                assertEquals("answer", messageCopyText(unchanged[19]))
+                assertTrue(f.store.records().isEmpty())
+            }
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
     @Test fun regenerationPreservesUserImageAndRejectsStaleForkPoint() = runBlocking {
         val root = Files.createTempDirectory("chat-fork-image").toFile()
         val f = fixture(root, AtomicInteger(), visionProvider(), userImageValidator = ::acceptTestImage)
