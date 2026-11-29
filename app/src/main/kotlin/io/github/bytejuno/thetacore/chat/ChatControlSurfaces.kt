@@ -1,0 +1,81 @@
+package io.github.bytejuno.thetacore.chat
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.unit.dp
+import android.content.ClipData
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.agent.protocol.*
+import io.github.bytejuno.thetacore.uiStrings
+import kotlinx.coroutines.launch
+
+@Composable
+internal fun ChatQueueStatus(snapshot: ChatUiSnapshot, actions: ChatUiActions) {
+    val item = snapshot.chat.queued ?: return
+    val strings = uiStrings()
+    Column(Modifier.fillMaxWidth()) {
+        Text(strings.get(if (item.held) R.string.chat_controls_queue_held else R.string.chat_controls_queued),
+            style = MaterialTheme.typography.labelLarge)
+        // The original draft remains visible below and on disk until actual send.
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(onClick = actions.cancelQueue) { Text(strings.get(R.string.chat_controls_cancel_queue)) }
+            TextButton(onClick = actions.cancelQueue) { Text(strings.get(R.string.chat_controls_edit_queue)) }
+            if (item.held && !snapshot.chat.active) TextButton(onClick = actions.sendQueue) {
+                Text(strings.get(R.string.chat_controls_send_held))
+            }
+        }
+        if (item.held) Text(strings.get(R.string.chat_controls_queue_help), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+internal fun ChatRunningSendActions(snapshot: ChatUiSnapshot, actions: ChatUiActions, editable: Boolean) {
+    if (!snapshot.chat.active || snapshot.chat.queued != null) return
+    val strings = uiStrings()
+    val draft = snapshot.draft
+    val ready = editable && (draft.text.isNotBlank() || draft.images.isNotEmpty() || draft.documents.isNotEmpty())
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilledTonalButton(onClick = { actions.queue(false) }, enabled = ready) { Text(strings.get(R.string.chat_controls_queue)) }
+        TextButton(onClick = { actions.queue(true) }, enabled = ready) { Text(strings.get(R.string.chat_controls_interrupt)) }
+    }
+}
+
+@Composable
+internal fun ChatMessageActions(message: Message, snapshot: ChatUiSnapshot, actions: ChatUiActions) {
+    if (message.role !in setOf(Role.USER, Role.ASSISTANT)) return
+    val strings = uiStrings()
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    val text = messageCopyText(message)
+    val point = chatForkPoint(snapshot.chat, message)
+    val enabled = point != null && !snapshot.chat.active && !snapshot.chat.pending && !snapshot.chat.loading &&
+        !snapshot.chat.forkBlocked && !snapshot.models.saving && !snapshot.persona.busy
+    var editing by remember(message) { mutableStateOf(false) }
+    var edited by remember(message) { mutableStateOf(text) }
+    var copied by remember(message) { mutableStateOf(false) }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        TextButton(onClick = { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("", text))); copied = true } },
+            enabled = text.isNotEmpty()) { Text(strings.get(if (copied) R.string.chat_controls_copied else R.string.chat_controls_copy)) }
+        TextButton(enabled = enabled, onClick = {
+            if (message.role == Role.USER) { edited = text; editing = true } else actions.fork(requireNotNull(point), null)
+        }) { Text(strings.get(if (message.role == Role.USER) R.string.chat_controls_edit_resend else R.string.chat_controls_regenerate)) }
+    }
+    if (snapshot.chat.forkBlocked || snapshot.chat.pending) Text(strings.get(R.string.chat_controls_recovery_required), style = MaterialTheme.typography.bodySmall)
+    if (editing) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(strings.get(R.string.chat_controls_fork_hint), style = MaterialTheme.typography.bodySmall)
+        OutlinedTextField(edited, { if (it.length <= 32_000) edited = it }, Modifier.fillMaxWidth(),
+            label = { Text(strings.get(R.string.chat_message)) }, maxLines = 8)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(enabled = enabled && (edited.isNotBlank() || message.parts.any { it is ContentPart.Media } ||
+                message.parts.filterIsInstance<ContentPart.Text>().any { documentMessageBlobIds(it.text).isNotEmpty() }),
+                onClick = { editing = false; actions.fork(requireNotNull(point), edited) }) {
+                Text(strings.get(R.string.chat_controls_fork_send))
+            }
+            TextButton(onClick = { editing = false }) { Text(strings.get(R.string.chat_close)) }
+        }
+    }
+}

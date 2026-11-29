@@ -47,6 +47,10 @@ internal data class ChatUiActions(
     val input: (String, String, JsonObject?) -> Unit,
     val userImage: suspend (String, String) -> ByteArray?,
     val generatedImage: suspend (String, String) -> ByteArray?,
+    val queue: (Boolean) -> Unit = {},
+    val cancelQueue: () -> Unit = {},
+    val sendQueue: () -> Unit = {},
+    val fork: (ChatForkPoint, String?) -> Unit = { _, _ -> },
     val files: () -> Unit = {},
     val removeDocument: (String) -> Unit = {},
 )

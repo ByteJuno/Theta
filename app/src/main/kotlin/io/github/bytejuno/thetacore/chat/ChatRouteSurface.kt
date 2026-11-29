@@ -30,6 +30,8 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
     var error by remember { mutableStateOf<Int?>(null) }
     fun locked(): Boolean = owner.state.value.let { it.active || it.pending || it.loading } ||
         operating || composer.importing || models.state.value.saving || persona.state.busy
+    fun draftLocked(): Boolean = owner.state.value.let { it.loading || it.queued != null || (it.pending && !it.active) } ||
+        operating || composer.importing || models.state.value.saving || persona.state.busy
     fun backSettings() = backFromSettings(settings, { owner.latest() }, persona::load)
     val snapshot = ChatUiSnapshot(state.copy(loading = state.loading || operating), modelState, approval,
         persona.state, stream, ChatDraftSnapshot(composer.input, composer.images.toList(), composer.error, composer.documents.toList(), composer.importing),
@@ -46,7 +48,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         moreSessions = { owner.moreSessions() }, older = { owner.older() }, latest = { owner.latest() },
         olderReplies = { owner.olderReplies() }, continueSavedStep = { launchTask { owner.continueSavedStep() } },
         edit = composer::edit, removeImage = { id -> composer.images = composer.images.filterNot { it.localId == id }; composer.error = null },
-        gallery = { if (!locked()) gallery() }, camera = { if (!locked()) camera() },
+        gallery = { if (!draftLocked()) gallery() }, camera = { if (!draftLocked()) camera() },
         send = { if (!locked() && state.sessionId != null) {
             val text = composer.input; val images = composer.images; val receipt = drafts.receipt(state.sessionId)
             composer.error = null; launchTask { owner.send(text, images, receipt, composer.documents.toList()) }
@@ -63,7 +65,16 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         recover = { token, action, window, confirmed -> launchTask { owner.recover(token, action, window, confirmed) } },
         input = { call, request, answer -> owner.respondInput(call, request, answer) },
         userImage = owner::userImage, generatedImage = owner::image,
-        files = { if (!locked()) files() }, removeDocument = { id -> if (!locked()) { composer.removeDocument(id) } })
+        queue = { interrupt -> if (!draftLocked() && state.sessionId != null) {
+            drafts.checkpoint()
+            val text = composer.input; val images = composer.images.toList(); val documents = composer.documents.toList()
+            val receipt = drafts.receipt(state.sessionId)
+            launchTask { owner.controls.enqueue(state.sessionId, text, images, documents, receipt, interrupt) }
+        } },
+        cancelQueue = { state.queued?.let { owner.controls.cancel(it.sessionId, it.id) } },
+        sendQueue = { state.queued?.let { launchTask { owner.controls.sendHeld(it.sessionId, it.id) } } },
+        fork = { point, edited -> if (!locked()) launchTask { owner.controls.fork(point, edited) } },
+        files = { if (!draftLocked()) files() }, removeDocument = { id -> if (!draftLocked()) { composer.removeDocument(id) } })
     val destination = settings.navigation.current
     CompositionLocalProvider(LocalToolInputDrafts provides toolInputDrafts) {
         pages.SaveableStateProvider(destination ?: SettingsDestination.CHAT) {

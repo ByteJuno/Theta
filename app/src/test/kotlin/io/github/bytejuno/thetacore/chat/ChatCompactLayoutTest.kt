@@ -26,9 +26,8 @@ class ChatCompactLayoutTest {
         assertEquals(ChatComposerAvailability(true, true, true, false), chatComposerAvailability(ready, false, draft))
         assertEquals(ChatComposerAvailability(false, false, false, false), chatComposerAvailability(ready, true, draft))
         assertEquals(ChatComposerAvailability(false, false, false, false), chatComposerAvailability(ready.copy(loading = true), false, draft))
-        for (busy in listOf(ready.copy(active = true), ready.copy(pending = true))) {
-            assertEquals(ChatComposerAvailability(false, false, false, true), chatComposerAvailability(busy, false, draft))
-        }
+        assertEquals(ChatComposerAvailability(true, true, false, true), chatComposerAvailability(ready.copy(active = true), false, draft))
+        assertEquals(ChatComposerAvailability(false, false, false, true), chatComposerAvailability(ready.copy(pending = true), false, draft))
         assertFalse(chatComposerAvailability(ready.copy(sessionId = null), false, draft).send)
         draft.edit(" ")
         assertFalse(chatComposerAvailability(ready, false, draft).send)

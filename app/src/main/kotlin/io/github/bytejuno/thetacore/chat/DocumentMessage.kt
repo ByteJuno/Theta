@@ -46,3 +46,14 @@ internal fun documentMessage(text: String, documents: List<ComposerDocument>, st
     }
 }
 
+
+/** Only parse metadata produced by our document encoder; malformed text remains ordinary text. */
+internal fun documentMessageBlobIds(text: String): List<String> {
+    if (documentMessagePresentation(text).documents.isEmpty()) return emptyList()
+    return text.substring(text.indexOf(DOCUMENT_PREFIX)).split(DOCUMENT_PREFIX).drop(1).map {
+        Json.parseToJsonElement(it.removeSuffix(DOCUMENT_SUFFIX)).jsonObject.getValue("blobId").jsonPrimitive.content
+    }
+}
+
+internal fun replaceDocumentMessageText(original: String, edited: String): String =
+    edited + if (documentMessagePresentation(original).documents.isEmpty()) "" else original.substring(original.indexOf(DOCUMENT_PREFIX))

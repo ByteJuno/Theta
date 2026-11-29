@@ -20,9 +20,9 @@ internal fun chatComposerAvailability(state: ChatState, savingModel: Boolean, dr
     return chatComposerAvailability(state, savingModel, ChatDraftSnapshot(draft.input, draft.images, draft.error, draft.documents, draft.importing))
 }
 internal fun chatComposerAvailability(state: ChatState, savingModel: Boolean, draft: ChatDraftSnapshot): ChatComposerAvailability {
-    val edit = !state.loading && !state.active && !state.pending && !savingModel && !draft.importing
+    val edit = !state.loading && state.queued == null && (!state.pending || state.active) && !savingModel && !draft.importing
     return ChatComposerAvailability(edit, edit && (draft.images.size < MAX_USER_IMAGES_PER_MESSAGE || draft.documents.size < io.github.bytejuno.thetacore.agent.ledger.DocumentLimits.PER_MESSAGE),
-        edit && state.sessionId != null && (draft.text.isNotBlank() || draft.images.isNotEmpty() || draft.documents.isNotEmpty()), state.active || state.pending)
+        edit && !state.active && state.sessionId != null && (draft.text.isNotBlank() || draft.images.isNotEmpty() || draft.documents.isNotEmpty()), state.active || state.pending)
 }
 
 @Composable
@@ -39,6 +39,8 @@ internal fun ChatComposerSurface(compact: Boolean, snapshot: ChatUiSnapshot, act
     var attachments by remember { mutableStateOf(false) }
     Surface(color = tokens.composerContainer, shape = tokens.capsule, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(tokens.smallGap)) {
+            if (state.queued != null) Column(Modifier.weight(1f, fill = false).heightIn(max = if (compact) 120.dp else 240.dp)
+                .verticalScroll(rememberScrollState())) { ChatQueueStatus(snapshot, actions) }
             if (draft.images.isNotEmpty() || draft.documents.isNotEmpty() || draft.importing) {
                 // Reserve the input row first; attachment previews scroll within the remaining space.
                 Column(Modifier.weight(1f, fill = false).heightIn(max = if (compact) 120.dp else 240.dp)
@@ -51,6 +53,7 @@ internal fun ChatComposerSurface(compact: Boolean, snapshot: ChatUiSnapshot, act
                     DocumentDraftPreview(draft, edit, actions.removeDocument)
                 }
             }
+            ChatRunningSendActions(snapshot, actions, available.edit)
             // One input composition location in portrait, landscape, split screen and with IME.
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box {
