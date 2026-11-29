@@ -1,0 +1,10 @@
+<resources>
+    <string name="utility_clipboard_empty">No clipboard text is available. Bring Theta to the foreground or copy some text and retry.</string>
+    <string name="utility_clipboard_unavailable">Android denied clipboard access. Bring Theta to the foreground and retry.</string>
+    <string name="utility_clipboard_invalid">Use valid UTF-8 text without NUL characters. Text is limited to 64 KiB and the label to 256 bytes.</string>
+    <string name="utility_clipboard_written">Text copied to the clipboard.</string>
+    <string name="utility_url_invalid">Use a complete HTTP or HTTPS link with a host and no embedded credentials.</string>
+    <string name="utility_url_missing">No app is available to open this web link.</string>
+    <string name="utility_url_denied">Android blocked opening this web link.</string>
+    <string name="utility_url_opened">Link sent to the external app.</string>
+</resources>
