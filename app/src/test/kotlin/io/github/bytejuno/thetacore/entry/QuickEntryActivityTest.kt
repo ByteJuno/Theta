@@ -75,13 +75,14 @@ class QuickEntryActivityTest {
     private val budget = PluginExecutionBudget()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var session: String
+    private var captureReply: (suspend () -> ScreenReply)? = null
 
     @Before fun prepare() = runBlocking {
         host = RuntimeEnvironment.getApplication() as ThetaApplication
         store = AndroidAgentStore.open(host.noBackupFilesDir, BundledSQLiteDriver())
         val backend = object : ScreenControlBackend {
-            override val ready = false
-            override suspend fun execute(action: ScreenAction): ScreenReply = error("Unavailable")
+            override val ready get() = captureReply != null
+            override suspend fun execute(action: ScreenAction): ScreenReply = captureReply?.invoke() ?: error("Unavailable")
         }
         val service = HostToolBridgeRoot(budget).initialize(screenTools = listOf(
             ScreenTool("screen_capture", ScreenController(backend, backend, { "unavailable" })))) { store }
@@ -193,6 +194,47 @@ class QuickEntryActivityTest {
             assertEquals(View.VISIBLE, controller.get().window.decorView.visibility)
             assertTrue(owner.composerDrafts[session].images.isEmpty())
         } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun pickerCompletionDuringCapturePreservesFullDraftAndReportsFailureThenCanRetry() {
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val bitmap = android.graphics.Bitmap.createBitmap(2, 2, android.graphics.Bitmap.Config.ARGB_8888)
+        val png = ByteArrayOutputStream().also { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        bitmap.recycle()
+        captureReply = {
+            entered.complete(Unit); release.await()
+            ScreenReply(ToolResult(effect = ToolEffect.NONE).withContent(
+                listOf(ToolContent.Media(ToolMediaKind.IMAGE, "image/png", png))))
+        }
+        val controller = Robolectric.buildActivity(QuickAskActivity::class.java, Intent(Intent.ACTION_ASSIST)).setup()
+        val capture = QuickAskActivity::class.java.getDeclaredMethod("capture").apply { isAccessible = true }
+        try {
+            val draft = owner.composerDrafts[session]
+            draft.edit("keep text")
+            capture.invoke(controller.get())
+            await { entered.isCompleted }
+            draft.images = (1..4).map { PendingUserImage("picked-$it", "image/png", png) }
+            owner.composerDrafts.checkpoint()
+            val picked = draft.images.map { it.localId }
+            release.complete(Unit)
+            await { !draft.importing }
+            assertEquals(picked, draft.images.map { it.localId })
+            assertEquals(picked, store.composerDrafts.read(session).images.map { it.id })
+            assertEquals("keep text", draft.input)
+            assertEquals("keep text", store.composerDrafts.read(session).text)
+            assertEquals(R.string.quick_capture_failed, entryMessage(controller.get()))
+            assertEquals(View.VISIBLE, controller.get().window.decorView.visibility)
+            // Removing one image allows a new capture without losing the other picker results.
+            draft.images = draft.images.dropLast(1); owner.composerDrafts.checkpoint()
+            capture.invoke(controller.get())
+            await { !draft.importing }
+            assertEquals(4, draft.images.size)
+            assertEquals(picked.take(3), draft.images.take(3).map { it.localId })
+            assertEquals(draft.images.map { it.localId }, store.composerDrafts.read(session).images.map { it.id })
+            assertNull(entryMessage(controller.get()))
+        } finally { release.complete(Unit); controller.pause().stop().destroy() }
     }
 
     @Test fun expandingClosesCodePageAndClearsItsJournal() = checkExpansion(false)

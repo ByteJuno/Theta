@@ -127,6 +127,8 @@ class QuickAskActivity : ComponentActivity() {
                 awaitFrame(); awaitFrame()
                 val image = captureQuickAttachment(host.hostTools(), id)
                 if (drafts.isLiveDraft(id, draft)) {
+                    // A previously launched picker can fill the draft while capture waits.
+                    require(draft.images.size < MAX_USER_IMAGES_PER_MESSAGE)
                     draft.images = draft.images + image
                     drafts.checkpoint()
                 }

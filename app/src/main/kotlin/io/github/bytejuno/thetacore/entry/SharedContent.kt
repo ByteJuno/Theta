@@ -66,6 +66,7 @@ internal suspend fun importSharedContent(
 ) {
     check(!draft.importing)
     val initialText = draft.input
+    val initialVersion = draft.textVersion
     val text = listOf(initialText, content.text).filter { it.isNotBlank() }.joinToString("\n")
     require(text.length <= 32_000)
     draft.entryImporting = true
@@ -77,7 +78,7 @@ internal suspend fun importSharedContent(
             is SharedAttachment.Document -> { documents += loaded.value; require(draft.documents.size + documents.size <= DocumentLimits.PER_MESSAGE) }
         }
         // A second surface may have edited while provider IO was pending. Never replace that edit.
-        check(draft.input == initialText)
+        check(draft.input == initialText && draft.textVersion == initialVersion)
         val mergedImages = draft.images + images
         val mergedDocuments = draft.documents + documents
         // An already-launched picker may finish while a different attachment is loading.

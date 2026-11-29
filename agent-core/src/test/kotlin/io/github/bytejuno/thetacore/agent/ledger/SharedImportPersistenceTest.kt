@@ -44,7 +44,7 @@ class SharedImportPersistenceTest {
             val drafts = SessionComposerStore(db)
             assertEquals("old", drafts.sharedImportSession("request"))
             assertFalse(drafts.saveSharedImport("new", "request", ComposerSnapshot("new-v", "replayed",
-                listOf(image("replayed"))), emptyList(), emptyList()))
+                listOf(image("replayed"))), emptyList(), emptyList(), "new-v"))
             assertEquals("", drafts.read("new").text)
             assertTrue(drafts.read("new").images.isEmpty())
         }
@@ -63,7 +63,7 @@ class SharedImportPersistenceTest {
                 assertFailsWith<IllegalArgumentException> {
                     drafts.saveSharedImport("session", "request", ComposerSnapshot("new", "incoming",
                         if (documents) emptyList() else listOf(image("new")),
-                        if (documents) listOf(document("new")) else emptyList()), emptyList(), emptyList())
+                        if (documents) listOf(document("new")) else emptyList()), emptyList(), emptyList(), "keep")
                 }
                 assertNull(drafts.sharedImportSession("request"))
                 val preserved = drafts.read("session")
@@ -72,9 +72,37 @@ class SharedImportPersistenceTest {
                 assertEquals(docs.map { it.id }, preserved.documents.map { it.id })
                 // A normal capacity failure must leave this open database usable for retry.
                 assertTrue(drafts.saveSharedImport("session", "request", ComposerSnapshot("retry", "retried", images, docs),
-                    images.map { it.id }, docs.map { it.id }))
+                    images.map { it.id }, docs.map { it.id }, "keep"))
                 assertEquals("retried", drafts.read("session").text)
             }
+        }
+    }
+
+    @Test fun consumedSourceCannotBeReplacedByFreshShareVersionOrRecordSuccess() {
+        val file = temp.newFolder().toPath().resolve(AgentDatabase.FILE_NAME)
+        val driver = BundledSQLiteDriver()
+        AgentDatabase.open(file, driver).use { db ->
+            SqliteRunHistory.create(db, "session").close()
+            val drafts = SessionComposerStore(db)
+            drafts.save("session", ComposerSnapshot("sent", "already sent", emptyList()), emptyList())
+            db.transaction { drafts.consumeInTransaction("session", ComposerConsumption(setOf("sent"), emptySet())) }
+            assertFalse(drafts.saveSharedImport("session", "request",
+                ComposerSnapshot("merged", "already sent\nincoming", listOf(image("incoming"))),
+                emptyList(), emptyList(), "sent"))
+            assertNull(drafts.sharedImportSession("request"))
+            assertEquals("", drafts.read("session").text)
+            assertTrue(drafts.read("session").images.isEmpty())
+        }
+        AgentDatabase.open(file, driver).use { db ->
+            val drafts = SessionComposerStore(db)
+            assertNull(drafts.sharedImportSession("request"))
+            assertEquals(setOf("sent"), drafts.consumed("session", "sent", emptyList()).versions)
+            // A new unsent edit has its own identity even while the old receipt awaits the UI.
+            assertTrue(drafts.saveSharedImport("session", "request",
+                ComposerSnapshot("merged-edit", "new edit\nincoming", emptyList()),
+                emptyList(), emptyList(), "new-edit"))
+            assertEquals("new edit\nincoming", drafts.read("session").text)
+            assertEquals("session", drafts.sharedImportSession("request"))
         }
     }
 }

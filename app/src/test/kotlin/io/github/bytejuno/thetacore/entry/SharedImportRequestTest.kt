@@ -21,6 +21,91 @@ class SharedImportRequestTest {
     private val uri get() = Uri.parse("content://external.files/one")
     private fun image() = SharedAttachment.Image(PendingUserImage(mimeType = "image/png", bytes = byteArrayOf(1)))
 
+    @Test fun sendBeforeShareRejectsConsumedTextUntilReceiptReconciliation() = checkConsumedSource(false)
+
+    @Test fun sendDuringParsingRejectsConsumedTextUntilReceiptReconciliation() = checkConsumedSource(true)
+
+    private fun checkConsumedSource(duringParsing: Boolean) = runBlocking {
+        val root = Files.createTempDirectory("share-send-consumption").toFile()
+        val store = AndroidAgentStore.open(root, BundledSQLiteDriver())
+        try {
+            store.createHistory("session").use { history ->
+                val drafts = ChatComposerDrafts { store.composerDrafts }
+                val draft = drafts["session"]
+                draft.edit("already sent"); drafts.checkpoint()
+                val receipt = drafts.receipt("session")
+                if (!duringParsing) history.appendUserInput(draft.input, emptyList(), receipt)
+                val content = SharedContent("incoming", if (duringParsing) listOf(uri) else emptyList())
+                try {
+                    importSharedContentOnce(content, drafts, "session", "request") {
+                        history.appendUserInput(draft.input, emptyList(), receipt)
+                        image()
+                    }
+                    fail("Consumed source text must reject the whole share")
+                } catch (_: IllegalStateException) { }
+                assertFalse(draft.importing)
+                assertNull(drafts.sharedImportSession("request"))
+                assertEquals("", store.composerDrafts.read("session").text)
+                assertTrue(store.composerDrafts.read("session").images.isEmpty())
+                assertEquals(receipt.textVersion, draft.textVersion)
+                // Delayed lifecycle checkpoints must not persist the consumed UI text either.
+                drafts.checkpoint()
+                assertEquals("", store.composerDrafts.read("session").text)
+                drafts.reconcile("session", receipt)
+                assertEquals("", draft.input)
+                importSharedContentOnce(content, drafts, "session", "request") { image() }
+                drafts.reconcile("session", receipt)
+                assertEquals("incoming", draft.input)
+                assertEquals(draft.input, store.composerDrafts.read("session").text)
+                assertEquals("session", drafts.sharedImportSession("request"))
+            }
+        } finally { store.close(); root.deleteRecursively() }
+    }
+
+    @Test fun unsentEditSurvivesDelayedSendReceiptAndShareCommit() = runBlocking {
+        val root = Files.createTempDirectory("share-new-edit").toFile()
+        val store = AndroidAgentStore.open(root, BundledSQLiteDriver())
+        try {
+            store.createHistory("session").use { history ->
+                val drafts = ChatComposerDrafts { store.composerDrafts }
+                val draft = drafts["session"]
+                draft.edit("sent"); drafts.checkpoint()
+                val receipt = drafts.receipt("session")
+                history.appendUserInput(draft.input, emptyList(), receipt)
+                draft.edit("new unsent edit")
+                importSharedContentOnce(SharedContent("incoming", emptyList()), drafts, "session", "request") { error("No IO") }
+                drafts.reconcile("session", receipt)
+                assertEquals("new unsent edit\nincoming", draft.input)
+                assertEquals(draft.input, store.composerDrafts.read("session").text)
+            }
+        } finally { store.close(); root.deleteRecursively() }
+    }
+
+    @Test fun sameTextEditedDuringParsingIsStillANewVersionAndRemainsRetryable() = runBlocking {
+        val root = Files.createTempDirectory("share-edit-identity").toFile()
+        val store = AndroidAgentStore.open(root, BundledSQLiteDriver())
+        try {
+            store.createHistory("session").close()
+            val drafts = ChatComposerDrafts { store.composerDrafts }
+            val draft = drafts["session"]
+            draft.edit("keep"); drafts.checkpoint()
+            val content = SharedContent("incoming", listOf(uri))
+            try {
+                importSharedContentOnce(content, drafts, "session", "request") {
+                    draft.edit("intervening edit"); draft.edit("keep")
+                    drafts.checkpoint()
+                    image()
+                }
+                fail("An intervening edit must not be replaced even if its text matches")
+            } catch (_: IllegalStateException) { }
+            assertNull(drafts.sharedImportSession("request"))
+            assertEquals("keep", draft.input)
+            assertEquals("keep", store.composerDrafts.read("session").text)
+            importSharedContentOnce(content, drafts, "session", "request") { image() }
+            assertEquals("keep\nincoming", draft.input)
+        } finally { store.close(); root.deleteRecursively() }
+    }
+
     @Test fun pickerCompletionDuringMixedShareRejectsWholeImportAndCanRetry() = runBlocking {
         for (lateDocuments in listOf(false, true)) {
             val root = Files.createTempDirectory("share-picker-capacity").toFile()
