@@ -1,5 +1,29 @@
 # Issue 182 validation
 
+Implementation: `1c584070641e67f6fe4e8ad5ed5fcc5cf360ddfd`
+Tested tree: `d97f6976c445c155426ccad5cab94db897eef471`
+Branch: `auto/182-scheduled-automation`; PR #205 RETURN `IC_kwDOVkrS_s8AAAABsGbpMg`.
+Trusted reviewer cumulative code-return count: **3**.
+
+- Fixed plugin metadata timeout reporting: publish the host diagnostic before marking the initial registration failed and completing its startup barrier. This orders the diagnostic before both normal startup waiters and concurrent registration reconciliation. The callback remains outside the bridge lock; the production callback is the existing nonthrowing host logger. Background actual-exit waiting and pending registration resumption are unchanged.
+- Retrieved and preserved the original reviewer run `20261129-102421` log and PluginToolBridgeTest XML at remote head `9b4f7e35dca588be468bcc220719ef1958b27166`. The failed assertion is precisely PluginToolBridgeTest.kt:1290 (timeout diagnostic absent immediately after attachCatalog returned). Original reviewer result: 14 plugin tests, 1 failed; VERIFY_S1_EXIT=1, signatures skipped. This is retained as a failure, not reclassified as a pass.
+- Added one deterministic regression covering both startup attachCatalog and later plugin enable/awaitInitialPass. A gated diagnostic callback plus an Unconfined waiter exposes early completion without probabilistic reruns. Baseline production code failed the new assertion in the targeted red run (1 test / 1 failure, 69.9s). After the fix, both scenarios verify the diagnostic is visible before returning while the hung metadata worker is still running, and the queued registration resumes only after actual exit. Original assertions and 200ms/2s/1s timeouts remain unchanged.
+- Specified GPU entry `/opt/homelab-report/theta-gpu-test`, TEST_HOST=gpu, GRADLE_EXIT=0: **25 tests, 0 failures**, 107.7s. Covers PluginToolBridgeTest (including the original failure and new regression), PluginExecutionBudgetTest, PluginWorkerBudgetTest and FrozenToolCatalogPersistenceTest. Candidate archive tree equals the committed tree above.
+- Full `python scripts/preflight.py` passed in **252.1s**: app **1095 tests / 9 skipped**, core **743 tests / 1 skipped**, zero failures/errors; all XML copied fresh from this run. Storage fixture verification/compile, paired UI resources, lint (0 errors / 119 warnings), strict configuration cache and no build cache passed. The existing external ASCII Windows JVM temp-directory workaround was used without test exclusions.
+- Fetched and incorporated all reviewer commits through `9b4f7e35dca588be468bcc220719ef1958b27166`, including scheduled edit-state repair `6ed200d64844f9fc4e7152c1d19781551c2ab206`. Latest main `a7a42a85f44418be33b7e77635f38f28d6e47a7d` is included. Fetch before final checks and before commit found both refs included; final GitHub check found the same head, RETURN cursor, no reviews/inline comments and two open tracked PRs (#205/#207). No protected files, shared strings or host entry files changed in this repair.
+- Only the two plugin Kotlin implementation/test files were committed. The writer did not edit or commit this repository summary, push, create/update a PR or merge to main. PR207 tracking remains byte-for-byte equivalent as parsed JSON. Publisher owns summary recording and publication; independent reviewer owns CI, prescribed regression and merge.
+- Evidence directory: `E:\Desktop\AI研究\theta-auto-loop\event-runs\37376ebc-7bce-421d-84cd-edb170355eb0`. Original reviewer failure, deterministic red log/XML, GPU log/report, final preflight log/XML/report, commit log and validated-implementation.json are preserved. Initial PowerShell display truncation/encoding was corrected by reading UTF-8; rg was unavailable, so git grep/Python were used. These command issues did not modify repository code.
+
+未生成 APK（APK SHA 未生成），未操作手机或模拟器，当前构建视觉未验证。本轮只修复插件桥接诊断的并发顺序，不新增界面。定时任务的当前 APK 通知/管理/恢复界面、厂商后台限制、WorkManager 系统交付、真实服务商、API33 设备、R8/签名及新 head CI 和正式最终回归仍待发布器与独立审核端；GPU JVM 测试不替代设备验收。原有 UNKNOWN 隔离、无人值守授权和实际退出前资源占用边界不变。
+
+Publisher must fetch/recheck remote PR branch and main, record this unique summary and publish; a changed ref requires alignment and affected validation before publication.
+
+---
+
+Historical validation and reviewer evidence (original SHA bindings retained):
+
+# Issue 182 validation
+
 Implementation: `996ddfa84502fc4f8da3b4ed808e513ce13e1815`
 Tested tree: `6298108b18dedff82d50fd80511efffe08f109a2`
 Branch: `auto/182-scheduled-automation`; PR #205 conflict RETURN `IC_kwDOVkrS_s8AAAABsF9THA`.
