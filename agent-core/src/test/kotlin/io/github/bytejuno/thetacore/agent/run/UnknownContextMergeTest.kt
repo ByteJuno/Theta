@@ -157,6 +157,23 @@ class UnknownContextMergeTest {
                     run(h, f, d, p, ContextPolicy("goal")).state)
                 assertEquals(if (resource == null) 1 else 0, p.requests.size)
                 assertEquals(Effect.UNKNOWN, f.ledger.get(record.callId)!!.result!!.effect)
+                if (resource != null) h.saveCheckpoint(checkpoint(h, f, d, "CONTINUATION"))
+            }
+            if (resource != null) repeat(2) { n ->
+                f.reopen("restart-$n")
+                TestRunHistory.open(path, durability).use { h ->
+                    val saved = assertNotNull(h.loadCheckpoint())
+                    val p = ScriptProvider(listOf(answer()))
+                    val result = run(h, f, d, p, ContextPolicy("goal", resumeCheckpointId = saved.id))
+                    assertEquals(RunState.PAUSED, result.state)
+                    assertEquals(saved.steps, result.steps)
+                    assertEquals(saved.retries, result.retries)
+                    assertTrue(p.requests.isEmpty())
+                    val retained = assertNotNull(h.loadCheckpoint()).ledger.single()
+                    assertEquals(record.callId, retained.callId)
+                    assertEquals(Effect.UNKNOWN, retained.result!!.effect)
+                    assertEquals(resource, retained.isolation!!.resource)
+                }
             }
         }
     }

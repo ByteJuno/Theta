@@ -218,6 +218,14 @@ class InvocationLedgerTest {
         assertEquals(Risk.WRITE, f.approve(pending).effectiveRisk)
         f.ledger.timeout(pending.callId)
         assertEquals(Effect.UNKNOWN, f.ledger.get(pending.callId)!!.result!!.effect)
+        f.ledger.recordActualExit(pending.callId, r.ticket.attemptId, "worker exited")
+        val retry = f.prepare(f.input())
+        val request = assertNotNull(retry.pending)
+        assertEquals(listOf(pending.callId), request.unknownCalls)
+        assertEquals(Status.WAITING_APPROVAL, retry.state)
+        assertIs<Mutation.Conflict>(f.ledger.claimExecution(retry.callId, retry.revision))
+        assertNull(f.ledger.get(retry.callId)!!.instance)
+        assertNotNull(f.claim(f.approve(retry)).ticket)
     }
 
     @Test fun resourceAndBarrierRequireActualExit(): Unit = Fixture().use { f ->

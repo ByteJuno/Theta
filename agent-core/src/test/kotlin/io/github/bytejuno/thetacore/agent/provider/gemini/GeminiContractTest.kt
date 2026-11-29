@@ -184,6 +184,23 @@ class GeminiContractTest {
         assertTrue(events.count { it is ModelEvent.ToolCallDelta } > 1)
     }
 
+    @Test fun `one 70 KiB argument object preserves exact UTF8 bytes across event boundaries`() = runTest {
+        val emptyObject = buildJsonObject { put("payload", "") }
+        val payloadBytes = 70 * 1024 - emptyObject.toString().toByteArray().size
+        val value = "😀".repeat(payloadBytes / 4) + "x".repeat(payloadBytes % 4)
+        val args = buildJsonObject { put("payload", value) }.toString()
+        val original = args.toByteArray()
+        assertEquals(70 * 1024, original.size)
+        val (events, _) = collect(wire(root("""[{"functionCall":{"name":"tool","args":$args}}]""", "STOP")))
+        assertIs<ModelEvent.Finished>(events.last())
+        assertTrue(events.all { eventSizeBytes(it) <= 64 * 1024 })
+        val fragments = events.filterIsInstance<ModelEvent.ToolCallDelta>()
+        assertTrue(fragments.size > 1)
+        val bytes = java.io.ByteArrayOutputStream()
+        fragments.forEach { bytes.write(it.argsFragment.toByteArray()) }
+        assertContentEquals(original, bytes.toByteArray())
+    }
+
     @Test fun `native authentication error sanitization and one attempt use real HTTP`() = runBlocking {
         MockWebServer().use { server ->
             server.start()

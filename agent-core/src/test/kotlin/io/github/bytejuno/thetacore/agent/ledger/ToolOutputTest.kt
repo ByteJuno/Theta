@@ -1,6 +1,7 @@
 package io.github.bytejuno.thetacore.agent.ledger
 
 import io.github.bytejuno.thetacore.agent.execution.Schema202012Validator
+import io.github.bytejuno.thetacore.agent.protocol.ContentPart
 import kotlinx.serialization.json.*
 import org.junit.Test
 import java.nio.file.Files
@@ -48,6 +49,36 @@ class ToolOutputTest {
         assertNull(large.stored.warning); assertTrue(large.text.contains("Truncated"))
         val raw = Json.decodeFromString(RawToolOutput.serializer(), String(large.writes.last().bytes()))
         assertEquals(70000, raw.structured!!.jsonPrimitive.content.length)
+    }
+
+    @Test fun structuredOnlyObjectsReachModelHistoryWithinBudgetAndPreserveAppliedEffect() = Fixture().use { f ->
+        val schema = """{"type":"object","required":["value"],"properties":{"value":{"type":"string"}}}"""
+        for (value in listOf(JsonPrimitive("done"), JsonPrimitive("界".repeat(24000)), JsonPrimitive(7))) {
+            val obj = buildJsonObject { put("value", value) }
+            val normalized = output(parts = emptyList(), structured = obj, schema = schema)
+            val input = f.input(definition(Risk.WRITE))
+            val ticket = f.claim(f.ready(input)).ticket!!
+            assertEquals(!value.isString, normalized.isError)
+            val status = if (normalized.isError) Status.FAILED else Status.SUCCEEDED
+            val saved = assertIs<Mutation.Applied>(f.ledger.recordToolOutput(ticket.callId, ticket.attemptId,
+                status, normalized, Effect.APPLIED)).record
+            assertEquals(Effect.APPLIED, saved.result!!.effect)
+            val history = assertNotNull(f.ledger.resultsForStep(input.sessionId, input.runId, input.stepId, listOf(ticket.callId)))
+            val part = assertIs<ContentPart.ToolResult>(history.parts.single())
+            assertEquals(!value.isString, part.isError)
+            assertTrue(part.text.toByteArray().size <= 32 * 1024)
+            val envelope = Json.parseToJsonElement(part.text).jsonObject
+            assertEquals("applied", envelope.getValue("effect").jsonPrimitive.content)
+            val message = envelope.getValue("message").jsonPrimitive.content
+            when {
+                !value.isString -> assertEquals("Tool returned invalid structured output", message)
+                value.content == "done" -> assertEquals("[structured JSON]\n$obj", message)
+                else -> {
+                    assertContains(message, "[structured JSON]")
+                    assertContains(message, "Truncated tool result")
+                }
+            }
+        }
     }
 
     @Test fun durableRawAndMediaSurvivePendingUnrelatedUpdatesReopenAndLateEvidence() = Fixture().use { f ->
