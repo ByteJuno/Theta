@@ -669,6 +669,28 @@ class ContextPolicyTest {
         }
     }
 
+    @Test fun `current run alone exceeds context and a failed summary chunk pauses without replay`() = runTest {
+        val fixture = RunFixture(listOf(testDefinition()))
+        fixture.onSubmit = { ticket ->
+            fixture.ledger.complete(ticket.callId, ticket.attemptId, Status.SUCCEEDED, "x".repeat(5000))
+        }
+        val model = ScriptProvider(listOf(calls("tool"), answer()))
+        val summarizer = ScriptProvider(listOf(answer("first fragment"), failure(ModelErrorCode.INVALID_REQUEST)))
+        TestRunHistory.create(root.resolve("active"), "session", durability).use { history ->
+            history.append(0, listOf(user("goal")))
+            val result = loop(fixture, model, history, ContextPolicy("goal", summaryModel = summary(summarizer))).run()
+            assertEquals(RunState.PAUSED, result.state)
+            assertEquals("PAUSED", history.loadCheckpoint()!!.kind)
+            assertEquals(2, summarizer.requests.size)
+            assertTrue(summarizer.requests.all { budget(1800).tokens(it)!! <= 1800 })
+            assertEquals(1, model.requests.size)
+            assertEquals(1, fixture.submitted.size)
+            val messages = history.snapshot().messages
+            validateHistory(messages)
+            assertContains(assertIs<ContentPart.ToolResult>(messages.last().parts.single()).text, "x".repeat(5000))
+        }
+    }
+
     @Test fun `summary failure persists pause and never resends full oversized request`() = runTest {
         val f = RunFixture(); val p = ScriptProvider(listOf(answer()))
         val s = ScriptProvider(listOf(failure(ModelErrorCode.SERVER)))
