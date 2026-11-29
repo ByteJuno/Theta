@@ -1,5 +1,29 @@
 # Issue 182 validation
 
+Implementation: `996ddfa84502fc4f8da3b4ed808e513ce13e1815`
+Tested tree: `6298108b18dedff82d50fd80511efffe08f109a2`
+Branch: `auto/182-scheduled-automation`; PR #205 conflict RETURN `IC_kwDOVkrS_s8AAAABsF9THA`.
+Reviewer code-return counter remains **2**; this additional conflict RETURN is recorded separately, not substituted for the trusted reviewer counter.
+
+- Fetched and incorporated reviewer implementation `858a9fa4e21507a99e5a76d7bb7932a1e7f5426c` and its summary head `66d3873380cff201062343b11f269e18d91fc3c8` before merging latest main `a7a42a85f44418be33b7e77635f38f28d6e47a7d`. Read all PR comments/reviews/inline comments and confirmed the same head and waiting_writer state from the trusted reviewer. A second fetch before commit found unchanged refs and no new comments.
+- Resolved three conflict regions in ChatComposer.kt and ChatSessionOwner.kt. Preserve main's queued sends/fork controls and the reviewer's stopped unattended recovery restrictions. Keep both scheduled recovery projection and fork blocking, scheduled context overrides and single-line controls wiring. No new strings, dependency versions, permissions or protected files were changed by the resolution.
+- Added three regressions: successful scheduled completion hands a queued user request to ordinary foreground presence and the old stop token cannot cancel it; cancellation and terminal failure retain the queued request behind unattended recovery, including explicit send-held attempts. Canceling the queue does not re-enable the stopped session composer. Original assertions and 10-second timeouts remain intact.
+- Required GPU entry, host gpu: **118 tests, 0 failures**, 143.6s. Covers ChatScheduled*, ChatSessionOwnerTest, ChatCompactLayoutTest, ChatControlSurfacesTest, ScheduledTasksTest, WorkTaskSchedulerTest and Automation*Test. Includes existing English/Chinese small-screen and large-font semantic/interaction checks; no current APK visual claim.
+- Full `python scripts/preflight.py` passed in 217.8s: app **1092 tests / 9 skipped**, core **743 tests / 1 skipped**, zero failures/errors. Storage fixture verification/compile, paired UI resource verification, lint (0 errors / 119 warnings), strict configuration cache and no build cache passed. App XML is fresh from preflight-r2; core was UP-TO-DATE in r2 and its fresh preflight-final XML is reused because the only intervening change was the app test fixture. No core source or inputs changed. Existing external ASCII Windows test-temp workaround retained without exclusions.
+- Failure history this round: initial main merge stopped before changes for missing committer identity; retried with the required per-command ByteJuno identity. First candidate GPU ran 118 with one failure, and first full preflight ran app 1092 with the same one failure: the new failing-model fixture threw a transport exception whose retry entered the successor wait and timed out. The corrected fixture emits terminal INVALID_REQUEST, preserving the single-request, queue-hold, presence and timeout assertions. Final GPU and preflight pass. Raw first-attempt logs/XML remain in this directory. The main-imported ChatFork.kt trailing blank line is unchanged from main; whitespace checks relative to main pass.
+- Exact committed tree matches the final GPU archive and local checked candidate. This merge retains upstream docs from existing commits; the writer did not edit or stage a new docs/testing/182/summary.md. Publisher owns recording this replacement summary and pushing. No device access, PR creation/update, push or merge-to-main was performed by the writer.
+- Evidence: `E:\Desktop\AI研究\theta-auto-loop\event-runs\0838dd8e-2af7-437c-8fb0-8cb211120f2d` (gpu-final/r2 JSON/logs, preflight-final/r2 JSON/log/XML, final-ref checks, reviewer-state.json, validated-implementation.json and commit.log). All earlier failure history and evidence bindings are retained below, not reassigned to the current implementation.
+
+未生成 APK（APK SHA 未生成），未操作手机或模拟器，当前构建视觉未验证。仍需在当前 APK 核对聊天排队/恢复控件、定时结果通知、人工核对入口在中英文、小屏、大字体与明暗主题下的显示；Compose/Robolectric 的语义与交互测试不替代当前 APK 截图及设备验收。厂商锁屏后台限制、WorkManager 系统交付、真实服务商、API33 设备、R8/签名、远端新 head CI 与规定最终回归仍待发布器及独立审核端。WorkManager 非精确定时，UNKNOWN 隔离与无人值守授权保持原有边界，不保证外部副作用 exactly-once。
+
+Publisher must recheck remote branch/main, record this single summary and publish; independent reviewer owns new-head CI, prescribed regression and merge.
+
+---
+
+Historical validation and reviewer evidence (original SHA bindings retained):
+
+# Issue 182 validation
+
 Implementation: `1e92cb8159516977aea919fdc5b0f9d70fa06a10`
 Tested tree: `503ac760472a9ff142ee32e910ef6e8e739694ee`
 Branch: `auto/182-scheduled-automation`; PR #205 RETURN `IC_kwDOVkrS_s8AAAABsFbhRQ`, cumulative return count: **2**.
