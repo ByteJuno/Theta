@@ -12,6 +12,79 @@ import java.time.Instant
 import kotlin.test.*
 
 class SessionMarkdownExportTest {
+    @Test fun inlineCodeContainingBothLabelAndValueStaysPrivateUntilItsExactClose() {
+        for (ticks in listOf("`", "``")) {
+            for (label in listOf("password", "密码", "**api_key**")) {
+                val input = ticks + label + ": first\namberMoth729" + ticks + "\nordinary prose"
+                for (parts in listOf(listOf(input), input.map { it.toString() })) {
+                    assertPrivateExport(input, listOf("first", "amberMoth729"), "ordinary prose", parts)
+                }
+            }
+            val other = if (ticks.length == 1) "``" else "`"
+            val mismatch = ticks + "password: first\nwrong" + other + "\nprivate-tail" + ticks + "\nordinary prose"
+            assertPrivateExport(mismatch, listOf("first", "wrong", "private-tail"), "ordinary prose", mismatch.map { it.toString() })
+            assertPrivateExport(ticks + "password: first\nprivate-tail", listOf("first", "private-tail"), null)
+            assertPrivateExport(ticks + "password: first" + ticks + ", access_token:\n'other-private'\nordinary prose",
+                listOf("first", "other-private"), "ordinary prose")
+            val separated = ticks + "password:\nfirst\namberMoth729" + ticks + "\nordinary prose"
+            assertPrivateExport(separated, listOf("first", "amberMoth729"), "ordinary prose", separated.map { it.toString() })
+            val partialLabelClose = "``password:`first\namberMoth729``\nordinary prose"
+            assertPrivateExport(partialLabelClose, listOf("first", "amberMoth729"), "ordinary prose", partialLabelClose.map { it.toString() })
+        }
+    }
+    @Test fun oversizedPartsDoNotEndUrlsOrExposeTheirParameters() {
+        for (scheme in listOf("https://", "HTTP://", "data:", "file:", "content:")) {
+            val prefix = "x".repeat(65_536) + scheme + "example.invalid/download?ticket="
+            val tail = "amberMoth729\nordinary prose"
+            assertPrivateExport(prefix + tail, listOf("amberMoth729"), "ordinary prose", listOf(prefix, tail))
+            for (split in 1 until scheme.length) {
+                val first = "x".repeat(65_536) + scheme.take(split)
+                val second = scheme.drop(split) + "example.invalid/download?ticket=amberMoth729\nordinary prose"
+                assertPrivateExport(first + second, listOf("amberMoth729"), "ordinary prose", listOf(first, second))
+            }
+        }
+        // URL termination still preserves ordinary text on the same line, as well as the next.
+        val out = StringWriter()
+        ExportRedactor().stream(out).block(sequenceOf("x".repeat(65_536) + "https://host/?ticket=", "amberMoth729 ordinary prose"))
+        assertFalse(out.toString().contains("amberMoth729"))
+        assertTrue(out.toString().contains("ordinary prose"))
+        for (terminator in listOf(" ", "\t", "<", ">", "\n")) {
+            val input = "https://host/?ticket=amberMoth729" + terminator + "ordinary prose"
+            assertPrivateExport(input, listOf("amberMoth729"), "ordinary prose", input.map { it.toString() })
+        }
+        val opening = "`password: first\nhttps://host/"
+        val overlapping = opening + "x".repeat(65_536) + "amberMoth729`\nordinary prose"
+        assertPrivateExport(overlapping, listOf("first", "amberMoth729"), "ordinary prose",
+            listOf(opening + "x".repeat(65_536), "amberMoth729`\nordinary prose"))
+    }
+    @Test fun enclosingCodeAndUrlContextRemainBoundedAcrossOversizedParts() {
+        for (opening in listOf("`password: ", "``password: ", "https://host/?ticket=")) {
+            val sink = object : Writer() {
+                var written = 0
+                val tail = StringBuilder()
+                override fun write(chars: CharArray, offset: Int, length: Int) {
+                    written += length
+                    for (i in offset until offset + length) {
+                        if (tail.length == 64) tail.deleteCharAt(0)
+                        tail.append(chars[i])
+                    }
+                }
+                override fun flush() {}
+                override fun close() {}
+            }
+            ExportRedactor().stream(sink).block(sequence {
+                yield(opening)
+                repeat(256) { yield("x".repeat(65_537)) }
+                yield("private-tail")
+                for (tick in opening.takeWhile { it == '`' }) yield(tick.toString())
+                yield("\nordinary prose")
+            })
+            assertTrue(sink.written < 20_000)
+            assertFalse(sink.tail.contains("private-tail"))
+            assertTrue(sink.tail.endsWith("ordinary prose"))
+        }
+    }
+
     @Test fun decoratedCredentialLabelsKeepTheirValuesPrivateAcrossTextParts() {
         for (name in listOf("password", "api_key", "token", "密码", "密钥")) {
             for (wrapper in listOf("**", "__", "`", "``", "**`")) {

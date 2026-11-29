@@ -30,6 +30,7 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
         private var privateKey = false
         private var awaitingValue = false
         private var labelClosing = ""
+        private var labelCodeLength = 0
         private var quoted: Char? = null
         private var singleQuotePending = false
         private var escaped = false
@@ -45,6 +46,8 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
         private val pending = StringBuilder()
         private val line = StringBuilder()
         private var oversized = false
+        private val urlPrefix = StringBuilder()
+        private var inUrl = false
 
         fun block(parts: Sequence<String>) {
             for (part in parts) {
@@ -80,8 +83,26 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
                 // Inspect even characters omitted from the output buffer. Truncation is not a
                 // syntax boundary: a credential or PEM header can start after the line cap.
                 inspect(character)
-                if (line.length < 65_536) line.append(character) else oversized = true
+                if (inUrl) {
+                    if (!character.isWhitespace() && character !in "<>") return
+                    inUrl = false
+                    urlPrefix.setLength(0)
+                }
+                if (urlPrefix.length == 8) urlPrefix.deleteCharAt(0)
+                urlPrefix.append(character.lowercaseChar())
+                val scheme = URL_SCHEMES.firstOrNull { urlPrefix.endsWith(it) }
+                if (scheme != null) {
+                    // The prefix can straddle a discarded output segment. Keep recognition
+                    // independent of that segment and omit every suffix until a real terminator.
+                    line.setLength(maxOf(0, line.length - scheme.length + 1))
+                    for (safe in "[URL omitted]") appendOutput(safe)
+                    inUrl = true
+                    urlPrefix.setLength(0)
+                } else appendOutput(character)
             }
+        }
+        private fun appendOutput(character: Char) {
+            if (line.length < 65_536) line.append(character) else oversized = true
         }
         private fun flushLine(endOfLine: Boolean = true) {
             val raw = line.toString()
@@ -92,6 +113,7 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
             })
             line.setLength(0); oversized = false
             if (endOfLine) {
+                inUrl = false; urlPrefix.setLength(0)
                 // A newline resolves a possible single-quote close, but a text-part boundary
                 // does not: the next adjacent character may be YAML's doubled-quote escape.
                 if (singleQuotePending) { quoted = null; singleQuotePending = false }
@@ -161,6 +183,7 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
                 if (labelClosing.isNotEmpty()) {
                     if (character == labelClosing[0]) {
                         labelClosing = labelClosing.drop(1)
+                        if (labelClosing.none { it == '`' }) labelCodeLength = 0
                         return
                     }
                     // A value can itself be styled inside a wider bold/code span. Only consume
@@ -169,6 +192,15 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
                 }
                 awaitingValue = false
                 field.setLength(0)
+                if (labelCodeLength > 0) {
+                    // The code span began before the label, so this character is already
+                    // inside its value. A mismatched partial close cannot shorten that span.
+                    fence = CredentialFence('`', enclosingLength = labelCodeLength)
+                    labelCodeLength = 0
+                    scalarIndent = valueIndent
+                    fence!!.accept(character)
+                    return
+                }
                 if (character in "\"'") {
                     quoted = character; escaped = false; singleQuotePending = false
                     return
@@ -195,6 +227,7 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
                     val closing = opening.reversed()
                     val consumed = match.groups[2]?.value.orEmpty().filter { it in "*_`" }
                     labelClosing = if (closing.startsWith(consumed)) closing.drop(consumed.length) else ""
+                    labelCodeLength = labelClosing.count { it == '`' }
                     field.setLength(0)
                 }
             }
@@ -205,7 +238,6 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
         }
         private fun redactLine(input: String): String {
             var text = TOKEN.replace(input, "[REDACTED]")
-            text = URL.replace(text, "[URL omitted]")
             text = BINARY.replace(text, "[Encoded content omitted]")
             return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
                 .replace("![", "[Image omitted] [")
@@ -215,12 +247,12 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
      * Inline code closes on an exact backtick run; fenced blocks close on a line-only run.
      * Unlike a rendering parser, an unclosed sensitive span never falls back to literal text.
      */
-    private class CredentialFence(private val marker: Char) {
-        var length = 1
+    private class CredentialFence(private val marker: Char, enclosingLength: Int = 0) {
+        var length = maxOf(1, enclosingLength)
             private set
-        private var opening = true
-        private var openingRun = true
-        private var inline = false
+        private var opening = enclosingLength == 0
+        private var openingRun = enclosingLength == 0
+        private var inline = enclosingLength > 0
         private var closingLength = 0
         private var leadingSpaces = 0
         private var trailingSpace = false
@@ -285,7 +317,7 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
         private val PEM_END = Regex("-----END [A-Z0-9 ]+-----$")
         private val CREDENTIAL = Regex("(?i)(api[ _-]?key|access[ _-]?token|refresh[ _-]?token|id[ _-]?token|client[ _-]?secret|password|passwd|authorization|cookie|credential|secret|密钥|密码|令牌|凭据|(?<![\\p{L}\\p{N}])token)([\\\"'\\s*_`]*)([:=：])|\\b(?:bearer|basic)\\s+")
         private val TOKEN = Regex("(?:\\b(?:sk-|gh[pousr]_|github_pat_|AIza)[A-Za-z0-9_-]+|\\beyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)?)")
-        private val URL = Regex("(?i)(?:https?://|data:|file:|content:)[^\\s<>]+")
+        private val URL_SCHEMES = listOf("https://", "http://", "data:", "file:", "content:")
         private val BINARY = Regex("[A-Za-z0-9+/=_-]{128,}")
     }
 }
