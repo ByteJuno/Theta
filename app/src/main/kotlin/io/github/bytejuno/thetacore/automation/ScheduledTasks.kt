@@ -1,0 +1,99 @@
+package io.github.bytejuno.thetacore.automation
+
+import java.time.Instant
+import java.util.UUID
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+internal interface TaskScheduler {
+    suspend fun enqueue(task: ScheduledTask, token: String, at: Long, trial: Boolean = false)
+    suspend fun cancel(id: String)
+}
+
+/** Definitions are authoritative; WorkManager input only identifies an occurrence.
+ * Durable claim precedes model IO. A stopped/uncertain occurrence is never replayed. */
+internal class ScheduledTasks(
+    val store: ScheduledTaskStore,
+    private val scheduler: TaskScheduler,
+    private val now: () -> Long = System::currentTimeMillis,
+) {
+    private val gate = Mutex()
+    private var initialized = false
+    suspend fun initialize() = gate.withLock {
+        if (initialized) return@withLock
+        val book = store.update { b -> b.copy(tasks = b.tasks.map {
+            if (it.activeToken == null) it else it.copy(enabled = false, nextAt = null, activeToken = null,
+                pendingTrial = null, status = ScheduledStatus.INTERRUPTED)
+        }) }
+        book.tasks.forEach {
+            if (it.enabled) schedule(it) else if (it.pendingTrial == null) scheduler.cancel(it.id)
+            it.pendingTrial?.let { token -> scheduler.enqueue(it, token, now(), trial = true) }
+        }
+        initialized = true
+    }
+    suspend fun save(task: ScheduledTask) = gate.withLock {
+        val existing = store.read().tasks.firstOrNull { it.id == task.id }
+        check(existing?.activeToken == null)
+        val next = task.schedule.next(Instant.ofEpochMilli(now()))?.toEpochMilli()
+        require(!task.enabled || next != null)
+        val saved = task.copy(revision = UUID.randomUUID().toString(), nextAt = next,
+            activeToken = null, pendingTrial = null, status = ScheduledStatus.READY)
+        store.update { it.copy(tasks = it.tasks.filterNot { old -> old.id == saved.id } + saved) }
+        scheduler.cancel(saved.id)
+        if (saved.enabled) schedule(saved)
+    }
+    suspend fun enable(id: String, enabled: Boolean) = gate.withLock {
+        val old = requireNotNull(store.read().tasks.firstOrNull { it.id == id })
+        check(!enabled || old.activeToken == null)
+        val next = old.schedule.next(Instant.ofEpochMilli(now()))?.toEpochMilli()
+        require(!enabled || next != null)
+        val saved = old.copy(enabled = enabled, nextAt = next, pendingTrial = null, revision = UUID.randomUUID().toString())
+        store.update { b -> b.copy(tasks = b.tasks.map { if (it.id == id) saved else it }) }
+        scheduler.cancel(id)
+        if (enabled) schedule(saved)
+    }
+    suspend fun delete(id: String) = gate.withLock {
+        store.update { b -> b.copy(tasks = b.tasks.filterNot { it.id == id }) }
+        scheduler.cancel(id)
+    }
+    suspend fun trial(id: String) = gate.withLock {
+        val task = requireNotNull(store.read().tasks.firstOrNull { it.id == id })
+        check(task.activeToken == null)
+        val token = "trial-${UUID.randomUUID()}"
+        val saved = task.copy(pendingTrial = token)
+        store.update { b -> b.copy(tasks = b.tasks.map { if (it.id == id) saved else it }) }
+        scheduler.enqueue(saved, token, now(), trial = true)
+    }
+    private suspend fun schedule(task: ScheduledTask) {
+        task.nextAt?.let { scheduler.enqueue(task, "${task.revision}:$it", it) }
+    }
+    suspend fun claim(id: String, revision: String, token: String, trial: Boolean): ScheduledTask? = gate.withLock {
+        val task = store.read().tasks.firstOrNull { it.id == id } ?: return@withLock null
+        if (task.revision != revision || task.activeToken != null || task.lastToken == token) return@withLock null
+        if (trial && task.pendingTrial != token) return@withLock null
+        if (!trial && (!task.enabled || token != "${task.revision}:${task.nextAt}" || requireNotNull(task.nextAt) > now())) return@withLock null
+        val next = if (trial) task.nextAt else task.schedule.next(Instant.ofEpochMilli(now()))?.toEpochMilli()
+        val claimed = task.copy(activeToken = token, lastToken = token, lastAt = now(), status = ScheduledStatus.RUNNING,
+            summary = "", sessionId = null, nextAt = next, pendingTrial = task.pendingTrial.takeUnless { trial }, enabled = task.enabled && (trial || next != null))
+        store.update { b -> b.copy(tasks = b.tasks.map { if (it.id == id) claimed else it }) }
+        claimed
+    }
+    suspend fun bound(id: String, token: String, session: String) = gate.withLock {
+        val task = requireNotNull(store.read().tasks.firstOrNull { it.id == id && it.activeToken == token })
+        store.update { b -> b.copy(tasks = b.tasks.map { if (it.id == id) task.copy(sessionId = session) else it }) }
+    }
+    suspend fun admitted(id: String, revision: String, token: String): Boolean = gate.withLock {
+        store.read().tasks.any { it.id == id && it.revision == revision && it.activeToken == token }
+    }
+    suspend fun finish(id: String, token: String, outcome: ScheduledOutcome): ScheduledTask? = gate.withLock {
+        val task = store.read().tasks.firstOrNull { it.id == id && it.activeToken == token } ?: return@withLock null
+        val stop = outcome.status in setOf(ScheduledStatus.ATTENTION, ScheduledStatus.INTERRUPTED, ScheduledStatus.SAFE_MODE, ScheduledStatus.FAILED)
+        val saved = task.copy(activeToken = null, status = outcome.status, summary = outcome.summary.take(2000),
+            enabled = task.enabled && !stop, nextAt = task.nextAt.takeUnless { stop }, pendingTrial = task.pendingTrial.takeUnless { stop })
+        store.update { b -> b.copy(tasks = b.tasks.map { if (it.id == id) saved else it }) }
+        if (saved.enabled) schedule(saved)
+        // No self-cancellation: stale requests reject themselves against the durable definition.
+        saved
+    }
+}

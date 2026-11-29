@@ -19,6 +19,7 @@ internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resum
     val owner = remember(host) { host.chat }
     val launchTask = rememberChatTaskLauncher(host)
     val state by owner.state.collectAsState()
+    io.github.bytejuno.thetacore.automation.AutomationSessionNavigation(host)
     val composer = drafts[state.sessionId]
     var pickerSession by rememberSaveable { mutableStateOf<String?>(null) }
     var stream by remember { mutableStateOf("") }

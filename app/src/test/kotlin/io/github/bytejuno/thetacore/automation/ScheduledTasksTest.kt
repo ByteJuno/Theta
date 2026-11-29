@@ -1,0 +1,120 @@
+package io.github.bytejuno.thetacore.automation
+
+import io.github.bytejuno.thetacore.provider.ModelRef
+import java.nio.file.Files
+import java.time.Instant
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+
+class ScheduledTasksTest {
+    @Test fun safeModeBlocksBeforeRestoreAndAfterLatchedRestore() = runBlocking {
+        var restored = 0
+        var executed = 0
+        for (initial in listOf(true, false)) {
+            var blocked = initial
+            val outcome = runOutsideSafeMode({ blocked }, { restored++; blocked = true }) {
+                executed++; ScheduledOutcome(ScheduledStatus.COMPLETE)
+            }
+            assertEquals(ScheduledStatus.SAFE_MODE, outcome.status)
+        }
+        assertEquals(1, restored)
+        assertEquals(0, executed)
+        assertEquals(ScheduledStatus.COMPLETE, runOutsideSafeMode({ false }, {}) {
+            executed++; ScheduledOutcome(ScheduledStatus.COMPLETE)
+        }.status)
+        assertEquals(1, executed)
+    }
+    @Test fun calendarHandlesDaysWeeksZonesAndDstWithoutRepeatingOverlap() {
+        fun next(schedule: TaskSchedule, after: String) = schedule.next(Instant.parse(after))?.toString()
+        assertEquals("2026-12-01T01:00:00Z", next(TaskSchedule(ScheduleKind.DAILY, "Asia/Shanghai", "09:00"), "2026-11-30T01:00:00Z"))
+        assertEquals("2026-12-07T01:00:00Z", next(TaskSchedule(ScheduleKind.WEEKLY, "Asia/Shanghai", "09:00", weekday = 1), "2026-11-30T01:00:00Z"))
+        assertEquals("2026-11-30T15:00:00Z", next(TaskSchedule(ScheduleKind.ONCE, "Asia/Tokyo", "00:00", "2026-12-01"), "2026-11-30T14:59:59Z"))
+        assertNull(next(TaskSchedule(ScheduleKind.ONCE, "UTC", "09:00", "2026-11-30"), "2026-11-30T09:00:00Z"))
+        assertEquals("2026-03-08T07:30:00Z", next(TaskSchedule(ScheduleKind.DAILY, "America/New_York", "02:30"), "2026-03-08T05:00:00Z"))
+        assertEquals("2026-11-02T06:30:00Z", next(TaskSchedule(ScheduleKind.DAILY, "America/New_York", "01:30"), "2026-11-01T05:30:00Z"))
+    }
+    private class Scheduler : TaskScheduler {
+        val queued = mutableListOf<Pair<ScheduledTask, String>>()
+        val cancelled = mutableListOf<String>()
+        override suspend fun enqueue(task: ScheduledTask, token: String, at: Long, trial: Boolean) { queued += task to token }
+        override suspend fun cancel(id: String) { cancelled += id }
+    }
+    private fun task() = ScheduledTask(name = "Daily", prompt = "Read headlines", model = ModelRef("provider", "model"),
+        schedule = TaskSchedule(ScheduleKind.DAILY, "UTC", "09:00"))
+
+    @Test fun persistenceDisableDeleteAndStaleOccurrenceAreAuthoritative() = runBlocking {
+        val dir = Files.createTempDirectory("tasks").toFile()
+        val scheduler = Scheduler()
+        var now = Instant.parse("2026-11-29T08:00:00Z").toEpochMilli()
+        val store = ScheduledTaskStore(dir)
+        val runtime = ScheduledTasks(store, scheduler) { now }
+        runtime.initialize(); runtime.save(task())
+        val saved = store.read().tasks.single()
+        assertEquals(saved, ScheduledTaskStore(dir).read().tasks.single())
+        val token = scheduler.queued.last().second
+        assertNull(runtime.claim(saved.id, saved.revision, token, false))
+        now = saved.nextAt!!
+        assertNotNull(runtime.claim(saved.id, saved.revision, token, false))
+        assertNull(runtime.claim(saved.id, saved.revision, token, false))
+        runtime.finish(saved.id, token, ScheduledOutcome(ScheduledStatus.COMPLETE, "Read"))
+        runtime.enable(saved.id, false)
+        assertTrue(saved.id in scheduler.cancelled)
+        assertNull(runtime.claim(saved.id, saved.revision, token, false))
+        runtime.trial(saved.id)
+        val (trial, trialToken) = scheduler.queued.last()
+        assertNotNull(runtime.claim(trial.id, trial.revision, trialToken, true))
+        runtime.delete(saved.id)
+        assertTrue(store.read().tasks.isEmpty())
+        assertNull(runtime.finish(saved.id, trialToken, ScheduledOutcome(ScheduledStatus.COMPLETE)))
+        assertNull(runtime.claim(trial.id, trial.revision, trialToken, true))
+    }
+    @Test fun coldRestartNeverReplaysClaimedRunAndAttentionDisablesRecurrence() = runBlocking {
+        val store = ScheduledTaskStore(Files.createTempDirectory("tasks-cold").toFile())
+        val scheduler = Scheduler()
+        val runtime = ScheduledTasks(store, scheduler)
+        runtime.initialize(); runtime.save(task()); runtime.trial(store.read().tasks.single().id)
+        val (task, token) = scheduler.queued.last()
+        runtime.claim(task.id, task.revision, token, true)
+        runtime.bound(task.id, token, "session")
+        val cold = ScheduledTasks(store, scheduler)
+        cold.initialize()
+        val recovered = store.read().tasks.single()
+        assertEquals(ScheduledStatus.INTERRUPTED, recovered.status)
+        assertEquals("session", recovered.sessionId)
+        assertFalse(recovered.enabled)
+        assertNull(cold.claim(task.id, task.revision, token, true))
+        cold.enable(task.id, true); cold.trial(task.id)
+        val (next, newToken) = scheduler.queued.last()
+        cold.claim(next.id, next.revision, newToken, true)
+        assertFalse(cold.finish(next.id, newToken, ScheduledOutcome(ScheduledStatus.ATTENTION))!!.enabled)
+    }
+    @Test fun damagedStorageRecoversEmptyWithVisibleFlag() = runBlocking {
+        val dir = Files.createTempDirectory("tasks-corrupt").toFile()
+        dir.resolve("scheduled-tasks.json").writeText("{bad")
+        val store = ScheduledTaskStore(dir)
+        assertEquals(TaskBook(recovered = true), store.read())
+    }
+    @Test fun trialSurvivesColdStartOfDisabledTaskAndOldTrialCannotReplay() = runBlocking {
+        val store = ScheduledTaskStore(Files.createTempDirectory("tasks-trial").toFile())
+        val scheduler = Scheduler()
+        val runtime = ScheduledTasks(store, scheduler)
+        runtime.initialize(); runtime.save(task().copy(enabled = false))
+        val saved = store.read().tasks.single()
+        runtime.trial(saved.id)
+        val oldToken = scheduler.queued.last().second
+        runtime.trial(saved.id)
+        val token = scheduler.queued.last().second
+        val cold = ScheduledTasks(store, scheduler); cold.initialize()
+        assertEquals(token, scheduler.queued.last().second)
+        assertNull(cold.claim(saved.id, saved.revision, oldToken, true))
+        assertNotNull(cold.claim(saved.id, saved.revision, token, true))
+        assertNull(cold.claim(saved.id, saved.revision, token, true))
+    }
+    @Test fun serializerRoundTripIncludesBindingsAndResult() = runBlocking {
+        val task = task().copy(personaId = "personas/reporter", summary = "你好", lastAt = 123, sessionId = "result")
+        val bytes = java.io.ByteArrayOutputStream()
+        TaskBookSerializer.writeTo(TaskBook(listOf(task)), bytes)
+        assertEquals(TaskBook(listOf(task)), TaskBookSerializer.readFrom(bytes.toByteArray().inputStream()))
+    }
+}
