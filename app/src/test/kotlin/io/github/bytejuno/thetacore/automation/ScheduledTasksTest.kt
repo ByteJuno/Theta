@@ -53,21 +53,21 @@ class ScheduledTasksTest {
         val saved = store.read().tasks.single()
         assertEquals(saved, ScheduledTaskStore(dir).read().tasks.single())
         val token = scheduler.queued.last().second
-        assertNull(runtime.claim(saved.id, saved.revision, token, false))
+        assertEquals(TaskClaim.Ignored, runtime.claim(saved.id, saved.revision, token, false))
         now = saved.nextAt!!
-        assertNotNull(runtime.claim(saved.id, saved.revision, token, false))
-        assertNull(runtime.claim(saved.id, saved.revision, token, false))
+        assertTrue(runtime.claim(saved.id, saved.revision, token, false) is TaskClaim.Accepted)
+        assertEquals(TaskClaim.Ignored, runtime.claim(saved.id, saved.revision, token, false))
         runtime.finish(saved.id, token, ScheduledOutcome(ScheduledStatus.COMPLETE, "Read"))
         runtime.enable(saved.id, false)
         assertTrue(saved.id in scheduler.cancelled)
-        assertNull(runtime.claim(saved.id, saved.revision, token, false))
+        assertEquals(TaskClaim.Ignored, runtime.claim(saved.id, saved.revision, token, false))
         runtime.trial(saved.id)
         val (trial, trialToken) = scheduler.queued.last()
-        assertNotNull(runtime.claim(trial.id, trial.revision, trialToken, true))
+        assertTrue(runtime.claim(trial.id, trial.revision, trialToken, true) is TaskClaim.Accepted)
         runtime.delete(saved.id)
         assertTrue(store.read().tasks.isEmpty())
         assertNull(runtime.finish(saved.id, trialToken, ScheduledOutcome(ScheduledStatus.COMPLETE)))
-        assertNull(runtime.claim(trial.id, trial.revision, trialToken, true))
+        assertEquals(TaskClaim.Ignored, runtime.claim(trial.id, trial.revision, trialToken, true))
     }
     @Test fun coldRestartNeverReplaysClaimedRunAndAttentionDisablesRecurrence() = runBlocking {
         val store = ScheduledTaskStore(Files.createTempDirectory("tasks-cold").toFile())
@@ -83,7 +83,7 @@ class ScheduledTasksTest {
         assertEquals(ScheduledStatus.INTERRUPTED, recovered.status)
         assertEquals("session", recovered.sessionId)
         assertFalse(recovered.enabled)
-        assertNull(cold.claim(task.id, task.revision, token, true))
+        assertEquals(TaskClaim.Ignored, cold.claim(task.id, task.revision, token, true))
         cold.enable(task.id, true); cold.trial(task.id)
         val (next, newToken) = scheduler.queued.last()
         cold.claim(next.id, next.revision, newToken, true)
@@ -107,9 +107,58 @@ class ScheduledTasksTest {
         val token = scheduler.queued.last().second
         val cold = ScheduledTasks(store, scheduler); cold.initialize()
         assertEquals(token, scheduler.queued.last().second)
-        assertNull(cold.claim(saved.id, saved.revision, oldToken, true))
-        assertNotNull(cold.claim(saved.id, saved.revision, token, true))
-        assertNull(cold.claim(saved.id, saved.revision, token, true))
+        assertEquals(TaskClaim.Ignored, cold.claim(saved.id, saved.revision, oldToken, true))
+        assertTrue(cold.claim(saved.id, saved.revision, token, true) is TaskClaim.Accepted)
+        assertEquals(TaskClaim.Ignored, cold.claim(saved.id, saved.revision, token, true))
+    }
+    @Test fun collisionsRetryInBothOrdersAndDoNotLeaveColdStartSurprises() = runBlocking {
+        for (trialFirst in listOf(false, true)) {
+            val store = ScheduledTaskStore(Files.createTempDirectory("tasks-collision").toFile())
+            val scheduler = Scheduler()
+            var now = Instant.parse("2026-11-29T08:00:00Z").toEpochMilli()
+            val runtime = ScheduledTasks(store, scheduler) { now }
+            runtime.initialize(); runtime.save(task())
+            val saved = store.read().tasks.single()
+            val scheduled = scheduler.queued.last().second
+            runtime.trial(saved.id)
+            val trial = scheduler.queued.last().second
+            now = saved.nextAt!!
+            val first = if (trialFirst) trial else scheduled
+            val second = if (trialFirst) scheduled else trial
+            assertTrue(runtime.claim(saved.id, saved.revision, first, trialFirst) is TaskClaim.Accepted)
+            assertEquals(TaskClaim.Retry, runtime.claim(saved.id, saved.revision, second, !trialFirst))
+            // WorkManager retries this delivery, instead of treating it as successful and orphaning it.
+            runtime.finish(saved.id, first, ScheduledOutcome(ScheduledStatus.COMPLETE))
+            assertTrue(runtime.claim(saved.id, saved.revision, second, !trialFirst) is TaskClaim.Accepted)
+            runtime.finish(saved.id, second, ScheduledOutcome(ScheduledStatus.COMPLETE))
+            assertNull(store.read().tasks.single().pendingTrial)
+            assertNull(store.read().tasks.single().activeToken)
+            scheduler.queued.clear()
+            val cold = ScheduledTasks(store, scheduler) { now }; cold.initialize()
+            assertTrue(scheduler.queued.none { it.second == trial || it.second == scheduled })
+            assertEquals(TaskClaim.Ignored, cold.claim(saved.id, saved.revision, trial, true))
+            assertEquals(TaskClaim.Ignored, cold.claim(saved.id, saved.revision, scheduled, false))
+        }
+    }
+    @Test fun interruptedOrUnsafeWinnerInvalidatesCollidingRetry() = runBlocking {
+        for (coldStart in listOf(false, true)) {
+            val store = ScheduledTaskStore(Files.createTempDirectory("tasks-collision-stop").toFile())
+            val scheduler = Scheduler()
+            var now = Instant.parse("2026-11-29T08:00:00Z").toEpochMilli()
+            val runtime = ScheduledTasks(store, scheduler) { now }
+            runtime.initialize(); runtime.save(task())
+            val saved = store.read().tasks.single(); val token = scheduler.queued.last().second
+            runtime.trial(saved.id); val trial = scheduler.queued.last().second; now = saved.nextAt!!
+            assertTrue(runtime.claim(saved.id, saved.revision, token, false) is TaskClaim.Accepted)
+            assertEquals(TaskClaim.Retry, runtime.claim(saved.id, saved.revision, trial, true))
+            if (!coldStart) runtime.finish(saved.id, token, ScheduledOutcome(ScheduledStatus.ATTENTION))
+            scheduler.queued.clear()
+            val cold = ScheduledTasks(store, scheduler) { now }; cold.initialize()
+            assertFalse(store.read().tasks.single().enabled)
+            assertNull(store.read().tasks.single().pendingTrial)
+            assertTrue(scheduler.queued.isEmpty())
+            assertEquals(TaskClaim.Ignored, cold.claim(saved.id, saved.revision, trial, true))
+        }
     }
     @Test fun serializerRoundTripIncludesBindingsAndResult() = runBlocking {
         val task = task().copy(personaId = "personas/reporter", summary = "你好", lastAt = 123, sessionId = "result")

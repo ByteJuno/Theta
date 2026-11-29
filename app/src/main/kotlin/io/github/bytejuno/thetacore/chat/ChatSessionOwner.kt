@@ -660,6 +660,7 @@ internal class ChatSessionOwner(
                             .takeIf { it == ChatTaskProgress.Approval || it == ChatTaskProgress.Recovery }
                         try { runOverrides.presence(presence).finish(executionId, waiting) }
                         catch (error: Exception) { notice = R.string.chat_paused; report(error) }
+                        runOverrides.finished(tools, history, running, mutable.value.error)
                         runOverrides.scheduled = null
                         activeRunId = null
                         mutable.update { it.copy(active = false, draft = "", notice = notice, executionId = null) }

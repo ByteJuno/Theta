@@ -66,12 +66,15 @@ class AutomationWorker(context: Context, parameters: WorkerParameters) : Corouti
         var outcome = ScheduledOutcome(ScheduledStatus.INTERRUPTED)
         var claimed = false
         try {
-            val task = runtime.tasks.claim(id, revision, token, inputData.getBoolean("trial", false))
-                ?: return@withContext Result.success()
+            val task = when (val claim = runtime.tasks.claim(id, revision, token, inputData.getBoolean("trial", false))) {
+                is TaskClaim.Accepted -> claim.task
+                TaskClaim.Retry -> return@withContext Result.retry()
+                TaskClaim.Ignored -> return@withContext Result.success()
+            }
             claimed = true
             val presence = object : ChatTaskPresence {
                 override suspend fun update(executionId: String, progress: ChatTaskProgress) {
-                    setForeground(automationForeground(host, task))
+                    setForeground(automationForeground(host, task, executionId))
                 }
                 override suspend fun finish(executionId: String, waiting: ChatTaskProgress?) = Unit
             }

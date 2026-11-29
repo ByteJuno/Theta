@@ -11,6 +11,12 @@ internal interface TaskScheduler {
     suspend fun cancel(id: String)
 }
 
+internal sealed interface TaskClaim {
+    data class Accepted(val task: ScheduledTask) : TaskClaim
+    data object Retry : TaskClaim
+    data object Ignored : TaskClaim
+}
+
 /** Definitions are authoritative; WorkManager input only identifies an occurrence.
  * Durable claim precedes model IO. A stopped/uncertain occurrence is never replayed. */
 internal class ScheduledTasks(
@@ -68,16 +74,19 @@ internal class ScheduledTasks(
     private suspend fun schedule(task: ScheduledTask) {
         task.nextAt?.let { scheduler.enqueue(task, "${task.revision}:$it", it) }
     }
-    suspend fun claim(id: String, revision: String, token: String, trial: Boolean): ScheduledTask? = gate.withLock {
-        val task = store.read().tasks.firstOrNull { it.id == id } ?: return@withLock null
-        if (task.revision != revision || task.activeToken != null || task.lastToken == token) return@withLock null
-        if (trial && task.pendingTrial != token) return@withLock null
-        if (!trial && (!task.enabled || token != "${task.revision}:${task.nextAt}" || requireNotNull(task.nextAt) > now())) return@withLock null
+    suspend fun claim(id: String, revision: String, token: String, trial: Boolean): TaskClaim = gate.withLock {
+        val task = store.read().tasks.firstOrNull { it.id == id } ?: return@withLock TaskClaim.Ignored
+        if (task.revision != revision || task.lastToken == token) return@withLock TaskClaim.Ignored
+        if (trial && task.pendingTrial != token) return@withLock TaskClaim.Ignored
+        if (!trial && (!task.enabled || token != "${task.revision}:${task.nextAt}" || requireNotNull(task.nextAt) > now())) return@withLock TaskClaim.Ignored
+        // A valid occurrence colliding with another claim remains owned by WorkManager.
+        // Result.retry keeps it live now, rather than reviving a stranded request on cold start.
+        if (task.activeToken != null) return@withLock TaskClaim.Retry
         val next = if (trial) task.nextAt else task.schedule.next(Instant.ofEpochMilli(now()))?.toEpochMilli()
         val claimed = task.copy(activeToken = token, lastToken = token, lastAt = now(), status = ScheduledStatus.RUNNING,
             summary = "", sessionId = null, nextAt = next, pendingTrial = task.pendingTrial.takeUnless { trial }, enabled = task.enabled && (trial || next != null))
         store.update { b -> b.copy(tasks = b.tasks.map { if (it.id == id) claimed else it }) }
-        claimed
+        TaskClaim.Accepted(claimed)
     }
     suspend fun bound(id: String, token: String, session: String) = gate.withLock {
         val task = requireNotNull(store.read().tasks.firstOrNull { it.id == id && it.activeToken == token })

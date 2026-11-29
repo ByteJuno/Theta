@@ -29,7 +29,7 @@ internal fun automationSessionIntent(context: Context, session: String?) = Inten
     .setAction(QuickEntryContract.ACTION_FULL_CHAT).putExtra(AUTOMATION_SESSION, session)
     .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
-private fun automationNotification(context: Context, task: ScheduledTask, running: Boolean): Notification {
+private fun automationNotification(context: Context, task: ScheduledTask, running: Boolean, executionId: String? = null): Notification {
     val manager = context.getSystemService(NotificationManager::class.java)
     manager.createNotificationChannel(NotificationChannel(AUTOMATION_CHANNEL,
         context.getString(R.string.automation_title), NotificationManager.IMPORTANCE_DEFAULT))
@@ -41,11 +41,12 @@ private fun automationNotification(context: Context, task: ScheduledTask, runnin
         .setContentTitle(task.name).setContentText(status).setStyle(Notification.BigTextStyle().bigText(text))
         .setContentIntent(pending).setVisibility(Notification.VISIBILITY_PRIVATE).setOnlyAlertOnce(running)
         .setOngoing(running).setAutoCancel(!running).setCategory(if (running) Notification.CATEGORY_SERVICE else Notification.CATEGORY_STATUS)
+        .apply { executionId?.let { token -> addAction(io.github.bytejuno.thetacore.chat.chatTaskStopAction(context, token)) } }
         .build()
 }
 
-internal fun automationForeground(context: Context, task: ScheduledTask): ForegroundInfo {
-    val notification = automationNotification(context, task, true)
+internal fun automationForeground(context: Context, task: ScheduledTask, executionId: String): ForegroundInfo {
+    val notification = automationNotification(context, task, true, executionId)
     return if (Build.VERSION.SDK_INT >= 34) ForegroundInfo(18201, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         else ForegroundInfo(18201, notification)
 }
