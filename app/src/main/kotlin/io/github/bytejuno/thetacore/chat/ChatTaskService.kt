@@ -35,7 +35,7 @@ private const val TASK_CHANNEL = "chat_task"
 private const val WAITING_CHANNEL = "chat_attention"
 private const val TASK_NOTIFICATION = 8301
 private const val WAITING_NOTIFICATION = 8302
-private const val EXECUTION_ID = "execution_id"
+internal const val EXECUTION_ID = "execution_id"
 
 internal class AndroidChatTaskPresence(private val context: Context,
     private val output: (io.github.bytejuno.thetacore.sdk.TaskProgress?) -> Unit) : ChatTaskPresence {
@@ -142,11 +142,8 @@ internal class AndroidChatTaskPresence(private val context: Context,
             is ChatTaskProgress.Tool -> context.getString(R.string.chat_task_tool, progress.name.take(80))
             else -> context.getString(R.string.chat_task_model)
         }
-        val stop = PendingIntent.getBroadcast(context, 83,
-            Intent(context, ChatTaskStopReceiver::class.java).setAction(token).putExtra(EXECUTION_ID, token),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return base(TASK_CHANNEL, text).setOngoing(true).setCategory(Notification.CATEGORY_SERVICE)
-            .addAction(Notification.Action.Builder(null, context.getString(R.string.chat_stop), stop).build()).build()
+            .addAction(chatTaskStopAction(context, token)).build()
     }
 
     private fun attention(progress: ChatTaskProgress) {

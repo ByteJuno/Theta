@@ -1,0 +1,39 @@
+package io.github.bytejuno.thetacore.chat
+
+import io.github.bytejuno.thetacore.agent.ledger.*
+import io.github.bytejuno.thetacore.agent.protocol.*
+import io.github.bytejuno.thetacore.agent.run.*
+import io.github.bytejuno.thetacore.automation.ScheduledOutcome
+import io.github.bytejuno.thetacore.automation.ScheduledStatus
+import io.github.bytejuno.thetacore.plugin.HostToolExecutionService
+
+/** Called under the chat writer gate before releasing the admitted execution. The UI page and
+ * future session selections cannot change this run's persisted safety evidence or completion. */
+internal fun scheduledOutcome(host: HostToolExecutionService?, history: SqliteRunHistory?,
+    identity: RunIdentity, error: Int?): ScheduledOutcome = try {
+    val disk = requireNotNull(history)
+    check(disk.sessionId == identity.sessionId)
+    val records = requireNotNull(host?.sessionStore).records().filter {
+        it.input.sessionId == identity.sessionId && it.input.runId == identity.runId &&
+            it.input.taskChainId == identity.taskChainId
+    }
+    val attention = disk.hasPendingIntent() || records.any {
+        it.state == Status.REJECTED || !it.state.terminal || it.pending != null || it.recoveryPending ||
+            it.instance?.state == InstanceState.UNCONFIRMED || it.result?.effect == Effect.UNKNOWN ||
+            it.evidence.any { evidence -> evidence.outcome?.effect == Effect.UNKNOWN } ||
+            it.receipts.any { receipt -> receipt.decision == Decision.DENY }
+    }
+    val status = when {
+        attention -> ScheduledStatus.ATTENTION
+        error != null -> ScheduledStatus.FAILED
+        disk.chatResult()?.state == RunState.COMPLETED -> ScheduledStatus.COMPLETE
+        disk.chatResult()?.state == RunState.FAILED -> ScheduledStatus.FAILED
+        else -> ScheduledStatus.ATTENTION
+    }
+    val summary = disk.page(null, 40).messages.lastOrNull { it.role == Role.ASSISTANT }
+        ?.parts?.filterIsInstance<ContentPart.Text>()?.joinToString("") { it.text }.orEmpty().take(2000)
+    ScheduledOutcome(status, summary)
+} catch (_: Exception) {
+    // A read/identity failure cannot establish safe completion or keep recurrence enabled.
+    ScheduledOutcome(ScheduledStatus.ATTENTION)
+}

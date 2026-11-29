@@ -1,0 +1,183 @@
+package io.github.bytejuno.thetacore.automation
+
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.ThetaApplication
+import io.github.bytejuno.thetacore.provider.ModelRef
+import io.github.bytejuno.thetacore.settings.SettingsPage
+import io.github.bytejuno.thetacore.uiStrings
+import java.time.*
+import kotlinx.coroutines.*
+
+@Composable
+internal fun AutomationScreen(host: ThetaApplication, back: () -> Unit) {
+    val runtime = host.automation
+    val strings = uiStrings()
+    val scope = rememberCoroutineScope()
+    var book by remember { mutableStateOf<TaskBook?>(null) }
+    var error by remember { mutableStateOf<Int?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var editId by rememberSaveable { mutableStateOf<String?>(null) }
+    var deleting by remember { mutableStateOf<ScheduledTask?>(null) }
+    var feedback by remember { mutableStateOf<Int?>(null) }
+    var notifications by remember { mutableStateOf(host.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notifications = it }
+    LaunchedEffect(runtime) {
+        try {
+            runtime.tasks.initialize()
+            runtime.tasks.store.data.collect { book = it }
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { error = R.string.automation_storage_error }
+    }
+    fun mutate(action: suspend () -> Unit) {
+        if (busy) return
+        busy = true; error = null; feedback = null
+        scope.launch {
+            try { withContext(Dispatchers.IO) { action() }; editing = false; deleting = null; feedback = R.string.automation_saved }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: IllegalArgumentException) { error = R.string.automation_invalid }
+            catch (_: Exception) { error = R.string.automation_storage_error }
+            finally { busy = false }
+        }
+    }
+    if (editing) {
+        AutomationEditor({ loadAutomationChoices(host) }, book?.tasks?.firstOrNull { it.id == editId }, busy, error,
+            back = { if (!busy) { editing = false; error = null } }, save = { task -> mutate { runtime.tasks.save(task) } })
+        return
+    }
+    SettingsPage(strings.get(R.string.automation_title), back) {
+        Text(strings.get(R.string.automation_explanation))
+        if (!notifications) {
+            Text(strings.get(R.string.automation_notification_off))
+            TextButton(onClick = { permission.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text(strings.get(R.string.automation_notifications)) }
+        }
+        error?.let { Text(strings.get(it), color = MaterialTheme.colorScheme.error) }
+        feedback?.let { Text(strings.get(it)) }
+        val current = book
+        if (current == null) { if (error == null) CircularProgressIndicator() }
+        else {
+            if (current.recovered) Text(strings.get(R.string.automation_recovered), color = MaterialTheme.colorScheme.error)
+            Button(enabled = !busy && current.tasks.size < 100, onClick = { editId = null; editing = true }) { Text(strings.get(R.string.automation_add)) }
+            if (current.tasks.isEmpty()) Text(strings.get(R.string.automation_empty))
+            current.tasks.sortedBy { it.name }.forEach { task ->
+                HorizontalDivider()
+                Text(task.name, style = MaterialTheme.typography.titleMedium)
+                Text(strings.get(scheduledStatusLabel(task.status)))
+                task.lastAt?.let { Text(strings.get(R.string.automation_last, formattedInstant(it, task.schedule.zone))) }
+                if (task.enabled) task.nextAt?.let { Text(strings.get(R.string.automation_next, formattedInstant(it, task.schedule.zone))) }
+                if (task.summary.isNotBlank()) Text(task.summary)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(strings.get(R.string.automation_enabled), Modifier.weight(1f))
+                    Switch(task.enabled, enabled = !busy, onCheckedChange = { enabled -> mutate { runtime.tasks.enable(task.id, enabled) } })
+                }
+                TextButton(enabled = !busy && task.activeToken == null, onClick = { editId = task.id; editing = true }) { Text(strings.get(R.string.automation_edit)) }
+                TextButton(enabled = !busy && task.activeToken == null, onClick = { mutate { runtime.tasks.trial(task.id) } }) { Text(strings.get(R.string.automation_trial)) }
+                task.sessionId?.let { session -> TextButton(onClick = { host.startActivity(automationSessionIntent(host, session).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }) {
+                    Text(strings.get(R.string.automation_result))
+                } }
+                TextButton(enabled = !busy, onClick = { deleting = task }) { Text(strings.get(R.string.automation_delete)) }
+            }
+        }
+    }
+    deleting?.let { task -> AlertDialog(onDismissRequest = { if (!busy) deleting = null },
+        title = { Text(strings.get(R.string.automation_delete)) }, text = { Text(strings.get(R.string.automation_delete_confirm, task.name)) },
+        confirmButton = { TextButton(enabled = !busy, onClick = { mutate { runtime.tasks.delete(task.id) } }) { Text(strings.get(R.string.automation_delete)) } },
+        dismissButton = { TextButton(enabled = !busy, onClick = { deleting = null }) { Text(strings.get(R.string.cancel)) } }) }
+}
+
+@Composable
+internal fun AutomationEditor(loadChoices: suspend () -> AutomationChoices, task: ScheduledTask?, busy: Boolean, error: Int?, back: () -> Unit,
+    save: (ScheduledTask) -> Unit) {
+    val strings = uiStrings()
+    var name by rememberSaveable { mutableStateOf(task?.name.orEmpty()) }
+    var prompt by rememberSaveable { mutableStateOf(task?.prompt.orEmpty()) }
+    var kind by rememberSaveable { mutableStateOf(task?.schedule?.kind?.name ?: ScheduleKind.DAILY.name) }
+    var time by rememberSaveable { mutableStateOf(task?.schedule?.time ?: LocalTime.of(9, 0).toString()) }
+    var date by rememberSaveable { mutableStateOf(task?.schedule?.date ?: LocalDate.now().plusDays(1).toString()) }
+    var zone by rememberSaveable { mutableStateOf(task?.schedule?.zone ?: ZoneId.systemDefault().id) }
+    var weekday by rememberSaveable { mutableIntStateOf(task?.schedule?.weekday ?: 1) }
+    var provider by rememberSaveable { mutableStateOf(task?.model?.providerId) }
+    var model by rememberSaveable { mutableStateOf(task?.model?.modelId) }
+    var persona by rememberSaveable { mutableStateOf(task?.personaId) }
+    var models by remember { mutableStateOf<List<Pair<ModelRef, String>>>(emptyList()) }
+    var personas by remember { mutableStateOf<List<Pair<String?, String>>>(emptyList()) }
+    var loaded by remember { mutableStateOf(false) }
+    var invalid by remember { mutableStateOf(false) }
+    var loadFailed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        try {
+            val choices = loadChoices()
+            val catalog = choices.catalog
+            models = catalog.providers.flatMap { p -> p.models.filter { it.chat }.map {
+                ModelRef(p.connection.providerId, it.modelId) to strings.get(R.string.automation_model_label, p.connection.displayName, it.label)
+            } }
+            personas = choices.personas
+            if (provider == null) { provider = catalog.bindings.activeChatModelRef?.providerId; model = catalog.bindings.activeChatModelRef?.modelId }
+            loaded = true
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { loadFailed = true }
+    }
+    SettingsPage(strings.get(if (task == null) R.string.automation_add else R.string.automation_edit), back, canGoBack = !busy) {
+        OutlinedTextField(name, { name = it.take(120) }, label = { Text(strings.get(R.string.automation_name)) }, modifier = Modifier.fillMaxWidth().testTag(AutomationUiKeys.NAME), enabled = !busy)
+        OutlinedTextField(prompt, { prompt = it.take(32_000) }, label = { Text(strings.get(R.string.automation_prompt)) }, modifier = Modifier.fillMaxWidth().testTag(AutomationUiKeys.PROMPT), minLines = 3, enabled = !busy)
+        AutomationChoice(strings.get(R.string.automation_schedule), kind, ScheduleKind.entries.map { it.name to strings.get(when (it) {
+            ScheduleKind.ONCE -> R.string.automation_once
+            ScheduleKind.DAILY -> R.string.automation_daily
+            ScheduleKind.WEEKLY -> R.string.automation_weekly
+        }) }, !busy) { kind = it }
+        OutlinedTextField(time, { time = it }, label = { Text(strings.get(R.string.automation_time)) }, modifier = Modifier.fillMaxWidth(), enabled = !busy, singleLine = true)
+        if (kind == ScheduleKind.ONCE.name) OutlinedTextField(date, { date = it }, label = { Text(strings.get(R.string.automation_date)) }, modifier = Modifier.fillMaxWidth(), enabled = !busy, singleLine = true)
+        if (kind == ScheduleKind.WEEKLY.name) AutomationChoice(strings.get(R.string.automation_weekday), weekday.toString(),
+            automationWeekdays.mapIndexed { i, label -> (i + 1).toString() to strings.get(label) }, !busy) { weekday = it.toInt() }
+        OutlinedTextField(zone, { zone = it }, label = { Text(strings.get(R.string.automation_zone)) }, modifier = Modifier.fillMaxWidth(), enabled = !busy, singleLine = true)
+        Text(strings.get(R.string.automation_timing))
+        if (!loaded && !loadFailed) CircularProgressIndicator()
+        if (loadFailed) Text(strings.get(R.string.automation_storage_error), color = MaterialTheme.colorScheme.error)
+        val selectedModel = models.indexOfFirst { it.first == ModelRef(provider.orEmpty(), model.orEmpty()) }.toString()
+        AutomationChoice(strings.get(R.string.automation_model), selectedModel, models.mapIndexed { i, p -> i.toString() to p.second }, !busy) {
+            val ref = models[it.toInt()].first; provider = ref.providerId; model = ref.modelId
+        }
+        AutomationChoice(strings.get(R.string.automation_persona), persona.orEmpty(),
+            listOf("" to strings.get(R.string.automation_no_persona)) + personas.map { it.first.orEmpty() to it.second }, !busy) { persona = it.ifBlank { null } }
+        if (loaded && models.isEmpty()) Text(strings.get(R.string.automation_no_models))
+        if (invalid) Text(strings.get(R.string.automation_invalid), color = MaterialTheme.colorScheme.error)
+        error?.let { Text(strings.get(it), color = MaterialTheme.colorScheme.error) }
+        Button(enabled = !busy && loaded && models.isNotEmpty(), onClick = {
+            try {
+                val ref = ModelRef(requireNotNull(provider), requireNotNull(model))
+                require(models.any { it.first == ref } && (persona == null || personas.any { it.first == persona }))
+                val schedule = TaskSchedule(ScheduleKind.valueOf(kind), zone.trim(), LocalTime.parse(time.trim()).toString(), date.trim(), weekday)
+                val next = schedule.next(Instant.now()); require(next != null || task?.enabled == false)
+                val saved = if (task == null) ScheduledTask(name = name.trim(), prompt = prompt.trim(), schedule = schedule, model = ref, personaId = persona)
+                    else task.copy(name = name.trim(), prompt = prompt.trim(), schedule = schedule, model = ref, personaId = persona)
+                invalid = false; save(saved)
+            } catch (_: Exception) { invalid = true }
+        }, modifier = Modifier.testTag(AutomationUiKeys.SAVE)) { Text(strings.get(R.string.automation_save)) }
+    }
+}
+
+@Composable
+private fun AutomationChoice(label: String, selected: String, choices: List<Pair<String, String>>, enabled: Boolean,
+    select: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Text(label, style = MaterialTheme.typography.labelLarge)
+    Box {
+        OutlinedButton(onClick = { expanded = true }, enabled = enabled && choices.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
+            Text(choices.firstOrNull { it.first == selected }?.second ?: uiStrings().get(R.string.automation_select))
+        }
+        DropdownMenu(expanded, { expanded = false }) { choices.forEach { (id, name) ->
+            DropdownMenuItem(text = { Text(name) }, onClick = { select(id); expanded = false })
+        } }
+    }
+}

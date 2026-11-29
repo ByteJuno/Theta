@@ -19,6 +19,7 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
                 R.string.providers_title to SettingsDestination.PROVIDERS,
                 R.string.settings_personas_skills to SettingsDestination.PERSONAS,
                 R.string.memory_title to SettingsDestination.MEMORY,
+                R.string.automation_title to SettingsDestination.AUTOMATION,
                 R.string.mcp_title to SettingsDestination.MCP), navigate)
             SettingsGroup(R.string.settings_safety, listOf(R.string.chat_approval_settings to SettingsDestination.SAFETY), navigate)
             SettingsGroup(R.string.settings_customization, listOf(R.string.settings_appearance to SettingsDestination.APPEARANCE), navigate)
@@ -31,6 +32,7 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
         SettingsDestination.SAFETY -> ChatApprovalDialog(host, back) { navigate(SettingsDestination.TOOLS) }
         SettingsDestination.TOOLS -> ToolApprovalDialog(host, back)
         SettingsDestination.MEMORY -> io.github.bytejuno.thetacore.memory.MemoryScreen(host, back)
+        SettingsDestination.AUTOMATION -> io.github.bytejuno.thetacore.automation.AutomationScreen(host, back)
         SettingsDestination.MCP -> io.github.bytejuno.thetacore.mcp.McpScreen(host, back)
         SettingsDestination.PERSONAS -> PersonaSettingsScreen(host, personaEnabled, back)
         SettingsDestination.APPEARANCE -> AppearanceSettingsScreen(back)

@@ -128,6 +128,8 @@ dependencies {
     implementation("org.yaml:snakeyaml:2.4")
     implementation("androidx.datastore:datastore-core:1.1.7")
     implementation("androidx.datastore:datastore-core-okio:1.1.7")
+    implementation("androidx.work:work-runtime-ktx:2.12.0") // Apache-2.0; persistent local scheduling.
+    testImplementation("androidx.work:work-testing:2.12.0")
     // 4.18 fixes native font JAR filesystem reuse across Robolectric sandboxes (#10116).
     testImplementation("org.robolectric:robolectric:4.18.1")
     testImplementation("androidx.compose.ui:ui-test-junit4")

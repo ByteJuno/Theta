@@ -1,0 +1,90 @@
+package io.github.bytejuno.thetacore.automation
+
+import android.content.Context
+import androidx.work.*
+import io.github.bytejuno.thetacore.ThetaApplication
+import io.github.bytejuno.thetacore.agent.memory.MemoryPrompt
+import io.github.bytejuno.thetacore.chat.*
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.*
+
+internal class WorkTaskScheduler(context: Context) : TaskScheduler {
+    private val work by lazy { WorkManager.getInstance(context) }
+    override suspend fun enqueue(task: ScheduledTask, token: String, at: Long, trial: Boolean) = withContext(Dispatchers.IO) {
+        val request = OneTimeWorkRequestBuilder<AutomationWorker>()
+            .setInputData(workDataOf("id" to task.id, "revision" to task.revision, "token" to token, "trial" to trial))
+            .setInitialDelay((at - System.currentTimeMillis()).coerceAtLeast(0), TimeUnit.MILLISECONDS)
+            .addTag("automation:${task.id}").build()
+        // Per-occurrence identity avoids replacing/cancelling a currently running predecessor.
+        work.enqueueUniqueWork("automation:${task.id}:$token", ExistingWorkPolicy.KEEP, request).result.get()
+        Unit
+    }
+    override suspend fun cancel(id: String) = withContext(Dispatchers.IO) {
+        work.cancelAllWorkByTag("automation:$id").result.get(); Unit
+    }
+}
+
+internal class AutomationRuntime(val host: ThetaApplication) {
+    val tasks = ScheduledTasks(ScheduledTaskStore(host.noBackupFilesDir), WorkTaskScheduler(host))
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    fun install() { scope.launch {
+        try { tasks.initialize() }
+        catch (_: Exception) { android.util.Log.e("ThetaAutomation", "Scheduled task recovery failed") }
+    } }
+    suspend fun run(task: ScheduledTask, token: String, presence: ChatTaskPresence): ScheduledOutcome {
+        return runOutsideSafeMode(::blocked, { host.plugins.restore() }) {
+            val snapshot = host.providerSettings.snapshotForScheduledRun(task.model)
+            val data = host.plugins.activePromptData()
+            val persona = task.personaId?.let { id -> requireNotNull(data.personas.singleOrNull { it.id == id }) }
+            val prompts = ChatPromptSnapshot(data, persona, memorySection = MemoryPrompt.section(
+                requireNotNull(host.hostTools().sessionStore).memories.promptEntries()))
+            host.chat.scheduledRuns.run(task.prompt, ScheduledChatContext(snapshot, prompts, presence),
+                admitted = { !blocked() && tasks.admitted(task.id, task.revision, token) },
+                bound = { tasks.bound(task.id, token, it) })
+        }
+    }
+    private fun blocked() = host.crashRecovery.policy.let { it.skipCode || it.skipData }
+}
+
+/** Both the cold policy and the latched restore policy must permit background execution. */
+internal suspend fun runOutsideSafeMode(blocked: () -> Boolean, restore: suspend () -> Unit,
+    execute: suspend () -> ScheduledOutcome): ScheduledOutcome {
+    if (blocked()) return ScheduledOutcome(ScheduledStatus.SAFE_MODE)
+    restore()
+    if (blocked()) return ScheduledOutcome(ScheduledStatus.SAFE_MODE)
+    return execute()
+}
+
+class AutomationWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        val host = applicationContext as ThetaApplication
+        val runtime = host.automation
+        val id = inputData.getString("id") ?: return@withContext Result.failure()
+        val revision = inputData.getString("revision") ?: return@withContext Result.failure()
+        val token = inputData.getString("token") ?: return@withContext Result.failure()
+        runtime.tasks.initialize()
+        var outcome = ScheduledOutcome(ScheduledStatus.INTERRUPTED)
+        var claimed = false
+        try {
+            val task = when (val claim = runtime.tasks.claim(id, revision, token, inputData.getBoolean("trial", false))) {
+                is TaskClaim.Accepted -> claim.task
+                TaskClaim.Retry -> return@withContext Result.retry()
+                TaskClaim.Ignored -> return@withContext Result.success()
+            }
+            claimed = true
+            val presence = object : ChatTaskPresence {
+                override suspend fun update(executionId: String, progress: ChatTaskProgress) {
+                    setForeground(automationForeground(host, task, executionId))
+                }
+                override suspend fun finish(executionId: String, waiting: ChatTaskProgress?) = Unit
+            }
+            outcome = runtime.run(task, token, presence)
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { outcome = ScheduledOutcome(ScheduledStatus.FAILED) }
+        finally { withContext(NonCancellable) {
+            // A duplicate delivery which failed admission must never finish the live occurrence.
+            if (claimed) runtime.tasks.finish(id, token, outcome)?.let { notifyAutomation(host, it) }
+        } }
+        Result.success()
+    }
+}

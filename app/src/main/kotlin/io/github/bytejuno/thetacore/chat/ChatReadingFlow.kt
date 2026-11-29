@@ -71,6 +71,7 @@ internal fun ColumnScope.ChatReadingFlow(snapshot: ChatUiSnapshot, actions: Chat
             Text(strings.get(R.string.chat_assistant), style = MaterialTheme.typography.labelLarge)
             ChatAssistantBody { MarkdownText(stream) }
         }
+        if (!state.active && state.scheduledRecoveries.isNotEmpty()) item { ScheduledRecoveryCards(state, actions.resolve) }
         state.reasoningAdjustment?.let { adjustment -> item { ChatReasoningNotice(adjustment) } }
         if (state.notice != null || chatDiagnostic(state) != null) item {
             Column {
@@ -83,7 +84,8 @@ internal fun ColumnScope.ChatReadingFlow(snapshot: ChatUiSnapshot, actions: Chat
             R.string.chat_tool_approval else R.string.chat_running)) }
         state.error?.let { error -> item { Text(strings.get(error), color = MaterialTheme.colorScheme.error) } }
         if (state.pending && !state.active && state.records.values.none { it.pending != null }) item {
-            TextButton(onClick = { actions.continueSavedStep() }) { Text(strings.get(R.string.chat_finish_saved)) }
+            if (state.pendingUnattended) Text(strings.get(R.string.automation_pending_session))
+            else TextButton(onClick = { actions.continueSavedStep() }) { Text(strings.get(R.string.chat_finish_saved)) }
         }
         snapshot.draft.error?.let { error -> item {
             Text(if (error == R.string.chat_image_limit) strings.get(error, MAX_USER_IMAGES_PER_MESSAGE) else strings.get(error),

@@ -42,10 +42,12 @@ internal data class ChatState(
     val toolProgress: Map<String, PluginToolProgress> = emptyMap(),
     val toolInputs: Map<String, ToolInputRequest> = emptyMap(),
     val recoveries: Map<String, RecoveryRequest> = emptyMap(),
+    val scheduledRecoveries: List<ScheduledToolRecovery> = emptyList(),
     val older: HistoryCursor? = null,
     val showingOlder: Boolean = false,
     val active: Boolean = false,
     val pending: Boolean = false,
+    val pendingUnattended: Boolean = false,
     val draft: String = "",
     val notice: Int? = null,
     val error: Int? = null,
@@ -96,8 +98,10 @@ internal class ChatSessionOwner(
     internal val composerDrafts by lazy { ChatComposerDrafts { composerStore } }
     private val gate = Mutex()
     internal val controls = ChatControls(mutable, ::launchOperation, { requireNotNull(history) }, { requireNotNull(tools) }, ::sendInternal, { active?.cancel() }, { id -> selectInternal(id, requireNotNull(tools!!.sessionStore).sessionPreviews()) }, ::startAccepted, configuration)
-    internal val entrySessions = ChatEntrySessions(gate, scope, { mutable.value }, ::bindEntry)
+    internal val entrySessions = ChatEntrySessions(gate, scope, { mutable.value }) { id, text, admit -> bindEntry(id, text, admit) }
     internal val sessions = ChatSessionManagement(mutable, ::launchOperation, { requireNotNull(tools!!.sessionStore) }, { history }, { id -> tools?.ledger?.get(id)?.let { "${it.state.name} / ${it.result?.effect?.name ?: "NONE"}" } })
+    private val runOverrides = ChatRunOverrides()
+    internal val scheduledRuns = ChatScheduledRuns(gate, state, { text, context, admit -> bindEntry(null, text, admit, context) }, { stop(it) })
     private var history: SqliteRunHistory? = null
     private var tools: HostToolExecutionService? = null
     private var active: Job? = null
@@ -247,7 +251,7 @@ internal class ChatSessionOwner(
         val records = mutable.value.records.values.filter { it.input.runId == activeRunId }
         entrySessions.records(disk.sessionId, records)
         if (active != null) mutable.value.executionId?.let { executionId ->
-            presence.update(executionId, taskProgress(records))
+            runOverrides.presence(presence).update(executionId, taskProgress(records))
         }
     }
 
@@ -277,13 +281,14 @@ internal class ChatSessionOwner(
         return { it.copy(historyRevision = disk.revision(), messageOffset = page.totalMessages - page.messages.size, messages = messages, records = records, toolProgress = progress,
             toolInputs = host.activeInputs(records.keys),
             recoveries = host.ledger.pendingRecoveries().filter { it.callId in records }.associateBy { it.callId }, older = page.older,
-            showingOlder = before != null, pending = pending != null,
+            showingOlder = before != null, pending = pending != null, pendingUnattended = pending?.identity?.unattended == true,
             draft = previewText(), journal = journal.replies, olderJournal = journal.older,
             checkpoint = checkpoint?.takeUnless { it.kind in setOf("VIEW", "COMPLETE") },
             checkpointSettingsChanged = settingsChanged,
             reconciliation = reconciliation, result = disk.chatResult(),
             summaryWindowTokens = disk.chatSummaryWindow(), contextWindowTokens = disk.chatContextWindow(),
             recovery = if (active == null) recoveryToken(disk, checkpoint, reconciliation) else null,
+            scheduledRecoveries = scheduledToolRecoveries(host.ledger, disk.sessionId),
             forkBlocked = active != null || chatControlsBlocked(disk, host)) }
     }
     private fun recoveryToken(disk: SqliteRunHistory, checkpoint: CheckpointInfo? = disk.checkpointInfo(),
@@ -303,18 +308,19 @@ internal class ChatSessionOwner(
     fun latest() = launchOperation { refresh() }
 
     private fun observeLateExits(host: HostToolExecutionService, runId: String) {
-        mutable.value.records.values.filter {
+        requireNotNull(host.sessionStore).records().filter {
             it.input.runId == runId && it.instance?.state == InstanceState.UNCONFIRMED
         }.forEach { record ->
             scope.launch(Dispatchers.IO) {
                 try {
                     host.awaitObservedExit(record.callId)
                     gate.withLock {
-                        if (record.callId !in mutable.value.records) return@withLock
+                        if (record.input.sessionId != mutable.value.sessionId) return@withLock
                         val current = requireNotNull(host.ledger.get(record.callId))
                         val recovery = host.ledger.pendingRecoveries().find { it.callId == record.callId }
                         mutable.update { state -> state.copy(
-                            records = state.records + (record.callId to current),
+                            records = if (record.callId in state.records) state.records + (record.callId to current) else state.records,
+                            scheduledRecoveries = scheduledToolRecoveries(host.ledger, record.input.sessionId),
                             recoveries = if (recovery == null) state.recoveries - record.callId
                                 else state.recoveries + (record.callId to recovery)) }
                     }
@@ -333,17 +339,18 @@ internal class ChatSessionOwner(
     fun send(text: String, images: List<PendingUserImage> = emptyList(), draft: ChatDraftReceipt? = null, documents: List<ComposerDocument> = emptyList()) =
         launchOperation { withDraftSubmission(draft, text) { sendInternal(text, images, draft, documents) } }
 
-    private suspend fun bindEntry(id: String?, text: String, admit: (String) -> Unit) {
+    private suspend fun bindEntry(id: String?, text: String, admit: (String) -> Unit, scheduled: ScheduledChatContext? = null) {
         val host = tools ?: service().also { tools = it }
-        val snapshot = if (text.isEmpty()) null else configuration()
+        val snapshot = if (text.isEmpty()) null else scheduled?.model ?: configuration()
         var identity: RunIdentity? = null
         selectInternal(id, requireNotNull(host.sessionStore).sessionPreviews()) { disk ->
             admit(disk.sessionId)
             if (snapshot != null) {
                 disk.checkChatAdmission(host)
-                identity = disk.appendUserInput(text, emptyList())
+                identity = disk.appendUserInput(text, emptyList(), unattended = scheduled != null)
             }
         }
+        runOverrides.scheduled = scheduled
         if (snapshot != null) startAccepted(snapshot, requireNotNull(identity), null)
     }
 
@@ -488,7 +495,7 @@ internal class ChatSessionOwner(
     fun recover(callId: String, requestId: String, resolution: RecoveryResolution) = launchOperation {
         val host = requireNotNull(tools)
         val r = requireNotNull(host.ledger.get(callId))
-        require(r.input.sessionId == history!!.sessionId && !r.input.unattended)
+        requireToolRecovery(r, history!!.sessionId, active != null)
         when (host.decideRecovery(callId, requestId, resolution)) {
             is Mutation.Applied, is Mutation.AlreadyApplied -> Unit
             else -> error("Recovery changed or unavailable")
@@ -557,7 +564,7 @@ internal class ChatSessionOwner(
                 check(active?.isActive == true && mutable.value.executionId == executionId)
                 val record = requireNotNull(host.ledger.get(callId))
                 check(record.input.runId == activeRunId && record.input.sessionId == history!!.sessionId)
-                try { presence.update(executionId, ChatTaskProgress.Tool(record.input.definition?.modelName.orEmpty())) }
+                try { runOverrides.presence(presence).update(executionId, ChatTaskProgress.Tool(record.input.definition?.modelName.orEmpty())) }
                 catch (error: Exception) {
                     report(error)
                     active?.cancel(CancellationException("Tool foreground admission failed", error))
@@ -570,7 +577,7 @@ internal class ChatSessionOwner(
                 currentCoroutineContext().ensureActive()
                 val record = requireNotNull(host.ledger.get(callId))
                 check(record.input.runId == activeRunId && record.input.sessionId == history!!.sessionId)
-                presence.update(requireNotNull(mutable.value.executionId), ChatTaskProgress.Model)
+                runOverrides.presence(presence).update(requireNotNull(mutable.value.executionId), ChatTaskProgress.Model)
             }
         }
         return LedgerToolExecutor(host.ledger, host.catalog.gate, definitions, bridge, RunApprovals(::approval))
@@ -599,7 +606,7 @@ internal class ChatSessionOwner(
             try {
                 // Enter cleanup even if stopped before dispatch; publish active before any work.
                 gate.withLock { currentCoroutineContext().ensureActive() }
-                presence.update(executionId, ChatTaskProgress.Model)
+                runOverrides.presence(presence).update(executionId, ChatTaskProgress.Model)
                 notice = withStatusUpdates {
                     val result = executeChat(snapshot, pending, identity, resumeId, readmitId)
                     // Admission can pause after submitting a parallel sibling. Keep the
@@ -658,8 +665,10 @@ internal class ChatSessionOwner(
                         } catch (error: Exception) { notice = R.string.chat_paused; report(error) }
                         val waiting = taskProgress(mutable.value.records.values.filter { it.input.runId == activeRunId })
                             .takeIf { it == ChatTaskProgress.Approval || it == ChatTaskProgress.Recovery }
-                        try { presence.finish(executionId, waiting) }
+                        try { runOverrides.presence(presence).finish(executionId, waiting) }
                         catch (error: Exception) { notice = R.string.chat_paused; report(error) }
+                        runOverrides.finished(tools, history, running, mutable.value.error)
+                        runOverrides.scheduled = null
                         activeRunId = null
                         mutable.update { it.copy(active = false, draft = "", notice = notice, executionId = null) }
                         entrySessions.finished(running.sessionId, notice == R.string.chat_complete && !mutable.value.pending)
@@ -706,7 +715,7 @@ internal class ChatSessionOwner(
             val context = requireNotNull(disk.chatContext())
             val window = context.contextWindowTokens
             val definitions = (tools!!.catalog.frozen(id.runId) ?: tools!!.catalog.freeze(id.runId)).values.toList()
-            val prompts = promptSnapshot()
+            val prompts = runOverrides.prompts(promptSnapshot)
             tools!!.bindSkills(id.runId, prompts.data)
             mutable.update { it.copy(personaUnavailable = prompts.unavailable, personaRecovered = prompts.recovered) }
             val request = configuredRequest(config, prompts, definitions, window)
@@ -736,7 +745,7 @@ internal class ChatSessionOwner(
                 contextPolicy = ContextPolicy(context.goal, context.priorMessageCount, summary, resumeId, readmitId),
                 beforeModelSubmit = { gate.withLock {
                     currentCoroutineContext().ensureActive()
-                    presence.update(requireNotNull(mutable.value.executionId), ChatTaskProgress.Model)
+                    runOverrides.presence(presence).update(requireNotNull(mutable.value.executionId), ChatTaskProgress.Model)
                 } },
                 onEvent = { requestId, event ->
                     entrySessions.modelEvent(disk.sessionId, event)
