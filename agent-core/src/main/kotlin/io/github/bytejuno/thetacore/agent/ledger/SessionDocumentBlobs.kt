@@ -66,7 +66,7 @@ class SessionDocumentBlobs(private val database: AgentDatabase) {
         val ref = db.prepare("SELECT hash,mime,size,chunks_hash FROM document_blobs WHERE session_id=? AND id=?").use {
             it.bindText(1, session); it.bindText(2, id)
             if (!it.step()) return@access null
-            BlobRef(id, it.getText(1), it.getLong(2), it.getText(0), it.getText(3))
+            BlobRef(id, it.getText(1), it.getLong(2), it.getText(0), it.getText(3).takeIf(String::isNotEmpty))
         }
         if (offset !in 0..ref.sizeBytes || limit !in 1..8192)
             throw BlobReadException("Invalid result range: offset must be within the content and limit must be 1..8192 bytes.")
@@ -96,7 +96,6 @@ class SessionDocumentBlobs(private val database: AgentDatabase) {
     catch (error: Exception) { throw StoreException("Cannot read document content", cause = error) }
 
     private fun readRange(ref: BlobRef, offset: Long, limit: Int): ByteArray {
-        require(ref.sizeBytes <= DocumentLimits.CHARACTERS * 4L)
         val manifest = db.readManifest(ref)
         val end = minOf(ref.sizeBytes, offset + limit)
         val result = java.io.ByteArrayOutputStream()
@@ -122,7 +121,7 @@ class SessionDocumentBlobs(private val database: AgentDatabase) {
     internal fun referenceForHash(hash: String): BlobRef? = database.access {
         db.prepare("SELECT id,mime,size,chunks_hash FROM document_blobs WHERE hash=? LIMIT 1").use {
             it.bindText(1, hash)
-            if (it.step()) BlobRef(it.getText(0), it.getText(1), it.getLong(2), hash, it.getText(3)) else null
+            if (it.step()) BlobRef(it.getText(0), it.getText(1), it.getLong(2), hash, it.getText(3).takeIf(String::isNotEmpty)) else null
         }
     }
 }

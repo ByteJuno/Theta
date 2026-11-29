@@ -621,6 +621,19 @@ open class SqliteRunHistory internal constructor(
         appendBatch(expectedRevision, listOf(input), null, false, admission, acceptedResult, draft)
     }
 
+    /** Admit a new fork from a complete replay prefix without manufacturing another user turn.
+     * Only a fresh session can import; context and recovery identity commit with its history. */
+    @Synchronized fun appendChatFork(messages: List<Message>, identity: RunIdentity, context: ChatTaskContext) {
+        ready()
+        require(head.revision == 0L && head.messageCount == 0L && identity.sessionId == sessionId)
+        require(identity.taskChainId == sessionId && context.taskChainId == sessionId && context.goal.isNotBlank())
+        require(context.priorMessageCount in messages.indices && messages[context.priorMessageCount].role == Role.USER)
+        require(!identity.unattended && !hasPendingIntent())
+        val accounting = RunAccounting(sessionId, identity.taskChainId, identity.runId, 0, 0, false)
+        appendBatch(0, messages, null, false, accounting,
+            RunResult(RunState.PAUSED, "Fork accepted; awaiting foreground admission", 0, 0), forkContext = context)
+    }
+
     /** The loop selects this path only after the final model event has been validated. */
     @Synchronized internal fun appendChatAnswer(expectedRevision: Long, answer: Message, accounting: RunAccounting,
         rotateChain: Boolean) {
@@ -631,7 +644,8 @@ open class SqliteRunHistory internal constructor(
     }
 
     private fun appendBatch(expectedRevision: Long, messages: List<Message>, completion: RunAccounting?, rotateChain: Boolean,
-        admission: RunAccounting? = null, acceptedResult: RunResult? = null, draft: ComposerConsumption? = null) {
+        admission: RunAccounting? = null, acceptedResult: RunResult? = null, draft: ComposerConsumption? = null,
+        forkContext: ChatTaskContext? = null) {
         ready(); check(expectedRevision == head.revision) { "History changed during run" }
         val next = freezeMessages(messages)
         require(next.isNotEmpty()); validateHistory(next) // only the new, complete transaction
@@ -672,6 +686,7 @@ open class SqliteRunHistory internal constructor(
             if (admission != null) {
                 writeValue(accountingPath(admission.taskChainId), admission)
             }
+            if (forkContext != null) writeValue("chat-context", HistoryCodec.json.encodeToString(forkContext))
             if (acceptedResult != null) writeValue("chat-result", HistoryCodec.json.encodeToString(acceptedResult))
             if (completion != null) {
                 writeValue(accountingPath(completion.taskChainId), completion)

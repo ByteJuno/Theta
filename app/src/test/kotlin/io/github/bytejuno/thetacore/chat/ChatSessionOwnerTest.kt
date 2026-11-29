@@ -1019,6 +1019,215 @@ class ChatSessionOwnerTest {
             fixture.close()
         } finally { root.deleteRecursively() }
     }
+    @Test fun queuedDraftSendsOnlyAfterCompletionAndConsumesAttachmentsOnce() = runBlocking {
+        val root = Files.createTempDirectory("chat-queue").toFile()
+        val release = CompletableDeferred<Unit>()
+        val model = provider(false, release)
+        val f = fixture(root, AtomicInteger(), model)
+        try {
+            f.owner.open().join(); f.owner.send("first").join()
+            await { f.owner.state.value.draft == "hello" }
+            val id = requireNotNull(f.owner.state.value.sessionId)
+            val drafts = f.owner.composerDrafts
+            drafts[id].edit("second")
+            drafts[id].documents = listOf(ComposerDocument("queued-doc", "queue.txt", "text/plain", 5, "hello"))
+            drafts.checkpoint()
+            f.owner.controls.enqueue(id, "second", emptyList(), drafts[id].documents, drafts.receipt(id), false).join()
+            assertEquals(1, model.requests)
+            assertEquals(1L, f.owner.state.value.acceptedMessages)
+            assertEquals("second", f.store.composerDrafts.read(id).text)
+            release.complete(Unit)
+            await { f.owner.state.value.acceptedMessages == 2L && !f.owner.state.value.active }
+            assertEquals(2, model.requests); assertNull(f.owner.state.value.queued)
+            assertTrue(f.store.composerDrafts.read(id).documents.isEmpty())
+            assertEquals(listOf("first", "second"), f.owner.state.value.messages.filter { it.role == Role.USER }.map(::messageCopyText))
+            assertTrue(f.failures.toString(), f.failures.isEmpty())
+        } finally { release.complete(Unit); f.close(); root.deleteRecursively() }
+    }
+
+    @Test fun cancellingQueueKeepsEditableDraftAndNeverSendsIt() = runBlocking {
+        val root = Files.createTempDirectory("chat-queue-cancel").toFile()
+        val release = CompletableDeferred<Unit>()
+        val f = fixture(root, AtomicInteger(), provider(false, release))
+        try {
+            f.owner.open().join(); f.owner.send("first").join()
+            val id = requireNotNull(f.owner.state.value.sessionId)
+            val drafts = f.owner.composerDrafts; drafts[id].edit("keep this"); drafts.checkpoint()
+            f.owner.controls.enqueue(id, "keep this", emptyList(), emptyList(), drafts.receipt(id), false).join()
+            val queued = requireNotNull(f.owner.state.value.queued)
+            f.owner.controls.cancel(id, "stale").join(); assertNotNull(f.owner.state.value.queued)
+            f.owner.controls.cancel(id, queued.id).join()
+            release.complete(Unit); await { !f.owner.state.value.active }
+            assertNull(f.owner.state.value.queued); assertEquals(1L, f.owner.state.value.acceptedMessages)
+            assertEquals("keep this", f.store.composerDrafts.read(id).text)
+        } finally { release.complete(Unit); f.close(); root.deleteRecursively() }
+    }
+
+    @Test fun queuedMessageWaitsForExplicitDecisionAfterApproval() = runBlocking {
+        val root = Files.createTempDirectory("chat-queue-approval").toFile()
+        val f = fixture(root, AtomicInteger(), provider())
+        try {
+            f.owner.open().join(); f.owner.send("tool").join()
+            await { f.owner.state.value.records.values.any { it.pending != null } }
+            val state = f.owner.state.value; val record = state.records.values.single()
+            f.owner.controls.enqueue(state.sessionId!!, "after approval", emptyList(), emptyList(), null, false).join()
+            assertTrue(f.owner.state.value.queued!!.held)
+            assertEquals(1L, f.owner.state.value.acceptedMessages)
+            f.owner.decide(record.callId, record.pending!!.id, Decision.ALLOW_ONCE).join()
+            await { !f.owner.state.value.active }
+            assertEquals(1L, f.owner.state.value.acceptedMessages)
+            val queued = f.owner.state.value.queued!!
+            f.owner.controls.sendHeld(queued.sessionId, queued.id).join()
+            await { !f.owner.state.value.active }
+            assertEquals(2L, f.owner.state.value.acceptedMessages)
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
+    @Test fun failedRunHoldsQueueAndCannotForkRecovery() = runBlocking {
+        val root = Files.createTempDirectory("chat-queue-failure").toFile()
+        val release = CompletableDeferred<Unit>()
+        val entered = CompletableDeferred<Unit>()
+        val model = object : ModelProvider {
+            override fun executionMode(request: ChatRequest) = ModelExecutionMode.GENERATION_ONLY
+            override fun chat(request: ChatRequest, auth: Credentials): Flow<ModelEvent> = flow {
+                entered.complete(Unit); release.await()
+                emit(Events.failed(modelError(ModelErrorCode.AUTH, "rejected")))
+            }
+        }
+        val f = fixture(root, AtomicInteger(), model)
+        try {
+            f.owner.open().join(); f.owner.send("first").join(); entered.await()
+            val id = f.owner.state.value.sessionId!!
+            f.owner.controls.enqueue(id, "held", emptyList(), emptyList(), null, false).join()
+            release.complete(Unit); await { !f.owner.state.value.active }
+            assertTrue(f.owner.state.value.queued!!.held); assertEquals(1L, f.owner.state.value.acceptedMessages)
+            val before = f.store.sessionIds()
+            val point = chatForkPoint(f.owner.state.value, f.owner.state.value.messages.first())!!
+            f.owner.controls.fork(point, "edit").join()
+            assertEquals(before, f.store.sessionIds()); assertEquals(R.string.chat_controls_recovery_required, f.owner.state.value.error)
+        } finally { release.complete(Unit); f.close(); root.deleteRecursively() }
+    }
+
+    @Test fun stopAndSendFillsToolResultsBeforeAdmittingNextUser() = runBlocking {
+        val root = Files.createTempDirectory("chat-interrupt-send").toFile()
+        val count = AtomicInteger(); val f = fixture(root, count, provider())
+        try {
+            f.owner.open().join(); f.owner.send("tool").join()
+            await { f.owner.state.value.records.values.any { it.pending != null } }
+            val old = f.owner.state.value.records.values.single()
+            f.owner.controls.enqueue(f.owner.state.value.sessionId!!, "instead", emptyList(), emptyList(), null, true).join()
+            await { f.owner.state.value.acceptedMessages == 2L && !f.owner.state.value.active }
+            assertEquals(2L, f.owner.state.value.acceptedMessages)
+            val messages = f.owner.state.value.messages
+            validateHistory(messages)
+            assertEquals(listOf(Role.USER, Role.ASSISTANT, Role.TOOL, Role.USER, Role.ASSISTANT), messages.map { it.role })
+            assertEquals(Status.CANCELLED, f.host.ledger.get(old.callId)!!.state)
+            assertEquals(0, count.get()); assertNull(f.owner.state.value.queued)
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
+    @Test fun unknownEffectsBlockForkAndAutomaticQueueDespiteCompletedAnswer() = runBlocking {
+        val root = Files.createTempDirectory("chat-fork-unknown").toFile()
+        val count = AtomicInteger(); val f = fixture(root, count, provider(), tool(count, ToolResult("unknown", effect = ToolEffect.UNKNOWN)))
+        try {
+            f.owner.open().join(); f.owner.send("tool").join()
+            await { f.owner.state.value.records.values.any { it.pending != null } }
+            val record = f.owner.state.value.records.values.single()
+            f.owner.decide(record.callId, record.pending!!.id, Decision.ALLOW_ONCE).join()
+            await { !f.owner.state.value.active }
+            val state = f.owner.state.value
+            val ids = f.store.sessionIds()
+            f.owner.controls.fork(chatForkPoint(state, state.messages.last())!!).join()
+            assertEquals(ids, f.store.sessionIds())
+            f.owner.controls.enqueue(state.sessionId!!, "blocked", emptyList(), emptyList(), null, false).join()
+            assertTrue(f.owner.state.value.queued!!.held)
+            assertEquals(1L, f.owner.state.value.acceptedMessages)
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
+    @Test fun editingOldTurnCopiesCompletePrefixAndBlobsWithoutMutatingSourceLedger() = runBlocking {
+        val root = Files.createTempDirectory("chat-fork-prefix").toFile()
+        val count = AtomicInteger(); val f = fixture(root, count, provider(), tool(count, ToolResult("body".repeat(20000), effect = ToolEffect.APPLIED)))
+        try {
+            f.owner.open().join(); f.owner.send("first").join()
+            await { f.owner.state.value.records.values.any { it.pending != null } }
+            val pending = f.owner.state.value.records.values.single()
+            f.owner.decide(pending.callId, pending.pending!!.id, Decision.ALLOW_ONCE).join()
+            await { !f.owner.state.value.active }
+            f.owner.send("typo", documents = listOf(ComposerDocument("doc", "read.txt", "text/plain", 5, "hello"))).join()
+            await { !f.owner.state.value.active }
+            f.owner.send("later").join(); await { !f.owner.state.value.active }
+            val old = f.owner.state.value
+            val ledger = f.store.records()
+            val point = chatForkPoint(old, old.messages.filter { it.role == Role.USER }[1])!!
+            f.owner.controls.fork(point, "corrected").join(); await { !f.owner.state.value.active }
+            val fork = f.owner.state.value
+            assertNotEquals(old.sessionId, fork.sessionId)
+            assertEquals(listOf("first", "corrected"), fork.messages.filter { it.role == Role.USER }.map(::messageCopyText))
+            validateHistory(fork.messages)
+            assertEquals(ledger, f.store.records()); assertEquals(1, count.get())
+            f.store.openHistory(old.sessionId!!).use { assertEquals(old.messages, it.snapshot().messages) }
+            val raw = ledger.single().result!!.output!!.raw
+            assertEquals(raw, f.host.ledger.readSessionBlob(fork.sessionId!!, raw.id, 0).first)
+            val doc = fork.messages.filter { it.role == Role.USER }.last().parts.filterIsInstance<ContentPart.Text>().single().text
+            assertEquals("hello", String(f.host.ledger.readSessionBlob(fork.sessionId, documentMessageBlobIds(doc).single(), 0).second))
+            // A second fork inherits owned content, and deleting the original cannot orphan it.
+            f.owner.controls.fork(chatForkPoint(fork, fork.messages.last())!!).join(); await { !f.owner.state.value.active }
+            val nested = f.owner.state.value.sessionId!!
+            f.owner.select(old.sessionId).join(); f.owner.deleteCurrentSession(old.sessionId).join()
+            assertEquals(raw, f.host.ledger.readSessionBlob(nested, raw.id, 0).first)
+            assertEquals(1, count.get())
+            assertTrue(f.failures.toString(), f.failures.isEmpty())
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
+    @Test fun regenerationPreservesUserImageAndRejectsStaleForkPoint() = runBlocking {
+        val root = Files.createTempDirectory("chat-fork-image").toFile()
+        val f = fixture(root, AtomicInteger(), visionProvider(), userImageValidator = ::acceptTestImage)
+        try {
+            f.owner.open().join(); f.owner.send("look", listOf(PendingUserImage("img", "image/png", byteArrayOf(1, 2, 3)))).join()
+            await { !f.owner.state.value.active }
+            val old = f.owner.state.value
+            val point = chatForkPoint(old, old.messages.last())!!
+            f.owner.controls.fork(point).join(); await { !f.owner.state.value.active }
+            val fork = f.owner.state.value
+            val image = fork.messages.first().parts.filterIsInstance<ContentPart.Media>().single()
+            assertArrayEquals(byteArrayOf(1, 2, 3), f.owner.userImage(fork.sessionId!!, image.blob.id))
+            assertEquals(old.messages.first(), fork.messages.first())
+            val ids = f.store.sessionIds(); f.owner.controls.fork(point).join()
+            assertEquals(ids, f.store.sessionIds()); assertEquals(fork.sessionId, f.owner.state.value.sessionId)
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
+    @Test fun regenerateFinalAnswerRetainsToolResultsAndNeverReexecutesImportedCalls() = runBlocking {
+        val root = Files.createTempDirectory("chat-regenerate-tools").toFile()
+        val count = AtomicInteger()
+        val model = object : ModelProvider {
+            override fun executionMode(request: ChatRequest) = ModelExecutionMode.GENERATION_ONLY
+            override fun chat(request: ChatRequest, auth: Credentials): Flow<ModelEvent> = flow {
+                emit(Events.started(java.util.UUID.randomUUID().toString(), "model"))
+                if (request.messages.none { it.role == Role.TOOL }) {
+                    emit(Events.toolStart(0, "wire", "host_clock")); emit(Events.toolDelta(0, "{}")); emit(Events.end(0))
+                    emit(Events.finished(FinishReason.TOOL_CALLS))
+                } else { emit(Events.text(0, "answer")); emit(Events.end(0)); emit(Events.finished(FinishReason.STOP)) }
+            }
+        }
+        val f = fixture(root, count, model)
+        try {
+            f.owner.open().join(); f.owner.send("tool").join()
+            await { f.owner.state.value.records.values.any { it.pending != null } }
+            val pending = f.owner.state.value.records.values.single()
+            f.owner.decide(pending.callId, pending.pending!!.id, Decision.ALLOW_ONCE).join()
+            await { !f.owner.state.value.active }
+            val old = f.owner.state.value; val ledger = f.store.records()
+            f.owner.controls.fork(chatForkPoint(old, old.messages.last())!!).join()
+            await { !f.owner.state.value.active }
+            assertEquals(1, count.get()); assertEquals(ledger, f.store.records())
+            assertEquals(old.messages.dropLast(1), f.owner.state.value.messages.dropLast(1))
+            f.store.openHistory(old.sessionId!!).use { assertEquals(old.messages, it.snapshot().messages) }
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
     private val schema = Json.parseToJsonElement("""{"type":"object","additionalProperties":false}""").jsonObject
     private fun tool(count: AtomicInteger, output: ToolResult = ToolResult("done", effect = ToolEffect.APPLIED)) = object : Tool {
         override val id = "write"

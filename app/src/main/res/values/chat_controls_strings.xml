@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_controls_queue">Queue message</string>
+    <string name="chat_controls_interrupt">Stop and send</string>
+    <string name="chat_controls_queued">Queued · sends after a safe finish</string>
+    <string name="chat_controls_queue_held">Queued · waiting for your decision</string>
+    <string name="chat_controls_queue_help">Resolve any approval or recovery first. Your draft is kept until sent; reopening the app restores it without sending.</string>
+    <string name="chat_controls_cancel_queue">Cancel queue</string>
+    <string name="chat_controls_edit_queue">Edit draft</string>
+    <string name="chat_controls_send_held">Send when safe</string>
+    <string name="chat_controls_copy">Copy</string>
+    <string name="chat_controls_copied">Copied</string>
+    <string name="chat_controls_regenerate">Regenerate in new chat</string>
+    <string name="chat_controls_edit_resend">Edit and resend</string>
+    <string name="chat_controls_fork_hint">Creates a new chat from this turn. Original history and tool records are preserved. Attachments are kept.</string>
+    <string name="chat_controls_fork_send">Send in new chat</string>
+    <string name="chat_controls_recovery_required">Finish the run and resolve any recovery before creating a new chat from this message.</string>
+</resources>
