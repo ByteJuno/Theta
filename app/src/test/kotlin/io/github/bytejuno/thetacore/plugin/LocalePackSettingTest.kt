@@ -14,6 +14,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import io.github.bytejuno.thetacore.AppLanguageSetting
 import io.github.bytejuno.thetacore.DataInstallDetails
+import io.github.bytejuno.thetacore.LocalePackPreference
 import io.github.bytejuno.thetacore.ProvideLocalePacks
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.uiStrings
@@ -23,6 +24,7 @@ import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.junit.Rule
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -56,6 +58,7 @@ class LocalePackSettingTest {
                 return Uri.fromFile(file)
             }
             val manager = PluginManager(activity)
+            val showSettings = mutableStateOf(true)
             lateinit var scope: CoroutineScope
             val view = ComposeView(activity)
             activity.setContentView(view)
@@ -74,7 +77,7 @@ class LocalePackSettingTest {
                         kotlinx.coroutines.awaitCancellation()
                     } finally { manager.closeImport(update) }
                 }
-                ProvideLocalePacks(manager) {
+                if (showSettings.value) ProvideLocalePacks(manager) {
                     val strings = uiStrings()
                     Column {
                         AppLanguageSetting()
@@ -101,13 +104,39 @@ class LocalePackSettingTest {
             rule.onNodeWithText("format=a (b)").assertExists()
             rule.onNodeWithText("fallback=" + activity.getString(R.string.language_en)).assertExists()
             rule.runOnIdle { scope.launch { manager.setDataEnabled(id, false) } }
+            rule.waitUntil(10_000) { rule.onAllNodesWithText(optionText).fetchSemanticsNodes().isEmpty() }
             awaitText(builtin)
             option.assertDoesNotExist()
             rule.runOnIdle { scope.launch { manager.setDataEnabled(id, true) } }
             awaitText(optionText)
+            rule.onNodeWithText(builtin).assertExists()
+            assertNull(LocalePackPreference(activity).selected)
             option.performClick()
             awaitText("Langue")
-            rule.runOnIdle { scope.launch { manager.uninstallData(id) } }
+
+            rule.runOnIdle { showSettings.value = false }
+            rule.onNodeWithText("Langue").assertDoesNotExist()
+            rule.runOnIdle {
+                scope.launch {
+                    manager.setDataEnabled(id, false)
+                    manager.setDataEnabled(id, true)
+                    assertNull(LocalePackPreference(activity).selected)
+                    showSettings.value = true
+                }
+            }
+            awaitText(optionText)
+            rule.onNodeWithText(builtin).assertExists()
+            option.performClick()
+            awaitText("Langue")
+            rule.runOnIdle { showSettings.value = false }
+            rule.onNodeWithText("Langue").assertDoesNotExist()
+            rule.runOnIdle {
+                scope.launch {
+                    manager.uninstallData(id)
+                    assertNull(LocalePackPreference(activity).selected)
+                    showSettings.value = true
+                }
+            }
             awaitText(builtin)
             option.assertDoesNotExist()
         } finally {

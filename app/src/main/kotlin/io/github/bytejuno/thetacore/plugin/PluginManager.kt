@@ -1,6 +1,7 @@
 package io.github.bytejuno.thetacore.plugin
 
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.LocalePackPreference
 import io.github.bytejuno.thetacore.UiText
 import io.github.bytejuno.thetacore.uiText
 
@@ -88,6 +89,8 @@ internal class PluginRuntime(val context: HostPluginContext, val version: Long) 
 internal class PluginManager(context: Context,
     private val themeLifecycle: PluginThemeLifecycle = PluginThemeLifecycle(context.applicationContext)) {
     private val app = context.applicationContext
+    private val localePreference by lazy { LocalePackPreference(app) }
+    val selectedLocalePackKey get() = localePreference.selected
     val outputSurfaces = PluginOutputSurfaces.android(executionBudget)
     private companion object {
         // Multiple manager instances must never multiply the process execution allowance.
@@ -368,7 +371,10 @@ internal class PluginManager(context: Context,
         val previous = dataPlugins.firstOrNull { it.selection.manifest.id == id }?.selection
         // Finish preference revocation before any later enable can enter this operation mutex.
         // Retrying enable after quarantine/persistence failure also has to finish the commit.
-        if (!enabled || dataPlugins.none { it.active && it.selection.manifest.id == id }) themeLifecycle.revoke(id)
+        if (!enabled || dataPlugins.none { it.active && it.selection.manifest.id == id }) {
+            localePreference.revoke(id)
+            themeLifecycle.revoke(id)
+        }
         withContext(Dispatchers.IO) { dataCatalog.setEnabled(id, enabled, previous) }
         // Durable disable precedes revocation; management survives invalid or missing bytes.
         dataPlugins.removeAll { it.selection.manifest.id == id }
@@ -383,6 +389,7 @@ internal class PluginManager(context: Context,
     }
 
     suspend fun uninstallData(id: String) = operation {
+        localePreference.revoke(id)
         themeLifecycle.revoke(id)
         withContext(Dispatchers.IO) { dataCatalog.beginDelete(id) }
         dataPlugins.removeAll { it.selection.manifest.id == id }
@@ -476,6 +483,16 @@ internal class PluginManager(context: Context,
         collected.sortedBy { it.key }
     }
 
+    fun chooseLocalePack(pack: PluginLocalePack?) {
+        host.launch {
+            operation {
+                if (pack == null || dataPlugins.any { it.providesLocales && it.selection == pack.selection }) {
+                    localePreference.select(pack?.key)
+                }
+            }
+        }
+    }
+
     suspend fun activeLocalePacks(): List<PluginLocalePack> = operation {
         if (!restored) return@operation emptyList()
         val collected = mutableListOf<PluginLocalePack>()
@@ -489,6 +506,8 @@ internal class PluginManager(context: Context,
                 themeLifecycle.quarantine(dataInventory, dataPlugins, page, error.message ?: "Invalid language archive")
             }
         }
+        val selected = selectedLocalePackKey
+        if (selected != null && collected.none { it.key == selected }) localePreference.select(null)
         collected.sortedBy { it.key }
     }
 

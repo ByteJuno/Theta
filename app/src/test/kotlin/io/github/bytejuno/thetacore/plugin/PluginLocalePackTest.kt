@@ -5,6 +5,29 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PluginLocalePackTest {
+    @Test fun declaredLanguageDirectoriesIsolateBrokenGermanAndInstallFrench() {
+        val manifest = """{"schema":1,"type":"data","id":"test.locales","name":"Languages","version":"1","versionCode":1,"apiLevel":1,"provides":["locales"]}"""
+        for (directory in listOf("lang", "locales")) {
+            val root = Files.createTempDirectory("declared-languages").toFile()
+            try {
+                val catalog = PluginDataCatalog(root, 1)
+                val files = mapOf(
+                    "$directory/fr.json" to """{"language_title":"Langue"}""",
+                    "$directory/de.json" to "{",
+                )
+                if (directory == "lang") {
+                    assertThrows(PluginPackageException::class.java) { installPromptBundle(catalog, files) }
+                }
+                val installed = installPromptBundle(catalog, files + ("theta-plugin.json" to manifest))
+                val errors = mutableListOf<String>()
+                val french = catalog.readLocalePacks(installed, errors::add).single()
+                assertEquals("fr", french.locale.toLanguageTag())
+                assertEquals("Langue", french.entries["language_title"])
+                assertTrue(errors.single().contains("$directory/de.json"))
+            } finally { root.deleteRecursively() }
+        }
+    }
+
     @Test fun catalogIsolatesMalformedOversizedAndAmbiguousFiles() {
         val root = Files.createTempDirectory("locale-catalog").toFile()
         try {

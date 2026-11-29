@@ -45,6 +45,7 @@ internal fun validatePluginDataZip(
     val records = zip.records()
     var total = 0L
     var manifest: PluginDataManifest? = null
+    var legacyLanguageError: PluginPackageException? = null
     val destinations = mutableListOf<PluginDataDestination>()
     ZipInputStream(ByteArrayInputStream(bytes), Charsets.UTF_8).use { input ->
         for (record in records) {
@@ -70,6 +71,13 @@ internal fun validatePluginDataZip(
                 dataRequire(expanded == 0L, "Directory has data")
             } else if (record.name == "theta-plugin.json") {
                 manifest = readPluginDataManifest(out.toByteArray(), hostApiLevel)
+            } else if (record.name.startsWith("lang/")) {
+                // The manifest may follow this entry. Only legacy packages require every
+                // lang/ file to be a JSON object before the package can be installed.
+                if (manifest?.provides?.contains("locales") != true && legacyLanguageError == null) {
+                    try { dataJson(out.toByteArray()) }
+                    catch (error: PluginPackageException) { legacyLanguageError = error }
+                }
             } else {
                 readDataDestination(record.name, out.toByteArray())?.let(destinations::add)
             }
@@ -77,7 +85,9 @@ internal fun validatePluginDataZip(
         }
         dataRequire(input.nextEntry == null, "Unlisted local ZIP entry")
     }
-    return ValidatedPluginData(manifest ?: throw PluginPackageException("Missing root theta-plugin.json"), destinations.toList())
+    val declared = manifest ?: throw PluginPackageException("Missing root theta-plugin.json")
+    if ("locales" !in declared.provides) legacyLanguageError?.let { throw it }
+    return ValidatedPluginData(declared, destinations.toList())
 }
 
 private data class DataZipRecord(
