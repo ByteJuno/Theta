@@ -259,6 +259,7 @@ private fun ThetaCoreApp(
     io.github.bytejuno.thetacore.ui.theme.ThetaTheme(manager = manager) {
         Surface(modifier = Modifier.fillMaxSize()) {
             Column(modifier = Modifier.safeDrawingPadding()) {
+                io.github.bytejuno.thetacore.entry.PendingQuickShareNotice()
                 if ((activeDataPage != null || activePage != null) && !pageAdmitted) {
                     Text(if (!resumed || !pageLease.ownsPage) strings.get(R.string.plugin_page_paused)
                         else strings.get(R.string.plugin_page_journal_blocked))

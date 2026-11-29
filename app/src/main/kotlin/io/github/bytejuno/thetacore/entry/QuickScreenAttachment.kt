@@ -16,8 +16,8 @@ internal suspend fun captureQuickAttachment(service: HostToolExecutionService, s
         val run = "quick-screen-${UUID.randomUUID()}"
         val call = UUID.randomUUID().toString()
         try {
-            val definition = service.catalog.freeze(run).values.single { it.toolKey == "host/screen_capture" }
-            val input = InvocationInput(BindingValue("quick-screen", run, null, 0, null, call),
+            val definition = service.catalog.freeze(run).values.single { it.toolKey == QuickEntryContract.CAPTURE_TOOL }
+            val input = InvocationInput(BindingValue(QuickEntryContract.CAPTURE_PROVIDER, run, null, 0, null, call),
                 run, sessionId, run, run, 0, "{}", definition, false, definition.initialRisk)
             service.prepare(input)
             // Clicking the accurately labelled chip is consent for this one screen READ only.

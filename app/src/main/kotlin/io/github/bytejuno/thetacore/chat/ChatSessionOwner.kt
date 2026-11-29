@@ -267,6 +267,7 @@ internal class ChatSessionOwner(
         val messages = page.messages + if (before == null && pending != null) listOf(pending.assistant) else emptyList()
         val records = messages.flatMap { it.parts.filterIsInstance<ContentPart.ToolCall>() }
             .mapNotNull { host.ledger.get(it.binding.callId) }.associateBy { it.callId }
+            .plus(io.github.bytejuno.thetacore.entry.quickCaptureRecoveryRecords(host.ledger, disk.sessionId))
         val journal = disk.journalPage(includeUnfinished = active == null)
         val checkpoint = if (active == null) disk.checkpointInfo() else null
         val settingsChanged = checkpoint?.canContinue == true && checkpointSettingsChanged(checkpoint, disk)

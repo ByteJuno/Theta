@@ -28,6 +28,7 @@ class QuickAskActivity : ComponentActivity() {
     private var resumed by mutableStateOf(false)
     private var receiving by mutableStateOf(false)
     private var retryShare by mutableStateOf(false)
+    private var expandedPendingShare = false
     private var consumed = false
     private var importJob: Job? = null
     private var captureJob: Job? = null
@@ -48,6 +49,8 @@ class QuickAskActivity : ComponentActivity() {
         shareRequestId = restoredShareRequestId(savedInstanceState)
         message = savedInstanceState?.getInt("entry_message")?.takeIf { it != 0 }
         entrySession = savedInstanceState?.getString("entry_session")
+        expandedPendingShare = savedInstanceState?.getBoolean("share_expanded_pending") == true
+        retryShare = expandedPendingShare && savedInstanceState?.getBoolean("share_retry") == true
         setContent {
             val drafts = rememberChatComposerDrafts(host.chat)
             LaunchedEffect(host) {
@@ -65,7 +68,7 @@ class QuickAskActivity : ComponentActivity() {
                 }
             }
         }
-        receiveShare()
+        if (!retryShare) receiveShare()
     }
 
     override fun onResume() { super.onResume(); resumed = true }
@@ -76,6 +79,8 @@ class QuickAskActivity : ComponentActivity() {
         outState.putString("share_request_id", shareRequestId)
         outState.putInt("entry_message", message ?: 0)
         outState.putString("entry_session", entrySession)
+        outState.putBoolean("share_retry", retryShare)
+        outState.putBoolean("share_expanded_pending", expandedPendingShare)
         super.onSaveInstanceState(outState)
     }
 
@@ -89,6 +94,7 @@ class QuickAskActivity : ComponentActivity() {
             return
         }
         receiving = true
+        expandedPendingShare = false
         retryShare = false
         message = null
         importJob = lifecycleScope.launch {
@@ -127,15 +133,14 @@ class QuickAskActivity : ComponentActivity() {
 
     private fun expand() {
         if (capturing || receiving) return
-        if (retryShare) { receiveShare(); return }
         receiving = true
         importJob = lifecycleScope.launch {
             try {
                 entrySession?.let { focusShareSession(it) }
                 host.chat.composerDrafts.checkpoint()
-                startActivity(Intent(this@QuickAskActivity, MainActivity::class.java).setAction(QuickEntryContract.ACTION_FULL_CHAT)
-                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
-                finish()
+                expandedPendingShare = retryShare
+                startActivity(fullChatIntent(this@QuickAskActivity, pendingShare = retryShare))
+                if (!retryShare) finish()
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { retryShare = true; message = R.string.quick_share_session_unavailable }
             finally { receiving = false }

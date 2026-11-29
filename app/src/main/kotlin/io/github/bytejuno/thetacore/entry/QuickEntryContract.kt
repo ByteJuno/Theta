@@ -8,6 +8,9 @@ object QuickEntryContract {
     const val ACTION_QUICK_ASK = "io.github.bytejuno.thetacore.action.QUICK_ASK"
     internal const val ACTION_INTERNAL = "io.github.bytejuno.thetacore.action.INTERNAL_QUICK_ASK"
     internal const val ACTION_FULL_CHAT = "io.github.bytejuno.thetacore.action.FULL_CHAT"
+    internal const val PENDING_SHARE = "io.github.bytejuno.thetacore.entry.PENDING_SHARE"
+    internal const val CAPTURE_PROVIDER = "quick-screen"
+    internal const val CAPTURE_TOOL = "host/screen_capture"
 
     internal fun internalIntent(context: Context) = Intent(context, QuickAskActivity::class.java).setAction(ACTION_INTERNAL)
 

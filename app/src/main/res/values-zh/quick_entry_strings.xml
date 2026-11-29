@@ -9,5 +9,8 @@
     <string name="quick_share_ready">已加入草稿。请检查内容，再点击发送。</string>
     <string name="quick_share_session_unavailable">此分享属于另一会话。请结束当前任务，再重试打开该会话。</string>
     <string name="quick_share_retry">重试分享</string>
+    <string name="quick_share_pending_navigation">分享未加入，原草稿已保留。可返回分享窗口重试或放弃此次分享。</string>
+    <string name="quick_share_return">返回分享窗口</string>
+    <string name="quick_share_dismiss">放弃此次分享</string>
     <string name="quick_share_invalid">无法加入此分享。请使用不超过 32,000 字符的文字，或最多 4 张图片和 4 份支持的文档，并授予读取权限。</string>
 </resources>

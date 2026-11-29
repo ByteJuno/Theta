@@ -29,7 +29,10 @@ internal fun QuickEntrySurface(snapshot: ChatUiSnapshot, actions: ChatUiActions,
             ChatFullAutoBanner(true, actions.approvalSettings, actions.balanced)
         // Feedback belongs in the scrollable reading area, leaving the composer usable with IME/large text.
         ChatReadingFlow(if (controls.message != null) snapshot.copy(chat = snapshot.chat.copy(notice = controls.message)) else snapshot, actions,
-            entryFeedback = controls.retry?.let { retry -> { TextButton(onClick = retry) { Text(strings.get(R.string.quick_share_retry)) } } })
+            entryFeedback = controls.retry?.let { retry -> { FlowRow {
+                TextButton(onClick = retry) { Text(strings.get(R.string.quick_share_retry)) }
+                TextButton(onClick = controls.close) { Text(strings.get(R.string.quick_share_dismiss)) }
+            } } })
         ChatComposerSurface(true, snapshot, actions)
     }
 }

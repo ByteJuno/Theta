@@ -42,6 +42,7 @@ internal fun ColumnScope.ChatReadingFlow(snapshot: ChatUiSnapshot, actions: Chat
         itemsIndexed(state.messages) { _, message ->
             ChatMessage(message, snapshot, actions)
         }
+        if (state.recoveries.isNotEmpty()) item { io.github.bytejuno.thetacore.entry.QuickCaptureRecoveryCards(snapshot, actions) }
 
         if (state.journal.isNotEmpty() || state.olderJournal != null) item {
             Text(strings.get(R.string.chat_reply_archive), style = MaterialTheme.typography.titleSmall)
