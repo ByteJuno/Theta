@@ -71,6 +71,7 @@ class ChatScheduledOutcomeTest {
             assertEquals(1, store.records().count(::unsafe))
             assertEquals(0, owner.state.value.records.values.count(::unsafe))
             assertNotNull(owner.state.value.older)
+            if (unknown) assertEquals(1, owner.state.value.scheduledRecoveries.size)
             assertEquals(ScheduledStatus.ATTENTION, outcome.status)
             assertEquals("Done", outcome.summary)
             val finished = tasks.finish(task.id, token, outcome)!!

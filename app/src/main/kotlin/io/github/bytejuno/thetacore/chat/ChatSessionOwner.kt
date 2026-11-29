@@ -38,6 +38,7 @@ internal data class ChatState(
     val toolProgress: Map<String, PluginToolProgress> = emptyMap(),
     val toolInputs: Map<String, ToolInputRequest> = emptyMap(),
     val recoveries: Map<String, RecoveryRequest> = emptyMap(),
+    val scheduledRecoveries: List<ScheduledToolRecovery> = emptyList(),
     val older: HistoryCursor? = null,
     val showingOlder: Boolean = false,
     val active: Boolean = false,
@@ -248,7 +249,7 @@ internal class ChatSessionOwner(
         val records = mutable.value.records.values.filter { it.input.runId == activeRunId }
         entrySessions.records(disk.sessionId, records)
         if (active != null) mutable.value.executionId?.let { executionId ->
-            presence.update(executionId, taskProgress(records))
+            runOverrides.presence(presence).update(executionId, taskProgress(records))
         }
     }
 
@@ -284,7 +285,8 @@ internal class ChatSessionOwner(
             checkpointSettingsChanged = settingsChanged,
             reconciliation = reconciliation, result = disk.chatResult(),
             summaryWindowTokens = disk.chatSummaryWindow(), contextWindowTokens = disk.chatContextWindow(),
-            recovery = if (active == null) recoveryToken(disk, checkpoint, reconciliation) else null) }
+            recovery = if (active == null) recoveryToken(disk, checkpoint, reconciliation) else null,
+            scheduledRecoveries = scheduledToolRecoveries(host.ledger, disk.sessionId)) }
     }
     private fun recoveryToken(disk: SqliteRunHistory, checkpoint: CheckpointInfo? = disk.checkpointInfo(),
         reconciliation: RetryReconciliation? = disk.retryReconciliation()): ChatRecoveryToken? {
@@ -303,18 +305,19 @@ internal class ChatSessionOwner(
     fun latest() = launchOperation { refresh() }
 
     private fun observeLateExits(host: HostToolExecutionService, runId: String) {
-        mutable.value.records.values.filter {
+        requireNotNull(host.sessionStore).records().filter {
             it.input.runId == runId && it.instance?.state == InstanceState.UNCONFIRMED
         }.forEach { record ->
             scope.launch(Dispatchers.IO) {
                 try {
                     host.awaitObservedExit(record.callId)
                     gate.withLock {
-                        if (record.callId !in mutable.value.records) return@withLock
+                        if (record.input.sessionId != mutable.value.sessionId) return@withLock
                         val current = requireNotNull(host.ledger.get(record.callId))
                         val recovery = host.ledger.pendingRecoveries().find { it.callId == record.callId }
                         mutable.update { state -> state.copy(
-                            records = state.records + (record.callId to current),
+                            records = if (record.callId in state.records) state.records + (record.callId to current) else state.records,
+                            scheduledRecoveries = scheduledToolRecoveries(host.ledger, record.input.sessionId),
                             recoveries = if (recovery == null) state.recoveries - record.callId
                                 else state.recoveries + (record.callId to recovery)) }
                     }
@@ -489,7 +492,7 @@ internal class ChatSessionOwner(
     fun recover(callId: String, requestId: String, resolution: RecoveryResolution) = launchOperation {
         val host = requireNotNull(tools)
         val r = requireNotNull(host.ledger.get(callId))
-        require(r.input.sessionId == history!!.sessionId && !r.input.unattended)
+        requireToolRecovery(r, history!!.sessionId, active != null)
         when (host.decideRecovery(callId, requestId, resolution)) {
             is Mutation.Applied, is Mutation.AlreadyApplied -> Unit
             else -> error("Recovery changed or unavailable")

@@ -71,6 +71,7 @@ internal fun ColumnScope.ChatReadingFlow(snapshot: ChatUiSnapshot, actions: Chat
             Text(strings.get(R.string.chat_assistant), style = MaterialTheme.typography.labelLarge)
             ChatAssistantBody { MarkdownText(stream) }
         }
+        if (!state.active && state.scheduledRecoveries.isNotEmpty()) item { ScheduledRecoveryCards(state, actions.resolve) }
         state.reasoningAdjustment?.let { adjustment -> item { ChatReasoningNotice(adjustment) } }
         if (state.notice != null || chatDiagnostic(state) != null) item {
             Column {

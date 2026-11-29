@@ -53,4 +53,9 @@
     <string name="automation_save">Save task</string>
     <string name="automation_open_failed">The result session is unavailable. It may have been deleted.</string>
     <string name="automation_wait_chat">Waiting for the current run to finish before opening the result.</string>
+    <string name="automation_review_effects">Review scheduled tool effects</string>
+    <string name="automation_review_effects_help">This task has stopped. Review the actual effects before clearing isolation. Confirmation does not rerun the task, enable its schedule, or grant tool permission.</string>
+    <string name="automation_confirm_clear">Confirm that you checked the actual effects and that this call can safely release its resource isolation. The original result is retained.</string>
+    <string name="automation_confirm_uncertain">Record that you accept the uncertainty. Exclusive resources remain isolated until their effects are verified clear.</string>
+    <string name="automation_uncertainty_recorded">Uncertainty acknowledged. The resource remains isolated until you verify its effects.</string>
 </resources>

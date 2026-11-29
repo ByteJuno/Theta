@@ -53,4 +53,9 @@
     <string name="automation_save">保存任务</string>
     <string name="automation_open_failed">结果会话无法打开，可能已被删除。</string>
     <string name="automation_wait_chat">等待当前运行结束后打开结果会话。</string>
+    <string name="automation_review_effects">核对定时任务副作用</string>
+    <string name="automation_review_effects_help">此任务已停止。请核对实际副作用后再解除隔离。确认不会重跑任务、启用周期或授予工具权限。</string>
+    <string name="automation_confirm_clear">确认你已核对实际副作用，此调用可以安全解除资源隔离。原始结果会保留。</string>
+    <string name="automation_confirm_uncertain">记录你接受当前不确定性。独占资源仍保持隔离，直到确认副作用已核对清楚。</string>
+    <string name="automation_uncertainty_recorded">已记录你接受不确定性。资源仍保持隔离，请核对副作用后再解除。</string>
 </resources>
