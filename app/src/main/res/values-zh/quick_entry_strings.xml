@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="quick_label">问 Theta</string>
+    <string name="quick_share_label">分享到 Theta</string>
+    <string name="quick_expand">展开完整对话</string>
+    <string name="quick_capture">附带当前屏幕</string>
+    <string name="quick_capturing">正在截屏…</string>
+    <string name="quick_capture_failed">无法截屏。请开启 Theta 无障碍服务或 Root 权限后重试。</string>
+    <string name="quick_share_ready">已加入草稿。请检查内容，再点击发送。</string>
+    <string name="quick_share_invalid">无法加入此分享。请使用不超过 32,000 字符的文字，或最多 4 张图片和 4 份支持的文档，并授予读取权限。</string>
+</resources>

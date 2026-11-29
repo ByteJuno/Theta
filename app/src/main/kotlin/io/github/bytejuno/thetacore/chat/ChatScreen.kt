@@ -5,4 +5,4 @@ import io.github.bytejuno.thetacore.ThetaApplication
 
 @Composable
 internal fun ChatScreen(host: ThetaApplication, drafts: ChatComposerDrafts, resumed: Boolean = true, onPlugins: () -> Unit) =
-    ChatRoute(host, drafts, resumed, onPlugins)
+    ChatRoute(host, drafts, resumed, onPlugins = onPlugins)

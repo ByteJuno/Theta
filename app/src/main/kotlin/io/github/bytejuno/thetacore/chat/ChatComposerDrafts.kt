@@ -2,6 +2,7 @@ package io.github.bytejuno.thetacore.chat
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
@@ -29,7 +30,11 @@ internal class ChatComposerDraft(
     var textVersion by mutableStateOf(version)
     var images by mutableStateOf(emptyList<PendingUserImage>())
     var documents by mutableStateOf(emptyList<ComposerDocument>())
-    var importing by mutableStateOf(false)
+    private var pickerImporting by mutableStateOf(false)
+    var entryImporting by mutableStateOf(false)
+    var importing: Boolean
+        get() = pickerImporting || entryImporting
+        set(value) { pickerImporting = value }
     var error by mutableStateOf<Int?>(null)
 
     fun edit(text: String) {
@@ -250,8 +255,18 @@ internal suspend fun reconcileDraftsAsync(
 
 @Composable
 internal fun rememberChatComposerDrafts(owner: ChatSessionOwner): ChatComposerDrafts {
-    val drafts = rememberSaveable(saver = ChatComposerDrafts.saver { owner.composerStore }) {
-        ChatComposerDrafts { owner.composerStore }
+    // All host Activities edit the same objects. Separate caches can overwrite one another
+    // when a quick entry expands into an already-created main Activity.
+    val drafts = rememberSaveable(owner, saver = Saver<ChatComposerDrafts, Int>(
+        save = { it.checkpoint() }, restore = { owner.composerDrafts },
+    )) { owner.composerDrafts }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, drafts) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) drafts.checkpoint()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer); drafts.checkpoint() }
     }
     LaunchedEffect(owner, drafts) {
         owner.state

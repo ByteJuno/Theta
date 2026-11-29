@@ -13,7 +13,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resumed: Boolean = true, onPlugins: () -> Unit) {
+internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resumed: Boolean = true,
+    quick: io.github.bytejuno.thetacore.entry.QuickEntryControls? = null, onPlugins: () -> Unit) {
     val context = LocalContext.current
     val owner = remember(host) { host.chat }
     val launchTask = rememberChatTaskLauncher(host)
@@ -95,7 +96,7 @@ internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resum
     }
     val files = rememberDocumentPicker(drafts, state.sessionId, owner)
     ChatRouteSurface(host, drafts, state, composer, stream, modelSelection, modelState, approvalSettings,
-        launchTask, onPlugins,
+        launchTask, onPlugins, quick,
         gallery = { composer.error = null; pickerSession = state.sessionId
             photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
         camera = { composer.error = null; pickerSession = state.sessionId; cameraLauncher.launch(null) }, files = files)

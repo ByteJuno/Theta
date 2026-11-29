@@ -89,6 +89,7 @@ internal class ChatSessionOwner(
     private val mutable = MutableStateFlow(ChatState())
     val state = mutable.asStateFlow()
     internal val composerStore get() = tools?.sessionStore?.composerDrafts
+    internal val composerDrafts by lazy { ChatComposerDrafts { composerStore } }
     private val gate = Mutex()
     internal val entrySessions = ChatEntrySessions(gate, scope, { mutable.value }, ::bindEntry)
     private var history: SqliteRunHistory? = null

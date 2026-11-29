@@ -1,0 +1,26 @@
+package io.github.bytejuno.thetacore.entry
+
+import android.content.Context
+import android.content.Intent
+
+/** Version 1 is a UI-only wakeup contract; it never carries a tool command or session ID. */
+object QuickEntryContract {
+    const val ACTION_QUICK_ASK = "io.github.bytejuno.thetacore.action.QUICK_ASK"
+    internal const val ACTION_INTERNAL = "io.github.bytejuno.thetacore.action.INTERNAL_QUICK_ASK"
+    internal const val ACTION_FULL_CHAT = "io.github.bytejuno.thetacore.action.FULL_CHAT"
+
+    internal fun internalIntent(context: Context) = Intent(context, QuickAskActivity::class.java).setAction(ACTION_INTERNAL)
+
+    internal fun accepts(context: Context, action: String?, caller: String?): Boolean = when (action) {
+        Intent.ACTION_ASSIST, Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> true
+        ACTION_INTERNAL -> true // The target Activity is not exported.
+        ACTION_QUICK_ASK -> caller != null && runCatching {
+            // callingPackage is supplied by Android's Activity result relationship, never extras/referrer.
+            // This is only permission to open visible UI, not Hook installation or a callback.
+            // Hook package/scoping policy is deliberately not relaxed by a UI wakeup contract.
+            require(caller !in setOf("android", "com.android.systemui", "com.android.settings", "com.android.phone"))
+            context.packageManager.getApplicationInfo(caller, 0)
+        }.isSuccess
+        else -> false
+    }
+}
