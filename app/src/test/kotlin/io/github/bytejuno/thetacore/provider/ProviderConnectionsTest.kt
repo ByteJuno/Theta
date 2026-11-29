@@ -21,6 +21,16 @@ class ProviderConnectionsTest {
     private fun connection(id: String = "gateway") = ProviderConnection(id, id, "https://example.invalid/v1")
     private suspend fun token(snapshot: OpenAiRunSnapshot) = snapshot.target().credentials.accessToken()
 
+    @Test fun exportRedactionIncludesInactiveCredentialsAndUnreadableStoreFailsClosed() {
+        val root=temp.newFolder();val c=cipher();val store=OpenAiSettingsStore(root,c)
+        assertTrue(store.exportSecrets().isEmpty())
+        store.saveProvider(connection("one"),listOf(EnabledModel("model")),"first-secret")
+        store.saveProvider(connection("two"),listOf(EnabledModel("model")),"second-secret")
+        assertEquals(setOf("first-secret","second-secret"),store.exportSecrets().toSet())
+        val bad=OpenAiSettingsStore(root,cipher())
+        assertThrows(ProviderSettingsException::class.java){bad.exportSecrets()}
+    }
+
     @Test fun recoveryReplacesOnlyUnreadableLegacyRecordAndKeepsOtherCredentials() = runBlocking {
         for (brokenChat in listOf(false, true)) {
             val root = temp.newFolder(); val chatCipher = cipher(); val imageCipher = cipher()

@@ -53,4 +53,8 @@ internal data class ChatUiActions(
     val fork: (ChatForkPoint, String?) -> Unit = { _, _ -> },
     val files: () -> Unit = {},
     val removeDocument: (String) -> Unit = {},
+    val renameSession: (String, String?) -> Unit = { _, _ -> },
+    val pinSession: (String, Boolean) -> Unit = { _, _ -> },
+    val exportSession: (String) -> Unit = {},
+    val searchSessions: (String) -> Unit = {},
 )

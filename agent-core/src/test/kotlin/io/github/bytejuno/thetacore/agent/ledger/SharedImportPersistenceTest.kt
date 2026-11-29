@@ -55,7 +55,7 @@ class SharedImportPersistenceTest {
         }
         AgentDatabase.open(file, driver).use { db ->
             val drafts = SessionComposerStore(db)
-            assertEquals(10L, db.connection.longValue("PRAGMA user_version"))
+            assertEquals(AgentDatabase.SCHEMA_VERSION.toLong(), db.connection.longValue("PRAGMA user_version"))
             assertEquals("old", drafts.sharedImportSession("request"))
             assertEquals("private text", drafts.read("old").text)
             assertEquals(0L, db.connection.longValue("SELECT count(*) FROM composer_parts WHERE kind='share'"))

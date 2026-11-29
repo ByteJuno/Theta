@@ -32,6 +32,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         operating || composer.importing || models.state.value.saving || persona.state.busy
     fun draftLocked(): Boolean = owner.state.value.let { it.loading || it.queued != null || (it.pending && !it.active) } ||
         operating || composer.importing || models.state.value.saving || persona.state.busy
+    val exportSession = rememberSessionExporter(host, ::locked)
     fun backSettings() = backFromSettings(settings, { owner.latest() }, persona::load)
     val snapshot = ChatUiSnapshot(state.copy(loading = state.loading || operating), modelState, approval,
         persona.state, stream, ChatDraftSnapshot(composer.input, composer.images.toList(), composer.error, composer.documents.toList(), composer.importing),
@@ -45,7 +46,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         newSession = { operation { owner.newSession().join() } },
         selectSession = { id -> operation { owner.select(id).join() } },
         deleteSession = { id -> operation { owner.select(id).join(); owner.deleteCurrentSession(id).join() } },
-        moreSessions = { owner.moreSessions() }, older = { owner.older() }, latest = { owner.latest() },
+        moreSessions = { owner.sessions.more() }, older = { owner.older() }, latest = { owner.latest() },
         olderReplies = { owner.olderReplies() }, continueSavedStep = { launchTask { owner.continueSavedStep() } },
         edit = composer::edit, removeImage = { id -> composer.images = composer.images.filterNot { it.localId == id }; composer.error = null },
         gallery = { if (!draftLocked()) gallery() }, camera = { if (!draftLocked()) camera() },
@@ -74,7 +75,10 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         cancelQueue = { state.queued?.let { owner.controls.cancel(it.sessionId, it.id) } },
         sendQueue = { state.queued?.let { launchTask { owner.controls.sendHeld(it.sessionId, it.id) } } },
         fork = { point, edited -> if (!locked()) launchTask { owner.controls.fork(point, edited) } },
-        files = { if (!draftLocked()) files() }, removeDocument = { id -> if (!draftLocked()) { composer.removeDocument(id) } })
+        files = { if (!draftLocked()) files() }, removeDocument = { id -> if (!draftLocked()) { composer.removeDocument(id) } },
+        renameSession = { id, title -> operation { owner.sessions.rename(id, title).join() } },
+        pinSession = { id, pinned -> operation { owner.sessions.pin(id, pinned).join() } },
+        exportSession = exportSession, searchSessions = { owner.sessions.search(it) })
     val destination = settings.navigation.current
     CompositionLocalProvider(LocalToolInputDrafts provides toolInputDrafts) {
         pages.SaveableStateProvider(destination ?: SettingsDestination.CHAT) {

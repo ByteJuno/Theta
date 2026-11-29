@@ -1,0 +1,14 @@
+<resources>
+    <string name="session_pinned">Pinned</string>
+    <string name="session_more">Conversation actions</string>
+    <string name="session_rename">Rename conversation</string>
+    <string name="session_title">Custom title</string>
+    <string name="session_title_hint">Enter 1–%1$d characters. Use “Restore default title” to clear it.</string>
+    <string name="session_title_reset">Restore default title</string>
+    <string name="session_save">Save</string>
+    <string name="session_pin">Pin</string>
+    <string name="session_unpin">Unpin</string>
+    <string name="session_export">Export Markdown</string>
+    <string name="session_export_saved">Redacted Markdown saved</string>
+    <string name="session_export_failed">Export failed. The conversation may be too large or the location unavailable. Any partial file is incomplete; delete it before retrying.</string>
+</resources>

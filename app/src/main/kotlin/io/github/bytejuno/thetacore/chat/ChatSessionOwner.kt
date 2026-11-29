@@ -97,6 +97,7 @@ internal class ChatSessionOwner(
     private val gate = Mutex()
     internal val controls = ChatControls(mutable, ::launchOperation, { requireNotNull(history) }, { requireNotNull(tools) }, ::sendInternal, { active?.cancel() }, { id -> selectInternal(id, requireNotNull(tools!!.sessionStore).sessionPreviews()) }, ::startAccepted, configuration)
     internal val entrySessions = ChatEntrySessions(gate, scope, { mutable.value }, ::bindEntry)
+    internal val sessions = ChatSessionManagement(mutable, ::launchOperation, { requireNotNull(tools!!.sessionStore) }, { history }, { id -> tools?.ledger?.get(id)?.let { "${it.state.name} / ${it.result?.effect?.name ?: "NONE"}" } })
     private var history: SqliteRunHistory? = null
     private var tools: HostToolExecutionService? = null
     private var active: Job? = null

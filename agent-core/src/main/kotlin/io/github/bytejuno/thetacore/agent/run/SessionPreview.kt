@@ -8,7 +8,9 @@ import io.github.bytejuno.thetacore.agent.protocol.Message
 import java.io.ByteArrayInputStream
 import kotlinx.serialization.decodeFromString
 
-data class SessionPreview(val sessionId: String, val text: String?)
+data class SessionPreview(val sessionId: String, val text: String?, val customTitle: String? = null, val pinned: Boolean = false) {
+    val title: String? get() = customTitle ?: text
+}
 
 internal const val SESSION_PREVIEW_KEY = "session-preview"
 internal const val SESSION_PREVIEW_BYTES = 1024
@@ -24,7 +26,8 @@ internal fun AgentDatabase.readSessionPreview(sessionId: String): SessionPreview
     val text = sessionPreviewValue(sessionId)?.takeIf { it.startsWith("1") }?.substring(1)?.takeIf {
         it.isNotEmpty() && it == compactSessionPreview(sequenceOf(it))
     }
-    return SessionPreview(sessionId, text)
+    val metadata = io.github.bytejuno.thetacore.agent.ledger.SessionMetadataStore(this).metadata(sessionId)
+    return SessionPreview(sessionId, text, metadata.first, metadata.second)
 }
 
 internal fun AgentDatabase.sessionPreviewValue(sessionId: String): String? = access {
