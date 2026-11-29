@@ -11,6 +11,24 @@ import java.time.Instant
 import kotlin.test.*
 
 class SessionMarkdownExportTest {
+    @Test fun credentialsKeepContextAcrossLinesPartsAndBatches() = database().use { db ->
+        SqliteRunHistory.create(db,"s").use { h ->
+            h.append(0,listOf(message(Role.USER,textPart("{\n\"password\":\n"), textPart("\"hidden-value\"\n}\nordinary prose"))))
+            h.append(1,listOf(message(Role.ASSISTANT,textPart("-----BEGIN PRIVATE KEY-----"))))
+            h.append(2,listOf(message(Role.USER,textPart("private-body\n-----END PRIVATE KEY-----\nafter key"))))
+            h.append(3,listOf(message(Role.ASSISTANT,textPart("configured-"),textPart("multiline\nsecret\nend"))))
+            val out=StringWriter()
+            exportSessionMarkdown(h,"Title",out,ExportRedactor(listOf("configured-multiline\nsecret")))
+            val text=out.toString()
+            for (secret in listOf("hidden-value","private-body","configured-","multiline","secret")) assertFalse(text.contains(secret),secret)
+            for (plain in listOf("ordinary prose","after key","end")) assertTrue(text.contains(plain),plain)
+        }
+    }
+    @Test fun multilineQuotedAndBlockCredentialsAreHiddenWithoutEatingFollowingProse() {
+        val text=ExportRedactor().text("password: \"first-fragment\nlast-fragment\"\nafter quote\nsecret: |\n  block-one\n  block-two\nafter block")
+        for (secret in listOf("first-fragment","last-fragment","block-one","block-two")) assertFalse(text.contains(secret),secret)
+        assertTrue(text.contains("after quote")); assertTrue(text.contains("after block"))
+    }
     private fun database() = AgentDatabase.open(Files.createTempDirectory("markdown-export").resolve(AgentDatabase.FILE_NAME),BundledSQLiteDriver())
     @Test fun chronologicalBatchesStreamWithoutCollectingFullConversation() = database().use { db ->
         SqliteRunHistory.create(db,"s").use { h ->

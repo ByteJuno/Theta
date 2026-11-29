@@ -32,12 +32,18 @@ internal class ChatSessionManagement(
         if (!state.value.moreSessionsAvailable) return@operation
         val page = store().sessionMetadata.page(cursor, query)
         cursor = page.cursor
-        state.update { it.copy(sessions = (it.sessions + page.sessions).distinctBy { s -> s.sessionId }, moreSessionsAvailable = page.hasMore) }
+        state.update { it.copy(sessions = visible((it.sessions + page.sessions).distinctBy { s -> s.sessionId }), moreSessionsAvailable = page.hasMore) }
     }
-    private fun reload() {
+    private fun visible(page: List<SessionPreview>): List<SessionPreview> {
+        // Retain the selected-row affordance in an unfiltered drawer; search never injects non-hits.
+        val selected = state.value.sessionId?.takeIf { query.isBlank() }?.let { store().sessionPreview(it) }
+        return (listOfNotNull(selected) + page).distinctBy { it.sessionId }.sortedByDescending { it.pinned }
+    }
+    /** Called inside the owner's operation gate after any selection/deletion, sharing query and cursor. */
+    fun reload() {
         val page = store().sessionMetadata.page(query = query)
         cursor = page.cursor
-        state.update { it.copy(sessions = page.sessions, moreSessionsAvailable = page.hasMore) }
+        state.update { it.copy(sessions = visible(page.sessions), moreSessionsAvailable = page.hasMore) }
     }
     fun rename(id: String, title: String?) = operation { idle(); store().sessionMetadata.rename(id,title); reload() }
     fun pin(id: String, pinned: Boolean) = operation { idle(); store().sessionMetadata.pin(id,pinned); reload() }
@@ -48,13 +54,13 @@ internal class ChatSessionManagement(
             ownsLoading = true
             state.update { it.copy(loading = true, error = null, notice = null) }
             val safe = redactor() // Credentials must be readable before creating any output.
-            val title = store().sessionPreview(id).title ?: "Conversation"
+            val title = store().sessionPreview(id).customTitle
             val borrowed = current()?.takeIf { it.sessionId == id }
             val history = borrowed ?: store().openHistory(id)
             try {
                 val context = currentCoroutineContext()
                 output().use { exportSessionMarkdown(history, title, it, safe,
-                    checkCancelled = { context.ensureActive() }, toolStatus = toolStatus) }
+                    checkCancelled = { context.ensureActive() }, toolStatus = toolStatus, exportText = ::documentExportText) }
             } finally { if (borrowed == null) history.close() }
             state.update { it.copy(notice = R.string.session_export_saved) }
         } catch (error: Exception) {

@@ -448,6 +448,18 @@ open class SqliteRunHistory internal constructor(
      * Refuse oversized legacy batches before decoding, and verify the captured chain boundary.
      */
     @Synchronized fun exportBatches(consume: (List<Message>) -> Unit) {
+        scanExportBatches { consume(it); true }
+    }
+    /** Title derivation reads the original bounded message, never an already truncated preview. */
+    @Synchronized fun firstExportUserMessage(): Message? {
+        var first: Message? = null
+        scanExportBatches { messages ->
+            first = messages.firstOrNull { it.role == Role.USER && it.parts.any { part -> part is ContentPart.Text } }
+            first == null
+        }
+        return first
+    }
+    private fun scanExportBatches(consume: (List<Message>) -> Boolean) {
         ready()
         val boundary = cursor()
         var hash = EMPTY_HASH
@@ -458,7 +470,7 @@ open class SqliteRunHistory internal constructor(
             require(value.previousHash == hash && value.previousCount == count) { "History chain mismatch" }
             hash = hash(value)
             count = Math.addExact(count, value.messages.size.toLong())
-            consume(batch(HistoryCursor(sessionId, revision, hash, count), value, hashVerified = true).second)
+            if (!consume(batch(HistoryCursor(sessionId, revision, hash, count), value, hashVerified = true).second)) return
         }
         require(hash == boundary.hash && count == boundary.messageCount) { "History boundary mismatch" }
     }

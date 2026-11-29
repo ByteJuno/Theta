@@ -3,6 +3,7 @@ package io.github.bytejuno.thetacore.chat
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.protocol.*
+import io.github.bytejuno.thetacore.agent.ledger.ComposerDocument
 import io.github.bytejuno.thetacore.agent.run.*
 import io.github.bytejuno.thetacore.plugin.AndroidAgentStore
 import kotlinx.coroutines.*
@@ -15,6 +16,42 @@ import java.io.StringWriter
 import java.nio.file.Files
 
 class ChatSessionManagementTest {
+    @Test fun exportTitleRedactsRawTextBeforeCompactingOrNormalizing() = runBlocking {
+        AndroidAgentStore.open(Files.createTempDirectory("session-safe-title").toFile(),BundledSQLiteDriver()).use { store ->
+            val key="configured"+"q".repeat(80)
+            for ((id,parts) in listOf("long" to listOf(textPart(key)),
+                "split" to listOf(textPart(key.take(40)),textPart(key.drop(40))),
+                "multiline" to listOf(textPart("prefix\npassword:\nprivate-title\nordinary")))) {
+                store.createHistory(id).use { it.append(0,listOf(message(Role.USER,*parts.toTypedArray()))) }
+                val state=MutableStateFlow(ChatState(loading=false))
+                val manager=ChatSessionManagement(state,{action -> launch { action() }},{store},{null})
+                val out=StringWriter()
+                manager.export(id,{ExportRedactor(listOf(key))},{out},{fail("export failed")}).join()
+                assertNull(state.value.error)
+                assertFalse(out.toString().contains(key.take(30)))
+                assertFalse(out.toString().contains("private-title"))
+                assertTrue(out.toString().startsWith("# "))
+            }
+        }
+    }
+    @Test fun exportedDocumentsOmitExcerptsMetadataAndAttachmentOnlyDefaultTitles() = runBlocking {
+        AndroidAgentStore.open(Files.createTempDirectory("session-export-document").toFile(),BundledSQLiteDriver()).use { store ->
+            for ((id,prompt) in listOf("with-text" to "ordinary question", "only-document" to "")) {
+                store.createHistory(id).use { h ->
+                    val text=documentMessage(prompt,listOf(ComposerDocument("doc","private-file.txt","text/plain",16,"private-excerpt")),store.documentBlobs,id)
+                    h.append(0,listOf(message(Role.USER,textPart(text))))
+                }
+                val state=MutableStateFlow(ChatState(loading=false))
+                val manager=ChatSessionManagement(state,{action -> launch { action() }},{store},{null})
+                val out=StringWriter()
+                manager.export(id,{ExportRedactor()},{out},{fail("export failed")}).join()
+                assertNull(state.value.error)
+                for (privateText in listOf("private-excerpt","private-file","blobId","sourceBytes","blob_read","Attached document")) assertFalse(privateText,out.toString().contains(privateText))
+                assertTrue(out.toString().contains("[Attachment omitted]"))
+                if (prompt.isNotEmpty()) assertTrue(out.toString().contains(prompt))
+            }
+        }
+    }
     @Test fun searchPinRenameAndExportDoNotSwitchOrTruncateSelectedSession() = runBlocking {
         AndroidAgentStore.open(Files.createTempDirectory("session-ui").toFile(),BundledSQLiteDriver()).use { store ->
             repeat(80) { n -> store.createHistory(n.toString().padStart(3,'0')).use { it.append(0,listOf(message(Role.USER,textPart("preview $n")))) } }

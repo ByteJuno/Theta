@@ -21,6 +21,43 @@ import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
 
 class ChatSessionOwnerTest {
+    @Test fun sessionListRefreshPreservesOldSearchHitsAfterDeletingAndSelecting() = runBlocking {
+        val root=Files.createTempDirectory("session-delete-search").toFile()
+        val f=fixture(root,AtomicInteger(),provider(false))
+        try {
+            repeat(80) { n -> f.store.createHistory(n.toString().padStart(3,'0')).use {
+                it.append(0,listOf(message(Role.USER,textPart(if(n<2) "needle $n" else "other $n"))))
+            } }
+            f.owner.open().join(); f.owner.sessions.search("needle").join()
+            f.owner.select("000").join(); f.owner.deleteCurrentSession("000").join()
+            assertEquals(listOf("001"),f.owner.state.value.sessions.map { it.sessionId })
+            assertFalse(f.owner.state.value.moreSessionsAvailable)
+            f.owner.sessions.more().join()
+            assertEquals(listOf("001"),f.owner.state.value.sessions.map { it.sessionId })
+            assertTrue(f.failures.toString(),f.failures.isEmpty())
+        } finally { f.close(); root.deleteRecursively() }
+    }
+    @Test fun sessionListRefreshResetsDeletedPinnedCursorAndKeepsLoadingMatchingPages() = runBlocking {
+        val root=Files.createTempDirectory("session-delete-cursor").toFile()
+        val f=fixture(root,AtomicInteger(),provider(false))
+        try {
+            repeat(130) { n -> val id=n.toString().padStart(3,'0');f.store.createHistory(id).use {
+                it.append(0,listOf(message(Role.USER,textPart(if(n<110) "needle $n" else "other $n"))))
+            }; if(n<55) f.store.sessionMetadata.pin(id,true) }
+            f.owner.open().join(); f.owner.sessions.search("needle").join()
+            val last=f.owner.state.value.sessions.last().sessionId
+            f.owner.select(last).join(); f.owner.deleteCurrentSession(last).join()
+            assertEquals(50,f.owner.state.value.sessions.size);assertTrue(f.owner.state.value.moreSessionsAvailable)
+            while(f.owner.state.value.moreSessionsAvailable) f.owner.moreSessions().join()
+            val expected=f.store.sessionMetadata.page(query="needle",limit=100).sessions +
+                f.store.sessionMetadata.page(f.store.sessionMetadata.page(query="needle",limit=100).cursor,"needle",100).sessions
+            assertEquals(expected.map { it.sessionId },f.owner.state.value.sessions.map { it.sessionId })
+            assertEquals(109,f.owner.state.value.sessions.size)
+            f.owner.sessions.search("missing").join();assertTrue(f.owner.state.value.sessions.isEmpty())
+            f.owner.newSession().join();assertTrue(f.owner.state.value.sessions.isEmpty());assertFalse(f.owner.state.value.moreSessionsAvailable)
+            assertTrue(f.failures.toString(),f.failures.isEmpty())
+        } finally { f.close(); root.deleteRecursively() }
+    }
     @Test fun freshDocumentOnlySendIgnoresPreviouslyConsumedEmptyTextIdentity() = runBlocking {
         val root = Files.createTempDirectory("chat-document-empty-receipt").toFile()
         val f = fixture(root, AtomicInteger(), provider(false))
