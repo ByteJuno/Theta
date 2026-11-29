@@ -1,5 +1,34 @@
 # Issue 195 validation
 
+Current implementation: `ec17e1f3e3ddb1af696c73b82ab38c6aa2d6d3ee`
+Validated tree: `2f7e76de086425fe9820df1b94c730bae2954919`
+Base included: `a7a42a85f44418be33b7e77635f38f28d6e47a7d`
+Remote PR branch included: `2c17dba6d61b013c1ea75d44b0c9aab9ed9ae1a5`
+Branch: `auto/195-session-management`
+APK SHA: not generated.
+
+Fourth RETURN repairs Markdown credential recognition in ExportRedactor. English/Chinese bold and inline-code labels are recognized on either side of the separator; pending closing markup is consumed separately from the value. Single/double backtick sensitive values persist across newlines and adjacent text parts until an exact-length closing run; malformed/unclosed spans remain private. Underscore-wrapped token labels and a second field after an indented inline close are covered. Existing fence, YAML, configured-secret and bounded export behavior remains covered.
+
+Four new permanent tests exercise automatic titles, normalized legal custom titles, body redaction, ordinary prose recovery, wrong/long/short/missing delimiters, character-by-character parts, multiple same-line fields, over-cap label recognition and lazy 16 MiB values. Only two agent-core source/test files change. Existing assertions and timeouts remain intact; no new dependencies or protected files.
+
+CommonMark reuse assessment: inspected app MarkdownDocument.kt and upstream commonmark-java 0.33.0 Parser.parseReader, DocumentParser, LineReader and BackticksInlineParser (https://repo.maven.apache.org/maven2/org/commonmark/commonmark/0.33.0/commonmark-0.33.0-sources.jar). Even parseReader builds a full document AST; LineReader accumulates full lines and code spans collect their full contents. The app wrapper also returns original text above 256 KiB, and unmatched backticks are rendered as literal text. These semantics cannot provide the exporter’s bounded cross-part redaction or conservative omission of unclosed secrets; commonmark is also app-only while this path is in agent-core. Reuse the verified exact-length backtick rule, retain bounded streaming recognition and no added dependency. The existing 65,536-character output line cap/128-character recognition windows and constant delimiter counters remain in place.
+
+Full `python scripts/preflight.py` passed in 239.5s: core764/1skip and app1075/9skips, zero failures/errors. Strict configuration cache stored, build cache disabled. Bilingual resource checks (824 keys), storage fixture source/compile and lint passed (0 errors/117 warnings). Specified GPU `/opt/homelab-report/theta-gpu-test` passed23/23 in109.1s on the identical final tree (SessionMarkdownExportTest and ChatSessionManagementTest); TEST_HOST=gpu, GRADLE_EXIT=0. Implementation commit tree equals tested tree.
+
+Failure history this round (raw evidence retained locally):
+- Independent reviewer fourth RETURN: first GPU execution2 tests/2 failures/26s; second1 test/1 failure/31s. Confirmed formatted credential labels and multiline inline-code secrets leaked into title/body. Original verdict and execution transcript retained.
+- Local permanent red:18 tests/5 failures in25.1s. Four new regressions reproduced privacy defects; one existing case additionally exposed the new legal-title test helper retaining a tab. Normalized all whitespace in the legal-title fixture; existing assertions/timeouts unchanged.
+- Initial green18/18 in23.0s. Added concrete counterexamples for underscore-wrapped token and second credential field after indented inline close:18/2 failures in20.5s. Fixed production recognition and continuation handling; corrected18/18 in21.5s, then final full preflight and GPU above.
+- Initial read-only source-review/state setup had a Python unmatched-parenthesis SyntaxError before any mutation. Corrected setup; original error retained. First broad rule/state display was encoding/truncation affected; rules reread fully as UTF-8 and state parsed before lock acquisition; rg was unavailable and Python/git search used.
+
+未生成 APK（APK SHA 未生成）；未操作手机或模拟器，当前构建视觉未验证。本轮仅修改导出脱敏状态，没有界面改动。GPU 为 JVM/Robolectric 测试，不替代当前 APK 的系统保存选择器、文件提供方失败/进程重建、小屏/大字体/中英文/明暗主题及 API33 设备验收。单个历史批次超过 8 MiB 仍安全拒绝；超长行、附件、原始工具参数/结果、回放数据和 URL 仍省略。脱敏覆盖配置凭据、标记凭据和 PEM；无法确认结束的敏感上下文保守省略，不宣称识别任意无标记未知秘密。新 head CI、R8/签名和正式最终回归由发布器及独立审核端继续。
+
+Raw evidence: `E:\Desktop\AI研究\theta-auto-loop\event-runs\59ba5507-d134-4e2b-828c-a325ed0ba7b6`. No logs/XML/APKs or temporary probes committed.
+
+## Preserved previous evidence and failure history (historical SHAs only)
+
+# Issue 195 validation
+
 Current implementation: `fc571cd396bd305182553bb19e3b8285b43fd5fd`
 Validated tree: `3835a04461d38059e5702cd6b56cdeb75ae52181`
 Base included: `a7a42a85f44418be33b7e77635f38f28d6e47a7d`
