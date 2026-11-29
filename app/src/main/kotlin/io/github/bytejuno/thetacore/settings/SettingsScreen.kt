@@ -23,6 +23,7 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
         SettingsDestination.MCP -> io.github.bytejuno.thetacore.mcp.McpScreen(host, back)
         SettingsDestination.PERSONAS -> PersonaSettingsScreen(host, personaEnabled, back)
         SettingsDestination.APPEARANCE -> AppearanceSettingsScreen(back)
+        SettingsDestination.VOICE -> io.github.bytejuno.thetacore.voice.VoiceSettings(back)
         SettingsDestination.LANGUAGE -> SettingsPage(strings.get(R.string.language_title), back) { AppLanguageSetting() }
         SettingsDestination.BACKGROUND -> SettingsPage(strings.get(R.string.background_title), back) { BackgroundDiagnostics() }
         SettingsDestination.FLOATING_PROGRESS -> io.github.bytejuno.thetacore.overlay.FloatingProgressSettings(host, back)
@@ -47,6 +48,7 @@ internal fun SettingsHome(navigate: (SettingsDestination) -> Unit, back: () -> U
         SettingsGroup(R.string.settings_system, listOf(
             R.string.device_permissions_title to SettingsDestination.DEVICE_PERMISSIONS,
             R.string.language_title to SettingsDestination.LANGUAGE,
+            R.string.voice_title to SettingsDestination.VOICE,
             R.string.floating_progress_title to SettingsDestination.FLOATING_PROGRESS,
             R.string.background_title to SettingsDestination.BACKGROUND), navigate)
     }

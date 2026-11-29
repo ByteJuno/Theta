@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="voice_start_input">Dictate</string>
+    <string name="voice_stop_input">Stop dictation</string>
+    <string name="voice_permission">Allow microphone access to dictate.</string>
+    <string name="voice_recognizer_missing">No system speech recognizer is available.</string>
+    <string name="voice_recognition_failed">Dictation interrupted. Tap the microphone to retry.</string>
+    <string name="voice_no_speech">No speech recognized. Try again.</string>
+    <string name="voice_listening">Listening…</string>
+    <string name="voice_title">Voice and read aloud</string>
+    <string name="voice_enable">Read replies aloud</string>
+    <string name="voice_rate">Reading speed: %1$d%%</string>
+    <string name="voice_preferences_unavailable">Voice settings are unavailable.</string>
+    <string name="voice_read_failed">Unable to read this reply aloud. Check your system speech engine or try a shorter reply.</string>
+    <string name="voice_code">Code block omitted.</string>
+    <string name="voice_read">Read aloud</string>
+    <string name="voice_stop_read">Stop reading</string>
+    <string name="voice_draft_full">The transcript exceeds the draft length limit.</string>
+</resources>

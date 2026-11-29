@@ -78,13 +78,22 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         files = { if (!draftLocked()) files() }, removeDocument = { id -> if (!draftLocked()) { composer.removeDocument(id) } },
         renameSession = { id, title -> operation { owner.sessions.rename(id, title).join() } },
         pinSession = { id, pinned -> operation { owner.sessions.pin(id, pinned).join() } },
-        exportSession = exportSession, searchSessions = { owner.sessions.search(it) })
+        exportSession = exportSession, searchSessions = { owner.sessions.search(it) },
+        appendSpeech = { words ->
+            val id = state.sessionId
+            if (id != null && !draftLocked() && id == owner.state.value.sessionId && drafts.isLiveDraft(id, composer)) {
+                val result = io.github.bytejuno.thetacore.voice.appendDictation(composer.input, words)
+                if (result.length <= 32_000) composer.edit(result) else composer.error = R.string.voice_draft_full
+            }
+        })
     val destination = settings.navigation.current
     CompositionLocalProvider(LocalToolInputDrafts provides toolInputDrafts) {
-        pages.SaveableStateProvider(destination ?: SettingsDestination.CHAT) {
-            if (destination == null && quick != null) io.github.bytejuno.thetacore.entry.QuickEntrySurface(snapshot, actions, quick)
-            else if (destination == null) DefaultChatSurface(snapshot, actions)
-            else SettingsScreen(host, destination, settings::open, ::backSettings, !locked())
+        io.github.bytejuno.thetacore.voice.ChatVoicePlayback(state, destination == null) {
+            pages.SaveableStateProvider(destination ?: SettingsDestination.CHAT) {
+                if (destination == null && quick != null) io.github.bytejuno.thetacore.entry.QuickEntrySurface(snapshot, actions, quick)
+                else if (destination == null) DefaultChatSurface(snapshot, actions)
+                else SettingsScreen(host, destination, settings::open, ::backSettings, !locked())
+            }
         }
     }
     val strings = uiStrings()

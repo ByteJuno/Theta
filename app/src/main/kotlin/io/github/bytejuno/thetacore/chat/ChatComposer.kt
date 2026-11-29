@@ -55,6 +55,10 @@ internal fun ChatComposerSurface(compact: Boolean, snapshot: ChatUiSnapshot, act
                 }
             }
             ChatRunningSendActions(snapshot, actions, available.edit)
+            val dictation = key(state.sessionId, edit, state.acceptedMessages) {
+                io.github.bytejuno.thetacore.voice.rememberDictation(actions.appendSpeech)
+            }
+            io.github.bytejuno.thetacore.voice.DictationFeedback(dictation)
             // One input composition location in portrait, landscape, split screen and with IME.
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box {
@@ -78,6 +82,7 @@ internal fun ChatComposerSurface(compact: Boolean, snapshot: ChatUiSnapshot, act
                         focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                         unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                         disabledIndicatorColor = androidx.compose.ui.graphics.Color.Transparent))
+                key(dictation) { io.github.bytejuno.thetacore.voice.MicrophoneButton(dictation, edit && state.sessionId != null) }
                 FilledIconButton(onClick = if (stop) actions.stop else actions.send, enabled = stop || send) {
                     Icon(painterResource(if (stop) R.drawable.ic_chat_stop else R.drawable.ic_chat_send),
                         strings.get(if (stop) R.string.chat_stop else R.string.chat_send))
