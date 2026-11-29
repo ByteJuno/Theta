@@ -26,10 +26,12 @@ class QuickAskActivity : ComponentActivity() {
     private var capturing by mutableStateOf(false)
     private var message by mutableStateOf<Int?>(null)
     private var resumed by mutableStateOf(false)
+    private var receiving by mutableStateOf(false)
+    private var retryShare by mutableStateOf(false)
     private var consumed = false
     private var importJob: Job? = null
     private var captureJob: Job? = null
-    private var entrySession: String? = null
+    private var entrySession by mutableStateOf<String?>(null)
     private var shareRequestId = restoredShareRequestId(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -55,11 +57,15 @@ class QuickAskActivity : ComponentActivity() {
             }
             ThetaTheme(manager = host.plugins) {
                 Surface(Modifier.fillMaxSize()) {
-                    ChatRoute(host, drafts, resumed, QuickEntryControls(::expand, ::finish, ::capture, capturing, message), ::expand)
+                    val current by host.chat.state.collectAsState()
+                    val misplaced = message == R.string.quick_share_ready && entrySession != current.sessionId
+                    ChatRoute(host, drafts, resumed, QuickEntryControls(::expand, ::finish, ::capture, capturing,
+                        if (misplaced) R.string.quick_share_session_unavailable else message,
+                        if ((retryShare || misplaced) && !receiving) ::receiveShare else null, receiving), ::expand)
                 }
             }
         }
-        if (!consumed) receiveShare()
+        receiveShare()
     }
 
     override fun onResume() { super.onResume(); resumed = true }
@@ -74,6 +80,7 @@ class QuickAskActivity : ComponentActivity() {
     }
 
     private fun receiveShare() {
+        if (receiving) return
         val parsed = parseSharedContent(intent, packageName)
         if (parsed !is SharedContentResult.Content) {
             consumed = true
@@ -81,38 +88,62 @@ class QuickAskActivity : ComponentActivity() {
                 message = R.string.quick_share_invalid
             return
         }
+        receiving = true
+        retryShare = false
+        message = null
         importJob = lifecycleScope.launch {
-            host.chat.open().join()
             try {
+                host.chat.open().join()
                 val drafts = host.chat.composerDrafts
-                val id = entrySession ?: host.chat.state.value.sessionId.also { entrySession = it }
-                if (id == null) { message = R.string.chat_operation_failed; return@launch }
-                if (drafts.sharedImportSession(shareRequestId) != null) {
-                    consumed = true; message = R.string.quick_share_ready; return@launch
-                }
+                val delivered = drafts.sharedImportSession(shareRequestId)
+                val id = requireNotNull(delivered ?: entrySession ?: host.chat.state.value.sessionId)
+                entrySession = id
                 if (drafts.readDeleted(listOf(id)).isNotEmpty()) { consumed = true; message = R.string.quick_share_invalid; return@launch }
+                focusShareSession(id)
                 // A prior Activity's cancellation cleanup may still own the parser lease.
-                importSharedContentOnce(parsed.value, drafts, id, shareRequestId) { DocumentImport.loadShared(this@QuickAskActivity, it) }
+                if (delivered == null) importSharedContentOnce(parsed.value, drafts, id, shareRequestId) { DocumentImport.loadShared(this@QuickAskActivity, it) }
+                // A different surface may have switched during parser IO. Locate the durable
+                // target before reporting success, including receipt-only restored deliveries.
+                focusShareSession(id)
                 consumed = true
                 message = R.string.quick_share_ready
+            } catch (_: ShareSessionUnavailable) {
+                retryShare = true; message = R.string.quick_share_session_unavailable
             } catch (_: TimeoutCancellationException) {
                 currentCoroutineContext().ensureActive()
-                message = R.string.quick_share_invalid
+                retryShare = true; message = R.string.quick_share_invalid
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { message = R.string.quick_share_invalid }
+            catch (_: Exception) { retryShare = true; message = R.string.quick_share_invalid }
+            finally { receiving = false }
         }
     }
 
+    private class ShareSessionUnavailable : Exception()
+
+    private suspend fun focusShareSession(id: String) {
+        if (host.chat.state.value.sessionId != id) host.chat.select(id).join()
+        if (host.chat.state.value.sessionId != id) throw ShareSessionUnavailable()
+    }
+
     private fun expand() {
-        if (capturing || importJob?.isActive == true) return
-        host.chat.composerDrafts.checkpoint()
-        startActivity(Intent(this, MainActivity::class.java).setAction(QuickEntryContract.ACTION_FULL_CHAT)
-            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
-        finish()
+        if (capturing || receiving) return
+        if (retryShare) { receiveShare(); return }
+        receiving = true
+        importJob = lifecycleScope.launch {
+            try {
+                entrySession?.let { focusShareSession(it) }
+                host.chat.composerDrafts.checkpoint()
+                startActivity(Intent(this@QuickAskActivity, MainActivity::class.java).setAction(QuickEntryContract.ACTION_FULL_CHAT)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                finish()
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { retryShare = true; message = R.string.quick_share_session_unavailable }
+            finally { receiving = false }
+        }
     }
 
     private fun capture() {
-        if (capturing || importJob?.isActive == true) return
+        if (capturing || receiving || importJob?.isActive == true) return
         val state = host.chat.state.value
         val id = state.sessionId ?: return
         val drafts = host.chat.composerDrafts

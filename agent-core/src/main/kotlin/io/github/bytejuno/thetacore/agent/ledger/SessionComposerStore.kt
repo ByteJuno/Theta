@@ -31,6 +31,26 @@ class ComposerConsumption(
 class SessionComposerStore(private val database: AgentDatabase) {
     private val db get() = database.connection
 
+    /** Identity-only reservation while a send validates its snapshot. No database lock or
+     * content is retained across provider work; cancellation/failure releases the reservation. */
+    fun reserveSubmission(session: String, receipt: ComposerConsumption): java.io.Closeable = database.access {
+        val keys = receipt.submittedVersions.map { session to it }
+        keys.forEach { database.composerSubmissions[it] = (database.composerSubmissions[it] ?: 0) + 1 }
+        var released = false
+        java.io.Closeable {
+            database.access {
+                if (!released) {
+                    released = true
+                    keys.forEach { key ->
+                        val remaining = database.composerSubmissions.getValue(key) - 1
+                        if (remaining == 0) database.composerSubmissions.remove(key)
+                        else database.composerSubmissions[key] = remaining
+                    }
+                }
+            }
+        }
+    }
+
     fun read(session: String): ComposerSnapshot = database.access {
         // Older checkpoints could merge several pages beyond the send limit.
         val overflow = """SELECT id FROM composer_parts WHERE session_id=? AND kind='image'
@@ -96,8 +116,12 @@ class SessionComposerStore(private val database: AgentDatabase) {
             // Sending can consume the source while provider IO or UI receipt delivery is pending.
             // Check its original identity under the same database lock as the replacement and
             // receipt write; a fresh merged version must never revive consumed text.
-            if (consumed(session, "text", sourceTextVersion)) return@transaction false
+            if (consumed(session, "text", sourceTextVersion) ||
+                (session to sourceTextVersion) in database.composerSubmissions) return@transaction false
             if (!saveInTransaction(session, draft, previousImages, true, previousDocuments)) return@transaction false
+            // Retire the replaced identity too: a send may have captured it before the share,
+            // but not reached admission yet. It must not send a stale prefix of this new draft.
+            if (sourceTextVersion != draft.version) put(session, "text", sourceTextVersion, 0, null)
             db.prepare("INSERT INTO shared_import_receipts(request_id,session_id) VALUES(?,?)").use {
                 it.bindText(1, requestId); it.bindText(2, session); it.step()
             }

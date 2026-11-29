@@ -328,7 +328,7 @@ internal class ChatSessionOwner(
         start(null, pending)
     }
     fun send(text: String, images: List<PendingUserImage> = emptyList(), draft: ChatDraftReceipt? = null, documents: List<ComposerDocument> = emptyList()) =
-        launchOperation { sendInternal(text, images, draft, documents) }
+        launchOperation { withDraftSubmission(draft, text) { sendInternal(text, images, draft, documents) } }
 
     private suspend fun bindEntry(id: String?, text: String, admit: (String) -> Unit) {
         val host = tools ?: service().also { tools = it }

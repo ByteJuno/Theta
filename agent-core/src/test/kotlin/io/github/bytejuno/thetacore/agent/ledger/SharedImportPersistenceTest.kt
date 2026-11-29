@@ -12,6 +12,33 @@ class SharedImportPersistenceTest {
     private fun image(id: String) = ComposerImage(id, "image/png", byteArrayOf(1))
     private fun document(id: String) = ComposerDocument(id, "$id.txt", "text/plain", 4, "body")
 
+    @Test fun reservationsCoordinateStoreInstancesAndRetiredSourceSurvivesReopen() {
+        val file = temp.newFolder().toPath().resolve(AgentDatabase.FILE_NAME)
+        val driver = BundledSQLiteDriver()
+        AgentDatabase.open(file, driver).use { db ->
+            SqliteRunHistory.create(db, "session").close()
+            val sending = SessionComposerStore(db)
+            val sharing = SessionComposerStore(db)
+            sending.save("session", ComposerSnapshot("source", "original", emptyList()), emptyList())
+            val receipt = ComposerConsumption(setOf("source"), emptySet())
+            val first = sending.reserveSubmission("session", receipt)
+            val second = sending.reserveSubmission("session", receipt)
+            first.close(); first.close()
+            val merged = ComposerSnapshot("merged", "original\nincoming", emptyList())
+            assertFalse(sharing.saveSharedImport("session", "request", merged, emptyList(), emptyList(), "source"))
+            assertNull(sharing.sharedImportSession("request"))
+            assertEquals("original", sharing.read("session").text)
+            second.close()
+            assertTrue(sharing.saveSharedImport("session", "request", merged, emptyList(), emptyList(), "source"))
+            assertTrue(sending.isSubmittedConsumed("session", receipt))
+        }
+        AgentDatabase.open(file, driver).use { db ->
+            val drafts = SessionComposerStore(db)
+            assertEquals("original\nincoming", drafts.read("session").text)
+            assertTrue(drafts.isSubmittedConsumed("session", ComposerConsumption(setOf("source"), emptySet())))
+        }
+    }
+
     @Test fun versionNineReceiptsMigrateAndSurviveDeletionWithoutContentAcrossReopen() {
         val file = temp.newFolder().toPath().resolve(AgentDatabase.FILE_NAME)
         val driver = BundledSQLiteDriver()

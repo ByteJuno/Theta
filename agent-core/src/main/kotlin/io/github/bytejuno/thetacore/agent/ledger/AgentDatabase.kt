@@ -36,6 +36,7 @@ class AgentDatabase private constructor(
     @Volatile private var closed = false
     @Volatile private var uncertain = false
     private val sessions = mutableSetOf<String>()
+    internal val composerSubmissions = mutableMapOf<Pair<String, String>, Int>()
     private var ledgerBound = false
     private var ownerPins = 0
     @Synchronized internal fun retainOwner() { ready(); ownerPins++ }
