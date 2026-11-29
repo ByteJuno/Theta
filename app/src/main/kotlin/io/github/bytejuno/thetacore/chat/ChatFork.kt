@@ -33,22 +33,32 @@ internal fun createChatFork(source: SqliteRunHistory, host: HostToolExecutionSer
     require(input.parts.any { it !is ContentPart.Text || it.text.isNotBlank() })
     val store = requireNotNull(host.sessionStore)
     val id = "${System.currentTimeMillis()}-${UUID.randomUUID()}"
-    store.createHistory(id).use { target ->
-        val retained = object : AbstractList<Message>() {
-            override val size = if (point.role == Role.ASSISTANT) selected else user + 1
-            override fun get(index: Int): Message {
-                if (index !in indices) throw IndexOutOfBoundsException(index.toString())
-                return if (index == user && point.role == Role.USER) input else messages[index]
+    try {
+        store.createHistory(id).use { target ->
+            val retained = object : AbstractList<Message>() {
+                override val size = if (point.role == Role.ASSISTANT) selected else user + 1
+                override fun get(index: Int): Message {
+                    if (index !in indices) throw IndexOutOfBoundsException(index.toString())
+                    return if (index == user && point.role == Role.USER) input else messages[index]
+                }
             }
+            for (batch in chatForkBatches(retained)) store.copyChatForkContent(source.sessionId, id, batch, host.ledger::get)
+            val chain = target.chatTaskChainId()
+            val context = ChatTaskContext(chain, input.parts.filterIsInstance<ContentPart.Text>()
+                .joinToString("\n") { it.text }.trim().ifEmpty { IMAGE_ONLY_GOAL_FALLBACK }, user,
+                source.chatSummaryWindow(), source.chatContextWindow())
+            val identity = RunIdentity(chain, id, UUID.randomUUID().toString())
+            target.appendChatFork(retained, identity, context)
+            return identity
         }
-        for (batch in chatForkBatches(retained)) store.copyChatForkContent(source.sessionId, id, batch, host.ledger::get)
-        val chain = target.chatTaskChainId()
-        val context = ChatTaskContext(chain, input.parts.filterIsInstance<ContentPart.Text>()
-            .joinToString("\n") { it.text }.trim().ifEmpty { IMAGE_ONLY_GOAL_FALLBACK }, user,
-            source.chatSummaryWindow(), source.chatContextWindow())
-        val identity = RunIdentity(chain, id, UUID.randomUUID().toString())
-        target.appendChatFork(retained, identity, context)
-        return identity
+    } catch (error: Exception) {
+        // A rejected content import must not leave a visible empty chat or attachment roots.
+        // Uncertain storage cannot be opened here; preserve it for cold recovery instead.
+        try {
+            val empty = store.openHistory(id).use { it.revision() == 0L }
+            if (empty) host.ledger.deleteSession(id)
+        } catch (cleanup: Exception) { error.addSuppressed(cleanup) }
+        throw error
     }
 }
 

@@ -45,9 +45,7 @@ internal fun ChatComposerSurface(compact: Boolean, snapshot: ChatUiSnapshot, act
                 // Reserve the input row first; attachment previews scroll within the remaining space.
                 Column(Modifier.weight(1f, fill = false).heightIn(max = if (compact) 120.dp else 240.dp)
                     .verticalScroll(rememberScrollState())) {
-                    if (state.queued != null) Column(Modifier.weight(1f, fill = false).heightIn(max = if (compact) 120.dp else 240.dp)
-                .verticalScroll(rememberScrollState())) { ChatQueueStatus(snapshot, actions) }
-            if (draft.images.isNotEmpty()) LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
+                    if (draft.images.isNotEmpty()) LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
                         items(draft.images, key = { it.localId }) { image ->
                             PendingImagePreview(image, edit, compact = true, onRemove = { actions.removeImage(image.localId) })
                         }

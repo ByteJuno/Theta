@@ -1258,6 +1258,56 @@ class ChatSessionOwnerTest {
         } finally { f.close(); root.deleteRecursively() }
     }
 
+    @Test fun deletedSessionReleasesQueuedAttachments() = runBlocking {
+        val root = Files.createTempDirectory("queue-delete").toFile()
+        val f = fixture(root, AtomicInteger(), provider())
+        try {
+            f.owner.open().join(); f.owner.send("tool").join()
+            await { f.owner.state.value.records.values.any { it.pending != null } }
+            val pending = f.owner.state.value.records.values.single()
+            val id = f.owner.state.value.sessionId!!
+            val image = PendingUserImage("queued-image", "image/png", ByteArray(1024 * 1024))
+            f.owner.controls.enqueue(id, "held", listOf(image), emptyList(), null, false).join()
+            assertTrue(f.owner.state.value.queued!!.held)
+            f.owner.decide(pending.callId, pending.pending!!.id, Decision.ALLOW_ONCE).join()
+            await { !f.owner.state.value.active }
+            assertTrue(f.owner.state.value.queued!!.held)
+            f.owner.deleteCurrentSession(id).join()
+            assertFalse(id in f.store.sessionIds())
+            val field = ChatControls::class.java.getDeclaredField("queued").apply { isAccessible = true }
+            val retained = field.get(f.owner.controls) as Map<*, *>
+            assertFalse("Deleted session must release its queued attachments", id in retained)
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
+    @Test fun failedForkLeavesNoVisibleSessionOrCopiedAttachments() = runBlocking {
+        val root = Files.createTempDirectory("fork-reject").toFile()
+        val f = fixture(root, AtomicInteger(), provider(false))
+        try {
+            val sourceId = "source"
+            val doc = ComposerDocument("doc", "data.txt", "text/plain", 5, "hello")
+            f.store.createHistory(sourceId).use { source ->
+                val documentText = documentMessage("first", listOf(doc), f.store.documentBlobs, sourceId)
+                source.append(0, listOf(message(Role.USER, textPart(documentText))))
+                source.append(1, listOf(message(Role.USER, mediaPart(
+                    io.github.bytejuno.thetacore.agent.protocol.MediaKind.IMAGE,
+                    blobRef("missing-image", "image/png", 3)))))
+                source.append(2, listOf(message(Role.ASSISTANT, textPart("answer"))))
+                val before = f.store.sessionIds()
+                val failed = runCatching { createChatFork(source, f.host,
+                    ChatForkPoint(sourceId, source.revision(), 2, Role.ASSISTANT), null) }.exceptionOrNull()
+                assertNotNull(failed)
+                val added = f.store.sessionIds() - before.toSet()
+                val docId = documentMessageBlobIds(documentText).single()
+                val leaked = added.count { f.store.documentBlobs.read(it, docId, 0) != null }
+                assertEquals(0, leaked)
+                assertEquals(3L, source.revision())
+                assertEquals("hello", String(f.store.documentBlobs.read(sourceId, docId, 0)!!.second))
+                assertTrue("Rejected fork must not publish an empty session", added.isEmpty())
+            }
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
     private val schema = Json.parseToJsonElement("""{"type":"object","additionalProperties":false}""").jsonObject
     private fun tool(count: AtomicInteger, output: ToolResult = ToolResult("done", effect = ToolEffect.APPLIED)) = object : Tool {
         override val id = "write"

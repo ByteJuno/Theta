@@ -29,6 +29,10 @@ internal class ChatControls(
 ) {
     private val queued = mutableMapOf<String, QueuedChatMessage>()
     fun selected() { state.update { it.copy(queued = queued[it.sessionId]) } }
+    fun deleted(session: String) {
+        queued.remove(session)
+        selected()
+    }
 
     fun enqueue(session: String, text: String, images: List<PendingUserImage>, documents: List<ComposerDocument>,
         receipt: ChatDraftReceipt?, interrupt: Boolean) = operation {

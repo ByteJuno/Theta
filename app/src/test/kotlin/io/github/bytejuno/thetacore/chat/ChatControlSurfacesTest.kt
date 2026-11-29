@@ -79,4 +79,21 @@ class ChatControlSurfacesTest {
     @Test fun englishControlsAndForkEditorDispatchExpectedActions() = exercise(1f, false)
     @Test @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
     fun chineseSmallScreenLargeTextControlsRemainReachable() = exercise(2f, true)
+    @Test fun attachedQueueHasOneActionSurface() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val view = ComposeView(activity); activity.setContentView(view)
+            val doc = io.github.bytejuno.thetacore.agent.ledger.ComposerDocument("doc", "data.txt", "text/plain", 5, "hello")
+            val queued = QueuedChatMessage("q", "s", "next", emptyList(), listOf(doc), null, "run", false, true)
+            val snapshot = ChatUiSnapshot(ChatState(loading = false, sessionId = "s", queued = queued),
+                ModelSelectionState(), ChatApprovalSettings(), ChatPersonaState(busy = false), "",
+                ChatDraftSnapshot("next", emptyList(), null, listOf(doc)), 0)
+            view.setContent { MaterialTheme { ChatWindowLayout { compact ->
+                Spacer(Modifier.weight(1f)); ChatComposerSurface(compact, snapshot, actions())
+            } } }
+            val nodes = rule.onAllNodesWithText(activity.getString(R.string.chat_controls_cancel_queue))
+            nodes.assertCountEquals(1)
+        } finally { controller.pause().stop().destroy() }
+    }
 }

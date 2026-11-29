@@ -192,6 +192,7 @@ internal class ChatSessionOwner(
             history = requireNotNull(host.sessionStore).openHistory(id)
             throw error
         }
+        controls.deleted(id)
         val sessions = requireNotNull(host.sessionStore).sessionPreviews()
         selectInternal(sessions.firstOrNull()?.sessionId, sessions)
         mutable.update { it.copy(draftSync = it.draftSync + 1) }
