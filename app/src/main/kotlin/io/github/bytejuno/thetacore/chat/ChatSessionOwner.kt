@@ -99,6 +99,7 @@ internal class ChatSessionOwner(
     private val gate = Mutex()
     internal val controls = ChatControls(mutable, ::launchOperation, { requireNotNull(history) }, { requireNotNull(tools) }, ::sendInternal, { active?.cancel() }, { id -> selectInternal(id, requireNotNull(tools!!.sessionStore).sessionPreviews()) }, ::startAccepted, configuration)
     internal val entrySessions = ChatEntrySessions(gate, scope, { mutable.value }) { id, text, admit -> bindEntry(id, text, admit) }
+    internal val sessions = ChatSessionManagement(mutable, ::launchOperation, { requireNotNull(tools!!.sessionStore) }, { history }, { id -> tools?.ledger?.get(id)?.let { "${it.state.name} / ${it.result?.effect?.name ?: "NONE"}" } })
     private val runOverrides = ChatRunOverrides()
     internal val scheduledRuns = ChatScheduledRuns(gate, state, { text, context, admit -> bindEntry(null, text, admit, context) }, { stop(it) })
     private var history: SqliteRunHistory? = null
@@ -110,7 +111,6 @@ internal class ChatSessionOwner(
     private var cachedPage: HistoryPage? = null
     private val previewLock = Any()
     private val preview = StringBuilder()
-    private var sessionCursor: String? = null
     fun previewText(): String = synchronized(previewLock) { preview.toString() }
 
     private fun launchOperation(action: suspend () -> Unit) = scope.launch(Dispatchers.IO) {
@@ -152,14 +152,7 @@ internal class ChatSessionOwner(
         check(active == null)
         selectInternal(id, requireNotNull(tools!!.sessionStore).sessionPreviews())
     }
-    fun moreSessions() = launchOperation {
-        val previous = mutable.value.sessions
-        if (!mutable.value.moreSessionsAvailable) return@launchOperation
-        val next = requireNotNull(tools!!.sessionStore).sessionPreviews(sessionCursor)
-        sessionCursor = next.lastOrNull()?.sessionId ?: sessionCursor
-        mutable.update { it.copy(sessions = (previous + next).distinctBy { entry -> entry.sessionId },
-            moreSessionsAvailable = next.size == 50) }
-    }
+    fun moreSessions() = sessions.more()
     suspend fun image(sessionId: String, callId: String): ByteArray? = withContext(Dispatchers.IO) {
         gate.withLock {
             val record = mutable.value.records[callId]
@@ -226,8 +219,8 @@ internal class ChatSessionOwner(
         }
         previous?.close()
         history = disk
-        sessionCursor = sessions.lastOrNull()?.sessionId
         mutable.value = next
+        this.sessions.reload()
         controls.selected()
     }
 

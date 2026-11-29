@@ -26,6 +26,7 @@ internal class McpManager(private val store: McpConnectionStore, private val sco
     val replacementAllowed: StateFlow<Boolean> = recovery.asStateFlow()
     private var catalog: FrozenToolCatalog? = null
     private val bindings = mutableMapOf<String, Binding>()
+    internal fun exportSecrets(): List<String> = store.read().map { it.token }
     private class Binding(val connection: McpConnection) {
         val version = connection.revision
         val requests = McpRequestScope()

@@ -5,7 +5,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-internal enum class SessionDay { TODAY, YESTERDAY, EARLIER }
+internal enum class SessionDay { PINNED, TODAY, YESTERDAY, EARLIER }
 internal fun sessionDay(id: String, today: LocalDate, zone: ZoneId): SessionDay {
     // Chat and Entry sessions have a millisecond prefix; legacy opaque IDs stay in Earlier.
     val millis = id.substringBefore('-').toLongOrNull()?.takeIf { it >= 0 } ?: return SessionDay.EARLIER
@@ -15,8 +15,9 @@ internal fun sessionDay(id: String, today: LocalDate, zone: ZoneId): SessionDay 
 internal fun groupedSessions(sessions: List<SessionPreview>, query: String,
     today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault()): Map<SessionDay, List<SessionPreview>> {
     val filter = query.trim()
-    val visible = sessions.filter { filter.isEmpty() || it.text.orEmpty().contains(filter, ignoreCase = true) }
+    val visible = sessions.filter { filter.isEmpty() || it.customTitle.orEmpty().contains(filter, ignoreCase = true) || it.text.orEmpty().contains(filter, ignoreCase = true) }
     return SessionDay.entries.mapNotNull { day ->
-        visible.filter { sessionDay(it.sessionId, today, zone) == day }.takeIf { it.isNotEmpty() }?.let { day to it }
+        visible.filter { (if (it.pinned) SessionDay.PINNED else sessionDay(it.sessionId, today, zone)) == day }
+            .sortedByDescending { it.sessionId }.takeIf { it.isNotEmpty() }?.let { day to it }
     }.toMap()
 }
