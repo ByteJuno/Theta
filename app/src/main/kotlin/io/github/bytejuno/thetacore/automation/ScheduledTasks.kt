@@ -41,10 +41,14 @@ internal class ScheduledTasks(
     suspend fun save(task: ScheduledTask) = gate.withLock {
         val existing = store.read().tasks.firstOrNull { it.id == task.id }
         check(existing?.activeToken == null)
-        val next = task.schedule.next(Instant.ofEpochMilli(now()))?.toEpochMilli()
-        require(!task.enabled || next != null)
-        val saved = task.copy(revision = UUID.randomUUID().toString(), nextAt = next,
-            activeToken = null, pendingTrial = null, status = ScheduledStatus.READY)
+        // Completion or disabling may win the gate after the editor captured its snapshot.
+        // Only definition fields belong to the editor; retain the current outcome and pause.
+        val edited = existing?.copy(name = task.name, prompt = task.prompt, schedule = task.schedule,
+            model = task.model, personaId = task.personaId) ?: task
+        val next = edited.schedule.next(Instant.ofEpochMilli(now()))?.toEpochMilli()
+        require(!edited.enabled || next != null)
+        val saved = edited.copy(revision = UUID.randomUUID().toString(), nextAt = next.takeIf { edited.enabled },
+            activeToken = null, pendingTrial = null)
         store.update { it.copy(tasks = it.tasks.filterNot { old -> old.id == saved.id } + saved) }
         scheduler.cancel(saved.id)
         if (saved.enabled) schedule(saved)

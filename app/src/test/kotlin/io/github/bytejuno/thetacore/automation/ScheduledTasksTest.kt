@@ -166,4 +166,59 @@ class ScheduledTasksTest {
         TaskBookSerializer.writeTo(TaskBook(listOf(task)), bytes)
         assertEquals(TaskBook(listOf(task)), TaskBookSerializer.readFrom(bytes.toByteArray().inputStream()))
     }
+
+    @Test fun staleEditorPreservesLatestOutcomeAndAutomaticPause() = runBlocking {
+        for (status in listOf(ScheduledStatus.COMPLETE, ScheduledStatus.ATTENTION, ScheduledStatus.FAILED,
+            ScheduledStatus.INTERRUPTED, ScheduledStatus.SAFE_MODE)) {
+            val store = ScheduledTaskStore(Files.createTempDirectory("tasks-edit-result").toFile())
+            val scheduler = Scheduler()
+            var now = Instant.parse("2026-11-29T08:59:00Z").toEpochMilli()
+            val runtime = ScheduledTasks(store, scheduler) { now }
+            runtime.initialize(); runtime.save(task())
+            val editor = store.read().tasks.single()
+            val token = scheduler.queued.last().second
+            now = editor.nextAt!!
+            assertTrue(runtime.claim(editor.id, editor.revision, token, false) is TaskClaim.Accepted)
+            // Saving while execution is still active must remain rejected.
+            assertTrue(runCatching { runtime.save(editor.copy(name = "Edited")) }.isFailure)
+            runtime.bound(editor.id, token, "latest-result")
+            val finished = runtime.finish(editor.id, token, ScheduledOutcome(status, "Latest summary"))!!
+            scheduler.queued.clear()
+            runtime.save(editor.copy(name = "Edited", prompt = "Updated prompt", model = ModelRef("p", "new"),
+                personaId = "new-persona", schedule = editor.schedule.copy(time = "10:00")))
+            val saved = store.read().tasks.single()
+            assertEquals("Edited", saved.name); assertEquals("Updated prompt", saved.prompt)
+            assertEquals(ModelRef("p", "new"), saved.model); assertEquals("new-persona", saved.personaId)
+            assertEquals("10:00", saved.schedule.time); assertNotEquals(editor.revision, saved.revision)
+            assertEquals(finished.status, saved.status); assertEquals(finished.enabled, saved.enabled)
+            assertEquals(finished.sessionId, saved.sessionId); assertEquals(finished.summary, saved.summary)
+            assertEquals(finished.lastAt, saved.lastAt); assertEquals(finished.lastToken, saved.lastToken)
+            assertEquals(if (saved.enabled) 1 else 0, scheduler.queued.size)
+            assertEquals(TaskClaim.Ignored, runtime.claim(editor.id, editor.revision, token, false))
+            if (!saved.enabled) {
+                assertNull(saved.nextAt)
+                val cold = ScheduledTasks(store, scheduler) { now }; cold.initialize()
+                assertTrue(scheduler.queued.isEmpty())
+                assertEquals(saved, store.read().tasks.single())
+                // Only an explicit enable operation may restore recurrence.
+                cold.enable(saved.id, true)
+                assertTrue(store.read().tasks.single().enabled)
+                assertEquals(1, scheduler.queued.size)
+            }
+        }
+    }
+
+    @Test fun staleEditorPreservesConcurrentManualDisable() = runBlocking {
+        val store = ScheduledTaskStore(Files.createTempDirectory("tasks-edit-disable").toFile())
+        val scheduler = Scheduler()
+        val runtime = ScheduledTasks(store, scheduler)
+        runtime.initialize(); runtime.save(task())
+        val editor = store.read().tasks.single()
+        runtime.enable(editor.id, false)
+        scheduler.queued.clear()
+        runtime.save(editor.copy(name = "Edited"))
+        assertEquals("Edited", store.read().tasks.single().name)
+        assertFalse(store.read().tasks.single().enabled)
+        assertTrue(scheduler.queued.isEmpty())
+    }
 }
