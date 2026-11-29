@@ -18,3 +18,11 @@ Aligned remote PR head `27dfa351c7e3e6ddd9ca0525527d1739168bd31f` and main `3e4e
 未生成 APK（APK SHA 未生成）；未操作手机或模拟器。当前构建视觉未验证，仍需核对实际系统通知的结束清理，以及结果会话中人工核对入口在中英文、小屏/大字体和明暗主题下的实际显示。Compose/Robolectric 仅验证语义和交互，不替代当前 APK 截图与设备验收。厂商锁屏后台限制、设备冷启动/WorkManager 系统交付、真实服务商、API33 真机、R8/签名、当前实现远端 CI 与正式最终回归仍待发布器及独立审核端。WorkManager 非精确定时；人工核对不重放任务、不恢复周期、不更改历史 UNKNOWN 结果或放宽无人值守授权。
 
 Publisher must record this single summary, fetch/recheck both remote refs, then publish. Independent reviewer owns CI, final regression, acceptance and merge.
+
+## 独立审核第 3 轮（2026-11-29）
+
+- 审核输入 `93fe7565939ce05d678fea4d10bd02a79e717990`；与上方已验证实现 `1e92cb8` 的差异仅为本摘要，测试树哈希一致。因此采信已有测试及上一轮许可证探针结论；新增的 WorkManager 两项依赖仍为 2.12.0（Apache-2.0），本轮没有升级依赖。累计退回仍为 **2**，本轮直接修复。
+- 探针确认两个同源界面缺陷：无人值守任务因截断暂停后仍能编辑和点击发送，但内核拒绝请求；独占资源受阻留下待处理工具步骤时仍显示“继续保存的工具步骤”，点击同样被拒绝。修复输入可用性与待处理步骤展示，增加中英文停止/新建会话指引，不改无人值守准入、恢复权限、隔离或重放规则。实现提交：`858a9fa4e21507a99e5a76d7bb7932a1e7f5426c`。
+- 失败历史：首跑 2 项探针中 1 项失败，原因是审核探针错误假定成功完成后的任务链仍禁止新请求，并在异步请求结束前观察状态；迟到退出核对探针通过。改为区分完成和暂停、等待执行结束后，2 项探针通过：完成后的显式新请求成功，暂停后的发送确实被拒绝。另一个界面探针首跑因测试夹具公开成员暴露 internal 类型而编译失败（0 项执行）；限定夹具可见性后 1 项通过，确认无效继续按钮。未放宽超时或删除原有断言。
+- 修复后使用指定 `/opt/homelab-report/theta-gpu-test :app:testDebugUnitTest` 运行 `ChatScheduledBoundaryProbe`、`ChatScheduledPendingProbe`、`ChatScheduledPresenceTest`、`ChatScheduledRecoveryTest`、`ChatCompactLayoutTest` 和 `ChatRecoveryTest`：`TEST_HOST=gpu`，`GRADLE_EXIT=0`，**16 项、0 失败**。覆盖两处控件修复、完成后新请求、停止后新建会话、实际退出前禁止核对及迟到退出自动展示核对、普通聊天和冷恢复。探针输出与结论一致；Probe 文件未暂存或提交。
+- 中英文定时任务资源各 60 项且键一致，`git diff --check` 通过。固定 API 扫描已通过（minSdk=33，0 命中）。原有全量测试结果不转记为审核修复后的全量结果；本轮没有生成 APK 或取得当前构建截图，视觉仍未验证。最终提交的规定回归由外层脚本执行，厂商锁屏调度和真实服务商行为留给真机试用。
