@@ -12,6 +12,67 @@ import java.time.Instant
 import kotlin.test.*
 
 class SessionMarkdownExportTest {
+    @Test fun codeSpanBeforeCredentialLabelSurvivesOrdinaryTextAndLineBoundaries() {
+        for (ticks in listOf("`", "``")) {
+            for (prefix in listOf("use ", "use\n", "use " + "ordinary ".repeat(20))) {
+                for (label in listOf("password", "密码", "**api_key**")) {
+                    val input = ticks + prefix + label + ": first\namberMoth729" + ticks + "\nordinary prose"
+                    for (parts in listOf(listOf(input), input.map { it.toString() })) {
+                        assertPrivateExport(input, listOf("first", "amberMoth729"), "ordinary prose", parts)
+                    }
+                }
+            }
+            assertPrivateExport(ticks + "use password: first\nprivate-tail", listOf("first", "private-tail"), null)
+        }
+    }
+    @Test fun labelAdjacentBacktickRunMustMatchAsAWholeBeforeReleasingSensitiveContext() {
+        for (ticks in listOf("`", "``")) {
+            for (extra in listOf(1, 2, 3)) {
+                val longer = ticks + "`".repeat(extra)
+                val wrong = if (ticks.length == 1) "``" else "`"
+                val input = ticks + "password:" + longer + "first\nprivate-mid" + wrong +
+                    "\namberMoth729" + ticks + "\nordinary prose"
+                for (parts in listOf(listOf(input), input.map { it.toString() })) {
+                    assertPrivateExport(input, listOf("first", "private-mid", "amberMoth729"), "ordinary prose", parts)
+                }
+                val unmatched = ticks + "password:" + longer + "\nprivate-tail"
+                assertPrivateExport(unmatched, listOf("private-tail"), null, unmatched.map { it.toString() })
+            }
+            // An exact label-only span must still permit a separate, quoted credential value.
+            val exact = ticks + "use password:" + ticks + " 'first\namberMoth729'\nordinary prose"
+            assertPrivateExport(exact, listOf("first", "amberMoth729"), "ordinary prose", exact.map { it.toString() })
+        }
+    }
+    @Test fun codeSpanRecognitionIsBoundedBeforeAndAfterCredentialLabels() {
+        for (ticks in listOf("`", "``")) {
+            val tail = StringBuilder()
+            var written = 0
+            val sink = object : Writer() {
+                override fun write(chars: CharArray, offset: Int, length: Int) {
+                    written += length
+                    for (i in offset until offset + length) {
+                        if (tail.length == 64) tail.deleteCharAt(0)
+                        tail.append(chars[i])
+                    }
+                }
+                override fun flush() {}
+                override fun close() {}
+            }
+            ExportRedactor().stream(sink).block(sequence {
+                yield(ticks)
+                repeat(128) { yield("x".repeat(65_537)) }
+                yield(" password:")
+                // A huge mismatched run must neither allocate a buffer nor split into closes.
+                repeat(128) { yield("`".repeat(65_537)) }
+                yield("\nprivate-tail")
+                for (tick in ticks) yield(tick.toString())
+                yield("\nordinary prose")
+            })
+            assertTrue(written < 20_000)
+            assertFalse(tail.contains("private-tail"))
+            assertTrue(tail.endsWith("ordinary prose"))
+        }
+    }
     @Test fun inlineCodeContainingBothLabelAndValueStaysPrivateUntilItsExactClose() {
         for (ticks in listOf("`", "``")) {
             for (label in listOf("password", "密码", "**api_key**")) {

@@ -31,6 +31,9 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
         private var awaitingValue = false
         private var labelClosing = ""
         private var labelCodeLength = 0
+        // Track the entire span before a label, independently of the bounded recognition window.
+        private var codeLength = 0
+        private var codeRun = 0
         private var quoted: Char? = null
         private var singleQuotePending = false
         private var escaped = false
@@ -113,6 +116,7 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
             })
             line.setLength(0); oversized = false
             if (endOfLine) {
+                inspectCode('\n')
                 inUrl = false; urlPrefix.setLength(0)
                 // A newline resolves a possible single-quote close, but a text-part boundary
                 // does not: the next adjacent character may be YAML's doubled-quote escape.
@@ -120,6 +124,7 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
                 fence?.let {
                     if (it.endLine()) {
                         fence = null
+                        codeLength = 0; codeRun = 0
                         if (it.length >= 3) scalarIndent = null
                     }
                 }
@@ -128,7 +133,21 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
                 sensitive = privateKey || quoted != null || awaitingValue || fence != null
             }
         }
+        private fun inspectCode(character: Char) {
+            if (character == '`') {
+                if (codeRun < Int.MAX_VALUE) codeRun++
+                return
+            }
+            // Only a complete run can open or end a span. Part/output boundaries do neither.
+            if (codeRun > 0) {
+                if (codeLength == 0) codeLength = codeRun
+                else if (codeRun == codeLength && codeRun < Int.MAX_VALUE) codeLength = 0
+                codeRun = 0
+            }
+            if (awaitingValue && labelCodeLength > 0 && codeLength == 0) labelCodeLength = 0
+        }
         private fun inspect(character: Char) {
+            inspectCode(character)
             if (atIndent) {
                 if (character == ' ' || character == '\t') {
                     if (indent < Int.MAX_VALUE) indent++
@@ -146,6 +165,7 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
                 // A confirmed inline close (or a short tilde scalar) releases this character
                 // to field scanning, so another credential on the same line is still found.
                 fence = null
+                codeLength = 0; codeRun = 0
                 continuation = false; field.setLength(0)
             }
             appendWindow(pem, character)
@@ -179,11 +199,13 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
             if (continuation) { sensitive = true; return }
             if (awaitingValue) {
                 sensitive = true
+                // A label-only span may end before its value. Do not split a longer run into
+                // a label close and a new value opener; inspectCode resolves the full run.
+                if (labelCodeLength > 0 && character == '`') return
                 if (character.isWhitespace()) return
                 if (labelClosing.isNotEmpty()) {
                     if (character == labelClosing[0]) {
                         labelClosing = labelClosing.drop(1)
-                        if (labelClosing.none { it == '`' }) labelCodeLength = 0
                         return
                     }
                     // A value can itself be styled inside a wider bold/code span. Only consume
@@ -226,8 +248,9 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
                     val opening = field.substring(0, match.range.first).takeLastWhile { it in "*_`" }
                     val closing = opening.reversed()
                     val consumed = match.groups[2]?.value.orEmpty().filter { it in "*_`" }
-                    labelClosing = if (closing.startsWith(consumed)) closing.drop(consumed.length) else ""
-                    labelCodeLength = labelClosing.count { it == '`' }
+                    labelClosing = (if (closing.startsWith(consumed)) closing.drop(consumed.length) else "")
+                        .filter { it != '`' }
+                    labelCodeLength = codeLength
                     field.setLength(0)
                 }
             }
