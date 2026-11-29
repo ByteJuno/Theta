@@ -96,7 +96,6 @@ internal fun PluginsScreen(
             if (filter.code) CodePackages(plugins, hostEnvironment, onOpenAccessibility, onToggle, onUninstall,
                 onRollback, onTool, onOpen)
             if (filter.environment) {
-                io.github.bytejuno.thetacore.web.WebSearchSettingsEntry()
                 PluginCard {
                     val state = strings.get(if (hookExpanded) R.string.plugins_expanded else R.string.plugins_collapsed)
                     TextButton(onClick = { hookExpanded = !hookExpanded },

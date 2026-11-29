@@ -35,6 +35,8 @@ internal class RootBridge(
     private val backend: RootBackend,
     private val onRootConfirmed: (Boolean) -> Unit = {},
     private val nowNanos: () -> Long = System::nanoTime,
+    private val onCleanupPending: (RootOutcome) -> Unit = {},
+    private val onCleanupComplete: () -> Unit = {},
 ) {
     suspend fun execute(command: String, timeoutMs: Long = 30_000): RootResult {
         require(command.isNotBlank() && command.length <= 16_384 && '\u0000' !in command)
@@ -59,13 +61,17 @@ internal class RootBridge(
             // The outer execution budget publishes logical timeout/cancellation independently.
             // Never return the worker (and its lease) while a privileged child is unconfirmed.
             withContext(NonCancellable) {
-                if (!process.actualExit) process.requestStop()
+                if (!process.actualExit) {
+                    onCleanupPending(outcome ?: RootOutcome.START_FAILED)
+                    process.requestStop()
+                }
                 while (!process.actualExit) delay(20)
                 onRootConfirmed(process.rootConfirmed)
                 val (stdout, stderr) = process.output()
                 result = RootResult(outcome ?: process.outcome, process.exitCode, stdout, stderr,
                     process.outputTruncated, process.actualExit, process.commandStarted)
                 process.close()
+                onCleanupComplete()
             }
         }
         return checkNotNull(result)

@@ -13,13 +13,17 @@ import android.view.accessibility.AccessibilityNodeInfo
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.sdk.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.Executor
 
 /** Enabled only by the user's Android Accessibility settings; never starts an enable prompt. */
 class ThetaAccessibilityService : AccessibilityService() {
     companion object {
+        private val readinessState = MutableStateFlow(false)
+        internal val readiness = readinessState.asStateFlow()
         @Volatile internal var connected: ThetaAccessibilityService? = null
-            private set
+            private set(value) { field = value; readinessState.value = value != null }
     }
     override fun onServiceConnected() { connected = this }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
