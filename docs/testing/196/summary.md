@@ -1,30 +1,29 @@
-# Issue 196 testing summary
+# Issue 196 validation
 
-Implementation SHA: `a1fc656b067f67ff9c0c746de9f3650ae29c2f69`
-Tested tree: `c62160b39bfee373d71d81a76e939f4a7a9dbca6`
-Base/final fetched main: `64c71d05068ea06ddb955ebcef8e9c319bde0e59` (included).
-Branch: `auto/196-settings-integration`. APK SHA: not generated.
+Implementation commit: `ab956c1b4b50997342d0df835243624fda61db81`
+Tested tree: `cc48df78c32f209d3e0c71559f115c82faa61330`
+Prior reviewed head: `05585cb2620a5224aec9ff0a8e9cb990ebe344b4`
+Main included at final validation: `64c71d05068ea06ddb955ebcef8e9c319bde0e59`
+APK / APK SHA-256: 未生成。
 
-## Scope
-Settings full-screen Web search migration and passive device permissions/control diagnostics; Root detection is explicit user action only. Reuses SettingsPage, WebSearchSettingsStore, RootBridge and existing system-settings helpers. Adds paired feature resources; no protected files or shared host entrypoint modifications.
+## Implemented
 
-## Results
-- Final preflight passed in 248.3s, strict configuration cache stored, --configuration-cache-problems=fail and --no-build-cache.
-- app: 1107 tests, 0 failures/errors, 9 skipped; agent-core: 743 tests, 0 failures/errors, 1 skipped. Counts derive from fresh XML for this run.
-- Resources, lint (0 errors, 120 warnings), storage-fixture source validation and compilation passed.
-- Windows targeted: 39/39, 70.4s. Linux/GPU via existing theta-gpu-test: 39/39, 114.7s. Both target the committed implementation tree.
-- 12 new permanent tests cover permission state combinations, explicit Root execution and cancellation cleanup, duplicate prevention, service connection/disconnection, system settings fallback, no Root on page entry/recomposition, hub routes, full-screen credential persistence and clear confirmation, small-screen English/Chinese large-font light/dark control layout, and removal of plugin search entry.
-- Existing navigation test iterates all destinations, including both new routes. Plugin label/uniqueness tests retained; acceptance script dependency inspection found no Web search references.
+Settings retains the full-screen Web search and device permission routes. This RETURN separates Root check outcome from cleanup ownership: timeout/cancellation is visible during cleanup; page reentry preserves result and guard; only confirmed cleanup restores the check button. The page explains the blocking reason and safe recovery in English and Chinese. No protected files or shared host entrypoints changed in this repair.
+
+## Checks on this implementation
+
+- `python scripts/preflight.py` passed in 276.4s: app 1112 tests / 9 skipped; agent-core 743 / 1 skipped; zero failures/errors. `:app:verifyUiResources` (904 English/Chinese keys), `:app:lintDebug` (0 errors/120 warnings), storage fixture source check/compile passed. Strict configuration cache stored, no build cache.
+- GPU `/opt/homelab-report/theta-gpu-test`: 38/38 affected tests passed in 150.5s on the tested tree. Includes production 30-second timeout with exited client/no receipts, duplicate guard, page cancellation/reentry, late cleanup, Root bridge/supervisor/tool regressions and Compose layout/semantics.
+- New layout checks cover English/light and Chinese/dark at 360dp and 1.6 font scale. They verify scroll reachability and action availability; visual acceptance is not claimed.
 
 ## Failure history retained
-- Initial compile: failed49.4s with exposed internal return type and protected service callback access; no tests ran.
-- Second compile: failed27.5s on remaining protected callback access; no tests ran.
-- Corrected test-only Unit return and Robolectric reflection invocation; third targeted run passed39/39. Assertions/timeouts retained.
-- Precommit observation gate stopped before commit on a new PR207 RETURN; raw remote comment and note retained. No OWNER marker. It is unrelated to issue196, remains unconsumed for scheduler; PR207 cursor/head/validation were not rebound.
 
-## Evidence and limits
-Evidence directory: `E:\Desktop\AI研究\theta-auto-loop\event-runs\966994e6-635a-453f-8866-d2c90917b06a`. Logs and XML are outside Git. Commit tree equals tested tree; writer did not commit this summary, push or create a PR.
+- Prior implementation a1fc656: initial test compilation attempts failed (49.4s and 27.5s, zero tests); fixed return typing/protected lifecycle test invocation, then prior preflight/GPU passed. Those results remain bound to that older SHA.
+- Reviewer on 05585cb: GPU diagnostic fixture1/1 confirmed the defect: client exited1 with Permission denied/no receipts, still checking with no answer at31s; page cancellation retained guard without visible recovery. Original verdict, metadata and complete execution log archived in this run. The diagnostic success demonstrated the defect, not functional acceptance.
+- This round initial targeted run38 tests,1 failure,6 skips in101.0s: page-removal test did not await recomposition. Added explicit idle synchronization, kept all assertions/timeouts/cleanup conditions. Isolated regression1/1 passed27.3s; final full preflight and GPU passed.
 
-未生成 APK（APK SHA 未生成）；未操作手机或模拟器；当前构建视觉未验证。Compose/Robolectric 覆盖中英文360dp小屏、1.6倍字体、明暗主题下相关控件布局和语义交互，不替代 APK 截图验收。Root 后端测试使用受控进程夹具，未验证实际 su/Root 管理器授权、真实无障碍设置往返、悬浮窗授权/OEM差异、API33实体设备、R8及签名。S1/S2三份验收脚本已检查依赖节点且未修改，插件节点定向测试通过，实际设备脚本由独立审核端执行。CI尚未触发，发布器及独立审核仍须检查最新远端、CI与正式回归。
+## Limits and continuation
 
-Reviewer focus: actual Settings → Web search save/clear/back; Settings → Device permissions, zero unsolicited Root prompt on entry/recreation; explicit Root grant/deny; accessibility connection and overlay permission refresh after returning from system settings; small-screen/large-font English/Chinese light/dark screenshots with exact APK identity.
+未生成 APK（APK SHA 未生成）；未操作手机或模拟器；当前构建视觉未验证。Compose/Robolectric 覆盖中英文360dp小屏、1.6倍字体、明暗主题下新增阻塞提示可达性和页面取消/重进/迟到清理交互，不替代当前 APK 截图或真实 Root 管理器授权验收。无回执用例使用已退出的受控 su 客户端与真实 SuRootProcess 回执判断，验证未改动的生产30秒期限；并未调用实际 su。进程内状态跨页面保持，不宣称跨应用进程持久化或以重开应用证明清理；持续阻塞提示重启设备后再试。API33设备/OEM行为、R8/签名、S1/S2正式设备回归与新head CI仍由发布器/独立审核端继续。
+
+Evidence directory: `E:\Desktop\AI研究\theta-auto-loop\event-runs\c1c1e4d9-4043-41ae-971a-412230031edc`. Raw logs/XML/archive are outside Git. The writer did not change docs/testing/196/summary.md, push, update PR or merge. Publisher must recheck remote branch/main before publishing; independent reviewer owns CI, formal regression and merge. PR207 new RETURN is a separate pending event and its cursor was not consumed.
