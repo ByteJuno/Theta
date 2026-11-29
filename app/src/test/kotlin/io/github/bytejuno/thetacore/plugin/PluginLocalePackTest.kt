@@ -28,6 +28,22 @@ class PluginLocalePackTest {
         }
     }
 
+    @Test fun damagedTranslationsRemainPreviewableInBothDirectories() {
+        val root = Files.createTempDirectory("language-preview").toFile()
+        try {
+            val catalog = PluginDataCatalog(root, 1)
+            val installed = installPromptBundle(catalog, mapOf(
+                "theta-plugin.json" to """{"schema":1,"type":"data","id":"test.locales","name":"Languages","version":"1","versionCode":1,"apiLevel":1,"provides":["locales"]}""",
+                "lang/fr.json" to """{"language_title":"Langue"}""",
+                "lang/de.json" to "a\u0000b", "locales/it.json" to "a\u0000b",
+            ))
+            for (path in listOf("lang/de.json", "locales/it.json")) {
+                assertEquals("a\uFFFDb", catalog.content(installed, path).text)
+            }
+            assertEquals("fr", catalog.readLocalePacks(installed) {}.single().locale.language)
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun catalogIsolatesMalformedOversizedAndAmbiguousFiles() {
         val root = Files.createTempDirectory("locale-catalog").toFile()
         try {
