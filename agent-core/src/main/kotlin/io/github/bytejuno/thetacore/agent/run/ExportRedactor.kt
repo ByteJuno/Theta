@@ -31,7 +31,14 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
         private var awaitingValue = false
         private var quoted: Char? = null
         private var escaped = false
-        private var blockIndent: Int? = null
+        private var scalarIndent: Int? = null
+        private var valueIndent = 0
+        private var indent = 0
+        private var atIndent = true
+        private var continuation = false
+        private var sensitive = false
+        private val field = StringBuilder()
+        private val pem = StringBuilder()
         private val pending = StringBuilder()
         private val line = StringBuilder()
         private var oversized = false
@@ -43,14 +50,14 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
                     drainSecret(final = false)
                 }
                 // An opaque over-limit part must not swallow the next readable text block.
-                if (oversized) { flushLine(); output.write("\n") }
+                if (oversized) { flushLine(endOfLine = false); output.write("\n") }
             }
             drainSecret(final = true)
             flushLine()
         }
 
         // Match configured secrets before splitting lines; adjacent text parts are a continuous input.
-        // Retained memory is bounded by one line plus the longest configured secret.
+        // Retained memory is bounded by one line, two small context windows and the longest secret.
         private fun drainSecret(final: Boolean) {
             while (pending.isNotEmpty()) {
                 val prefix = secrets.any { it.startsWith(pending) }
@@ -66,51 +73,85 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
         private fun emit(text: String) { for (character in text) accept(character) }
         private fun accept(character: Char) {
             if (character == '\n') { flushLine(); output.write("\n") }
-            else if (line.length < 65_536) line.append(character)
-            else oversized = true
+            else {
+                // Inspect even characters omitted from the output buffer. Truncation is not a
+                // syntax boundary: a credential or PEM header can start after the line cap.
+                inspect(character)
+                if (line.length < 65_536) line.append(character) else oversized = true
+            }
         }
-        private fun flushLine() {
+        private fun flushLine(endOfLine: Boolean = true) {
             val raw = line.toString()
-            val safe = redactLine(raw)
-            output.write(if (oversized) "[Long content omitted]" else safe)
+            output.write(when {
+                oversized -> "[Long content omitted]"
+                sensitive || (atIndent && scalarIndent != null) -> "[REDACTED]"
+                else -> redactLine(raw)
+            })
             line.setLength(0); oversized = false
+            if (endOfLine) {
+                indent = 0; atIndent = true; continuation = false
+                field.setLength(0); pem.setLength(0)
+                sensitive = privateKey || quoted != null || awaitingValue
+            }
         }
-        private fun closeQuote(text: String, start: Int = 0) {
-            for (i in start until text.length) {
-                val character = text[i]
+        private fun inspect(character: Char) {
+            if (atIndent) {
+                if (character == ' ' || character == '\t') {
+                    if (indent < Int.MAX_VALUE) indent++
+                } else {
+                    atIndent = false
+                    scalarIndent?.let {
+                        continuation = indent > it
+                        if (!continuation) scalarIndent = null
+                    }
+                }
+            }
+            appendWindow(pem, character)
+            // Incomplete or unfamiliar PEM headers are conservatively private until a complete
+            // end marker. No body is released merely because the header exceeded a buffer.
+            if (character == 'N' && pem.endsWith("-----BEGIN")) privateKey = true
+            if (privateKey) {
+                sensitive = true
+                if (character == '-' && PEM_END.containsMatchIn(pem)) privateKey = false
+                return
+            }
+            if (quoted != null) {
+                sensitive = true
                 if (escaped) escaped = false
                 else if (character == '\\') escaped = true
-                else if (character == quoted) { quoted = null; return }
+                else if (character == quoted) { quoted = null; field.setLength(0) }
+                return
+            }
+            if (continuation) { sensitive = true; return }
+            if (awaitingValue) {
+                sensitive = true
+                if (character.isWhitespace()) return
+                awaitingValue = false
+                field.setLength(0)
+                if (character in "\"'") {
+                    quoted = character; escaped = false
+                    return
+                }
+                // YAML plain scalars and |/> blocks both consume more-indented lines.
+                scalarIndent = valueIndent
+            }
+            // Normalize only the recognition window, never output. Arbitrarily long whitespace
+            // between a field name and ':' must not erase the pending field name.
+            val normalized = if (character.isWhitespace()) ' ' else character
+            if (normalized != ' ' || field.lastOrNull() != ' ') appendWindow(field, normalized)
+            if (character in ":=：" || character.isWhitespace()) {
+                val match = CREDENTIAL.find(field)
+                if (match != null && match.range.last == field.length - 1) {
+                    sensitive = true; awaitingValue = true; valueIndent = indent
+                    scalarIndent = null; field.setLength(0)
+                }
             }
         }
-        private fun value(text: String, indent: Int) {
-            val rest = text.trimStart()
-            when {
-                rest.isEmpty() -> awaitingValue = true
-                rest.first() in "\"'" -> { quoted = rest.first(); escaped = false; closeQuote(rest, 1) }
-                rest.matches(Regex("[|>][+-]?[0-9]?\\s*")) -> blockIndent = indent
-            }
+        private fun appendWindow(window: StringBuilder, character: Char) {
+            if (window.length == 128) window.deleteCharAt(0)
+            window.append(character)
         }
         private fun redactLine(input: String): String {
-            if (input.contains("-----BEGIN") && input.contains("PRIVATE KEY-----")) privateKey = true
-            if (privateKey) {
-                if (input.contains("-----END") && input.contains("PRIVATE KEY-----")) privateKey = false
-                return "[REDACTED]"
-            }
-            if (quoted != null) { closeQuote(input); return "[REDACTED]" }
-            val indent = input.takeWhile { it == ' ' || it == '\t' }.length
-            blockIndent?.let {
-                if (input.isBlank() || indent > it) return "[REDACTED]"
-                blockIndent = null
-            }
-            if (awaitingValue) {
-                if (input.isNotBlank()) { awaitingValue = false; value(input, indent) }
-                return "[REDACTED]"
-            }
-            CREDENTIAL.find(input)?.let {
-                value(input.substring(it.range.last + 1), indent)
-                return "[REDACTED]"
-            }
             var text = TOKEN.replace(input, "[REDACTED]")
             text = URL.replace(text, "[URL omitted]")
             text = BINARY.replace(text, "[Encoded content omitted]")
@@ -120,6 +161,7 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
     }
     override fun toString() = "ExportRedactor([REDACTED])"
     companion object {
+        private val PEM_END = Regex("-----END [A-Z0-9 ]+-----$")
         private val CREDENTIAL = Regex("(?i)(?:api[ _-]?key|access[ _-]?token|refresh[ _-]?token|id[ _-]?token|client[ _-]?secret|password|passwd|authorization|cookie|credential|secret|密钥|密码|令牌|凭据|\\btoken\\b)[\\\"'\\s]*[:=：]|\\b(?:bearer|basic)\\s+")
         private val TOKEN = Regex("(?:\\b(?:sk-|gh[pousr]_|github_pat_|AIza)[A-Za-z0-9_-]+|\\beyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)?)")
         private val URL = Regex("(?i)(?:https?://|data:|file:|content:)[^\\s<>]+")

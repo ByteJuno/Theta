@@ -11,6 +11,75 @@ import java.time.Instant
 import kotlin.test.*
 
 class SessionMarkdownExportTest {
+    @Test fun multipleCredentialFieldsKeepFollowingValuesPrivateInTitleAndBody() {
+        assertPrivateExport(
+            "{\"password\":\"first-value\",\"access_token\":\n\"second-value-private\"\n}\nordinary prose",
+            listOf("first-value", "second-value-private"), "ordinary prose")
+        assertPrivateExport(
+            "password: \"first-fragment\nlast-fragment\", access_token:\n\"second-value-private\"\nordinary prose",
+            listOf("first-fragment", "last-fragment", "second-value-private"), "ordinary prose")
+        assertPrivateExport(
+            "{\"password\":\"first\\\"quoted-value\",\"access_token\":\n\"second-value-private\"\n}\nordinary prose",
+            listOf("quoted-value", "second-value-private"), "ordinary prose")
+    }
+    @Test fun yamlPlainCredentialContinuationsArePrivateInTitleAndBody() {
+        assertPrivateExport(
+            "password: first-fragment\n  continuation-private\n\n  final-fragment\nother: ordinary prose",
+            listOf("first-fragment", "continuation-private", "final-fragment"), "other: ordinary prose")
+    }
+    @Test fun oversizedLinesStillTrackSensitiveContextInTitleAndBody() {
+        for (padding in listOf(65_530, 65_536, 200_000)) {
+            assertPrivateExport(
+                " ".repeat(padding) + "-----BEGIN PRIVATE KEY-----\nprivate-pem-body\n-----END PRIVATE KEY-----\nordinary prose",
+                listOf("private-pem-body"), "ordinary prose")
+            assertPrivateExport(
+                "x".repeat(padding) + " access_token:\n\"long-line-value-private\"\nordinary prose",
+                listOf("long-line-value-private"), "ordinary prose")
+            assertPrivateExport(
+                "password" + " ".repeat(padding) + ": first-fragment\n  continuation-private\nordinary prose",
+                listOf("first-fragment", "continuation-private"), "ordinary prose")
+        }
+        val boundary = StringWriter()
+        ExportRedactor().stream(boundary).block(sequenceOf(
+            " ".repeat(65_536) + "-----BE", "GIN PRIVATE KEY-----\nprivate-pem-body\n-----END PRIVATE KEY-----\nordinary prose"))
+        assertFalse(boundary.toString().contains("private-pem-body"))
+        assertTrue(boundary.toString().contains("ordinary prose"))
+        val unknown = ExportRedactor().text(" ".repeat(65_536) + "-----BEGIN UNRECOGNIZED\nprivate-unknown-body")
+        assertFalse(unknown.contains("private-unknown-body"))
+        // Feed far more data than the line cap without collecting the input or output.
+        val sink = object : Writer() {
+            var written = 0
+            override fun write(chars: CharArray, offset: Int, length: Int) { written += length }
+            override fun flush() {}
+            override fun close() {}
+        }
+        val stream = ExportRedactor().stream(sink)
+        stream.block(sequence {
+            repeat(256) { yield("x".repeat(65_537)) }
+            yield("\nordinary prose")
+        })
+        assertTrue(sink.written < 20_000)
+    }
+    private fun assertPrivateExport(input: String, secrets: List<String>, following: String) = database().use { db ->
+        SqliteRunHistory.create(db, "s").use { history ->
+            history.append(0, listOf(message(Role.USER, textPart(input))))
+            // Both automatic and explicit titles use the same redaction before compaction.
+            for (title in listOf(null, input)) {
+                val out = StringWriter()
+                exportSessionMarkdown(history, title, out, ExportRedactor())
+                val markdown = out.toString()
+                val heading = markdown.substringBefore('\n')
+                val body = markdown.substringAfter("## User\n\n")
+                for (secret in secrets) {
+                    assertFalse(heading.contains(secret), "title leaked $secret")
+                    assertFalse(body.contains(secret), "body leaked $secret")
+                }
+                assertTrue(body.contains(following), "following prose missing")
+                assertTrue(heading.length <= 128)
+                assertTrue(markdown.length < 1500)
+            }
+        }
+    }
     @Test fun credentialsKeepContextAcrossLinesPartsAndBatches() = database().use { db ->
         SqliteRunHistory.create(db,"s").use { h ->
             h.append(0,listOf(message(Role.USER,textPart("{\n\"password\":\n"), textPart("\"hidden-value\"\n}\nordinary prose"))))
