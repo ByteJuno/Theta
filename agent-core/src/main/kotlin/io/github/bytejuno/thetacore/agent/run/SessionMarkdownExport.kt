@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.agent.run
 
+import io.github.bytejuno.thetacore.agent.ledger.SESSION_TITLE_LIMIT
 import io.github.bytejuno.thetacore.agent.protocol.*
 import java.io.Writer
 import java.time.Instant
@@ -13,7 +14,8 @@ fun exportSessionMarkdown(history: SqliteRunHistory, title: String?, output: Wri
     fun body(text: String) = body(sequenceOf(text))
     val titleParts = title?.let { sequenceOf(it) } ?: history.firstExportUserMessage()?.parts
         ?.asSequence()?.filterIsInstance<ContentPart.Text>()?.map { exportText(it.text) } ?: emptySequence()
-    output.write("# ${redactor.title(titleParts)}\n\n")
+    val titleLimit = if (title == null) SESSION_PREVIEW_CHARACTERS else SESSION_TITLE_LIMIT
+    output.write("# ${redactor.title(titleParts, titleLimit)}\n\n")
     output.write("Exported: $exportedAt\n\n")
     output.write("> Redacted export. Tool arguments/results, URLs, attachments and long content are omitted.\n\n")
     history.exportBatches { messages ->

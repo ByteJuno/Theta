@@ -12,6 +12,18 @@ import java.time.Instant
 import kotlin.test.*
 
 class SessionMarkdownExportTest {
+    @Test fun explicitExportTitleKeepsAll120CodePointsWhileAutomaticTitleRemainsAPreview() = database().use { db ->
+        val title = "🎵".repeat(119) + "A"
+        SqliteRunHistory.create(db, "s").use { history ->
+            history.append(0, listOf(message(Role.USER, textPart(title))))
+            for ((custom, expected) in listOf(title to title, null to ("🎵".repeat(59) + "…"))) {
+                val out = StringWriter()
+                exportSessionMarkdown(history, custom, out, ExportRedactor())
+                assertEquals("# " + expected, out.toString().lineSequence().first())
+            }
+        }
+    }
+
     @Test fun configuredSecretsCannotHideCredentialSyntaxFromTheScanner() {
         val configured = listOf("password", "token", "secret", "'first", "use `", "https", "sk-")
         for (label in listOf("password", "access_token", "client_secret")) {

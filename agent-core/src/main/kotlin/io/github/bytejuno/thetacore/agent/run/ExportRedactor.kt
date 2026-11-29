@@ -11,7 +11,7 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
     fun write(input: String, output: Writer) { stream(output).block(sequenceOf(input)) }
     internal fun stream(output: Writer) = Stream(output)
 
-    internal fun title(parts: Sequence<String>): String {
+    internal fun title(parts: Sequence<String>, maxCharacters: Int): String {
         // Continue inspecting the complete input, but retain only a bounded, already-safe prefix.
         val prefix = StringBuilder()
         val output = object : Writer() {
@@ -23,7 +23,7 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
             override fun close() {}
         }
         stream(output).block(parts)
-        return compactSessionPreview(sequenceOf(prefix.toString())).ifEmpty { "Conversation" }
+        return compactSessionPreview(sequenceOf(prefix.toString()), maxCharacters).ifEmpty { "Conversation" }
     }
 
     /** One stream per document body: credential/PEM context survives part and message boundaries. */

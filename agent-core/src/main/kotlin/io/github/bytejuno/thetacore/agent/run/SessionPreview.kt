@@ -51,13 +51,13 @@ internal fun firstUserText(message: Message): String? {
 }
 
 /** Bounded output and no join/regex copy of an arbitrarily long input; preserve code points. */
-internal fun compactSessionPreview(parts: Sequence<String>): String {
+internal fun compactSessionPreview(parts: Sequence<String>, maxCharacters: Int = SESSION_PREVIEW_CHARACTERS): String {
     val out = StringBuilder()
     var count = 0
     var space = false
     var lastStart = 0
     fun append(codePoint: Int): Boolean {
-        if (count == SESSION_PREVIEW_CHARACTERS) {
+        if (count == maxCharacters) {
             out.setLength(lastStart)
             out.append('\u2026')
             return false
