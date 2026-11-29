@@ -1,5 +1,32 @@
 # Issue 195 validation
 
+Current implementation: `3d8a3741e5b2c6a25c60115e6306bbb572a822f3`
+Validated tree: `e862b69549992da6ca90703b98a6bb996f5ed07f`
+Branch: `auto/195-session-management`
+APK SHA: not generated.
+
+Merged current main after the verified conflict RETURN. Resolved the sole conflict in ChatSessionOwner by keeping the session-management delegate alongside main's explicit three-argument entry adapter, scheduled-run overrides and scheduled-run delegate. The adapter calls the new bindEntry signature with its default interactive context. Main's scheduled provider snapshot and this PR's export-only credential extraction both remain present. Host entry points remain brief wiring. No additional source refactor, dependencies or protected-file edits; docs/testing/195/summary.md remains unchanged for the publisher.
+
+Implementation `3d8a3741e5b2c6a25c60115e6306bbb572a822f3`; validated tree `e862b69549992da6ca90703b98a6bb996f5ed07f`. Included main `64c71d05068ea06ddb955ebcef8e9c319bde0e59` and remote PR branch `bfed0e78a3d0f6055ac328eeacde287be762f5a8` after final fetch. Merge commit tree exactly matches both validation inputs.
+
+Full `python scripts/preflight.py` passed in 316.2s with strict configuration cache stored and build cache disabled. Fresh app results: 1105 tests, 0 failures/errors, 9 skips (1096 passed). Agent-core was UP-TO-DATE: its subtree `a36564516b11dabdf55b211a0684550a2b278b2c` and relevant SDK/root build inputs are identical to implementation `ec17e1f3e3ddb1af696c73b82ab38c6aa2d6d3ee`; reuse its 764 tests / 0 failures/errors / 1 skip, without claiming a fresh full core run. Storage fixture source/compile, 884 bilingual resource keys and lint passed (0 errors, 121 warnings).
+
+Specified GPU `/opt/homelab-report/theta-gpu-test` passed 55/55 in 125.9s on the same merged tree; TEST_HOST=gpu, GRADLE_EXIT=0. Covered SessionMarkdownExportTest, ChatSessionManagementTest, ChatEntrySessionsTest and ChatScheduled*Test, including scheduled queue, presence, recovery and outcome behavior. No assertions/timeouts changed; no new tests required for this wiring-only merge resolution.
+
+Failure history for this conflict round (original evidence retained locally):
+- GitHub reported the PR conflicted with main 64c71d05; after fetch, the only textual conflict was ChatSessionOwner wiring.
+- First merge exited 128 before mutation because Git committer identity was unset. Repeated with the required per-command ByteJuno identity; merge returned the expected conflict, then it was resolved and validated.
+- First broad rules/state output had encoding/truncation and rg was unavailable. Rules were reread completely as UTF-8 and full state parsed before lock acquisition; Python/git used for searches.
+- No tests failed in this round. A read-only thread snapshot during the full app suite showed active plugin-test execution; the same run completed successfully without interruption or timeout changes. All earlier privacy-test failures remain below with their original SHAs.
+
+未生成 APK（APK SHA 未生成），未操作手机或模拟器，当前构建视觉未验证。本轮仅解决宿主接线合并冲突，无新增界面行为。GPU 为 JVM/Compose/Robolectric 回归，不替代当前 APK 的系统保存选择器、文件提供方失败/进程重建、小屏/大字体/中英文/明暗主题及 API33 设备验收。原导出的 8 MiB 单批次安全拒绝、超长行/附件/原始工具数据/URL 省略和保守脱敏限制保持。新 head CI、R8/签名及正式最终回归由发布器和独立审核端继续。
+
+Raw evidence: `E:\Desktop\AI研究\theta-auto-loop\event-runs\122dc400-b167-4e3a-807f-b3544550f686`. Writer committed the verified merge only; publisher owns the unique summary and remote publication.
+
+## Preserved previous evidence and failure history (historical SHAs only)
+
+# Issue 195 validation
+
 Current implementation: `ec17e1f3e3ddb1af696c73b82ab38c6aa2d6d3ee`
 Validated tree: `2f7e76de086425fe9820df1b94c730bae2954919`
 Base included: `a7a42a85f44418be33b7e77635f38f28d6e47a7d`
