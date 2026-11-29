@@ -15,7 +15,13 @@
     <string name="device_root_success">已确认 Root 权限。</string>
     <string name="device_root_denied">Root 权限被拒绝。可在 Root 管理器中允许 Theta 后重试。</string>
     <string name="device_root_unavailable">当前设备无法使用 Root。</string>
-    <string name="device_root_failed">Root 检测未成功完成。请检查 Root 管理器后重试。</string>
+    <string name="device_root_failed">Root 检测未成功完成。请检查 Root 管理器，待检测按钮可用后重试。</string>
+    <string name="device_root_timeout">Root 检测已超时，未能确认 Root 权限。</string>
+    <string name="device_root_cancelled">Root 检测已取消。</string>
+    <string name="device_root_cleanup_waiting">等待清理确认</string>
+    <string name="device_root_cleanup_blocked">上次 Root 进程尚未确认清理，暂时不能再次检测。授权弹窗或 Root 客户端关闭不代表清理完成。</string>
+    <string name="device_root_cleanup_recovery">可以离开此页，确认清理完成后检测按钮会恢复。重新打开页面或应用不能证明清理完成。若持续无法检测，请先重启设备，再重新检测。</string>
+    <string name="device_root_cleanup_complete">已确认清理完成，可以重新检测。</string>
     <string name="device_accessibility_title">无障碍控屏服务</string>
     <string name="device_accessibility_ready">Theta 无障碍服务已连接，可以使用。</string>
     <string name="device_accessibility_not_ready">Theta 无障碍服务未开启或尚未连接。请在系统无障碍设置中启用 Theta。</string>

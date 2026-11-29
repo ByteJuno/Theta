@@ -15,7 +15,13 @@
     <string name="device_root_success">Root permission confirmed.</string>
     <string name="device_root_denied">Root permission was denied. You can allow Theta in your Root manager and try again.</string>
     <string name="device_root_unavailable">Root is unavailable on this device.</string>
-    <string name="device_root_failed">Root check did not complete successfully. Check your Root manager and try again.</string>
+    <string name="device_root_failed">Root check did not complete successfully. Check your Root manager. Retry when the check button is available.</string>
+    <string name="device_root_timeout">Root check timed out. Root permission could not be confirmed.</string>
+    <string name="device_root_cancelled">Root check was cancelled.</string>
+    <string name="device_root_cleanup_waiting">Waiting for cleanup</string>
+    <string name="device_root_cleanup_blocked">The previous Root process has not confirmed cleanup. Another check is blocked, even if the permission prompt or Root client has closed.</string>
+    <string name="device_root_cleanup_recovery">You can leave this page. The check button becomes available after cleanup is confirmed. Reopening the page or app does not prove cleanup. If this remains blocked, restart the device before checking again.</string>
+    <string name="device_root_cleanup_complete">Cleanup is confirmed. You can check again.</string>
     <string name="device_accessibility_title">Accessibility screen control</string>
     <string name="device_accessibility_ready">Theta accessibility service is connected and ready.</string>
     <string name="device_accessibility_not_ready">Theta accessibility service is off or not yet connected. Enable Theta in system accessibility settings.</string>

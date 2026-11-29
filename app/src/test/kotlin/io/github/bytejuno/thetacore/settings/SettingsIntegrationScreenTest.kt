@@ -10,7 +10,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.Density
 import io.github.bytejuno.thetacore.R
-import io.github.bytejuno.thetacore.root.RootPermissionCheck
+import io.github.bytejuno.thetacore.root.*
 import io.github.bytejuno.thetacore.storage.AesGcmSecretCipher
 import io.github.bytejuno.thetacore.web.*
 import kotlinx.coroutines.*
@@ -68,7 +68,10 @@ class SettingsIntegrationScreenTest {
         var redraw by mutableStateOf(false)
         screen(content = {
             Text(if (redraw) "B" else "A")
-            DevicePermissionsScreen(back = {}, checkPermission = { checks++; RootPermissionCheck.UNAVAILABLE })
+            DevicePermissionsScreen(back = {}, checkPermission = { context ->
+                checks++
+                RootRuntime.checkPermission(context, RootBackend { throw java.io.IOException() })
+            })
         }) { activity ->
             assertEquals(0, checks)
             rule.runOnIdle { redraw = true }; rule.waitForIdle()
@@ -82,7 +85,7 @@ class SettingsIntegrationScreenTest {
     private fun permissionsLayout(fontScale: Float, dark: Boolean) {
         var root = 0; var accessibility = 0; var overlay = 0
         screen(fontScale, dark, content = {
-            DevicePermissionsContent(DevicePermissionsStatus(false, true, false), false, RootPermissionCheck.DENIED,
+            DevicePermissionsContent(DevicePermissionsStatus(false, true, false), RootPermissionState(result = RootPermissionCheck.DENIED),
                 true, {}, { root++ }, { accessibility++ }, { overlay++ })
         }) { activity ->
             rule.onNodeWithText(activity.getString(R.string.device_control_accessibility)).assertExists()
@@ -102,11 +105,78 @@ class SettingsIntegrationScreenTest {
 
     @Test fun checkingDisablesRepeatedRootActionAndShowsProgress() {
         screen(content = {
-            DevicePermissionsContent(DevicePermissionsStatus(true, true, null), true, null, false, {},
+            DevicePermissionsContent(DevicePermissionsStatus(true, true, null), RootPermissionState(inFlight = true), false, {},
                 { error("Disabled") }, {}, {})
         }) { activity ->
             rule.onNodeWithText(activity.getString(R.string.device_control_root)).assertExists()
             rule.onNodeWithText(activity.getString(R.string.device_root_checking)).performScrollTo().assertIsNotEnabled()
+        }
+    }
+
+    private fun blockedPermissionsLayout(dark: Boolean) {
+        screen(1.6f, dark, content = {
+            DevicePermissionsContent(DevicePermissionsStatus(false, true, false),
+                RootPermissionState(inFlight = true, result = RootPermissionCheck.TIMED_OUT), false, {},
+                { error("Cleanup still owns the process") }, {}, {})
+        }) { activity ->
+            rule.onNodeWithText(activity.getString(R.string.device_root_cleanup_waiting))
+                .performScrollTo().assertIsNotEnabled()
+            for (id in listOf(R.string.device_root_timeout, R.string.device_root_cleanup_blocked,
+                R.string.device_root_cleanup_recovery, R.string.device_accessibility_open, R.string.device_overlay_open)) {
+                val node = rule.onNodeWithText(activity.getString(id)).performScrollTo().assertIsDisplayed()
+                val bounds = node.fetchSemanticsNode().boundsInRoot
+                assertTrue("$id $bounds", bounds.left >= 0f && bounds.right <= 360f)
+            }
+        }
+    }
+    @Test fun englishBlockedStateExplainsSafeRecoveryAtLargeText() = blockedPermissionsLayout(false)
+    @Test @Config(qualifiers = "zh-w360dp-h640dp-mdpi")
+    fun chineseBlockedStateExplainsSafeRecoveryAtLargeText() = blockedPermissionsLayout(true)
+
+    @Test fun cancelledPageReentryKeepsResultAndGuardUntilLateCleanup() = runBlocking<Unit> {
+        val started = CompletableDeferred<Unit>()
+        val stopped = CompletableDeferred<Unit>()
+        val process = object : RootProcess {
+            override val rootConfirmed = false
+            override val commandStarted = true
+            @Volatile override var actualExit = false
+            override val outcome = RootOutcome.START_FAILED
+            override val exitCode: Int? = null
+            override val outputTruncated = false
+            override fun requestStop() { stopped.complete(Unit) }
+            override fun output() = "" to ""
+            override fun close() { check(actualExit) }
+        }
+        var shown by mutableStateOf(true)
+        var starts = 0
+        try {
+            screen(content = {
+                if (shown) DevicePermissionsScreen(back = {}, checkPermission = { context ->
+                    RootRuntime.checkPermission(context, RootBackend { starts++; started.complete(Unit); process })
+                })
+            }) { activity ->
+                rule.onNodeWithText(activity.getString(R.string.device_root_check)).performScrollTo().performClick()
+                rule.waitUntil { started.isCompleted }
+                rule.runOnIdle { shown = false }; rule.waitForIdle()
+                rule.onNodeWithText(activity.getString(R.string.device_root_checking)).assertDoesNotExist()
+                rule.waitUntil { stopped.isCompleted }
+                rule.runOnIdle { shown = true }; rule.waitForIdle()
+                rule.onNodeWithText(activity.getString(R.string.device_root_cancelled)).performScrollTo().assertIsDisplayed()
+                rule.onNodeWithText(activity.getString(R.string.device_root_cleanup_waiting))
+                    .performScrollTo().assertIsNotEnabled()
+                rule.onNodeWithText(activity.getString(R.string.device_root_cleanup_recovery)).performScrollTo().assertIsDisplayed()
+                assertEquals(1, starts)
+                assertNull(runBlocking { RootRuntime.checkPermission(activity, RootBackend { error("Unsafe retry") }) })
+                process.actualExit = true
+                rule.waitUntil { !RootRuntime.permissionCheck.value.inFlight }
+                rule.onNodeWithText(activity.getString(R.string.device_root_cancelled)).performScrollTo().assertIsDisplayed()
+                rule.onNodeWithText(activity.getString(R.string.device_root_cleanup_complete)).performScrollTo().assertIsDisplayed()
+                rule.onNodeWithText(activity.getString(R.string.device_root_check)).performScrollTo().assertIsEnabled()
+                assertEquals(1, starts)
+            }
+        } finally {
+            process.actualExit = true
+            withTimeout(5_000) { while (RootRuntime.permissionCheck.value.inFlight) delay(20) }
         }
     }
 

@@ -2,20 +2,28 @@ package io.github.bytejuno.thetacore.root
 
 import android.content.Context
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 
-internal enum class RootPermissionCheck { CONFIRMED, DENIED, UNAVAILABLE, FAILED }
+internal enum class RootPermissionCheck { CONFIRMED, DENIED, UNAVAILABLE, FAILED, TIMED_OUT, CANCELLED }
+
+/** Logical result and process ownership are independent, and survive page recreation. */
+internal data class RootPermissionState(val inFlight: Boolean = false, val result: RootPermissionCheck? = null) {
+    val checking get() = inFlight && result == null
+    val cleanupPending get() = inFlight && result != null
+}
 
 /** Advisory last explicit execution observation, never an authorization grant. */
 internal object RootRuntime {
     private val readyState = MutableStateFlow(false)
     val readiness = readyState.asStateFlow()
     val rootReady get() = readiness.value
-    private val checkingState = MutableStateFlow(false)
-    val checking = checkingState.asStateFlow()
+    private val permissionState = MutableStateFlow(RootPermissionState())
+    val permissionCheck = permissionState.asStateFlow()
     fun tool(context: Context) = HostRootTool(RootBridge(
         SuRootBackend(File(context.noBackupFilesDir, "root-calls")), onRootConfirmed = { readyState.value = it },
     ))
@@ -24,17 +32,44 @@ internal object RootRuntime {
     suspend fun checkPermission(context: Context,
         backend: RootBackend = SuRootBackend(File(context.noBackupFilesDir, "root-calls")),
     ): RootPermissionCheck? {
-        if (!checkingState.compareAndSet(false, true)) return null
+        val previous = permissionState.value
+        if (previous.inFlight || !permissionState.compareAndSet(previous, RootPermissionState(inFlight = true))) return null
+        var cleanupConfirmed = true // No process exists until start returns one.
         return try {
             val result = withContext(Dispatchers.IO) {
-                RootBridge(backend, onRootConfirmed = { readyState.value = it }).execute("id -u")
+                RootBridge(RootBackend { command -> backend.start(command).also { cleanupConfirmed = false } },
+                    onRootConfirmed = { readyState.value = it },
+                    onCleanupPending = { outcome ->
+                        readyState.value = false
+                        permissionState.update { it.copy(result = when (outcome) {
+                            RootOutcome.TIMED_OUT -> RootPermissionCheck.TIMED_OUT
+                            RootOutcome.CANCELLED -> RootPermissionCheck.CANCELLED
+                            else -> RootPermissionCheck.FAILED
+                        }) }
+                    },
+                    onCleanupComplete = { cleanupConfirmed = true },
+                ).execute("id -u")
             }
-            when {
+            val answer = when {
                 result.outcome == RootOutcome.COMPLETED && result.exitCode == 0 && result.stdout.trim() == "0" -> RootPermissionCheck.CONFIRMED
                 result.outcome == RootOutcome.DENIED -> RootPermissionCheck.DENIED
                 result.outcome == RootOutcome.UNAVAILABLE -> RootPermissionCheck.UNAVAILABLE
+                result.outcome == RootOutcome.TIMED_OUT -> RootPermissionCheck.TIMED_OUT
+                result.outcome == RootOutcome.CANCELLED -> RootPermissionCheck.CANCELLED
                 else -> RootPermissionCheck.FAILED
             }
-        } finally { checkingState.value = false }
+            permissionState.update { it.copy(result = answer) }
+            answer
+        } catch (cancelled: CancellationException) {
+            permissionState.update { it.copy(result = it.result ?: RootPermissionCheck.CANCELLED) }
+            throw cancelled
+        } catch (_: Exception) {
+            readyState.value = false
+            permissionState.update { it.copy(result = it.result ?: RootPermissionCheck.FAILED) }
+            permissionState.value.result
+        } finally {
+            // Even an unexpected cleanup failure cannot release an unconfirmed process.
+            permissionState.update { it.copy(inFlight = !cleanupConfirmed) }
+        }
     }
 }

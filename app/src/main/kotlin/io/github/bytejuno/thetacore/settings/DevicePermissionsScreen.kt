@@ -13,10 +13,10 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.overlay.openFloatingPermissionSettings
 import io.github.bytejuno.thetacore.plugin.openAccessibilitySettings
 import io.github.bytejuno.thetacore.root.RootPermissionCheck
+import io.github.bytejuno.thetacore.root.RootPermissionState
 import io.github.bytejuno.thetacore.root.RootRuntime
 import io.github.bytejuno.thetacore.screen.ThetaAccessibilityService
 import io.github.bytejuno.thetacore.uiStrings
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 internal enum class DeviceControlReadiness { ROOT, ACCESSIBILITY, NOT_READY }
@@ -37,29 +37,23 @@ internal fun DevicePermissionsScreen(back: () -> Unit,
     val context = LocalContext.current
     val root by RootRuntime.readiness.collectAsState()
     val accessibility by ThetaAccessibilityService.readiness.collectAsState()
-    val checking by RootRuntime.checking.collectAsState()
+    val checkState by RootRuntime.permissionCheck.collectAsState()
     var overlay by remember { mutableStateOf<Boolean?>(null) }
-    var result by remember { mutableStateOf<RootPermissionCheck?>(null) }
     var settingsFailed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         overlay = runCatching { Settings.canDrawOverlays(context) }.getOrNull()
     }
-    DevicePermissionsContent(DevicePermissionsStatus(root, accessibility, overlay), checking, result, settingsFailed,
+    DevicePermissionsContent(DevicePermissionsStatus(root, accessibility, overlay), checkState, settingsFailed,
         back = back, checkRoot = {
-            scope.launch {
-                result = null
-                try { result = checkPermission(context) }
-                catch (cancelled: CancellationException) { throw cancelled }
-                catch (_: Exception) { result = RootPermissionCheck.FAILED }
-            }
+            scope.launch { checkPermission(context) }
         }, openAccessibility = { settingsFailed = !openAccessibilitySettings(context) },
         openOverlay = { settingsFailed = !openFloatingPermissionSettings(context) })
 }
 
 @Composable
-internal fun DevicePermissionsContent(status: DevicePermissionsStatus, checking: Boolean,
-    result: RootPermissionCheck?, settingsFailed: Boolean, back: () -> Unit, checkRoot: () -> Unit,
+internal fun DevicePermissionsContent(status: DevicePermissionsStatus, checkState: RootPermissionState,
+    settingsFailed: Boolean, back: () -> Unit, checkRoot: () -> Unit,
     openAccessibility: () -> Unit, openOverlay: () -> Unit,
 ) {
     val strings = uiStrings()
@@ -76,17 +70,29 @@ internal fun DevicePermissionsContent(status: DevicePermissionsStatus, checking:
         Text(strings.get(R.string.device_root_title), style = MaterialTheme.typography.titleMedium)
         Text(strings.get(if (status.root) R.string.device_root_confirmed else R.string.device_root_unconfirmed))
         Text(strings.get(R.string.device_root_explicit), style = MaterialTheme.typography.bodySmall)
-        Button(onClick = checkRoot, enabled = !checking) {
-            Text(strings.get(if (checking) R.string.device_root_checking else R.string.device_root_check))
+        Button(onClick = checkRoot, enabled = !checkState.inFlight) {
+            Text(strings.get(when {
+                checkState.checking -> R.string.device_root_checking
+                checkState.cleanupPending -> R.string.device_root_cleanup_waiting
+                else -> R.string.device_root_check
+            }))
         }
-        if (checking) LinearProgressIndicator(Modifier.fillMaxWidth())
-        result?.let {
+        if (checkState.checking) LinearProgressIndicator(Modifier.fillMaxWidth())
+        checkState.result?.let {
             Text(strings.get(when (it) {
                 RootPermissionCheck.CONFIRMED -> R.string.device_root_success
                 RootPermissionCheck.DENIED -> R.string.device_root_denied
                 RootPermissionCheck.UNAVAILABLE -> R.string.device_root_unavailable
                 RootPermissionCheck.FAILED -> R.string.device_root_failed
+                RootPermissionCheck.TIMED_OUT -> R.string.device_root_timeout
+                RootPermissionCheck.CANCELLED -> R.string.device_root_cancelled
             }), color = if (it == RootPermissionCheck.CONFIRMED) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
+        }
+        if (checkState.cleanupPending) {
+            Text(strings.get(R.string.device_root_cleanup_blocked), color = MaterialTheme.colorScheme.error)
+            Text(strings.get(R.string.device_root_cleanup_recovery), style = MaterialTheme.typography.bodySmall)
+        } else if (checkState.result in setOf(RootPermissionCheck.TIMED_OUT, RootPermissionCheck.CANCELLED)) {
+            Text(strings.get(R.string.device_root_cleanup_complete))
         }
         HorizontalDivider()
         Text(strings.get(R.string.device_accessibility_title), style = MaterialTheme.typography.titleMedium)

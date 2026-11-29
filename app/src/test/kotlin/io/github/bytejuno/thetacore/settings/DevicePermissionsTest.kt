@@ -10,6 +10,10 @@ import io.github.bytejuno.thetacore.overlay.openFloatingPermissionSettings
 import io.github.bytejuno.thetacore.root.*
 import io.github.bytejuno.thetacore.screen.ThetaAccessibilityService
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.nio.file.Files
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -55,7 +59,7 @@ class DevicePermissionsTest {
         assertEquals(RootPermissionCheck.DENIED, RootRuntime.checkPermission(context, RootBackend { Process(false) }))
         assertFalse(RootRuntime.rootReady)
         assertEquals(RootPermissionCheck.UNAVAILABLE, RootRuntime.checkPermission(context, RootBackend { throw java.io.IOException() }))
-        assertFalse(RootRuntime.rootReady); assertFalse(RootRuntime.checking.value)
+        assertFalse(RootRuntime.rootReady); assertFalse(RootRuntime.permissionCheck.value.inFlight)
     }
 
     @Test fun duplicateCheckIsRejectedUntilCancelledWorkerActuallyExits() = runBlocking<Unit> {
@@ -63,13 +67,67 @@ class DevicePermissionsTest {
         val started = CompletableDeferred<Unit>()
         val job = launch { RootRuntime.checkPermission(context, RootBackend { started.complete(Unit); process }) }
         started.await()
-        assertTrue(RootRuntime.checking.value)
+        assertTrue(RootRuntime.permissionCheck.value.checking)
         assertNull(RootRuntime.checkPermission(context, RootBackend { error("Duplicate Root process") }))
         job.cancel(); process.stopped.await()
-        assertFalse(job.isCompleted); assertTrue(RootRuntime.checking.value)
+        assertFalse(job.isCompleted); assertTrue(RootRuntime.permissionCheck.value.cleanupPending)
+        assertEquals(RootPermissionCheck.CANCELLED, RootRuntime.permissionCheck.value.result)
         process.actualExit = true; job.join()
-        assertTrue(process.closed); assertFalse(RootRuntime.checking.value)
+        assertTrue(process.closed); assertFalse(RootRuntime.permissionCheck.value.inFlight)
+        assertEquals(RootPermissionCheck.CANCELLED, RootRuntime.permissionCheck.value.result)
         RootRuntime.checkPermission(context, RootBackend { Process(false) })
+    }
+
+    /** Dead su with no supervisor receipts must not be treated as safe denial or exit. */
+    private class DeniedClient : java.lang.Process() {
+        override fun getInputStream() = ByteArrayInputStream(byteArrayOf())
+        override fun getErrorStream() = ByteArrayInputStream("Permission denied".toByteArray())
+        override fun getOutputStream() = ByteArrayOutputStream()
+        override fun waitFor() = 1
+        override fun exitValue() = 1
+        override fun destroy() = Unit
+    }
+
+    @Test fun missingReceiptPublishesRealDeadlineAndRetainsGuardUntilLateCleanup() = runBlocking<Unit> {
+        val directory = Files.createTempDirectory("theta-permission-receipt-").toFile()
+        val process = SuRootProcess(DeniedClient(), directory)
+        val started = CompletableDeferred<Unit>()
+        val job = async { RootRuntime.checkPermission(context, RootBackend { started.complete(Unit); process }) }
+        try {
+            started.await()
+            // Exercise the unchanged production 30-second deadline, not a shortened fixture timeout.
+            val timedOut = withTimeout(35_000) {
+                RootRuntime.permissionCheck.first { it.result == RootPermissionCheck.TIMED_OUT }
+            }
+            assertFalse(timedOut.checking); assertTrue(timedOut.cleanupPending)
+            assertFalse(job.isCompleted); assertFalse(process.actualExit)
+            assertFalse(RootRuntime.rootReady)
+            assertNull(RootRuntime.checkPermission(context, RootBackend { error("Unsafe retry") }))
+            assertEquals("stop", directory.resolve("stop").readText())
+            directory.resolve("clean").writeText("clean")
+            assertEquals(RootPermissionCheck.TIMED_OUT, withTimeout(5_000) { job.await() })
+            assertFalse(RootRuntime.permissionCheck.value.inFlight)
+            assertEquals(RootPermissionCheck.TIMED_OUT, RootRuntime.permissionCheck.value.result)
+            assertEquals(RootPermissionCheck.DENIED, RootRuntime.checkPermission(context, RootBackend { Process(false) }))
+        } finally {
+            if (!job.isCompleted) { directory.resolve("clean").writeText("clean"); job.cancelAndJoin() }
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test fun logicalCancellationIsPublishedBeforeCleanupCompletes() = runBlocking<Unit> {
+        // Test the bridge callback contract without permanently occupying the singleton runtime.
+        val process = Process().apply { actualExit = false }
+        var logical: RootOutcome? = null
+        var cleaned = false
+        val job = launch {
+            RootBridge(RootBackend { process }, nowNanos = { Long.MAX_VALUE / 2 },
+                onCleanupPending = { logical = it }, onCleanupComplete = { cleaned = true }).execute("id -u")
+        }
+        yield(); job.cancel(); process.stopped.await()
+        assertEquals(RootOutcome.CANCELLED, logical); assertFalse(cleaned)
+        process.actualExit = true; job.join()
+        assertTrue(cleaned)
     }
 
     @Test fun serviceConnectionAndDisconnectionPublishPassiveReadiness() {
