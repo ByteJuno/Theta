@@ -342,6 +342,11 @@ class OpenAiSettingsStore internal constructor(
             if (failure.failure == ProviderSettingsException.Failure.NOT_CONFIGURED) null else throw failure
         }
 
+    /** Export-only in-memory redaction input; unreadable credentials fail the export closed. */
+    internal fun exportSecrets(): List<String> = synchronized(lock) {
+        readOptionalConnections()?.providers.orEmpty().map { it.key }
+    }
+
     private fun readConnections(replaceUnreadable: Boolean = false): ConnectionsRecord {
         var unreadable = false
         // Recovery is per encrypted record. A failed legacy image read must never discard

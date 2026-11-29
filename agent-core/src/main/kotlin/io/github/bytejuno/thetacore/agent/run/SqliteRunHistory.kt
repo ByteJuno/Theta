@@ -444,6 +444,36 @@ open class SqliteRunHistory internal constructor(
         return value to messages
     }
     @Synchronized fun recent(limit: Int = 50): HistoryPage = page(null, limit)
+    /** Chronological export with one bounded transaction resident; no full-history list or reversal.
+     * Refuse oversized legacy batches before decoding, and verify the captured chain boundary.
+     */
+    @Synchronized fun exportBatches(consume: (List<Message>) -> Unit) {
+        scanExportBatches { consume(it); true }
+    }
+    /** Title derivation reads the original bounded message, never an already truncated preview. */
+    @Synchronized fun firstExportUserMessage(): Message? {
+        var first: Message? = null
+        scanExportBatches { messages ->
+            first = messages.firstOrNull { it.role == Role.USER && it.parts.any { part -> part is ContentPart.Text } }
+            first == null
+        }
+        return first
+    }
+    private fun scanExportBatches(consume: (List<Message>) -> Boolean) {
+        ready()
+        val boundary = cursor()
+        var hash = EMPTY_HASH
+        var count = 0L
+        for (revision in 1..boundary.revision) {
+            checkRuntimeBatchSize(revision)
+            val value = read<HistoryBatch>(batchPath(revision))
+            require(value.previousHash == hash && value.previousCount == count) { "History chain mismatch" }
+            hash = hash(value)
+            count = Math.addExact(count, value.messages.size.toLong())
+            if (!consume(batch(HistoryCursor(sessionId, revision, hash, count), value, hashVerified = true).second)) return
+        }
+        require(hash == boundary.hash && count == boundary.messageCount) { "History boundary mismatch" }
+    }
     /** limit is a soft message limit: retain a whole append transaction, even at a page boundary. */
     @Synchronized fun page(before: HistoryCursor?, limit: Int = 50): HistoryPage {
         ready(); require(limit in 1..10_000)

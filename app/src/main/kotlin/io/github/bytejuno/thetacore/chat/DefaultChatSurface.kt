@@ -32,6 +32,7 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
     var modelSheet by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     val enabled = !state.active && !state.pending && !state.loading && !snapshot.models.saving && !snapshot.persona.busy
+    LaunchedEffect(drawer.isOpen, query) { if (drawer.isOpen) actions.searchSessions(query) }
     fun closeDrawer(action: () -> Unit) { scope.launch { drawer.close(); action() } }
     BackHandler(drawer.isOpen) { scope.launch { drawer.close() } }
     ModalNavigationDrawer(drawerState = drawer, drawerContent = {
@@ -41,7 +42,7 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
                     Icon(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(36.dp), tint = androidx.compose.ui.graphics.Color.Unspecified)
                     Text(strings.get(R.string.app_name), Modifier.padding(tokens.smallGap), style = MaterialTheme.typography.titleLarge)
                 }
-                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
+                OutlinedTextField(query, { if (it.length <= 512) query = it }, Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text(strings.get(R.string.chat_search_sessions)) })
                 FilledTonalButton(onClick = { closeDrawer(actions.newSession) }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
                     Text(strings.get(R.string.chat_new))
@@ -52,6 +53,7 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
                 if (groups.isEmpty()) item { Text(strings.get(R.string.chat_no_sessions), Modifier.padding(tokens.pageInset)) }
                 groups.forEach { (day, sessions) ->
                     item(key = day) { Text(strings.get(when (day) {
+                        SessionDay.PINNED -> R.string.session_pinned
                         SessionDay.TODAY -> R.string.chat_today
                         SessionDay.YESTERDAY -> R.string.chat_yesterday
                         SessionDay.EARLIER -> R.string.chat_earlier
@@ -59,11 +61,9 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
                     items(sessions, key = { it.sessionId }) { entry ->
                         NavigationDrawerItem(selected = entry.sessionId == state.sessionId,
                             onClick = { if (enabled) closeDrawer { actions.selectSession(entry.sessionId) } },
-                            label = { Text(entry.text ?: strings.get(R.string.chat_session_number, state.sessions.indexOf(entry) + 1),
+                            label = { Text(entry.title ?: strings.get(R.string.chat_session_number, state.sessions.indexOf(entry) + 1),
                                 maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                            badge = { IconButton(enabled = enabled, onClick = { deleting = entry.sessionId }) {
-                                Icon(painterResource(R.drawable.ic_chat_delete), strings.get(R.string.chat_delete_session))
-                            } })
+                            badge = { ChatSessionMenu(entry, enabled, actions) { deleting = entry.sessionId } })
                     }
                 }
                 if (state.moreSessionsAvailable) item { TextButton(enabled = enabled, onClick = actions.moreSessions) {
