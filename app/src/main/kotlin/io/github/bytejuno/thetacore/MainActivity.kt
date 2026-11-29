@@ -121,7 +121,6 @@ private fun ThetaCoreApp(
     onIncomingTaken: () -> Unit,
 ) {
     var showPlugins by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(recovery || incoming != null) }
-    LaunchedEffect(fullChatRequest) { if (fullChatRequest > 0) showPlugins = false }
     LaunchedEffect(incoming) { if (incoming != null) showPlugins = true }
     val strings = uiStrings()
     val context = LocalContext.current
@@ -166,6 +165,8 @@ private fun ThetaCoreApp(
         openPage = null
         dataPage = null
     }
+
+    LaunchedEffect(fullChatRequest) { if (fullChatRequest > 0) { leavePage(); showPlugins = false } }
 
     fun operate(action: suspend () -> Unit) {
         scope.launch {

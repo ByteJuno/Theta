@@ -59,6 +59,9 @@ internal sealed interface SharedAttachment {
 internal suspend fun importSharedContent(
     content: SharedContent,
     draft: ChatComposerDraft,
+    commit: (String, List<PendingUserImage>, List<ComposerDocument>) -> Unit = { text, images, documents ->
+        draft.edit(text); draft.images = images; draft.documents = documents
+    },
     load: suspend (Uri) -> SharedAttachment,
 ) {
     check(!draft.importing)
@@ -75,8 +78,6 @@ internal suspend fun importSharedContent(
         }
         // A second surface may have edited while provider IO was pending. Never replace that edit.
         check(draft.input == initialText)
-        draft.edit(text)
-        draft.images = draft.images + images
-        draft.documents = draft.documents + documents
+        commit(text, draft.images + images, draft.documents + documents)
     } finally { draft.entryImporting = false }
 }

@@ -86,6 +86,24 @@ internal class ChatComposerDrafts(private val store: () -> SessionComposerStore?
 
     fun isLiveDraft(id: String?, draft: ChatComposerDraft): Boolean = sessions[id] === draft
 
+    fun sharedImportSession(requestId: String): String? = requireNotNull(store()).sharedImportSession(requestId)
+
+    fun commitSharedImport(id: String, requestId: String, draft: ChatComposerDraft,
+        text: String, images: List<PendingUserImage>, documents: List<ComposerDocument>) {
+        check(isLiveDraft(id, draft))
+        val version = UUID.randomUUID().toString()
+        val snapshot = ComposerSnapshot(version, text, images.map { ComposerImage(it.localId, it.mimeType, it.bytes) }, documents)
+        val baseline = saved[id]
+        check(requireNotNull(store()).saveSharedImport(id, requestId, snapshot,
+            baseline?.imageIds.orEmpty(), baseline?.documentIds.orEmpty()))
+        // No suspension or observable draft mutation before the durable import commits.
+        draft.input = text
+        draft.textVersion = version
+        draft.images = images
+        draft.documents = documents
+        saved[id] = draft.identity()
+    }
+
     // A restored Activity can receive its picker result before chat initialization completes.
     suspend fun pickerTarget(id: String?, openStore: suspend () -> Unit): ChatComposerDraft? {
         if (id == null) return null

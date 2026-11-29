@@ -1,0 +1,116 @@
+package io.github.bytejuno.thetacore.entry
+
+import android.app.Application
+import android.net.Uri
+import android.os.Bundle
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import io.github.bytejuno.thetacore.agent.ledger.ComposerDocument
+import io.github.bytejuno.thetacore.chat.*
+import io.github.bytejuno.thetacore.plugin.AndroidAgentStore
+import java.nio.file.Files
+import kotlinx.coroutines.*
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [33])
+class SharedImportRequestTest {
+    private val uri get() = Uri.parse("content://external.files/one")
+    private fun image() = SharedAttachment.Image(PendingUserImage(mimeType = "image/png", bytes = byteArrayOf(1)))
+
+    @Test fun completionAfterSavedStateSurvivesDatabaseReopenAndRepeatedRecreation() = runBlocking {
+        val root = Files.createTempDirectory("share-recreate").toFile()
+        var store = AndroidAgentStore.open(root, BundledSQLiteDriver())
+        try {
+            store.createHistory("first").close()
+            store.createHistory("other").close()
+            val request = restoredShareRequestId(null)
+            val saved = Bundle().apply { putString("share_request_id", request) }
+            val drafts = ChatComposerDrafts { store.composerDrafts }
+            drafts["first"].edit("existing")
+            val content = SharedContent("shared once", listOf(uri))
+            importSharedContentOnce(content, drafts, "first", request) { image() }
+            store.close()
+            store = AndroidAgentStore.open(root, BundledSQLiteDriver())
+            repeat(2) {
+                val restored = ChatComposerDrafts { store.composerDrafts }
+                // The saved Activity had no session yet; another surface has since selected one.
+                importSharedContentOnce(content, restored, "other", restoredShareRequestId(saved)) { error("Already consumed") }
+                assertEquals("existing\nshared once", restored["first"].input)
+                assertEquals(1, restored["first"].images.size)
+                assertEquals("", restored["other"].input)
+            }
+        } finally { store.close(); root.deleteRecursively() }
+    }
+
+    @Test fun interruptedImportHasNoReceiptAndResumesAfterRotation() = runBlocking {
+        val root = Files.createTempDirectory("share-pending").toFile()
+        val store = AndroidAgentStore.open(root, BundledSQLiteDriver())
+        try {
+            store.createHistory("session").close()
+            val drafts = ChatComposerDrafts { store.composerDrafts }
+            val request = restoredShareRequestId(null)
+            val saved = Bundle().apply { putString("share_request_id", request) }
+            val entered = CompletableDeferred<Unit>()
+            val content = SharedContent("once", listOf(uri))
+            val pending = launch {
+                importSharedContentOnce(content, drafts, "session", request) { entered.complete(Unit); awaitCancellation() }
+            }
+            entered.await()
+            assertNull(drafts.sharedImportSession(request))
+            drafts.checkpoint()
+            pending.cancelAndJoin()
+            assertFalse(drafts["session"].importing)
+            assertEquals("", store.composerDrafts.read("session").text)
+            val restored = ChatComposerDrafts { store.composerDrafts }
+            importSharedContentOnce(content, restored, "session", restoredShareRequestId(saved)) { image() }
+            assertEquals("once", restored["session"].input)
+            assertEquals(1, restored["session"].images.size)
+        } finally { store.close(); root.deleteRecursively() }
+    }
+
+    @Test fun separateIdenticalSharesBothAppendButRepeatedDeliveryDoesNot() = runBlocking {
+        val root = Files.createTempDirectory("share-identities").toFile()
+        val store = AndroidAgentStore.open(root, BundledSQLiteDriver())
+        try {
+            store.createHistory("session").close()
+            val drafts = ChatComposerDrafts { store.composerDrafts }
+            val first = restoredShareRequestId(null)
+            val second = restoredShareRequestId(null)
+            assertNotEquals(first, second)
+            val content = SharedContent("same", emptyList())
+            for (request in listOf(first, first, second, second))
+                importSharedContentOnce(content, drafts, "session", request) { error("No IO") }
+            assertEquals("same\nsame", drafts["session"].input)
+            // Editing away content does not erase its delivery receipt.
+            drafts["session"].edit(""); drafts.checkpoint()
+            importSharedContentOnce(content, ChatComposerDrafts { store.composerDrafts }, "session", first) { error("No IO") }
+            assertEquals("", store.composerDrafts.read("session").text)
+        } finally { store.close(); root.deleteRecursively() }
+    }
+
+    @Test fun failedTransactionRollsBackDraftAndReceiptWithoutPublishingInMemory() = runBlocking {
+        val root = Files.createTempDirectory("share-rollback").toFile()
+        var store = AndroidAgentStore.open(root, BundledSQLiteDriver())
+        try {
+            store.createHistory("session").close()
+            val drafts = ChatComposerDrafts { store.composerDrafts }
+            drafts["session"].edit("keep"); drafts.checkpoint()
+            val request = restoredShareRequestId(null)
+            try {
+                importSharedContentOnce(SharedContent("new", listOf(uri)), drafts, "session", request) {
+                    SharedAttachment.Document(ComposerDocument("invalid", "", "text/plain", 1, "body"))
+                }
+                fail("Invalid document must roll back the SQLite transaction")
+            } catch (_: IllegalArgumentException) { }
+            assertEquals("keep", drafts["session"].input)
+            assertTrue(drafts["session"].documents.isEmpty())
+            store.close(); store = AndroidAgentStore.open(root, BundledSQLiteDriver())
+            assertNull(store.composerDrafts.sharedImportSession(request))
+            assertEquals("keep", store.composerDrafts.read("session").text)
+        } finally { store.close(); root.deleteRecursively() }
+    }
+}

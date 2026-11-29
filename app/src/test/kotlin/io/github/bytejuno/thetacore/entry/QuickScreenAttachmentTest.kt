@@ -6,11 +6,55 @@ import io.github.bytejuno.thetacore.plugin.*
 import io.github.bytejuno.thetacore.sdk.*
 import io.github.bytejuno.thetacore.screen.*
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Test
 
 class QuickScreenAttachmentTest {
+    @Test fun productionTimeoutReturnsWhileWorkerAndScreenLeaseRemainOwned() = runBlocking {
+        val root = Files.createTempDirectory("quick-timeout").toFile()
+        val store = AndroidAgentStore.open(root, androidx.sqlite.driver.bundled.BundledSQLiteDriver())
+        val budget = PluginExecutionBudget()
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        var capture: Deferred<Throwable?>? = null
+        try {
+            val backend = object : ScreenControlBackend {
+                override val ready = true
+                override suspend fun execute(action: ScreenAction): ScreenReply {
+                    entered.countDown()
+                    while (release.count > 0) try { release.await() } catch (_: InterruptedException) { }
+                    return ScreenReply(ToolResult("late", effect = ToolEffect.NONE))
+                }
+            }
+            val tool = ScreenTool("screen_capture", ScreenController(backend, backend, { "unavailable" }))
+            assertEquals(30_000L, tool.spec.timeoutMs)
+            val service = HostToolBridgeRoot(budget).initialize(screenTools = listOf(tool)) { store }
+            store.createHistory("session").close()
+            capture = async(Dispatchers.Default) {
+                try { captureQuickAttachment(service, "session") { error("No late attachment") }; null }
+                catch (e: Exception) { e }
+            }
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            assertTrue(withTimeout(35_000) { capture.await() } is IllegalStateException)
+            val record = store.records().single()
+            assertEquals(Status.TIMED_OUT, record.state)
+            assertEquals(InstanceState.UNCONFIRMED, record.instance!!.state)
+            assertEquals(1, budget.occupiedSlots())
+            assertNotNull(service.catalog.frozen(record.input.runId))
+            release.countDown()
+            withTimeout(5_000) { service.awaitObservedExit(record.callId) }
+            assertEquals(0, budget.occupiedSlots())
+            assertEquals(Status.TIMED_OUT, service.ledger.get(record.callId)!!.state)
+            assertNull(service.catalog.frozen(record.input.runId))
+        } finally {
+            release.countDown(); capture?.cancelAndJoin()
+            budget.close(); store.close(); root.deleteRecursively()
+        }
+    }
+
     private suspend fun fixture(backend: ScreenControlBackend, block: suspend (HostToolExecutionService) -> Unit) {
         val root = Files.createTempDirectory("quick-screen").toFile()
         val store = AndroidAgentStore.open(root, androidx.sqlite.driver.bundled.BundledSQLiteDriver())

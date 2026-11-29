@@ -23,7 +23,9 @@ internal suspend fun captureQuickAttachment(service: HostToolExecutionService, s
             // Clicking the accurately labelled chip is consent for this one screen READ only.
             service.ledger.get(call)?.pending?.let { service.decide(call, it.id, Decision.ALLOW_ONCE) }
             service.dispatch(call)
-            service.awaitObservedExit(call)
+            // Logical timeout/cancellation restores the UI while the service keeps observing
+            // the worker and owns its resource lease until actual exit. Success still waits.
+            service.runBridge().awaitTerminal(call)
             val record = requireNotNull(service.ledger.get(call))
             check(record.state == Status.SUCCEEDED)
             val blob = requireNotNull(record.result?.output?.media?.singleOrNull())

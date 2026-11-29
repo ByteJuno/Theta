@@ -30,6 +30,7 @@ class QuickAskActivity : ComponentActivity() {
     private var importJob: Job? = null
     private var captureJob: Job? = null
     private var entrySession: String? = null
+    private var shareRequestId = restoredShareRequestId(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,6 +43,7 @@ class QuickAskActivity : ComponentActivity() {
         window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, (resources.displayMetrics.heightPixels * .58f).toInt())
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         consumed = savedInstanceState?.getBoolean("share_consumed") == true
+        shareRequestId = restoredShareRequestId(savedInstanceState)
         message = savedInstanceState?.getInt("entry_message")?.takeIf { it != 0 }
         entrySession = savedInstanceState?.getString("entry_session")
         setContent {
@@ -65,6 +67,7 @@ class QuickAskActivity : ComponentActivity() {
     override fun onStop() { captureJob?.cancel(); super.onStop() }
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean("share_consumed", consumed)
+        outState.putString("share_request_id", shareRequestId)
         outState.putInt("entry_message", message ?: 0)
         outState.putString("entry_session", entrySession)
         super.onSaveInstanceState(outState)
@@ -80,15 +83,16 @@ class QuickAskActivity : ComponentActivity() {
         }
         importJob = lifecycleScope.launch {
             host.chat.open().join()
-            val id = entrySession ?: host.chat.state.value.sessionId.also { entrySession = it }
-            if (id == null) { message = R.string.chat_operation_failed; return@launch }
-            val drafts = host.chat.composerDrafts
             try {
+                val drafts = host.chat.composerDrafts
+                val id = entrySession ?: host.chat.state.value.sessionId.also { entrySession = it }
+                if (id == null) { message = R.string.chat_operation_failed; return@launch }
+                if (drafts.sharedImportSession(shareRequestId) != null) {
+                    consumed = true; message = R.string.quick_share_ready; return@launch
+                }
                 if (drafts.readDeleted(listOf(id)).isNotEmpty()) { consumed = true; message = R.string.quick_share_invalid; return@launch }
                 // A prior Activity's cancellation cleanup may still own the parser lease.
-                while (drafts[id].importing) delay(16)
-                importSharedContent(parsed.value, drafts[id]) { DocumentImport.loadShared(this@QuickAskActivity, it) }
-                drafts.checkpoint()
+                importSharedContentOnce(parsed.value, drafts, id, shareRequestId) { DocumentImport.loadShared(this@QuickAskActivity, it) }
                 consumed = true
                 message = R.string.quick_share_ready
             } catch (cancelled: CancellationException) { throw cancelled }
@@ -129,6 +133,9 @@ class QuickAskActivity : ComponentActivity() {
         }
     }
 }
+
+internal fun restoredShareRequestId(state: Bundle?): String =
+    state?.getString("share_request_id") ?: java.util.UUID.randomUUID().toString()
 
 private suspend fun awaitFrame() = suspendCancellableCoroutine<Unit> { continuation ->
     android.view.Choreographer.getInstance().postFrameCallback { if (continuation.isActive) continuation.resume(Unit) }
