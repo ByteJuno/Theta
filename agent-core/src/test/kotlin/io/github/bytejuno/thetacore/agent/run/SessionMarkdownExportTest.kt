@@ -11,6 +11,65 @@ import java.time.Instant
 import kotlin.test.*
 
 class SessionMarkdownExportTest {
+    @Test fun yamlDoubledSingleQuotesKeepCredentialPrivateUntilTheClosingQuote() {
+        for (value in listOf("first''fragment", "first''''fragment", "first\\''fragment")) {
+            val input = "password: '$value\n  secret-tail'\nother: ordinary prose"
+            for (parts in listOf(listOf(input), input.map { it.toString() })) {
+                assertPrivateExport(input, listOf("first", "fragment", "secret-tail"), "other: ordinary prose", parts)
+            }
+        }
+        assertPrivateExport("password: 'first''fragment\n  secret-tail", listOf("first", "fragment", "secret-tail"), null)
+        assertPrivateExport("password: 'first''fragment', access_token:\n'other-private'\nordinary prose",
+            listOf("first", "fragment", "other-private"), "ordinary prose")
+        assertPrivateExport("password: '" + "x".repeat(65_536) + "''fragment\n  secret-tail'\nordinary prose",
+            listOf("fragment", "secret-tail"), "ordinary prose")
+    }
+    @Test fun fencedCredentialsKeepTitleAndBodyPrivateUntilTheMatchingFence() {
+        for ((open, close) in listOf("```text" to "```", "~~~~yaml" to "~~~~~", " ```" to "   ```\t")) {
+            val input = "password:\n$open\nprivate-fenced-value\n$close\nordinary prose"
+            for (parts in listOf(listOf(input), input.map { it.toString() })) {
+                assertPrivateExport(input, listOf("private-fenced-value"), "ordinary prose", parts)
+            }
+        }
+        val mismatched = "password:\n````text\nprivate-first\n```\nprivate-short\n~~~~\nprivate-other\n" +
+            "```` suffix\nprivate-suffix\n    ````\nprivate-indent\n`````\nordinary prose"
+        assertPrivateExport(mismatched,
+            listOf("private-first", "private-short", "private-other", "private-suffix", "private-indent"),
+            "ordinary prose", mismatched.map { it.toString() })
+        assertPrivateExport("password:\n```text\nprivate-fenced-value\n``\nstill-private",
+            listOf("private-fenced-value", "still-private"), null)
+        assertPrivateExport("password:\n```" + "x".repeat(65_536) + "\nprivate-fenced-value\n```\nordinary prose",
+            listOf("private-fenced-value"), "ordinary prose")
+        for (value in listOf("`inline`", "~~plain")) {
+            assertPrivateExport("password: $value\n  private-tail\nordinary prose", listOf(value, "private-tail"), "ordinary prose")
+            assertPrivateExport("password: $value, access_token:\n'other-private'\nordinary prose",
+                listOf(value, "other-private"), "ordinary prose")
+        }
+    }
+    @Test fun fencedCredentialsStreamBeyondTheLineCapWithoutCollectingTheirBody() {
+        val sink = object : Writer() {
+            var written = 0
+            val tail = StringBuilder()
+            override fun write(chars: CharArray, offset: Int, length: Int) {
+                written += length
+                for (i in offset until offset + length) {
+                    if (tail.length == 64) tail.deleteCharAt(0)
+                    tail.append(chars[i])
+                }
+            }
+            override fun flush() {}
+            override fun close() {}
+        }
+        ExportRedactor().stream(sink).block(sequence {
+            yield("password:\n``")
+            yield("`text\n")
+            repeat(256) { yield("x".repeat(65_537)) }
+            yield("\n``")
+            yield("`\nordinary prose")
+        })
+        assertTrue(sink.written < 20_000)
+        assertTrue(sink.tail.endsWith("ordinary prose"))
+    }
     @Test fun multipleCredentialFieldsKeepFollowingValuesPrivateInTitleAndBody() {
         assertPrivateExport(
             "{\"password\":\"first-value\",\"access_token\":\n\"second-value-private\"\n}\nordinary prose",
@@ -60,9 +119,10 @@ class SessionMarkdownExportTest {
         })
         assertTrue(sink.written < 20_000)
     }
-    private fun assertPrivateExport(input: String, secrets: List<String>, following: String) = database().use { db ->
+    private fun assertPrivateExport(input: String, secrets: List<String>, following: String?,
+        parts: List<String> = listOf(input)) = database().use { db ->
         SqliteRunHistory.create(db, "s").use { history ->
-            history.append(0, listOf(message(Role.USER, textPart(input))))
+            history.append(0, listOf(message(Role.USER, *parts.map { textPart(it) }.toTypedArray())))
             // Both automatic and explicit titles use the same redaction before compaction.
             for (title in listOf(null, input)) {
                 val out = StringWriter()
@@ -74,7 +134,7 @@ class SessionMarkdownExportTest {
                     assertFalse(heading.contains(secret), "title leaked $secret")
                     assertFalse(body.contains(secret), "body leaked $secret")
                 }
-                assertTrue(body.contains(following), "following prose missing")
+                if (following != null) assertTrue(body.contains(following), "following prose missing")
                 assertTrue(heading.length <= 128)
                 assertTrue(markdown.length < 1500)
             }

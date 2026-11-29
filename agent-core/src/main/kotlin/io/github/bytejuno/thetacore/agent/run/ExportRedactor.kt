@@ -30,7 +30,9 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
         private var privateKey = false
         private var awaitingValue = false
         private var quoted: Char? = null
+        private var singleQuotePending = false
         private var escaped = false
+        private var fence: CredentialFence? = null
         private var scalarIndent: Int? = null
         private var valueIndent = 0
         private var indent = 0
@@ -89,9 +91,18 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
             })
             line.setLength(0); oversized = false
             if (endOfLine) {
+                // A newline resolves a possible single-quote close, but a text-part boundary
+                // does not: the next adjacent character may be YAML's doubled-quote escape.
+                if (singleQuotePending) { quoted = null; singleQuotePending = false }
+                fence?.let {
+                    if (it.endLine()) {
+                        fence = null
+                        if (it.length >= 3) scalarIndent = null
+                    }
+                }
                 indent = 0; atIndent = true; continuation = false
                 field.setLength(0); pem.setLength(0)
-                sensitive = privateKey || quoted != null || awaitingValue
+                sensitive = privateKey || quoted != null || awaitingValue || fence != null
             }
         }
         private fun inspect(character: Char) {
@@ -106,6 +117,13 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
                     }
                 }
             }
+            fence?.let {
+                sensitive = true
+                if (it.accept(character)) return
+                // One/two leading markers are a scalar. Resume scanning this same character
+                // so a subsequent field on the line can still start a multiline credential.
+                fence = null
+            }
             appendWindow(pem, character)
             // Incomplete or unfamiliar PEM headers are conservatively private until a complete
             // end marker. No body is released merely because the header exceeded a buffer.
@@ -117,10 +135,22 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
             }
             if (quoted != null) {
                 sensitive = true
-                if (escaped) escaped = false
-                else if (character == '\\') escaped = true
-                else if (character == quoted) { quoted = null; field.setLength(0) }
-                return
+                if (quoted == '\'') {
+                    if (singleQuotePending) {
+                        singleQuotePending = false
+                        if (character == '\'') return
+                        quoted = null; field.setLength(0)
+                        // The character after a closing quote may begin another credential field.
+                    } else {
+                        if (character == '\'') singleQuotePending = true
+                        return
+                    }
+                } else {
+                    if (escaped) escaped = false
+                    else if (character == '\\') escaped = true
+                    else if (character == quoted) { quoted = null; field.setLength(0) }
+                    return
+                }
             }
             if (continuation) { sensitive = true; return }
             if (awaitingValue) {
@@ -129,11 +159,15 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
                 awaitingValue = false
                 field.setLength(0)
                 if (character in "\"'") {
-                    quoted = character; escaped = false
+                    quoted = character; escaped = false; singleQuotePending = false
                     return
                 }
                 // YAML plain scalars and |/> blocks both consume more-indented lines.
                 scalarIndent = valueIndent
+                if (character == '`' || character == '~') {
+                    fence = CredentialFence(character)
+                    return
+                }
             }
             // Normalize only the recognition window, never output. Arbitrarily long whitespace
             // between a field name and ':' must not erase the pending field name.
@@ -157,6 +191,51 @@ class ExportRedactor(secrets: Collection<String> = emptyList()) {
             text = BINARY.replace(text, "[Encoded content omitted]")
             return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
                 .replace("![", "[Image omitted] [")
+        }
+    }
+    /** Constant-space fence recognition, including over-limit lines and split delimiters. */
+    private class CredentialFence(private val marker: Char) {
+        var length = 1
+            private set
+        private var opening = true
+        private var openingRun = true
+        private var closingLength = 0
+        private var leadingSpaces = 0
+        private var trailingSpace = false
+        private var closingValid = true
+
+        fun accept(character: Char): Boolean {
+            if (opening) {
+                if (openingRun && character == marker) {
+                    if (length < Int.MAX_VALUE) length++
+                } else {
+                    openingRun = false
+                    if (length < 3) return false
+                }
+            } else if (closingValid) {
+                when {
+                    closingLength == 0 && character == ' ' -> {
+                        leadingSpaces++
+                        if (leadingSpaces > 3) closingValid = false
+                    }
+                    character == marker && !trailingSpace -> {
+                        if (closingLength < Int.MAX_VALUE) closingLength++
+                    }
+                    closingLength > 0 && character in " \t\r" -> trailingSpace = true
+                    else -> closingValid = false
+                }
+            }
+            return true
+        }
+
+        fun endLine(): Boolean {
+            if (opening) {
+                opening = false
+                return length < 3 // A plain scalar starting with one/two markers, not a fence.
+            }
+            val closed = closingValid && closingLength >= length && length < Int.MAX_VALUE
+            closingLength = 0; leadingSpaces = 0; trailingSpace = false; closingValid = true
+            return closed
         }
     }
     override fun toString() = "ExportRedactor([REDACTED])"
