@@ -37,7 +37,8 @@ internal fun ChatRecoveryCard(state: ChatState,
             state.result?.let { Text(strings.get(chatOutcome(it))) }
             state.checkpoint?.let { Text(strings.get(R.string.chat_checkpoint_counts, it.steps, it.retries)) }
             if (token == null || token.identity.unattended) {
-                Text(strings.get(R.string.checkpoint_not_attended))
+                Text(strings.get(if (token?.identity?.unattended == true) R.string.automation_stopped_session
+                    else R.string.checkpoint_not_attended))
             } else {
                 if (state.checkpointSettingsChanged)
                     Text(strings.get(R.string.checkpoint_settings_changed))

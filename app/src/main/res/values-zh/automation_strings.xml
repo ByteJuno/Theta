@@ -58,4 +58,6 @@
     <string name="automation_confirm_clear">确认你已核对实际副作用，此调用可以安全解除资源隔离。原始结果会保留。</string>
     <string name="automation_confirm_uncertain">记录你接受当前不确定性。独占资源仍保持隔离，直到确认副作用已核对清楚。</string>
     <string name="automation_uncertainty_recorded">已记录你接受不确定性。资源仍保持隔离，请核对副作用后再解除。</string>
+    <string name="automation_stopped_session">此无人值守任务已停止，不能在本会话中继续。请先核对副作用，再新建会话提出后续请求。</string>
+    <string name="automation_pending_session">此无人值守任务不能继续保存的工具步骤。请选择“停止任务”结束该步骤，再核对副作用。停止不会解除资源隔离。</string>
 </resources>

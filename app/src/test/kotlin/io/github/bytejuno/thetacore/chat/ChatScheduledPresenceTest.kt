@@ -62,6 +62,10 @@ class ChatScheduledPresenceTest {
             assertEquals(setOf(token), scheduled.updates.toSet())
             assertEquals(listOf(token), scheduled.finishes)
             assertFalse(owner.state.value.active)
+            val composer = chatComposerAvailability(owner.state.value, false, ChatDraftSnapshot("Follow-up", emptyList(), null))
+            assertEquals(ending == "complete", composer.edit)
+            assertEquals(ending == "complete", composer.attach)
+            assertEquals(ending == "complete", composer.send)
             // The next interactive execution must switch back to ordinary presence.
             if (ending == "complete") {
                 owner.newSession().join(); owner.send("Interactive").join()

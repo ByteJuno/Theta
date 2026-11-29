@@ -20,7 +20,8 @@ internal fun chatComposerAvailability(state: ChatState, savingModel: Boolean, dr
     return chatComposerAvailability(state, savingModel, ChatDraftSnapshot(draft.input, draft.images, draft.error, draft.documents, draft.importing))
 }
 internal fun chatComposerAvailability(state: ChatState, savingModel: Boolean, draft: ChatDraftSnapshot): ChatComposerAvailability {
-    val edit = !state.loading && !state.active && !state.pending && !savingModel && !draft.importing
+    val edit = !state.loading && !state.active && !state.pending && state.recovery?.identity?.unattended != true &&
+        !savingModel && !draft.importing
     return ChatComposerAvailability(edit, edit && (draft.images.size < MAX_USER_IMAGES_PER_MESSAGE || draft.documents.size < io.github.bytejuno.thetacore.agent.ledger.DocumentLimits.PER_MESSAGE),
         edit && state.sessionId != null && (draft.text.isNotBlank() || draft.images.isNotEmpty() || draft.documents.isNotEmpty()), state.active || state.pending)
 }

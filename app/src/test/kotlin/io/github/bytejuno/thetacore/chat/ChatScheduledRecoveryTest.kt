@@ -79,7 +79,9 @@ class ChatScheduledRecoveryTest {
             // An independent occurrence still cannot acquire the unknown exclusive resource.
             assertEquals(ScheduledStatus.ATTENTION, f.run().status)
             assertEquals(1, calls.get())
+            assertTrue(f.owner.state.value.pendingUnattended)
             if (f.owner.state.value.pending) f.owner.stop().join()
+            assertFalse(f.owner.state.value.pendingUnattended)
             val blockedSession = f.owner.state.value.sessionId!!
             f.owner.recover(original.callId, firstRequest.id, RecoveryResolution.VERIFIED_CLEAR).join()
             assertNull(f.host.ledger.get(original.callId)!!.isolation!!.resolution) // wrong selected session

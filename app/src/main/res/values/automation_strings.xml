@@ -58,4 +58,6 @@
     <string name="automation_confirm_clear">Confirm that you checked the actual effects and that this call can safely release its resource isolation. The original result is retained.</string>
     <string name="automation_confirm_uncertain">Record that you accept the uncertainty. Exclusive resources remain isolated until their effects are verified clear.</string>
     <string name="automation_uncertainty_recorded">Uncertainty acknowledged. The resource remains isolated until you verify its effects.</string>
+    <string name="automation_stopped_session">This unattended task has stopped and cannot continue in this conversation. Review any effects, then start a new conversation for a follow-up request.</string>
+    <string name="automation_pending_session">This unattended task cannot continue its saved tool step. Choose Stop task to close the step, then review any effects. Stopping does not clear resource isolation.</string>
 </resources>
