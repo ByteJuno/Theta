@@ -64,7 +64,7 @@ class DocumentComposerLayoutTest {
                 compose.layout(0, 0, 640, 260)
             }
             val all = nodes(requireNotNull(semantics(compose)).unmergedRootSemanticsNode)
-            for (label in listOf(R.string.chat_send, R.string.chat_add_attachment)) {
+            for (label in listOf(R.string.chat_send, R.string.chat_add_attachment, R.string.voice_start_input)) {
                 val control = all.first {
                     it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(activity.getString(label)) == true
                 }

@@ -1,0 +1,43 @@
+package io.github.bytejuno.thetacore.voice
+
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.chat.ChatState
+import io.github.bytejuno.thetacore.uiStrings
+
+private data class Playback(val reader: ReplyReader, val rate: Float)
+private val LocalPlayback = compositionLocalOf<Playback?> { null }
+
+@Composable
+internal fun ChatVoicePlayback(state: ChatState, visible: Boolean,
+    createOutput: (() -> SpeechOutput)? = null, content: @Composable () -> Unit) {
+    val context = LocalContext.current.applicationContext
+    val preference = voicePreference(voiceStore())
+    val playback = if (visible && preference?.enabled == true && !state.active && !state.loading && state.sessionId != null) {
+        key(context, state.sessionId, state.executionId, state.acceptedMessages) {
+            val reader = remember { ReplyReader(createOutput ?: { AndroidSpeechOutput(context) }) }
+            ReleaseVoiceOnExit(reader::close)
+            Playback(reader, preference.ratePercent / 100f)
+        }
+    } else null
+    CompositionLocalProvider(LocalPlayback provides playback, content = content)
+    if (playback?.reader?.failed == true) {
+        val strings = uiStrings()
+        AlertDialog(onDismissRequest = playback.reader::close, text = { Text(strings.get(R.string.voice_read_failed)) },
+            confirmButton = { TextButton(onClick = playback.reader::close) { Text(strings.get(R.string.chat_close)) } })
+    }
+}
+
+@Composable
+internal fun ReadAloudAction(key: Any, text: String) {
+    val playback = LocalPlayback.current ?: return
+    if (text.isBlank()) return
+    val strings = uiStrings()
+    val active = playback.reader.current === key
+    TextButton(onClick = {
+        val spoken = if (active) "" else spokenReply(text, strings.get(R.string.voice_code))
+        playback.reader.toggle(key, spoken, playback.rate)
+    }) { Text(strings.get(if (active) R.string.voice_stop_read else R.string.voice_read)) }
+}
