@@ -28,12 +28,50 @@ class ScreenTreeTest {
         assertTrue(nodes[1].jsonObject["editable"]!!.jsonPrimitive.boolean)
     }
     @Test fun outputIsBoundedAndUnicodeTruncationDoesNotSplitSurrogates() {
-        val nodes = (1..1000).map { ScreenNode("app", "View", "😀中文".repeat(500), "\n".repeat(200), 0, 0, 100, 100, true, true, false, false) }
+        val nodes = (1..1000).map { ScreenNode("\u0001".repeat(180), "View", "😀中文".repeat(500), "\n".repeat(200),
+            0, 0, 100, 100, true, true, false, false,
+            resourceId = "app:id/" + "😀".repeat(100), checkable = true, checked = true, selected = true) }
         val result = compactScreenTree(nodes)
         assertTrue(result.toString().toByteArray().size <= SCREEN_TREE_BYTES)
         assertTrue(result["nodes"]!!.jsonArray.size <= SCREEN_NODE_LIMIT)
         assertTrue(result["truncated"]!!.jsonPrimitive.boolean)
         assertEquals("😀", shortScreenText("😀x", 1))
         assertThrows(IllegalArgumentException::class.java) { parseScreenXml("<!DOCTYPE a [<!ENTITY b SYSTEM 'file:///secret'>]><a/>") }
+    }
+
+    @Test fun xmlIncludesShortIdsAndExplicitUncheckedStateWithoutLeakingPasswords() {
+        val tree = parseScreenXml("""<hierarchy>
+            <node class="android.widget.Switch" resource-id="test.app:id/wifi" checkable="true" checked="false" bounds="[0,0][40,40]" />
+            <node resource-id="test.app:id/choice" checkable="true" checked="true" selected="true" bounds="[0,40][40,80]" />
+            <node resource-id="standalone" checked="true" selected="false" bounds="[0,80][40,120]" />
+            <node class="android.widget.EditText" resource-id="test.app:id/password" text="secret" content-desc="secret hint" password="true" bounds="[0,120][40,160]" />
+            <node selected="true" bounds="[0,160][40,200]" />
+        </hierarchy>""")
+        val nodes = tree["nodes"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(5, nodes.size)
+        assertEquals("wifi", nodes[0]["resourceId"]!!.jsonPrimitive.content)
+        assertFalse(nodes[0]["checked"]!!.jsonPrimitive.boolean); assertFalse(nodes[0].containsKey("selected"))
+        assertTrue(nodes[1]["checked"]!!.jsonPrimitive.boolean); assertTrue(nodes[1]["selected"]!!.jsonPrimitive.boolean)
+        assertEquals("standalone", nodes[2]["resourceId"]!!.jsonPrimitive.content)
+        assertFalse(nodes[2].containsKey("checked")); assertFalse(nodes[2].containsKey("selected"))
+        assertEquals("password", nodes[3]["resourceId"]!!.jsonPrimitive.content)
+        assertFalse(tree.toString().contains("secret")); assertTrue(nodes[3]["password"]!!.jsonPrimitive.boolean)
+        assertFalse(nodes[4].containsKey("resourceId")); assertFalse(nodes[4].containsKey("checked"))
+    }
+
+    @Test fun semanticOnlyNodesRespectExactNodeLimitAndUnicodeIdLimit() {
+        val node = ScreenNode("app", "View", "", "", 0, 0, 10, 10, true, false, false, false,
+            checkable = true)
+        val exact = compactScreenTree(List(SCREEN_NODE_LIMIT) { node })
+        assertEquals(SCREEN_NODE_LIMIT, exact["nodes"]!!.jsonArray.size)
+        assertFalse(exact["truncated"]!!.jsonPrimitive.boolean)
+        val overflow = compactScreenTree(List(SCREEN_NODE_LIMIT + 1) { node })
+        assertEquals(SCREEN_NODE_LIMIT, overflow["nodes"]!!.jsonArray.size)
+        assertTrue(overflow["truncated"]!!.jsonPrimitive.boolean)
+        assertTrue(overflow.toString().toByteArray(Charsets.UTF_8).size <= SCREEN_TREE_BYTES)
+        val item = compactScreenTree(listOf(node.copy(resourceId = "test.app:id/" + "😀".repeat(70))))["nodes"]!!.jsonArray.single().jsonObject
+        assertEquals("😀".repeat(64), item["resourceId"]!!.jsonPrimitive.content)
+        assertFalse(item["checked"]!!.jsonPrimitive.boolean)
+        assertTrue(compactScreenTree(listOf(node.copy(visible = false)))["nodes"]!!.jsonArray.isEmpty())
     }
 }

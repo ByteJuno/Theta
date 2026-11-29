@@ -61,12 +61,15 @@ class RootScreenBackendTest {
         val backend = RootScreenBackend(context, RootBridge(RootBackend {
             assertTrue(it.contains("uiautomator dump --compressed"))
             File(context.noBackupFilesDir, "screen-calls").listFiles()!!.single().resolve("data").writeText(
-                """<hierarchy><node package="app" text="目标" bounds="[0,0][40,80]"/></hierarchy>""")
+                """<hierarchy><node package="app" text="目标" resource-id="app:id/toggle" checkable="true" checked="false" selected="true" bounds="[0,0][40,80]"/></hierarchy>""")
             Finished()
         }), authorized = { true })
         val reply = backend.execute(ScreenAction("screen_ui_tree", buildJsonObject {}))
         assertFalse(reply.result.isError)
         assertEquals("[20,40]", reply.result.structured!!.jsonObject["nodes"]!!.jsonArray.single().jsonObject["center"].toString())
+        val node = reply.result.structured!!.jsonObject["nodes"]!!.jsonArray.single().jsonObject
+        assertEquals("toggle", node["resourceId"]!!.jsonPrimitive.content)
+        assertFalse(node["checked"]!!.jsonPrimitive.boolean); assertTrue(node["selected"]!!.jsonPrimitive.boolean)
         val file = File.createTempFile("theta-screen-limit", ".bin", context.cacheDir)
         try {
             file.writeBytes(ByteArray(11)); assertThrows(IllegalArgumentException::class.java) { readBounded(file, 10) }

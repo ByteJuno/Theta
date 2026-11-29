@@ -14,6 +14,86 @@ class ScreenControllerTest {
     }
     private val env = ToolEnv("run", "session", "call", true, { _, _ -> })
 
+    private fun treeReply() = ScreenReply(ToolResult(structured = buildJsonObject {
+        putJsonArray("nodes") { add(buildJsonObject { put("resourceId", "toggle") }) }
+    }, effect = ToolEffect.NONE))
+
+    @Test fun treePrefersReadyAccessibilityWithoutStartingRoot() = runBlocking {
+        val root = Backend(); val access = Backend(reply = treeReply())
+        val control = ScreenController(root, access, { "missing" })
+        assertEquals(access.reply.result, control.execute(ScreenAction("screen_ui_tree", buildJsonObject {})))
+        assertEquals(1, access.actions.size); assertTrue(root.actions.isEmpty())
+    }
+
+    @Test fun emptyUnavailableOrFailedTreeFallsBackToRootOnce() = runBlocking {
+        val tree = ScreenAction("screen_ui_tree", buildJsonObject {})
+        val root = Backend(reply = treeReply()); val access = Backend()
+        val control = ScreenController(root, access, { "missing" })
+        for (reply in listOf(
+            ScreenReply(ToolResult(structured = buildJsonObject { putJsonArray("nodes") {} }, effect = ToolEffect.NONE)),
+            unavailableScreenReply("no active window"),
+            ScreenReply(ToolResult("read failed", isError = true, effect = ToolEffect.NONE)),
+        )) {
+            access.reply = reply
+            assertEquals(root.reply.result, control.execute(tree))
+        }
+        assertEquals(3, access.actions.size); assertEquals(3, root.actions.size)
+        access.ready = false
+        assertEquals(root.reply.result, control.execute(tree))
+        assertEquals(3, access.actions.size); assertEquals(4, root.actions.size)
+        root.ready = false; access.ready = true; access.reply = treeReply()
+        assertEquals(access.reply.result, control.execute(tree))
+        access.reply = unavailableScreenReply("no window")
+        assertEquals(access.reply.result, control.execute(tree))
+        access.ready = false
+        assertTrue(control.execute(tree).isError)
+    }
+
+    @Test fun treeExceptionFallsBackButCancellationDoesNot() = runBlocking {
+        var failure: Exception = IllegalStateException("read failed")
+        val access = object : ScreenControlBackend {
+            override val ready = true
+            override suspend fun execute(action: ScreenAction): ScreenReply = throw failure
+        }
+        val root = Backend(reply = treeReply())
+        val control = ScreenController(root, access, { "missing" })
+        val action = ScreenAction("screen_ui_tree", buildJsonObject {})
+        assertEquals(root.reply.result, control.execute(action))
+        failure = CancellationException("cancelled read")
+        try { control.execute(action); fail("Cancellation was swallowed") }
+        catch (cancelled: CancellationException) { assertSame(failure, cancelled) }
+        assertEquals(1, root.actions.size)
+    }
+
+    @Test fun treeFallbackWaitsForAccessibilityWorkerCleanup() = runBlocking {
+        val entered = CompletableDeferred<Unit>(); val cleanup = CompletableDeferred<Unit>()
+        val access = object : ScreenControlBackend {
+            override val ready = true
+            override suspend fun execute(action: ScreenAction): ScreenReply {
+                entered.complete(Unit)
+                try { return unavailableScreenReply("failed read") }
+                finally { withContext(NonCancellable) { cleanup.await() } }
+            }
+        }
+        val root = Backend(reply = treeReply())
+        val result = async { ScreenController(root, access, { "missing" }).execute(ScreenAction("screen_ui_tree", buildJsonObject {})) }
+        entered.await(); yield(); assertTrue(root.actions.isEmpty()); assertFalse(result.isCompleted)
+        cleanup.complete(Unit); assertEquals(root.reply.result, result.await()); assertEquals(1, root.actions.size)
+    }
+
+    @Test fun captureAndAllWriteActionsStillPreferRoot() = runBlocking {
+        for (name in ScreenTool.descriptions.keys.filter { it != "screen_ui_tree" }) {
+            val root = Backend(); val access = Backend()
+            val control = ScreenController(root, access, { "missing" })
+            val action = ScreenAction(name, buildJsonObject {})
+            assertEquals(root.reply.result, control.execute(action))
+            assertTrue(access.actions.isEmpty())
+            root.reply = unavailableScreenReply("unavailable")
+            assertEquals(access.reply.result, control.execute(action))
+            assertEquals(1, access.actions.size)
+        }
+    }
+
     @Test fun prefersGrantedRootAndFallsBackOnlyBeforeAnActionStarts() = runBlocking {
         val root = Backend(); val access = Backend()
         val control = ScreenController(root, access, { "Enable Theta in Accessibility settings" })

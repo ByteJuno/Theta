@@ -35,6 +35,7 @@ internal class ScreenController(
 ) {
     suspend fun execute(action: ScreenAction): ToolResult {
         currentCoroutineContext().ensureActive()
+        if (action.name == "screen_ui_tree") return readTree(action)
         // A capsule omitted from a screenshot must not intercept the subsequent tool gesture.
         val hideOverlay = action.name in setOf("screen_capture", "screen_tap", "screen_long_press", "screen_swipe")
         try {
@@ -49,6 +50,25 @@ internal class ScreenController(
         } finally {
             if (hideOverlay) withContext(NonCancellable) { visibility?.afterCapture() }
         }
+    }
+
+    private suspend fun readTree(action: ScreenAction): ToolResult {
+        // Reading the in-memory tree is cheap and has no action to replay on fallback.
+        val reply = if (accessibility.ready) try {
+            accessibility.execute(action)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        } else null
+        val nodes = (reply?.result?.structured as? JsonObject)?.get("nodes") as? JsonArray
+        if (reply != null && !reply.unavailableBeforeStart && !reply.result.isError && !nodes.isNullOrEmpty()) {
+            return reply.result
+        }
+        // execute() returns only once the previous worker and its cleanup have exited.
+        currentCoroutineContext().ensureActive()
+        if (root.ready) return root.execute(action).result
+        return reply?.result ?: ToolResult(unavailableMessage(), isError = true, effect = ToolEffect.NONE)
     }
 }
 
