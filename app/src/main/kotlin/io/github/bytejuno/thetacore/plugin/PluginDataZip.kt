@@ -45,6 +45,7 @@ internal fun validatePluginDataZip(
     val records = zip.records()
     var total = 0L
     var manifest: PluginDataManifest? = null
+    var legacyLanguageError: PluginPackageException? = null
     val destinations = mutableListOf<PluginDataDestination>()
     ZipInputStream(ByteArrayInputStream(bytes), Charsets.UTF_8).use { input ->
         for (record in records) {
@@ -70,6 +71,13 @@ internal fun validatePluginDataZip(
                 dataRequire(expanded == 0L, "Directory has data")
             } else if (record.name == "theta-plugin.json") {
                 manifest = readPluginDataManifest(out.toByteArray(), hostApiLevel)
+            } else if (record.name.startsWith("lang/")) {
+                // The manifest may follow this entry. Only legacy packages require every
+                // lang/ file to be a JSON object before the package can be installed.
+                if (manifest?.provides?.contains("locales") != true && legacyLanguageError == null) {
+                    try { dataJson(out.toByteArray()) }
+                    catch (error: PluginPackageException) { legacyLanguageError = error }
+                }
             } else {
                 readDataDestination(record.name, out.toByteArray())?.let(destinations::add)
             }
@@ -77,7 +85,9 @@ internal fun validatePluginDataZip(
         }
         dataRequire(input.nextEntry == null, "Unlisted local ZIP entry")
     }
-    return ValidatedPluginData(manifest ?: throw PluginPackageException("Missing root theta-plugin.json"), destinations.toList())
+    val declared = manifest ?: throw PluginPackageException("Missing root theta-plugin.json")
+    if ("locales" !in declared.provides) legacyLanguageError?.let { throw it }
+    return ValidatedPluginData(declared, destinations.toList())
 }
 
 private data class DataZipRecord(
@@ -206,13 +216,13 @@ private class DataZipHeaders(private val bytes: ByteArray, private val limits: P
             dataRequire(kinds.putIfAbsent(key, isDirectory)?.let { it == isDirectory } != false, "ZIP file-directory conflict")
         }
         val allowed = if (directory) {
-            (parts.size == 1 && parts[0] in setOf("skills", "personas", "lang", "providers", "mcp", "themes")) ||
+            (parts.size == 1 && parts[0] in setOf("skills", "personas", "lang", "providers", "mcp", "themes", "locales")) ||
                 (parts.size in 2..3 && parts[0] == "skills")
         } else {
             clean == "theta-plugin.json" ||
                 (parts.size in 3..4 && parts[0] == "skills" &&
                     (parts.last().endsWith(".md") || parts.last().endsWith(".txt"))) ||
-                (parts.size == 2 && parts[0] in setOf("personas", "lang", "providers", "mcp", "themes") &&
+                (parts.size == 2 && parts[0] in setOf("personas", "lang", "providers", "mcp", "themes", "locales") &&
                     parts[1].endsWith(".json") && parts[1].length > 5)
         }
         dataRequire(allowed, "Unsupported data ZIP payload: $path")
