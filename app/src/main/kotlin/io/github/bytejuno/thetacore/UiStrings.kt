@@ -29,7 +29,7 @@ internal class UiStrings(
     private val defaults: Resources = resources,
 ) {
     fun get(key: Int, vararg arguments: Any): String {
-        if (pack != null) {
+        if (pack != null && key in localePackLabels) {
             val text = pack.entries[resources.getResourceEntryName(key)]
             if (text != null && compatibleTranslation(defaults.getString(key), text)) {
                 return String.format(pack.locale, text, *arguments)
@@ -70,7 +70,7 @@ internal fun AppLanguageSetting() {
     // No configChanges interception or manual restart: Android recreates the Activity.
     val selected = manager.applicationLocales.let { if (it.isEmpty) "" else it[0].language }
     Column {
-        Text(stringResource(R.string.language_title))
+        Text(uiStrings().get(R.string.language_title))
         listOf("" to R.string.language_system, "zh" to R.string.language_zh, "en" to R.string.language_en).forEach { (tag, label) ->
             TextButton(onClick = {
                 choices.choose(null)

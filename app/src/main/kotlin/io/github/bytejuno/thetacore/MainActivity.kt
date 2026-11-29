@@ -352,27 +352,7 @@ private fun ThetaCoreApp(
                     onDismissRequest = { stagedData = null; operate { manager.discardImport(importSession) } },
                     title = { Text(strings.get(R.string.data_confirm_title)) },
                     text = {
-                        Column(Modifier.verticalScroll(rememberScrollState())) {
-                            Text(strings.get(R.string.package_metadata, plugin.manifest.name, plugin.manifest.id, plugin.manifest.version, plugin.manifest.versionCode, plugin.manifest.apiLevel))
-                            Text(strings.get(
-                                R.string.package_capabilities,
-                                plugin.manifest.provides.takeIf { it.isNotEmpty() }?.joinToString() ?: strings.get(R.string.none),
-                                plugin.manifest.declares.takeIf { it.isNotEmpty() }?.joinToString() ?: strings.get(R.string.none),
-                            ))
-                            Text(strings.get(R.string.plugin_env_none_required))
-                            Text(strings.get(R.string.author_unverified))
-                            Text(strings.get(R.string.digest_notice))
-                            Text(strings.get(R.string.package_digest, plugin.sha256))
-                            Text(strings.get(R.string.destinations_title))
-                            plugin.destinations.forEach { destination ->
-                                Text(strings.get(R.string.destination_metadata, destination.path, destination.url, destination.host))
-                            }
-                            Text(strings.get(R.string.data_capability_notice))
-                            Row {
-                                Checkbox(checked = acknowledged, onCheckedChange = { acknowledged = it })
-                                Text(strings.get(R.string.data_acknowledgement))
-                            }
-                        }
+                        DataInstallDetails(plugin, acknowledged) { acknowledged = it }
                     },
                     confirmButton = {
                         TextButton(enabled = acknowledged && !manager.dataRecoveryBlocked && !restorePolicy.skipData, onClick = {

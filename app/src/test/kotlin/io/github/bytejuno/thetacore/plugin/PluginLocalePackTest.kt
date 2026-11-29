@@ -17,12 +17,13 @@ class PluginLocalePackTest {
                 "locales/es.json" to """{"a":"${"a".repeat(2049)}"}""",
                 "locales/pt.json" to (0..1024).joinToString(",", "{", "}") { """"k$it":"a"""" },
                 "locales/he.json" to valid, "locales/iw.json" to valid,
+                "lang/de-AT.json" to valid, "locales/de-at.json" to valid,
             ))
             val errors = mutableListOf<String>()
             val packs = catalog.readLocalePacks(selection, errors::add)
             assertEquals(listOf("fr", "zh-TW"), packs.map { it.locale.toLanguageTag() })
             assertEquals("Langue", packs.first().entries["language_title"])
-            assertEquals(7, errors.size)
+            assertEquals(8, errors.size)
         } finally { root.deleteRecursively() }
     }
 

@@ -15,7 +15,7 @@ internal data class PluginLocalePack(
 }
 
 internal fun PluginDataCatalog.readLocalePacks(selection: SelectedPluginData, report: (String) -> Unit): List<PluginLocalePack> {
-    val packs = readEntries(selection) { it.startsWith("locales/") }.mapNotNull { (path, bytes) ->
+    val packs = readEntries(selection) { it.startsWith("locales/") || it.startsWith("lang/") }.mapNotNull { (path, bytes) ->
         try {
             parseLocalePack(selection, path, bytes)
         } catch (error: PluginPackageException) {
@@ -33,7 +33,7 @@ internal fun PluginDataCatalog.readLocalePacks(selection: SelectedPluginData, re
 
 internal fun parseLocalePack(selection: SelectedPluginData, path: String, bytes: ByteArray): PluginLocalePack {
     dataRequire(bytes.size <= 128 * 1024, "Language file exceeds 128 KiB")
-    val tag = path.removePrefix("locales/").removeSuffix(".json")
+    val tag = path.substringAfter('/').removeSuffix(".json")
     val locale = try { Locale.Builder().setLanguageTag(tag).build() }
     catch (_: java.util.IllformedLocaleException) { throw PluginPackageException("Invalid language tag") }
     dataRequire(tag.isNotBlank(), "Missing language")
