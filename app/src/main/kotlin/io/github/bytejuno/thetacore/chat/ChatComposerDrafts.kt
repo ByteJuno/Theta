@@ -94,13 +94,15 @@ internal class ChatComposerDrafts(private val store: () -> SessionComposerStore?
         val version = UUID.randomUUID().toString()
         val snapshot = ComposerSnapshot(version, text, images.map { ComposerImage(it.localId, it.mimeType, it.bytes) }, documents)
         val baseline = saved[id]
-        check(requireNotNull(store()).saveSharedImport(id, requestId, snapshot,
+        val activeStore = requireNotNull(store())
+        check(activeStore.saveSharedImport(id, requestId, snapshot,
             baseline?.imageIds.orEmpty(), baseline?.documentIds.orEmpty()))
         // No suspension or observable draft mutation before the durable import commits.
-        draft.input = text
-        draft.textVersion = version
-        draft.images = images
-        draft.documents = documents
+        val committed = activeStore.read(id)
+        draft.input = committed.text
+        draft.textVersion = requireNotNull(committed.version)
+        draft.images = committed.images.map { PendingUserImage(it.id, it.mime, it.bytes) }
+        draft.documents = committed.documents
         saved[id] = draft.identity()
     }
 

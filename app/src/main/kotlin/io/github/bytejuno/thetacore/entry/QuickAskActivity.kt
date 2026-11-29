@@ -95,8 +95,11 @@ class QuickAskActivity : ComponentActivity() {
                 importSharedContentOnce(parsed.value, drafts, id, shareRequestId) { DocumentImport.loadShared(this@QuickAskActivity, it) }
                 consumed = true
                 message = R.string.quick_share_ready
+            } catch (_: TimeoutCancellationException) {
+                currentCoroutineContext().ensureActive()
+                message = R.string.quick_share_invalid
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { consumed = true; message = R.string.quick_share_invalid }
+            catch (_: Exception) { message = R.string.quick_share_invalid }
         }
     }
 

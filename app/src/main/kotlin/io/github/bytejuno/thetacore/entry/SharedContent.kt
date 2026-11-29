@@ -78,6 +78,12 @@ internal suspend fun importSharedContent(
         }
         // A second surface may have edited while provider IO was pending. Never replace that edit.
         check(draft.input == initialText)
-        commit(text, draft.images + images, draft.documents + documents)
+        val mergedImages = draft.images + images
+        val mergedDocuments = draft.documents + documents
+        // An already-launched picker may finish while a different attachment is loading.
+        // Recheck both totals together, with no suspension before atomic draft admission.
+        require(mergedImages.size <= MAX_USER_IMAGES_PER_MESSAGE)
+        require(mergedDocuments.size <= DocumentLimits.PER_MESSAGE)
+        commit(text, mergedImages, mergedDocuments)
     } finally { draft.entryImporting = false }
 }

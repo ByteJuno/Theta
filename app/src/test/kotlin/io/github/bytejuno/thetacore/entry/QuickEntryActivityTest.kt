@@ -41,6 +41,13 @@ class QuickEntryTestApplication : ShadowApplication() {
     @Implementation fun onCreate() { }
 }
 
+/** Leave binding pending to exercise the real parser connection deadline. */
+@Implements(className = "android.app.ContextImpl", isInAndroidSdk = false)
+class PendingShareBinding : org.robolectric.shadows.ShadowContextImpl() {
+    @Implementation override fun bindService(intent: Intent, connection: android.content.ServiceConnection, flags: Int): Boolean = true
+    @Implementation override fun unbindService(connection: android.content.ServiceConnection) { }
+}
+
 @RunWith(RobolectricTestRunner::class)
 @LooperMode(LooperMode.Mode.PAUSED)
 @Config(application = ThetaApplication::class, shadows = [QuickEntryTestApplication::class], sdk = [33],
@@ -114,6 +121,61 @@ class QuickEntryActivityTest {
             assertEquals(0L, owner.state.value.acceptedMessages)
         } finally { second.pause().stop().destroy() }
     }
+
+    @Test fun deletedSessionCannotReplayShareFromStateSavedBeforeImport() {
+        val intent = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "shared then deleted")
+        val first = Robolectric.buildActivity(QuickAskActivity::class.java, intent).create()
+        val saved = Bundle()
+        first.saveInstanceState(saved)
+        assertNull(saved.getString("entry_session"))
+        assertFalse(saved.getBoolean("share_consumed"))
+        first.start().resume()
+        await { store.composerDrafts.read(session).text == "shared then deleted" }
+        val request = requireNotNull(saved.getString("share_request_id"))
+        first.pause().stop().destroy()
+        runBlocking { owner.deleteCurrentSession(session).join() }
+        val next = requireNotNull(owner.state.value.sessionId)
+        assertNotEquals(session, next)
+        assertEquals(session, store.composerDrafts.sharedImportSession(request))
+        val second = Robolectric.buildActivity(QuickAskActivity::class.java, intent).create(saved).start().restoreInstanceState(saved).resume()
+        try {
+            await { importJob(second.get())?.isCompleted == true }
+            assertEquals("", owner.composerDrafts[next].input)
+            assertEquals("", store.composerDrafts.read(next).text)
+            assertEquals("", store.composerDrafts.read(session).text)
+        } finally { second.pause().stop().destroy() }
+    }
+
+    @Test @Config(shadows = [QuickEntryTestApplication::class, PendingShareBinding::class])
+    fun parserBindingTimeoutReportsFailureAndKeepsRequestRetryable() {
+        val intent = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, android.net.Uri.parse("content://external.files/one"))
+        val first = Robolectric.buildActivity(QuickAskActivity::class.java, intent).setup()
+        val saved = Bundle()
+        try {
+            await { owner.composerDrafts[session].importing }
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(11))
+            await { importJob(first.get())?.isCompleted == true }
+            assertEquals(R.string.quick_share_invalid, entryMessage(first.get()))
+            assertFalse(owner.composerDrafts[session].importing)
+            first.saveInstanceState(saved)
+            assertFalse(saved.getBoolean("share_consumed"))
+            assertNull(store.composerDrafts.sharedImportSession(requireNotNull(saved.getString("share_request_id"))))
+        } finally { first.pause().stop().destroy() }
+        val second = Robolectric.buildActivity(QuickAskActivity::class.java, intent).create(saved).start().restoreInstanceState(saved).resume()
+        try {
+            await { owner.composerDrafts[session].importing }
+            val job = requireNotNull(importJob(second.get()))
+            second.pause().stop().destroy()
+            await { job.isCompleted }
+            assertTrue("Lifecycle destruction must cancel pending parsing", job.isCancelled)
+            assertFalse(owner.composerDrafts[session].importing)
+        } finally { if (!second.get().isDestroyed) second.pause().stop().destroy() }
+    }
+
+    private fun importJob(activity: QuickAskActivity) = QuickAskActivity::class.java.getDeclaredField("importJob")
+        .apply { isAccessible = true }.get(activity) as? Job
+    private fun entryMessage(activity: QuickAskActivity) = (QuickAskActivity::class.java.getDeclaredField("message\$delegate")
+        .apply { isAccessible = true }.get(activity) as androidx.compose.runtime.State<*>).value
 
     @Test fun captureFailureRestoresWindowBusyStateAndFeedback() {
         val controller = Robolectric.buildActivity(QuickAskActivity::class.java, Intent(Intent.ACTION_ASSIST)).setup()

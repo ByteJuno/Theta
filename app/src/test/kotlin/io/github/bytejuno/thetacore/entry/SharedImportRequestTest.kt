@@ -21,6 +21,74 @@ class SharedImportRequestTest {
     private val uri get() = Uri.parse("content://external.files/one")
     private fun image() = SharedAttachment.Image(PendingUserImage(mimeType = "image/png", bytes = byteArrayOf(1)))
 
+    @Test fun pickerCompletionDuringMixedShareRejectsWholeImportAndCanRetry() = runBlocking {
+        for (lateDocuments in listOf(false, true)) {
+            val root = Files.createTempDirectory("share-picker-capacity").toFile()
+            val store = AndroidAgentStore.open(root, BundledSQLiteDriver())
+            try {
+                store.createHistory("session").close()
+                val drafts = ChatComposerDrafts { store.composerDrafts }
+                val draft = drafts["session"]
+                draft.edit("keep"); drafts.checkpoint()
+                val request = restoredShareRequestId(null)
+                val loaded = CompletableDeferred<Unit>()
+                val resume = CompletableDeferred<Unit>()
+                val incoming = SharedContent("incoming", (1..5).map { Uri.parse("content://external.files/$it") })
+                val pending = async {
+                    try {
+                        importSharedContentOnce(incoming, drafts, "session", request) { source ->
+                            if (source.lastPathSegment == "5") {
+                                loaded.complete(Unit); resume.await()
+                                if (lateDocuments) image() else SharedAttachment.Document(
+                                    ComposerDocument("shared-doc", "shared.txt", "text/plain", 4, "body"))
+                            } else if (lateDocuments) SharedAttachment.Document(
+                                ComposerDocument("shared-${source.lastPathSegment}", "shared.txt", "text/plain", 4, "body"))
+                            else image()
+                        }
+                        fail("The full merge must reject overflow")
+                    } catch (_: IllegalArgumentException) { }
+                }
+                loaded.await()
+                // Simulate the existing picker callback while the last shared item waits on IO.
+                if (lateDocuments) draft.documents = (1..4).map { ComposerDocument("picked-$it", "picked.txt", "text/plain", 4, "body") }
+                else draft.images = (1..4).map { image().value }
+                drafts.checkpoint()
+                val pickedImages = draft.images.map { it.localId }
+                val pickedDocuments = draft.documents.map { it.id }
+                resume.complete(Unit); pending.await()
+                assertFalse(draft.importing)
+                assertEquals("keep", draft.input)
+                assertNull(drafts.sharedImportSession(request))
+                val restored = ChatComposerDrafts { store.composerDrafts }["session"]
+                assertEquals(pickedImages, draft.images.map { it.localId })
+                assertEquals(pickedImages, restored.images.map { it.localId })
+                assertEquals(pickedDocuments, draft.documents.map { it.id })
+                assertEquals(pickedDocuments, restored.documents.map { it.id })
+                assertEquals("keep", restored.input)
+                draft.images = emptyList(); draft.documents = emptyList(); drafts.checkpoint()
+                importSharedContentOnce(SharedContent("incoming", listOf(uri)), drafts, "session", request) { image() }
+                assertEquals("keep\nincoming", draft.input)
+                assertEquals(draft.images.map { it.localId }, store.composerDrafts.read("session").images.map { it.id })
+            } finally { store.close(); root.deleteRecursively() }
+        }
+    }
+
+    @Test fun successfulImportPublishesOtherStoredAttachmentsToMemory() = runBlocking {
+        val root = Files.createTempDirectory("share-merged-snapshot").toFile()
+        val store = AndroidAgentStore.open(root, BundledSQLiteDriver())
+        try {
+            store.createHistory("session").close()
+            val stale = ChatComposerDrafts { store.composerDrafts }
+            stale["session"]
+            val other = ChatComposerDrafts { store.composerDrafts }
+            other["session"].images = listOf(image().value)
+            other.checkpoint()
+            importSharedContentOnce(SharedContent("incoming", listOf(uri)), stale, "session", restoredShareRequestId(null)) { image() }
+            assertEquals(2, stale["session"].images.size)
+            assertEquals(store.composerDrafts.read("session").images.map { it.id }, stale["session"].images.map { it.localId })
+        } finally { store.close(); root.deleteRecursively() }
+    }
+
     @Test fun completionAfterSavedStateSurvivesDatabaseReopenAndRepeatedRecreation() = runBlocking {
         val root = Files.createTempDirectory("share-recreate").toFile()
         var store = AndroidAgentStore.open(root, BundledSQLiteDriver())
