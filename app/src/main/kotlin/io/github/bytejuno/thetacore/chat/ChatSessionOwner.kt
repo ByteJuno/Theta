@@ -26,6 +26,10 @@ import java.util.UUID
 internal const val CHAT_PROVIDER_ID = "chat"
 
 internal data class ChatState(
+    val queued: QueuedChatMessage? = null,
+    val forkBlocked: Boolean = false,
+    val historyRevision: Long = 0,
+    val messageOffset: Long = 0,
     val acceptedMessages: Long = 0,
     val acceptedDraft: ChatDraftReceipt? = null,
     val draftSync: Long = 0,
@@ -93,6 +97,7 @@ internal class ChatSessionOwner(
     internal val composerStore get() = tools?.sessionStore?.composerDrafts
     internal val composerDrafts by lazy { ChatComposerDrafts { composerStore } }
     private val gate = Mutex()
+    internal val controls = ChatControls(mutable, ::launchOperation, { requireNotNull(history) }, { requireNotNull(tools) }, ::sendInternal, { active?.cancel() }, { id -> selectInternal(id, requireNotNull(tools!!.sessionStore).sessionPreviews()) }, ::startAccepted, configuration)
     internal val entrySessions = ChatEntrySessions(gate, scope, { mutable.value }) { id, text, admit -> bindEntry(id, text, admit) }
     private val runOverrides = ChatRunOverrides()
     internal val scheduledRuns = ChatScheduledRuns(gate, state, { text, context, admit -> bindEntry(null, text, admit, context) }, { stop(it) })
@@ -157,11 +162,11 @@ internal class ChatSessionOwner(
     }
     suspend fun image(sessionId: String, callId: String): ByteArray? = withContext(Dispatchers.IO) {
         gate.withLock {
-            check(sessionId == mutable.value.sessionId)
-            val record = requireNotNull(tools).ledger.get(callId)
+            val record = mutable.value.records[callId]
             check(record?.input?.sessionId == sessionId && record.input.definition?.toolKey == IMAGE_TOOL_KEY)
-            imageAttachments?.read(sessionId, callId)
-                ?: requireNotNull(tools!!.sessionStore).privateImages.read(sessionId, callId)
+            val current = requireNotNull(mutable.value.sessionId)
+            requireNotNull(tools!!.sessionStore).privateImages.read(current, callId)
+                ?: if (current == sessionId) imageAttachments?.read(sessionId, callId) else null
         }
     }
     suspend fun userImage(sessionId: String, blobId: String): ByteArray? = withContext(Dispatchers.IO) {
@@ -191,6 +196,7 @@ internal class ChatSessionOwner(
             history = requireNotNull(host.sessionStore).openHistory(id)
             throw error
         }
+        controls.deleted(id)
         val sessions = requireNotNull(host.sessionStore).sessionPreviews()
         selectInternal(sessions.firstOrNull()?.sessionId, sessions)
         mutable.update { it.copy(draftSync = it.draftSync + 1) }
@@ -222,6 +228,7 @@ internal class ChatSessionOwner(
         history = disk
         sessionCursor = sessions.lastOrNull()?.sessionId
         mutable.value = next
+        controls.selected()
     }
 
     private fun prepareSelectedHistory(disk: SqliteRunHistory, host: HostToolExecutionService) {
@@ -247,6 +254,7 @@ internal class ChatSessionOwner(
     private suspend fun refresh(before: HistoryCursor? = null) {
         val disk = requireNotNull(history)
         mutable.update(pageState(disk, before))
+        controls.observed()
         val records = mutable.value.records.values.filter { it.input.runId == activeRunId }
         entrySessions.records(disk.sessionId, records)
         if (active != null) mutable.value.executionId?.let { executionId ->
@@ -277,7 +285,7 @@ internal class ChatSessionOwner(
         val settingsChanged = checkpoint?.canContinue == true && checkpointSettingsChanged(checkpoint, disk)
         val reconciliation = if (active == null) disk.retryReconciliation() else null
         val progress = host.activeProgressSnapshot(records.keys)
-        return { it.copy(messages = messages, records = records, toolProgress = progress,
+        return { it.copy(historyRevision = disk.revision(), messageOffset = page.totalMessages - page.messages.size, messages = messages, records = records, toolProgress = progress,
             toolInputs = host.activeInputs(records.keys),
             recoveries = host.ledger.pendingRecoveries().filter { it.callId in records }.associateBy { it.callId }, older = page.older,
             showingOlder = before != null, pending = pending != null, pendingUnattended = pending?.identity?.unattended == true,
@@ -287,7 +295,8 @@ internal class ChatSessionOwner(
             reconciliation = reconciliation, result = disk.chatResult(),
             summaryWindowTokens = disk.chatSummaryWindow(), contextWindowTokens = disk.chatContextWindow(),
             recovery = if (active == null) recoveryToken(disk, checkpoint, reconciliation) else null,
-            scheduledRecoveries = scheduledToolRecoveries(host.ledger, disk.sessionId)) }
+            scheduledRecoveries = scheduledToolRecoveries(host.ledger, disk.sessionId),
+            forkBlocked = active != null || chatControlsBlocked(disk, host)) }
     }
     private fun recoveryToken(disk: SqliteRunHistory, checkpoint: CheckpointInfo? = disk.checkpointInfo(),
         reconciliation: RetryReconciliation? = disk.retryReconciliation()): ChatRecoveryToken? {
@@ -542,6 +551,7 @@ internal class ChatSessionOwner(
         host.finishChatRun(pending.identity.runId)
     }
     private suspend fun approval(request: ApprovalRequest): Decision? {
+        gate.withLock { controls.awaitingDecision(requireNotNull(history).sessionId) }
         val host = requireNotNull(tools)
         entrySessions.records(requireNotNull(history).sessionId, listOfNotNull(host.ledger.get(request.callId)))
         while (true) {
@@ -669,6 +679,7 @@ internal class ChatSessionOwner(
                         activeRunId = null
                         mutable.update { it.copy(active = false, draft = "", notice = notice, executionId = null) }
                         entrySessions.finished(running.sessionId, notice == R.string.chat_complete && !mutable.value.pending)
+                        try { controls.finished(running.sessionId, executionId, notice) } catch (error: Exception) { report(error) }
                     }
                 }
             }

@@ -30,6 +30,7 @@ internal fun ChatMessage(message: Message, snapshot: ChatUiSnapshot, actions: Ch
                     state.toolInputs[part.binding.callId], state.recoveries[part.binding.callId], snapshot.approval.allowRootLongTerm, actions)
                 is ContentPart.ToolResult -> Unit
             } }
+            ChatMessageActions(message, snapshot, actions)
         }
     }
     if (message.role == Role.USER) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
