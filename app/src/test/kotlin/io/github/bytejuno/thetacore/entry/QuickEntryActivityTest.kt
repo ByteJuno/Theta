@@ -33,6 +33,7 @@ import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
 import org.junit.*
 import org.junit.Assert.*
 import org.junit.runner.RunWith
@@ -140,17 +141,42 @@ class QuickEntryActivityTest {
         } finally { second.pause().stop().destroy() }
     }
 
-    @Test fun deletedSessionCannotReplayShareFromStateSavedBeforeImport() {
+    @Test fun deletedSessionCannotReplayShareFromStateSavedBeforeImport() = checkDeletedSessionReplay(false)
+
+    @Test fun deletedSessionCannotReplayShareFromStateSavedAfterImport() = checkDeletedSessionReplay(true)
+
+    private fun checkDeletedSessionReplay(completed: Boolean) {
         val intent = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "shared then deleted")
-        val first = Robolectric.buildActivity(QuickAskActivity::class.java, intent).create()
+        val first = Robolectric.buildActivity(QuickAskActivity::class.java, intent)
         val saved = Bundle()
-        first.saveInstanceState(saved)
-        assertNull(saved.getString("entry_session"))
-        assertFalse(saved.getBoolean("share_consumed"))
-        first.start().resume()
-        await { store.composerDrafts.read(session).text == "shared then deleted" }
+        try {
+            if (completed) {
+                first.create().start().resume()
+                await { entryMessage(first.get()) == R.string.quick_share_ready }
+                first.saveInstanceState(saved)
+                assertEquals(session, saved.getString("entry_session"))
+                assertTrue(saved.getBoolean("share_consumed"))
+            } else {
+                // create() starts receiveShare immediately; PAUSED only controls the main
+                // looper, not open() on Dispatchers.IO. Hold the owner's operation gate so
+                // state is saved before target selection/import on every host speed.
+                val gate = ChatSessionOwner::class.java.getDeclaredField("gate")
+                    .apply { isAccessible = true }.get(owner) as Mutex
+                assertTrue(gate.tryLock())
+                try {
+                    first.create()
+                    first.saveInstanceState(saved)
+                    assertNull(saved.getString("entry_session"))
+                    assertFalse(saved.getBoolean("share_consumed"))
+                    assertNull(store.composerDrafts.sharedImportSession(requireNotNull(saved.getString("share_request_id"))))
+                    assertEquals("", store.composerDrafts.read(session).text)
+                } finally { gate.unlock() }
+                first.start().resume()
+                await { entryMessage(first.get()) == R.string.quick_share_ready }
+            }
+            assertEquals("shared then deleted", store.composerDrafts.read(session).text)
+        } finally { first.pause().stop().destroy() }
         val request = requireNotNull(saved.getString("share_request_id"))
-        first.pause().stop().destroy()
         runBlocking { owner.deleteCurrentSession(session).join() }
         val next = requireNotNull(owner.state.value.sessionId)
         assertNotEquals(session, next)
@@ -158,9 +184,13 @@ class QuickEntryActivityTest {
         val second = Robolectric.buildActivity(QuickAskActivity::class.java, intent).create(saved).start().restoreInstanceState(saved).resume()
         try {
             await { importJob(second.get())?.isCompleted == true }
+            assertEquals(R.string.quick_share_invalid, entryMessage(second.get()))
+            assertEquals(next, owner.state.value.sessionId)
+            assertEquals(session, store.composerDrafts.sharedImportSession(request))
             assertEquals("", owner.composerDrafts[next].input)
             assertEquals("", store.composerDrafts.read(next).text)
             assertEquals("", store.composerDrafts.read(session).text)
+            assertEquals(0L, owner.state.value.acceptedMessages)
         } finally { second.pause().stop().destroy() }
     }
 
