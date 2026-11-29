@@ -36,6 +36,7 @@ class AgentDatabase private constructor(
     @Volatile private var closed = false
     @Volatile private var uncertain = false
     private val sessions = mutableSetOf<String>()
+    internal val composerSubmissions = mutableMapOf<Pair<String, String>, Int>()
     private var ledgerBound = false
     private var ownerPins = 0
     @Synchronized internal fun retainOwner() { ready(); ownerPins++ }
@@ -133,7 +134,7 @@ class AgentDatabase private constructor(
 
     companion object {
         const val FILE_NAME = "agent.db"
-        const val SCHEMA_VERSION = 9
+        const val SCHEMA_VERSION = 10
         private const val APPLICATION_ID = 0x54485441
         // On POSIX, closing ANY descriptor of a locked file can drop this process's lock.
         // Reject duplicate instances before even opening a second descriptor.
@@ -163,6 +164,7 @@ class AgentDatabase private constructor(
             createComposerSchema(connection)
             createDocumentBlobSchema(connection)
             io.github.bytejuno.thetacore.agent.memory.createMemorySchema(connection)
+            createSharedImportSchema(connection)
             connection.execute("PRAGMA application_id=$APPLICATION_ID")
             connection.execute("PRAGMA user_version=$SCHEMA_VERSION")
         }
@@ -199,7 +201,8 @@ class AgentDatabase private constructor(
             if (oldVersion < 6) createRunCatalogSchema(connection)
             if (oldVersion < 7) createComposerSchema(connection)
             if (oldVersion < 8) createDocumentBlobSchema(connection)
-            io.github.bytejuno.thetacore.agent.memory.createMemorySchema(connection)
+            if (oldVersion < 9) io.github.bytejuno.thetacore.agent.memory.createMemorySchema(connection)
+            createSharedImportSchema(connection)
             connection.execute("PRAGMA user_version=$SCHEMA_VERSION")
         }
 

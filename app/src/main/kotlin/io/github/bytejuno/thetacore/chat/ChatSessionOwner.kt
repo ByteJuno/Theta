@@ -89,6 +89,7 @@ internal class ChatSessionOwner(
     private val mutable = MutableStateFlow(ChatState())
     val state = mutable.asStateFlow()
     internal val composerStore get() = tools?.sessionStore?.composerDrafts
+    internal val composerDrafts by lazy { ChatComposerDrafts { composerStore } }
     private val gate = Mutex()
     internal val entrySessions = ChatEntrySessions(gate, scope, { mutable.value }, ::bindEntry)
     private var history: SqliteRunHistory? = null
@@ -266,6 +267,7 @@ internal class ChatSessionOwner(
         val messages = page.messages + if (before == null && pending != null) listOf(pending.assistant) else emptyList()
         val records = messages.flatMap { it.parts.filterIsInstance<ContentPart.ToolCall>() }
             .mapNotNull { host.ledger.get(it.binding.callId) }.associateBy { it.callId }
+            .plus(io.github.bytejuno.thetacore.entry.quickCaptureRecoveryRecords(host.ledger, disk.sessionId))
         val journal = disk.journalPage(includeUnfinished = active == null)
         val checkpoint = if (active == null) disk.checkpointInfo() else null
         val settingsChanged = checkpoint?.canContinue == true && checkpointSettingsChanged(checkpoint, disk)
@@ -327,7 +329,7 @@ internal class ChatSessionOwner(
         start(null, pending)
     }
     fun send(text: String, images: List<PendingUserImage> = emptyList(), draft: ChatDraftReceipt? = null, documents: List<ComposerDocument> = emptyList()) =
-        launchOperation { sendInternal(text, images, draft, documents) }
+        launchOperation { withDraftSubmission(draft, text) { sendInternal(text, images, draft, documents) } }
 
     private suspend fun bindEntry(id: String?, text: String, admit: (String) -> Unit) {
         val host = tools ?: service().also { tools = it }

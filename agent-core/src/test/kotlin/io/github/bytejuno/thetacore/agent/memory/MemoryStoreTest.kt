@@ -27,11 +27,12 @@ class MemoryStoreTest {
                     "chain", "old-session", "run", "step", 0, "{}", null, false, Risk.READ, true, "tool")
                 assertIs<Mutation.Applied>(ledger.recordInvocation(input)); records = store.records()
             }
+            db.connection.execute("DROP TABLE shared_import_receipts")
             db.connection.execute("DROP TABLE memories"); db.connection.execute("DROP TABLE memory_settings")
             db.connection.execute("PRAGMA user_version=8")
         }
         AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
-            assertEquals(9L, db.connection.longValue("PRAGMA user_version"))
+            assertEquals(AgentDatabase.SCHEMA_VERSION.toLong(), db.connection.longValue("PRAGMA user_version"))
             assertEquals("wal", db.connection.textValue("PRAGMA journal_mode"))
             assertEquals(2L, db.connection.longValue("PRAGMA synchronous"))
             SqliteInvocationStore.open(db).use { assertEquals(records, it.records()) }

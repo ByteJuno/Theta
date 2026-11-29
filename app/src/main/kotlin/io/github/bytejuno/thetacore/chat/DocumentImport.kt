@@ -14,7 +14,12 @@ internal object DocumentImport {
     private val gate = Mutex()
     private var pendingExit: Deferred<Unit>? = null
 
-    suspend fun load(context: Context, uri: Uri): ComposerDocument = gate.withLock {
+    suspend fun load(context: Context, uri: Uri): ComposerDocument = parse(context, uri, false) { readDocumentParserResult(it) }
+
+    suspend fun loadShared(context: Context, uri: Uri): io.github.bytejuno.thetacore.entry.SharedAttachment =
+        parse(context, uri, true) { io.github.bytejuno.thetacore.entry.readSharedAttachmentResult(it) }
+
+    private suspend fun <T> parse(context: Context, uri: Uri, shared: Boolean, read: (java.io.DataInputStream) -> T): T = gate.withLock {
         // A timeout is not proof of process exit. Keep its lease, but fail new UI requests
         // promptly until the death notification arrives instead of stranding their state.
         if (pendingExit?.isCompleted == false) throw DocumentException(DocumentFailure.INVALID)
@@ -45,12 +50,12 @@ internal object DocumentImport {
             deadline = SystemClock.elapsedRealtime() + 35_000
             sent = true
             Messenger(binder).send(Message.obtain().apply { data = Bundle().apply {
-                putParcelable("uri", uri); putString("request", request)
+                putParcelable("uri", uri); putString("request", request); putBoolean("shared", shared)
             } })
             // Actual death, not a logical result or coroutine cancellation, ends the lease.
             withTimeout(35_000) { exited.await() }
             withContext(Dispatchers.IO) {
-                result.inputStream().buffered().use { readDocumentParserResult(java.io.DataInputStream(it)) }
+                result.inputStream().buffered().use { read(java.io.DataInputStream(it)) }
             }
         } finally {
             if (sent && !exited.isCompleted) withContext(NonCancellable) {
