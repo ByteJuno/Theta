@@ -13,9 +13,60 @@ import kotlinx.coroutines.sync.withLock
 import org.junit.Test
 import org.junit.Assert.*
 import java.io.StringWriter
+import java.io.FilterWriter
+import java.io.IOException
 import java.nio.file.Files
 
 class ChatSessionManagementTest {
+    @Test fun olderSearchTakingTheGateLastCannotReplaceTheLatestPage() = runBlocking {
+        val directory = Files.createTempDirectory("search-order").toFile()
+        AndroidAgentStore.open(directory, BundledSQLiteDriver()).use { store ->
+            for (word in listOf("old", "new")) {
+                store.createHistory(word).use { it.append(0, listOf(message(Role.USER, textPart(word)))) }
+            }
+            val state = MutableStateFlow(ChatState(loading = false))
+            val gate = Mutex()
+            val manager = ChatSessionManagement(state, { action ->
+                launch(start = CoroutineStart.LAZY) { gate.withLock { action() } }
+            }, { store }, { null })
+            val old = manager.search("old")
+            val latest = manager.search("new")
+            latest.join()
+            old.join()
+            assertEquals(listOf("new"), state.value.sessions.map { it.sessionId })
+        }
+    }
+
+    @Test fun failedExportPreservesPickerDocumentAndCleansOnlyAnOwnedNewDocument() = runBlocking {
+        val directory = Files.createTempDirectory("export-destination").toFile()
+        AndroidAgentStore.open(directory, BundledSQLiteDriver()).use { store ->
+            store.createHistory("s").use { it.append(0, listOf(message(Role.USER, textPart("hello")))) }
+            val state = MutableStateFlow(ChatState(loading = false))
+            val manager = ChatSessionManagement(state, { action -> launch { action() } }, { store }, { null })
+            val existing = directory.resolve("existing.md").apply { writeText("original contents") }
+            manager.export("s", { error("credentials unavailable") }, { existing.writer() }).join()
+            assertEquals(R.string.session_export_failed, state.value.error)
+            assertTrue(existing.exists())
+            assertEquals("original contents", existing.readText())
+
+            fun partialWriter(file: java.io.File) = object : FilterWriter(file.writer()) {
+                override fun write(buffer: CharArray, offset: Int, length: Int) {
+                    out.write(buffer, offset, 1)
+                    throw IOException("destination stopped accepting data")
+                }
+            }
+            manager.export("s", { ExportRedactor() }, { partialWriter(existing) }).join()
+            assertEquals(R.string.session_export_failed, state.value.error)
+            assertTrue(existing.exists())
+            assertEquals("#", existing.readText())
+
+            val created = Files.createTempFile(directory.toPath(), "owned-", ".md").toFile()
+            manager.export("s", { ExportRedactor() }, { partialWriter(created) }, { Files.delete(created.toPath()) }).join()
+            assertEquals(R.string.session_export_failed, state.value.error)
+            assertFalse(created.exists())
+        }
+    }
+
     @Test fun exportTitleRedactsRawTextBeforeCompactingOrNormalizing() = runBlocking {
         AndroidAgentStore.open(Files.createTempDirectory("session-safe-title").toFile(),BundledSQLiteDriver()).use { store ->
             val key="configured"+"q".repeat(80)

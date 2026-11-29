@@ -10,5 +10,5 @@
     <string name="session_unpin">Unpin</string>
     <string name="session_export">Export Markdown</string>
     <string name="session_export_saved">Redacted Markdown saved</string>
-    <string name="session_export_failed">Export failed. The conversation may be too large or the location unavailable. Any partial file is incomplete; delete it before retrying.</string>
+    <string name="session_export_failed">Export failed. Check the destination before retrying. The file may be incomplete.</string>
 </resources>

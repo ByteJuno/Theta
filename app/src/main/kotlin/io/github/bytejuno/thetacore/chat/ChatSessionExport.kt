@@ -1,6 +1,5 @@
 package io.github.bytejuno.thetacore.chat
 
-import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.*
@@ -19,8 +18,8 @@ internal fun rememberSessionExporter(host: ThetaApplication, locked: () -> Boole
         pending = null
         if (uri != null && id != null) host.chat.sessions.export(id,
             redactor = { ExportRedactor(host.providerSettings.exportSecrets() + host.imageSettings.exportSecrets() + host.mcp.exportSecrets()) },
-            output = { requireNotNull(resolver.openOutputStream(uri, SESSION_EXPORT_WRITE_MODE)).bufferedWriter(Charsets.UTF_8) },
-            cleanup = { DocumentsContract.deleteDocument(resolver, uri) })
+            // A picker URI can refer to an existing file, including an empty one.
+            output = { requireNotNull(resolver.openOutputStream(uri, SESSION_EXPORT_WRITE_MODE)).bufferedWriter(Charsets.UTF_8) })
     }
     return { id -> if (!latestLocked() && pending == null) {
         pending = id

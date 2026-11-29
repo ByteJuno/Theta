@@ -7,6 +7,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import java.io.Writer
+import java.util.concurrent.atomic.AtomicLong
 
 internal const val SESSION_MARKDOWN_MIME = "text/markdown"
 internal const val SESSION_EXPORT_WRITE_MODE = "wt"
@@ -21,12 +22,17 @@ internal class ChatSessionManagement(
     private val toolStatus: (String) -> String? = { null },
 ) {
     private var query = ""
+    private val searchSequence = AtomicLong()
     private var cursor: String? = null
     private fun idle() { check(!state.value.active && !state.value.pending && !state.value.loading) }
-    fun search(value: String) = operation {
-        require(value.length <= 512)
-        query = value
-        reload()
+    fun search(value: String): Job {
+        val request = searchSequence.incrementAndGet()
+        return operation {
+            if (request != searchSequence.get()) return@operation
+            require(value.length <= 512)
+            query = value
+            reload()
+        }
     }
     fun more() = operation {
         if (!state.value.moreSessionsAvailable) return@operation
@@ -47,7 +53,9 @@ internal class ChatSessionManagement(
     }
     fun rename(id: String, title: String?) = operation { idle(); store().sessionMetadata.rename(id,title); reload() }
     fun pin(id: String, pinned: Boolean) = operation { idle(); store().sessionMetadata.pin(id,pinned); reload() }
-    fun export(id: String, redactor: () -> ExportRedactor, output: () -> Writer, cleanup: () -> Unit) = operation {
+    /** Supply deleteNewDocument only when the caller created and owns this particular document. */
+    fun export(id: String, redactor: () -> ExportRedactor, output: () -> Writer,
+               deleteNewDocument: (() -> Unit)? = null) = operation {
         var ownsLoading = false
         try {
             idle()
@@ -59,14 +67,28 @@ internal class ChatSessionManagement(
             val history = borrowed ?: store().openHistory(id)
             try {
                 val context = currentCoroutineContext()
-                output().use { exportSessionMarkdown(history, title, it, safe,
+                FirstWriteOpensDocument { context.ensureActive(); output() }.use { exportSessionMarkdown(history, title, it, safe,
                     checkCancelled = { context.ensureActive() }, toolStatus = toolStatus, exportText = ::documentExportText) }
             } finally { if (borrowed == null) history.close() }
             state.update { it.copy(notice = R.string.session_export_saved) }
         } catch (error: Exception) {
-            runCatching(cleanup)
+            deleteNewDocument?.let { runCatching(it) }
             if (error is CancellationException) throw error
             state.update { it.copy(error = R.string.session_export_failed) }
         } finally { if (ownsLoading) state.update { it.copy(loading = false) } }
     }
+}
+
+/** Opening a provider stream in truncate mode already modifies the selected document. */
+private class FirstWriteOpensDocument(private val open: () -> Writer) : Writer() {
+    private var destination: Writer? = null
+
+    override fun write(buffer: CharArray, offset: Int, length: Int) {
+        if (length == 0) return
+        val writer = destination ?: open().also { destination = it }
+        writer.write(buffer, offset, length)
+    }
+
+    override fun flush() { destination?.flush() }
+    override fun close() { destination?.close() }
 }

@@ -10,5 +10,5 @@
     <string name="session_unpin">取消置顶</string>
     <string name="session_export">导出 Markdown</string>
     <string name="session_export_saved">已保存脱敏 Markdown</string>
-    <string name="session_export_failed">导出失败，可能是会话过大或保存位置不可用。若留下了不完整文件，请删除后重试。</string>
+    <string name="session_export_failed">导出失败。文件可能不完整，请检查保存位置后重试。</string>
 </resources>
