@@ -1342,6 +1342,72 @@ class PluginToolBridgeTest {
     }
 
     @Test
+    fun initialPassPublishesTimeoutDiagnosticsBeforeReturning(): Unit = runBlocking {
+        for (attachAtStartup in listOf(true, false)) {
+            val budget = PluginExecutionBudget(processSlots = 4, perPluginSlots = 1, cancellationThreads = 2)
+            val owner = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val releaseMetadata = CountDownLatch(1)
+            val releaseDiagnostic = CountDownLatch(1)
+            val diagnosticEntered = CompletableDeferred<Unit>()
+            val errors = CopyOnWriteArrayList<Throwable>()
+            var initialPass: Deferred<Unit>? = null
+            try {
+                val catalog = FrozenToolCatalog(
+                    DefinitionGate(), budget, owner, Schema202012Validator(), metadataCaptureTimeoutMs = 200L,
+                )
+                val bridge = PluginToolBridge(owner) { _, _, error ->
+                    diagnosticEntered.complete(Unit)
+                    check(releaseDiagnostic.await(2, TimeUnit.SECONDS))
+                    errors += error
+                }
+                if (!attachAtStartup) bridge.attachCatalog(catalog)
+                val pluginId = "com.example.timeoutdiagnostic"
+                val token = Any()
+                val hung = object : Tool {
+                    override val id = "hung"
+                    override val spec: ToolSpec
+                        get() {
+                            releaseMetadata.await()
+                            return ToolSpec(id, "Hung", emptySchema, risk = ToolRisk.READ)
+                        }
+                    override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult = ToolResult("never")
+                }
+                bridge.attachPlugin(pluginId, "1", token)
+                val registrations = PluginRegistrations.tracked<Extension> { entries, closed ->
+                    bridge.onRegistrationsChanged(pluginId, token, entries, closed)
+                }
+                registrations.register(hung.id, hung)
+                registrations.register("queued", simpleTool("queued"))
+                bridge.activatePlugin(pluginId, token)
+                // Resume the waiter inline when the barrier opens, exposing an early completion
+                // deterministically instead of relying on Default dispatcher scheduling luck.
+                initialPass = async(Dispatchers.Unconfined) {
+                    withTimeout(2_000) {
+                        if (attachAtStartup) bridge.attachCatalog(catalog) else bridge.awaitInitialPass(pluginId)
+                    }
+                }
+                withTimeout(2_000) { diagnosticEntered.await() }
+                assertFalse("Initial pass returned before its timeout diagnostic", initialPass.isCompleted)
+                assertTrue(errors.isEmpty())
+                releaseDiagnostic.countDown()
+                withTimeout(2_000) { initialPass.await() }
+                assertTrue(errors.single() is MetadataCaptureTimeoutException)
+                assertEquals("Metadata worker must still be running", 1L, releaseMetadata.count)
+                assertTrue(catalog.pluginToolKeys(pluginId).isEmpty())
+                releaseMetadata.countDown()
+                withTimeout(2_000) { bridge.awaitPending(pluginId) }
+                assertEquals(setOf("$pluginId/queued"), catalog.pluginToolKeys(pluginId))
+            } finally {
+                releaseDiagnostic.countDown()
+                releaseMetadata.countDown()
+                initialPass?.cancel()
+                owner.cancel()
+                budget.close()
+            }
+        }
+    }
+
+    @Test
     fun runtimeRegistrationsDoNotExtendInitialPassOrBlockPluginOperations(): Unit = runBlocking {
         // Cover catalog attachment at startup and enable under PluginManager's operation mutex.
         for (attachAtStartup in listOf(true, false)) {
