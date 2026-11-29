@@ -1,5 +1,17 @@
 # Issue 195 validation
 
+修复 Markdown 会话导出中两种可复现的标题和正文凭据泄露。按原始字符识别字段、引号、代码跨度及 URL，配置密钥只标记待遮盖的位置。单行掩码受原有 65,536 字符上限约束。跨度外识别奇偶反斜杠，跨度内按字面处理。新增三项正式回归，覆盖整段与逐字符输入、自动和自定义标题、正文及闭合后的普通文字。
+
+实现 f1ef44c72dfc9fe73386c8e6fa69dc1042329f8f，验证树 48728a179e8d50bd08919845c2d0635184bc8726，已纳入 main 4a09e4ccb2150f90166cb28f6157c118c3365b41 和原 PR head 8c15a9f81c5599b32163dfee51c4e46aafc0c791。完整 preflight 通过（139.4 秒），agent-core 773 项 / 跳过 1，app 1122 项 / 跳过 9，均零失败和错误。最终 preflight 将输入相同的 app 任务标为 UP-TO-DATE。严格配置缓存，禁用构建缓存。916 个双语键通过，lint 0 错误 / 122 警告。指定 theta-gpu-test 在同树通过 32/32（142.9 秒）。
+
+本次审核证据绑定 8c15a9f81c5599b32163dfee51c4e46aafc0c791：转义反引号用例 1 项失败 / 25 秒，审核端本地修复后 27 项通过；随后在审核端本地修复版上，配置密钥与标签重合用例 1 项失败 / 25 秒。本地和 GPU 初次验证分别出现 1 项失败，新用例末尾 se 命中 secret 的前缀。测试分别明确完整普通句和未完成前缀的预期，后者必须保守遮盖。原日志保存在 E:\Desktop\AI研究\theta-auto-loop\event-runs\3438bac1-a6b4-4b17-809f-833e2d20d3ad。
+
+本轮未生成 APK，未操作设备，当前构建视觉未验证。系统文件选择器、API 33 设备行为、R8/签名、发布后 CI 与最终回归待独立审核。
+
+## Historical evidence (original commits)
+
+# Issue 195 validation
+
 Current implementation: `9514b137d903414cc2235fa9b95abe8a467d4303`
 Validated tree: `ec9eb843b09d2e905611b4b59f7b4eb6b3bb0fc4`
 Branch: `auto/195-session-management`
