@@ -1,0 +1,11 @@
+<resources>
+    <string name="chat_capsule_model">思考中</string>
+    <string name="chat_capsule_tool">执行中</string>
+    <string name="chat_result_channel">聊天结果</string>
+    <string name="chat_result_quiet_channel">静默聊天结果</string>
+    <string name="chat_result_success">回复已就绪</string>
+    <string name="chat_result_failure">聊天任务失败</string>
+    <string name="chat_result_stopped">聊天任务已停止</string>
+    <string name="chat_result_paused">聊天任务已暂停</string>
+    <string name="chat_result_open">打开会话查看详情。</string>
+</resources>

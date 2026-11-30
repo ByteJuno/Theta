@@ -9,6 +9,15 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import io.github.bytejuno.thetacore.chat.ChatSessionOwner
+import io.github.bytejuno.thetacore.chat.ChatResultNotifications
+import io.github.bytejuno.thetacore.chat.ChatSessionNavigation
+import io.github.bytejuno.thetacore.chat.ChatState
+import io.github.bytejuno.thetacore.R
+import android.Manifest
+import android.app.KeyguardManager
+import android.app.NotificationManager
+import android.os.PowerManager
+import org.robolectric.Shadows.shadowOf
 import io.github.bytejuno.thetacore.plugin.*
 import kotlinx.coroutines.*
 import org.junit.Assert.*
@@ -41,7 +50,10 @@ class AutomationNavigationTest {
             val view = ComposeView(activity); activity.setContentView(view)
             view.setContent { MaterialTheme {
                 androidx.compose.material3.Text("Page $shown request $requestVersion")
-                if (shown) key(requestVersion) { AutomationSessionNavigation(owner) }
+                if (shown) key(requestVersion) {
+                    val state by owner.state.collectAsState()
+                    ChatSessionNavigation(owner, state.sessionId, true)
+                }
             } }
             rule.waitUntil(10_000) { owner.state.value.sessionId == "result" && !activity.intent.hasExtra(AUTOMATION_SESSION) }
             runBlocking { owner.select("manual").join() }
@@ -51,9 +63,23 @@ class AutomationNavigationTest {
             rule.onNodeWithText("Page true request 0").assertExists()
             // A new Intent to the same result is a new request, not suppressed by old UI state.
             rule.runOnIdle { shown = false }; rule.waitForIdle()
-            rule.runOnIdle { activity.intent = automationSessionIntent(activity, "result"); requestVersion++; shown = true }
+            val manager = activity.getSystemService(NotificationManager::class.java)
+            rule.runOnIdle {
+                shadowOf(activity.application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+                shadowOf(activity.getSystemService(PowerManager::class.java)).setIsInteractive(true)
+                shadowOf(activity.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(false)
+                for (session in listOf("manual", "result"))
+                    ChatResultNotifications.post(activity, session, "run", ChatState(), R.string.chat_complete, false)
+                assertEquals(2, manager.activeNotifications.size)
+                val target = manager.activeNotifications.single { it.tag == "chat-result:result" }
+                activity.intent = shadowOf(target.notification.contentIntent).savedIntent
+                requestVersion++
+                shown = true
+            }
             rule.onNodeWithText("Page true request 1").assertExists()
             rule.waitUntil(10_000) { owner.state.value.sessionId == "result" && !activity.intent.hasExtra(AUTOMATION_SESSION) }
+            rule.waitForIdle()
+            assertEquals(listOf("chat-result:manual"), manager.activeNotifications.map { it.tag })
         } finally {
             controller.pause().stop().destroy()
             runBlocking { scope.coroutineContext[Job]!!.cancelAndJoin() }
