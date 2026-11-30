@@ -45,6 +45,11 @@ class MemoryStore(private val database: AgentDatabase, private val clock: () -> 
             check(it.step()); MemoryUsage(it.getLong(0).toInt(), it.getLong(1))
         }
     }
+    fun categories(): List<String> = database.access {
+        db.prepare("SELECT DISTINCT category FROM memories ORDER BY category COLLATE NOCASE, category").use { rows ->
+            buildList { while (rows.step()) add(rows.getText(0)) }
+        }
+    }
     fun get(id: String): MemoryEntry? = database.access {
         requireId(id)
         db.prepare("SELECT * FROM memories WHERE id=?").use { it.bindText(1, id); if (it.step()) it.entry() else null }

@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="device_permissions_title">Device permissions and screen control</string>
-    <string name="device_control_title">Screen control backend</string>
-    <string name="device_control_root">Root preferred</string>
-    <string name="device_control_accessibility">Accessibility fallback</string>
+    <string name="device_control_title">Screen control</string>
+    <string name="device_control_root">Ready with Root</string>
+    <string name="device_control_accessibility">Ready with accessibility</string>
     <string name="device_control_not_ready">Not ready</string>
-    <string name="device_permissions_advisory">Based on the last Root check and the connected accessibility service. Availability may change; each action still checks permissions.</string>
-    <string name="device_root_title">Root bridge</string>
-    <string name="device_root_confirmed">Root was confirmed by the last explicit operation.</string>
-    <string name="device_root_unconfirmed">Root has not been confirmed, or the last operation could not obtain it.</string>
+    <string name="device_permissions_advisory">Theta checks permission again for each action.</string>
+    <string name="device_root_title">Root permission</string>
+    <string name="device_root_confirmed">Confirmed</string>
+    <string name="device_root_unconfirmed">Unconfirmed</string>
     <string name="device_root_explicit">Opening this page does not request Root. Checking may show a prompt from your Root manager.</string>
     <string name="device_root_check">Check Root permission</string>
     <string name="device_root_checking">Checking Root…</string>
@@ -23,10 +23,10 @@
     <string name="device_root_cleanup_recovery">You can leave this page. The check button becomes available after cleanup is confirmed. Reopening the page or app does not prove cleanup. If this remains blocked, restart the device before checking again.</string>
     <string name="device_root_cleanup_complete">Cleanup is confirmed. You can check again.</string>
     <string name="device_accessibility_title">Accessibility screen control</string>
-    <string name="device_accessibility_ready">Theta accessibility service is connected and ready.</string>
-    <string name="device_accessibility_not_ready">Theta accessibility service is off or not yet connected. Enable Theta in system accessibility settings.</string>
+    <string name="device_accessibility_ready">Connected</string>
+    <string name="device_accessibility_not_ready">Disconnected</string>
     <string name="device_accessibility_open">Open accessibility settings</string>
-    <string name="device_overlay_title">Floating progress permission</string>
+    <string name="device_overlay_title">Floating progress</string>
     <string name="device_overlay_granted">Display over other apps is allowed. Floating progress has its own switch in Settings.</string>
     <string name="device_overlay_denied">Display over other apps is not allowed. Screen control does not require this permission.</string>
     <string name="device_overlay_unknown">Could not read the permission. Check system settings.</string>

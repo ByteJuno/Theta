@@ -16,6 +16,7 @@ import io.github.bytejuno.thetacore.root.RootPermissionCheck
 import io.github.bytejuno.thetacore.root.RootPermissionState
 import io.github.bytejuno.thetacore.root.RootRuntime
 import io.github.bytejuno.thetacore.screen.ThetaAccessibilityService
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.launch
 
@@ -58,54 +59,75 @@ internal fun DevicePermissionsContent(status: DevicePermissionsStatus, checkStat
 ) {
     val strings = uiStrings()
     SettingsPage(strings.get(R.string.device_permissions_title), back) {
-        Text(strings.get(R.string.device_control_title), style = MaterialTheme.typography.titleMedium)
-        Text(strings.get(when (status.control) {
-            DeviceControlReadiness.ROOT -> R.string.device_control_root
-            DeviceControlReadiness.ACCESSIBILITY -> R.string.device_control_accessibility
-            DeviceControlReadiness.NOT_READY -> R.string.device_control_not_ready
-        }))
-        Text(strings.get(R.string.device_permissions_advisory), style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        HorizontalDivider()
-        Text(strings.get(R.string.device_root_title), style = MaterialTheme.typography.titleMedium)
-        Text(strings.get(if (status.root) R.string.device_root_confirmed else R.string.device_root_unconfirmed))
-        Text(strings.get(R.string.device_root_explicit), style = MaterialTheme.typography.bodySmall)
-        Button(onClick = checkRoot, enabled = !checkState.inFlight) {
-            Text(strings.get(when {
-                checkState.checking -> R.string.device_root_checking
-                checkState.cleanupPending -> R.string.device_root_cleanup_waiting
-                else -> R.string.device_root_check
-            }))
+        PermissionCard(R.string.device_control_title, status.control.label, status.control != DeviceControlReadiness.NOT_READY) {
+            Text(strings.get(R.string.device_permissions_advisory), style = MaterialTheme.typography.bodySmall)
         }
-        if (checkState.checking) LinearProgressIndicator(Modifier.fillMaxWidth())
-        checkState.result?.let {
-            Text(strings.get(when (it) {
-                RootPermissionCheck.CONFIRMED -> R.string.device_root_success
-                RootPermissionCheck.DENIED -> R.string.device_root_denied
-                RootPermissionCheck.UNAVAILABLE -> R.string.device_root_unavailable
-                RootPermissionCheck.FAILED -> R.string.device_root_failed
-                RootPermissionCheck.TIMED_OUT -> R.string.device_root_timeout
-                RootPermissionCheck.CANCELLED -> R.string.device_root_cancelled
-            }), color = if (it == RootPermissionCheck.CONFIRMED) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
+        PermissionCard(R.string.device_root_title,
+            if (status.root) R.string.device_root_confirmed else R.string.device_root_unconfirmed, status.root) {
+            Text(strings.get(R.string.device_root_explicit), style = MaterialTheme.typography.bodySmall)
+            Button(onClick = checkRoot, enabled = !checkState.inFlight) {
+                Text(strings.get(when {
+                    checkState.checking -> R.string.device_root_checking
+                    checkState.cleanupPending -> R.string.device_root_cleanup_waiting
+                    else -> R.string.device_root_check
+                }))
+            }
+            if (checkState.checking) LinearProgressIndicator(Modifier.fillMaxWidth())
+            checkState.result?.takeUnless { it == RootPermissionCheck.CONFIRMED }?.let {
+                Text(strings.get(when (it) {
+                    RootPermissionCheck.CONFIRMED -> R.string.device_root_success
+                    RootPermissionCheck.DENIED -> R.string.device_root_denied
+                    RootPermissionCheck.UNAVAILABLE -> R.string.device_root_unavailable
+                    RootPermissionCheck.FAILED -> R.string.device_root_failed
+                    RootPermissionCheck.TIMED_OUT -> R.string.device_root_timeout
+                    RootPermissionCheck.CANCELLED -> R.string.device_root_cancelled
+                }), color = if (it == RootPermissionCheck.CONFIRMED) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
+            }
+            if (checkState.cleanupPending) {
+                Text(strings.get(R.string.device_root_cleanup_blocked), color = MaterialTheme.colorScheme.error)
+                Text(strings.get(R.string.device_root_cleanup_recovery), style = MaterialTheme.typography.bodySmall)
+            } else if (checkState.result in setOf(RootPermissionCheck.TIMED_OUT, RootPermissionCheck.CANCELLED)) {
+                Text(strings.get(R.string.device_root_cleanup_complete))
+            }
         }
-        if (checkState.cleanupPending) {
-            Text(strings.get(R.string.device_root_cleanup_blocked), color = MaterialTheme.colorScheme.error)
-            Text(strings.get(R.string.device_root_cleanup_recovery), style = MaterialTheme.typography.bodySmall)
-        } else if (checkState.result in setOf(RootPermissionCheck.TIMED_OUT, RootPermissionCheck.CANCELLED)) {
-            Text(strings.get(R.string.device_root_cleanup_complete))
+        PermissionCard(R.string.device_accessibility_title,
+            if (status.accessibility) R.string.device_accessibility_ready else R.string.device_accessibility_not_ready, status.accessibility) {
+            OutlinedButton(onClick = openAccessibility) { Text(strings.get(R.string.device_accessibility_open)) }
         }
-        HorizontalDivider()
-        Text(strings.get(R.string.device_accessibility_title), style = MaterialTheme.typography.titleMedium)
-        Text(strings.get(if (status.accessibility) R.string.device_accessibility_ready else R.string.device_accessibility_not_ready))
-        OutlinedButton(onClick = openAccessibility) { Text(strings.get(R.string.device_accessibility_open)) }
-        HorizontalDivider()
-        Text(strings.get(R.string.device_overlay_title), style = MaterialTheme.typography.titleMedium)
-        Text(strings.get(when (status.overlay) {
-            true -> R.string.device_overlay_granted
-            false -> R.string.device_overlay_denied
-            null -> R.string.device_overlay_unknown
-        }))
-        OutlinedButton(onClick = openOverlay) { Text(strings.get(R.string.device_overlay_open)) }
+        PermissionCard(R.string.device_overlay_title, when (status.overlay) {
+            true -> R.string.settings_allowed
+            false -> R.string.settings_off
+            null -> R.string.settings_status_unknown
+        }, status.overlay == true) {
+            Text(strings.get(when (status.overlay) {
+                true -> R.string.device_overlay_granted
+                false -> R.string.device_overlay_denied
+                null -> R.string.device_overlay_unknown
+            }), style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = openOverlay) { Text(strings.get(R.string.device_overlay_open)) }
+        }
         if (settingsFailed) Text(strings.get(R.string.device_settings_failed), color = MaterialTheme.colorScheme.error)
+    }
+}
+
+internal val DeviceControlReadiness.label: Int get() = when (this) {
+    DeviceControlReadiness.ROOT -> R.string.device_control_root
+    DeviceControlReadiness.ACCESSIBILITY -> R.string.device_control_accessibility
+    DeviceControlReadiness.NOT_READY -> R.string.device_control_not_ready
+}
+
+@Composable
+private fun PermissionCard(title: Int, state: Int, ready: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    val tokens = LocalThetaThemeTokens.current
+    val colors = MaterialTheme.colorScheme
+    SettingsCard {
+        Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
+            Text(uiStrings().get(title), style = MaterialTheme.typography.titleMedium)
+            Surface(shape = MaterialTheme.shapes.small, color = if (ready) colors.primaryContainer else colors.surfaceContainerHighest) {
+                Text(uiStrings().get(state), Modifier.padding(horizontal = tokens.smallGap, vertical = tokens.smallGap / 2),
+                    style = MaterialTheme.typography.labelMedium)
+            }
+            content()
+        }
     }
 }

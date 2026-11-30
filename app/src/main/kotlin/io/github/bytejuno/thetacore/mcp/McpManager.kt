@@ -11,7 +11,9 @@ import java.util.concurrent.atomic.AtomicLong
 
 internal data class McpConnectionView(val id: String, val name: String, val url: String,
     val enabled: Boolean, val hasToken: Boolean, val header: String, val state: String = "disabled", val tools: Int = 0,
-    val oauthClient: String? = null, val authorized: Boolean = false)
+    val oauthClient: String? = null, val authorized: Boolean = false) {
+    val ready: Boolean get() = state == "ready"
+}
 
 /** One process owner. IO never holds DefinitionGate; epochs prevent stale refresh publication. */
 internal class McpManager(private val store: McpConnectionStore, private val scope: CoroutineScope,

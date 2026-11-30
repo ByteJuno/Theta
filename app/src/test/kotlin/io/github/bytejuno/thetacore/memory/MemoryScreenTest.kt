@@ -84,19 +84,22 @@ class MemoryScreenTest {
         assertEquals(0, store.usage().count)
     }
 
-    @Test fun correctingInvalidCategoryRestoresResultsAndClearsInputFeedback() = screen { activity, store ->
-        store.save("A saved fact", "prefs")
-        rule.waitUntil(10_000) { rule.onAllNodesWithTag(MemoryUiKeys.ENTRY).fetchSemanticsNodes().isNotEmpty() }
-        val filter = rule.onNodeWithText(activity.getString(R.string.memory_filter))
-        filter.performScrollTo().performTextReplacement("a\nb")
-        rule.waitUntil(10_000) {
-            rule.onAllNodesWithText(activity.getString(R.string.memory_input_error)).fetchSemanticsNodes().isNotEmpty()
-        }
-        rule.onNodeWithText(activity.getString(R.string.memory_storage_error)).assertDoesNotExist()
-        assertEquals(1, store.search().size)
-        filter.performTextReplacement("prefs")
-        rule.waitUntil(10_000) { rule.onAllNodesWithTag(MemoryUiKeys.ENTRY).fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText(activity.getString(R.string.memory_input_error)).assertDoesNotExist()
-        rule.onNodeWithText(activity.getString(R.string.memory_retry)).assertDoesNotExist()
+    @Test fun categoryChipsFilterAcrossPagesAndRecoverWhenSelectedCategoryDisappears() = screen { activity, store ->
+        rule.onNodeWithText(activity.getString(R.string.memory_clear)).assertDoesNotExist()
+        val oldest = store.save("Oldest fact", "older")
+        repeat(21) { store.save("New fact $it", "newer") }
+        val chip = hasText("older") and isSelectable()
+        rule.waitUntil(10_000) { rule.onAllNodes(chip).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(chip).performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Oldest fact").fetchSemanticsNodes().isNotEmpty() }
+        rule.onAllNodesWithTag(MemoryUiKeys.ENTRY).assertCountEquals(1)
+        rule.onNode(chip).assertIsSelected().performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag(MemoryUiKeys.ENTRY).fetchSemanticsNodes().size == 20 }
+        rule.onNode(chip).performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Oldest fact").fetchSemanticsNodes().isNotEmpty() }
+        store.delete(oldest.id)
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag(MemoryUiKeys.ENTRY).fetchSemanticsNodes().size == 20 }
+        rule.onNode(chip).assertDoesNotExist()
+        rule.onNodeWithText(activity.getString(R.string.memory_next)).performScrollTo().assertIsEnabled()
     }
 }
