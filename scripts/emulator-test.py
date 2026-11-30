@@ -234,7 +234,8 @@ def plugin_entry_ready():
     if entry:
         tap(entry[0])
         return False
-    if any(n.get("text") == "Import code APK" for n in nodes):
+    labels = {n.get("text") for n in nodes}
+    if {"Extensions and plugins", "Import plugin"} <= labels:
         return True
     menu = [n for n in nodes if n.get("content-desc") == "Open navigation menu"]
     if len(menu) > 1:

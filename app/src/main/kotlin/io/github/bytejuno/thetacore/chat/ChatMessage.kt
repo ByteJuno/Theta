@@ -16,21 +16,33 @@ import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.chat.markdown.MarkdownText
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 
+internal fun ContentPart.isVisibleReplyContent(): Boolean = when (this) {
+    is ContentPart.Text -> text.isNotBlank()
+    is ContentPart.Media -> true
+    is ContentPart.Reasoning -> !summary.isNullOrBlank()
+    is ContentPart.ToolCall, is ContentPart.ToolResult -> false
+}
+
+internal fun ContentPart.isTimelineContent(): Boolean = this is ContentPart.ToolCall || isVisibleReplyContent()
+
 @Composable
 internal fun ChatMessage(message: Message, snapshot: ChatUiSnapshot, actions: ChatUiActions) {
     val tokens = LocalThetaThemeTokens.current
     val state = snapshot.chat
     val body: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(tokens.messageGap)) {
-            message.parts.forEach { part -> when (part) {
-                is ContentPart.Text -> if (message.role == Role.USER) SentDocumentText(part.text) else MarkdownText(part.text)
-                is ContentPart.Media -> UserChatImage(part.blob, state.sessionId, actions.userImage)
-                is ContentPart.Reasoning -> part.summary?.let { ChatReasoning(it) }
-                is ContentPart.ToolCall -> ToolCard(part, state.records[part.binding.callId], state.toolProgress[part.binding.callId],
-                    state.toolInputs[part.binding.callId], state.recoveries[part.binding.callId], snapshot.approval.allowRootLongTerm, actions)
-                is ContentPart.ToolResult -> Unit
-            } }
-            ChatMessageActions(message, snapshot, actions)
+            message.parts.forEach { part ->
+                if (!part.isTimelineContent()) return@forEach
+                when (part) {
+                    is ContentPart.Text -> if (message.role == Role.USER) SentDocumentText(part.text) else MarkdownText(part.text)
+                    is ContentPart.Media -> UserChatImage(part.blob, state.sessionId, actions.userImage)
+                    is ContentPart.Reasoning -> part.summary?.let { ChatReasoning(it) }
+                    is ContentPart.ToolCall -> ToolCard(part, state.records[part.binding.callId], state.toolProgress[part.binding.callId],
+                        state.toolInputs[part.binding.callId], state.recoveries[part.binding.callId], snapshot.approval.allowRootLongTerm, actions)
+                    is ContentPart.ToolResult -> Unit
+                }
+            }
+            if (message.parts.any(ContentPart::isVisibleReplyContent)) ChatMessageActions(message, snapshot, actions)
         }
     }
     if (message.role == Role.USER) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
