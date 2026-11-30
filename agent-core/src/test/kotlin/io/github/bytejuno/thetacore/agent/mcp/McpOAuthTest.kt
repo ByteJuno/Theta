@@ -67,6 +67,30 @@ class McpOAuthTest {
         }
     }
 
+    @Test fun rootResourceRetainsItsExactIdentifierThroughoutLoginAndRefresh() {
+        MockWebServer().use { server ->
+            server.start()
+            val identifier = server.url("/").toString().removeSuffix("/")
+            val target = server.url("/mcp").toString()
+            server.enqueue(response("""{"resource":"$identifier","authorization_servers":["$identifier"]}"""))
+            server.enqueue(response("""{"issuer":"$identifier","authorization_endpoint":"$identifier/auth",
+                "token_endpoint":"$identifier/token","code_challenge_methods_supported":["S256"]}"""))
+            val protocol = protocol()
+            val auth = protocol.begin("one", target, "client", protocol.discover(target, emptyMap()))
+            assertEquals(identifier, auth.browserUrl.toHttpUrl().queryParameter("resource"))
+            repeat(2) { requireNotNull(server.takeRequest(1, TimeUnit.SECONDS)) }
+            repeat(2) {
+                server.enqueue(response("""{"access_token":"access","refresh_token":"refresh","token_type":"Bearer"}"""))
+            }
+            protocol.refresh(protocol.exchange(auth.pending, auth.pending.state, "code", null))
+            repeat(2) {
+                val request = requireNotNull(server.takeRequest(1, TimeUnit.SECONDS))
+                val form = request.url.newBuilder().encodedQuery(request.body!!.utf8()).build()
+                assertEquals(identifier, form.queryParameter("resource"))
+            }
+        }
+    }
+
     @Test fun transientRefreshFailurePreservesGrantForNextCall() = runBlocking {
         MockWebServer().use { server ->
             server.start()

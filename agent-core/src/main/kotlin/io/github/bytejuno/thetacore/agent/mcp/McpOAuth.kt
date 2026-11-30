@@ -125,7 +125,8 @@ class McpOAuth internal constructor(private val http: OkHttpClient, private val 
             if (e.status != 404 || suffix.isEmpty()) throw e
             document(wellKnown)
         }
-        val canonical = checkedUrl(metadata.text("resource"))
+        val identifier = metadata.text("resource")
+        val canonical = checkedUrl(identifier)
         require(canonical.scheme == target.scheme && canonical.host == target.host && canonical.port == target.port &&
             canonical.query == null && (target.encodedPath == canonical.encodedPath ||
             target.encodedPath.startsWith(canonical.encodedPath.trimEnd('/') + "/")))
@@ -136,7 +137,8 @@ class McpOAuth internal constructor(private val http: OkHttpClient, private val 
         require(asMetadata.text("issuer") == issuer)
         require(JsonPrimitive("S256") in asMetadata.getValue("code_challenge_methods_supported").jsonArray)
         val scope = challenge?.get("scope") ?: metadata["scopes_supported"]?.jsonArray?.joinToString(" ") { it.jsonPrimitive.content }
-        return McpOAuthMetadata(canonical.toString(), issuer, asMetadata, scope)
+        // The authorization server can compare resource indicators as exact strings.
+        return McpOAuthMetadata(identifier, issuer, asMetadata, scope)
     }
 
     private fun authorizationMetadata(base: HttpUrl): JsonObject {
