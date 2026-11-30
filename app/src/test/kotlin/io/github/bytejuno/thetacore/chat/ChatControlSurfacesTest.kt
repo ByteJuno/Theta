@@ -60,7 +60,8 @@ class ChatControlSurfacesTest {
                 assertTrue(node.fetchSemanticsNode().boundsInRoot.height >= 40f)
                 node.performClick()
             }
-            click(node(R.string.chat_controls_edit_resend).performScrollTo())
+            click(rule.onNodeWithContentDescription(activity.getString(R.string.chat_message_actions)).performScrollTo())
+            click(node(R.string.chat_controls_edit_resend))
             val editor = rule.onNode(hasSetTextAction() and hasText("typo")).performScrollTo()
             editor.assertIsDisplayed()
             assertTrue(editor.fetchSemanticsNode().boundsInRoot.height >= 48f)

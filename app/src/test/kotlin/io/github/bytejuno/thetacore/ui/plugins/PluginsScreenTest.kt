@@ -103,6 +103,8 @@ class PluginsScreenTest {
     }
 
     @Test fun defaultAllHasUniqueImportAndEmptySectionsInOneScrollContainer() = withScreen {
+        assertEquals(0, count(R.string.import_code))
+        click(R.string.plugin_import_menu)
         for (id in listOf(R.string.import_code, R.string.import_data, R.string.data_packages, R.string.code_packages,
             R.string.no_plugins, R.string.no_data_packages, R.string.plugin_env_advisory_notice)) assertEquals(text(id), 1, count(id))
         assertEquals(1, nodes(true).count { it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null })
@@ -153,6 +155,7 @@ class PluginsScreenTest {
         assertEquals(1, count(R.string.safe_mode_all)); assertEquals(1, count(R.string.recovery_requested))
         assertEquals(1, matches("Disable Fixture").size)
         assertEquals(1, matches(view.context.getString(R.string.suspect_plugins, "suspect.plugin")).size)
+        if (count(R.string.import_data) == 0) click(R.string.plugin_import_menu)
         assertTrue(disabled(R.string.import_data))
         click("Disable Fixture"); assertEquals(1, toggles)
         click(R.string.plugins_filter_environment)
@@ -166,6 +169,7 @@ class PluginsScreenTest {
 
     @Test @Config(qualifiers = "zh-w360dp-h640dp-mdpi")
     fun largeTextAndDarkThemeKeepActionsWithinSmallScreenWidth() = withScreen(fontScale = 1.6f, dark = true) {
+        click(R.string.plugin_import_menu)
         for (id in listOf(R.string.import_code, R.string.import_data, R.string.plugins_filter_environment)) {
             val node = matches(text(id), true).single()
             assertTrue("${text(id)} ${node.boundsInRoot}", node.boundsInRoot.left >= 0f && node.boundsInRoot.right <= 360f)

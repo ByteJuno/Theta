@@ -6,7 +6,7 @@
     <string name="providers_replace_confirm">重新填写并替换</string>
     <string name="providers_bindings">当前模型绑定</string>
     <string name="providers_saved">已配置服务商</string>
-    <string name="providers_empty">尚未配置服务商，请在下方添加。</string>
+    <string name="providers_empty">尚未配置服务商</string>
     <string name="providers_add">添加服务商</string>
     <string name="providers_custom">自定义服务商</string>
     <string name="providers_connection">连接设置</string>
@@ -32,4 +32,10 @@
     <string name="providers_switch_failed">切换模型失败，仍使用原模型。请再次选择模型重试。</string>
     <string name="providers_switching">正在保存模型选择…</string>
     <string name="providers_count">%1$s · %2$d 个模型</string>
+    <string name="providers_advanced">高级</string>
+    <string name="providers_search">搜索模型或服务商</string>
+    <string name="providers_no_matches">没有匹配的模型</string>
+    <string name="providers_connect">连接服务商</string>
+    <string name="chat_message_actions">消息操作</string>
+    <string name="providers_model_source">%1$s · %2$s</string>
 </resources>

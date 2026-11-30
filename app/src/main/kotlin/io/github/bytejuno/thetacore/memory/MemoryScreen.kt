@@ -1,6 +1,10 @@
 package io.github.bytejuno.thetacore.memory
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import io.github.bytejuno.thetacore.settings.AddAction
+import io.github.bytejuno.thetacore.settings.ItemAction
+import io.github.bytejuno.thetacore.settings.ItemMenu
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -108,7 +112,11 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit) {
         }
         return
     }
-    SettingsPage(strings.get(R.string.memory_title), back, canGoBack = !busy) {
+    SettingsPage(strings.get(R.string.memory_title), back, canGoBack = !busy, headerAction = {
+        AddAction(R.string.memory_add, enabled = page != null && !busy) {
+            editingId = null; content = ""; editCategory = MemoryUiKeys.GENERAL; pinned = false; error = null; editing = true
+        }
+    }) {
         Text(strings.get(R.string.memory_description))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(strings.get(R.string.memory_enabled), Modifier.weight(1f))
@@ -122,8 +130,6 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit) {
             label = { Text(strings.get(R.string.memory_search)) })
         OutlinedTextField(category, { if (it.length <= 64) { category = it; offset = 0 } },
             Modifier.fillMaxWidth(), singleLine = true, label = { Text(strings.get(R.string.memory_filter)) })
-        Button(onClick = { editingId = null; content = ""; editCategory = MemoryUiKeys.GENERAL; pinned = false; error = null; editing = true },
-            enabled = page != null && !busy, modifier = Modifier.fillMaxWidth()) { Text(strings.get(R.string.memory_add)) }
         (error ?: loadError)?.let {
             Text(strings.get(it), color = MaterialTheme.colorScheme.error)
             TextButton(onClick = { error = null; loadError = null; reload++ }, enabled = !busy) { Text(strings.get(R.string.memory_retry)) }
@@ -134,17 +140,22 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit) {
         if (!loading) page?.items?.forEach { item ->
             key(item.id) {
                 HorizontalDivider()
-                Text(item.category, style = MaterialTheme.typography.labelLarge)
-                Text(item.content, Modifier.fillMaxWidth().testTag(MemoryUiKeys.ENTRY))
-                Text(strings.get(R.string.memory_source, item.sourceSessionId ?: strings.get(R.string.memory_manual)),
-                    style = MaterialTheme.typography.bodySmall)
-                // Vertical actions stay readable on small screens and at large font scales.
-                TextButton(onClick = { editingId = item.id; content = item.content; editCategory = item.category
-                    pinned = item.pinned; error = null; editing = true }, enabled = !busy) { Text(strings.get(R.string.memory_edit)) }
-                TextButton(onClick = { mutate { store.pin(item.id, !item.pinned) } }, enabled = !busy) {
-                    Text(strings.get(if (item.pinned) R.string.memory_unpin else R.string.memory_pin))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).testTag(MemoryUiKeys.ENTRY).clickable(enabled = !busy, onClickLabel = strings.get(R.string.memory_edit)) {
+                        editingId = item.id; content = item.content; editCategory = item.category
+                        pinned = item.pinned; error = null; editing = true
+                    }.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(item.category, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        Text(item.content, style = MaterialTheme.typography.bodyLarge)
+                        if (item.pinned) Text(strings.get(R.string.memory_pinned), style = MaterialTheme.typography.labelSmall)
+                        Text(strings.get(R.string.memory_source, item.sourceSessionId ?: strings.get(R.string.memory_manual)),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    ItemMenu(strings.get(R.string.item_actions, item.category), listOf(
+                        ItemAction(if (item.pinned) R.string.memory_unpin else R.string.memory_pin, !busy) { mutate { store.pin(item.id, !item.pinned) } },
+                        ItemAction(R.string.memory_delete, !busy) { deleteId = item.id },
+                    ))
                 }
-                TextButton(onClick = { deleteId = item.id }, enabled = !busy) { Text(strings.get(R.string.memory_delete)) }
             }
         }
         if (offset > 0) OutlinedButton(onClick = { offset -= 20 }, enabled = !loading && !busy) { Text(strings.get(R.string.memory_previous)) }

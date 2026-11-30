@@ -20,6 +20,7 @@ internal fun SettingsPage(
     title: String,
     onBack: () -> Unit,
     canGoBack: Boolean = true,
+    headerAction: @Composable () -> Unit = {},
     actions: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -27,13 +28,17 @@ internal fun SettingsPage(
     BackHandler { if (canGoBack) onBack() }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().imePadding()) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(end = tokens.pageInset),
-                verticalAlignment = Alignment.CenterVertically) {
-                IconButton(enabled = canGoBack, onClick = onBack) {
-                    Icon(painterResource(R.drawable.ic_settings_back), uiStrings().get(R.string.settings_back))
+            Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(end = tokens.pageInset),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(enabled = canGoBack, onClick = onBack) {
+                        Icon(painterResource(R.drawable.ic_settings_back), uiStrings().get(R.string.settings_back))
+                    }
+                    Text(title, Modifier.weight(1f).padding(vertical = tokens.smallGap), style = MaterialTheme.typography.titleLarge)
+                    headerAction()
                 }
-                Text(title, Modifier.weight(1f).padding(vertical = tokens.smallGap), style = MaterialTheme.typography.titleLarge)
             }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(tokens.contentGap)) {
                 content()

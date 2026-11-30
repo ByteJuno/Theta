@@ -1,6 +1,8 @@
 package io.github.bytejuno.thetacore.provider
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.*
@@ -18,7 +20,13 @@ import kotlinx.coroutines.*
 import java.util.UUID
 import io.github.bytejuno.thetacore.settings.SettingsPage
 
+private enum class ProviderPage { DIRECTORY, ADD, EDIT }
+private enum class EditorTab(val title: Int) {
+    CONNECTION(R.string.providers_connection), MODELS(R.string.providers_models), ADVANCED(R.string.providers_advanced)
+}
+
 /** Non-saveable editor: typed secrets are discarded when the page is disposed. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Unit) {
     val strings = uiStrings()
@@ -33,6 +41,9 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
     var unreadable by remember { mutableStateOf(false) }
     var replacing by remember { mutableStateOf(false) }
     var consent by remember { mutableStateOf(false) }
+    var page by remember { mutableStateOf(ProviderPage.DIRECTORY) }
+    var tab by remember { mutableStateOf(EditorTab.CONNECTION) }
+    var picker by remember { mutableStateOf<ModelPurpose?>(null) }
     var editor by remember { mutableStateOf<ConfiguredProvider?>(null) }
     var form by remember { mutableStateOf(ProviderSettingsForm()) }
     var models by remember { mutableStateOf<List<EnabledModel>>(emptyList()) }
@@ -40,6 +51,7 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
     var secret by remember { mutableStateOf("") }
     var selectedModel by remember { mutableStateOf<String?>(null) }
     var fetched by remember { mutableStateOf<List<String>>(emptyList()) }
+    var custom by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("") }
     var templateSource by remember { mutableStateOf<ProviderTemplate?>(null) }
 
@@ -67,8 +79,11 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
         }
     }
     fun edit(provider: ConfiguredProvider?) {
+        page = ProviderPage.EDIT
+        tab = EditorTab.CONNECTION
+        error = null
         saved = false
-        editor = provider; secret = ""; fetched = emptyList(); filter = ""; selectedModel = null; templateSource = null
+        editor = provider; custom = ""; secret = ""; fetched = emptyList(); filter = ""; selectedModel = null; templateSource = null
         protocol = provider?.connection?.protocol ?: ProviderTemplateProtocol.OPENAI_CHAT.wire
         models = provider?.models.orEmpty()
         form = provider?.let { p ->
@@ -78,10 +93,49 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                 .copy(profileId = c.providerId, profileName = c.displayName, noAuth = c.noAuth, savedNoAuth = c.noAuth)
         } ?: ProviderSettingsForm()
     }
+    fun home() {
+        secret = ""
+        page = ProviderPage.DIRECTORY
+        replacing = false
+        saved = false
+        error = null
+    }
     val editable = !loading && !busy && (!unreadable || replacing)
-    SettingsPage(
-        onBack = onClose, canGoBack = !busy,
-        title = strings.get(R.string.providers_title),
+    key(page, tab) { SettingsPage(
+        onBack = { if (page == ProviderPage.DIRECTORY) onClose() else home() }, canGoBack = !busy,
+        title = when (page) {
+            ProviderPage.DIRECTORY -> strings.get(R.string.providers_title)
+            ProviderPage.ADD -> strings.get(R.string.providers_add)
+            ProviderPage.EDIT -> editor?.connection?.displayName ?: strings.get(R.string.providers_add)
+        },
+        headerAction = {
+            if (page == ProviderPage.DIRECTORY && !unreadable) IconButton(enabled = editable, onClick = { page = ProviderPage.ADD; saved = false }) {
+                Icon(painterResource(R.drawable.ic_chat_new), strings.get(R.string.providers_add))
+            }
+            if (page == ProviderPage.EDIT) {
+                if (models.isEmpty() && tab != EditorTab.MODELS) {
+                    TextButton(enabled = editable, onClick = { tab = EditorTab.MODELS }) {
+                        Text(strings.get(R.string.chat_profile_unconfigured))
+                    }
+                } else {
+                    val canSave = editable && models.isNotEmpty() && form.endpoint.isNotBlank() &&
+                        form.profileName.isNotBlank() && (form.noAuth || secret.isNotEmpty() || form.canReuseKey)
+                    TextButton(enabled = canSave, onClick = {
+                        operate {
+                            val connection = ProviderConnection(form.profileId ?: UUID.randomUUID().toString(),
+                                form.profileName.trim(), form.endpoint.trim(), protocol = protocol,
+                                noAuth = form.noAuth, compat = form.providerCompat())
+                            catalog = withContext(Dispatchers.IO) {
+                                store.saveProvider(connection, models, if (connection.noAuth) "" else secret, replacing)
+                            }
+                            unreadable = false
+                            home()
+                            saved = true
+                        }
+                    }) { Text(strings.get(R.string.chat_save)) }
+                }
+            }
+        },
         content = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (loading || busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -92,135 +146,152 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                     if (unreadable) TextButton(enabled = !busy, onClick = { consent = true }) { Text(strings.get(R.string.chat_provider_reenter)) }
                 }
                 if (replacing) Text(strings.get(R.string.providers_replace_warning), color = MaterialTheme.colorScheme.error)
-                if (!unreadable) {
-                    Text(strings.get(R.string.providers_bindings), style = MaterialTheme.typography.titleMedium)
-                    ProviderBindingChoices(catalog, editable, false) { ref -> operate {
-                        catalog = withContext(Dispatchers.IO) { store.selectChatModel(requireNotNull(ref)) }
-                    } }
-                    ProviderBindingChoices(catalog, editable, true) { ref -> operate {
-                        catalog = withContext(Dispatchers.IO) { store.selectImageModel(ref) }
-                    } }
-                    Text(strings.get(R.string.providers_saved), style = MaterialTheme.typography.titleMedium)
-                    if (catalog.providers.isEmpty()) Text(strings.get(R.string.providers_empty))
-                    catalog.providers.forEach { p ->
-                        OutlinedButton(enabled = editable, onClick = { edit(p) }, modifier = Modifier.fillMaxWidth()) {
-                            Text(strings.get(R.string.providers_count, p.connection.displayName, p.models.size))
+                when (page) {
+                    ProviderPage.DIRECTORY -> if (!unreadable && !loading) {
+                        ModelPurpose.entries.forEach { purpose ->
+                            val ref = purpose.active(catalog)
+                            val provider = catalog.providers.firstOrNull { it.connection.providerId == ref?.providerId }
+                            ListItem(headlineContent = { Text(strings.get(purpose.title)) }, supportingContent = {
+                                Text(provider?.let { strings.get(R.string.providers_model_source, catalog.model(ref)?.label.orEmpty(), it.connection.displayName) }
+                                    ?: strings.get(if (purpose == ModelPurpose.IMAGE) R.string.providers_image_none else R.string.chat_profile_unconfigured))
+                            }, modifier = Modifier.clickable(enabled = editable && catalog.providers.isNotEmpty()) { picker = purpose })
+                        }
+                        HorizontalDivider()
+                        Text(strings.get(R.string.providers_saved), style = MaterialTheme.typography.titleMedium)
+                        if (catalog.providers.isEmpty()) Text(strings.get(R.string.providers_empty))
+                        catalog.providers.forEach { p ->
+                            ListItem(headlineContent = { Text(p.connection.displayName) }, supportingContent = {
+                                Text(strings.get(R.string.providers_count, android.net.Uri.parse(p.connection.baseUrl).host.orEmpty(), p.models.size))
+                            }, modifier = Modifier.clickable(enabled = editable) { edit(p) })
                         }
                     }
-                    Text(strings.get(R.string.providers_add), style = MaterialTheme.typography.titleMedium)
-                    OutlinedButton(enabled = editable, onClick = { edit(null) }) { Text(strings.get(R.string.providers_custom)) }
-                    // Templates are always visible in Add provider, even while editing a saved connection.
-                    templates.forEach { t ->
-                        OutlinedCard(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(t.name, style = MaterialTheme.typography.titleSmall)
-                                Text(strings.get(R.string.chat_provider_template_source, t.pluginName))
-                                Text(strings.get(R.string.chat_provider_template_host, t.host))
-                                if (t.authorUnverified) Text(strings.get(R.string.chat_provider_template_unverified), color = MaterialTheme.colorScheme.error)
-                                if (!t.supported) Text(strings.get(R.string.chat_provider_template_unsupported, t.protocol.wire))
-                                else TextButton(enabled = editable, onClick = {
-                                    edit(null)
-                                    protocol = t.protocol.wire
-                                    // Copy through the same validated, key-free template projection used by #135.
-                                    form = ProviderSettingsForm(endpoint = t.baseUrl, profileName = t.name)
-                                    val c = t.compat ?: OpenAiChatConfig.Compat()
-                                    form = form.copy(explicitCacheControl = c.explicitCacheControl, maxTokensField = c.maxTokensField,
-                                        streamUsage = c.streamUsage, reasoningField = c.reasoningField.orEmpty(), replayReasoning = c.replayReasoning,
-                                        supportsImageInput = c.supportsImageInput, schemaProfile = c.schemaProfile)
-                                    fetched = t.models.map { it.id }; templateSource = t
-                                }) { Text(strings.get(R.string.chat_provider_template_use)) }
-                            }
-                        }
-                    }
-                }
-                HorizontalDivider()
-                Text(strings.get(R.string.providers_connection), style = MaterialTheme.typography.titleMedium)
-                OutlinedTextField(form.profileName, { form = form.withProfileName(it) }, enabled = editable,
-                    label = { Text(strings.get(R.string.providers_name)) }, modifier = Modifier.fillMaxWidth())
-                ProviderProtocolChoice(protocol, editable) {
-                    protocol = it; fetched = emptyList()
-                    if (it in setOf(ProviderTemplateProtocol.ANTHROPIC.wire, ProviderTemplateProtocol.GEMINI.wire)) {
-                        form = form.copy(noAuth = false)
-                        models = models.map { model -> model.copy(chat = true, image = false) }
-                    }
-                }
-                OutlinedTextField(form.endpoint, { form = form.copy(endpoint = it); fetched = emptyList() }, enabled = editable,
-                    label = { Text(strings.get(R.string.chat_endpoint)) }, modifier = Modifier.fillMaxWidth())
-                form.targetHost?.let { Text(strings.get(R.string.chat_provider_target_host, it), color = MaterialTheme.colorScheme.primary) }
-                templateSource?.let {
-                    Text(strings.get(R.string.chat_provider_template_copy_notice, it.pluginName))
-                    if (it.authorUnverified) Text(strings.get(R.string.chat_provider_template_unverified), color = MaterialTheme.colorScheme.error)
-                }
-                if (protocol !in setOf(ProviderTemplateProtocol.ANTHROPIC.wire, ProviderTemplateProtocol.GEMINI.wire))
-                    ProviderCheck(strings.get(R.string.chat_provider_no_auth), form.noAuth, editable) { form = form.copy(noAuth = it); secret = "" }
-                if (!form.noAuth) OutlinedTextField(secret, { secret = it }, enabled = editable,
-                    visualTransformation = PasswordVisualTransformation(), label = { Text(strings.get(R.string.chat_key)) },
-                    supportingText = { Text(strings.get(if (form.canReuseKey) R.string.providers_key_reuse else R.string.chat_provider_new_key)) },
-                    modifier = Modifier.fillMaxWidth())
-                if (protocol == ProviderTemplateProtocol.OPENAI_CHAT.wire) {
-                    Text(strings.get(R.string.providers_defaults), style = MaterialTheme.typography.titleSmall)
-                    ProviderCompat(form.providerCompat(), editable) { c ->
-                        form = form.copy(maxTokensField = c.maxTokensField, reasoningField = c.reasoningField.orEmpty(), replayReasoning = c.replayReasoning,
-                            streamUsage = c.streamUsage, explicitCacheControl = c.explicitCacheControl, supportsImageInput = c.supportsImageInput, schemaProfile = c.schemaProfile)
-                    }
-                }
-                Text(strings.get(R.string.providers_models), style = MaterialTheme.typography.titleMedium)
-                OutlinedButton(enabled = editable && form.endpoint.isNotBlank() && (form.noAuth || secret.isNotEmpty() || form.canReuseKey), onClick = {
-                    operate { fetched = store.fetchModels(form.endpoint, secret, form.profileId, form.noAuth, protocol) }
-                }) { Text(strings.get(R.string.chat_models_fetch)) }
-                if (fetched.isNotEmpty()) {
-                    OutlinedTextField(filter, { filter = it }, label = { Text(strings.get(R.string.chat_models_filter)) }, modifier = Modifier.fillMaxWidth())
-                    fetched.filter { it.contains(filter, true) }.forEach { id ->
-                        ProviderCheck(id, models.any { it.modelId == id }, editable) { checked ->
-                            models = if (checked) models + anthropicTemplateModel(templateSource, id) else models.filterNot { it.modelId == id }
-                        }
-                    }
-                }
-                var custom by remember { mutableStateOf("") }
-                OutlinedTextField(custom, { custom = it }, enabled = editable, label = { Text(strings.get(R.string.chat_model)) }, modifier = Modifier.fillMaxWidth())
-                TextButton(enabled = editable && custom.isNotBlank() && custom.length <= 256, onClick = {
-                    if (models.none { it.modelId == custom.trim() }) models = models + EnabledModel(custom.trim())
-                    selectedModel = custom.trim(); custom = ""
-                }) { Text(strings.get(R.string.providers_add_model)) }
-                models.forEach { model ->
-                    OutlinedCard(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(10.dp)) {
-                            TextButton(enabled = editable, onClick = { selectedModel = if (selectedModel == model.modelId) null else model.modelId }) { Text(model.label) }
-                            fun change(next: EnabledModel) { models = models.map { if (it.modelId == model.modelId) next else it } }
-                            ProviderCheck(strings.get(R.string.providers_chat_use), model.chat, editable && (model.image || !model.chat)) { change(model.copy(chat = it)) }
-                            if (protocol !in setOf(ProviderTemplateProtocol.ANTHROPIC.wire, ProviderTemplateProtocol.GEMINI.wire))
-                                ProviderCheck(strings.get(R.string.providers_image_use), model.image, editable && (model.chat || !model.image)) { change(model.copy(image = it)) }
-                            if (selectedModel == model.modelId) {
-                                if (protocol == ProviderTemplateProtocol.ANTHROPIC.wire) AnthropicModelOptions(model, editable, ::change)
-                                if (protocol == ProviderTemplateProtocol.GEMINI.wire) GeminiModelOptions(model, editable, ::change)
-                                OutlinedTextField(model.alias.orEmpty(), { if (it.isBlank() || validProfileDisplayName(it)) change(model.copy(alias = it.takeIf(String::isNotBlank))) },
-                                    enabled = editable, label = { Text(strings.get(R.string.providers_alias)) }, modifier = Modifier.fillMaxWidth())
-                                OutlinedTextField(model.systemPrompt.orEmpty(), { if (it.length <= MAX_SYSTEM_PROMPT_CHARS) change(model.copy(systemPrompt = it)) },
-                                    enabled = editable, minLines = 2, maxLines = 6, label = { Text(strings.get(R.string.chat_system_prompt)) }, modifier = Modifier.fillMaxWidth())
-                                if (protocol == ProviderTemplateProtocol.OPENAI_CHAT.wire) {
-                                    ProviderCheck(strings.get(R.string.providers_override), model.compat != null, editable) { change(model.copy(compat = if (it) form.providerCompat() else null)) }
-                                    model.compat?.let { ProviderCompat(it, editable) { c -> change(model.copy(compat = c)) } }
+                    ProviderPage.ADD -> {
+                        OutlinedButton(enabled = editable, onClick = { edit(null) }) { Text(strings.get(R.string.providers_custom)) }
+                        templates.forEach { t ->
+                            OutlinedCard(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(t.name, style = MaterialTheme.typography.titleSmall)
+                                    Text(strings.get(R.string.chat_provider_template_source, t.pluginName))
+                                    Text(strings.get(R.string.chat_provider_template_host, t.host))
+                                    if (t.authorUnverified) Text(strings.get(R.string.chat_provider_template_unverified), color = MaterialTheme.colorScheme.error)
+                                    if (!t.supported) Text(strings.get(R.string.chat_provider_template_unsupported, t.protocol.wire))
+                                    else TextButton(enabled = editable, onClick = {
+                                        edit(null)
+                                        protocol = t.protocol.wire
+                                        // Copy through the same validated, key-free template projection used by #135.
+                                        form = ProviderSettingsForm(endpoint = t.baseUrl, profileName = t.name)
+                                        val c = t.compat ?: OpenAiChatConfig.Compat()
+                                        form = form.copy(explicitCacheControl = c.explicitCacheControl, maxTokensField = c.maxTokensField,
+                                            streamUsage = c.streamUsage, reasoningField = c.reasoningField.orEmpty(), replayReasoning = c.replayReasoning,
+                                            supportsImageInput = c.supportsImageInput, schemaProfile = c.schemaProfile)
+                                        fetched = t.models.map { it.id }; templateSource = t
+                                    }) { Text(strings.get(R.string.chat_provider_template_use)) }
                                 }
-                                TextButton(enabled = editable, onClick = { models = models.filterNot { it.modelId == model.modelId } }) { Text(strings.get(R.string.providers_remove_model)) }
+                            }
+                        }
+                    }
+                    ProviderPage.EDIT -> {
+                        val tabs = EditorTab.entries.filter { it != EditorTab.ADVANCED || protocol == ProviderTemplateProtocol.OPENAI_CHAT.wire }
+                        SecondaryTabRow(selectedTabIndex = tabs.indexOf(tab)) {
+                            tabs.forEach { entry -> Tab(selected = tab == entry, enabled = !busy, onClick = { tab = entry },
+                                text = { Text(strings.get(entry.title)) }) }
+                        }
+                        when (tab) {
+                            EditorTab.CONNECTION -> {
+                                OutlinedTextField(form.profileName, { form = form.withProfileName(it) }, enabled = editable,
+                                    label = { Text(strings.get(R.string.providers_name)) }, modifier = Modifier.fillMaxWidth())
+                                ProviderProtocolChoice(protocol, editable) {
+                                    protocol = it; fetched = emptyList()
+                                    if (it in setOf(ProviderTemplateProtocol.ANTHROPIC.wire, ProviderTemplateProtocol.GEMINI.wire)) {
+                                        form = form.copy(noAuth = false)
+                                        models = models.map { model -> model.copy(chat = true, image = false) }
+                                    }
+                                }
+                                OutlinedTextField(form.endpoint, { form = form.copy(endpoint = it); fetched = emptyList() }, enabled = editable,
+                                    label = { Text(strings.get(R.string.chat_endpoint)) }, modifier = Modifier.fillMaxWidth())
+                                form.targetHost?.let { Text(strings.get(R.string.chat_provider_target_host, it), color = MaterialTheme.colorScheme.primary) }
+                                templateSource?.let {
+                                    Text(strings.get(R.string.chat_provider_template_copy_notice, it.pluginName))
+                                    if (it.authorUnverified) Text(strings.get(R.string.chat_provider_template_unverified), color = MaterialTheme.colorScheme.error)
+                                }
+                                if (protocol !in setOf(ProviderTemplateProtocol.ANTHROPIC.wire, ProviderTemplateProtocol.GEMINI.wire))
+                                    ProviderCheck(strings.get(R.string.chat_provider_no_auth), form.noAuth, editable) { form = form.copy(noAuth = it); secret = "" }
+                                if (!form.noAuth) OutlinedTextField(secret, { secret = it }, enabled = editable,
+                                    visualTransformation = PasswordVisualTransformation(), label = { Text(strings.get(R.string.chat_key)) },
+                                    supportingText = { Text(strings.get(if (form.canReuseKey) R.string.providers_key_reuse else R.string.chat_provider_new_key)) },
+                                    modifier = Modifier.fillMaxWidth())
+                                if (editor != null) TextButton(enabled = editable, onClick = { operate {
+                                    catalog = withContext(Dispatchers.IO) { store.deleteProvider(requireNotNull(editor).connection.providerId) }
+                                    home()
+                                } }) { Text(strings.get(R.string.providers_delete)) }
+                            }
+                            EditorTab.ADVANCED -> {
+                                if (protocol == ProviderTemplateProtocol.OPENAI_CHAT.wire) {
+                                    Text(strings.get(R.string.providers_defaults), style = MaterialTheme.typography.titleSmall)
+                                    ProviderCompat(form.providerCompat(), editable) { c ->
+                                        form = form.copy(maxTokensField = c.maxTokensField, reasoningField = c.reasoningField.orEmpty(), replayReasoning = c.replayReasoning,
+                                            streamUsage = c.streamUsage, explicitCacheControl = c.explicitCacheControl, supportsImageInput = c.supportsImageInput, schemaProfile = c.schemaProfile)
+                                    }
+                                }
+                            }
+                            EditorTab.MODELS -> {
+                                OutlinedButton(enabled = editable && form.endpoint.isNotBlank() && (form.noAuth || secret.isNotEmpty() || form.canReuseKey), onClick = {
+                                    operate { fetched = store.fetchModels(form.endpoint, secret, form.profileId, form.noAuth, protocol) }
+                                }) { Text(strings.get(R.string.chat_models_fetch)) }
+                                if (fetched.isNotEmpty()) {
+                                    OutlinedTextField(filter, { filter = it }, label = { Text(strings.get(R.string.chat_models_filter)) }, modifier = Modifier.fillMaxWidth())
+                                    fetched.filter { it.contains(filter, true) }.forEach { id ->
+                                        ProviderCheck(id, models.any { it.modelId == id }, editable) { checked ->
+                                            models = if (checked) models + anthropicTemplateModel(templateSource, id) else models.filterNot { it.modelId == id }
+                                        }
+                                    }
+                                }
+                                OutlinedTextField(custom, { custom = it }, enabled = editable, label = { Text(strings.get(R.string.chat_model)) }, modifier = Modifier.fillMaxWidth())
+                                TextButton(enabled = editable && custom.isNotBlank() && custom.length <= 256, onClick = {
+                                    if (models.none { it.modelId == custom.trim() }) models = models + EnabledModel(custom.trim())
+                                    selectedModel = custom.trim(); custom = ""
+                                }) { Text(strings.get(R.string.providers_add_model)) }
+                                models.forEach { model ->
+                                    OutlinedCard(Modifier.fillMaxWidth()) {
+                                        Column(Modifier.padding(10.dp)) {
+                                            TextButton(enabled = editable, onClick = { selectedModel = if (selectedModel == model.modelId) null else model.modelId }) { Text(model.label) }
+                                            fun change(next: EnabledModel) { models = models.map { if (it.modelId == model.modelId) next else it } }
+                                            ProviderCheck(strings.get(R.string.providers_chat_use), model.chat, editable && (model.image || !model.chat)) { change(model.copy(chat = it)) }
+                                            if (protocol !in setOf(ProviderTemplateProtocol.ANTHROPIC.wire, ProviderTemplateProtocol.GEMINI.wire))
+                                                ProviderCheck(strings.get(R.string.providers_image_use), model.image, editable && (model.chat || !model.image)) { change(model.copy(image = it)) }
+                                            if (selectedModel == model.modelId) {
+                                                if (protocol == ProviderTemplateProtocol.ANTHROPIC.wire) AnthropicModelOptions(model, editable, ::change)
+                                                if (protocol == ProviderTemplateProtocol.GEMINI.wire) GeminiModelOptions(model, editable, ::change)
+                                                OutlinedTextField(model.alias.orEmpty(), { if (it.isBlank() || validProfileDisplayName(it)) change(model.copy(alias = it.takeIf(String::isNotBlank))) },
+                                                    enabled = editable, label = { Text(strings.get(R.string.providers_alias)) }, modifier = Modifier.fillMaxWidth())
+                                                OutlinedTextField(model.systemPrompt.orEmpty(), { if (it.length <= MAX_SYSTEM_PROMPT_CHARS) change(model.copy(systemPrompt = it)) },
+                                                    enabled = editable, minLines = 2, maxLines = 6, label = { Text(strings.get(R.string.chat_system_prompt)) }, modifier = Modifier.fillMaxWidth())
+                                                if (protocol == ProviderTemplateProtocol.OPENAI_CHAT.wire) {
+                                                    ProviderCheck(strings.get(R.string.providers_override), model.compat != null, editable) { change(model.copy(compat = if (it) form.providerCompat() else null)) }
+                                                    model.compat?.let { ProviderCompat(it, editable) { c -> change(model.copy(compat = c)) } }
+                                                }
+                                                TextButton(enabled = editable, onClick = { models = models.filterNot { it.modelId == model.modelId } }) { Text(strings.get(R.string.providers_remove_model)) }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
-                if (editor != null) TextButton(enabled = editable, onClick = { operate {
-                    catalog = withContext(Dispatchers.IO) { store.deleteProvider(requireNotNull(editor).connection.providerId) }; edit(null)
-                } }) { Text(strings.get(R.string.providers_delete)) }
             }
         },
-        actions = { Button(enabled = editable && models.isNotEmpty() && form.endpoint.isNotBlank() &&
-            form.profileName.isNotBlank() && (form.noAuth || secret.isNotEmpty() || form.canReuseKey), onClick = {
+    ) }
+    picker?.let { purpose ->
+        ProviderModelSheet(catalog, purpose, enabled = editable, error = error, busy = busy, close = { picker = null }, select = { ref ->
             operate {
-                val c = ProviderConnection(form.profileId ?: UUID.randomUUID().toString(), form.profileName.trim(), form.endpoint.trim(),
-                    protocol = protocol, noAuth = form.noAuth, compat = form.providerCompat())
-                catalog = withContext(Dispatchers.IO) { store.saveProvider(c, models, if (c.noAuth) "" else secret, replacing) }
-                unreadable = false; replacing = false; edit(catalog.providers.first { it.connection.providerId == c.providerId }); saved = true
+                catalog = withContext(Dispatchers.IO) {
+                    if (purpose == ModelPurpose.CHAT) store.selectChatModel(requireNotNull(ref)) else store.selectImageModel(ref)
+                }
+                picker = null
             }
-        }) { Text(strings.get(R.string.chat_save)) } },
-    )
+        })
+    }
     if (consent) AlertDialog(onDismissRequest = { consent = false }, title = { Text(strings.get(R.string.chat_provider_reenter)) },
         text = { Text(strings.get(R.string.providers_replace_warning)) },
         confirmButton = { TextButton(onClick = { consent = false; replacing = true; edit(null); error = null }) { Text(strings.get(R.string.providers_replace_confirm)) } },

@@ -3,6 +3,10 @@ package io.github.bytejuno.thetacore.mcp
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import io.github.bytejuno.thetacore.settings.AddAction
+import io.github.bytejuno.thetacore.settings.ItemMenu
+import io.github.bytejuno.thetacore.settings.ItemAction
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -45,6 +49,11 @@ internal fun McpScreen(host: ThetaApplication, close: () -> Unit) {
         finally { loading = false }
     }
     if (!editing) SettingsPage(onBack = close, canGoBack = !busy, title = strings.get(R.string.mcp_title),
+        headerAction = {
+            AddAction(R.string.mcp_add, !busy && !loading && !loadFailed && !recoveryBlocked) {
+                selected = null; preset = null; editing = true
+            }
+        },
         content = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(strings.get(R.string.mcp_notice))
@@ -62,10 +71,20 @@ internal fun McpScreen(host: ThetaApplication, close: () -> Unit) {
                 if (!loading && connections.isEmpty()) Text(strings.get(R.string.mcp_empty))
                 connections.forEach { c ->
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(c.name, style = MaterialTheme.typography.titleMedium)
-                        Text(URI(c.url).host, style = MaterialTheme.typography.labelLarge)
-                        Text(c.url, style = MaterialTheme.typography.bodySmall)
-                        Text(strings.get(c.stateText(), c.tools))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(c.name, style = MaterialTheme.typography.titleMedium)
+                                Text(URI(c.url).host, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            ItemMenu(strings.get(R.string.item_actions, c.name), listOf(
+                                ItemAction(R.string.mcp_edit, !busy && !recoveryBlocked) { selected = c; preset = null; editing = true },
+                                ItemAction(R.string.mcp_refresh, !busy && !recoveryBlocked && c.enabled && (c.oauthClient == null || c.authorized)) {
+                                    action { host.mcp.refresh(c.id) }
+                                },
+                                ItemAction(R.string.mcp_delete, !busy) { action { host.mcp.delete(c.id) } },
+                            ))
+                        }
+                        Text(strings.get(c.stateText(), c.tools), style = MaterialTheme.typography.labelLarge)
                         if (c.authorized) Text(strings.get(R.string.mcp_oauth_connected))
                         FlowRow {
                             if (c.usesOAuth()) {
@@ -79,22 +98,10 @@ internal fun McpScreen(host: ThetaApplication, close: () -> Unit) {
                             TextButton(enabled = !busy && (!recoveryBlocked || c.enabled), onClick = { action { host.mcp.enable(c.id, !c.enabled) } }) {
                                 Text(strings.get(if (c.enabled) R.string.mcp_disable else R.string.mcp_enable))
                             }
-                            TextButton(enabled = !busy && !recoveryBlocked, onClick = { selected = c; preset = null; editing = true }) {
-                                Text(strings.get(R.string.mcp_edit))
-                            }
-                            TextButton(enabled = !busy && !recoveryBlocked && c.enabled && (c.oauthClient == null || c.authorized), onClick = { action { host.mcp.refresh(c.id) } }) {
-                                Text(strings.get(R.string.mcp_refresh))
-                            }
-                            TextButton(enabled = !busy, onClick = { action { host.mcp.delete(c.id) } }) {
-                                Text(strings.get(R.string.mcp_delete))
-                            }
                         }
                     }
                     HorizontalDivider()
                 }
-                OutlinedButton(enabled = !busy && !loading && !loadFailed && !recoveryBlocked, onClick = {
-                    selected = null; preset = null; editing = true
-                }) { Text(strings.get(R.string.mcp_add)) }
                 if (presets.isNotEmpty()) Text(strings.get(R.string.mcp_presets), style = MaterialTheme.typography.titleSmall)
                 presets.forEach { p ->
                     TextButton(enabled = !busy && !loadFailed && !recoveryBlocked, onClick = { selected = null; preset = p; editing = true }) {
