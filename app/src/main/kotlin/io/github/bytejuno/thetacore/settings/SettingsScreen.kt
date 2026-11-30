@@ -1,10 +1,6 @@
 package io.github.bytejuno.thetacore.settings
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.clickable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.*
 import io.github.bytejuno.thetacore.ui.theme.ThemeMode
@@ -27,7 +23,7 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
             LaunchedEffect(host) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { host.approvalSettings.ensureLoaded() } }
             val theme = LocalThemePreferenceState.current
             SettingsHome(navigate, back, approval.mode.takeUnless { approval.rulesUnavailable },
-                theme.preference.mode.takeUnless { theme.loading || theme.failed })
+                theme.preference.mode.takeUnless { theme.loading || theme.failed }, settingsSummaries(host))
         }
         SettingsDestination.PROVIDERS -> ProviderScreen(host, back)
         SettingsDestination.SAFETY -> ChatApprovalDialog(host, back) { navigate(SettingsDestination.TOOLS) }
@@ -48,35 +44,38 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
 }
 
 @Composable
-internal fun SettingsHome(navigate: (SettingsDestination) -> Unit, back: () -> Unit, approval: ApprovalMode? = null, mode: ThemeMode? = null) {
+internal fun SettingsHome(navigate: (SettingsDestination) -> Unit, back: () -> Unit, approval: ApprovalMode? = null, mode: ThemeMode? = null,
+    summaries: Map<SettingsDestination, String> = emptyMap()) {
     SettingsPage(uiStrings().get(R.string.chat_settings), back) {
         SettingsGroup(R.string.settings_models_agent, listOf(
-            R.string.providers_title to SettingsDestination.PROVIDERS,
-            R.string.settings_personas_skills to SettingsDestination.PERSONAS,
-            R.string.memory_title to SettingsDestination.MEMORY,
-            R.string.web_title to SettingsDestination.WEB_SEARCH,
-            R.string.automation_title to SettingsDestination.AUTOMATION,
-            R.string.mcp_title to SettingsDestination.MCP), navigate)
-        SettingsGroup(R.string.settings_safety, listOf(R.string.chat_approval_settings to SettingsDestination.SAFETY), navigate, approval)
-        SettingsGroup(R.string.settings_customization, listOf(R.string.settings_appearance to SettingsDestination.APPEARANCE), navigate, mode = mode)
+            SettingsEntry(R.string.providers_title, SettingsDestination.PROVIDERS, R.drawable.ic_settings_models),
+            SettingsEntry(R.string.settings_personas_skills, SettingsDestination.PERSONAS, R.drawable.ic_settings_persona),
+            SettingsEntry(R.string.memory_title, SettingsDestination.MEMORY, R.drawable.ic_settings_memory),
+            SettingsEntry(R.string.web_title, SettingsDestination.WEB_SEARCH, R.drawable.ic_settings_web),
+            SettingsEntry(R.string.automation_title, SettingsDestination.AUTOMATION, R.drawable.ic_settings_automation),
+            SettingsEntry(R.string.mcp_title, SettingsDestination.MCP, R.drawable.ic_settings_mcp)), navigate, summaries)
+        SettingsGroup(R.string.settings_safety, listOf(SettingsEntry(R.string.chat_approval_settings, SettingsDestination.SAFETY, R.drawable.ic_settings_safety)), navigate, summaries, approval)
+        SettingsGroup(R.string.settings_customization, listOf(SettingsEntry(R.string.settings_appearance, SettingsDestination.APPEARANCE, R.drawable.ic_settings_appearance)), navigate, summaries, mode = mode)
         SettingsGroup(R.string.settings_system, listOf(
-            R.string.device_permissions_title to SettingsDestination.DEVICE_PERMISSIONS,
-            R.string.language_title to SettingsDestination.LANGUAGE,
-            R.string.voice_title to SettingsDestination.VOICE,
-            R.string.floating_progress_title to SettingsDestination.FLOATING_PROGRESS,
-            R.string.background_title to SettingsDestination.BACKGROUND), navigate)
+            SettingsEntry(R.string.device_permissions_title, SettingsDestination.DEVICE_PERMISSIONS, R.drawable.ic_settings_device),
+            SettingsEntry(R.string.language_title, SettingsDestination.LANGUAGE, R.drawable.ic_settings_language),
+            SettingsEntry(R.string.voice_title, SettingsDestination.VOICE, R.drawable.ic_voice_mic),
+            SettingsEntry(R.string.floating_progress_title, SettingsDestination.FLOATING_PROGRESS, R.drawable.ic_settings_overlay),
+            SettingsEntry(R.string.background_title, SettingsDestination.BACKGROUND, R.drawable.ic_settings_background)), navigate, summaries)
     }
 }
 
+private data class SettingsEntry(val label: Int, val destination: SettingsDestination, val icon: Int)
+
 @Composable
-private fun SettingsGroup(title: Int, entries: List<Pair<Int, SettingsDestination>>, navigate: (SettingsDestination) -> Unit,
-    approval: ApprovalMode? = null, mode: ThemeMode? = null) {
+private fun SettingsGroup(title: Int, entries: List<SettingsEntry>, navigate: (SettingsDestination) -> Unit,
+    summaries: Map<SettingsDestination, String>, approval: ApprovalMode? = null, mode: ThemeMode? = null) {
     val strings = uiStrings()
     val tokens = LocalThetaThemeTokens.current
     Text(strings.get(title), modifier = Modifier.padding(top = tokens.smallGap), style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.primary)
-    Column {
-        entries.forEachIndexed { index, (label, destination) ->
+    SettingsCard {
+        entries.forEachIndexed { index, (label, destination, icon) ->
             val summary = when (destination) {
                 SettingsDestination.APPEARANCE -> when (mode) {
                     null -> null
@@ -92,17 +91,10 @@ private fun SettingsGroup(title: Int, entries: List<Pair<Int, SettingsDestinatio
                 }
                 else -> null
             }
-            Row(Modifier.fillMaxWidth().clickable { navigate(destination) }.heightIn(min = 52.dp)
-                .padding(vertical = tokens.smallGap), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(strings.get(label), style = MaterialTheme.typography.bodyLarge)
-                    summary?.let { Text(strings.get(it), style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                }
-                Icon(painterResource(R.drawable.ic_settings_back), null, Modifier.size(18.dp).rotate(180f),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (index < entries.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            SettingsLink(strings.get(label), summary?.let { strings.get(it) } ?: summaries[destination], icon) { navigate(destination) }
+            if (index < entries.lastIndex) HorizontalDivider(
+                Modifier.padding(start = tokens.pageInset + 22.dp + tokens.contentGap, end = tokens.pageInset),
+                color = MaterialTheme.colorScheme.outlineVariant)
         }
     }
 }

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="memory_title">长期记忆</string>
-    <string name="memory_description">跨会话保存事实。关闭后停止向新运行注入记忆，并停用 AI 记忆工具；仍可在此管理已保存的内容。更改从新运行起生效。</string>
+    <string name="memory_description">开启后，新任务可使用已存记忆。关闭后仍可在此管理。</string>
     <string name="memory_enabled">启用长期记忆</string>
     <string name="memory_usage">%1$d / %2$d 条记忆 · %3$d / 512 KiB</string>
     <string name="memory_search">搜索内容或分类</string>

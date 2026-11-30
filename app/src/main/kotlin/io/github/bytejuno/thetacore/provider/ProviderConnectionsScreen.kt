@@ -1,6 +1,7 @@
 package io.github.bytejuno.thetacore.provider
 
-import androidx.compose.foundation.clickable
+import io.github.bytejuno.thetacore.settings.SettingsLink
+import io.github.bytejuno.thetacore.settings.SettingsCard
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.selection.toggleable
@@ -151,18 +152,21 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                         ModelPurpose.entries.forEach { purpose ->
                             val ref = purpose.active(catalog)
                             val provider = catalog.providers.firstOrNull { it.connection.providerId == ref?.providerId }
-                            ListItem(headlineContent = { Text(strings.get(purpose.title)) }, supportingContent = {
-                                Text(provider?.let { strings.get(R.string.providers_model_source, catalog.model(ref)?.label.orEmpty(), it.connection.displayName) }
-                                    ?: strings.get(if (purpose == ModelPurpose.IMAGE) R.string.providers_image_none else R.string.chat_profile_unconfigured))
-                            }, modifier = Modifier.clickable(enabled = editable && catalog.providers.isNotEmpty()) { picker = purpose })
+                            SettingsCard {
+                                SettingsLink(strings.get(purpose.title),
+                                    provider?.let { strings.get(R.string.providers_model_source, catalog.model(ref)?.label.orEmpty(), it.connection.displayName) }
+                                        ?: strings.get(if (purpose == ModelPurpose.IMAGE) R.string.providers_image_none else R.string.chat_profile_unconfigured),
+                                    enabled = editable && catalog.providers.isNotEmpty()) { picker = purpose }
+                            }
                         }
-                        HorizontalDivider()
                         Text(strings.get(R.string.providers_saved), style = MaterialTheme.typography.titleMedium)
                         if (catalog.providers.isEmpty()) Text(strings.get(R.string.providers_empty))
                         catalog.providers.forEach { p ->
-                            ListItem(headlineContent = { Text(p.connection.displayName) }, supportingContent = {
-                                Text(strings.get(R.string.providers_count, android.net.Uri.parse(p.connection.baseUrl).host.orEmpty(), p.models.size))
-                            }, modifier = Modifier.clickable(enabled = editable) { edit(p) })
+                            SettingsCard {
+                                SettingsLink(p.connection.displayName,
+                                    strings.get(R.string.providers_count, android.net.Uri.parse(p.connection.baseUrl).host.orEmpty(), p.models.size),
+                                    enabled = editable) { edit(p) }
+                            }
                         }
                     }
                     ProviderPage.ADD -> {

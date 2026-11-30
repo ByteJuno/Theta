@@ -1,0 +1,11 @@
+<resources>
+    <string name="settings_provider_total">Providers: %1$d</string>
+    <string name="settings_provider_active">%1$s · Providers: %2$d</string>
+    <string name="settings_memory_on">On · Saved: %1$d</string>
+    <string name="settings_memory_off">Off · Saved: %1$d</string>
+    <string name="settings_mcp_ready">Connected: %1$d</string>
+    <string name="settings_on">On</string>
+    <string name="settings_off">Off</string>
+    <string name="settings_status_unknown">Status unavailable</string>
+    <string name="settings_allowed">Allowed</string>
+</resources>

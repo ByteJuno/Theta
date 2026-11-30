@@ -1,6 +1,8 @@
 package io.github.bytejuno.thetacore.memory
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.clickable
 import io.github.bytejuno.thetacore.settings.AddAction
 import io.github.bytejuno.thetacore.settings.ItemAction
@@ -35,7 +37,7 @@ internal fun MemoryScreen(host: ThetaApplication, back: () -> Unit) {
     }
 }
 
-private data class MemoryPage(val enabled: Boolean, val usage: MemoryUsage, val items: List<MemoryEntry>, val more: Boolean)
+private data class MemoryPage(val enabled: Boolean, val usage: MemoryUsage, val items: List<MemoryEntry>, val more: Boolean, val categories: List<String>)
 
 @Composable
 internal fun MemoryContent(store: MemoryStore, back: () -> Unit) {
@@ -66,9 +68,12 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit) {
         try {
             val result = withContext(Dispatchers.IO) {
                 val entries = store.search(query, category.ifBlank { null }, 21, offset)
-                MemoryPage(store.enabled(), store.usage(), entries.take(20), entries.size > 20)
+                MemoryPage(store.enabled(), store.usage(), entries.take(20), entries.size > 20, store.categories())
             }
-            if (result.items.isEmpty() && offset > 0) offset = (offset - 20).coerceAtLeast(0)
+            if (category.isNotEmpty() && category !in result.categories) {
+                category = ""
+                offset = 0
+            } else if (result.items.isEmpty() && offset > 0) offset = (offset - 20).coerceAtLeast(0)
             else page = result
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: IllegalArgumentException) { page = null; loadError = R.string.memory_input_error }
@@ -128,8 +133,16 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit) {
         OutlinedTextField(query, { if (it.length <= MemoryStore.MAX_QUERY_CHARS) { query = it; offset = 0 } },
             Modifier.fillMaxWidth().testTag(MemoryUiKeys.SEARCH), singleLine = true,
             label = { Text(strings.get(R.string.memory_search)) })
-        OutlinedTextField(category, { if (it.length <= 64) { category = it; offset = 0 } },
-            Modifier.fillMaxWidth(), singleLine = true, label = { Text(strings.get(R.string.memory_filter)) })
+        page?.categories?.takeIf { it.isNotEmpty() }?.let { categories ->
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(categories, key = { it }) { name ->
+                    FilterChip(selected = category == name, onClick = {
+                        category = if (category == name) "" else name
+                        offset = 0
+                    }, label = { Text(name) })
+                }
+            }
+        }
         (error ?: loadError)?.let {
             Text(strings.get(it), color = MaterialTheme.colorScheme.error)
             TextButton(onClick = { error = null; loadError = null; reload++ }, enabled = !busy) { Text(strings.get(R.string.memory_retry)) }
@@ -160,7 +173,7 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit) {
         }
         if (offset > 0) OutlinedButton(onClick = { offset -= 20 }, enabled = !loading && !busy) { Text(strings.get(R.string.memory_previous)) }
         if (page?.more == true) OutlinedButton(onClick = { offset += 20 }, enabled = !loading && !busy) { Text(strings.get(R.string.memory_next)) }
-        OutlinedButton(onClick = { clear = true }, enabled = !busy && (page?.usage?.count ?: 0) > 0,
+        if ((page?.usage?.count ?: 0) > 0) TextButton(onClick = { clear = true }, enabled = !busy,
             modifier = Modifier.fillMaxWidth()) { Text(strings.get(R.string.memory_clear)) }
     }
     if (clear || deleteId != null) AlertDialog(onDismissRequest = { if (!busy) { clear = false; deleteId = null } },

@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="device_permissions_title">设备权限与控屏诊断</string>
-    <string name="device_control_title">控屏后端</string>
-    <string name="device_control_root">Root 优先</string>
-    <string name="device_control_accessibility">无障碍回退</string>
+    <string name="device_control_title">屏幕控制</string>
+    <string name="device_control_root">可通过 Root 控制</string>
+    <string name="device_control_accessibility">可通过无障碍服务控制</string>
     <string name="device_control_not_ready">未就绪</string>
-    <string name="device_permissions_advisory">依据上次 Root 检测结果与当前无障碍服务连接状态。可用性可能变化，每次操作仍会核对权限。</string>
-    <string name="device_root_title">Root 桥</string>
-    <string name="device_root_confirmed">上次显式操作已确认 Root 权限。</string>
-    <string name="device_root_unconfirmed">尚未确认 Root 权限，或上次操作未能获得权限。</string>
+    <string name="device_permissions_advisory">每次操作时都会重新核对权限。</string>
+    <string name="device_root_title">Root 权限</string>
+    <string name="device_root_confirmed">已确认</string>
+    <string name="device_root_unconfirmed">未确认</string>
     <string name="device_root_explicit">打开此页不会请求 Root。点击检测后，Root 管理器可能弹出授权提示。</string>
     <string name="device_root_check">检测 Root 权限</string>
     <string name="device_root_checking">正在检测 Root…</string>
@@ -22,11 +22,11 @@
     <string name="device_root_cleanup_blocked">上次 Root 进程尚未确认清理，暂时不能再次检测。授权弹窗或 Root 客户端关闭不代表清理完成。</string>
     <string name="device_root_cleanup_recovery">可以离开此页，确认清理完成后检测按钮会恢复。重新打开页面或应用不能证明清理完成。若持续无法检测，请先重启设备，再重新检测。</string>
     <string name="device_root_cleanup_complete">已确认清理完成，可以重新检测。</string>
-    <string name="device_accessibility_title">无障碍控屏服务</string>
-    <string name="device_accessibility_ready">Theta 无障碍服务已连接，可以使用。</string>
-    <string name="device_accessibility_not_ready">Theta 无障碍服务未开启或尚未连接。请在系统无障碍设置中启用 Theta。</string>
+    <string name="device_accessibility_title">无障碍屏幕控制</string>
+    <string name="device_accessibility_ready">已连接</string>
+    <string name="device_accessibility_not_ready">未连接</string>
     <string name="device_accessibility_open">打开无障碍设置</string>
-    <string name="device_overlay_title">悬浮进度条权限</string>
+    <string name="device_overlay_title">悬浮进度条</string>
     <string name="device_overlay_granted">已允许显示在其他应用上层。悬浮进度条仍由设置中的独立开关控制。</string>
     <string name="device_overlay_denied">未允许显示在其他应用上层。控屏功能不依赖此权限。</string>
     <string name="device_overlay_unknown">无法读取权限状态，请前往系统设置核对。</string>

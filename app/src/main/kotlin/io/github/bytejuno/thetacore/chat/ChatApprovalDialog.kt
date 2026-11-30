@@ -1,5 +1,7 @@
 package io.github.bytejuno.thetacore.chat
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.CardDefaults
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -189,7 +191,11 @@ private fun ApprovalModeOptionCard(
     description: String,
     onClick: () -> Unit,
 ) {
-    OutlinedCard(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+    val colors = MaterialTheme.colorScheme
+    OutlinedCard(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.outlinedCardColors(containerColor = if (selected) colors.primaryContainer else colors.surfaceContainerLow),
+        border = BorderStroke(1.dp, if (selected) colors.primary else colors.outlineVariant)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),

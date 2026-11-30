@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="memory_title">Long-term memory</string>
-    <string name="memory_description">Remember facts across chats. Turning this off stops memory injection and AI memory tools; you can still manage saved facts here. Changes apply to new runs.</string>
+    <string name="memory_description">New runs can use saved facts when memory is on. You can always edit them here.</string>
     <string name="memory_enabled">Use long-term memory</string>
     <string name="memory_usage">%1$d / %2$d memories · %3$d / 512 KiB</string>
     <string name="memory_search">Search content or category</string>
