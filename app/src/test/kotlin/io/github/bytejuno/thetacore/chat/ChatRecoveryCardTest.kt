@@ -1,0 +1,90 @@
+package io.github.bytejuno.thetacore.chat
+
+import android.app.Application
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.unit.Density
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.agent.run.*
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [33], qualifiers = "en-w360dp-h640dp-mdpi")
+class ChatRecoveryCardTest {
+    @get:Rule val rule = createEmptyComposeRule()
+
+    @Test fun ordinaryFailureShowsContinueAndPreservesOptionalWindow() = exercise(false)
+    @Test @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
+    fun budgetPauseShowsWindowAndRetryRemainsGuarded() = exercise(true)
+
+    private fun exercise(budget: Boolean) {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val identity = RunIdentity("chain", "session", "run")
+            val checkpoint = if (budget) CheckpointInfo("id", "run", null, 3, 1, "budget", false, pauseClass = "BUDGET") else null
+            val token = ChatRecoveryToken(identity, 1, checkpoint, null, ChatTaskContext("chain", "goal", 0, null, null))
+            var state by mutableStateOf(ChatState(loading = false, sessionId = "session", recovery = token,
+                result = RunResult(RunState.FAILED, if (budget) "Model error: CONTEXT_TOO_LONG" else "Network", 3, 1),
+                checkpoint = checkpoint))
+            var result: Triple<ChatRecoveryAction, Long?, Boolean>? = null
+            activity.setContent {
+                CompositionLocalProvider(LocalDensity provides Density(1f, if (budget) 2f else 1f)) {
+                    MaterialTheme(colorScheme = if (budget) darkColorScheme() else lightColorScheme()) {
+                        Column(Modifier.verticalScroll(rememberScrollState())) {
+                            ChatRecoveryCard(state) { _, action, window, confirmed -> result = Triple(action, window, confirmed) }
+                        }
+                    }
+                }
+            }
+            fun node(id: Int) = rule.onNodeWithText(activity.getString(id))
+            val field = rule.onNode(hasSetTextAction())
+            if (budget) {
+                node(R.string.chat_summary_settings).assertDoesNotExist()
+                node(R.string.checkpoint_readmit).assertIsNotEnabled()
+            } else {
+                field.assertDoesNotExist()
+                node(R.string.chat_retry).assertIsDisplayed().performClick()
+                assertEquals(Triple(ChatRecoveryAction.CONTINUE, null, false), result)
+                node(R.string.chat_summary_settings).performClick()
+            }
+            field.performScrollTo().performTextInput("4096")
+            if (!budget) {
+                node(R.string.chat_collapse).performScrollTo().performClick()
+                field.assertDoesNotExist()
+                node(R.string.chat_summary_settings).performClick()
+                field.assertTextContains("4096")
+            }
+            val action = if (budget) ChatRecoveryAction.READMIT else ChatRecoveryAction.SUMMARIZE
+            node(recoveryLabel(action)).performScrollTo().performClick()
+            node(R.string.checkpoint_confirm).performClick()
+            assertEquals(Triple(action, 4096L, true), result)
+            rule.runOnIdle {
+                result = null
+                state = state.copy(recovery = token.copy(reconciliation = RetryReconciliation("receipt", "session", "uncertain")))
+            }
+            field.assertDoesNotExist()
+            node(R.string.chat_retry_warning).performScrollTo().assertIsDisplayed()
+            node(R.string.chat_retry_confirm).performScrollTo().performClick()
+            node(R.string.checkpoint_cancel).performClick()
+            assertNull(result)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+}
