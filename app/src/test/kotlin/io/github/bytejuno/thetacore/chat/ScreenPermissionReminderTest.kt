@@ -63,11 +63,20 @@ class ScreenPermissionReminderTest {
             view.setContent {
                 CompositionLocalProvider(LocalDensity provides Density(1f, if (chinese) 2f else 1f)) {
                     MaterialTheme(colorScheme = if (chinese) darkColorScheme() else lightColorScheme()) {
-                        Column { ToolCard(toolCallPart(binding, definition.modelName, "{}"), record, null, null, null, false, actions) }
+                        Surface {
+                            Column { ToolCard(toolCallPart(binding, definition.modelName, "{}"), record, null, null, null, false, actions) }
+                        }
                     }
                 }
             }
             val accessibility = rule.onNodeWithText(activity.getString(R.string.device_accessibility_open))
+            val title = if (chinese) "读取屏幕界面" else "Capture screen"
+            val pill = rule.onNodeWithText(activity.getString(R.string.chat_tool_capsule, title, activity.getString(R.string.chat_tool_failed)))
+            rule.onNodeWithText(definition.modelName).assertDoesNotExist()
+            pill.assertIsDisplayed().performClick()
+            rule.onNodeWithText(title).assertExists()
+            rule.onNodeWithText(definition.modelName).assertExists()
+            rule.onNodeWithText(activity.getString(R.string.chat_collapse)).performClick()
             val device = rule.onNodeWithText(if (chinese) "设备权限" else "Device permissions")
             accessibility.assertIsDisplayed().performClick()
             assertEquals(Settings.ACTION_ACCESSIBILITY_SETTINGS, shadowOf(activity).nextStartedActivity.action)

@@ -31,11 +31,18 @@ internal fun ChatRecoveryCard(state: ChatState,
     var window by rememberSaveable(token) { mutableStateOf(state.contextWindowTokens?.toString() ?: "") }
     var confirm by remember(token) { mutableStateOf<ChatRecoveryAction?>(null) }
     var details by remember(state.sessionId, token) { mutableStateOf(false) }
+    val hasWindow = ChatRecoveryAction.SUMMARIZE in actions
+    val requiresWindow = ChatRecoveryAction.READMIT in actions || state.result?.let(::chatOutcome) == R.string.chat_pause_context
+    var showSettings by rememberSaveable(state.sessionId, token) { mutableStateOf(false) }
     OutlinedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(strings.get(R.string.checkpoint_title), style = MaterialTheme.typography.titleMedium)
-            state.result?.let { Text(strings.get(chatOutcome(it))) }
-            state.checkpoint?.let { Text(strings.get(R.string.chat_checkpoint_counts, it.steps, it.retries)) }
+            val reason = when (val outcome = state.result?.let(::chatOutcome)) {
+                R.string.chat_model_failed -> R.string.chat_request_failed_short
+                R.string.chat_pause_context -> R.string.chat_context_exceeded_short
+                else -> outcome ?: R.string.checkpoint_title
+            }
+            Text(strings.get(reason),
+                style = MaterialTheme.typography.titleSmall)
             if (token == null || token.identity.unattended) {
                 Text(strings.get(if (token?.identity?.unattended == true) R.string.automation_stopped_session
                     else R.string.checkpoint_not_attended))
@@ -43,35 +50,45 @@ internal fun ChatRecoveryCard(state: ChatState,
                 if (state.checkpointSettingsChanged)
                     Text(strings.get(R.string.checkpoint_settings_changed))
                 if (ChatRecoveryAction.RETRY in actions) Text(strings.get(R.string.chat_retry_warning))
-                if (ChatRecoveryAction.SUMMARIZE in actions || ChatRecoveryAction.CONTINUE_SUMMARY in actions)
+                if (ChatRecoveryAction.CONTINUE_SUMMARY in actions)
                     Text(strings.get(R.string.checkpoint_summary_warning))
-                if (ChatRecoveryAction.READMIT in actions || ChatRecoveryAction.SUMMARIZE in actions) {
-                    Text(strings.get(R.string.chat_summary_notice), style = MaterialTheme.typography.bodySmall)
-                    if (state.contextWindowTokens == null) Text(strings.get(R.string.checkpoint_window_unknown))
-                    else Text(strings.get(R.string.checkpoint_current_window, state.contextWindowTokens))
+                actions.filter { it != ChatRecoveryAction.READMIT && it != ChatRecoveryAction.SUMMARIZE }.forEach { action ->
+                    Button(onClick = {
+                        if (action == ChatRecoveryAction.CONTINUE) recover(token, action, null, false)
+                        else confirm = action
+                    }) { Text(strings.get(recoveryLabel(action))) }
+                }
+                if (hasWindow && !requiresWindow) {
+                    TextButton(onClick = { showSettings = !showSettings }) {
+                        Text(strings.get(if (showSettings) R.string.chat_collapse else R.string.chat_summary_settings))
+                    }
+                }
+                if (hasWindow && (requiresWindow || showSettings)) {
+                    state.contextWindowTokens?.let { Text(strings.get(R.string.checkpoint_current_window, it)) }
                     OutlinedTextField(window, { window = it.filter(Char::isDigit).take(7) },
                         label = { Text(strings.get(R.string.chat_summary_window)) },
-                        supportingText = { Text(strings.get(R.string.checkpoint_window_help)) },
+                        supportingText = { Text(strings.get(R.string.chat_summary_window_hint)) },
                         isError = window.isNotEmpty() && !validRecoveryWindow(ChatRecoveryAction.SUMMARIZE, window.toLongOrNull(), null),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true,
                         modifier = Modifier.fillMaxWidth())
-                }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    actions.forEach { action ->
-                        val needsWindow = action in setOf(ChatRecoveryAction.READMIT, ChatRecoveryAction.SUMMARIZE)
-                        OutlinedButton(onClick = {
-                            if (action == ChatRecoveryAction.CONTINUE) recover(token, action, null, false)
-                            else confirm = action
-                        }, enabled = !needsWindow || validRecoveryWindow(action, window.toLongOrNull(), state.contextWindowTokens)) {
-                            Text(strings.get(recoveryLabel(action)))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        actions.filter { it == ChatRecoveryAction.READMIT || it == ChatRecoveryAction.SUMMARIZE }.forEach { action ->
+                            OutlinedButton(onClick = { confirm = action },
+                                enabled = validRecoveryWindow(action, window.toLongOrNull(), state.contextWindowTokens)) {
+                                Text(strings.get(recoveryLabel(action)))
+                            }
                         }
                     }
                 }
             }
-            TextButton(onClick = { details = !details }) { Text(strings.get(R.string.checkpoint_details)) }
-            if (details) SelectionContainer {
+            val hasDetails = (hasWindow && (requiresWindow || showSettings)) || state.checkpoint != null || state.reconciliation != null
+            if (hasDetails)
+                TextButton(onClick = { details = !details }) { Text(strings.get(R.string.checkpoint_details)) }
+            if (hasDetails && details) SelectionContainer {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (hasWindow) Text(strings.get(R.string.chat_summary_notice))
                     state.checkpoint?.let {
+                        Text(strings.get(R.string.chat_checkpoint_counts, it.steps, it.retries))
                         Text(strings.get(R.string.checkpoint_identifier, it.id))
                         Text(strings.get(R.string.checkpoint_run, it.previousRunId))
                         Text(strings.get(R.string.checkpoint_diagnostic, strings.get(diagnosticReason(it.reason))))
@@ -87,6 +104,7 @@ internal fun ChatRecoveryCard(state: ChatState,
         title = { Text(strings.get(recoveryLabel(selected))) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (selected == ChatRecoveryAction.SUMMARIZE) Text(strings.get(R.string.chat_summary_cost))
                 Text(strings.get(when (selected) {
                     ChatRecoveryAction.RETRY -> R.string.chat_retry_warning
                     ChatRecoveryAction.READMIT -> R.string.checkpoint_readmit_warning

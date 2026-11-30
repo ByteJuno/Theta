@@ -1,0 +1,29 @@
+<resources>
+    <string name="chat_request_failed_short">The model request failed.</string>
+    <string name="chat_context_exceeded_short">The request exceeds the available context or memory budget.</string>
+    <string name="chat_builtin_screen_capture">Capture screen</string>
+    <string name="chat_builtin_screen_ui_tree">Read screen layout</string>
+    <string name="chat_builtin_screen_tap">Tap screen</string>
+    <string name="chat_builtin_screen_swipe">Swipe screen</string>
+    <string name="chat_builtin_screen_input_text">Enter text</string>
+    <string name="chat_builtin_screen_key">Press key</string>
+    <string name="chat_builtin_app_list">List apps</string>
+    <string name="chat_builtin_app_launch">Launch app</string>
+    <string name="chat_builtin_web_search">Search the web</string>
+    <string name="chat_builtin_web_fetch">Read web page</string>
+    <string name="chat_builtin_root_shell">Root command</string>
+    <string name="chat_builtin_memory_search">Search memories</string>
+    <string name="chat_builtin_memory_save">Save memory</string>
+    <string name="chat_builtin_memory_delete">Delete memory</string>
+    <string name="chat_builtin_clipboard_read">Read clipboard</string>
+    <string name="chat_builtin_clipboard_write">Write to clipboard</string>
+    <string name="chat_builtin_device_open_url">Open link</string>
+    <string name="chat_builtin_generate_image">Generate image</string>
+    <string name="chat_builtin_clock">Check time</string>
+    <string name="chat_builtin_screen_info">View display info</string>
+    <string name="chat_builtin_blob_read">Read stored data</string>
+    <string name="chat_builtin_skill_read">Read skill</string>
+    <string name="chat_summary_settings">Summary &amp; context window</string>
+    <string name="chat_summary_window_hint">Use the model’s verified limit (1,024–1,000,000 tokens).</string>
+    <string name="chat_summary_cost">Summarizing uses your model and may incur charges.</string>
+</resources>
