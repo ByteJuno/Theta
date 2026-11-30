@@ -1,0 +1,3 @@
+<resources>
+    <string name="picker_provider_session_window">%1$s · Session window: %2$,d tokens</string>
+</resources>

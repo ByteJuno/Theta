@@ -4,14 +4,17 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
@@ -28,6 +31,10 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
     val tokens = LocalThetaThemeTokens.current
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
+    LaunchedEffect(drawer.targetValue) {
+        if (drawer.targetValue == DrawerValue.Open) focus.clearFocus()
+    }
     var query by rememberSaveable { mutableStateOf("") }
     var personaSheet by rememberSaveable { mutableStateOf(false) }
     var modelSheet by rememberSaveable { mutableStateOf(false) }
@@ -37,44 +44,54 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
     fun closeDrawer(action: () -> Unit) { scope.launch { drawer.close(); action() } }
     BackHandler(drawer.isOpen) { scope.launch { drawer.close() } }
     ModalNavigationDrawer(drawerState = drawer, drawerContent = {
-        ModalDrawerSheet(Modifier.widthIn(max = 360.dp).fillMaxHeight()) {
-            Column(Modifier.padding(horizontal = tokens.pageInset)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(36.dp), tint = androidx.compose.ui.graphics.Color.Unspecified)
-                    Text(strings.get(R.string.app_name), Modifier.padding(tokens.smallGap), style = MaterialTheme.typography.titleLarge)
-                }
-                OutlinedTextField(query, { if (it.length <= 512) query = it }, Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text(strings.get(R.string.chat_search_sessions)) })
-                FilledTonalButton(onClick = { closeDrawer(actions.newSession) }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
-                    Text(strings.get(R.string.chat_new))
-                }
-            }
-            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = tokens.smallGap)) {
-                val groups = groupedSessions(state.sessions, query)
-                if (groups.isEmpty()) item { Text(strings.get(R.string.chat_no_sessions), Modifier.padding(tokens.pageInset)) }
-                groups.forEach { (day, sessions) ->
-                    item(key = day) { Text(strings.get(when (day) {
-                        SessionDay.PINNED -> R.string.session_pinned
-                        SessionDay.TODAY -> R.string.chat_today
-                        SessionDay.YESTERDAY -> R.string.chat_yesterday
-                        SessionDay.EARLIER -> R.string.chat_earlier
-                    }), Modifier.padding(tokens.smallGap), style = MaterialTheme.typography.labelLarge) }
-                    items(sessions, key = { it.sessionId }) { entry ->
-                        NavigationDrawerItem(selected = entry.sessionId == state.sessionId,
-                            onClick = { if (enabled) closeDrawer { actions.selectSession(entry.sessionId) } },
-                            label = { Text(entry.title ?: strings.get(R.string.chat_session_number, state.sessions.indexOf(entry) + 1),
-                                maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                            badge = { ChatSessionMenu(entry, enabled, actions) { deleting = entry.sessionId } })
+        BoxWithConstraints {
+            ModalDrawerSheet(Modifier.width(minOf(320.dp, maxWidth * .84f)).fillMaxHeight()) {
+                Column(Modifier.padding(horizontal = tokens.pageInset)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(36.dp), tint = androidx.compose.ui.graphics.Color.Unspecified)
+                        Text(strings.get(R.string.app_name), Modifier.padding(tokens.smallGap), style = MaterialTheme.typography.titleLarge)
+                    }
+                    DrawerSearch(query, drawer.isOpen) { if (it.length <= 512) query = it }
+                    FilledTonalButton(onClick = { closeDrawer(actions.newSession) }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+                        Text(strings.get(R.string.chat_new))
                     }
                 }
-                if (state.moreSessionsAvailable) item { TextButton(enabled = enabled, onClick = actions.moreSessions) {
-                    Text(strings.get(R.string.chat_more_sessions))
-                } }
+                LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = tokens.smallGap)) {
+                    val groups = groupedSessions(state.sessions, query)
+                    if (groups.isEmpty()) item { Text(strings.get(R.string.chat_no_sessions), Modifier.padding(tokens.pageInset)) }
+                    groups.forEach { (day, sessions) ->
+                        item(key = day) { Text(strings.get(when (day) {
+                            SessionDay.PINNED -> R.string.session_pinned
+                            SessionDay.TODAY -> R.string.chat_today
+                            SessionDay.YESTERDAY -> R.string.chat_yesterday
+                            SessionDay.EARLIER -> R.string.chat_earlier
+                        }), Modifier.padding(tokens.smallGap), style = MaterialTheme.typography.labelLarge) }
+                        items(sessions, key = { it.sessionId }) { entry ->
+                            NavigationDrawerItem(selected = entry.sessionId == state.sessionId,
+                                onClick = { if (enabled) closeDrawer { actions.selectSession(entry.sessionId) } },
+                                label = { Text(entry.title ?: strings.get(R.string.chat_session_number, state.sessions.indexOf(entry) + 1),
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                                badge = { ChatSessionMenu(entry, enabled, actions) { deleting = entry.sessionId } })
+                        }
+                    }
+                    if (state.moreSessionsAvailable) item { TextButton(enabled = enabled, onClick = actions.moreSessions) {
+                        Text(strings.get(R.string.chat_more_sessions))
+                    } }
+                }
+                HorizontalDivider()
+                Column(Modifier.navigationBarsPadding().padding(horizontal = tokens.smallGap)) {
+                    NavigationDrawerItem(selected = false, onClick = { closeDrawer(actions.plugins) },
+                        icon = { Icon(painterResource(R.drawable.ic_drawer_plugins), null) },
+                        label = { Text(strings.get(R.string.chat_plugins)) },
+                        badge = {
+                            if (snapshot.enabledPlugins > 0) Text(snapshot.enabledPlugins.toString(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        })
+                    NavigationDrawerItem(selected = false, onClick = { closeDrawer(actions.settings) },
+                        icon = { Icon(painterResource(R.drawable.ic_drawer_settings), null) },
+                        label = { Text(strings.get(R.string.chat_settings)) })
+                }
             }
-            HorizontalDivider()
-            NavigationDrawerItem(selected = false, onClick = { closeDrawer(actions.plugins) },
-                label = { Text(strings.get(R.string.chat_plugins)) }, badge = { Badge { Text(snapshot.enabledPlugins.toString()) } })
-            NavigationDrawerItem(selected = false, onClick = { closeDrawer(actions.settings) }, label = { Text(strings.get(R.string.chat_settings)) })
         }
     }) {
         ChatWindowLayout { compact ->
@@ -111,4 +128,25 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
         confirmButton = { TextButton(enabled = enabled, onClick = { deleting = null; actions.deleteSession(id) }) {
             Text(strings.get(R.string.chat_delete_session))
         } }, dismissButton = { TextButton(onClick = { deleting = null }) { Text(strings.get(R.string.chat_close)) } }) }
+}
+
+@Composable
+private fun DrawerSearch(query: String, open: Boolean, change: (String) -> Unit) {
+    val label = uiStrings().get(R.string.chat_search_sessions)
+    val tokens = LocalThetaThemeTokens.current
+    var editing by remember(open) { mutableStateOf(false) }
+    if (editing) {
+        val requester = remember { FocusRequester() }
+        OutlinedTextField(query, change, Modifier.fillMaxWidth().focusRequester(requester),
+            label = { Text(label) }, shape = tokens.capsule, singleLine = true)
+        LaunchedEffect(requester) { requester.requestFocus() }
+    } else {
+        Surface(onClick = { editing = true }, enabled = open, shape = tokens.capsule,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.fillMaxWidth().semantics { if (query.isNotEmpty()) contentDescription = label }) {
+            Box(Modifier.heightIn(min = 56.dp).padding(horizontal = tokens.pageInset), contentAlignment = Alignment.CenterStart) {
+                Text(query.ifEmpty { label }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
 }

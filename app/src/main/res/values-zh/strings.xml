@@ -446,7 +446,7 @@
     <string name="chat_profile_switch_title">切换模型档案</string>
     <string name="chat_profile_switch_notice">仅对后续新发起的对话运行生效，绝不中途更改正在执行的任务。</string>
     <string name="chat_profile_active_badge">当前激活档案</string>
-    <string name="chat_profile_manage">管理档案</string>
+    <string name="chat_profile_manage">管理服务商与模型</string>
     <string name="chat_provider_no_auth">免认证（本地接口）</string>
     <string name="chat_provider_no_auth_notice">请求不携带 Authorization 头。关闭后可填写 API 密钥。</string>
     <string name="chat_system_prompt">自定义系统提示词（可选）</string>

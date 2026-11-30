@@ -15,7 +15,12 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.Density
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.protocol.*
-import io.github.bytejuno.thetacore.provider.ModelSelectionState
+import io.github.bytejuno.thetacore.provider.*
+import io.github.bytejuno.thetacore.plugin.AndroidAgentStore
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.compose.ui.graphics.asAndroidBitmap
+import org.robolectric.annotation.GraphicsMode
+import java.nio.file.Files
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -30,6 +35,80 @@ class ChatControlSurfacesTest {
     @get:Rule val rule = createEmptyComposeRule()
     private fun actions() = ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
         { _, _, _ -> }, { _, _, _ -> }, { _, _, _, _ -> }, { _, _, _ -> }, { _, _ -> null }, { _, _ -> null })
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun englishDrawerAndPicker() = drawerAndPicker(false)
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
+    fun chineseLargeTextDrawerAndPicker() = drawerAndPicker(true)
+
+    private fun drawerAndPicker(zh: Boolean) {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val view = ComposeView(activity)
+            activity.setContentView(view)
+            val catalog = ProviderCatalog(listOf(ConfiguredProvider(ProviderConnection("alpha", "Alpha", "https://example.invalid"),
+                listOf(EnabledModel("Atlas"), EnabledModel("Nova")))), ModelBindings(ModelRef("alpha", "Atlas")))
+            AndroidAgentStore.open(Files.createTempDirectory("drawer-title").toFile(), BundledSQLiteDriver()).use { store ->
+                store.createHistory("s").use { it.appendUserInput("  First\n  question ", emptyList()) }
+                var entry by mutableStateOf(store.sessionPreview("s"))
+                var plugins by mutableIntStateOf(0)
+                var settingsVisits = 0
+                var providerVisits = 0
+                val actions = actions().copy(settings = { settingsVisits++ }, providers = { providerVisits++ })
+                view.setContent {
+                    CompositionLocalProvider(LocalDensity provides Density(1f, if (zh) 1.6f else 1f)) {
+                        MaterialTheme(colorScheme = if (zh) darkColorScheme() else lightColorScheme()) {
+                            DefaultChatSurface(ChatUiSnapshot(ChatState(loading = false, sessionId = "s",
+                                sessions = listOf(entry), contextWindowTokens = 8192), ModelSelectionState(catalog),
+                                ChatApprovalSettings(), ChatPersonaState(busy = false), "",
+                                ChatDraftSnapshot("", emptyList(), null), plugins), actions)
+                        }
+                    }
+                }
+                fun capture(node: SemanticsNodeInteraction, page: String) {
+                    val dir = System.getenv("THETA_UI_EVIDENCE") ?: return
+                    val name = (if (zh) "zh-dark-320-large" else "en-light-360") + "-$page.png"
+                    java.io.File(dir, name).outputStream().use {
+                        check(node.captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                    }
+                }
+                fun open() { rule.onNodeWithContentDescription(activity.getString(R.string.chat_open_drawer)).performClick() }
+                fun label(id: Int) = rule.onNodeWithText(activity.getString(id))
+                open()
+                rule.onAllNodes(isFocused() and hasSetTextAction()).assertCountEquals(0)
+                rule.onNodeWithText("First question").assertIsDisplayed()
+                rule.onNodeWithText("0").assertDoesNotExist()
+                label(R.string.chat_settings).assertIsDisplayed()
+                capture(rule.onRoot(), "drawer")
+                label(R.string.chat_search_sessions).performClick()
+                val editor = rule.onNode(isFocused() and hasSetTextAction())
+                editor.performTextInput("First")
+                label(R.string.chat_settings).performClick()
+                rule.runOnIdle {
+                    assertEquals(1, settingsVisits)
+                    store.sessionMetadata.rename("s", "First manual title")
+                    entry = store.sessionPreview("s")
+                    plugins = 2
+                }
+                open()
+                rule.onAllNodes(isFocused() and hasSetTextAction()).assertCountEquals(0)
+                rule.onNodeWithText("First manual title").assertIsDisplayed()
+                rule.onNodeWithText("2").assertIsDisplayed()
+                label(R.string.chat_settings).performClick()
+                rule.onNodeWithText("Atlas").performClick()
+                rule.onNode(isSelected() and hasText("Atlas")).assertIsDisplayed()
+                rule.onNodeWithText("Nova").assertIsNotSelected()
+                rule.onNodeWithText(activity.getString(R.string.picker_provider_session_window, "Alpha", 8192L)).assertIsDisplayed()
+                val manage = rule.onNodeWithText(if (zh) "管理服务商与模型" else "Manage providers & models")
+                manage.assertIsDisplayed()
+                capture(rule.onNode(isDialog()), "picker")
+                manage.performClick()
+                rule.runOnIdle { assertEquals(1, providerVisits) }
+            }
+        } finally { controller.pause().stop().destroy() }
+    }
     private fun exercise(scale: Float, dark: Boolean) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {
