@@ -649,27 +649,33 @@ class Observations(unittest.TestCase):
             self.rejection('Install Fixture 2.0?', trust=True)
 
 class ChatNavigation(unittest.TestCase):
+    def plugin_header(self):
+        return [ET.Element('node', text=label) for label in ('Extensions and plugins', 'Import plugin')]
+
+    def test_partial_plugin_header_and_import_action_do_not_signal_arrival(self):
+        for label in ('Extensions and plugins', 'Import plugin', 'Import code APK'):
+            with self.subTest(label=label), patch.object(em, 'screen', return_value=[ET.Element('node', text=label)]):
+                self.assertFalse(em.plugin_entry_ready())
+
     def test_start_opens_plugins_from_observed_chat_entry(self):
         entry = ET.Element('node', text='Plugins and diagnostics', bounds='[0,0][200,60]')
-        ready = ET.Element('node', text='Import code APK', bounds='[0,80][200,140]')
         def immediate_wait(label, predicate, **kwargs):
             self.assertFalse(predicate())
             self.assertTrue(predicate())
         with patch.object(lc, 'adb'), patch.object(lc, 'wait', side_effect=immediate_wait), \
-                patch.object(lc.em, 'screen', side_effect=[[entry], [ready]]), patch.object(lc.em, 'tap') as tap:
+                patch.object(lc.em, 'screen', side_effect=[[entry], self.plugin_header()]), patch.object(lc.em, 'tap') as tap:
             lc.start()
         tap.assert_called_once_with(entry)
 
     def test_start_opens_drawer_then_plugins_from_observed_nodes(self):
         menu = ET.Element('node', {'content-desc': 'Open navigation menu', 'bounds': '[0,0][48,48]'})
         entry = ET.Element('node', text='Plugins and diagnostics', bounds='[0,80][240,128]')
-        ready = ET.Element('node', text='Import code APK')
         def immediate_wait(label, predicate, **kwargs):
             self.assertFalse(predicate())
             self.assertFalse(predicate())
             self.assertTrue(predicate())
         with patch.object(lc, 'adb'), patch.object(lc, 'wait', side_effect=immediate_wait), \
-                patch.object(lc.em, 'screen', side_effect=[[menu], [entry], [ready]]), patch.object(lc.em, 'tap') as tap:
+                patch.object(lc.em, 'screen', side_effect=[[menu], [entry], self.plugin_header()]), patch.object(lc.em, 'tap') as tap:
             lc.start()
         self.assertEqual([menu, entry], [call.args[0] for call in tap.call_args_list])
 
@@ -679,9 +685,8 @@ class ChatNavigation(unittest.TestCase):
             em.open_plugins()
 
     def test_start_keeps_existing_plugins_and_recovery_navigation(self):
-        ready = ET.Element('node', text='Import code APK')
         with patch.object(lc, 'adb'), patch.object(lc, 'wait', side_effect=lambda label, predicate: self.assertTrue(predicate())), \
-                patch.object(lc.em, 'screen', return_value=[ready]), patch.object(lc.em, 'tap') as tap:
+                patch.object(lc.em, 'screen', return_value=self.plugin_header()), patch.object(lc.em, 'tap') as tap:
             lc.start()
             lc.start(recovery=True)
         tap.assert_not_called()
