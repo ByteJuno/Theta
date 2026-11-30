@@ -42,15 +42,21 @@ internal fun ChatMessage(message: Message, snapshot: ChatUiSnapshot, actions: Ch
                     is ContentPart.ToolResult -> Unit
                 }
             }
-            if (message.parts.any(ContentPart::isVisibleReplyContent)) ChatMessageActions(message, snapshot, actions)
         }
     }
-    if (message.role == Role.USER) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+    val showActions = message.parts.any(ContentPart::isVisibleReplyContent)
+    if (message.role == Role.USER) Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
         Surface(color = tokens.userBubbleContainer, contentColor = tokens.onUserBubble, shape = tokens.capsule,
             modifier = Modifier.widthIn(max = 560.dp).padding(start = 24.dp)) {
             Box(Modifier.padding(tokens.contentGap)) { body() }
         }
-    } else ChatAssistantBody { body() }
+        if (showActions) ChatMessageActions(message, snapshot, actions)
+    } else ChatAssistantBody {
+        Column(verticalArrangement = Arrangement.spacedBy(tokens.messageGap)) {
+            body()
+            if (showActions) ChatMessageActions(message, snapshot, actions)
+        }
+    }
 }
 @Composable
 internal fun ChatReasoning(summary: String) {

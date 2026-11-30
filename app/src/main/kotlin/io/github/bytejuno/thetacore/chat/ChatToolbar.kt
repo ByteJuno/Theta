@@ -1,37 +1,34 @@
 package io.github.bytejuno.thetacore.chat
 
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.uiStrings
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ChatFullAutoBanner(compact: Boolean, onApproval: () -> Unit, onBalanced: () -> Unit) {
+internal fun ChatFullAutoBanner(onApproval: () -> Unit, onBalanced: () -> Unit) {
     val strings = uiStrings()
-    Surface(onClick = onApproval, color = MaterialTheme.colorScheme.errorContainer,
+    Surface(color = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer, shape = MaterialTheme.shapes.small,
         modifier = Modifier.fillMaxWidth()) {
-        val actions: @Composable () -> Unit = {
-            TextButton(onClick = onBalanced) { Text(strings.get(R.string.chat_full_auto_switch_balanced)) }
-            TextButton(onClick = onApproval) { Text(strings.get(R.string.chat_approval_settings)) }
-        }
-        if (compact) {
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(strings.get(R.string.chat_full_auto_banner), style = MaterialTheme.typography.labelLarge)
-                actions()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f).clickable(onClickLabel = strings.get(R.string.chat_approval_settings), onClick = onApproval)
+                .heightIn(min = 48.dp).padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), contentAlignment = Alignment.CenterStart) {
+                Text(strings.get(R.string.chat_full_auto_banner), style = MaterialTheme.typography.labelMedium)
             }
-        } else {
-            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(strings.get(R.string.chat_full_auto_banner), style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { actions() }
+            val switchLabel = strings.get(R.string.chat_full_auto_switch_balanced)
+            TooltipBox(positionProvider = TooltipDefaults.rememberTooltipPositionProvider(),
+                tooltip = { PlainTooltip { Text(switchLabel) } }, state = rememberTooltipState()) {
+                IconButton(onClick = onBalanced) {
+                    Icon(painterResource(R.drawable.ic_chat_switch_back), switchLabel)
+                }
             }
         }
     }

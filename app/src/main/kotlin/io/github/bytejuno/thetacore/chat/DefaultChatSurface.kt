@@ -83,19 +83,22 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
                     actions.providers() else modelSheet = true }, modifier = Modifier.fillMaxWidth(),
                     enabled = !snapshot.models.saving) {
                         Text(snapshot.models.catalog.model(snapshot.models.catalog.bindings.activeChatModelRef)?.label
-                            ?: strings.get(R.string.chat_profile_unconfigured), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            ?: strings.get(R.string.chat_profile_unconfigured), Modifier.weight(1f, fill = false),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = modelSheet)
                 }
             }, navigationIcon = { IconButton(onClick = { scope.launch { drawer.open() } }) {
                 Icon(painterResource(R.drawable.ic_chat_menu), strings.get(R.string.chat_open_drawer))
             } }, actions = {
-                TextButton(onClick = { personaSheet = true }, enabled = !snapshot.persona.busy, modifier = Modifier.widthIn(max = 96.dp)) {
+                FilledTonalButton(onClick = { personaSheet = true }, enabled = !snapshot.persona.busy,
+                    modifier = Modifier.widthIn(max = 96.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
                     Text(snapshot.persona.label ?: strings.get(R.string.chat_persona), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 IconButton(enabled = enabled, onClick = actions.newSession) {
                 Icon(painterResource(R.drawable.ic_chat_new), strings.get(R.string.chat_new))
             } }, windowInsets = WindowInsets(0, 0, 0, 0))
             if (snapshot.approval.mode == ApprovalMode.FULL_AUTO)
-                ChatFullAutoBanner(compact, actions.approvalSettings, actions.balanced)
+                ChatFullAutoBanner(actions.approvalSettings, actions.balanced)
             ChatReadingFlow(snapshot, actions)
             ChatComposerSurface(compact, snapshot, actions)
         }

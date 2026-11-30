@@ -34,9 +34,9 @@ class PlaybackLifecycleTest {
         } }
         val label = context.getString(R.string.voice_read)
         fun start() {
-            compose.waitUntil(5000) { compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithText(label).performClick()
-            compose.onNodeWithText(context.getString(R.string.voice_stop_read)).assertIsDisplayed()
+            compose.waitUntil(5000) { compose.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithContentDescription(label).performClick()
+            compose.onNodeWithContentDescription(context.getString(R.string.voice_stop_read)).assertIsDisplayed()
         }
         try {
             context.setContent { ChatVoicePlayback(state, true, factory) { ReadAloudAction(reply) } }
