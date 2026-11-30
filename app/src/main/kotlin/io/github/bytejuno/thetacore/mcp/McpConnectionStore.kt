@@ -15,15 +15,22 @@ import java.util.UUID
 
 internal class McpSettingsException(val replacementAllowed: Boolean = false) :
     Exception("MCP settings could not be read or saved")
+internal class McpLoginTarget(val name: String, val url: String, val clientId: String)
+
 internal class McpConnection(val id: String, val name: String, val url: String,
     val enabled: Boolean, val token: String = "", val header: String = "Authorization",
-    val revision: String = UUID.randomUUID().toString()) {
+    val revision: String = UUID.randomUUID().toString(), val oauthClient: String? = null,
+    val grant: McpGrant? = null, val login: McpLogin? = null, val loginTarget: McpLoginTarget? = null) {
     init {
         require(validMcpName(id) && name.isNotBlank() && name.length <= 128 && name.none { it.isISOControl() })
         McpEndpoint(url, token, header)
         require(UUID.fromString(revision).toString() == revision)
     }
-    fun enabled(value: Boolean) = McpConnection(id, name, url, value, token, header, revision)
+    fun enabled(value: Boolean) = McpConnection(id, name, url, value, token, header,
+        if (oauthClient != null && enabled != value) UUID.randomUUID().toString() else revision,
+        oauthClient, grant, if (value) login else null, if (value) loginTarget else null)
+    fun authorization(grant: McpGrant?, login: McpLogin?, target: McpLoginTarget? = null) =
+        McpConnection(id, name, url, enabled, token, header, revision, oauthClient, grant, login, target)
     override fun toString() = "McpConnection(redacted)"
 }
 
@@ -48,7 +55,13 @@ internal class McpConnectionStore(directory: File, private val cipher: SecretCip
                 McpConnection(o.getValue("id").jsonPrimitive.content, o.getValue("name").jsonPrimitive.content,
                     o.getValue("url").jsonPrimitive.content, o.getValue("enabled").jsonPrimitive.boolean,
                     o.getValue("token").jsonPrimitive.content, o.getValue("header").jsonPrimitive.content,
-                    o.getValue("revision").jsonPrimitive.content)
+                    o.getValue("revision").jsonPrimitive.content, o["oauthClient"]?.jsonPrimitive?.content,
+                    o["grant"]?.let { Json.decodeFromJsonElement<McpGrant>(it) },
+                    o["login"]?.let { Json.decodeFromJsonElement<McpLogin>(it) },
+                    o["loginTarget"]?.jsonObject?.let { target ->
+                        McpLoginTarget(target.getValue("name").jsonPrimitive.content,
+                            target.getValue("url").jsonPrimitive.content, target.getValue("clientId").jsonPrimitive.content)
+                    })
             }
             check(records.map { it.id }.distinct().size == records.size)
             return records
@@ -70,6 +83,14 @@ internal class McpConnectionStore(directory: File, private val cipher: SecretCip
                 put("id", c.id); put("name", c.name); put("url", c.url); put("enabled", c.enabled)
                 put("token", c.token); put("header", c.header)
                 put("revision", c.revision)
+                c.oauthClient?.let { put("oauthClient", it) }
+                c.grant?.let { put("grant", Json.encodeToJsonElement(it)) }
+                c.login?.let { put("login", Json.encodeToJsonElement(it)) }
+                c.loginTarget?.let { target -> putJsonObject("loginTarget") {
+                    put("name", target.name)
+                    put("url", target.url)
+                    put("clientId", target.clientId)
+                } }
             } }).toString().toByteArray(Charsets.UTF_8)
             val encrypted = try {
                 check(plaintext.size <= MAX_BYTES - 1024)

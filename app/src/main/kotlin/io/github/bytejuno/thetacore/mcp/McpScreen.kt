@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.*
@@ -15,6 +16,7 @@ import java.net.URI
 
 @Composable
 internal fun McpScreen(host: ThetaApplication, close: () -> Unit) {
+    val context = LocalContext.current
     val strings = uiStrings()
     val scope = rememberCoroutineScope()
     val connections by host.mcp.connections.collectAsState()
@@ -64,14 +66,23 @@ internal fun McpScreen(host: ThetaApplication, close: () -> Unit) {
                         Text(URI(c.url).host, style = MaterialTheme.typography.labelLarge)
                         Text(c.url, style = MaterialTheme.typography.bodySmall)
                         Text(strings.get(c.stateText(), c.tools))
+                        if (c.authorized) Text(strings.get(R.string.mcp_oauth_connected))
                         FlowRow {
+                            if (c.usesOAuth()) {
+                                TextButton(enabled = !busy && !recoveryBlocked, onClick = { action {
+                                    context.openMcpLogin(host.mcp.beginLogin(c.id, c.name, c.url, c.oauthClient.orEmpty()))
+                                } }) { Text(strings.get(if (c.authorized) R.string.mcp_oauth_again else R.string.mcp_oauth_login)) }
+                                if (c.authorized) TextButton(enabled = !busy, onClick = { action { host.mcp.logout(c.id) } }) {
+                                    Text(strings.get(R.string.mcp_oauth_logout))
+                                }
+                            }
                             TextButton(enabled = !busy && (!recoveryBlocked || c.enabled), onClick = { action { host.mcp.enable(c.id, !c.enabled) } }) {
                                 Text(strings.get(if (c.enabled) R.string.mcp_disable else R.string.mcp_enable))
                             }
                             TextButton(enabled = !busy && !recoveryBlocked, onClick = { selected = c; preset = null; editing = true }) {
                                 Text(strings.get(R.string.mcp_edit))
                             }
-                            TextButton(enabled = !busy && !recoveryBlocked && c.enabled, onClick = { action { host.mcp.refresh(c.id) } }) {
+                            TextButton(enabled = !busy && !recoveryBlocked && c.enabled && (c.oauthClient == null || c.authorized), onClick = { action { host.mcp.refresh(c.id) } }) {
                                 Text(strings.get(R.string.mcp_refresh))
                             }
                             TextButton(enabled = !busy, onClick = { action { host.mcp.delete(c.id) } }) {
@@ -97,11 +108,14 @@ internal fun McpScreen(host: ThetaApplication, close: () -> Unit) {
 
 @Composable
 private fun McpEditor(host: ThetaApplication, selected: McpConnectionView?, preset: McpPreset?, replacing: Boolean, close: () -> Unit) {
+    val context = LocalContext.current
     val strings = uiStrings()
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf(selected?.name ?: preset?.name.orEmpty()) }
     var url by remember { mutableStateOf(selected?.url ?: preset?.url.orEmpty()) }
     var token by remember { mutableStateOf("") }
+    var oauth by remember { mutableStateOf(selected?.usesOAuth() == true || preset?.requiresOAuth() == true) }
+    var clientId by remember { mutableStateOf(selected?.oauthClient.orEmpty()) }
     var noAuth by remember { mutableStateOf(selected?.let { !it.hasToken } ?: (preset?.isNoAuth() == true || preset == null)) }
     var apiKey by remember { mutableStateOf(selected?.isApiKey() == true || preset?.isApiKey() == true) }
     var busy by remember { mutableStateOf(false) }
@@ -116,35 +130,43 @@ private fun McpEditor(host: ThetaApplication, selected: McpConnectionView?, pres
                 Text(strings.get(R.string.mcp_replace_notice), color = MaterialTheme.colorScheme.error)
                 Row { Checkbox(confirmed, { confirmed = it }, enabled = !busy); Text(strings.get(R.string.mcp_replace_confirm)) }
             }
-            if (preset?.requiresOAuth() == true) Text(strings.get(R.string.mcp_oauth_notice), color = MaterialTheme.colorScheme.error)
             Text(strings.get(R.string.mcp_destination, destination), style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(name, { name = it }, enabled = !busy, label = { Text(strings.get(R.string.mcp_name)) })
             OutlinedTextField(url, { url = it }, enabled = !busy, label = { Text(strings.get(R.string.mcp_url)) })
-            Row { Checkbox(noAuth, { noAuth = it; token = "" }, enabled = !busy); Text(strings.get(R.string.mcp_no_auth)) }
-            if (!noAuth) {
+            if (!replacing) Row {
+                Checkbox(oauth, { oauth = it; token = "" }, enabled = !busy)
+                Text(strings.get(R.string.mcp_oauth_method))
+            }
+            if (oauth) {
+                OutlinedTextField(clientId, { clientId = it }, enabled = !busy, singleLine = true,
+                    label = { Text(strings.get(R.string.mcp_oauth_client)) })
+                Text(strings.get(R.string.mcp_oauth_redirect, io.github.bytejuno.thetacore.agent.mcp.MCP_OAUTH_REDIRECT))
+            } else Row { Checkbox(noAuth, { noAuth = it; token = "" }, enabled = !busy); Text(strings.get(R.string.mcp_no_auth)) }
+            if (!oauth && !noAuth) {
                 Row { Checkbox(apiKey, { apiKey = it }, enabled = !busy); Text(strings.get(R.string.mcp_api_key)) }
                 OutlinedTextField(token, { token = it }, enabled = !busy, visualTransformation = PasswordVisualTransformation(),
                     label = { Text(strings.get(R.string.mcp_token)) })
                 if (canReuse) Text(strings.get(R.string.mcp_reuse))
                 else Text(strings.get(R.string.mcp_new_token))
             }
-            Text(strings.get(R.string.mcp_save_notice))
+            if (!oauth) Text(strings.get(R.string.mcp_save_notice))
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (error) Text(strings.get(R.string.mcp_error), color = MaterialTheme.colorScheme.error)
+            if (error) Text(strings.get(if (oauth) R.string.mcp_oauth_failed else R.string.mcp_error), color = MaterialTheme.colorScheme.error)
         }
     }, actions = {
-        TextButton(enabled = !busy && (!replacing || confirmed) && name.isNotBlank() && destination.isNotBlank() && (noAuth || token.isNotBlank() || canReuse),
+        TextButton(enabled = !busy && (!replacing || confirmed) && name.isNotBlank() && destination.isNotBlank() && (oauth || noAuth || token.isNotBlank() || canReuse),
             onClick = {
                 busy = true; error = false
                 scope.launch {
                     try {
-                        if (replacing) host.mcp.replaceUnreadable(name, url, if (noAuth) "" else token, mcpHeader(apiKey))
+                        if (oauth) context.openMcpLogin(host.mcp.beginLogin(selected?.id, name, url, clientId))
+                        else if (replacing) host.mcp.replaceUnreadable(name, url, if (noAuth) "" else token, mcpHeader(apiKey))
                         else host.mcp.save(selected?.id, name, url, selected?.enabled ?: false,
                             if (noAuth) "" else token.takeIf { it.isNotEmpty() }, mcpHeader(apiKey))
                         close()
                     } catch (c: CancellationException) { throw c }
                     catch (_: Exception) { error = true } finally { busy = false }
                 }
-            }) { Text(strings.get(R.string.mcp_save)) }
+            }) { Text(strings.get(if (oauth) R.string.mcp_oauth_login else R.string.mcp_save)) }
     })
 }

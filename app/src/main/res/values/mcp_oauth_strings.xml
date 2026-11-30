@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mcp_oauth_method">OAuth 2.1</string>
+    <string name="mcp_oauth_client">Client ID (optional with automatic registration)</string>
+    <string name="mcp_oauth_redirect">Callback URI for client registration\n%1$s</string>
+    <string name="mcp_oauth_login">Sign in with browser</string>
+    <string name="mcp_oauth_connected">Signed in</string>
+    <string name="mcp_oauth_again">Sign in again</string>
+    <string name="mcp_oauth_logout">Sign out</string>
+    <string name="mcp_oauth_required">Sign in to use this connection.</string>
+    <string name="mcp_oauth_failed">Sign-in failed. Check the HTTPS server and client ID, then try again.</string>
+</resources>

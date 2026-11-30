@@ -90,6 +90,77 @@ class McpIntegrationTest {
     }
     private suspend fun await(check: () -> Boolean) = withTimeout(5000) { while (!check()) delay(5) }
 
+    private enum class DuringRotation { STAY_DISABLED, REENABLE, LOGOUT, DELETE, RELOGIN }
+
+    private fun rotateDuring(action: DuringRotation) = runBlocking {
+        val dir = Files.createTempDirectory("theta-mcp-rotation").toFile()
+        val release = java.util.concurrent.CountDownLatch(1)
+        val received = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val url = "https://mcp.invalid/"
+        // Immediately expired access tokens force the next client to demonstrate which
+        // refresh credential it loaded, without contacting a real MCP endpoint.
+        fun grant(token: String) = McpGrant(url, url, "client", url, "access", token, 0L)
+        val flow = object : McpOAuthProtocol by McpOAuth() {
+            override fun refresh(grant: McpGrant): McpGrant {
+                received += checkNotNull(grant.refresh)
+                if (received.size != 1) throw java.io.IOException("End of test exchange")
+                check(release.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                return grant("rotated")
+            }
+            override fun begin(id: String, resource: String, suppliedId: String, discovered: McpOAuthMetadata?) =
+                McpAuthorization("test", McpLogin("$id.state", "verifier", url, url, suppliedId, url, Long.MAX_VALUE, false))
+            override fun exchange(login: McpLogin, state: String, code: String, issuer: String?) = grant("replacement")
+        }
+        try { Fixture().use { f ->
+            val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+            val store = McpConnectionStore(dir, AesGcmSecretCipher("mcp") { key })
+            store.save(McpConnection("one", "Example", url, true, oauthClient = "client", grant = grant("initial")))
+            val manager = McpManager(store, f.owner, flow)
+            manager.attach(f.catalog)
+            await { received.isNotEmpty() }
+            val originalJobs = f.owner.coroutineContext.job.children.toList()
+            assertTrue(originalJobs.isNotEmpty())
+            manager.enable("one", false)
+            assertEquals("disabled", manager.connections.value.single().state)
+            assertTrue(originalJobs.all { it.isCancelled })
+            when (action) {
+                DuringRotation.REENABLE -> manager.enable("one", true)
+                DuringRotation.LOGOUT -> manager.logout("one")
+                DuringRotation.DELETE -> manager.delete("one")
+                DuringRotation.RELOGIN -> {
+                    manager.beginLogin("one", "Replacement", url, "client")
+                    manager.finishLogin("one.state", "code", null)
+                }
+                DuringRotation.STAY_DISABLED -> Unit
+            }
+            release.countDown()
+            withTimeout(5000) { originalJobs.joinAll() }
+            when (action) {
+                DuringRotation.STAY_DISABLED, DuringRotation.REENABLE -> {
+                    val record = store.read().single()
+                    assertEquals("rotated", record.grant!!.refresh)
+                    if (action == DuringRotation.STAY_DISABLED) {
+                        assertFalse(record.enabled)
+                        assertEquals(listOf("initial"), received.toList())
+                        manager.enable("one", true)
+                    }
+                    await { received.size >= 2 }
+                    assertEquals(listOf("initial", "rotated"), received.toList())
+                    assertTrue(manager.connections.value.single().authorized)
+                }
+                DuringRotation.LOGOUT -> assertNull(store.read().single().grant)
+                DuringRotation.DELETE -> assertTrue(store.read().isEmpty())
+                DuringRotation.RELOGIN -> assertEquals("replacement", store.read().single().grant!!.refresh)
+            }
+        } } finally { release.countDown(); dir.deleteRecursively() }
+    }
+
+    @Test fun rotationFinishesWhileDisabled() = rotateDuring(DuringRotation.STAY_DISABLED)
+    @Test fun reenableSharesPendingRotation() = rotateDuring(DuringRotation.REENABLE)
+    @Test fun logoutRejectsLateRotation() = rotateDuring(DuringRotation.LOGOUT)
+    @Test fun deleteRejectsLateRotation() = rotateDuring(DuringRotation.DELETE)
+    @Test fun replacementLoginRejectsLateRotation() = rotateDuring(DuringRotation.RELOGIN)
+
     @Test fun refreshAfterApprovalBlocksThenUnchangedRestoresAndChangedRejectsOldSnapshot() = runBlocking {
         val client = McpClient(McpEndpoint("http://127.0.0.1:9/mcp"))
         Fixture().use { f ->

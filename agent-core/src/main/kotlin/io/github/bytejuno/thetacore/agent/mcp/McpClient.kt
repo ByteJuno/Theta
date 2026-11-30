@@ -17,7 +17,8 @@ import java.io.IOException
 import java.util.UUID
 
 /** Messages never retain an HTTP body, endpoint, credentials, or remote exception text. */
-class McpException(val code: Int? = null, val httpStatus: Int? = null) : IOException("MCP request failed")
+class McpException(val code: Int? = null, val httpStatus: Int? = null,
+    val bearerChallenge: Map<String?, String>? = null) : IOException("MCP request failed")
 class McpUnknownToolException : IOException("MCP tool is unavailable")
 const val MCP_PROGRESS_RUNNING = "theta:mcp:running"
 
@@ -28,9 +29,11 @@ fun validateMcpUrl(url: String): String {
     return u.toString()
 }
 
-class McpEndpoint(val url: String, val token: String = "", val header: String = "Authorization") {
+class McpEndpoint(val url: String, val token: String = "", val header: String = "Authorization",
+    val oauth: McpTokenSource? = null) {
     init {
         validateMcpUrl(url)
+        if (oauth != null) { oauthUrl(url); require(token.isEmpty() && header == "Authorization") }
         require(header in setOf("Authorization", "X-API-Key"))
         require(token.length <= 8192 && token.all { it in ' '..'~' })
     }
@@ -61,9 +64,12 @@ class McpRequestScope {
 }
 
 /** A single connection/session. Requests are never replayed, including after a 404 or disconnect. */
-class McpClient(private val endpoint: McpEndpoint, private val sessionInvalid: () -> Unit = {},
-    private val requests: McpRequestScope = McpRequestScope(),
+class McpClient internal constructor(private val endpoint: McpEndpoint, private val transport: OkHttpClient,
+    private val sessionInvalid: () -> Unit = {}, private val requests: McpRequestScope = McpRequestScope(),
     private val changed: () -> Unit = {}) {
+    constructor(endpoint: McpEndpoint, sessionInvalid: () -> Unit = {}, requests: McpRequestScope = McpRequestScope(),
+        changed: () -> Unit = {}) : this(endpoint, if (endpoint.oauth == null) SharedHttpClient.instance else oauthTransport,
+        sessionInvalid, requests, changed)
     @Volatile private var session: String? = null
     @Volatile var version: String = "2026-07-28"
         private set
@@ -264,14 +270,26 @@ class McpClient(private val endpoint: McpEndpoint, private val sessionInvalid: (
 
     private fun capabilities() = buildJsonObject { putJsonObject("elicitation") { putJsonObject("form") {} } }
     private data class Envelope(val value: JsonObject, val status: Int)
-    private fun exchange(body: String?, parameters: Map<String, String> = emptyMap()): Flow<Envelope> = callbackFlow {
+    private fun exchange(body: String?, parameters: Map<String, String> = emptyMap()): Flow<Envelope> = flow {
+        val oauth = endpoint.oauth
+        val token = oauth?.access() ?: endpoint.token
+        emitAll(attempt(body, parameters, token).catch { error ->
+            if (oauth == null || (error as? McpException)?.httpStatus != 401) throw error
+            val fresh = oauth.access(rejected = token)
+            emitAll(attempt(body, parameters, fresh).catch { retry ->
+                if ((retry as? McpException)?.httpStatus == 401) oauth.invalidate(fresh)
+                throw retry
+            })
+        })
+    }
+    private fun attempt(body: String?, parameters: Map<String, String>, token: String): Flow<Envelope> = callbackFlow {
         val request = Request.Builder().url(endpoint.url)
             .header("Accept", "application/json, text/event-stream")
             .header("MCP-Protocol-Version", version)
             .apply {
                 session?.let { header("Mcp-Session-Id", it) }
-                if (endpoint.token.isNotEmpty()) header(endpoint.header,
-                    if (endpoint.header == "Authorization") "Bearer ${endpoint.token}" else endpoint.token)
+                if (token.isNotEmpty()) header(endpoint.header,
+                    if (endpoint.header == "Authorization") "Bearer $token" else token)
                 if (body != null) {
                     val message = Json.parseToJsonElement(body).jsonObject
                     header("Mcp-Method", message.getValue("method").jsonPrimitive.content)
@@ -291,7 +309,7 @@ class McpClient(private val endpoint: McpEndpoint, private val sessionInvalid: (
                     })
                 }
             }.build()
-        val call = SharedHttpClient.instance.newCall(request)
+        val call = transport.newCall(request)
         requests.start(call, { close(CancellationException("MCP connection disabled")) }) {
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) { if (!call.isCanceled()) close(McpException()) }
@@ -299,6 +317,8 @@ class McpClient(private val endpoint: McpEndpoint, private val sessionInvalid: (
                 val job = launch(Dispatchers.IO) {
                     try {
                         response.use {
+                            if (it.code == 401) throw McpException(httpStatus = 401,
+                                bearerChallenge = it.challenges().firstOrNull { c -> c.scheme.equals("Bearer", true) }?.authParams)
                             if (it.code == 404 && session != null) sessionInvalid()
                             if (body == null && it.code in setOf(404, 405)) return@use
                             val type = it.header("Content-Type").orEmpty().substringBefore(';').trim()
