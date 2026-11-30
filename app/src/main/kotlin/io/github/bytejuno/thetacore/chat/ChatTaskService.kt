@@ -58,7 +58,7 @@ internal class AndroidChatTaskPresence(private val context: Context,
             notifications.cancel(WAITING_NOTIFICATION)
             try {
                 val current = service
-                if (current != null) current.show(notification(executionId, progress))
+                if (current != null) showActive(current, executionId, progress)
                 else {
                     val acknowledgement = CompletableDeferred<Unit>()
                     ready = acknowledgement
@@ -93,7 +93,7 @@ internal class AndroidChatTaskPresence(private val context: Context,
         if (token == null || token != executionId || current == null ||
             current == ChatTaskProgress.Approval || current == ChatTaskProgress.Recovery) return false
         try {
-            candidate.show(notification(token, current))
+            showActive(candidate, token, current)
             service = candidate
             ready?.complete(Unit)
             ready = null
@@ -137,13 +137,38 @@ internal class AndroidChatTaskPresence(private val context: Context,
         .setVisibility(Notification.VISIBILITY_PRIVATE)
         .setOnlyAlertOnce(true)
 
-    private fun notification(token: String, progress: ChatTaskProgress): Notification {
+    private fun showActive(service: ChatTaskService, token: String, progress: ChatTaskProgress) {
+        if (Build.VERSION.SDK_INT >= 36 && runCatching {
+            service.show(notification(token, progress, promote = true))
+        }.isSuccess) return
+        service.show(notification(token, progress, promote = false))
+    }
+
+    internal fun notification(token: String, progress: ChatTaskProgress, promote: Boolean): Notification {
         val text = when (progress) {
             is ChatTaskProgress.Tool -> context.getString(R.string.chat_task_tool, progress.name.take(80))
             else -> context.getString(R.string.chat_task_model)
         }
-        return base(TASK_CHANNEL, text).setOngoing(true).setCategory(Notification.CATEGORY_SERVICE)
-            .addAction(chatTaskStopAction(context, token)).build()
+        val builder = base(TASK_CHANNEL, text).setOngoing(true).setCategory(Notification.CATEGORY_SERVICE)
+            .addAction(chatTaskStopAction(context, token))
+        if (promote && Build.VERSION.SDK_INT >= 36) {
+            builder.setStyle(Notification.ProgressStyle().setProgressIndeterminate(true))
+                .setShortCriticalText(context.getString(if (progress is ChatTaskProgress.Tool)
+                    R.string.chat_capsule_tool else R.string.chat_capsule_model))
+            builder.extras.putBoolean("android.requestPromotedOngoing", true)
+            // Android 16 framework revisions differ on whether a promoted style needs colorization.
+            val candidate = builder.build()
+            if (candidate.hasPromotableCharacteristics()) return candidate
+            builder.setColorized(true)
+        }
+        return builder.build()
+    }
+
+    override suspend fun result(sessionId: String, executionId: String, state: ChatState, notice: Int, attention: Boolean) {
+        withContext(Dispatchers.Main.immediate) {
+            runCatching { ChatResultNotifications.post(context, sessionId, executionId, state, notice, attention) }
+                .onFailure { android.util.Log.w("ThetaChat", "Unable to post run result: ${it.javaClass.simpleName}") }
+        }
     }
 
     private fun attention(progress: ChatTaskProgress) {
