@@ -11,10 +11,12 @@ internal class ScreenRootConfirmation(
     private var flight: CompletableDeferred<Boolean>? = null
     private fun marker(directory: File) = File(directory, "root-previously-confirmed")
 
-    fun record(directory: File, confirmed: Boolean) {
+    @Synchronized
+    fun record(directory: File, confirmed: Boolean, publish: (Boolean) -> Unit = {}) {
         try {
             if (confirmed) marker(directory).createNewFile() else marker(directory).delete()
         } catch (_: IOException) { /* In-memory readiness still works when storage is unavailable. */ }
+        publish(confirmed)
     }
 
     suspend fun confirm(directory: File, ready: () -> Boolean, confirmed: () -> Unit,
@@ -26,8 +28,11 @@ internal class ScreenRootConfirmation(
         if (active !== mine) return@withContext active.await()
         var success = false
         try {
-            success = ready() || (marker(directory).isFile && identity(directory) && marker(directory).isFile)
-            if (success) confirmed()
+            // An explicit negative observation must not be overwritten by an older check.
+            success = ready() || (marker(directory).isFile && identity(directory) &&
+                synchronized(this@ScreenRootConfirmation) {
+                    marker(directory).isFile.also { if (it) confirmed() }
+                })
             success
         } finally {
             synchronized(this@ScreenRootConfirmation) {

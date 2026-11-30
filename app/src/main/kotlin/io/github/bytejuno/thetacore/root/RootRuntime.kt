@@ -28,8 +28,7 @@ internal object RootRuntime {
         screenConfirmation.confirm(context.noBackupFilesDir, { rootReady }, { readyState.value = true }, permitted)
 
     private fun explicitResult(context: Context, confirmed: Boolean) {
-        screenConfirmation.record(context.noBackupFilesDir, confirmed)
-        readyState.value = confirmed
+        screenConfirmation.record(context.noBackupFilesDir, confirmed) { readyState.value = it }
     }
     private val permissionState = MutableStateFlow(RootPermissionState())
     val permissionCheck = permissionState.asStateFlow()
