@@ -32,15 +32,20 @@ internal class ScreenController(
     private val accessibility: ScreenControlBackend,
     private val unavailableMessage: () -> String,
     private val visibility: ScreenCaptureVisibilityHook? = null,
+    private val confirmRoot: suspend (ToolEnv) -> Boolean = { false },
 ) {
-    suspend fun execute(action: ScreenAction): ToolResult {
+    private suspend fun rootAvailable(env: ToolEnv?) = root.ready || (env != null && confirmRoot(env))
+
+    suspend fun execute(action: ScreenAction, env: ToolEnv? = null): ToolResult {
         currentCoroutineContext().ensureActive()
-        if (action.name == "screen_ui_tree") return readTree(action)
+        if (action.name == "screen_ui_tree") return readTree(action, env)
+        // Keep the floating task entry available while a cold check waits for approval.
+        val useRoot = rootAvailable(env)
         // A capsule omitted from a screenshot must not intercept the subsequent tool gesture.
         val hideOverlay = action.name in setOf("screen_capture", "screen_tap", "screen_long_press", "screen_swipe")
         try {
             if (hideOverlay) visibility?.beforeCapture()
-            if (root.ready) {
+            if (useRoot) {
                 val reply = root.execute(action)
                 if (!reply.unavailableBeforeStart) return reply.result
             }
@@ -52,7 +57,7 @@ internal class ScreenController(
         }
     }
 
-    private suspend fun readTree(action: ScreenAction): ToolResult {
+    private suspend fun readTree(action: ScreenAction, env: ToolEnv?): ToolResult {
         // Reading the in-memory tree is cheap and has no action to replay on fallback.
         val reply = if (accessibility.ready) try {
             accessibility.execute(action)
@@ -67,7 +72,7 @@ internal class ScreenController(
         }
         // execute() returns only once the previous worker and its cleanup have exited.
         currentCoroutineContext().ensureActive()
-        if (root.ready) return root.execute(action).result
+        if (rootAvailable(env)) return root.execute(action).result
         return reply?.result ?: ToolResult(unavailableMessage(), isError = true, effect = ToolEffect.NONE)
     }
 }

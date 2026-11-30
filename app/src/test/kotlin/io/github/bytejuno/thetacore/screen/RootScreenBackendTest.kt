@@ -76,4 +76,13 @@ class RootScreenBackendTest {
         } finally { file.delete() }
         Unit
     }
+
+    @Test fun failedTreeDumpExplainsAccessibilityAndCaptureOptions() = runBlocking {
+        val context = RuntimeEnvironment.getApplication() as Context
+        val backend = RootScreenBackend(context, RootBridge(RootBackend { Finished(137) }), authorized = { true })
+        val reply = backend.execute(ScreenAction("screen_ui_tree", buildJsonObject {})).result
+        assertTrue(reply.isError)
+        assertEquals(ToolEffect.NONE, reply.effect)
+        assertEquals(context.getString(io.github.bytejuno.thetacore.R.string.screen_tree_read_failed), reply.text)
+    }
 }

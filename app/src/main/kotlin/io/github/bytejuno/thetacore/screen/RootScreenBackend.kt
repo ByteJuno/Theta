@@ -22,6 +22,7 @@ internal class RootScreenBackend(
         val parent = File(context.noBackupFilesDir, "screen-calls").apply { mkdirs() }
         val directory = Files.createTempDirectory(parent.toPath(), "call-").toFile()
         val data = File(directory, "data")
+        val readFailure = if (action.name == "screen_ui_tree") R.string.screen_tree_read_failed else R.string.screen_read_failed
         try {
             val output = screenShellQuote(data.absolutePath)
             val command = when (action.name) {
@@ -54,7 +55,7 @@ internal class RootScreenBackend(
                 return@withContext unavailableScreenReply(context.getString(R.string.screen_focus_required))
             if (result.outcome != RootOutcome.COMPLETED || result.exitCode != 0) {
                 // Reading may fall back only after the root worker has positively exited.
-                if (!action.writes) return@withContext unavailableScreenReply(context.getString(R.string.screen_read_failed))
+                if (!action.writes) return@withContext unavailableScreenReply(context.getString(readFailure))
                 return@withContext ScreenReply(ToolResult(context.getString(R.string.screen_action_unknown),
                     isError = true, effect = ToolEffect.UNKNOWN))
             }
@@ -66,7 +67,7 @@ internal class RootScreenBackend(
             ScreenReply(value)
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) {
-            ScreenReply(ToolResult(context.getString(if (action.writes) R.string.screen_action_unknown else R.string.screen_read_failed),
+            ScreenReply(ToolResult(context.getString(if (action.writes) R.string.screen_action_unknown else readFailure),
                 isError = true, effect = if (action.writes) ToolEffect.UNKNOWN else ToolEffect.NONE), !action.writes)
         } finally {
             // RootBridge has already joined privileged process-group cleanup and readers.
