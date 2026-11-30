@@ -80,6 +80,52 @@ class ChatControlSurfacesTest {
     @Test fun englishControlsAndForkEditorDispatchExpectedActions() = exercise(1f, false)
     @Test @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
     fun chineseSmallScreenLargeTextControlsRemainReachable() = exercise(2f, true)
+
+    @Test fun toolTurnShowsOneCardAndOnlyVisibleRepliesHaveActions() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val view = ComposeView(activity)
+            activity.setContentView(view)
+            val binding = callBinding("test", "request", null, 0, "wire")
+            val user = message(Role.USER, textPart("Check the time"))
+            val call = message(Role.ASSISTANT, reasoningPart(null, null), toolCallPart(binding, "host_clock", "{}"))
+            val result = message(Role.TOOL, toolResultPart(binding.callId, "12:00"))
+            val opaque = message(Role.ASSISTANT, textPart(" "), reasoningPart(null, null))
+            val reply = message(Role.ASSISTANT, textPart("It is noon."))
+            var chat by mutableStateOf(ChatState(loading = false, sessionId = "s",
+                messages = listOf(user, call, result, opaque, reply), historyRevision = 1))
+            var selected: ChatForkPoint? = null
+            val actions = actions().copy(fork = { point, _ -> selected = point })
+            view.setContent {
+                val snapshot = ChatUiSnapshot(chat,
+                    ModelSelectionState(), ChatApprovalSettings(), ChatPersonaState(busy = false), "",
+                    ChatDraftSnapshot("", emptyList(), null), 0)
+                MaterialTheme { Column { ChatReadingFlow(snapshot, actions) } }
+            }
+            val menus = rule.onAllNodesWithContentDescription(activity.getString(R.string.chat_message_actions))
+            menus.assertCountEquals(2)
+            rule.onNodeWithText("Check the time").assertIsDisplayed()
+            rule.onNodeWithText("host_clock", substring = true).assertIsDisplayed()
+            rule.onNodeWithText("12:00").assertDoesNotExist()
+            val replyNode = rule.onNodeWithText("It is noon.").assertIsDisplayed()
+            val replyTop = replyNode.fetchSemanticsNode().boundsInRoot.top
+            rule.runOnIdle {
+                chat = chat.copy(historyRevision = 2, messages = listOf(user, call, result, opaque,
+                    message(Role.ASSISTANT, textPart("It is noon."))))
+            }
+            menus[1].performClick()
+            rule.onNodeWithText(activity.getString(R.string.chat_controls_regenerate)).assertIsEnabled().performClick()
+            rule.runOnIdle {
+                assertEquals(ChatForkPoint("s", 2, 4, Role.ASSISTANT), selected)
+                chat = chat.copy(messages = listOf(user, call, reply))
+            }
+            assertEquals(replyTop, replyNode.fetchSemanticsNode().boundsInRoot.top, 0f)
+            menus[1].performClick()
+            rule.onNodeWithText(activity.getString(R.string.chat_controls_regenerate)).assertIsDisplayed()
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun attachedQueueHasOneActionSurface() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {

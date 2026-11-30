@@ -2,6 +2,7 @@ package io.github.bytejuno.thetacore.chat
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
@@ -19,6 +20,10 @@ internal fun ColumnScope.ChatReadingFlow(snapshot: ChatUiSnapshot, actions: Chat
     entryFeedback: (@Composable () -> Unit)? = null) {
     val strings = uiStrings()
     val state = snapshot.chat
+    // Equal history pages can contain fresh message instances used to locate fork points.
+    val visibleIndices = remember(state.messages) {
+        state.messages.indices.filter { state.messages[it].parts.any(ContentPart::isTimelineContent) }
+    }
     val stream = snapshot.stream
     val listState = rememberLazyListState()
     val tokens = io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens.current
@@ -39,8 +44,8 @@ internal fun ColumnScope.ChatReadingFlow(snapshot: ChatUiSnapshot, actions: Chat
         if (!state.loading && state.messages.isEmpty()) item {
             ChatWelcome(snapshot.models.catalog.bindings.activeChatModelRef == null, actions)
         }
-        itemsIndexed(state.messages) { _, message ->
-            ChatMessage(message, snapshot, actions)
+        items(visibleIndices) { index ->
+            ChatMessage(state.messages[index], snapshot, actions)
         }
         if (state.recoveries.isNotEmpty()) item { io.github.bytejuno.thetacore.entry.QuickCaptureRecoveryCards(snapshot, actions) }
 
