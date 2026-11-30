@@ -9,6 +9,62 @@ import java.nio.file.Files
 import javax.crypto.KeyGenerator
 
 class McpOAuthStoreTest {
+    @Test fun reloginKeepsActiveConnectionUntilSuccessfulExchange() = runBlocking {
+        val dir = Files.createTempDirectory("theta-relogin").toFile()
+        val owner = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+            val store = McpConnectionStore(dir, AesGcmSecretCipher("mcp") { key })
+            val oldUrl = "https://old.example/mcp"
+            val newUrl = "https://new.example/mcp"
+            val old = McpGrant(oldUrl, oldUrl, "old-client", oldUrl, "old-access", "old-refresh", Long.MAX_VALUE)
+            store.save(McpConnection("one", "Old", oldUrl, true, oauthClient = old.clientId, grant = old))
+            val flow = object : McpOAuthProtocol by McpOAuth() {
+                var attempt = 0
+                override fun begin(id: String, resource: String, suppliedId: String, discovered: McpOAuthMetadata?): McpAuthorization {
+                    val state = "$id." + ++attempt
+                    return McpAuthorization(state, McpLogin(state, "verifier", resource, resource, suppliedId,
+                        resource, Long.MAX_VALUE, false))
+                }
+                override fun exchange(login: McpLogin, state: String, code: String, issuer: String?): McpGrant {
+                    check(code == "accepted")
+                    return McpGrant(login.issuer, login.endpoint, login.clientId, login.resource, "new-access", "new-refresh", Long.MAX_VALUE)
+                }
+            }
+            val manager = McpManager(store, owner, flow)
+            suspend fun begin() = manager.beginLogin("one", "New", newUrl, "new-client")
+            fun activeIsOld() {
+                val current = store.read().single()
+                assertEquals(oldUrl, current.url)
+                assertEquals("old-client", current.oauthClient)
+                assertEquals("old-refresh", current.grant!!.refresh)
+            }
+            for (code in listOf(null, "denied")) {
+                val state = begin()
+                activeIsOld()
+                assertEquals(state, store.read().single().login!!.state)
+                try { manager.finishLogin(state, code, null); fail("Callback must fail") }
+                catch (_: IllegalArgumentException) { }
+                catch (_: IllegalStateException) { }
+                activeIsOld()
+                assertNull(store.read().single().login)
+            }
+            val obsolete = begin()
+            val latest = begin()
+            try { manager.finishLogin(obsolete, "accepted", null); fail("Superseded callback") }
+            catch (_: IllegalStateException) { }
+            assertEquals(latest, store.read().single().login!!.state)
+            McpManager(store, owner, flow).finishLogin(latest, "accepted", null)
+            val current = store.read().single()
+            assertEquals(newUrl, current.url)
+            assertEquals("New", current.name)
+            assertEquals("new-client", current.oauthClient)
+            assertEquals("new-refresh", current.grant!!.refresh)
+            assertNull(current.login)
+            assertNull(current.loginTarget)
+        } finally { owner.cancel(); dir.deleteRecursively() }
+    }
+
     @Test fun pendingStateSurvivesReopenAndLogoutClearsEncryptedGrant() = runBlocking {
         val dir = Files.createTempDirectory("theta-mcp-login").toFile()
         val owner = CoroutineScope(SupervisorJob() + Dispatchers.Default)

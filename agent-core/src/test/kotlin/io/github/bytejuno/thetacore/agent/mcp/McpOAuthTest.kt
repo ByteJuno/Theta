@@ -57,13 +57,53 @@ class McpOAuthTest {
             assertEquals(List(12) { "fresh" }, callers.awaitAll())
             assertTrue("refresh_token=first" in request().body!!.utf8())
             assertEquals(6, server.requestCount)
-            server.enqueue(MockResponse.Builder().code(400).build())
+            server.enqueue(MockResponse.Builder().code(400).body("""{"error":"invalid_grant"}""").build())
             for (n in 0..1) {
                 try { tokens.access("fresh"); fail("Login required") } catch (_: McpLoginRequired) { }
             }
             assertNull(grant)
             assertTrue("refresh_token=second" in request().body!!.utf8())
             assertEquals(7, server.requestCount)
+        }
+    }
+
+    @Test fun transientRefreshFailurePreservesGrantForNextCall() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val endpoint = server.url("/token").toString()
+            val expired = McpGrant(endpoint, endpoint, "client", "resource", "old", "first", 0)
+            var grant: McpGrant? = expired
+            val tokens = McpRefreshingTokens(protocol(), { grant }, { _, next -> grant = next })
+            server.enqueue(MockResponse.Builder().code(503).build())
+            try { tokens.access(); fail("Refresh failed") }
+            catch (failure: java.io.IOException) { assertFalse(failure is McpLoginRequired) }
+            assertSame(expired, grant)
+            assertEquals(1, server.requestCount)
+            server.enqueue(response("""{"access_token":"new","token_type":"Bearer"}"""))
+            assertEquals("new", tokens.access())
+            assertEquals("first", grant!!.refresh)
+            repeat(2) { assertTrue("refresh_token=first" in server.takeRequest(1, TimeUnit.SECONDS)!!.body!!.utf8()) }
+        }
+    }
+
+    @Test fun oidcDiscoveryUsesPathVariantsAndChecksIssuerAndPkce() {
+        MockWebServer().use { server ->
+            server.start()
+            val resource = server.url("/mcp").toString()
+            val issuer = server.url("/as").toString()
+            fun discover(returnedIssuer: String, method: String, appended: Boolean): McpOAuthMetadata {
+                server.enqueue(response("""{"resource":"$resource","authorization_servers":["$issuer"]}"""))
+                server.enqueue(MockResponse.Builder().code(404).build())
+                if (appended) server.enqueue(MockResponse.Builder().code(404).build())
+                server.enqueue(response("""{"issuer":"$returnedIssuer","code_challenge_methods_supported":["$method"]}"""))
+                return protocol().discover(resource, emptyMap())
+            }
+            assertEquals(issuer, discover(issuer, "S256", true).issuer)
+            val paths = List(4) { server.takeRequest(1, TimeUnit.SECONDS)!!.url.encodedPath }
+            assertEquals(listOf("/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-authorization-server/as",
+                "/.well-known/openid-configuration/as", "/as/.well-known/openid-configuration"), paths)
+            assertThrows(IllegalArgumentException::class.java) { discover("$issuer/other", "S256", false) }
+            assertThrows(IllegalArgumentException::class.java) { discover(issuer, "plain", false) }
         }
     }
 

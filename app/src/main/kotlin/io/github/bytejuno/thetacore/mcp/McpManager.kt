@@ -15,11 +15,12 @@ internal data class McpConnectionView(val id: String, val name: String, val url:
 
 /** One process owner. IO never holds DefinitionGate; epochs prevent stale refresh publication. */
 internal class McpManager(private val store: McpConnectionStore, private val scope: CoroutineScope,
+    private val oauth: McpOAuthProtocol = McpOAuth(),
     private val dataAdmissionAllowed: () -> Boolean = { true }) {
     private val blocked = MutableStateFlow(!dataAdmissionAllowed())
     val recoveryBlocked: StateFlow<Boolean> = blocked.asStateFlow()
     private val mutex = Mutex()
-    private val oauth = McpOAuth()
+    private val exchanging = mutableMapOf<String, String>()
     private val states = MutableStateFlow<List<McpConnectionView>>(emptyList())
     val connections: StateFlow<List<McpConnectionView>> = states.asStateFlow()
     private val errors = MutableStateFlow(false)
@@ -127,9 +128,12 @@ internal class McpManager(private val store: McpConnectionStore, private val sco
             check(admissionAllowedLocked())
             val current = credentials { store.read() }.firstOrNull { it.id == connectionId }
             check(current?.revision == old?.revision && current?.enabled == old?.enabled)
-            val record = McpConnection(connectionId, name.trim(), target, old?.enabled ?: true,
-                oauthClient = clientId.trim(), login = authorization.pending)
-            installOAuthLocked(record)
+            val candidate = McpConnection(connectionId, name.trim(), target, current?.enabled ?: true,
+                oauthClient = clientId.trim())
+            val record = (current ?: candidate).authorization(current?.grant, authorization.pending,
+                McpLoginTarget(candidate.name, candidate.url, clientId.trim()))
+            if (current == null) installOAuthLocked(record) else credentials { store.save(record) }
+            exchanging.remove(connectionId)
         }
         authorization.browserUrl
     }
@@ -140,15 +144,23 @@ internal class McpManager(private val store: McpConnectionStore, private val sco
             check(admissionAllowedLocked())
             val current = credentials { store.read() }.first { it.id == id }
             check(current.login?.state == state)
-            credentials { store.save(current.authorization(null, null)) }
+            credentials { store.save(current.authorization(current.grant, null)) }
+            if (code != null) exchanging[id] = state
             current
         }
-        val grant = oauth.exchange(checkNotNull(record.login), state, requireNotNull(code), issuer)
-        mutex.withLock {
-            check(admissionAllowedLocked())
-            val current = credentials { store.read() }.first { it.id == id }
-            check(current.revision == record.revision && current.enabled == record.enabled)
-            installOAuthLocked(current.authorization(grant, null))
+        requireNotNull(code)
+        try {
+            val grant = oauth.exchange(checkNotNull(record.login), state, code, issuer)
+            mutex.withLock {
+                check(admissionAllowedLocked() && exchanging[id] == state)
+                val current = credentials { store.read() }.first { it.id == id }
+                check(current.revision == record.revision && current.enabled == record.enabled)
+                val target = record.loginTarget ?: McpLoginTarget(record.name, record.url, checkNotNull(record.oauthClient))
+                installOAuthLocked(McpConnection(id, target.name, target.url, current.enabled,
+                    oauthClient = target.clientId, grant = grant))
+            }
+        } finally {
+            withContext(NonCancellable) { mutex.withLock { if (exchanging[id] == state) exchanging.remove(id) } }
         }
     }
 
@@ -186,7 +198,7 @@ internal class McpManager(private val store: McpConnectionStore, private val sco
             replace = { expected, grant -> mutex.withLock {
                 val current = currentLocked(b)
                 check(current.grant?.access == expected)
-                val next = current.authorization(grant, null)
+                val next = current.authorization(grant, current.login, current.loginTarget)
                 if (grant == null) installOAuthLocked(next) else credentials { store.save(next) }
             } })
         b.client = client(b)

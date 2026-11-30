@@ -4,7 +4,6 @@ import io.github.bytejuno.thetacore.agent.provider.openai.PublicImageDns
 import io.github.bytejuno.thetacore.agent.provider.openai.publicImageAddress
 import io.github.bytejuno.thetacore.agent.transport.SharedHttpClient
 import kotlinx.serialization.Serializable
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -36,21 +35,26 @@ class McpLogin(val state: String, val verifier: String, val issuer: String, val 
 class McpAuthorization(val browserUrl: String, val pending: McpLogin)
 class McpOAuthMetadata internal constructor(val canonical: String, val issuer: String, val server: JsonObject, val scope: String?)
 class McpLoginRequired : IOException("MCP authorization required")
+interface McpOAuthProtocol {
+    fun discover(resource: String, hint: Map<String?, String>? = null): McpOAuthMetadata
+    fun begin(id: String, resource: String, suppliedId: String, discovered: McpOAuthMetadata? = null): McpAuthorization
+    fun exchange(login: McpLogin, state: String, code: String, issuer: String?): McpGrant
+    fun refresh(grant: McpGrant): McpGrant
+}
 interface McpTokenSource {
     suspend fun access(rejected: String? = null): String
     suspend fun invalidate(rejected: String)
 }
 
 /** One instance per live connection, shared by directory, tool and notification clients. */
-class McpRefreshingTokens(private val protocol: McpOAuth, private val read: suspend () -> McpGrant?,
+class McpRefreshingTokens(private val protocol: McpOAuthProtocol, private val read: suspend () -> McpGrant?,
     private val replace: suspend (String, McpGrant?) -> Unit) : McpTokenSource {
     private val lock = Mutex()
     override suspend fun access(rejected: String?): String = withContext(Dispatchers.IO) { lock.withLock {
         val current = read() ?: throw McpLoginRequired()
         if (current.expires > System.currentTimeMillis() && rejected != current.access) return@withLock current.access
         val refreshed = try { protocol.refresh(current) }
-            catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { replace(current.access, null); throw McpLoginRequired() }
+            catch (invalid: McpLoginRequired) { replace(current.access, null); throw invalid }
         // The server may already have invalidated the old refresh token. Finish the
         // conditional save even if the initiating directory request was superseded.
         withContext(NonCancellable) { replace(current.access, refreshed) }
@@ -75,7 +79,7 @@ internal fun oauthUrl(raw: String): HttpUrl = raw.toHttpUrl().also {
 
 /** Blocking protocol operations run on the host's IO dispatcher. Only public clients are registered. */
 class McpOAuth internal constructor(private val http: OkHttpClient, private val checkedUrl: (String) -> HttpUrl,
-    private val clock: () -> Long) {
+    private val clock: () -> Long) : McpOAuthProtocol {
     constructor() : this(oauthTransport.newBuilder().callTimeout(15, TimeUnit.SECONDS).build(), ::oauthUrl, System::currentTimeMillis)
 
     private val encoder = Base64.getUrlEncoder().withoutPadding()
@@ -90,15 +94,22 @@ class McpOAuth internal constructor(private val http: OkHttpClient, private val 
                 override fun writeTo(sink: okio.BufferedSink) = body.writeTo(sink)
             }) }.build()
         return http.newCall(request).execute().use { res ->
-            if (!res.isSuccessful) throw DiscoveryFailure(res.code)
+            if (!res.isSuccessful) {
+                val invalidGrant = res.code == 400 && body is FormBody && runCatching {
+                    val source = res.body.source()
+                    !source.request(65_537) && Json.parseToJsonElement(source.readUtf8()).jsonObject["error"]
+                        ?.jsonPrimitive?.content in setOf("invalid_grant", "invalid_client", "unauthorized_client")
+                }.getOrDefault(false)
+                throw DiscoveryFailure(res.code, invalidGrant)
+            }
             val source = res.body.source()
             require(!source.request(65_537))
             Json.parseToJsonElement(source.readUtf8()).jsonObject
         }
     }
-    private class DiscoveryFailure(val status: Int) : IOException("OAuth endpoint rejected request")
+    private class DiscoveryFailure(val status: Int, val invalidGrant: Boolean) : IOException("OAuth endpoint rejected request")
 
-    fun discover(resource: String, hint: Map<String?, String>? = null): McpOAuthMetadata {
+    override fun discover(resource: String, hint: Map<String?, String>?): McpOAuthMetadata {
         val target = checkedUrl(validateMcpUrl(resource))
         val challenge = hint ?: http.newCall(Request.Builder().url(target).header("Accept", "application/json, text/event-stream")
             .build()).execute().use { res ->
@@ -119,15 +130,31 @@ class McpOAuth internal constructor(private val http: OkHttpClient, private val 
         val issuer = metadata.getValue("authorization_servers").jsonArray.first().jsonPrimitive.content
         val base = checkedUrl(issuer)
         require(base.query == null)
-        val asMetadata = document(base.newBuilder().encodedPath("/.well-known/oauth-authorization-server" +
-            base.encodedPath.trimEnd('/')).build())
+        val asMetadata = authorizationMetadata(base)
         require(asMetadata.text("issuer") == issuer)
         require(JsonPrimitive("S256") in asMetadata.getValue("code_challenge_methods_supported").jsonArray)
         val scope = challenge?.get("scope") ?: metadata["scopes_supported"]?.jsonArray?.joinToString(" ") { it.jsonPrimitive.content }
         return McpOAuthMetadata(canonical.toString(), issuer, asMetadata, scope)
     }
 
-    fun begin(id: String, resource: String, suppliedId: String, discovered: McpOAuthMetadata? = null): McpAuthorization {
+    private fun authorizationMetadata(base: HttpUrl): JsonObject {
+        val path = base.encodedPath.trimEnd('/')
+        val candidates = listOf(
+            "/.well-known/oauth-authorization-server$path",
+            "/.well-known/openid-configuration$path",
+            "$path/.well-known/openid-configuration"
+        ).distinct()
+        for (candidate in candidates.dropLast(1)) {
+            try {
+                return document(base.newBuilder().encodedPath(candidate).build())
+            } catch (missing: DiscoveryFailure) {
+                if (missing.status != 404) throw missing
+            }
+        }
+        return document(base.newBuilder().encodedPath(candidates.last()).build())
+    }
+
+    override fun begin(id: String, resource: String, suppliedId: String, discovered: McpOAuthMetadata?): McpAuthorization {
         val metadata = discovered ?: discover(resource)
         val asMetadata = metadata.server
         val issuer = metadata.issuer
@@ -162,7 +189,7 @@ class McpOAuth internal constructor(private val http: OkHttpClient, private val 
             metadata.canonical, clock() + 600_000, requireIssuer))
     }
 
-    fun exchange(login: McpLogin, state: String, code: String, issuer: String?): McpGrant {
+    override fun exchange(login: McpLogin, state: String, code: String, issuer: String?): McpGrant {
         require(state == login.state && clock() < login.expires && code.isNotBlank())
         require((issuer == null && !login.requireIssuer) || issuer == login.issuer)
         return tokens(login.issuer, login.endpoint, login.clientId, login.resource, null, FormBody.Builder()
@@ -170,8 +197,13 @@ class McpOAuth internal constructor(private val http: OkHttpClient, private val 
             .add("redirect_uri", MCP_OAUTH_REDIRECT))
     }
 
-    fun refresh(grant: McpGrant): McpGrant = tokens(grant.issuer, grant.endpoint, grant.clientId, grant.resource,
-        grant.refresh, FormBody.Builder().add("grant_type", "refresh_token").add("refresh_token", grant.refresh ?: throw McpLoginRequired()))
+    override fun refresh(grant: McpGrant): McpGrant = try {
+        tokens(grant.issuer, grant.endpoint, grant.clientId, grant.resource, grant.refresh,
+            FormBody.Builder().add("grant_type", "refresh_token").add("refresh_token", grant.refresh ?: throw McpLoginRequired()))
+    } catch (failure: DiscoveryFailure) {
+        if (failure.invalidGrant || failure.status == 401) throw McpLoginRequired()
+        throw failure
+    }
 
     private fun tokens(issuer: String, endpoint: String, client: String, resource: String, oldRefresh: String?,
         form: FormBody.Builder): McpGrant {
