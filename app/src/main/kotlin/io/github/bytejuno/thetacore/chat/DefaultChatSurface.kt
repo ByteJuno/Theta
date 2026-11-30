@@ -29,6 +29,7 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
+    var personaSheet by rememberSaveable { mutableStateOf(false) }
     var modelSheet by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     val enabled = !state.active && !state.pending && !state.loading && !snapshot.models.saving && !snapshot.persona.busy
@@ -81,15 +82,16 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
                 TextButton(onClick = { if (snapshot.models.catalog.model(snapshot.models.catalog.bindings.activeChatModelRef) == null)
                     actions.providers() else modelSheet = true }, modifier = Modifier.fillMaxWidth(),
                     enabled = !snapshot.models.saving) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(snapshot.models.catalog.model(snapshot.models.catalog.bindings.activeChatModelRef)?.label
                             ?: strings.get(R.string.chat_profile_unconfigured), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        snapshot.persona.label?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall) }
-                    }
                 }
             }, navigationIcon = { IconButton(onClick = { scope.launch { drawer.open() } }) {
                 Icon(painterResource(R.drawable.ic_chat_menu), strings.get(R.string.chat_open_drawer))
-            } }, actions = { IconButton(enabled = enabled, onClick = actions.newSession) {
+            } }, actions = {
+                TextButton(onClick = { personaSheet = true }, enabled = !snapshot.persona.busy, modifier = Modifier.widthIn(max = 96.dp)) {
+                    Text(snapshot.persona.label ?: strings.get(R.string.chat_persona), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                IconButton(enabled = enabled, onClick = actions.newSession) {
                 Icon(painterResource(R.drawable.ic_chat_new), strings.get(R.string.chat_new))
             } }, windowInsets = WindowInsets(0, 0, 0, 0))
             if (snapshot.approval.mode == ApprovalMode.FULL_AUTO)
@@ -98,6 +100,7 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
             ChatComposerSurface(compact, snapshot, actions)
         }
     }
+    if (personaSheet) ChatPersonaSheet(snapshot, actions) { personaSheet = false }
     if (modelSheet) ChatModelSheet(snapshot, actions) { modelSheet = false }
     deleting?.let { id -> AlertDialog(onDismissRequest = { deleting = null },
         title = { Text(strings.get(R.string.chat_delete_session)) },

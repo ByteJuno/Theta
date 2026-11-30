@@ -52,18 +52,15 @@ internal fun ChatReasoning(summary: String) {
     }
 }
 @Composable
-internal fun ChatWelcome(actions: ChatUiActions) {
+internal fun ChatWelcome(needsProvider: Boolean, actions: ChatUiActions) {
     val strings = uiStrings()
     val tokens = LocalThetaThemeTokens.current
     Column(Modifier.fillMaxWidth().padding(vertical = tokens.pageInset), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
         Image(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(72.dp))
         Text(strings.get(R.string.chat_welcome), style = MaterialTheme.typography.headlineSmall)
-        Text(strings.get(R.string.chat_welcome_hint), style = MaterialTheme.typography.bodyMedium)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
-            SuggestionChip(onClick = actions.providers, label = { Text(strings.get(R.string.chat_provider)) })
-            SuggestionChip(onClick = actions.plugins, label = { Text(strings.get(R.string.chat_explore_tools)) })
-            SuggestionChip(onClick = actions.gallery, label = { Text(strings.get(R.string.chat_image_add_photo)) })
+        if (needsProvider) FilledTonalButton(onClick = actions.providers) {
+            Text(strings.get(R.string.providers_connect))
         }
     }
 }

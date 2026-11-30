@@ -21,6 +21,20 @@ class ProviderConnectionsTest {
     private fun connection(id: String = "gateway") = ProviderConnection(id, id, "https://example.invalid/v1")
     private suspend fun token(snapshot: OpenAiRunSnapshot) = snapshot.target().credentials.accessToken()
 
+    @Test fun pickerKeepsSameNamedModelsDistinctAcrossProviders() {
+        val store = OpenAiSettingsStore(temp.newFolder(), cipher())
+        val shared = EnabledModel("chat-id", alias = "Shared")
+        val image = EnabledModel("image-id", chat = false, image = true)
+        store.saveProvider(connection("alpha"), listOf(shared, image), "alpha-key")
+        store.saveProvider(connection("beta"), listOf(shared), "beta-key")
+        val selected = ModelRef("beta", "chat-id")
+        val catalog = store.selectChatModel(selected)
+        assertEquals(listOf(selected, ModelRef("alpha", "chat-id")), catalog.choices(ModelPurpose.CHAT, "shared").map { it.ref })
+        assertEquals("alpha", catalog.choices(ModelPurpose.CHAT, " ALPHA ").single().provider)
+        assertEquals(2, catalog.choices(ModelPurpose.CHAT, "CHAT-ID").size)
+        assertEquals(listOf(ModelRef("alpha", "image-id")), catalog.choices(ModelPurpose.IMAGE, "").map { it.ref })
+    }
+
     @Test fun exportRedactionIncludesInactiveCredentialsAndUnreadableStoreFailsClosed() {
         val root=temp.newFolder();val c=cipher();val store=OpenAiSettingsStore(root,c)
         assertTrue(store.exportSecrets().isEmpty())

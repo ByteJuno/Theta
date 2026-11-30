@@ -20,6 +20,7 @@ internal fun SettingsPage(
     title: String,
     onBack: () -> Unit,
     canGoBack: Boolean = true,
+    headerAction: @Composable () -> Unit = {},
     actions: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -33,6 +34,7 @@ internal fun SettingsPage(
                     Icon(painterResource(R.drawable.ic_settings_back), uiStrings().get(R.string.settings_back))
                 }
                 Text(title, Modifier.weight(1f).padding(vertical = tokens.smallGap), style = MaterialTheme.typography.titleLarge)
+                headerAction()
             }
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(tokens.contentGap)) {

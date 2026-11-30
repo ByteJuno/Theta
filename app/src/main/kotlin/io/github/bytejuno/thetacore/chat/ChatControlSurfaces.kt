@@ -3,6 +3,7 @@ package io.github.bytejuno.thetacore.chat
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.ClipEntry
@@ -57,12 +58,31 @@ internal fun ChatMessageActions(message: Message, snapshot: ChatUiSnapshot, acti
     var editing by remember(message) { mutableStateOf(false) }
     var edited by remember(message) { mutableStateOf(text) }
     var copied by remember(message) { mutableStateOf(false) }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        TextButton(onClick = { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("", text))); copied = true } },
-            enabled = text.isNotEmpty()) { Text(strings.get(if (copied) R.string.chat_controls_copied else R.string.chat_controls_copy)) }
-        TextButton(enabled = enabled, onClick = {
-            if (message.role == Role.USER) { edited = text; editing = true } else actions.fork(requireNotNull(point), null)
-        }) { Text(strings.get(if (message.role == Role.USER) R.string.chat_controls_edit_resend else R.string.chat_controls_regenerate)) }
+    var menu by remember(message) { mutableStateOf(false) }
+    val copyLabel = strings.get(if (copied) R.string.chat_controls_copied else R.string.chat_controls_copy)
+    fun copyText() {
+        scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("", text))); copied = true }
+    }
+    Row {
+        if (message.role == Role.ASSISTANT && text.isNotEmpty()) IconButton(onClick = ::copyText) {
+            Icon(painterResource(R.drawable.ic_chat_copy), copyLabel, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Box {
+            IconButton(onClick = { menu = true }) {
+                Icon(painterResource(R.drawable.ic_session_more), strings.get(R.string.chat_message_actions),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                if (message.role == Role.USER) DropdownMenuItem(text = { Text(copyLabel) }, enabled = text.isNotEmpty(),
+                    onClick = { menu = false; copyText() })
+                DropdownMenuItem(enabled = enabled, text = {
+                    Text(strings.get(if (message.role == Role.USER) R.string.chat_controls_edit_resend else R.string.chat_controls_regenerate))
+                }, onClick = {
+                    menu = false
+                    if (message.role == Role.USER) { edited = text; editing = true } else actions.fork(requireNotNull(point), null)
+                })
+            }
+        }
         if (message.role == Role.ASSISTANT) io.github.bytejuno.thetacore.voice.ReadAloudAction(message)
     }
     if (snapshot.chat.forkBlocked || snapshot.chat.pending) Text(strings.get(R.string.chat_controls_recovery_required), style = MaterialTheme.typography.bodySmall)

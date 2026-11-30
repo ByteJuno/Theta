@@ -37,7 +37,7 @@ internal fun ColumnScope.ChatReadingFlow(snapshot: ChatUiSnapshot, actions: Chat
             TextButton(onClick = { actions.latest() }) { Text(strings.get(R.string.chat_latest)) }
         }
         if (!state.loading && state.messages.isEmpty()) item {
-            ChatWelcome(actions)
+            ChatWelcome(snapshot.models.catalog.bindings.activeChatModelRef == null, actions)
         }
         itemsIndexed(state.messages) { _, message ->
             ChatMessage(message, snapshot, actions)
