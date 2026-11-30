@@ -6,7 +6,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.uiStrings
@@ -46,17 +45,17 @@ internal fun ToolCard(
     var expanded by rememberSaveable(call.binding.callId) { mutableStateOf(false) }
     val forced = forceToolExpanded(record, inputRequest != null) || recovery != null
     val visible = expanded || forced
+    val title = builtinToolTitle(call.name, record)?.let { strings.get(it) } ?: call.name
     if (!visible) {
-        ChatThemeChip(onClick = { expanded = true }, label = {
-            Text(strings.get(R.string.chat_tool_capsule, call.name, strings.get(toolState(record))), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }, modifier = Modifier.fillMaxWidth())
+        ChatToolPill(title, toolState(record)) { expanded = true }
         ScreenPermissionReminder(record, actions.devicePermissions)
         return
     }
     val details: @Composable () -> Unit = {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val imageCall = record?.input?.definition?.toolKey == IMAGE_TOOL_KEY
-            Text(if (imageCall) strings.get(R.string.chat_image_title) else call.name, style = MaterialTheme.typography.titleSmall)
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            if (title != call.name) SelectionContainer { Text(call.name, style = MaterialTheme.typography.bodySmall) }
             Text(strings.get(toolState(record))) // never hidden by collapsing details
             ScreenPermissionReminder(record, actions.devicePermissions)
             if (visible && record?.state == Status.RUNNING && progress != null) {

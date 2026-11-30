@@ -1,0 +1,29 @@
+<resources>
+    <string name="chat_request_failed_short">模型请求失败。</string>
+    <string name="chat_context_exceeded_short">请求超出上下文或内存预算。</string>
+    <string name="chat_builtin_screen_capture">截取屏幕</string>
+    <string name="chat_builtin_screen_ui_tree">读取屏幕界面</string>
+    <string name="chat_builtin_screen_tap">点按屏幕</string>
+    <string name="chat_builtin_screen_swipe">滑动屏幕</string>
+    <string name="chat_builtin_screen_input_text">输入文字</string>
+    <string name="chat_builtin_screen_key">按下按键</string>
+    <string name="chat_builtin_app_list">查看应用列表</string>
+    <string name="chat_builtin_app_launch">启动应用</string>
+    <string name="chat_builtin_web_search">联网搜索</string>
+    <string name="chat_builtin_web_fetch">读取网页</string>
+    <string name="chat_builtin_root_shell">Root 命令</string>
+    <string name="chat_builtin_memory_search">搜索记忆</string>
+    <string name="chat_builtin_memory_save">保存记忆</string>
+    <string name="chat_builtin_memory_delete">删除记忆</string>
+    <string name="chat_builtin_clipboard_read">读取剪贴板</string>
+    <string name="chat_builtin_clipboard_write">写入剪贴板</string>
+    <string name="chat_builtin_device_open_url">打开链接</string>
+    <string name="chat_builtin_generate_image">生成图片</string>
+    <string name="chat_builtin_clock">查看时间</string>
+    <string name="chat_builtin_screen_info">查看屏幕信息</string>
+    <string name="chat_builtin_blob_read">读取已存数据</string>
+    <string name="chat_builtin_skill_read">读取技能</string>
+    <string name="chat_summary_settings">摘要与窗口设置</string>
+    <string name="chat_summary_window_hint">请输入已确认的模型窗口大小（1,024–1,000,000 token）。</string>
+    <string name="chat_summary_cost">生成摘要会调用模型，可能产生费用。</string>
+</resources>

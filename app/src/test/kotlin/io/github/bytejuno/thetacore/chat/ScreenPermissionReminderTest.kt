@@ -13,6 +13,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.Density
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.agent.execution.ModelToolNames
 import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.screen.ThetaAccessibilityService
@@ -47,7 +48,9 @@ class ScreenPermissionReminderTest {
             }
             val error = activity.createConfigurationContext(oldLanguage).getString(R.string.screen_permission_required)
             val binding = BindingValue.copyOf(callBinding("test", "request", "response", 0, "wire"))
-            val definition = FrozenDefinition("host/$tool", "host_$tool", tool, "", "{}", Risk.READ, Source.FIRST_PARTY,
+            val key = "host/$tool"
+            val alias = ModelToolNames.allocate(listOf(key, "host.screen/ui_tree")).getValue(key)
+            val definition = FrozenDefinition(key, alias, tool, "", "{}", Risk.READ, Source.FIRST_PARTY,
                 "host", "1", 1, false, "screen", false, null)
             val input = InvocationInput(binding, "chain", "session", "run", "step", 0, "{}", definition, false, Risk.READ)
             val failure = LogicalResult(Status.FAILED, Effect.NONE, error, false)
@@ -63,11 +66,20 @@ class ScreenPermissionReminderTest {
             view.setContent {
                 CompositionLocalProvider(LocalDensity provides Density(1f, if (chinese) 2f else 1f)) {
                     MaterialTheme(colorScheme = if (chinese) darkColorScheme() else lightColorScheme()) {
-                        Column { ToolCard(toolCallPart(binding, definition.modelName, "{}"), record, null, null, null, false, actions) }
+                        Surface {
+                            Column { ToolCard(toolCallPart(binding, definition.modelName, "{}"), record, null, null, null, false, actions) }
+                        }
                     }
                 }
             }
             val accessibility = rule.onNodeWithText(activity.getString(R.string.device_accessibility_open))
+            val title = if (chinese) "读取屏幕界面" else "Capture screen"
+            val pill = rule.onNodeWithText(activity.getString(R.string.chat_tool_capsule, title, activity.getString(R.string.chat_tool_failed)))
+            rule.onNodeWithText(definition.modelName).assertDoesNotExist()
+            pill.assertIsDisplayed().performClick()
+            rule.onNodeWithText(title).assertExists()
+            rule.onNodeWithText(definition.modelName).assertExists()
+            rule.onNodeWithText(activity.getString(R.string.chat_collapse)).performClick()
             val device = rule.onNodeWithText(if (chinese) "设备权限" else "Device permissions")
             accessibility.assertIsDisplayed().performClick()
             assertEquals(Settings.ACTION_ACCESSIBILITY_SETTINGS, shadowOf(activity).nextStartedActivity.action)
