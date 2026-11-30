@@ -46,7 +46,8 @@ internal fun PluginsScreen(
     // A new route always starts on All, including skip_plugins cold-start recovery.
     var filter by rememberSaveable { mutableStateOf(PluginFilter.ALL) }
     var environmentExpanded by rememberSaveable { mutableStateOf(false) }
-    var hookExpanded by rememberSaveable { mutableStateOf(true) }
+    var hookExpanded by rememberSaveable { mutableStateOf(false) }
+    var importing by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(end = tokens.pageInset),
             verticalAlignment = Alignment.CenterVertically) {
@@ -58,12 +59,14 @@ internal fun PluginsScreen(
                 Text(strings.get(R.string.api_level, THETA_API_LEVEL), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            TextButton(onClick = { importing = !importing }) { Text(strings.get(R.string.plugin_import_menu)) }
         }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         // Exactly one vertical scroll owner; filters wrap instead of creating a second scroll node.
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scrollState).padding(tokens.pageInset),
             verticalArrangement = Arrangement.spacedBy(tokens.contentGap)) {
             PluginRecoveryBanner(restorePolicy, recovery, resumeRequested, onResume)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
+            if (importing || staging || recovery || dataRecoveryBlocked || error != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
                 Button(onClick = onPick, enabled = !staging) { Text(strings.get(R.string.import_code)) }
                 FilledTonalButton(onClick = onPickData, enabled = !staging && !dataRecoveryBlocked) {
                     Text(strings.get(R.string.import_data))
@@ -88,14 +91,12 @@ internal fun PluginsScreen(
                         label = { Text(strings.get(item.label)) })
                 }
             }
-            if (filter.environment) {
-                EnvironmentCard(hostEnvironment, environmentExpanded, { environmentExpanded = !environmentExpanded },
-                    onRefreshEnvironment, onOpenAccessibility)
-            }
             if (filter.data) DataPackages(dataInventory, dataRecoveryBlocked, onToggleData, onUninstallData, onOpenData)
             if (filter.code) CodePackages(plugins, hostEnvironment, onOpenAccessibility, onToggle, onUninstall,
                 onRollback, onTool, onOpen)
             if (filter.environment) {
+                EnvironmentCard(hostEnvironment, environmentExpanded, { environmentExpanded = !environmentExpanded },
+                    onRefreshEnvironment, onOpenAccessibility)
                 PluginCard {
                     val state = strings.get(if (hookExpanded) R.string.plugins_expanded else R.string.plugins_collapsed)
                     TextButton(onClick = { hookExpanded = !hookExpanded },

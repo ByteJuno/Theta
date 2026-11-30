@@ -520,4 +520,6 @@
     <string name="chat_persona_none_selected">不使用人设 · 已选择</string>
     <string name="chat_persona_selected">%1$s · 已选择</string>
     <string name="chat_persona_close">完成</string>
+    <string name="item_actions">%1$s的操作</string>
+    <string name="plugin_import_menu">导入插件</string>
 </resources>

@@ -43,19 +43,23 @@ class MemoryScreenTest {
     private fun click(activity: ComponentActivity, resource: Int) {
         rule.onNodeWithText(activity.getString(resource)).performScrollTo().performClick()
     }
+    private fun menuAction(activity: ComponentActivity, resource: Int) {
+        rule.onNodeWithContentDescription(activity.getString(R.string.item_actions, MemoryUiKeys.GENERAL)).performScrollTo().performClick()
+        rule.onNodeWithText(activity.getString(resource)).performClick()
+    }
     private fun saved() {
         rule.waitUntil(10_000) { rule.onAllNodesWithTag(MemoryUiKeys.FEEDBACK).fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test fun addEditPinSearchDisableAndConfirmedClearUsePersistentStore() = screen { activity, store ->
-        click(activity, R.string.memory_add)
+        rule.onNodeWithContentDescription(activity.getString(R.string.memory_add)).performClick()
         rule.onNodeWithTag(MemoryUiKeys.CONTENT).performTextInput("Prefers tea")
         click(activity, R.string.memory_save); saved()
         assertEquals("Prefers tea", store.search().single().content)
-        click(activity, R.string.memory_edit)
+        rule.onNodeWithText("Prefers tea").performScrollTo().performClick()
         rule.onNodeWithTag(MemoryUiKeys.CONTENT).performTextReplacement("Prefers Chinese")
         click(activity, R.string.memory_save); saved()
-        click(activity, R.string.memory_pin); saved(); assertTrue(store.search().single().pinned)
+        menuAction(activity, R.string.memory_pin); saved(); assertTrue(store.search().single().pinned)
         rule.onNodeWithTag(MemoryUiKeys.SEARCH).performScrollTo().performTextInput("missing")
         rule.waitUntil(10_000) { rule.onAllNodesWithText(activity.getString(R.string.memory_empty)).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag(MemoryUiKeys.ENABLED).performScrollTo().performClick(); saved()
@@ -70,12 +74,12 @@ class MemoryScreenTest {
 
     @Test @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
     fun chineseSmallScreenLargeTextHasReachableEditorAndActions() = screen(2f, true) { activity, store ->
-        click(activity, R.string.memory_add)
+        rule.onNodeWithContentDescription(activity.getString(R.string.memory_add)).performClick()
         rule.onNodeWithTag(MemoryUiKeys.CONTENT).performTextInput("偏好中文与大字体")
         rule.onNodeWithTag(MemoryUiKeys.CATEGORY).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(activity.getString(R.string.memory_save)).performScrollTo().assertIsDisplayed().performClick()
         saved(); assertEquals("偏好中文与大字体", store.search().single().content)
-        click(activity, R.string.memory_delete)
+        menuAction(activity, R.string.memory_delete)
         rule.onNodeWithText(activity.getString(R.string.memory_confirm)).performClick(); saved()
         assertEquals(0, store.usage().count)
     }

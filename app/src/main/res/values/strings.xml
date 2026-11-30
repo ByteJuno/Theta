@@ -520,4 +520,6 @@
     <string name="chat_persona_none_selected">No persona · Selected</string>
     <string name="chat_persona_selected">%1$s · Selected</string>
     <string name="chat_persona_close">Done</string>
+    <string name="item_actions">Actions for %1$s</string>
+    <string name="plugin_import_menu">Import plugin</string>
 </resources>
