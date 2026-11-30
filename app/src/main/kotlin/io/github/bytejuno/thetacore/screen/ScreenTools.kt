@@ -47,6 +47,7 @@ internal class ScreenTool(override val id: String, private val controller: Scree
             "app_launch" to "Launch an enabled application by exact package name.",
             "screen_input_text" to "Enter Unicode text into the focused editor. Accessibility replaces its text; root replaces the clipboard with sensitive text and pastes at the selection. Input is not echoed into diagnostic output. Never retry an unknown outcome.",
         )
+        val permissionToolKeys = (descriptions.keys - "app_list").map { "host/$it" }.toSet()
         private val packagePattern = Regex("[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_]*)+")
         private fun validUnicode(s: String): Boolean {
             var i = 0

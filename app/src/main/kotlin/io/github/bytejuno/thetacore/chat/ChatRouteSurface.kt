@@ -56,6 +56,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         } }, stop = { owner.stop() }, plugins = onPlugins,
         settings = { settings.open(SettingsDestination.HOME) }, providers = { settings.open(SettingsDestination.PROVIDERS) },
         approvalSettings = { settings.open(SettingsDestination.SAFETY) },
+        devicePermissions = { settings.open(SettingsDestination.DEVICE_PERMISSIONS) },
         balanced = { scope.launch { try { withContext(Dispatchers.IO) { host.approvalSettings.setMode(ApprovalMode.BALANCED) } }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { error = R.string.chat_operation_failed } } },
