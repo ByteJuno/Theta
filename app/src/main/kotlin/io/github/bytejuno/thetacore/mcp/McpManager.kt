@@ -29,6 +29,9 @@ internal class McpManager(private val store: McpConnectionStore, private val sco
     val replacementAllowed: StateFlow<Boolean> = recovery.asStateFlow()
     private var catalog: FrozenToolCatalog? = null
     private val bindings = mutableMapOf<String, Binding>()
+    // A toggle changes the request binding, but the server still owns the same rotating grant.
+    private class GrantRefresh(var revision: String, val lock: Mutex = Mutex())
+    private val grantRefreshes = mutableMapOf<String, GrantRefresh>()
     internal fun exportSecrets(): List<String> = store.read().flatMap {
         listOfNotNull(it.token, it.grant?.access, it.grant?.refresh, it.login?.verifier)
     }
@@ -77,6 +80,7 @@ internal class McpManager(private val store: McpConnectionStore, private val sco
             val value = McpConnection(id ?: UUID.randomUUID().toString(), name.trim(), validateMcpUrl(url.trim()),
                 enabled, token ?: old?.token.orEmpty(), header)
             credentials { store.save(value) }
+            grantRefreshes.remove(value.id)
             stopLocked(value.id)
             states.value = (states.value.filterNot { it.id == value.id } + view(value, if (enabled) "refreshing" else "disabled"))
             if (enabled) startLocked(value)
@@ -86,6 +90,7 @@ internal class McpManager(private val store: McpConnectionStore, private val sco
             val value = McpConnection(UUID.randomUUID().toString(), name.trim(), validateMcpUrl(url.trim()),
                 false, token, header)
             credentials { store.replaceUnreadable(value) }
+            grantRefreshes.clear()
             bindings.keys.toList().forEach(::stopLocked)
             states.value = listOf(view(value, "disabled"))
             errors.value = false; recovery.value = false
@@ -95,14 +100,17 @@ internal class McpManager(private val store: McpConnectionStore, private val sco
         // Disabling is local and immediate even when credentials cannot be read or persisted.
         stopLocked(id)
         update(id, "disabled", 0)
-        val record = credentials { store.read() }.first { it.id == id }.enabled(enabled)
+        val previous = credentials { store.read() }.first { it.id == id }
+        val record = previous.enabled(enabled)
         credentials { store.save(record) }
+        grantRefreshes[id]?.takeIf { it.revision == previous.revision }?.revision = record.revision
         states.value = states.value.map { if (it.id == id) view(record, if (enabled) "refreshing" else "disabled") else it }
         if (enabled) startLocked(record)
     } }
     suspend fun delete(id: String) = withContext(Dispatchers.IO) { mutex.withLock {
         stopLocked(id); update(id, "disabled", 0)
         credentials { store.delete(id) }
+        grantRefreshes.remove(id)
         states.value = states.value.filterNot { it.id == id }
     } }
     suspend fun refresh(id: String) = mutex.withLock {
@@ -171,6 +179,7 @@ internal class McpManager(private val store: McpConnectionStore, private val sco
 
     private fun installOAuthLocked(record: McpConnection) {
         credentials { store.save(record) }
+        grantRefreshes.remove(record.id)
         stopLocked(record.id)
         states.value = states.value.filterNot { it.id == record.id } + view(record, if (record.enabled) "refreshing" else "disabled")
         if (record.enabled) startLocked(record)
@@ -193,17 +202,24 @@ internal class McpManager(private val store: McpConnectionStore, private val sco
         if (connection.oauthClient != null && connection.grant == null) return
         if (!admissionAllowedLocked() || catalog == null) return
         val b = Binding(connection)
-        if (connection.oauthClient != null) b.tokens = McpRefreshingTokens(oauth,
-            read = { mutex.withLock { currentLocked(b).grant } },
-            replace = { expected, grant -> mutex.withLock {
-                val current = currentLocked(b)
-                check(current.grant?.access == expected)
-                val next = current.authorization(grant, current.login, current.loginTarget)
-                if (grant == null) installOAuthLocked(next) else credentials { store.save(next) }
-            } })
+        if (connection.oauthClient != null) b.tokens = tokens(b)
         b.client = client(b)
         bindings[connection.id] = b
         requestRefreshLocked(b)
+    }
+    private fun tokens(b: Binding): McpTokenSource {
+        val id = b.connection.id
+        val refresh = grantRefreshes[id]?.takeIf { it.revision == b.version }
+            ?: GrantRefresh(b.version).also { grantRefreshes[id] = it }
+        return McpRefreshingTokens(oauth, lock = refresh.lock,
+            read = { mutex.withLock { currentLocked(b).grant } },
+            replace = { expected, grant -> mutex.withLock {
+                check(admissionAllowedLocked() && grantRefreshes[id] === refresh)
+                val current = credentials { store.read() }.first { it.id == id }
+                check(current.revision == refresh.revision && current.grant?.access == expected)
+                val next = current.authorization(grant, current.login, current.loginTarget)
+                if (grant == null) installOAuthLocked(next) else credentials { store.save(next) }
+            } })
     }
     private fun client(b: Binding): McpClient {
         val connection = b.connection

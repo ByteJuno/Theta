@@ -48,13 +48,15 @@ interface McpTokenSource {
 
 /** One instance per live connection, shared by directory, tool and notification clients. */
 class McpRefreshingTokens(private val protocol: McpOAuthProtocol, private val read: suspend () -> McpGrant?,
-    private val replace: suspend (String, McpGrant?) -> Unit) : McpTokenSource {
-    private val lock = Mutex()
+    private val replace: suspend (String, McpGrant?) -> Unit, private val lock: Mutex = Mutex()) : McpTokenSource {
     override suspend fun access(rejected: String?): String = withContext(Dispatchers.IO) { lock.withLock {
         val current = read() ?: throw McpLoginRequired()
         if (current.expires > System.currentTimeMillis() && rejected != current.access) return@withLock current.access
         val refreshed = try { protocol.refresh(current) }
-            catch (invalid: McpLoginRequired) { replace(current.access, null); throw invalid }
+            catch (invalid: McpLoginRequired) {
+                withContext(NonCancellable) { replace(current.access, null) }
+                throw invalid
+            }
         // The server may already have invalidated the old refresh token. Finish the
         // conditional save even if the initiating directory request was superseded.
         withContext(NonCancellable) { replace(current.access, refreshed) }
