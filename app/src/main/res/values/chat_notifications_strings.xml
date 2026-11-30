@@ -1,0 +1,11 @@
+<resources>
+    <string name="chat_capsule_model">Working</string>
+    <string name="chat_capsule_tool">Running</string>
+    <string name="chat_result_channel">Chat results</string>
+    <string name="chat_result_quiet_channel">Quiet chat results</string>
+    <string name="chat_result_success">Reply ready</string>
+    <string name="chat_result_failure">Chat run failed</string>
+    <string name="chat_result_stopped">Chat run stopped</string>
+    <string name="chat_result_paused">Chat run paused</string>
+    <string name="chat_result_open">Open the conversation for details.</string>
+</resources>

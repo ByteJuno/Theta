@@ -20,6 +20,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
     quick: io.github.bytejuno.thetacore.entry.QuickEntryControls? = null,
     gallery: () -> Unit, camera: () -> Unit, files: () -> Unit) {
     val owner = host.chat
+    val requestNotifications = rememberChatNotificationRequest()
     val scope = rememberCoroutineScope()
     val persona = rememberChatPersonaSelection(host)
     val settings = rememberSettingsNavigator()
@@ -53,6 +54,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         send = { if (!locked() && state.sessionId != null) {
             val text = composer.input; val images = composer.images; val receipt = drafts.receipt(state.sessionId)
             composer.error = null; launchTask { owner.send(text, images, receipt, composer.documents.toList()) }
+            requestNotifications()
         } }, stop = { owner.stop() }, plugins = onPlugins,
         settings = { settings.open(SettingsDestination.HOME) }, providers = { settings.open(SettingsDestination.PROVIDERS) },
         approvalSettings = { settings.open(SettingsDestination.SAFETY) },
@@ -88,6 +90,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
             }
         })
     val destination = settings.navigation.current
+    ChatSessionNavigation(owner, state.sessionId, destination == null)
     CompositionLocalProvider(LocalToolInputDrafts provides toolInputDrafts) {
         io.github.bytejuno.thetacore.voice.ChatVoicePlayback(state, destination == null) {
             pages.SaveableStateProvider(destination ?: SettingsDestination.CHAT) {

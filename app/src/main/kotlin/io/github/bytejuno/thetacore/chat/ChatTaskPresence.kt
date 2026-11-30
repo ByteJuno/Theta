@@ -22,6 +22,7 @@ internal fun taskProgress(records: Collection<InvocationRecord>): ChatTaskProgre
 internal interface ChatTaskPresence {
     suspend fun update(executionId: String, progress: ChatTaskProgress)
     suspend fun finish(executionId: String, waiting: ChatTaskProgress?)
+    suspend fun result(sessionId: String, executionId: String, state: ChatState, notice: Int, attention: Boolean) = Unit
 
     object None : ChatTaskPresence {
         override suspend fun update(executionId: String, progress: ChatTaskProgress) = Unit
