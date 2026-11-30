@@ -67,6 +67,7 @@ internal fun ChatMessageActions(message: Message, snapshot: ChatUiSnapshot, acti
         if (message.role == Role.ASSISTANT && text.isNotEmpty()) IconButton(onClick = ::copyText) {
             Icon(painterResource(R.drawable.ic_chat_copy), copyLabel, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        if (message.role == Role.ASSISTANT) io.github.bytejuno.thetacore.voice.ReadAloudAction(message)
         Box {
             IconButton(onClick = { menu = true }) {
                 Icon(painterResource(R.drawable.ic_session_more), strings.get(R.string.chat_message_actions),
@@ -83,7 +84,6 @@ internal fun ChatMessageActions(message: Message, snapshot: ChatUiSnapshot, acti
                 })
             }
         }
-        if (message.role == Role.ASSISTANT) io.github.bytejuno.thetacore.voice.ReadAloudAction(message)
     }
     if (snapshot.chat.forkBlocked || snapshot.chat.pending) Text(strings.get(R.string.chat_controls_recovery_required), style = MaterialTheme.typography.bodySmall)
     if (editing) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {

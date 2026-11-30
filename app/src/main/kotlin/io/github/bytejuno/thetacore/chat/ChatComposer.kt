@@ -65,12 +65,16 @@ internal fun ChatComposerSurface(compact: Boolean, snapshot: ChatUiSnapshot, act
                     IconButton(onClick = { attachments = true }, enabled = attach) {
                         Icon(painterResource(R.drawable.ic_chat_attach), strings.get(R.string.chat_add_attachment))
                     }
-                    DropdownMenu(expanded = attachments && attach, onDismissRequest = { attachments = false }) {
+                    DropdownMenu(expanded = attachments && attach, onDismissRequest = { attachments = false },
+                        shape = MaterialTheme.shapes.medium) {
                         DropdownMenuItem(text = { Text(strings.get(R.string.chat_image_add_photo)) },
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_chat_gallery), null) },
                             enabled = draft.images.size < MAX_USER_IMAGES_PER_MESSAGE, onClick = { attachments = false; actions.gallery() })
                         DropdownMenuItem(text = { Text(strings.get(R.string.chat_image_take_photo)) },
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_chat_camera), null) },
                             enabled = draft.images.size < MAX_USER_IMAGES_PER_MESSAGE, onClick = { attachments = false; actions.camera() })
                         DropdownMenuItem(text = { Text(strings.get(R.string.document_choose)) },
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_chat_file), null) },
                             enabled = draft.documents.size < io.github.bytejuno.thetacore.agent.ledger.DocumentLimits.PER_MESSAGE,
                             onClick = { attachments = false; actions.files() })
                     }

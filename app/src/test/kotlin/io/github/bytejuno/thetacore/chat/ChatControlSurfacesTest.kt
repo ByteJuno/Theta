@@ -40,7 +40,11 @@ class ChatControlSurfacesTest {
             var selected: Pair<ChatForkPoint, String?>? = null
             var queued: Boolean? = null
             var cancelled = false
+            var approvalOpened = false
+            var balanced = false
+            var pickedFile = false
             val actions = actions().copy(fork = { point, text -> selected = point to text }, queue = { queued = it },
+                approvalSettings = { approvalOpened = true }, balanced = { balanced = true }, files = { pickedFile = true },
                 cancelQueue = { cancelled = true; state = state.copy(queued = null) })
             view.setContent {
                 CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
@@ -48,6 +52,7 @@ class ChatControlSurfacesTest {
                         val snapshot = ChatUiSnapshot(state, ModelSelectionState(), ChatApprovalSettings(), ChatPersonaState(busy = false), "",
                             ChatDraftSnapshot("next", emptyList(), null), 0)
                         ChatWindowLayout { compact ->
+                            ChatFullAutoBanner(actions.approvalSettings, actions.balanced)
                             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { ChatMessage(message, snapshot, actions) }
                             ChatComposerSurface(compact, snapshot, actions)
                         }
@@ -60,6 +65,19 @@ class ChatControlSurfacesTest {
                 assertTrue(node.fetchSemanticsNode().boundsInRoot.height >= 40f)
                 node.performClick()
             }
+            val warning = node(R.string.chat_full_auto_banner)
+            val switch = rule.onNodeWithContentDescription(activity.getString(R.string.chat_full_auto_switch_balanced))
+            val warningBounds = warning.fetchSemanticsNode().boundsInRoot
+            val switchBounds = switch.fetchSemanticsNode().boundsInRoot
+            assertTrue(warningBounds.right <= switchBounds.left)
+            assertTrue(warningBounds.center.y in switchBounds.top..switchBounds.bottom)
+            click(warning)
+            click(switch)
+            click(rule.onNodeWithContentDescription(activity.getString(R.string.chat_add_attachment)))
+            node(R.string.chat_image_add_photo).assertIsDisplayed()
+            node(R.string.chat_image_take_photo).assertIsDisplayed()
+            click(node(R.string.document_choose))
+            rule.runOnIdle { assertTrue(approvalOpened && balanced && pickedFile) }
             click(rule.onNodeWithContentDescription(activity.getString(R.string.chat_message_actions)).performScrollTo())
             click(node(R.string.chat_controls_edit_resend))
             val editor = rule.onNode(hasSetTextAction() and hasText("typo")).performScrollTo()

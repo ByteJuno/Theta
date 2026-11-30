@@ -405,7 +405,7 @@
     <string name="chat_approval_root_long_term_desc">When enabled, Root approval cards also offer Allow for session and Allow always. Off by default.</string>
     <string name="chat_approval_safety_invariants">Explicit deny rules, unverified unknown side effects, and unattended background tasks never inherit Balanced or Full-auto relaxations.</string>
     <string name="chat_approval_save_failed">Could not save approval settings.</string>
-    <string name="chat_full_auto_banner">Full-auto approval is active · Device control and Root tools run without prompts</string>
+    <string name="chat_full_auto_banner">Full auto · Device control &amp; Root: no prompts</string>
     <string name="chat_full_auto_switch_balanced">Switch to Balanced</string>
     <string name="chat_root_long_term_hint">Session and permanent Root grants are off. Enable multi-call Root grants in Approval mode settings if needed.</string>
     <string name="chat_root_long_term_disabled">Multi-call Root grants are disabled in Approval mode settings.</string>
