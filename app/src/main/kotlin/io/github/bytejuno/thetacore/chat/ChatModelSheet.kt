@@ -25,7 +25,7 @@ internal fun ChatModelSheet(snapshot: ChatUiSnapshot, actions: ChatUiActions, cl
         busy, state.error, close, select = { ref ->
             requested = ref
             actions.selectModel(requireNotNull(ref))
-        }, manage = { close(); actions.providers() })
+        }, manage = { close(); actions.providers() }, sessionWindow = snapshot.chat.contextWindowTokens)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

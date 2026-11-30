@@ -446,7 +446,7 @@
     <string name="chat_profile_switch_title">Switch model profile</string>
     <string name="chat_profile_switch_notice">Applies to subsequent runs only; active tasks are never modified mid-run.</string>
     <string name="chat_profile_active_badge">Active profile</string>
-    <string name="chat_profile_manage">Manage profiles</string>
+    <string name="chat_profile_manage">Manage providers &amp; models</string>
     <string name="chat_provider_no_auth">No authentication (local endpoint)</string>
     <string name="chat_provider_no_auth_notice">Requests are sent without an Authorization header. Disable to enter an API key.</string>
     <string name="chat_system_prompt">Custom system prompt (optional)</string>
