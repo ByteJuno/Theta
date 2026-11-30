@@ -76,11 +76,27 @@ class ColdScreenRootTest {
         assertEquals(1, count.get())
     }
 
+    @Test fun coldRecheckHonorsHostRootApprovalInBothModes() = runBlocking {
+        val gate = ScreenRootConfirmation { error("denial must prevent the identity check") }
+        gate.record(temporary.root, true)
+        for (unattended in listOf(false, true)) {
+            val requests = mutableListOf<ToolRisk>()
+            val caller = ToolEnv("run", "session", "call", unattended, { _, _ -> }, { _, risk ->
+                requests.add(risk)
+                false
+            })
+            assertFalse(gate.confirm(temporary.root, { false }, { error("unexpected confirmation") }) {
+                caller.approveRootRecheck("Confirm root")
+            })
+            assertEquals(listOf(ToolRisk.ROOT), requests)
+        }
+    }
+
     private class Client(@Volatile var running: Boolean, val code: Int) : Process() {
-        var killed = false
+        val killRequested = CompletableDeferred<Unit>()
         override fun isAlive() = running
         override fun exitValue(): Int { check(!running); return code }
-        override fun destroy() { killed = true }
+        override fun destroy() { killRequested.complete(Unit) }
         override fun destroyForcibly(): Process { destroy(); return this }
         override fun waitFor() = error("must not block waiting for a receipt")
         override fun getOutputStream() = error("stdin is redirected")
@@ -129,19 +145,29 @@ class ColdScreenRootTest {
         var starts = 0
         val started = CompletableDeferred<Unit>()
         val check = RootIdentityCheck(75) { starts++; client }
-        assertFalse(withTimeout(2_000) { check.check(temporary.root) })
-        assertTrue(client.killed)
-        assertFalse(check.check(temporary.root))
+        val timed = async { check.check(temporary.root) }
+        try {
+            withTimeout(2_000) { client.killRequested.await() }
+            assertFalse(timed.isCompleted)
+        } finally {
+            client.running = false
+        }
+        assertFalse(withTimeout(2_000) { timed.await() })
         assertEquals(1, starts)
-        client.running = false
         assertFalse(check.check(temporary.root))
         assertEquals(2, starts)
         client = Client(true, 0)
         val pending = RootIdentityCheck { started.complete(Unit); client }
         val job = launch { pending.check(temporary.root) }
         started.await()
-        job.cancelAndJoin()
-        assertTrue(client.killed)
+        job.cancel()
+        try {
+            withTimeout(2_000) { client.killRequested.await() }
+            assertFalse(job.isCompleted)
+        } finally {
+            client.running = false
+        }
+        withTimeout(2_000) { job.join() }
         assertTrue(temporary.root.listFiles()!!.isEmpty())
     }
 }

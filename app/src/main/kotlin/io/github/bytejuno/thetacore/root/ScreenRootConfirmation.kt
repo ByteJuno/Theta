@@ -51,12 +51,7 @@ internal class RootIdentityCheck(
         }.start()
     },
 ) {
-    // Called by a single confirmation flight. A killed client may still be retiring.
-    private var retiring: Process? = null
-
     suspend fun check(directory: File): Boolean {
-        if (retiring?.isAlive == true) return false
-        retiring = null
         return try {
             val output = File.createTempFile("uid-", ".tmp", directory)
             try {
@@ -71,8 +66,10 @@ internal class RootIdentityCheck(
                     } ?: false
                 } finally {
                     if (process.isAlive) {
-                        retiring = process
-                        process.destroyForcibly()
+                        withContext(NonCancellable + Dispatchers.IO) {
+                            process.destroyForcibly()
+                            while (process.isAlive) delay(20)
+                        }
                     }
                 }
             } finally {

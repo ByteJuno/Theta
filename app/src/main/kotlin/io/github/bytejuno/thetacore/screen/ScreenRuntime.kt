@@ -4,9 +4,12 @@ import android.content.Context
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.root.*
 import io.github.bytejuno.thetacore.sdk.Tool
+import io.github.bytejuno.thetacore.sdk.ToolEnv
 import io.github.bytejuno.thetacore.sdk.ToolRisk
 import kotlinx.coroutines.*
 import java.io.File
+
+internal suspend fun ToolEnv.approveRootRecheck(summary: String) = requestApproval(summary, ToolRisk.ROOT)
 
 internal object ScreenRuntime {
     @Volatile var captureVisibilityHook: ScreenCaptureVisibilityHook? = null
@@ -33,7 +36,7 @@ internal object ScreenRuntime {
         }
         val control = ScreenController(root, accessibility, { app.getString(R.string.screen_permission_required) }, visibility) { env ->
             RootRuntime.confirmForScreen(app) {
-                !env.unattended || env.requestApproval(app.getString(R.string.screen_root_recheck), ToolRisk.ROOT)
+                env.approveRootRecheck(app.getString(R.string.screen_root_recheck))
             }
         }
         val appBackend = object : ScreenControlBackend {
