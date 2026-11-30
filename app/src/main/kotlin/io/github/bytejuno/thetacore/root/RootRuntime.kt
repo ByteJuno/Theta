@@ -23,10 +23,18 @@ internal object RootRuntime {
     val readiness = readyState.asStateFlow()
     val rootReady get() = readiness.value
     fun markUnavailable() { readyState.value = false }
+    private val screenConfirmation = ScreenRootConfirmation(RootIdentityCheck()::check)
+    suspend fun confirmForScreen(context: Context, permitted: suspend () -> Boolean) =
+        screenConfirmation.confirm(context.noBackupFilesDir, { rootReady }, { readyState.value = true }, permitted)
+
+    private fun explicitResult(context: Context, confirmed: Boolean) {
+        screenConfirmation.record(context.noBackupFilesDir, confirmed)
+        readyState.value = confirmed
+    }
     private val permissionState = MutableStateFlow(RootPermissionState())
     val permissionCheck = permissionState.asStateFlow()
     fun tool(context: Context) = HostRootTool(RootBridge(
-        SuRootBackend(File(context.noBackupFilesDir, "root-calls")), onRootConfirmed = { readyState.value = it },
+        SuRootBackend(File(context.noBackupFilesDir, "root-calls")), onRootConfirmed = { explicitResult(context, it) },
     ))
 
     /** User action only. Keep the guard until RootBridge has joined actual process cleanup. */
@@ -39,7 +47,6 @@ internal object RootRuntime {
         return try {
             val result = withContext(Dispatchers.IO) {
                 RootBridge(RootBackend { command -> backend.start(command).also { cleanupConfirmed = false } },
-                    onRootConfirmed = { readyState.value = it },
                     onCleanupPending = { outcome ->
                         readyState.value = false
                         permissionState.update { it.copy(result = when (outcome) {
@@ -59,6 +66,7 @@ internal object RootRuntime {
                 result.outcome == RootOutcome.CANCELLED -> RootPermissionCheck.CANCELLED
                 else -> RootPermissionCheck.FAILED
             }
+            withContext(Dispatchers.IO) { explicitResult(context, answer == RootPermissionCheck.CONFIRMED) }
             permissionState.update { it.copy(result = answer) }
             answer
         } catch (cancelled: CancellationException) {

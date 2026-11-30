@@ -1,0 +1,147 @@
+package io.github.bytejuno.thetacore.screen
+
+import io.github.bytejuno.thetacore.root.RootIdentityCheck
+import io.github.bytejuno.thetacore.root.ScreenRootConfirmation
+import io.github.bytejuno.thetacore.sdk.*
+import java.io.*
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.*
+import kotlinx.serialization.json.buildJsonObject
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class ColdScreenRootTest {
+    @get:Rule val temporary = TemporaryFolder()
+    private val env = ToolEnv("run", "session", "call", false, { _, _ -> })
+    private class Backend(val name: String, override var ready: Boolean) : ScreenControlBackend {
+        val calls = mutableListOf<String>()
+        override suspend fun execute(action: ScreenAction): ScreenReply {
+            calls += action.name
+            return ScreenReply(ToolResult(name))
+        }
+    }
+
+    @Test fun coldCaptureRequiresPriorConfirmationAndLiveUidBeforeRouting() = runBlocking {
+        val directory = temporary.root
+        val calls = AtomicInteger()
+        var uidConfirmed = false
+        val cold = ScreenRootConfirmation { calls.incrementAndGet(); uidConfirmed }
+        val root = Backend("root", false)
+        val access = Backend("access", true)
+        var permitted = true
+        val tool = ScreenTool("screen_capture", ScreenController(root, access, { "missing" }) {
+            cold.confirm(directory, { root.ready }, { root.ready = true }, { permitted })
+        })
+        val args = buildJsonObject {}
+        assertEquals("access", tool.call(args, env).text)
+        assertEquals(0, calls.get())
+        // A different runtime made the explicit observation, before the simulated restart.
+        ScreenRootConfirmation { error("unexpected check") }.record(directory, true)
+        assertEquals("screen_capture", tool.spec.name)
+        assertFalse(root.ready)
+        assertEquals(0, calls.get())
+        permitted = false
+        assertEquals("access", tool.call(args, env).text)
+        assertEquals(0, calls.get())
+        permitted = true
+        assertEquals("access", tool.call(args, env).text)
+        assertEquals(1, calls.get())
+        access.ready = false
+        assertTrue(tool.call(args, env).isError)
+        uidConfirmed = true
+        assertEquals("root", tool.call(args, env).text)
+        assertEquals("root", tool.call(args, env).text)
+        assertEquals(3, calls.get())
+        assertEquals(listOf("screen_capture", "screen_capture"), root.calls)
+    }
+
+    @Test fun concurrentColdCallsShareOneIdentityResult() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Boolean>()
+        val permitted = CompletableDeferred<Unit>()
+        val count = AtomicInteger()
+        val ready = AtomicBoolean()
+        val cold = ScreenRootConfirmation { count.incrementAndGet(); entered.complete(Unit); finish.await() }
+        cold.record(temporary.root, true)
+        val first = async { cold.confirm(temporary.root, ready::get, { ready.set(true) }, { true }) }
+        entered.await()
+        val second = async { cold.confirm(temporary.root, ready::get, { ready.set(true) }, { permitted.complete(Unit); true }) }
+        permitted.await()
+        finish.complete(true)
+        assertTrue(first.await())
+        assertTrue(second.await())
+        assertEquals(1, count.get())
+    }
+
+    private class Client(@Volatile var running: Boolean, val code: Int) : Process() {
+        var killed = false
+        override fun isAlive() = running
+        override fun exitValue(): Int { check(!running); return code }
+        override fun destroy() { killed = true }
+        override fun destroyForcibly(): Process { destroy(); return this }
+        override fun waitFor() = error("must not block waiting for a receipt")
+        override fun getOutputStream() = error("stdin is redirected")
+        override fun getInputStream() = error("stdout is redirected")
+        override fun getErrorStream() = error("stderr is redirected")
+    }
+
+    @Test fun noReceiptMissingSuNonRootAndMalformedOutputFailClosedThenRetry() = runBlocking {
+        var code = 1
+        var output = ""
+        var missing = true
+        val check = RootIdentityCheck { file ->
+            if (missing) throw IOException("no su")
+            file.writeText(output)
+            Client(false, code)
+        }
+        assertFalse(check.check(temporary.root))
+        missing = false
+        assertFalse(check.check(temporary.root))
+        code = 0
+        for (bad in listOf("", "2000\n", "0\nextra")) {
+            output = bad
+            assertFalse(check.check(temporary.root))
+        }
+        output = "0\n"
+        assertTrue(check.check(temporary.root))
+        assertTrue(temporary.root.listFiles()!!.isEmpty())
+    }
+
+    @Test fun realClientCanExitWithoutReceiptThenReturnUidOnNextCall() = runBlocking {
+        val windows = System.getProperty("os.name").startsWith("Windows")
+        var deny = true
+        val check = RootIdentityCheck { file ->
+            val command = if (windows) listOf("cmd.exe", "/d", "/c", if (deny) "exit 1" else "echo 0")
+                else listOf("/bin/sh", "-c", if (deny) "exit 1" else "echo 0")
+            ProcessBuilder(command).redirectOutput(file).redirectErrorStream(true).start()
+        }
+        assertFalse(check.check(temporary.root))
+        deny = false
+        assertTrue(check.check(temporary.root))
+        assertTrue(temporary.root.listFiles()!!.isEmpty())
+    }
+
+    @Test fun timeoutAndCancellationRetainRetiringClientAndCleanScratch() = runBlocking {
+        var client = Client(true, 0)
+        var starts = 0
+        val started = CompletableDeferred<Unit>()
+        val check = RootIdentityCheck(75) { starts++; client }
+        assertFalse(withTimeout(2_000) { check.check(temporary.root) })
+        assertTrue(client.killed)
+        assertFalse(check.check(temporary.root))
+        assertEquals(1, starts)
+        client.running = false
+        assertFalse(check.check(temporary.root))
+        assertEquals(2, starts)
+        client = Client(true, 0)
+        val pending = RootIdentityCheck { started.complete(Unit); client }
+        val job = launch { pending.check(temporary.root) }
+        started.await()
+        job.cancelAndJoin()
+        assertTrue(client.killed)
+        assertTrue(temporary.root.listFiles()!!.isEmpty())
+    }
+}
