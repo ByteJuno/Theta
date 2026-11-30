@@ -1,0 +1,74 @@
+package io.github.bytejuno.thetacore.plugin
+
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import io.github.bytejuno.thetacore.chat.ImageAttachments
+import io.github.bytejuno.thetacore.memory.memoryTools
+import io.github.bytejuno.thetacore.plugin.tools.AndroidScreenBackend
+import io.github.bytejuno.thetacore.plugin.tools.HostImageGenerationTool
+import io.github.bytejuno.thetacore.root.RootRuntime
+import io.github.bytejuno.thetacore.screen.ScreenRuntime
+import io.github.bytejuno.thetacore.utility.androidUtilityTools
+import io.github.bytejuno.thetacore.web.WebRuntime
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.nio.file.Files
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33])
+class HostToolStartupTest {
+    @Test fun productionHostToolsInitializeAndFreezeCatalog() = runBlocking {
+        val app = RuntimeEnvironment.getApplication()
+        val directory = Files.createTempDirectory("theta-host-startup")
+        val budget = PluginExecutionBudget()
+        try {
+            AndroidAgentStore.open(directory.toFile(), BundledSQLiteDriver()).use { store ->
+                val service = HostToolBridgeRoot(budget).initialize(
+                    screenBackend = AndroidScreenBackend(app),
+                    imageTool = { HostImageGenerationTool(ImageAttachments((it as AndroidAgentStore).privateImages)) },
+                    skillReader = { _, _, _ -> "" },
+                    rootTool = RootRuntime.tool(app),
+                    webTools = WebRuntime.tools(app),
+                    screenTools = ScreenRuntime.tools(app),
+                    utilityTools = androidUtilityTools(app),
+                    memoryTools = { memoryTools(app, it) },
+                ) { store }
+                val keys = service.catalog.freeze("startup-check").values.mapTo(linkedSetOf()) { it.toolKey }
+                for (expected in listOf(
+                    "host/clock",
+                    "host/root_shell",
+                    "host/web_fetch",
+                    "host/web_search",
+                    "host/screen_capture",
+                    "host/screen_ui_tree",
+                    "host/app_list",
+                    "host/screen_tap",
+                    "host/screen_long_press",
+                    "host/screen_swipe",
+                    "host/screen_key",
+                    "host/app_launch",
+                    "host/screen_input_text",
+                    "host/clipboard_read",
+                    "host/clipboard_write",
+                    "host/device_open_url",
+                    "host/memory_search",
+                    "host/memory_save",
+                    "host/memory_delete",
+                    "host/screen_info",
+                    "host/blob_read",
+                    "host/skill_read",
+                    "host/generate_image",
+                )) {
+                    assertTrue("Missing host tool $expected in $keys", expected in keys)
+                }
+            }
+        } finally {
+            budget.close()
+            directory.toFile().deleteRecursively()
+        }
+    }
+}
