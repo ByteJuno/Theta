@@ -90,7 +90,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
             }
         })
     val destination = settings.navigation.current
-    if (destination == null) ObserveChatResultSession(state.sessionId)
+    ChatSessionNavigation(owner, state.sessionId, destination == null)
     CompositionLocalProvider(LocalToolInputDrafts provides toolInputDrafts) {
         io.github.bytejuno.thetacore.voice.ChatVoicePlayback(state, destination == null) {
             pages.SaveableStateProvider(destination ?: SettingsDestination.CHAT) {

@@ -8,3 +8,5 @@ Full scripts/preflight.py passed in 4m 57s using JDK 25, strict configuration ca
 Earlier failed attempts and JVM crash reports are preserved outside Git in event-runs/c6c2d2ae-abc9-4786-9523-69834cd686ec. API 36 eligibility required conditional notification colorization on this framework revision. Windows native SQLite in WorkTaskSchedulerTest required the ASCII temp setup.
 
 APK and APK SHA: not generated. Visual and device verification pending for Android 16/ColorOS capsule promotion, locked-screen redaction, notification tap through to its session and the Android 13+ permission dialog. No phone or emulator operated.
+
+Review round 1 (no writer returns): On 7942299, a GPU navigation probe started with results for A and B, tapped B, opened B and found no notifications left. After guarding result clearing during navigation, the same probe found only A remaining. The probe, navigation regression and chat notification tests passed (6 tests, 0 failures).
