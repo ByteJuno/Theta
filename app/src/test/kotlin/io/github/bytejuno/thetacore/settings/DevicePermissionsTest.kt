@@ -8,7 +8,10 @@ import android.provider.Settings
 import io.github.bytejuno.thetacore.plugin.openAccessibilitySettings
 import io.github.bytejuno.thetacore.overlay.openFloatingPermissionSettings
 import io.github.bytejuno.thetacore.root.*
+import io.github.bytejuno.thetacore.screen.RootScreenBackend
+import io.github.bytejuno.thetacore.screen.ScreenAction
 import io.github.bytejuno.thetacore.screen.ThetaAccessibilityService
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import java.io.ByteArrayInputStream
@@ -60,6 +63,14 @@ class DevicePermissionsTest {
         assertFalse(RootRuntime.rootReady)
         assertEquals(RootPermissionCheck.UNAVAILABLE, RootRuntime.checkPermission(context, RootBackend { throw java.io.IOException() }))
         assertFalse(RootRuntime.rootReady); assertFalse(RootRuntime.permissionCheck.value.inFlight)
+    }
+
+    @Test fun captureAfterRootDenialClearsPreviousReadiness() = runBlocking {
+        assertEquals(RootPermissionCheck.CONFIRMED, RootRuntime.checkPermission(context, RootBackend { Process() }))
+        val root = RootScreenBackend(context, RootBridge(RootBackend { Process(false) }))
+        val reply = root.execute(ScreenAction("screen_capture", buildJsonObject {}))
+        assertTrue(reply.unavailableBeforeStart)
+        assertFalse(root.ready)
     }
 
     @Test fun duplicateCheckIsRejectedUntilCancelledWorkerActuallyExits() = runBlocking<Unit> {

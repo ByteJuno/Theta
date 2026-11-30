@@ -22,6 +22,7 @@ internal object RootRuntime {
     private val readyState = MutableStateFlow(false)
     val readiness = readyState.asStateFlow()
     val rootReady get() = readiness.value
+    fun markUnavailable() { readyState.value = false }
     private val permissionState = MutableStateFlow(RootPermissionState())
     val permissionCheck = permissionState.asStateFlow()
     fun tool(context: Context) = HostRootTool(RootBridge(
