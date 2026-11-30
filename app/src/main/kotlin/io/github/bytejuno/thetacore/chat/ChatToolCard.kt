@@ -50,6 +50,7 @@ internal fun ToolCard(
         ChatThemeChip(onClick = { expanded = true }, label = {
             Text(strings.get(R.string.chat_tool_capsule, call.name, strings.get(toolState(record))), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }, modifier = Modifier.fillMaxWidth())
+        ScreenPermissionReminder(record, actions.devicePermissions)
         return
     }
     val details: @Composable () -> Unit = {
@@ -57,6 +58,7 @@ internal fun ToolCard(
             val imageCall = record?.input?.definition?.toolKey == IMAGE_TOOL_KEY
             Text(if (imageCall) strings.get(R.string.chat_image_title) else call.name, style = MaterialTheme.typography.titleSmall)
             Text(strings.get(toolState(record))) // never hidden by collapsing details
+            ScreenPermissionReminder(record, actions.devicePermissions)
             if (visible && record?.state == Status.RUNNING && progress != null) {
                 if (progress.text.isNotBlank()) {
                     Text(if (record.input.definition?.source == Source.MCP && progress.text == MCP_PROGRESS_RUNNING)

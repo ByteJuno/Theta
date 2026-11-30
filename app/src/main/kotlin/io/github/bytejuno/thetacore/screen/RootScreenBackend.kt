@@ -46,7 +46,10 @@ internal class RootScreenBackend(
                 else -> return@withContext unavailableScreenReply("Unsupported root screen action")
             }
             val result = bridge.execute(command, 25_000)
-            if (!result.commandStarted) return@withContext unavailableScreenReply(context.getString(R.string.screen_permission_required))
+            if (!result.commandStarted) {
+                RootRuntime.markUnavailable()
+                return@withContext unavailableScreenReply(context.getString(R.string.screen_permission_required))
+            }
             if (action.name == "screen_input_text" && result.outcome == RootOutcome.COMPLETED && result.exitCode == 78)
                 return@withContext unavailableScreenReply(context.getString(R.string.screen_focus_required))
             if (result.outcome != RootOutcome.COMPLETED || result.exitCode != 0) {

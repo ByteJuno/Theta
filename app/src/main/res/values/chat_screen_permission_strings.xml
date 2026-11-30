@@ -1,0 +1,4 @@
+<resources>
+    <string name="chat_screen_permission_hint">Enable Theta screen control in Accessibility to read the screen and take screenshots without Root.</string>
+    <string name="chat_device_permissions">Device permissions</string>
+</resources>
