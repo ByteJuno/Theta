@@ -1,0 +1,4 @@
+<resources>
+    <string name="chat_screen_permission_hint">在无障碍设置中启用「Theta 屏幕控制」，即可免 Root 读取屏幕内容和截图。</string>
+    <string name="chat_device_permissions">设备权限</string>
+</resources>
