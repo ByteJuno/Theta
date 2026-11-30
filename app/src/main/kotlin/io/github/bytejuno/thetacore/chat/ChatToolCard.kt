@@ -45,7 +45,7 @@ internal fun ToolCard(
     var expanded by rememberSaveable(call.binding.callId) { mutableStateOf(false) }
     val forced = forceToolExpanded(record, inputRequest != null) || recovery != null
     val visible = expanded || forced
-    val title = builtinToolTitle(call.name)?.let { strings.get(it) } ?: call.name
+    val title = builtinToolTitle(call.name, record)?.let { strings.get(it) } ?: call.name
     if (!visible) {
         ChatToolPill(title, toolState(record)) { expanded = true }
         ScreenPermissionReminder(record, actions.devicePermissions)

@@ -13,6 +13,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.Density
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.agent.execution.ModelToolNames
 import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.screen.ThetaAccessibilityService
@@ -47,7 +48,9 @@ class ScreenPermissionReminderTest {
             }
             val error = activity.createConfigurationContext(oldLanguage).getString(R.string.screen_permission_required)
             val binding = BindingValue.copyOf(callBinding("test", "request", "response", 0, "wire"))
-            val definition = FrozenDefinition("host/$tool", "host_$tool", tool, "", "{}", Risk.READ, Source.FIRST_PARTY,
+            val key = "host/$tool"
+            val alias = ModelToolNames.allocate(listOf(key, "host.screen/ui_tree")).getValue(key)
+            val definition = FrozenDefinition(key, alias, tool, "", "{}", Risk.READ, Source.FIRST_PARTY,
                 "host", "1", 1, false, "screen", false, null)
             val input = InvocationInput(binding, "chain", "session", "run", "step", 0, "{}", definition, false, Risk.READ)
             val failure = LogicalResult(Status.FAILED, Effect.NONE, error, false)
