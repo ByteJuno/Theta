@@ -77,8 +77,11 @@ class SettingsIntegrationScreenTest {
             rule.runOnIdle { redraw = true }; rule.waitForIdle()
             assertEquals(0, checks)
             rule.onNodeWithText(activity.getString(R.string.device_root_check)).performScrollTo().performClick()
-            rule.waitForIdle(); assertEquals(1, checks)
-            rule.onNodeWithText(activity.getString(R.string.device_root_unavailable)).assertExists()
+            val unavailable = activity.getString(R.string.device_root_unavailable)
+            rule.waitUntil(timeoutMillis = 5_000) {
+                rule.onAllNodesWithText(unavailable).fetchSemanticsNodes().size == 1
+            }
+            assertEquals(1, checks)
         }
     }
 
