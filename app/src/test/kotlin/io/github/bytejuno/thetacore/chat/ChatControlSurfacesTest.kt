@@ -93,12 +93,15 @@ class ChatControlSurfacesTest {
             val result = message(Role.TOOL, toolResultPart(binding.callId, "12:00"))
             val opaque = message(Role.ASSISTANT, textPart(" "), reasoningPart(null, null))
             val reply = message(Role.ASSISTANT, textPart("It is noon."))
-            var messages by mutableStateOf(listOf(user, call, result, opaque, reply))
+            var chat by mutableStateOf(ChatState(loading = false, sessionId = "s",
+                messages = listOf(user, call, result, opaque, reply), historyRevision = 1))
+            var selected: ChatForkPoint? = null
+            val actions = actions().copy(fork = { point, _ -> selected = point })
             view.setContent {
-                val snapshot = ChatUiSnapshot(ChatState(loading = false, sessionId = "s", messages = messages),
+                val snapshot = ChatUiSnapshot(chat,
                     ModelSelectionState(), ChatApprovalSettings(), ChatPersonaState(busy = false), "",
                     ChatDraftSnapshot("", emptyList(), null), 0)
-                MaterialTheme { Column { ChatReadingFlow(snapshot, actions()) } }
+                MaterialTheme { Column { ChatReadingFlow(snapshot, actions) } }
             }
             val menus = rule.onAllNodesWithContentDescription(activity.getString(R.string.chat_message_actions))
             menus.assertCountEquals(2)
@@ -107,7 +110,16 @@ class ChatControlSurfacesTest {
             rule.onNodeWithText("12:00").assertDoesNotExist()
             val replyNode = rule.onNodeWithText("It is noon.").assertIsDisplayed()
             val replyTop = replyNode.fetchSemanticsNode().boundsInRoot.top
-            rule.runOnIdle { messages = listOf(user, call, reply) }
+            rule.runOnIdle {
+                chat = chat.copy(historyRevision = 2, messages = listOf(user, call, result, opaque,
+                    message(Role.ASSISTANT, textPart("It is noon."))))
+            }
+            menus[1].performClick()
+            rule.onNodeWithText(activity.getString(R.string.chat_controls_regenerate)).assertIsEnabled().performClick()
+            rule.runOnIdle {
+                assertEquals(ChatForkPoint("s", 2, 4, Role.ASSISTANT), selected)
+                chat = chat.copy(messages = listOf(user, call, reply))
+            }
             assertEquals(replyTop, replyNode.fetchSemanticsNode().boundsInRoot.top, 0f)
             menus[1].performClick()
             rule.onNodeWithText(activity.getString(R.string.chat_controls_regenerate)).assertIsDisplayed()
