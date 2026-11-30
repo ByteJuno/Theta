@@ -319,6 +319,7 @@ def increment(count):
 def responsive_while_blocked(flavor, end_marker):
     require(end_marker not in events(flavor), "Blocking callback finished before responsiveness check")
     # Picker is a real user action independent of the serialized plugin operations.
+    tap("Import plugin")
     tap("Import code APK")
     wait("system file picker opened", lambda: any("documentsui" in n.get("package", "").lower() for n in em.screen()))
     require(end_marker not in events(flavor), "Inconclusive: picker observation missed blocking window")
