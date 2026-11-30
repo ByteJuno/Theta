@@ -52,6 +52,33 @@ class FloatingProgressStateTest {
         s.clear("run"); assertNull(visible)
     }
 
+    @Test fun coldCaptureKeepsApprovalVisibleUntilTheActionStarts() = runBlocking {
+        val s = state()
+        s.present(task(TaskPhase.TOOL, "screen_capture"))
+        val hook = object : ScreenCaptureVisibilityHook {
+            override suspend fun beforeCapture() = s.beforeCapture()
+            override suspend fun afterCapture() = s.afterCapture()
+        }
+        val env = ToolEnv("run", "session", "call", false, { _, _ -> }, { _, _ ->
+            s.present(task(TaskPhase.APPROVAL, "screen_capture"))
+            assertEquals(TaskPhase.APPROVAL, visible?.phase)
+            s.present(task(TaskPhase.TOOL, "screen_capture"))
+            true
+        })
+        val backend = object : ScreenControlBackend {
+            override val ready = false
+            override suspend fun execute(action: ScreenAction): ScreenReply {
+                assertNull(visible)
+                return ScreenReply(ToolResult("captured"))
+            }
+        }
+        val result = ScreenController(backend, backend, { "missing" }, hook) {
+            it.approveRootRecheck("Confirm root")
+        }.execute(ScreenAction("screen_capture", buildJsonObject {}), env)
+        assertEquals("captured", result.text)
+        assertEquals(TaskPhase.TOOL, visible?.phase)
+    }
+
     @Test fun realControllerOrdersHideActionRestoreOnSuccessFailureAndCancellation() = runBlocking {
         for (action in listOf("screen_capture", "screen_tap", "screen_long_press", "screen_swipe"))
           for (outcome in listOf("success", "failure", "cancel")) {

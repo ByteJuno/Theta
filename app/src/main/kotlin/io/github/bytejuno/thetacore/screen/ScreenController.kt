@@ -39,11 +39,13 @@ internal class ScreenController(
     suspend fun execute(action: ScreenAction, env: ToolEnv? = null): ToolResult {
         currentCoroutineContext().ensureActive()
         if (action.name == "screen_ui_tree") return readTree(action, env)
+        // Keep the floating task entry available while a cold check waits for approval.
+        val useRoot = rootAvailable(env)
         // A capsule omitted from a screenshot must not intercept the subsequent tool gesture.
         val hideOverlay = action.name in setOf("screen_capture", "screen_tap", "screen_long_press", "screen_swipe")
         try {
             if (hideOverlay) visibility?.beforeCapture()
-            if (rootAvailable(env)) {
+            if (useRoot) {
                 val reply = root.execute(action)
                 if (!reply.unavailableBeforeStart) return reply.result
             }
