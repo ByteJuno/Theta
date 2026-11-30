@@ -170,4 +170,38 @@ class ScreenToolIntegrationTest {
             assertNull(foreign.reader.read(image.blob))
         }
     }
+
+    @Test fun allScreenToolsRegisterAndAppLaunchStillValidatesPackageName() = runBlocking {
+        val launched = mutableListOf<String>()
+        val backend = object : ScreenControlBackend {
+            override val ready = true
+            override suspend fun execute(action: ScreenAction): ScreenReply {
+                if (action.name == "app_launch") launched += action.text("packageName")
+                return ScreenReply(ToolResult("ok", effect = ToolEffect.APPLIED))
+            }
+        }
+        val control = ScreenController(backend, backend, { "missing" })
+        val all = ScreenTool.descriptions.keys.map { ScreenTool(it, control) }
+        fixture(all) { service ->
+            val frozen = service.catalog.freeze("run").values.associateBy { it.toolKey }
+            assertEquals(ScreenTool.descriptions.keys.map { "host/$it" }.toSet(),
+                frozen.keys.filter { it.startsWith("host/screen_") || it.startsWith("host/app_") }.toSet())
+            val launch = frozen.getValue("host/app_launch")
+            val valid = input(launch, "valid", """{"packageName":"com.example.app"}""")
+            service.prepare(valid); service.dispatch(valid.binding.callId)
+            withTimeout(5000) { service.awaitObservedExit(valid.binding.callId) }
+            assertEquals(Status.SUCCEEDED, service.ledger.get(valid.binding.callId)!!.state)
+            assertEquals(listOf("com.example.app"), launched)
+
+            val short = input(launch, "short", """{"packageName":"ab"}""")
+            assertTrue(service.prepare(short) is Mutation.Applied)
+            assertEquals(Status.REJECTED, service.ledger.get(short.binding.callId)!!.state)
+
+            val invalid = input(launch, "invalid", """{"packageName":"not a package"}""")
+            service.prepare(invalid); service.dispatch(invalid.binding.callId)
+            withTimeout(5000) { service.awaitObservedExit(invalid.binding.callId) }
+            assertEquals(Status.FAILED, service.ledger.get(invalid.binding.callId)!!.state)
+            assertEquals(listOf("com.example.app"), launched)
+        }
+    }
 }

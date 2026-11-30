@@ -73,7 +73,7 @@ internal class ScreenTool(override val id: String, private val controller: Scree
                 stringKey?.let { key -> putJsonObject(key) {
                     put("type", "string"); put("maxLength", 16_384)
                     if (key == "key") putJsonArray("enum") { listOf("back", "home", "recents", "enter").forEach { add(it) } }
-                    if (key == "packageName") put("pattern", packagePattern.pattern)
+                    if (key == "packageName") put("minLength", 3)
                 } }
             }
             putJsonArray("required") { coordinates.forEach { add(it) }; stringKey?.let { add(it) } }
