@@ -206,6 +206,8 @@ open class SqliteRunHistory internal constructor(
     }
 
     /** One bounded atomic counter per chain, independent of history and context-view provenance. */
+    @Synchronized fun accountingSteps(taskChainId: String): Int = loadAccounting(taskChainId)?.steps ?: 0
+
     @Synchronized internal fun loadAccounting(taskChainId: String): RunAccounting? {
         ready()
         val path = accountingPath(taskChainId)

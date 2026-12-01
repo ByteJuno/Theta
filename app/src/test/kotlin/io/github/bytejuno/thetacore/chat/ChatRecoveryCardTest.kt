@@ -32,6 +32,36 @@ class ChatRecoveryCardTest {
     @Test @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
     fun budgetPauseShowsWindowAndRetryRemainsGuarded() = exercise(true)
 
+    @Test fun stepLimitShowsContinueWithoutContextWindowInput() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val identity = RunIdentity("chain", "session", "run")
+            val token = ChatRecoveryToken(identity, 1, null, null, ChatTaskContext("chain", "goal", 0, null, null))
+            val state = ChatState(
+                loading = false,
+                sessionId = "session",
+                recovery = token,
+                result = RunResult(RunState.PAUSED, "Step limit", 200, 0),
+            )
+            var result: Triple<ChatRecoveryAction, Long?, Boolean>? = null
+            activity.setContent {
+                MaterialTheme(colorScheme = lightColorScheme()) {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        ChatRecoveryCard(state) { _, action, window, confirmed -> result = Triple(action, window, confirmed) }
+                    }
+                }
+            }
+            rule.onNodeWithText(activity.getString(R.string.chat_pause_step_limit)).assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.chat_summary_settings)).assertDoesNotExist()
+            rule.onNode(hasSetTextAction()).assertDoesNotExist()
+            rule.onNodeWithText(activity.getString(R.string.chat_retry)).assertIsDisplayed().performClick()
+            assertEquals(Triple(ChatRecoveryAction.CONTINUE, null, false), result)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
     private fun exercise(budget: Boolean) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {
