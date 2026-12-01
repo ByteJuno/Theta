@@ -1,5 +1,37 @@
 # Issue 234 validation
 
+## Writer RETURN: current Plugins navigation
+
+Implementation commit: `528fe57f9c175ccf664ec401c743e1a41bbfae9f`
+Base: `62a97f4de7fa870245ea227a0b74bb8a80b845df`
+Exact validated tree: `4c05fcae1f628022a489836d537ed9a5433ec1ce`
+Branch: `auto/234-market-engine`; PR #239 RETURN `IC_kwDOVkrS_s8AAAABszamQw`.
+
+- Integrated reviewer commits `3cc557d2e0d3f9bed8b8ce885b74db2dd11a22ad` and `742e5435fdfebd957f9c338acdb9c2ca5d2f6330` before editing. Their download-cancellation cleanup and regression remain intact.
+- The failed regression log for run `20261201-050546` identifies source `742e5435fdfebd957f9c338acdb9c2ca5d2f6330`, `VERIFY_S1_EXIT=1 seconds=743`, and `SIGNATURES_SKIPPED verify_s1_failed`. Its screenshot shows the chat drawer open with `Plugins`; the old selector only recognized `Plugins and diagnostics`.
+- Reused exactly the two script blobs from `18d3e0c92a521cb836a028e199113b5e8b36b6bb` in PR #242. Accept current and legacy exact entry labels, keep the full management-header arrival check and ambiguity failure, and ignore unrelated text. No production behavior, protected file, timeout or existing assertion changed.
+- Four additional formal methods cover shared S1/lifecycle navigation, arrival confirmation, duplicate/mixed entries and unrelated labels. The same tests on PR239's old selector produced five assertion failures across three methods (12 ChatNavigation tests); all failure output is retained.
+
+## Current implementation validation
+
+- `python scripts/preflight.py` with strict `--configuration-cache --configuration-cache-problems=fail`: PASSED in 373.85 seconds; configuration cache stored.
+- App: 1208 total, 1199 passed, 9 existing platform skips, 0 failures/errors. Every result XML fresh. All 36 market tests passed, including the reviewer's cancellation-boundary regression.
+- `python scripts/acceptance-observation-test.py -v`: 54 tests passed in 0.508 seconds. These validate script routing using controlled nodes, not an emulator or APK success.
+- `:app:verifyUiResources`: 1008 English/Chinese keys passed. Lint: 0 errors, 138 warnings. Storage fixture source check passed; compilation UP-TO-DATE. Agent-core tests UP-TO-DATE on unchanged inputs; no fresh execution claimed.
+- Final fetch confirmed unchanged main `62a97f4de7fa870245ea227a0b74bb8a80b845df` and feature remote `742e5435fdfebd957f9c338acdb9c2ca5d2f6330`, both ancestors of this implementation. Committed tree equals the preflight/staged tree; working tree clean except the preserved untracked `scripts/__pycache__/`. Writer committed only the two scripts, not this summary.
+- Returned-head CI build and paired-keep-size are SUCCESS. They belong to `742e5435fdfebd957f9c338acdb9c2ca5d2f6330` and are not transferred to the new implementation. Independent reviewer owns new-head CI, final emulator regression, signatures and merge.
+
+## Evidence and limits
+
+- Evidence directory: `E:\Desktop\AI研究\theta-auto-loop\event-runs\97b8befb-7e8a-47ba-9253-75fb23eb76d3`. Original failed regression log, screenshot, logcat, red test output, passing observation output and preflight results are retained. Their SHA-256 hashes and source binding are in `diagnosis.json`.
+- APK: not generated. No phone or emulator operation. Visual unverified for the new implementation; the copied screenshot is old failed-run evidence only, and its APK SHA was unavailable in the copied run evidence.
+- The production Kotlin code and tests match the returned head; no new GPU matrix run for this script-only repair. Prior reviewer GPU cancellation checks retain their own source binding below. Current local preflight reran every app test.
+- Android platform Ed25519/APK signer compatibility, R8 and independent final device gates remain required. Production official keys/index URL and refresh UI remain unconfigured; hook staging fails closed. No new dependency or protected-file edit.
+
+## Prior validation and failures (historical; original bindings retained)
+
+# Issue 234 validation
+
 ## Independent reviewer repair (round 3)
 
 - Reviewed PR head: `38e246be194b94f4e63ce331e3e60214ff69b8c4`. This is review round 3 after two returns; the prior failures and results below remain intact.
