@@ -23,7 +23,7 @@ import okio.FileSystem
 import okio.Path.Companion.toOkioPath
 
 internal enum class ThemeMode { SYSTEM, LIGHT, DARK }
-internal data class ThemePreference(val mode: ThemeMode = ThemeMode.SYSTEM, val dynamic: Boolean = true, val themeKey: String? = null) {
+internal data class ThemePreference(val mode: ThemeMode = ThemeMode.SYSTEM, val dynamic: Boolean = false, val themeKey: String? = null) {
     fun isDark(systemDark: Boolean) = when (mode) {
         ThemeMode.SYSTEM -> systemDark
         ThemeMode.LIGHT -> false
@@ -37,7 +37,7 @@ internal data class ThemePreferenceUpdate(val preference: ThemePreference, val t
  * atomically replace, then publish the durable preference. No speculative cache.
  * DataStore 1.1.7 with OkioStorage publishes its cache before atomicMove completes:
  * a failed move leaves its observed value ahead of disk, violating rollback on failure. */
-internal class ThemePreferenceStore(directory: File, private val legacyDynamic: Boolean = true,
+internal class ThemePreferenceStore(directory: File, private val legacyDynamic: Boolean = false,
     private val fileSystem: FileSystem = FileSystem.SYSTEM) {
     private val root = directory.toPath().toAbsolutePath().normalize()
     private val file = root.resolve(FILE_NAME)
@@ -122,7 +122,7 @@ internal class ThemePreferenceStore(directory: File, private val legacyDynamic: 
     }
 }
 
-internal class ThemePreferenceSerializer(legacyDynamic: Boolean = true) : OkioSerializer<ThemePreference> {
+internal class ThemePreferenceSerializer(legacyDynamic: Boolean = false) : OkioSerializer<ThemePreference> {
     override val defaultValue = ThemePreference(dynamic = legacyDynamic)
     override suspend fun readFrom(source: BufferedSource): ThemePreference {
         // IO errors propagate; only invalid bytes are treated as corruption.

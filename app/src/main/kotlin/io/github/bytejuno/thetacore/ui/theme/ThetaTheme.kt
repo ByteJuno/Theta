@@ -37,7 +37,8 @@ internal data class ThetaThemeTokens(
         bottomEnd = (6 * cornerScale).dp,
     )
     val cardShape get() = RoundedCornerShape((18 * cornerScale).dp)
-    val messageGap get() = if (messageStyle == MessageStyle.COMPACT) 6.dp else 14.dp
+    val statusShape get() = RoundedCornerShape((12 * cornerScale).dp)
+    val messageGap get() = if (messageStyle == MessageStyle.COMPACT) 6.dp else 18.dp
 }
 
 internal val LocalThetaThemeTokens = staticCompositionLocalOf { thetaTokens(thetaBrandScheme(false)) }

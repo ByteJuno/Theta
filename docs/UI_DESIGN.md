@@ -1,6 +1,6 @@
 # Theta UI 设计规范与插件 UI 扩展架构
 
-> 状态：暂定基线 v0.1（2026-11-26，后续可随真机日常试用继续微调）。  
+> 状态：默认阅读流基线 v0.2（2026-12-01，后续可随真机日常试用继续微调）。
 > 关联文档：[DESIGN.md](DESIGN.md)、[PROTOCOL.md](PROTOCOL.md)、[PLUGIN_API.md](PLUGIN_API.md)、[theta-icon.svg](theta-icon.svg)。
 
 ## 1. 设计目标与视觉方向
@@ -12,13 +12,13 @@ Theta 的 UI 采用**克制版 Material 3 Expressive + 现代 AI 阅读流**风�
    - 图标优先采用轻量 Android Vector Drawable（`res/drawable/ic_*.xml`）或 `material-icons-core`，**禁止引入体积庞大的 `material-icons-extended`**；不引入 WebView。
 2. **品牌识别（取自 [theta-icon.svg](theta-icon.svg)）**
    - 吉祥物「探头团子」：钴蓝 `#315DCE` 底色、白色圆润剪影与双竖椭圆眼、顶部暖金 `#FFC94D` 天线光点。
-   - **默认动态取色 + 品牌默认色板**：Android 13+ 默认支持 Material You 动态取色，同时内置「Theta 品牌默认色」供一键切换（也是不支持动态取色时的回退色板）：
-     - 主色 `primary`：`#315DCE`（浅色）/ 柔和钴蓝提亮阶（深色）；
+   - **默认品牌色板 + 可选动态取色**：新安装默认使用 Theta 品牌色，深浅色跟随系统。Material You 动态取色保留为可选项；已有明确保存的动态取色、明暗模式和插件主题选择不被升级覆盖：
+     - 主色 `primary`：`#2554C7`（浅色，与现有品牌图标一致）/ `#9BB9FF`（深色）；
      - 品牌点缀 `brandAccent`：`#FFC94D`（仅用于空态插画与极细微状态点缀，绝不作为正文文字色）；
-     - 浅色画布：暖灰白 `#FAF9F7`（底面）、`#F1F3F8`（`surfaceContainer` 卡片/输入栏）、`#E8EEFA`（用户消息胶囊）；
-     - 深色画布：OLED 友好炭灰 `#121316`（底面）、`#1C1F26` / `#242832`（`surfaceContainer` 分层卡片），避免刺眼纯黑与生硬高对比边框。
+     - 浅色画布：灰白 `#F7F8FA`（底面）、白色输入栏、`#E4ECFF`（用户消息胶囊）；
+     - 深色画布：炭灰 `#0E1015`（底面）、`#1E222D`（分层容器与输入栏），避免刺眼纯黑与生硬高对比边框。
 3. **双语与工程红线**
-   - 所有宿主可见文案（含按钮标签、图标 `contentDescription`、错误与占位提示）必须全部落入 `app/src/main/res/values/strings.xml` 与 `values-zh/strings.xml`，并通过 `:app:verifyUiResources`。
+   - 所有宿主可见文案（含按钮标签、图标 `contentDescription`、错误与占位提示）必须成对落入 `app/src/main/res/values/` 与 `values-zh/` 的资源文件；新增文案按功能拆分，并通过 `:app:verifyUiResources`。
    - 业务 Composable **禁止硬编码 `Color(0xFF...)`**，全部颜色、圆角与间距通过 `ThetaThemeTokens` 统一读取。
 
 ---
@@ -63,22 +63,23 @@ flowchart TD
 
 1. **单行极简 `TopAppBar`**
    - **左侧**：汉堡菜单图标按钮（打开左侧会话抽屉；必须提供双语 `contentDescription`，如 `Open navigation menu` / `打开导航菜单`）；
-   - **中间**：可点击圆角模型胶囊，展示当前激活对话模型名称（沿用 `#159` 去重规则，避免 `name · modelId` 重复拼接；若启用了非默认 Persona，可附精简副标签或角标），点击弹出半屏模型/人设切换 `ModalBottomSheet`；未配置模型时直接跳转模型服务商设置；
+   - **中间**：无描边的模型选择入口，上行显示模型，下行显示当前人设或「默认助手」。保留至少 48dp 点击区域，点击同一底部面板切换模型与人设；未配置时仍可通过面板底部的管理入口连接服务商；
    - **右侧**：新建会话图标按钮（运行中或加载中禁用）。
 2. **全自动模式高对比度警示条**
    - 仅当 `ApprovalMode.FULL_AUTO` 时紧贴顶栏下方展示（`errorContainer` / `onErrorContainer`），提供一键「切回省心模式」与跳转审批权限设置。
 3. **现代 AI 阅读流（`LazyColumn`）**
    - **用户消息**：右对齐紧凑圆角胶囊（`userBubbleContainer`），内嵌已发送图片缩略图（支持点击预览与长按复制文本）；
    - **助手回复**：**左对齐无边框全宽排版**，直接复用 `#156` 纯 Compose Markdown 渲染（流式输出按帧合批，无闪烁、可选中复制、围栏代码块横向滚动 + 一键复制）；
+     - 同一连续助手回复仅在起始处显示紧凑 Theta 品牌标识，不在工具往返和正文之间重复堆标题。
    - **思考过程（`ContentPart.Reasoning`）**：默认折叠为单行可点击微胶囊（展示思考状态/摘要入口），点击展开弱化字色正文；
    - **工具调用（`ContentPart.ToolCall`）**：
-     - 常规态（等待/运行中/已完成/已拒绝/已取消/失败）收敛为紧凑单行胶囊（显示工具来源/名称与状态，点击展开参数、进度与结果摘要）；
+     - 常规态（等待/运行中/已完成/已拒绝/已取消/失败）收敛为无描边轻量状态行（显示工具名称与本地化状态，点击展开参数、进度与结果摘要）；状态含义不依赖彩色圆点，主题的状态容器与前景色统一继承语义 Token；
      - **待审批（`showApproval(record)`）与未知副作用待核对（`effect == UNKNOWN` / `recoveryPending`）自动展开为高对比度 `OutlinedCard`**，清晰展示风险徽标、摘要与全部操作按钮，绝不折叠隐藏。
-   - **空会话欢迎页**：居中展示「探头团子」矢量标识 + 简短双语欢迎语 + 2–3 个轻量引导操作胶囊（例如未配置模型时直达模型设置、已配置时提供轻量对话建议或快速入口）。
+   - **空会话欢迎页**：居中展示「探头团子」矢量标识、简短双语欢迎语和一句任务引导；未配置模型时展示连接入口，不添加占位快捷操作。
    - **完整保留既有状态与恢复能力**：加载进度条、`state.error`、`personaUnavailable` / `personaRecovered`、历史分页（`older` / `latest`）、保留回复日志（`journal` / `olderJournal`）、`ChatRecoveryCard`、`ChatDiagnostics`、`continueSavedStep`（完成已保存步骤）与 `#157` 断链保活提示均完整保留且不丢失功能。
 4. **悬浮整合输入栏（兼顾竖屏、横屏与分屏 `#158`）**
    - 已选待发送图片缩略图条紧贴输入框内顶部展示（可单张移除）；
-   - 单条圆角容器整合：左 `+` 按钮（弹出紧凑附件菜单：相册选图 / 拍照，预留未来 `ComposerAction` 槽位）、中多行自适应输入框、右圆形主色发送/停止按钮（`state.active || state.pending` 时切为停止按钮）。
+   - 单条圆角容器整合：无底色附件按钮、语音与圆形主色发送/停止按钮（`state.active || state.pending` 时切为停止按钮）。附件与发送按钮至少 48dp；常规高度下输入框占上行，工具占下行，并显示可点击的审批模式摘要；紧凑窗口使用同一输入节点重排，隐藏次要摘要以保障输入宽度。
    - 旋转屏幕、横屏与分屏下保持消息列表占据主要可视高度，草稿与已选图片不丢失。
 
 ### 3.2 左侧导航抽屉与半屏快捷切换（UI-1）

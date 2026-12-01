@@ -3,7 +3,7 @@ package io.github.bytejuno.thetacore.chat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -58,8 +58,9 @@ internal fun ColumnScope.ChatReadingFlow(snapshot: ChatUiSnapshot, actions: Chat
                 ChatWelcome(snapshot.models.catalog.bindings.activeChatModelRef == null, actions)
             }
         }
-        items(visibleIndices) { index ->
-            ChatMessage(state.messages[index], snapshot, actions)
+        itemsIndexed(visibleIndices) { position, index ->
+            val previous = visibleIndices.getOrNull(position - 1)?.let { state.messages[it] }
+            ChatMessage(state.messages[index], snapshot, actions, showAssistantLabel = previous?.role != Role.ASSISTANT)
         }
         if (state.recoveries.isNotEmpty()) item { io.github.bytejuno.thetacore.entry.QuickCaptureRecoveryCards(snapshot, actions) }
 
@@ -73,7 +74,7 @@ internal fun ColumnScope.ChatReadingFlow(snapshot: ChatUiSnapshot, actions: Chat
             }
         }
         if (stream.isNotEmpty()) item {
-            Text(strings.get(R.string.chat_assistant), style = MaterialTheme.typography.labelLarge)
+            if (visibleIndices.lastOrNull()?.let { state.messages[it].role } != Role.ASSISTANT) ChatAssistantLabel()
             ChatAssistantBody { MarkdownText(stream) }
         }
         if (!state.active && state.scheduledRecoveries.isNotEmpty()) item { ScheduledRecoveryCards(state, actions.resolve) }
