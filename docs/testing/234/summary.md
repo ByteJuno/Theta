@@ -1,5 +1,17 @@
 # Issue 234 validation
 
+## Independent reviewer repair (round 3)
+
+- Reviewed PR head: `38e246be194b94f4e63ce331e3e60214ff69b8c4`. This is review round 3 after two returns; the prior failures and results below remain intact.
+- Repair implementation commit: `3cc557d2e0d3f9bed8b8ce885b74db2dd11a22ad`. The tested production and formal regression sources match this commit; the subsequent summary update changes documentation only.
+- Confirmed a cancellation leak with the required GPU entry and untracked `MarketCancellationProbe`: cancellation after temporary-file creation but before the caller resumed completed with zero transfers and one leftover file. `TEST_HOST=gpu`, Gradle exit 0, 1 probe / 0 test failures (the probe asserted the faulty state). The probe is not committed.
+- Moved file acquisition inside the cleanup scope and recorded ownership before the IO return. Added a deterministic formal regression that cancels at that boundary and requires cleanup before task completion, with no transfer or consumption.
+- Required GPU validation: `/opt/homelab-report/theta-gpu-test :app:testDebugUnitTest --tests '*MarketDownloadTest*'`; `TEST_HOST=gpu`, Gradle exit 0, 7 tests / 0 failures. This covers the new cancellation regression and existing mirror fallback, digest/signer rejection, expiry, consumer failure and cancellation tests. No assertion removed or existing timeout increased.
+- Verified that the writer's implementation commit below has tree `006be7d88cc38957615d3a938390ddc94b06208a`, and differs from the reviewed PR head only in this summary. Reused its broader test evidence; those counts are not a new full-suite run after this repair.
+- No dependency, UI, protected-file or device-operation changes. No APK generated or visual acceptance claimed. Final-head CI and emulator gates remain owned by the outer review script.
+
+## Writer validation before reviewer repair
+
 Implementation commit: `702cd13f70734d4864aac8b9093c97628d79c4fe`
 Base: `62a97f4de7fa870245ea227a0b74bb8a80b845df`
 Exact validated tree: `006be7d88cc38957615d3a938390ddc94b06208a`
