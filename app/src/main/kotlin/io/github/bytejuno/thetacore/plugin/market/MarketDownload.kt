@@ -92,12 +92,14 @@ internal class MarketDownloader(
         for (url in version.mirrors) {
             currentCoroutineContext().ensureActive()
             index.requireFresh(now())
-            val file = withContext(NonCancellable + Dispatchers.IO) {
-                val directory = pluginPath(cache, "market-downloads")
-                Files.createDirectories(directory.toPath())
-                Files.createTempFile(directory.toPath(), "package-", ".tmp").toFile()
-            }
+            var owned: File? = null
             try {
+                val file = withContext(NonCancellable + Dispatchers.IO) {
+                    val directory = pluginPath(cache, "market-downloads")
+                    Files.createDirectories(directory.toPath())
+                    // Publish ownership before returning to the caller's cancellable dispatcher.
+                    Files.createTempFile(directory.toPath(), "package-", ".tmp").toFile().also { owned = it }
+                }
                 currentCoroutineContext().ensureActive()
                 try {
                     transfer.download(url, file, limit)
@@ -124,7 +126,7 @@ internal class MarketDownloader(
                 index.requireFresh(now())
                 return consume(file, entry, version) // Consumer errors must not trigger another download/stage.
             } finally {
-                withContext(NonCancellable + Dispatchers.IO) { Files.deleteIfExists(file.toPath()) }
+                withContext(NonCancellable + Dispatchers.IO) { owned?.let { Files.deleteIfExists(it.toPath()) } }
             }
         }
         throw PluginPackageException("All market mirrors failed", cause = last)
