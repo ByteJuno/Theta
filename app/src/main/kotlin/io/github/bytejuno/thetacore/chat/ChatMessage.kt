@@ -1,7 +1,10 @@
 package io.github.bytejuno.thetacore.chat
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -30,7 +33,7 @@ internal fun ChatMessage(message: Message, snapshot: ChatUiSnapshot, actions: Ch
     val tokens = LocalThetaThemeTokens.current
     val state = snapshot.chat
     val body: @Composable () -> Unit = {
-        Column(verticalArrangement = Arrangement.spacedBy(tokens.messageGap)) {
+        Column(verticalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
             message.parts.forEach { part ->
                 if (!part.isTimelineContent()) return@forEach
                 when (part) {
@@ -45,39 +48,90 @@ internal fun ChatMessage(message: Message, snapshot: ChatUiSnapshot, actions: Ch
         }
     }
     val showActions = message.parts.any(ContentPart::isVisibleReplyContent)
-    if (message.role == Role.USER) Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
-        Surface(color = tokens.userBubbleContainer, contentColor = tokens.onUserBubble, shape = tokens.capsule,
-            modifier = Modifier.widthIn(max = 560.dp).padding(start = 24.dp)) {
-            Box(Modifier.padding(tokens.contentGap)) { body() }
+    if (message.role == Role.USER) Column(
+        Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Surface(
+            color = tokens.userBubbleContainer,
+            contentColor = tokens.onUserBubble,
+            shape = tokens.bubbleShape,
+            modifier = Modifier.widthIn(max = 520.dp).padding(start = 48.dp),
+        ) {
+            Box(Modifier.padding(horizontal = 15.dp, vertical = 10.dp)) { body() }
         }
         if (showActions) ChatMessageActions(message, snapshot, actions)
     } else ChatAssistantBody {
-        Column(verticalArrangement = Arrangement.spacedBy(tokens.messageGap)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             body()
             if (showActions) ChatMessageActions(message, snapshot, actions)
         }
     }
 }
+
 @Composable
 internal fun ChatReasoning(summary: String) {
     val strings = uiStrings()
+    val colors = MaterialTheme.colorScheme
     var expanded by rememberSaveable { mutableStateOf(false) }
-    Column {
-        ChatThemeChip(onClick = { expanded = !expanded }, label = { Text(strings.get(
-            if (expanded) R.string.chat_hide_reasoning else R.string.chat_show_reasoning)) })
-        if (expanded) SelectionContainer { Text(summary, style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    Surface(
+        onClick = { expanded = !expanded },
+        shape = RoundedCornerShape(14.dp),
+        color = colors.surfaceContainerLow,
+        border = BorderStroke(0.7.dp, colors.outlineVariant.copy(alpha = 0.7f)),
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    strings.get(if (expanded) R.string.chat_hide_reasoning else R.string.chat_show_reasoning),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.onSurfaceVariant,
+                )
+                Icon(
+                    painterResource(if (expanded) R.drawable.ic_chat_chevron_down else R.drawable.ic_settings_chevron),
+                    null,
+                    Modifier.size(14.dp),
+                    tint = colors.onSurfaceVariant,
+                )
+            }
+            if (expanded) {
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.width(2.5.dp).fillMaxHeight().background(colors.primary.copy(alpha = 0.45f), RoundedCornerShape(2.dp)))
+                    SelectionContainer {
+                        Text(summary, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    }
+                }
+            }
+        }
     }
 }
+
 @Composable
 internal fun ChatWelcome(needsProvider: Boolean, actions: ChatUiActions) {
     val strings = uiStrings()
-    val tokens = LocalThetaThemeTokens.current
-    Column(Modifier.fillMaxWidth().padding(vertical = tokens.pageInset), horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
-        Image(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(72.dp))
-        Text(strings.get(R.string.chat_welcome), style = MaterialTheme.typography.headlineSmall)
-        if (needsProvider) FilledTonalButton(onClick = actions.providers) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = colors.primaryContainer.copy(alpha = 0.55f),
+            border = BorderStroke(0.8.dp, colors.outlineVariant.copy(alpha = 0.5f)),
+            modifier = Modifier.size(80.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Image(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(54.dp))
+            }
+        }
+        Text(strings.get(R.string.chat_welcome), style = MaterialTheme.typography.headlineSmall, color = colors.onSurface)
+        if (needsProvider) Button(
+            onClick = actions.providers,
+            shape = RoundedCornerShape(14.dp),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+        ) {
             Text(strings.get(R.string.providers_connect))
         }
     }

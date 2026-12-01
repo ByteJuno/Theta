@@ -6,14 +6,19 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -48,9 +53,10 @@ internal fun MarkdownText(text: String) {
         ?: remember(text) { plainMarkdownDocument(text) }
     val strings = uiStrings()
     SelectionContainer {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (parsed?.plainFallback == true && document == parsed) {
-                Text(strings.get(R.string.markdown_large_message), style = MaterialTheme.typography.labelSmall)
+                Text(strings.get(R.string.markdown_large_message), style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             MarkdownBlocks(document.blocks)
         }
@@ -59,22 +65,29 @@ internal fun MarkdownText(text: String) {
 
 @Composable
 private fun MarkdownBlocks(blocks: List<MarkdownBlock>, depth: Int = 0) {
+    val colors = MaterialTheme.colorScheme
     blocks.forEach { block -> when (block) {
         is MarkdownBlock.Paragraph -> MarkdownParagraph(block)
         is MarkdownBlock.Code -> MarkdownCode(block)
-        is MarkdownBlock.Quote -> Surface(color = MaterialTheme.colorScheme.surfaceContainerLow,
-            shape = MaterialTheme.shapes.small) {
-            Column(Modifier.fillMaxWidth().padding(if (depth < 4) 8.dp else 2.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)) { MarkdownBlocks(block.blocks, depth + 1) }
+        is MarkdownBlock.Quote -> Surface(
+            color = colors.surfaceContainerLow,
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                Box(Modifier.width(3.dp).fillMaxHeight().background(colors.primary.copy(alpha = 0.65f)))
+                Column(Modifier.weight(1f).padding(horizontal = if (depth < 4) 12.dp else 4.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)) { MarkdownBlocks(block.blocks, depth + 1) }
+            }
         }
-        is MarkdownBlock.ListEntry -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (depth < 4) Text(block.marker, style = MaterialTheme.typography.bodyMedium)
+        is MarkdownBlock.ListEntry -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (depth < 4) Text(block.marker, style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (depth >= 4) Text(block.marker, style = MaterialTheme.typography.labelSmall)
+                if (depth >= 4) Text(block.marker, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                 MarkdownBlocks(block.blocks, depth + 1)
             }
         }
-        MarkdownBlock.Rule -> HorizontalDivider(Modifier.padding(vertical = 4.dp))
+        MarkdownBlock.Rule -> HorizontalDivider(Modifier.padding(vertical = 6.dp), color = colors.outlineVariant)
     } }
 }
 
@@ -87,10 +100,10 @@ private fun MarkdownParagraph(block: MarkdownBlock.Paragraph) {
     val content = remember(block.runs, colors, error, context) { buildAnnotatedString {
         block.runs.forEach { run ->
             val style = SpanStyle(
-                fontWeight = if (run.style.bold) FontWeight.Bold else null,
+                fontWeight = if (run.style.bold) FontWeight.SemiBold else null,
                 fontStyle = if (run.style.italic) FontStyle.Italic else null,
                 fontFamily = if (run.style.code) FontFamily.Monospace else null,
-                background = if (run.style.code) colors.surfaceContainerHighest else androidx.compose.ui.graphics.Color.Unspecified,
+                background = if (run.style.code) colors.surfaceContainerHigh else androidx.compose.ui.graphics.Color.Unspecified,
                 textDecoration = if (run.style.strike) TextDecoration.LineThrough else null,
             )
             withStyle(style) {
@@ -115,35 +128,54 @@ private fun MarkdownParagraph(block: MarkdownBlock.Paragraph) {
             2 -> MaterialTheme.typography.titleLarge
             3 -> MaterialTheme.typography.titleMedium
             4, 5, 6 -> MaterialTheme.typography.titleSmall
-            else -> MaterialTheme.typography.bodyMedium
+            else -> MaterialTheme.typography.bodyLarge
         })
 }
 
 @Composable
 private fun MarkdownCode(block: MarkdownBlock.Code) {
     val strings = uiStrings()
+    val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
     var copied by remember(block.text) { mutableStateOf(false) }
     val copyLabel = strings.get(R.string.markdown_copy_code)
     val copyFailed = strings.get(R.string.markdown_copy_failed)
     val chunks = remember(block.text) { markdownCodeChunks(block.text) }
-    Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = MaterialTheme.shapes.small) {
-        Column(Modifier.padding(8.dp)) {
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(block.language.ifBlank { strings.get(R.string.markdown_code) },
-                    style = MaterialTheme.typography.labelMedium)
+    val isDark = colors.surface.luminance() < 0.5f
+    Surface(
+        Modifier.fillMaxWidth(),
+        color = if (isDark) colors.surfaceContainer else colors.surfaceContainerLowest,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(0.8.dp, colors.outlineVariant.copy(alpha = 0.75f)),
+    ) {
+        Column {
+            Row(
+                Modifier.fillMaxWidth().background(colors.surfaceContainerHigh.copy(alpha = 0.55f))
+                    .padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    block.language.ifBlank { strings.get(R.string.markdown_code) },
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = colors.onSurfaceVariant,
+                )
                 DisableSelection {
-                    TextButton(onClick = {
-                        copied = runCatching {
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            clipboard.setPrimaryClip(ClipData.newPlainText(copyLabel, block.text))
-                        }.isSuccess
-                        if (!copied) Toast.makeText(context, copyFailed, Toast.LENGTH_SHORT).show()
-                    }) { Text(strings.get(if (copied) R.string.markdown_copied else R.string.markdown_copy_code)) }
+                    TextButton(
+                        onClick = {
+                            copied = runCatching {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                clipboard.setPrimaryClip(ClipData.newPlainText(copyLabel, block.text))
+                            }.isSuccess
+                            if (!copied) Toast.makeText(context, copyFailed, Toast.LENGTH_SHORT).show()
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    ) { Text(strings.get(if (copied) R.string.markdown_copied else R.string.markdown_copy_code),
+                        style = MaterialTheme.typography.labelSmall) }
                 }
             }
-            Column(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+            Column(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(12.dp)) {
                 chunks.forEach { chunk ->
                     Text(chunk, fontFamily = FontFamily.Monospace,
                         style = MaterialTheme.typography.bodySmall, softWrap = false)

@@ -27,6 +27,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
@@ -192,19 +193,25 @@ private fun ApprovalModeOptionCard(
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val isDark = colors.surface.luminance() < 0.5f
+    val unselectedBg = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest
     OutlinedCard(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.outlinedCardColors(containerColor = if (selected) colors.primaryContainer else colors.surfaceContainerLow),
-        border = BorderStroke(1.dp, if (selected) colors.primary else colors.outlineVariant)) {
+        colors = CardDefaults.outlinedCardColors(
+            containerColor = if (selected) colors.primaryContainer else unselectedBg,
+            contentColor = if (selected) colors.onPrimaryContainer else colors.onSurface,
+        ),
+        border = BorderStroke(if (selected) 1.5.dp else 0.7.dp, if (selected) colors.primary else colors.outlineVariant.copy(alpha = 0.7f))) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.Top,
         ) {
             RadioButton(selected = selected, onClick = null, enabled = enabled)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(title, style = MaterialTheme.typography.titleSmall)
-                Text(description, style = MaterialTheme.typography.bodySmall)
+                Text(description, style = MaterialTheme.typography.bodySmall,
+                    color = if (selected) colors.onPrimaryContainer.copy(alpha = 0.85f) else colors.onSurfaceVariant)
             }
         }
     }

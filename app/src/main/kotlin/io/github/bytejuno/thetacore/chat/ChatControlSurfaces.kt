@@ -1,8 +1,10 @@
 package io.github.bytejuno.thetacore.chat
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboard
@@ -18,9 +20,9 @@ import kotlinx.coroutines.launch
 internal fun ChatQueueStatus(snapshot: ChatUiSnapshot, actions: ChatUiActions) {
     val item = snapshot.chat.queued ?: return
     val strings = uiStrings()
-    Column(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(strings.get(if (item.held) R.string.chat_controls_queue_held else R.string.chat_controls_queued),
-            style = MaterialTheme.typography.labelLarge)
+            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         // The original draft remains visible below and on disk until actual send.
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(onClick = actions.cancelQueue) { Text(strings.get(R.string.chat_controls_cancel_queue)) }
@@ -29,7 +31,8 @@ internal fun ChatQueueStatus(snapshot: ChatUiSnapshot, actions: ChatUiActions) {
                 Text(strings.get(R.string.chat_controls_send_held))
             }
         }
-        if (item.held) Text(strings.get(R.string.chat_controls_queue_help), style = MaterialTheme.typography.bodySmall)
+        if (item.held) Text(strings.get(R.string.chat_controls_queue_help), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -39,8 +42,10 @@ internal fun ChatRunningSendActions(snapshot: ChatUiSnapshot, actions: ChatUiAct
     val strings = uiStrings()
     val draft = snapshot.draft
     val ready = editable && (draft.text.isNotBlank() || draft.images.isNotEmpty() || draft.documents.isNotEmpty())
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilledTonalButton(onClick = { actions.queue(false) }, enabled = ready) { Text(strings.get(R.string.chat_controls_queue)) }
+    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilledTonalButton(onClick = { actions.queue(false) }, enabled = ready, shape = RoundedCornerShape(12.dp)) {
+            Text(strings.get(R.string.chat_controls_queue))
+        }
         TextButton(onClick = { actions.queue(true) }, enabled = ready) { Text(strings.get(R.string.chat_controls_interrupt)) }
     }
 }
@@ -49,6 +54,7 @@ internal fun ChatRunningSendActions(snapshot: ChatUiSnapshot, actions: ChatUiAct
 internal fun ChatMessageActions(message: Message, snapshot: ChatUiSnapshot, actions: ChatUiActions) {
     if (message.role !in setOf(Role.USER, Role.ASSISTANT)) return
     val strings = uiStrings()
+    val colors = MaterialTheme.colorScheme
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val text = messageCopyText(message)
@@ -60,20 +66,24 @@ internal fun ChatMessageActions(message: Message, snapshot: ChatUiSnapshot, acti
     var copied by remember(message) { mutableStateOf(false) }
     var menu by remember(message) { mutableStateOf(false) }
     val copyLabel = strings.get(if (copied) R.string.chat_controls_copied else R.string.chat_controls_copy)
+    val subtleIconTint = colors.onSurfaceVariant.copy(alpha = 0.72f)
     fun copyText() {
         scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("", text))); copied = true }
     }
-    Row {
-        if (message.role == Role.ASSISTANT && text.isNotEmpty()) IconButton(onClick = ::copyText) {
-            Icon(painterResource(R.drawable.ic_chat_copy), copyLabel, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (message.role == Role.ASSISTANT && text.isNotEmpty()) IconButton(
+            onClick = ::copyText,
+            modifier = Modifier.size(40.dp),
+        ) {
+            Icon(painterResource(R.drawable.ic_chat_copy), copyLabel, Modifier.size(18.dp), tint = subtleIconTint)
         }
         if (message.role == Role.ASSISTANT) io.github.bytejuno.thetacore.voice.ReadAloudAction(message)
         Box {
-            IconButton(onClick = { menu = true }) {
+            IconButton(onClick = { menu = true }, modifier = Modifier.size(40.dp)) {
                 Icon(painterResource(R.drawable.ic_session_more), strings.get(R.string.chat_message_actions),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Modifier.size(18.dp), tint = subtleIconTint)
             }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = RoundedCornerShape(14.dp)) {
                 if (message.role == Role.USER) DropdownMenuItem(text = { Text(copyLabel) }, enabled = text.isNotEmpty(),
                     onClick = { menu = false; copyText() })
                 DropdownMenuItem(enabled = enabled, text = {
@@ -85,14 +95,17 @@ internal fun ChatMessageActions(message: Message, snapshot: ChatUiSnapshot, acti
             }
         }
     }
-    if (snapshot.chat.forkBlocked || snapshot.chat.pending) Text(strings.get(R.string.chat_controls_recovery_required), style = MaterialTheme.typography.bodySmall)
-    if (editing) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(strings.get(R.string.chat_controls_fork_hint), style = MaterialTheme.typography.bodySmall)
+    if (snapshot.chat.forkBlocked || snapshot.chat.pending) Text(strings.get(R.string.chat_controls_recovery_required),
+        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+    if (editing) Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(strings.get(R.string.chat_controls_fork_hint), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         OutlinedTextField(edited, { if (it.length <= 32_000) edited = it }, Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
             label = { Text(strings.get(R.string.chat_message)) }, maxLines = 8)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            TextButton(enabled = enabled && (edited.isNotBlank() || message.parts.any { it is ContentPart.Media } ||
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilledTonalButton(enabled = enabled && (edited.isNotBlank() || message.parts.any { it is ContentPart.Media } ||
                 message.parts.filterIsInstance<ContentPart.Text>().any { documentMessageBlobIds(it.text).isNotEmpty() }),
+                shape = RoundedCornerShape(12.dp),
                 onClick = { editing = false; actions.fork(requireNotNull(point), edited) }) {
                 Text(strings.get(R.string.chat_controls_fork_send))
             }

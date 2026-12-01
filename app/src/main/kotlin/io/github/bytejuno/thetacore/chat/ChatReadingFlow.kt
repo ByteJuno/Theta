@@ -32,7 +32,12 @@ internal fun ColumnScope.ChatReadingFlow(snapshot: ChatUiSnapshot, actions: Chat
             listState.animateScrollToItem(listState.layoutInfo.totalItemsCount - 1)
     }
     if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-    LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, verticalArrangement = Arrangement.spacedBy(tokens.messageGap)) {
+    LazyColumn(
+        Modifier.weight(1f).fillMaxWidth(),
+        state = listState,
+        contentPadding = PaddingValues(top = 8.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(tokens.messageGap),
+    ) {
         if (state.personaUnavailable) item { Text(strings.get(R.string.chat_persona_unavailable)) }
         if (state.personaRecovered) item { Text(strings.get(R.string.chat_persona_recovered)) }
         if (state.older != null && !state.active && !state.pending) item {
@@ -42,7 +47,9 @@ internal fun ColumnScope.ChatReadingFlow(snapshot: ChatUiSnapshot, actions: Chat
             TextButton(onClick = { actions.latest() }) { Text(strings.get(R.string.chat_latest)) }
         }
         if (!state.loading && state.messages.isEmpty()) item {
-            ChatWelcome(snapshot.models.catalog.bindings.activeChatModelRef == null, actions)
+            Box(Modifier.fillParentMaxHeight(0.85f).fillMaxWidth(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                ChatWelcome(snapshot.models.catalog.bindings.activeChatModelRef == null, actions)
+            }
         }
         items(visibleIndices) { index ->
             ChatMessage(state.messages[index], snapshot, actions)

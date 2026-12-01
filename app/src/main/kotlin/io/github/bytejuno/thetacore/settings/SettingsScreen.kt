@@ -72,8 +72,8 @@ private fun SettingsGroup(title: Int, entries: List<SettingsEntry>, navigate: (S
     summaries: Map<SettingsDestination, String>, approval: ApprovalMode? = null, mode: ThemeMode? = null) {
     val strings = uiStrings()
     val tokens = LocalThetaThemeTokens.current
-    Text(strings.get(title), modifier = Modifier.padding(top = tokens.smallGap), style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary)
+    Text(strings.get(title), modifier = Modifier.padding(start = 6.dp, top = 4.dp), style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
     SettingsCard {
         entries.forEachIndexed { index, (label, destination, icon) ->
             val summary = when (destination) {
@@ -93,8 +93,8 @@ private fun SettingsGroup(title: Int, entries: List<SettingsEntry>, navigate: (S
             }
             SettingsLink(strings.get(label), summary?.let { strings.get(it) } ?: summaries[destination], icon) { navigate(destination) }
             if (index < entries.lastIndex) HorizontalDivider(
-                Modifier.padding(start = tokens.pageInset + 22.dp + tokens.contentGap, end = tokens.pageInset),
-                color = MaterialTheme.colorScheme.outlineVariant)
+                Modifier.padding(start = tokens.pageInset + 36.dp + 12.dp, end = tokens.pageInset),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
         }
     }
 }
