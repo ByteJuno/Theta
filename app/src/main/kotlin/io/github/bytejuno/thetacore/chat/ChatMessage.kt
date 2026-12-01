@@ -117,14 +117,11 @@ internal fun ChatWelcome(needsProvider: Boolean, actions: ChatUiActions) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = colors.primaryContainer.copy(alpha = 0.55f),
-            border = BorderStroke(0.8.dp, colors.outlineVariant.copy(alpha = 0.5f)),
-            modifier = Modifier.size(80.dp),
+            shape = RoundedCornerShape(18.dp),
+            shadowElevation = 2.dp,
+            modifier = Modifier.size(68.dp),
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Image(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(54.dp))
-            }
+            Image(painterResource(R.drawable.ic_theta_mark), null, Modifier.fillMaxSize())
         }
         Text(strings.get(R.string.chat_welcome), style = MaterialTheme.typography.headlineSmall, color = colors.onSurface)
         if (needsProvider) Button(
