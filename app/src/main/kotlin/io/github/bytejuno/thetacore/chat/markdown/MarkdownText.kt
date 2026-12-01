@@ -75,8 +75,9 @@ private fun MarkdownBlocks(blocks: List<MarkdownBlock>, depth: Int = 0) {
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                Box(Modifier.width(3.dp).fillMaxHeight().background(colors.primary.copy(alpha = 0.65f)))
-                Column(Modifier.weight(1f).padding(horizontal = if (depth < 4) 12.dp else 4.dp, vertical = 8.dp),
+                // Bound visual indentation so deeply nested model output retains room for text.
+                Box(Modifier.width(if (depth < 4) 3.dp else 0.dp).fillMaxHeight().background(colors.primary.copy(alpha = 0.65f)))
+                Column(Modifier.weight(1f).padding(horizontal = if (depth < 4) 12.dp else 0.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)) { MarkdownBlocks(block.blocks, depth + 1) }
             }
         }

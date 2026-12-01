@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -52,13 +53,16 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
     BackHandler(drawer.isOpen) { scope.launch { drawer.close() } }
     ModalNavigationDrawer(drawerState = drawer, drawerContent = {
         BoxWithConstraints {
+            val compactDrawer = compactChatWindow(maxHeight.value, LocalDensity.current.fontScale)
             ModalDrawerSheet(
                 modifier = Modifier.width(minOf(316.dp, maxWidth * .84f)).fillMaxHeight(),
                 drawerContainerColor = colors.surfaceContainerLow,
                 drawerShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
             ) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                Column(Modifier.padding(horizontal = 16.dp, vertical = if (compactDrawer) 4.dp else 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (compactDrawer) 8.dp else 12.dp)) {
+                    // Keep a usable session viewport when the window is short or text is large.
+                    if (!compactDrawer) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
