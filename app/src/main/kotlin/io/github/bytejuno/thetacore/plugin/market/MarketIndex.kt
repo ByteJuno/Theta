@@ -142,6 +142,8 @@ private fun revocation(json: JsonObject): MarketRevocation {
     val value = json["revoked"] as? JsonPrimitive
     dataRequire(value != null && !value.isString && value.content in setOf("true", "false"), "revoked must be boolean")
     val reason = if ("revokedReason" in json) dataString(json, "revokedReason") else null
-    return MarketRevocation(value!!.content == "true", reason)
+    val revoked = value!!.content == "true"
+    dataRequire(!revoked || reason != null, "Revoked market entries require a reason")
+    return MarketRevocation(revoked, reason)
 }
 private fun <T> immutable(values: List<T>): List<T> = Collections.unmodifiableList(values.toList())

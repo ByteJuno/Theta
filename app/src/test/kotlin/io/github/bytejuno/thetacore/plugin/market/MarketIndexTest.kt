@@ -69,6 +69,25 @@ class MarketIndexTest {
         assertEquals(MarketPluginType.HOOK, f.verified(f.json(type = "hook")).index.entries.single().type)
     }
 
+    @Test fun signedPluginAndVersionRevocationsRequireAnExplanation() {
+        val f = MarketFixture()
+        fun withoutReasons(json: String) = json.replace(",\"revokedReason\":\"Withdrawn source\"", "")
+        // Unrevoked entries do not need a reason; both revocation scopes do.
+        f.verified(withoutReasons(f.json())).selection("test.market", 1, f.now)
+        for (wholePlugin in listOf(true, false)) {
+            val json = f.json(revoked = wholePlugin, versionRevoked = !wholePlugin)
+            val invalid = listOf(withoutReasons(json), json.replace("Withdrawn source", ""),
+                json.replace("Withdrawn source", "   "), json.replace("\"Withdrawn source\"", "null"))
+            for (raw in invalid) {
+                assertThrows(PluginPackageException::class.java) { f.verified(raw) }
+            }
+            val entry = f.verified(json).index.entries.single()
+            val decision = if (wholePlugin) entry.revocation else entry.versions.single().revocation
+            assertTrue(decision.revoked)
+            assertEquals("Withdrawn source", decision.reason)
+        }
+    }
+
     @Test fun everyVersionRequiresAnHttpsRepositoryAndFullSourceCommit() {
         val f = MarketFixture()
         for (commit in listOf("a".repeat(40), "b".repeat(64))) {
