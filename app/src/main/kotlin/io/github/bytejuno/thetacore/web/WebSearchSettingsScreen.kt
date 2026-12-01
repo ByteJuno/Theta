@@ -1,13 +1,19 @@
 package io.github.bytejuno.thetacore.web
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.settings.SettingsCard
+import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsPage
+import io.github.bytejuno.thetacore.settings.SettingsRadioRow
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.*
 
@@ -59,36 +65,91 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
             finally { busy = false }
         }
     }
+    val tokens = LocalThetaThemeTokens.current
+    val colors = MaterialTheme.colorScheme
     SettingsPage(strings.get(R.string.web_title), close, canGoBack = !busy) {
-        Text(strings.get(R.string.web_notice))
         if (loading || busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (unreadable) Text(strings.get(R.string.web_unreadable), color = MaterialTheme.colorScheme.error)
-        SearchBackend.entries.forEach { option ->
-            TextButton(enabled = !loading && !busy, onClick = { backend = option; key = "" }) {
-                RadioButton(selected = backend == option, onClick = null)
-                Text(strings.get(when (option) {
-                    SearchBackend.SEARXNG -> R.string.web_searxng
-                    SearchBackend.BRAVE -> R.string.web_brave
-                    SearchBackend.TAVILY -> R.string.web_tavily
-                }))
+        if (unreadable) {
+            SettingsCard {
+                Text(
+                    strings.get(R.string.web_unreadable),
+                    Modifier.fillMaxWidth().padding(tokens.pageInset),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.error,
+                )
             }
         }
-        if (backend == SearchBackend.SEARXNG) OutlinedTextField(value = endpoint,
-            onValueChange = { if (it.length <= 8192) endpoint = it }, enabled = !busy && !loading,
-            modifier = Modifier.fillMaxWidth(), label = { Text(strings.get(R.string.web_endpoint)) },
-            supportingText = { Text(strings.get(R.string.web_endpoint_hint)) }, singleLine = false)
-        else OutlinedTextField(value = key, onValueChange = { if (it.length <= 4096) key = it },
-            enabled = !busy && !loading, modifier = Modifier.fillMaxWidth(),
-            label = { Text(strings.get(R.string.web_key)) }, visualTransformation = PasswordVisualTransformation(),
-            supportingText = { Text(strings.get(if (original?.backend == backend && !unreadable)
-                R.string.web_keep_key else R.string.web_key_hint)) }, singleLine = true)
-        notice?.let { Text(strings.get(it), color = if (it == R.string.web_save_error)
-            MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) }
-        Button(enabled = !busy && !loading, onClick = { if (unreadable) confirmReplace = true else save() }) {
-            Text(strings.get(R.string.web_save))
+        SettingsCard {
+            SearchBackend.entries.forEachIndexed { index, option ->
+                SettingsRadioRow(
+                    label = strings.get(when (option) {
+                        SearchBackend.SEARXNG -> R.string.web_searxng
+                        SearchBackend.BRAVE -> R.string.web_brave
+                        SearchBackend.TAVILY -> R.string.web_tavily
+                    }),
+                    selected = backend == option,
+                    enabled = !loading && !busy,
+                    onClick = { backend = option; key = "" },
+                )
+                if (index < SearchBackend.entries.lastIndex) SettingsCardDivider()
+            }
         }
-        OutlinedButton(enabled = !busy && !loading && (original != null || unreadable),
-            onClick = { confirmClear = true }) { Text(strings.get(R.string.web_clear)) }
+        SettingsCard {
+            Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (backend == SearchBackend.SEARXNG) OutlinedTextField(
+                    value = endpoint,
+                    onValueChange = { if (it.length <= 8192) endpoint = it },
+                    enabled = !busy && !loading,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    label = { Text(strings.get(R.string.web_endpoint)) },
+                    supportingText = { Text(strings.get(R.string.web_endpoint_hint)) },
+                    singleLine = false,
+                )
+                else OutlinedTextField(
+                    value = key,
+                    onValueChange = { if (it.length <= 4096) key = it },
+                    enabled = !busy && !loading,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    label = { Text(strings.get(R.string.web_key)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    supportingText = {
+                        Text(strings.get(if (original?.backend == backend && !unreadable) R.string.web_keep_key else R.string.web_key_hint))
+                    },
+                    singleLine = true,
+                )
+                notice?.let {
+                    Text(
+                        strings.get(it),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (it == R.string.web_save_error) colors.error else colors.primary,
+                    )
+                }
+                FlowRow(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        enabled = !busy && !loading,
+                        onClick = { if (unreadable) confirmReplace = true else save() },
+                        shape = RoundedCornerShape(14.dp),
+                    ) { Text(strings.get(R.string.web_save)) }
+                    OutlinedButton(
+                        enabled = !busy && !loading && (original != null || unreadable),
+                        onClick = { confirmClear = true },
+                        shape = RoundedCornerShape(14.dp),
+                    ) { Text(strings.get(R.string.web_clear)) }
+                }
+            }
+        }
+        Text(
+            strings.get(R.string.web_notice),
+            Modifier.padding(horizontal = 6.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant,
+        )
     }
     if (confirmReplace || confirmClear) AlertDialog(onDismissRequest = { confirmReplace = false; confirmClear = false },
         title = { Text(strings.get(if (confirmClear) R.string.web_clear else R.string.web_replace)) },

@@ -1,6 +1,7 @@
 package io.github.bytejuno.thetacore.ui.plugins
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
@@ -10,17 +11,20 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.*
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.plugin.*
 import io.github.bytejuno.thetacore.sdk.SettingsPage
 import io.github.bytejuno.thetacore.sdk.THETA_API_LEVEL
+import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 
 /** Host-owned presentation only. Import, recovery, admission and confirmations stay in the host. */
@@ -43,71 +47,97 @@ internal fun PluginsScreen(
 ) {
     val strings = uiStrings()
     val tokens = LocalThetaThemeTokens.current
+    val colors = MaterialTheme.colorScheme
+    val isDark = colors.surface.luminance() < 0.5f
+    val canvas = if (isDark) colors.surface else colors.surfaceContainerLow
     // A new route always starts on All, including skip_plugins cold-start recovery.
     var filter by rememberSaveable { mutableStateOf(PluginFilter.ALL) }
     var environmentExpanded by rememberSaveable { mutableStateOf(false) }
     var hookExpanded by rememberSaveable { mutableStateOf(false) }
     var importing by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(end = tokens.pageInset),
-            verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                Icon(painterResource(R.drawable.ic_settings_back), strings.get(R.string.chat_back))
-            }
-            Column(Modifier.weight(1f).padding(vertical = tokens.smallGap)) {
-                Text(strings.get(R.string.plugins_title), style = MaterialTheme.typography.titleLarge)
-                Text(strings.get(R.string.api_level, THETA_API_LEVEL), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            TextButton(onClick = { importing = !importing }) { Text(strings.get(R.string.plugin_import_menu)) }
-        }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        // Exactly one vertical scroll owner; filters wrap instead of creating a second scroll node.
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scrollState).padding(tokens.pageInset),
-            verticalArrangement = Arrangement.spacedBy(tokens.contentGap)) {
-            PluginRecoveryBanner(restorePolicy, recovery, resumeRequested, onResume)
-            if (importing || staging || recovery || dataRecoveryBlocked || error != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
-                Button(onClick = onPick, enabled = !staging) { Text(strings.get(R.string.import_code)) }
-                FilledTonalButton(onClick = onPickData, enabled = !staging && !dataRecoveryBlocked) {
-                    Text(strings.get(R.string.import_data))
+    Surface(Modifier.fillMaxSize(), color = canvas) {
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp, end = 12.dp, top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) {
+                    Icon(painterResource(R.drawable.ic_settings_back), strings.get(R.string.chat_back))
                 }
-                if (staging) TextButton(onClick = onCancelReading) { Text(strings.get(R.string.cancel_reading)) }
-                TextButton(onClick = onRetryCleanup) { Text(strings.get(R.string.retry_import_cleanup)) }
-            }
-            if (dataRecoveryBlocked) Text(strings.get(R.string.data_recovery_notice))
-            error?.let { Text(strings.get(it), color = MaterialTheme.colorScheme.error) }
-            if (failures.isNotEmpty()) {
-                LaunchedEffect(failures.toList()) { failures.forEach(::logUiDiagnostic) }
-                Text(strings.get(R.string.plugin_diagnostics_failed, failures.size), color = MaterialTheme.colorScheme.error)
-            }
-            // Safety recovery controls are not hidden by a presentation filter.
-            rejectedIds.forEach { id ->
-                TextButton(onClick = { onRemoveRejected(id) }) { Text(strings.get(R.string.rejected_uninstall, id)) }
-            }
-            FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
-                PluginFilter.entries.forEach { item ->
-                    FilterChip(selected = filter == item, onClick = { filter = item },
-                        modifier = Modifier.heightIn(min = 48.dp).semantics { role = Role.Tab },
-                        label = { Text(strings.get(item.label)) })
+                Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                    Text(strings.get(R.string.plugins_title), style = MaterialTheme.typography.titleLarge)
+                    Text(strings.get(R.string.api_level, THETA_API_LEVEL), style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant)
                 }
+                TextButton(onClick = { importing = !importing }) { Text(strings.get(R.string.plugin_import_menu)) }
             }
-            if (filter.data) DataPackages(dataInventory, dataRecoveryBlocked, onToggleData, onUninstallData, onOpenData)
-            if (filter.code) CodePackages(plugins, hostEnvironment, onOpenAccessibility, onToggle, onUninstall,
-                onRollback, onTool, onOpen)
-            if (filter.environment) {
-                EnvironmentCard(hostEnvironment, environmentExpanded, { environmentExpanded = !environmentExpanded },
-                    onRefreshEnvironment, onOpenAccessibility)
-                PluginCard {
-                    val state = strings.get(if (hookExpanded) R.string.plugins_expanded else R.string.plugins_collapsed)
-                    TextButton(onClick = { hookExpanded = !hookExpanded },
-                        modifier = Modifier.fillMaxWidth().semantics { stateDescription = state }) {
-                        Text(strings.get(if (hookExpanded) R.string.plugins_hide_hook else R.string.plugins_show_hook))
+            // Exactly one vertical scroll owner; filters wrap instead of creating a second scroll node.
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scrollState)
+                .navigationBarsPadding()
+                .padding(horizontal = tokens.pageInset, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(tokens.contentGap)) {
+                PluginRecoveryBanner(restorePolicy, recovery, resumeRequested, onResume)
+                if (importing || staging || recovery || dataRecoveryBlocked || error != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
+                    Button(onClick = onPick, enabled = !staging) { Text(strings.get(R.string.import_code)) }
+                    FilledTonalButton(onClick = onPickData, enabled = !staging && !dataRecoveryBlocked) {
+                        Text(strings.get(R.string.import_data))
                     }
-                    if (hookExpanded) io.github.bytejuno.thetacore.hook.HookDiagnosticsPanel()
+                    if (staging) TextButton(onClick = onCancelReading) { Text(strings.get(R.string.cancel_reading)) }
+                    TextButton(onClick = onRetryCleanup) { Text(strings.get(R.string.retry_import_cleanup)) }
                 }
+                if (dataRecoveryBlocked) Text(strings.get(R.string.data_recovery_notice), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                error?.let { Text(strings.get(it), color = colors.error, style = MaterialTheme.typography.bodySmall) }
+                if (failures.isNotEmpty()) {
+                    LaunchedEffect(failures.toList()) { failures.forEach(::logUiDiagnostic) }
+                    Text(strings.get(R.string.plugin_diagnostics_failed, failures.size), color = colors.error, style = MaterialTheme.typography.bodySmall)
+                }
+                // Safety recovery controls are not hidden by a presentation filter.
+                rejectedIds.forEach { id ->
+                    TextButton(onClick = { onRemoveRejected(id) }) { Text(strings.get(R.string.rejected_uninstall, id)) }
+                }
+                FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
+                    PluginFilter.entries.forEach { item ->
+                        FilterChip(selected = filter == item, onClick = { filter = item },
+                            modifier = Modifier.heightIn(min = 48.dp).semantics { role = Role.Tab },
+                            label = { Text(strings.get(item.label)) })
+                    }
+                }
+                if (filter.data) DataPackages(dataInventory, dataRecoveryBlocked, onToggleData, onUninstallData, onOpenData)
+                if (filter.code) CodePackages(plugins, hostEnvironment, onOpenAccessibility, onToggle, onUninstall,
+                    onRollback, onTool, onOpen)
+                if (filter.environment) {
+                    EnvironmentCard(hostEnvironment, environmentExpanded, { environmentExpanded = !environmentExpanded },
+                        onRefreshEnvironment, onOpenAccessibility)
+                    PluginCard {
+                        val state = strings.get(if (hookExpanded) R.string.plugins_expanded else R.string.plugins_collapsed)
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .clickable { hookExpanded = !hookExpanded }
+                                .heightIn(min = 44.dp)
+                                .semantics { stateDescription = state },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                strings.get(if (hookExpanded) R.string.plugins_hide_hook else R.string.plugins_show_hook),
+                                Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Icon(
+                                painterResource(if (hookExpanded) R.drawable.ic_chat_chevron_down else R.drawable.ic_settings_chevron),
+                                null,
+                                Modifier.size(16.dp),
+                                tint = colors.onSurfaceVariant,
+                            )
+                        }
+                        if (hookExpanded) {
+                            SettingsCardDivider(insetStart = 0.dp)
+                            io.github.bytejuno.thetacore.hook.HookDiagnosticsPanel()
+                        }
+                    }
+                }
+                Text(strings.get(R.string.plugin_env_advisory_notice), Modifier.padding(horizontal = 4.dp),
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
-            Text(strings.get(R.string.plugin_env_advisory_notice), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -145,6 +175,7 @@ private fun PluginRecoveryBanner(policy: PluginRestorePolicy, recovery: Boolean,
 private fun EnvironmentCard(environment: HostEnvironmentStatus, expanded: Boolean, onToggle: () -> Unit,
     onRefresh: () -> Unit, onOpenAccessibility: () -> Unit) {
     val strings = uiStrings()
+    val colors = MaterialTheme.colorScheme
     fun readinessText(key: HostRequirementKey): String = strings.get(when (environment.readiness(key)) {
         EnvironmentReadiness.READY -> R.string.plugin_env_state_ready
         EnvironmentReadiness.DETECTED_UNVERIFIED -> R.string.plugin_env_state_unverified
@@ -152,15 +183,31 @@ private fun EnvironmentCard(environment: HostEnvironmentStatus, expanded: Boolea
     })
     PluginCard {
         val state = strings.get(if (expanded) R.string.plugins_expanded else R.string.plugins_collapsed)
-        TextButton(onClick = onToggle, modifier = Modifier.fillMaxWidth().semantics { stateDescription = state }) {
-            Text(strings.get(R.string.plugin_env_host_title), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            Text(strings.get(if (expanded) R.string.plugins_collapse else R.string.plugins_expand))
+        Row(
+            Modifier.fillMaxWidth()
+                .clickable(onClick = onToggle)
+                .heightIn(min = 44.dp)
+                .semantics { stateDescription = state },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                strings.get(R.string.plugin_env_host_title),
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+            )
+            Text(
+                strings.get(if (expanded) R.string.plugins_collapse else R.string.plugins_expand),
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.primary,
+            )
         }
         Text(strings.get(R.string.plugin_env_host_summary, readinessText(HostRequirementKey.ACCESSIBILITY),
             readinessText(HostRequirementKey.SHIZUKU), readinessText(HostRequirementKey.ROOT), readinessText(HostRequirementKey.LSPOSED)),
-            style = MaterialTheme.typography.bodySmall)
+            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         if (expanded) {
-            FlowRow {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = onRefresh) { Text(strings.get(R.string.plugin_env_refresh)) }
                 if (!environment.accessibilityEnabled) TextButton(onClick = onOpenAccessibility) {
                     Text(strings.get(R.string.plugin_env_open_accessibility))

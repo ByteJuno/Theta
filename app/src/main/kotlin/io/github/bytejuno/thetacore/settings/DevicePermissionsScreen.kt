@@ -66,12 +66,15 @@ internal fun DevicePermissionsContent(status: DevicePermissionsStatus, checkStat
         PermissionCard(R.string.device_root_title,
             if (status.root) R.string.device_root_confirmed else R.string.device_root_unconfirmed, status.root) {
             Text(strings.get(R.string.device_root_explicit), style = MaterialTheme.typography.bodySmall)
-            Button(onClick = checkRoot, enabled = !checkState.inFlight) {
-                Text(strings.get(when {
-                    checkState.checking -> R.string.device_root_checking
-                    checkState.cleanupPending -> R.string.device_root_cleanup_waiting
-                    else -> R.string.device_root_check
-                }))
+            val rootActionLabel = strings.get(when {
+                checkState.checking -> R.string.device_root_checking
+                checkState.cleanupPending -> R.string.device_root_cleanup_waiting
+                else -> R.string.device_root_check
+            })
+            if (status.root) {
+                OutlinedButton(onClick = checkRoot, enabled = !checkState.inFlight) { Text(rootActionLabel) }
+            } else {
+                Button(onClick = checkRoot, enabled = !checkState.inFlight) { Text(rootActionLabel) }
             }
             if (checkState.checking) LinearProgressIndicator(Modifier.fillMaxWidth())
             checkState.result?.takeUnless { it == RootPermissionCheck.CONFIRMED }?.let {
