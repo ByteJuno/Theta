@@ -233,4 +233,5 @@ internal class PluginImportSession {
     internal var source: PluginImportCopy? = null
     internal var code: StagedPlugin? = null
     internal var data: StagedPluginData? = null
+    internal var marketConfirmation: io.github.bytejuno.thetacore.plugin.market.MarketConfirmation? = null
 }
