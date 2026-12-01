@@ -228,7 +228,8 @@ def install_plugin(apk, name):
 
 def plugin_entry_ready():
     nodes = screen()
-    entry = [n for n in nodes if n.get("text") == "Plugins and diagnostics"]
+    # The current drawer uses chat_plugins ("Plugins"); keep older host navigation usable.
+    entry = [n for n in nodes if n.get("text") in {"Plugins", "Plugins and diagnostics"}]
     if len(entry) > 1:
         raise TestFailure("Ambiguous plugin navigation")
     if entry:
