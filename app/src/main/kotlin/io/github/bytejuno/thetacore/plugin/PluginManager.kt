@@ -4,6 +4,7 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.LocalePackPreference
 import io.github.bytejuno.thetacore.UiText
 import io.github.bytejuno.thetacore.uiText
+import io.github.bytejuno.thetacore.plugin.market.*
 
 import android.content.Context
 import android.net.Uri
@@ -34,6 +35,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -120,6 +122,7 @@ internal class PluginManager(context: Context,
     private val store = PluginStore(app.filesDir, app.cacheDir, PlatformPluginSignatureVerifier(app.packageManager), stageCleanup)
     private val states = PluginStateStore(app.filesDir)
     private val dataCatalog = PluginDataCatalog(app.filesDir, THETA_API_LEVEL, cleanup = stageCleanup)
+    private val marketRevocations = MarketRevocations(app.filesDir)
     val dataPlugins = mutableStateListOf<ManagedPluginData>()
     val dataInventory = mutableStateListOf<ManagedDataRecord>()
     private val updates = PluginUpdates(app.filesDir, store)
@@ -173,6 +176,10 @@ internal class PluginManager(context: Context,
         val interrupted = mutableSetOf<String>()
         val messages = mutableListOf<String>()
         val rejected = mutableSetOf<String>()
+        recoverMarketBeforeAdmission(marketRevocations, app.filesDir, states, dataCatalog) {
+            localePreference.revoke(it)
+            themeLifecycle.revoke(it)
+        }
         val restoredData = themeLifecycle.restore(dataCatalog, messages::add, crashSuspects, skipDataLoading, dataRecoveryBlocked)
         restoredData.forEach { replaceDataInventory(dataInventory, dataPlugins, it, skipDataLoading) }
         val installed = withContext(Dispatchers.IO) {
@@ -267,6 +274,72 @@ internal class PluginManager(context: Context,
         } finally {
             session.code = null
             session.data = null
+            session.marketConfirmation = null
+        }
+    }
+
+    fun marketEngine(trustedKeys: List<ByteArray>): MarketEngine = MarketEngine(this,
+        MarketDownloader(app.cacheDir, PlatformPluginSignatureVerifier(app.packageManager)), trustedKeys)
+
+    suspend fun marketNotice(id: String): MarketRevocationNotice? = operation {
+        withContext(Dispatchers.IO) { marketRevocations.notice(id) }
+    }
+
+    suspend fun applyMarketRevocations(index: VerifiedMarketIndex) = operation {
+        restoreInternal()
+        index.requireFresh(System.currentTimeMillis())
+        val installed = plugins.filter { !it.pendingDelete }.flatMap { plugin ->
+            // An update publishes the next-start manifest while retaining the old runtime.
+            // Both versions remain subject to revocation, even after ordinary disable.
+            listOfNotNull(plugin.manifest.versionCode, plugin.runtime?.version).distinct().map {
+                MarketInstalled(plugin.manifest.id, it, MarketPluginType.CODE)
+            }
+        } + dataInventory.filter { !it.state.pendingDelete && it.state.version > 0 }.map {
+            MarketInstalled(it.id, it.state.version, MarketPluginType.DATA)
+        }
+        marketRevocations.apply(index, installed, ::disableMarketPlugin)
+    }
+
+    private suspend fun disableMarketPlugin(plugin: MarketInstalled) {
+        when (plugin.type) {
+            MarketPluginType.DATA -> if (dataInventory.any { it.id == plugin.id && !it.state.pendingDelete }) {
+                setDataEnabledInternal(plugin.id, false)
+            }
+            MarketPluginType.CODE -> if (plugins.any { it.manifest.id == plugin.id && !it.pendingDelete }) {
+                setEnabledInternal(plugin.id, false)
+            }
+            MarketPluginType.HOOK -> throw PluginPackageException("Unsupported market revocation type")
+        }
+    }
+
+    suspend fun stageMarket(file: File, session: PluginImportSession, confirmation: MarketConfirmation): MarketStage {
+        var owned: MarketStage? = null
+        try { return serializedPluginImport(operations, host.coroutineContext) {
+            restoreInternal()
+            dataRequire(!session.closed && session.source == null, "Market import session unavailable")
+            dataRequire(!dataRecoveryBlocked, "Plugin recovery blocks market staging", PluginFailureReason.DATA_RECOVERY)
+            discardImportInternal(session)
+            val staged = withContext(Dispatchers.IO) { stageMarketPackage(file, confirmation, store, dataCatalog) }
+            if (session.closed) {
+                withContext(Dispatchers.IO) {
+                    when (staged) { is MarketStage.Code -> store.discard(staged.staged); is MarketStage.Data -> dataCatalog.discard(staged.staged) }
+                }
+                throw CancellationException("Market import closed")
+            }
+            when (staged) { is MarketStage.Code -> session.code = staged.staged; is MarketStage.Data -> session.data = staged.staged }
+            session.marketConfirmation = confirmation
+            owned = staged
+            staged
+        } } catch (error: Throwable) {
+            // A cancelled gate waiter owns nothing and must not queue non-cancellable cleanup.
+            val stage = owned ?: throw error
+            // Cancellation can win at the host-to-caller return boundary. Retire only this
+            // exact confirmation, never a replacement import that acquired the gate later.
+            withContext(NonCancellable) { operation {
+                if ((stage is MarketStage.Code && session.code === stage.staged) ||
+                    (stage is MarketStage.Data && session.data === stage.staged)) discardImportInternal(session)
+            } }
+            throw error
         }
     }
 
@@ -346,10 +419,15 @@ internal class PluginManager(context: Context,
         )
     }
 
-    suspend fun installData(session: PluginImportSession, staged: StagedPluginData, digest: String, acknowledged: Boolean) = operation {
+    suspend fun installData(session: PluginImportSession, staged: StagedPluginData, digest: String, acknowledged: Boolean,
+        marketAuthorityAcknowledged: Boolean = false) = operation {
         restoreInternal()
         dataRequire(!dataRecoveryBlocked, "Data recovery mode; importing unavailable", PluginFailureReason.DATA_RECOVERY)
         dataRequire(!session.closed && session.source == null && session.data === staged, "Unknown data confirmation", PluginFailureReason.CONFIRMATION_EXPIRED)
+        // Settle older disable decisions against the current version before replacing it.
+        // Failure keeps this confirmation owned by the session for a later retry.
+        marketRevocations.recover(staged.manifest.id, ::disableMarketPlugin)
+        session.marketConfirmation?.confirm(marketAuthorityAcknowledged)
         // Repair a failed revocation against the OLD inventory before replacement can make
         // its theme available again. A failed commit leaves the confirmation owned by session.
         themeLifecycle.reconcile(dataCatalog, dataInventory, dataPlugins, staged.manifest.id)
@@ -367,6 +445,11 @@ internal class PluginManager(context: Context,
 
     suspend fun setDataEnabled(id: String, enabled: Boolean) = operation {
         restoreInternal()
+        if (enabled) marketRevocations.recover(id, ::disableMarketPlugin)
+        setDataEnabledInternal(id, enabled)
+    }
+
+    private suspend fun setDataEnabledInternal(id: String, enabled: Boolean) {
         dataRequire(!dataRecoveryBlocked, "Data recovery mode; data selection unavailable", PluginFailureReason.DATA_RECOVERY)
         val previous = dataPlugins.firstOrNull { it.selection.manifest.id == id }?.selection
         // Finish preference revocation before any later enable can enter this operation mutex.
@@ -529,9 +612,12 @@ internal class PluginManager(context: Context,
         collected.sortedWith(compareBy({ it.pluginId }, { it.entryPath }))
     }
 
-    suspend fun install(staged: StagedPlugin, session: PluginImportSession, allowCodeOnlyRollback: Boolean = false) = operation {
+    suspend fun install(staged: StagedPlugin, session: PluginImportSession, allowCodeOnlyRollback: Boolean = false,
+        marketAuthorityAcknowledged: Boolean = false) = operation {
         restoreInternal()
         dataRequire(!session.closed && session.source == null && session.code === staged, "Unknown code confirmation", PluginFailureReason.CONFIRMATION_EXPIRED)
+        marketRevocations.recover(staged.manifest.id, ::disableMarketPlugin)
+        session.marketConfirmation?.confirm(marketAuthorityAcknowledged)
         session.code = null
         val id = staged.manifest.id
         val old = plugins.firstOrNull { it.manifest.id == id }
@@ -610,6 +696,11 @@ internal class PluginManager(context: Context,
 
     suspend fun setEnabled(id: String, enabled: Boolean) = operation {
         restoreInternal()
+        if (enabled) marketRevocations.recover(id, ::disableMarketPlugin)
+        setEnabledInternal(id, enabled)
+    }
+
+    private suspend fun setEnabledInternal(id: String, enabled: Boolean) {
         val plugin = managed(id)
         busy(plugin) {
             val state = withContext(Dispatchers.IO) {

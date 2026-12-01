@@ -542,7 +542,10 @@ class QuickEntryActivityTest {
         val saved = Bundle()
         val requestCode: Int
         try {
-            compose.onNodeWithContentDescription(host.getString(R.string.chat_add_attachment)).performClick()
+            // Activity setup does not await the host's IO-backed plugin recovery. Camera result
+            // recreation starts from a ready composer, not a tap racing cold-start admission.
+            await { host.plugins.dataThemesReady && !owner.state.value.loading }
+            compose.onNodeWithContentDescription(host.getString(R.string.chat_add_attachment)).assertIsEnabled().performClick()
             compose.onNodeWithText(host.getString(R.string.chat_image_take_photo)).performClick()
             val started = requireNotNull(shadowOf(first.get()).nextStartedActivityForResult)
             requestCode = started.requestCode
