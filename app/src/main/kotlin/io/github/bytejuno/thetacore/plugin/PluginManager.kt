@@ -424,6 +424,9 @@ internal class PluginManager(context: Context,
         restoreInternal()
         dataRequire(!dataRecoveryBlocked, "Data recovery mode; importing unavailable", PluginFailureReason.DATA_RECOVERY)
         dataRequire(!session.closed && session.source == null && session.data === staged, "Unknown data confirmation", PluginFailureReason.CONFIRMATION_EXPIRED)
+        // Settle older disable decisions against the current version before replacing it.
+        // Failure keeps this confirmation owned by the session for a later retry.
+        marketRevocations.recover(staged.manifest.id, ::disableMarketPlugin)
         session.marketConfirmation?.confirm(marketAuthorityAcknowledged)
         // Repair a failed revocation against the OLD inventory before replacement can make
         // its theme available again. A failed commit leaves the confirmation owned by session.
@@ -613,6 +616,7 @@ internal class PluginManager(context: Context,
         marketAuthorityAcknowledged: Boolean = false) = operation {
         restoreInternal()
         dataRequire(!session.closed && session.source == null && session.code === staged, "Unknown code confirmation", PluginFailureReason.CONFIRMATION_EXPIRED)
+        marketRevocations.recover(staged.manifest.id, ::disableMarketPlugin)
         session.marketConfirmation?.confirm(marketAuthorityAcknowledged)
         session.code = null
         val id = staged.manifest.id

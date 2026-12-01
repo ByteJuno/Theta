@@ -151,6 +151,63 @@ class MarketManagerTest {
     @Test fun codeManualEnableWaitsForReceiptAndSurvivesRefreshAndRestart() = checkReceiptFailure(false)
     @Test fun failedDataColdRecoveryBlocksAdmissionAndCanRetry() = checkColdReceiptFailure(false)
     @Test fun failedCodeColdRecoveryBlocksAdmissionAndCanRetry() = checkColdReceiptFailure(true)
+    @Test fun dataReplacementSettlesPendingRevocationBeforePublication() = checkReplacementRecovery(false)
+    @Test fun codeReplacementSettlesPendingRevocationBeforePublication() = checkReplacementRecovery(true)
+
+    private fun checkReplacementRecovery(code: Boolean) = exercise { context, f ->
+        val manager = installFixture(context, f, code)
+        val index = f.verified(f.json(type = if (code) "code" else "data", versionRevoked = true,
+            expires = f.now + 100_000))
+        // Leave a real manager decision pending before desired disable can commit.
+        val blocker = context.filesDir.resolve(if (code) "plugin-state/test.market.properties" else "plugin-theme-revocations")
+        val stateBytes = if (code) blocker.readBytes() else null
+        if (code) { assertTrue(blocker.delete()); assertTrue(blocker.mkdir()) }
+        else { assertFalse(blocker.exists()); blocker.writeText("preference journal unavailable") }
+        try { manager.applyMarketRevocations(index); fail("disable failure swallowed") }
+        catch (_: IOException) { }
+        assertFalse(manager.marketNotice("test.market")!!.applied)
+        assertTrue(blocker.delete())
+        stateBytes?.let(blocker::writeBytes)
+        assertTrue(durableEnabled(context, code))
+
+        val session = PluginImportSession()
+        if (code) {
+            val store = PluginManager::class.java.getDeclaredField("store").apply { isAccessible = true }.get(manager) as PluginStore
+            session.code = store.stage(f.bundle(code = true, versionCode = 2).inputStream())
+        } else {
+            val catalog = PluginManager::class.java.getDeclaredField("dataCatalog").apply { isAccessible = true }
+                .get(manager) as PluginDataCatalog
+            session.data = catalog.stage(f.bundle(versionCode = 2).inputStream())
+        }
+        val stagedCode = session.code
+        val stagedData = session.data
+        suspend fun installReplacement() {
+            if (code) manager.install(checkNotNull(stagedCode), session, allowCodeOnlyRollback = true)
+            else manager.installData(session, checkNotNull(stagedData), stagedData.sha256, true)
+        }
+        // Recovery must finish its receipt too. Failure must leave the confirmation retryable.
+        val receiptBlocker = context.filesDir.resolve("market-revocations/receipts").apply { writeText("unavailable") }
+        try { installReplacement(); fail("published before pending revocation completed") }
+        catch (_: IOException) { }
+        assertSame(stagedCode, session.code); assertSame(stagedData, session.data)
+        assertFalse(durableEnabled(context, code))
+        assertFalse(manager.marketNotice("test.market")!!.applied)
+        if (code) assertEquals(1L, manager.plugins.single().manifest.versionCode)
+        else assertEquals(1L, manager.dataPlugins.single().selection.state.version)
+        assertTrue(receiptBlocker.delete())
+        installReplacement()
+        assertFalse(durableEnabled(context, code))
+        assertTrue(manager.marketNotice("test.market")!!.applied)
+        if (code) assertEquals(2L, manager.plugins.single().manifest.versionCode)
+        else { assertEquals(2L, manager.dataPlugins.single().selection.state.version); assertFalse(manager.dataPlugins.single().active) }
+        // The old decision cannot later undo an explicit enable of the replacement.
+        if (code) manager.setEnabled("test.market", true) else manager.setDataEnabled("test.market", true)
+        val restored = fixtureManager(context)
+        restored.restore(skipPlugins = code)
+        restored.applyMarketRevocations(index)
+        assertTrue(durableEnabled(context, code))
+        if (!code) assertTrue(restored.dataPlugins.single().active)
+    }
 
     private fun fixtureManager(context: Context): PluginManager = PluginManager(context).also { manager ->
         val store = PluginManager::class.java.getDeclaredField("store").apply { isAccessible = true }.get(manager) as PluginStore
