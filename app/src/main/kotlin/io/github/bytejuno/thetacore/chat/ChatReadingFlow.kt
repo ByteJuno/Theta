@@ -47,7 +47,9 @@ internal fun ColumnScope.ChatReadingFlow(snapshot: ChatUiSnapshot, actions: Chat
             TextButton(onClick = { actions.latest() }) { Text(strings.get(R.string.chat_latest)) }
         }
         if (!state.loading && state.messages.isEmpty()) item {
-            Box(Modifier.fillParentMaxHeight(0.85f).fillMaxWidth(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                // Center in a tall viewport, but let the entire welcome page scroll in a short one.
+                Spacer(Modifier.fillParentMaxHeight(0.85f))
                 ChatWelcome(snapshot.models.catalog.bindings.activeChatModelRef == null, actions)
             }
         }

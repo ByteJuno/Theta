@@ -157,6 +157,7 @@ private fun MarkdownCode(block: MarkdownBlock.Code) {
             ) {
                 Text(
                     block.language.ifBlank { strings.get(R.string.markdown_code) },
+                    modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.labelSmall,
                     fontFamily = FontFamily.Monospace,
                     color = colors.onSurfaceVariant,

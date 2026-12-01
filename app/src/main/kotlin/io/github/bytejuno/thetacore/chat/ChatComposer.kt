@@ -18,6 +18,8 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.uiStrings
 
+private val composerButtonSize = 40.dp
+
 internal data class ChatComposerAvailability(val edit: Boolean, val attach: Boolean, val send: Boolean, val stop: Boolean)
 
 internal fun chatComposerAvailability(state: ChatState, savingModel: Boolean, draft: ChatComposerDraft): ChatComposerAvailability {
@@ -54,7 +56,7 @@ internal fun ChatComposerSurface(compact: Boolean, snapshot: ChatUiSnapshot, act
                     containerColor = colors.surfaceContainerHigh,
                     contentColor = colors.onSurfaceVariant,
                 ),
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.size(composerButtonSize),
             ) {
                 Icon(painterResource(R.drawable.ic_chat_attach), strings.get(R.string.chat_add_attachment), Modifier.size(20.dp))
             }
@@ -96,12 +98,12 @@ internal fun ChatComposerSurface(compact: Boolean, snapshot: ChatUiSnapshot, act
                 disabledContainerColor = colors.surfaceContainerHigh,
                 disabledContentColor = colors.onSurfaceVariant.copy(alpha = 0.5f),
             ),
-            modifier = Modifier.size(40.dp),
+            modifier = Modifier.size(composerButtonSize),
         ) {
             Icon(
                 painterResource(if (stop) R.drawable.ic_chat_stop else R.drawable.ic_chat_send),
                 strings.get(if (stop) R.string.chat_stop else R.string.chat_send),
-                Modifier.size(18.dp),
+                Modifier.size(20.dp),
             )
         }
     }
@@ -143,40 +145,28 @@ internal fun ChatComposerSurface(compact: Boolean, snapshot: ChatUiSnapshot, act
                 io.github.bytejuno.thetacore.voice.rememberDictation(actions.appendSpeech)
             }
             io.github.bytejuno.thetacore.voice.DictationFeedback(dictation)
-            if (compact) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    attachmentControl()
-                    TextField(
-                        value = draft.text,
-                        onValueChange = actions.edit,
-                        modifier = Modifier.weight(1f),
-                        enabled = edit,
-                        textStyle = MaterialTheme.typography.bodyLarge,
-                        placeholder = { Text(strings.get(R.string.chat_message), color = colors.onSurfaceVariant) },
-                        minLines = 1,
-                        maxLines = 2,
-                        colors = inputColors,
-                    )
-                    key(dictation) { io.github.bytejuno.thetacore.voice.MicrophoneButton(dictation, edit && state.sessionId != null) }
-                    sendControl()
-                }
-            } else {
+            // IME insets can switch layout while editing. Keep the field and controls mounted.
+            Box(Modifier.fillMaxWidth()) {
+                val gap = if (compact) 4.dp else 6.dp
+                val fieldInset = if (compact)
+                    PaddingValues(start = composerButtonSize + gap, end = (composerButtonSize + gap) * 2)
+                else PaddingValues(bottom = composerButtonSize + 2.dp)
                 TextField(
                     value = draft.text,
                     onValueChange = actions.edit,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(fieldInset),
                     enabled = edit,
                     textStyle = MaterialTheme.typography.bodyLarge,
                     placeholder = { Text(strings.get(R.string.chat_message), color = colors.onSurfaceVariant) },
                     minLines = 1,
-                    maxLines = 6,
+                    maxLines = if (compact) 2 else 6,
                     colors = inputColors,
                 )
                 Row(
-                    Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, bottom = 2.dp),
+                    Modifier.align(if (compact) Alignment.Center else Alignment.BottomCenter).fillMaxWidth()
+                        .padding(if (compact) PaddingValues(0.dp) else PaddingValues(start = 2.dp, end = 2.dp, bottom = 2.dp)),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(gap),
                 ) {
                     attachmentControl()
                     Spacer(Modifier.weight(1f))

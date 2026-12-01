@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.provider.*
@@ -241,6 +242,34 @@ class ChatControlSurfacesTest {
             } } }
             val nodes = rule.onAllNodesWithText(activity.getString(R.string.chat_controls_cancel_queue))
             nodes.assertCountEquals(1)
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun focusedComposerCanKeepTypingAcrossWindowSizeChanges() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val view = ComposeView(controller.get())
+            controller.get().setContentView(view)
+            var height by mutableStateOf(540.dp)
+            var draft by mutableStateOf("")
+            val actions = actions().copy(edit = { draft = it })
+            view.setContent {
+                Box { Box(Modifier.height(height)) {
+                    MaterialTheme { ChatWindowLayout { compact ->
+                        Spacer(Modifier.weight(1f))
+                        ChatComposerSurface(compact, ChatUiSnapshot(ChatState(loading = false, sessionId = "s"),
+                            ModelSelectionState(), ChatApprovalSettings(), ChatPersonaState(busy = false), "",
+                            ChatDraftSnapshot(draft, emptyList(), null), 0), actions)
+                    } }
+                } }
+            }
+            val field = rule.onNode(hasSetTextAction())
+            field.performClick().performTextInput("1")
+            rule.runOnIdle { height = 360.dp }
+            field.assertIsFocused().performTextInput("2")
+            rule.runOnIdle { height = 540.dp }
+            field.assertIsFocused().performTextInput("3")
+            rule.runOnIdle { assertEquals("123", draft) }
         } finally { controller.pause().stop().destroy() }
     }
 }
