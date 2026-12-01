@@ -115,4 +115,49 @@ class MarketLifecycleTest {
         assertEquals(1, disabled)
         MarketRevocations(temp.root).apply(index, listOf(one, one.copy(versionCode = 2))) { fail("lost legacy receipt") }
     }
+    @Test fun newerIndexCannotOverwriteAnUnfinishedDisable() = runBlocking {
+        val journal = MarketRevocations(temp.root)
+        val plugin = MarketInstalled("test.market", 1, MarketPluginType.DATA)
+        try {
+            journal.apply(f.verified(f.json(revoked = true, reason = "First")), listOf(plugin)) {
+                throw IOException("disable not committed")
+            }
+            fail("accepted")
+        } catch (_: IOException) { }
+        val first = journal.notice(plugin.id)!!
+        try {
+            journal.apply(f.verified(f.json(revoked = true, reason = "Second")), listOf(plugin)) {
+                assertEquals(first, journal.notice(plugin.id))
+                throw IOException("still unavailable")
+            }
+            fail("accepted")
+        } catch (_: IOException) { }
+        assertEquals(first, journal.notice(plugin.id))
+        val reasons = mutableListOf<String?>()
+        journal.apply(f.verified(f.json(revoked = true, reason = "Second")), listOf(plugin)) {
+            reasons += journal.notice(plugin.id)!!.reason
+        }
+        assertEquals(listOf("First", "Second"), reasons)
+    }
+
+    @Test fun durableReceiptRepairsPendingDisplayWithoutDisablingAgain() = runBlocking {
+        val journal = MarketRevocations(temp.root)
+        val plugin = MarketInstalled("test.market", 1, MarketPluginType.DATA)
+        var pendingBytes = byteArrayOf()
+        val notice = temp.root.resolve("market-revocations/test.market.properties")
+        try {
+            journal.apply(f.verified(f.json(revoked = true)), listOf(plugin)) {
+                pendingBytes = notice.readBytes()
+                assertTrue(notice.delete()); assertTrue(notice.mkdir())
+                notice.resolve("block-replacement").writeText("retained")
+            }
+            fail("display acknowledgement unexpectedly succeeded")
+        } catch (_: IOException) { }
+        assertTrue(temp.root.resolve("market-revocations/receipts/test.market").listFiles()!!.isNotEmpty())
+        assertTrue(notice.resolve("block-replacement").delete()); assertTrue(notice.delete())
+        notice.writeBytes(pendingBytes)
+        journal.recover { fail("receipt was ignored") }
+        assertTrue(journal.notice(plugin.id)!!.applied)
+    }
+
 }

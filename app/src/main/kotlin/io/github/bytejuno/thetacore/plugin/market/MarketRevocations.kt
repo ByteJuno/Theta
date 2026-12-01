@@ -2,6 +2,7 @@ package io.github.bytejuno.thetacore.plugin.market
 
 import io.github.bytejuno.thetacore.plugin.*
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.util.Properties
@@ -41,9 +42,41 @@ internal class MarketRevocations(filesDir: File) {
         return MarketRevocationNotice(id, version!!, type, key, p.getProperty("reason"), token, applied == "true")
     }
 
+    /** Replay durable decisions without an index/network. Startup calls this before admission;
+     * explicit enable calls it before writing the user's newer choice. A failed disable or
+     * acknowledgement remains pending and cannot be hidden by a different refresh decision. */
+    suspend fun recover(id: String? = null, disable: suspend (MarketInstalled) -> Unit) {
+        val ids = if (id != null) listOf(id) else {
+            val directory = root
+            if (Files.notExists(directory.toPath(), NOFOLLOW_LINKS)) return
+            dataRequire(Files.isDirectory(directory.toPath(), NOFOLLOW_LINKS), "Invalid market journal")
+            (directory.listFiles() ?: throw IOException("Cannot list market journal"))
+                .filter { it.name.endsWith(".properties") }
+                .map { it.name.removeSuffix(".properties") }.sorted()
+        }
+        for (pluginId in ids) {
+            val pending = notice(pluginId) ?: continue
+            if (pending.applied) continue
+            complete(pending, disable)
+        }
+    }
+
+    private suspend fun complete(pending: MarketRevocationNotice, disable: suspend (MarketInstalled) -> Unit) {
+        val applied = pending.copy(applied = true)
+        val receipt = read(receiptFile(pending.id, pending.token), pending.id)
+        if (receipt != null) {
+            dataRequire(receipt == applied, "Invalid market receipt identity")
+        } else {
+            disable(MarketInstalled(pending.id, pending.versionCode, pending.type))
+            acknowledge(applied)
+        }
+        write(applied)
+    }
+
     suspend fun apply(index: VerifiedMarketIndex, installed: List<MarketInstalled>, disable: suspend (MarketInstalled) -> Unit) {
         // No network or plugin code is involved in matching. Disable still uses the manager's
         // ordinary close/drain path; a terminal request is not an assertion of worker exit.
+        recover(disable = disable)
         for (plugin in installed) {
             val entry = index.index.entries.singleOrNull { it.id == plugin.id && it.type == plugin.type } ?: continue
             val version = entry.versions.singleOrNull { it.versionCode == plugin.versionCode }
@@ -68,10 +101,7 @@ internal class MarketRevocations(filesDir: File) {
             val pending = MarketRevocationNotice(plugin.id, plugin.versionCode, plugin.type,
                 index.keyFingerprint, revoked.reason, token, false)
             write(pending)
-            disable(plugin)
-            val applied = pending.copy(applied = true)
-            acknowledge(applied)
-            write(applied)
+            complete(pending, disable)
         }
     }
 

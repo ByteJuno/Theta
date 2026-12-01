@@ -15,6 +15,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.util.concurrent.TimeUnit
 
@@ -142,6 +143,123 @@ class MarketManagerTest {
             assertNull(session.code); assertNull(session.data); assertNull(session.marketConfirmation)
             assertTrue(context.filesDir.resolve("plugin-data-staging").listFiles().orEmpty().isEmpty())
         } finally { gate.unlock(); job.join(); scope.cancel() }
+    }
+
+    @Test fun pendingDataRevocationRecoversBeforeColdActivationWithoutIndex() = checkPendingColdRestore(false)
+    @Test fun pendingCodeRevocationRecoversBeforeColdLoadingWithoutIndex() = checkPendingColdRestore(true)
+    @Test fun dataManualEnableWaitsForReceiptAndSurvivesRefreshAndRestart() = checkReceiptFailure(true)
+    @Test fun codeManualEnableWaitsForReceiptAndSurvivesRefreshAndRestart() = checkReceiptFailure(false)
+    @Test fun failedDataColdRecoveryBlocksAdmissionAndCanRetry() = checkColdReceiptFailure(false)
+    @Test fun failedCodeColdRecoveryBlocksAdmissionAndCanRetry() = checkColdReceiptFailure(true)
+
+    private fun fixtureManager(context: Context): PluginManager = PluginManager(context).also { manager ->
+        val store = PluginManager::class.java.getDeclaredField("store").apply { isAccessible = true }.get(manager) as PluginStore
+        PluginStore::class.java.getDeclaredField("verifier").apply { isAccessible = true }
+            .set(store, PluginSignatureVerifier { PluginSigners(listOf("b".repeat(64))) })
+    }
+
+    private suspend fun installFixture(context: Context, f: MarketFixture, code: Boolean): PluginManager {
+        val manager = fixtureManager(context)
+        // APK fixture has no executable dex. Safe mode isolates persistence from platform loading.
+        manager.restore(skipPlugins = code)
+        if (code) {
+            val store = PluginManager::class.java.getDeclaredField("store").apply { isAccessible = true }.get(manager) as PluginStore
+            val staged = store.stage(f.bundle(code = true).inputStream())
+            manager.install(staged, PluginImportSession().apply { this.code = staged })
+        } else {
+            val catalog = PluginManager::class.java.getDeclaredField("dataCatalog").apply { isAccessible = true }
+                .get(manager) as PluginDataCatalog
+            val staged = catalog.stage(f.bundle().inputStream())
+            manager.installData(PluginImportSession().apply { data = staged }, staged, staged.sha256, true)
+        }
+        return manager
+    }
+
+    private fun revocation(f: MarketFixture, code: Boolean) =
+        f.verified(f.json(type = if (code) "code" else "data", revoked = true, expires = f.now + 100_000))
+
+    private suspend fun leavePending(context: Context, f: MarketFixture, code: Boolean) {
+        try {
+            MarketRevocations(context.filesDir).apply(revocation(f, code),
+                listOf(MarketInstalled("test.market", 1, if (code) MarketPluginType.CODE else MarketPluginType.DATA))) {
+                throw IOException("interrupted before durable disable")
+            }
+            fail("disable failure swallowed")
+        } catch (_: IOException) { }
+        assertFalse(MarketRevocations(context.filesDir).notice("test.market")!!.applied)
+    }
+
+    private fun durableEnabled(context: Context, code: Boolean) = if (code)
+        PluginStateStore(context.filesDir).read("test.market").enabled
+    else PluginDataStateStore(context.filesDir).read("test.market")!!.enabled
+
+    private fun assertNotAdmitted(manager: PluginManager, code: Boolean) {
+        if (code) {
+            assertFalse(manager.plugins.single().enabled)
+            assertNull(manager.plugins.single().runtime)
+            val gate = PluginManager::class.java.getDeclaredField("gate").apply { isAccessible = true }.get(manager) as PluginLoadGate
+            assertFalse("revoked code reached loading", gate.wasAttempted("test.market"))
+        } else assertFalse(manager.dataPlugins.single().active)
+    }
+
+    private fun checkPendingColdRestore(code: Boolean) = exercise { context, f ->
+        installFixture(context, f, code)
+        leavePending(context, f, code)
+        assertTrue(durableEnabled(context, code))
+        if (code) {
+            val states = PluginStateStore(context.filesDir)
+            states.write("test.market", states.read("test.market").copy(resumeAfterRollback = true))
+        }
+        val restored = fixtureManager(context)
+        restored.restore() // No safe mode and no index refresh: recovery must precede admission.
+        assertFalse(durableEnabled(context, code))
+        assertNotAdmitted(restored, code)
+        assertTrue(restored.marketNotice("test.market")!!.applied)
+        if (code) assertFalse(PluginStateStore(context.filesDir).read("test.market").resumeAfterRollback)
+    }
+
+    private fun checkReceiptFailure(data: Boolean) = exercise { context, f ->
+        val code = !data
+        val manager = installFixture(context, f, code)
+        val blocker = context.filesDir.resolve("market-revocations/receipts").apply { checkNotNull(parentFile).mkdirs(); writeText("not a directory") }
+        try { manager.applyMarketRevocations(revocation(f, code)); fail("receipt failure swallowed") }
+        catch (_: IOException) { }
+        assertFalse(durableEnabled(context, code)) // Disable committed; receipt did not.
+        assertFalse(manager.marketNotice("test.market")!!.applied)
+        suspend fun enable() {
+            if (code) manager.setEnabled("test.market", true) else manager.setDataEnabled("test.market", true)
+        }
+        try { enable(); fail("enable reported success before older intent completed") }
+        catch (_: IOException) { }
+        assertFalse(durableEnabled(context, code))
+        assertTrue(blocker.delete())
+        enable()
+        assertTrue(durableEnabled(context, code))
+        assertTrue(manager.marketNotice("test.market")!!.applied)
+        manager.applyMarketRevocations(revocation(f, code))
+        assertTrue(durableEnabled(context, code))
+        val restored = fixtureManager(context)
+        restored.restore(skipPlugins = code) // Code fixture checks desired state, not dex execution.
+        assertTrue(durableEnabled(context, code))
+        restored.applyMarketRevocations(revocation(f, code))
+        assertTrue(durableEnabled(context, code))
+        if (data) assertTrue(restored.dataPlugins.single().active)
+    }
+
+    private fun checkColdReceiptFailure(code: Boolean) = exercise { context, f ->
+        installFixture(context, f, code)
+        leavePending(context, f, code)
+        val blocker = context.filesDir.resolve("market-revocations/receipts").apply { writeText("not a directory") }
+        val restored = fixtureManager(context)
+        try { restored.restore(); fail("failed recovery admitted plugins") }
+        catch (_: IOException) { }
+        assertFalse(restored.dataThemesReady)
+        assertTrue(restored.plugins.isEmpty()); assertTrue(restored.dataPlugins.isEmpty())
+        assertFalse(MarketRevocations(context.filesDir).notice("test.market")!!.applied)
+        assertTrue(blocker.delete())
+        restored.restore()
+        assertNotAdmitted(restored, code)
+        assertTrue(restored.marketNotice("test.market")!!.applied)
     }
 
     @Test fun revokingRunningVersionAfterUpdateUsesNormalDisable() = checkCodeRevocation(1)

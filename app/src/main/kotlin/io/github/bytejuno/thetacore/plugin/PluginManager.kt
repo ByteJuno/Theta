@@ -176,6 +176,10 @@ internal class PluginManager(context: Context,
         val interrupted = mutableSetOf<String>()
         val messages = mutableListOf<String>()
         val rejected = mutableSetOf<String>()
+        recoverMarketBeforeAdmission(marketRevocations, app.filesDir, states, dataCatalog) {
+            localePreference.revoke(it)
+            themeLifecycle.revoke(it)
+        }
         val restoredData = themeLifecycle.restore(dataCatalog, messages::add, crashSuspects, skipDataLoading, dataRecoveryBlocked)
         restoredData.forEach { replaceDataInventory(dataInventory, dataPlugins, it, skipDataLoading) }
         val installed = withContext(Dispatchers.IO) {
@@ -293,9 +297,18 @@ internal class PluginManager(context: Context,
         } + dataInventory.filter { !it.state.pendingDelete && it.state.version > 0 }.map {
             MarketInstalled(it.id, it.state.version, MarketPluginType.DATA)
         }
-        marketRevocations.apply(index, installed) { plugin ->
-            if (plugin.type == MarketPluginType.DATA) setDataEnabledInternal(plugin.id, false)
-            else setEnabledInternal(plugin.id, false)
+        marketRevocations.apply(index, installed, ::disableMarketPlugin)
+    }
+
+    private suspend fun disableMarketPlugin(plugin: MarketInstalled) {
+        when (plugin.type) {
+            MarketPluginType.DATA -> if (dataInventory.any { it.id == plugin.id && !it.state.pendingDelete }) {
+                setDataEnabledInternal(plugin.id, false)
+            }
+            MarketPluginType.CODE -> if (plugins.any { it.manifest.id == plugin.id && !it.pendingDelete }) {
+                setEnabledInternal(plugin.id, false)
+            }
+            MarketPluginType.HOOK -> throw PluginPackageException("Unsupported market revocation type")
         }
     }
 
@@ -429,6 +442,7 @@ internal class PluginManager(context: Context,
 
     suspend fun setDataEnabled(id: String, enabled: Boolean) = operation {
         restoreInternal()
+        if (enabled) marketRevocations.recover(id, ::disableMarketPlugin)
         setDataEnabledInternal(id, enabled)
     }
 
@@ -678,6 +692,7 @@ internal class PluginManager(context: Context,
 
     suspend fun setEnabled(id: String, enabled: Boolean) = operation {
         restoreInternal()
+        if (enabled) marketRevocations.recover(id, ::disableMarketPlugin)
         setEnabledInternal(id, enabled)
     }
 
