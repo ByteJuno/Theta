@@ -70,6 +70,26 @@ public class PackageScannerTest {
         assertFalse(result.accepted()); assertEquals(result.endpoints().size(), 3);
         assertEquals(result.violations(), java.util.List.of("CLEARTEXT_ENDPOINT", "UNSUPPORTED_ENDPOINT_SCHEME"));
     }
+    @Test(timeOut = 5000) public void largeTextAndUrlPunctuationAreBounded() throws Exception {
+        var plain = scan(zip(data("skills/demo/SKILL.md", "A".repeat(1024 * 1024)), false));
+        assertTrue(plain.accepted(), plain.toString());
+        var findings = new PackageScanner.Findings();
+        findings.urls("skills/demo/SKILL.md", ("1a+.-".repeat(100000))
+                + " http://remote.example/a HTTPS://secure.example/b http://[::1]:8080/c custom+v1://other.example/d");
+        assertEquals(findings.endpoints.size(), 4);
+        assertEquals(findings.violations, new java.util.TreeSet<>(java.util.List.of(
+                "CLEARTEXT_ENDPOINT", "UNSUPPORTED_ENDPOINT_SCHEME")));
+        var punctuation = new PackageScanner.Findings();
+        String url = "https://remote.example/" + ")".repeat(500000) + "x";
+        punctuation.urls("skills/demo/SKILL.md", url + "),.;}");
+        assertEquals(punctuation.endpoints.size(), 1);
+        assertEquals(punctuation.endpoints.firstEntry().getValue().url(), url);
+        for (String prefix : new String[]{"-", "123.", "...", "中文"}) {
+            var prefixed = new PackageScanner.Findings();
+            prefixed.urls("skills/demo/SKILL.md", prefix + "http://remote.example/path");
+            assertTrue(prefixed.violations.contains("CLEARTEXT_ENDPOINT"), prefix);
+        }
+    }
     @Test public void exactLoopbackExemptionDoesNotExemptLookalikes() throws Exception {
         assertTrue(scan(zip(data("skills/demo/SKILL.md", "http://localhost:8080/a http://127.0.0.1:5 http://[::1]:6"), false)).accepted());
         rejects(zip(data("skills/demo/SKILL.md", "http://localhost.evil.example/a"), false), "CLEARTEXT_ENDPOINT");

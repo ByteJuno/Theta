@@ -325,15 +325,23 @@ public final class PackageScanner {
         } catch (java.net.URISyntaxException e) { throw new Rejected("INVALID_ENDPOINT"); }
     }
     static final class Findings {
+        // Start only at a scheme-token boundary. Otherwise find() retries every
+        // character of a long URL-free word and takes quadratic time. Ignore
+        // leading digits/punctuation while retaining the original URL capture.
+        private static final java.util.regex.Pattern URL = java.util.regex.Pattern.compile(
+                "(?i)(?<![a-z0-9+.-])[0-9+.-]*+([a-z][a-z0-9+.-]*+://[^\\s<>\\\"'`\\\\]+)");
         String type, id;
         final TreeSet<String> signers = new TreeSet<>(), permissions = new TreeSet<>(), violations = new TreeSet<>(), classes = new TreeSet<>();
         final TreeMap<String, Endpoint> endpoints = new TreeMap<>();
         final TreeMap<String, String> files = new TreeMap<>();
         void urls(String path, String text) throws Rejected {
             // URI candidates include non-HTTP transports so reviewers also see ws, ftp, etc.
-            var found = java.util.regex.Pattern.compile("(?i)[a-z][a-z0-9+.-]*://[^\\s<>\\\"'`\\\\]+").matcher(text);
+            var found = URL.matcher(text);
             while (found.find()) {
-                String url = found.group().replaceAll("[),.;}]+$", "");
+                String url = found.group(1);
+                int end = url.length();
+                while (end > 0 && "),.;}".indexOf(url.charAt(end - 1)) >= 0) end--;
+                url = url.substring(0, end);
                 var uri = endpoint(url);
                 String scheme = uri.getScheme().toLowerCase(Locale.ROOT), host = uri.getHost().toLowerCase(Locale.ROOT);
                 // Exact loopback only, for development MCP/provider services. No DNS resolution.

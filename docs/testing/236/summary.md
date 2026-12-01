@@ -29,3 +29,13 @@ Sample/SDK artifact SHA-256 (no host APK generated):
 Limits: remote PR CI, paired-keep-size and independent final review/regression remain pending. No phone/emulator operation, host APK, visual, API33 device or device/R8 acceptance claimed. Full verify-plugins.sh host/link matrix was not rerun locally; its new scanner/publication commands were executed directly on Windows. Static scanning inventories literal URLs, not computed/encrypted destinations, and is not a malware safety guarantee. Actions attestation and expected source/workflow identity remain mandatory separate index-review checks. No Maven Central upload occurred.
 
 Libraries: Commons Compress/Jackson/apksig Apache-2.0; dexlib2 2.5.2 BSD-3-Clause; test-only TestNG/Guava Apache-2.0. No library enters App runtime. Prior license evidence remains in the original round.
+
+## Independent review, round 1
+
+Reviewed `d833b68beb45c80a4f11496ed68524573e67be35` against the stated base. The implementation commit's tree matches `99a898780efe5690039560bc42300cb63b5ac016`; the only subsequent change was this summary, so the existing validation evidence applies to the reviewed implementation.
+
+GPU probes found quadratic work in URL candidate discovery and trailing-punctuation removal. Before repair, URL-free 16/32 KiB text took 1063/4184 ms, and a valid stored ZIP containing 1 MiB of plain text did not finish within a 15-second child-process observation window; that probe child was forcibly stopped. A valid URL with 16/32 KiB of internal closing parentheses took 213/838 ms. These are retained failure observations, not passing acceptance results.
+
+The repair searches once per scheme token, preserves URL detection after leading digits/punctuation, and trims trailing punctuation with a backward character scan. Added a permanent scanner regression covering the maximum data-text size, long scheme-like text, internal/trailing URL punctuation, and adjacent prefixes. No existing assertions or timeouts were weakened.
+
+Final targeted verification used only the approved `theta-gpu-test :agent-core:test` entry with temporary, uncommitted scanner test wiring: `ScannerPolicyProbe.boundedPlainTextScan`, `schemeBoundariesKeepEndpointPolicy`, and `punctuationHeavyUrl` all passed (3 tests, zero failures, Gradle exit 0). The 1 MiB CLI scan completed in 249 ms including JVM startup; 500,000 internal punctuation characters took 7 ms. HTTP rejection, HTTPS inventory, IPv6 loopback exemption and unsupported-scheme rejection remained intact. The temporary wiring and probes are excluded from the repair commit. The scanner's full TestNG suite and device regression were not rerun by this reviewer; the controller's final-commit checks remain applicable.
