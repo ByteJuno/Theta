@@ -1,5 +1,14 @@
 # Issue 234 validation
 
+## Independent reviewer after main merge (round 4)
+
+- Reviewed head: `58de29bce63ad76586c643db57515a422d31da55`; base: `daf230815db2fb58160aa5f57f32304dc93d34d2`. This remains round 4 after three returns; all previous failures and evidence bindings below are retained.
+- Read the complete production diff and test fixtures against DESIGN's market/lifecycle requirements and PROTOCOL's revocation rules. Confirmed the market sources and tests matched the earlier repair `63eb4f46b15d928d5c3b798e7b4247bd2bad577e` before this repair. The existing bound validation is reused only for unchanged inputs. The navigation helper retains exact current/legacy labels, full arrival-header checks, ambiguity rejection and its original timeout.
+- Required GPU probe `MarketInstallRecoveryProbe` reproduced a pending-disable ordering defect separately for data and code plugins. After a real manager disable failed on unavailable storage, installing version 2 succeeded with enabled state true while the version-1 notice remained pending; cold restore then disabled version 2. Each diagnostic run reported `TEST_HOST=gpu`, Gradle exit 0 and 1 test / 0 failures while asserting the faulty state. Code fixtures inject signature verification and use safe mode; this proves desired-state persistence, not dex execution. The probe remains untracked and is excluded from commits.
+- Repair implementation: `ba8f89d3fe0503d23206390a27a097d181a3713b`. Both install entry points complete older revocation decisions against the existing plugin before handing off the staged replacement. Recovery failure retains the session's confirmation for retry. Two formal regressions cover real disable failure, receipt-write failure preventing publication, stage retention, successful retry, and explicit re-enable surviving cold restore.
+- Required GPU validation on the repaired sources: `/opt/homelab-report/theta-gpu-test :app:testDebugUnitTest --tests '*MarketManagerTest*' --tests '*MarketLifecycleTest*' --tests '*PluginDataLifecycleTest*' --tests '*PluginUpdatesTest*'`; `TEST_HOST=gpu`, Gradle exit 0, 80 tests / 0 failures. The production and formal regression sources are identical to the repair commit; this summary update changes documentation only.
+- Trusted API scan passed on the reviewed head (minSdk 33, zero hits). This repair adds no platform API, dependency, UI text or protected-file change. No APK generated, device operated or visual acceptance claimed. Final-head CI, signatures and emulator regression remain with the outer script; historical APK/device results are not transferred to this commit.
+
 ## Independent reviewer repair (round 4)
 
 - Reviewed head: `84e57a5d5ab5d7ddd82cfa7da405bfd36ae3e6da`, after three returns. All earlier failures and their source bindings remain below.
