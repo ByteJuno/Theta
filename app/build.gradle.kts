@@ -63,6 +63,17 @@ android {
 // but give each test class its own process (Windows native graphics is unsupported).
 tasks.withType<Test>().configureEach {
     if (!System.getProperty("os.name").startsWith("Windows")) forkEvery = 1
+    // Verify the actual distribution ZIP, including an independent second build,
+    // through existing PR/preflight tests. None of these files enter the main APK.
+    dependsOn(":packageOfficialThemes", ":repackageOfficialThemesForTest")
+    val themeSource = rootProject.layout.projectDirectory.dir("samples/official-themes")
+    val themeArchive = rootProject.layout.buildDirectory.file("distributions/official-themes.zip")
+    val themeRepeat = rootProject.layout.buildDirectory.file("official-themes-repeat/official-themes.zip")
+    inputs.files(fileTree(themeSource) { include("theta-plugin.json", "themes/*.json") })
+    inputs.files(themeArchive, themeRepeat)
+    systemProperty("theta.officialThemes.source", themeSource.asFile.absolutePath)
+    systemProperty("theta.officialThemes.archive", themeArchive.get().asFile.absolutePath)
+    systemProperty("theta.officialThemes.repeat", themeRepeat.get().asFile.absolutePath)
 }
 
 // Both lintDebug (PR CI) and preBuild enforce host-owned bilingual text.
