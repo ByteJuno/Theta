@@ -9,6 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
@@ -34,8 +35,15 @@ internal fun ChatRecoveryCard(state: ChatState,
     val hasWindow = ChatRecoveryAction.SUMMARIZE in actions
     val requiresWindow = ChatRecoveryAction.READMIT in actions || state.result?.let(::chatOutcome) == R.string.chat_pause_context
     var showSettings by rememberSaveable(state.sessionId, token) { mutableStateOf(false) }
-    OutlinedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val colors = MaterialTheme.colorScheme
+    val isDark = colors.surface.luminance() < 0.5f
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+        color = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest,
+        border = androidx.compose.foundation.BorderStroke(0.9.dp, colors.outlineVariant.copy(alpha = 0.8f)),
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val reason = when (val outcome = state.result?.let(::chatOutcome)) {
                 R.string.chat_model_failed -> R.string.chat_request_failed_short
                 R.string.chat_pause_context -> R.string.chat_context_exceeded_short

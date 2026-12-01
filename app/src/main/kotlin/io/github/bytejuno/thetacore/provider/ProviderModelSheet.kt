@@ -1,17 +1,21 @@
 package io.github.bytejuno.thetacore.provider
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.uiStrings
@@ -44,17 +48,45 @@ internal fun ProviderModelSheet(
     close: () -> Unit, select: (ModelRef?) -> Unit, manage: (() -> Unit)? = null, sessionWindow: Long? = null,
 ) {
     val strings = uiStrings()
+    val colors = MaterialTheme.colorScheme
+    val isDark = colors.surface.luminance() < 0.5f
+    val sheetBg = if (isDark) colors.surface else colors.surfaceContainerLow
+    val fieldBg = if (isDark) colors.surfaceContainer else colors.surfaceContainerLowest
     var query by rememberSaveable { mutableStateOf("") }
     val choices = remember(catalog, purpose, query) { catalog.choices(purpose, query) }
     val active = purpose.active(catalog)
-    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 16.dp)) {
+    ModalBottomSheet(
+        onDismissRequest = close,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = sheetBg,
+        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             Text(strings.get(purpose.title), style = MaterialTheme.typography.titleLarge)
-            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                singleLine = true, placeholder = { Text(strings.get(R.string.providers_search)) })
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = CircleShape,
+                leadingIcon = { Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp)) },
+                placeholder = { Text(strings.get(R.string.providers_search)) },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = fieldBg,
+                    unfocusedContainerColor = fieldBg,
+                    unfocusedBorderColor = colors.outlineVariant,
+                ),
+            )
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            error?.let { Text(strings.get(it), color = MaterialTheme.colorScheme.error) }
-            LazyColumn(Modifier.weight(1f, fill = false)) {
+            error?.let { Text(strings.get(it), color = colors.error, style = MaterialTheme.typography.bodySmall) }
+            LazyColumn(
+                Modifier.weight(1f, fill = false),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(vertical = 2.dp),
+            ) {
                 if (purpose == ModelPurpose.IMAGE && query.isBlank()) item {
                     ModelChoiceRow(strings.get(R.string.providers_image_none), null, active == null, enabled) { select(null) }
                 }
@@ -65,9 +97,23 @@ internal fun ProviderModelSheet(
                     else model.provider
                     ModelChoiceRow(model.label, metadata, selected, enabled) { select(model.ref) }
                 }
-                if (choices.isEmpty()) item { Text(strings.get(R.string.providers_no_matches), Modifier.padding(vertical = 16.dp)) }
+                if (choices.isEmpty()) item {
+                    Text(strings.get(R.string.providers_no_matches),
+                        Modifier.padding(vertical = 20.dp), color = colors.onSurfaceVariant)
+                }
             }
-            if (manage != null) TextButton(enabled = !busy, onClick = manage) { Text(strings.get(R.string.chat_profile_manage)) }
+            if (manage != null) {
+                FilledTonalButton(
+                    enabled = !busy,
+                    onClick = manage,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                ) {
+                    Text(strings.get(R.string.chat_profile_manage))
+                }
+            } else {
+                Spacer(Modifier.height(8.dp))
+            }
         }
     }
 }
@@ -76,17 +122,40 @@ internal fun ProviderModelSheet(
 private fun ModelChoiceRow(label: String, provider: String?, selected: Boolean, enabled: Boolean, select: () -> Unit) {
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
-        .background(if (selected) colors.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
-        .selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = select)
-        .heightIn(min = 48.dp).padding(horizontal = tokens.pageInset, vertical = tokens.smallGap),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
-        Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.bodyLarge,
-                color = if (selected) colors.onSecondaryContainer else colors.onSurface)
-            provider?.let { Text(it, style = MaterialTheme.typography.bodySmall,
-                color = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant) }
+    val isDark = colors.surface.luminance() < 0.5f
+    val unselectedBg = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest
+    Surface(
+        shape = RoundedCornerShape((14 * tokens.cornerScale).dp),
+        color = if (selected) colors.primaryContainer else unselectedBg,
+        border = BorderStroke(
+            width = if (selected) 1.2.dp else 0.7.dp,
+            color = if (selected) colors.primary else colors.outlineVariant.copy(alpha = 0.7f),
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.fillMaxWidth()
+                .selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = select)
+                .heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (selected) colors.onPrimaryContainer else colors.onSurface,
+                )
+                provider?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (selected) colors.onPrimaryContainer.copy(alpha = 0.8f) else colors.onSurfaceVariant,
+                    )
+                }
+            }
+            RadioButton(selected, onClick = null, enabled = enabled)
         }
-        RadioButton(selected, onClick = null, enabled = enabled)
     }
 }

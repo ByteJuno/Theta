@@ -7,6 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.Lifecycle
 import io.github.bytejuno.thetacore.R
@@ -121,11 +122,24 @@ private fun PermissionCard(title: Int, state: Int, ready: Boolean, content: @Com
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
     SettingsCard {
-        Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
-            Text(uiStrings().get(title), style = MaterialTheme.typography.titleMedium)
-            Surface(shape = MaterialTheme.shapes.small, color = if (ready) colors.primaryContainer else colors.surfaceContainerHighest) {
-                Text(uiStrings().get(state), Modifier.padding(horizontal = tokens.smallGap, vertical = tokens.smallGap / 2),
-                    style = MaterialTheme.typography.labelMedium)
+        Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(uiStrings().get(title), style = MaterialTheme.typography.titleMedium)
+                Surface(
+                    shape = androidx.compose.foundation.shape.CircleShape,
+                    color = if (ready) colors.primaryContainer else colors.surfaceContainerHigh,
+                    contentColor = if (ready) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                ) {
+                    Text(
+                        uiStrings().get(state),
+                        Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
             }
             content()
         }

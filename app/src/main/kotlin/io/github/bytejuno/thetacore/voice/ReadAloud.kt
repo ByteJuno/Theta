@@ -1,9 +1,11 @@
 package io.github.bytejuno.thetacore.voice
 
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.protocol.ContentPart
 import io.github.bytejuno.thetacore.agent.protocol.Message
@@ -42,9 +44,10 @@ internal fun ReadAloudAction(message: Message) {
     IconButton(onClick = {
         val spoken = if (active) "" else spokenReply(message, strings.get(R.string.voice_code))
         playback.reader.toggle(message, spoken, playback.rate)
-    }) {
+    }, modifier = androidx.compose.ui.Modifier.size(40.dp)) {
         Icon(painterResource(if (active) R.drawable.ic_chat_stop else R.drawable.ic_chat_speaker),
             strings.get(if (active) R.string.voice_stop_read else R.string.voice_read),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            modifier = androidx.compose.ui.Modifier.size(18.dp),
+            tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f))
     }
 }

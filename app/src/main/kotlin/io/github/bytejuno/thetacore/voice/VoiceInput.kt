@@ -4,10 +4,12 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -51,7 +53,7 @@ internal fun MicrophoneButton(control: Dictation, enabled: Boolean) {
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         if (enabled) control.start(it)
     }
-    IconButton(enabled = enabled, onClick = {
+    IconButton(enabled = enabled, modifier = androidx.compose.ui.Modifier.size(40.dp), onClick = {
         when {
             control.listening -> control.stop()
             context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> control.start(true)
@@ -60,6 +62,7 @@ internal fun MicrophoneButton(control: Dictation, enabled: Boolean) {
     }) {
         Icon(painterResource(if (control.listening) R.drawable.ic_chat_stop else R.drawable.ic_voice_mic),
             strings.get(if (control.listening) R.string.voice_stop_input else R.string.voice_start_input),
-            tint = if (control.listening) MaterialTheme.colorScheme.error else LocalContentColor.current)
+            modifier = androidx.compose.ui.Modifier.size(20.dp),
+            tint = if (control.listening) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

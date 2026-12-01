@@ -11,12 +11,15 @@ internal fun compactChatWindow(availableHeightDp: Float, fontScale: Float): Bool
     availableHeightDp < 480f * fontScale.coerceAtLeast(1f)
 
 @Composable
-internal fun ChatWindowLayout(content: @Composable ColumnScope.(Boolean) -> Unit) {
+internal fun ChatWindowLayout(
+    horizontalPadding: Boolean = true,
+    content: @Composable ColumnScope.(Boolean) -> Unit,
+) {
     BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
         val compact = compactChatWindow(maxHeight.value, LocalDensity.current.fontScale)
         Column(
-            Modifier.fillMaxSize().padding(horizontal = if (compact) 8.dp else 16.dp),
-            verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp),
+            Modifier.fillMaxSize().padding(horizontal = if (!horizontalPadding) 0.dp else if (compact) 8.dp else 16.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp),
         ) { content(compact) }
     }
 }

@@ -7,8 +7,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /** Internal semantic tokens; safety colors always come from Material's error scheme. */
 internal data class ThetaThemeTokens(
@@ -27,10 +30,30 @@ internal data class ThetaThemeTokens(
     val pageInset: Dp = 16.dp,
 ) {
     val capsule get() = RoundedCornerShape((24 * cornerScale).dp)
-    val messageGap get() = if (messageStyle == MessageStyle.COMPACT) 4.dp else contentGap
+    val bubbleShape get() = RoundedCornerShape(
+        topStart = (20 * cornerScale).dp,
+        topEnd = (20 * cornerScale).dp,
+        bottomStart = (20 * cornerScale).dp,
+        bottomEnd = (6 * cornerScale).dp,
+    )
+    val cardShape get() = RoundedCornerShape((18 * cornerScale).dp)
+    val messageGap get() = if (messageStyle == MessageStyle.COMPACT) 6.dp else 14.dp
 }
 
 internal val LocalThetaThemeTokens = staticCompositionLocalOf { thetaTokens(thetaBrandScheme(false)) }
+
+private val ThetaTypography = Typography(
+    headlineSmall = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 30.sp, letterSpacing = (-0.2).sp),
+    titleLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 19.sp, lineHeight = 26.sp, letterSpacing = (-0.1).sp),
+    titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp),
+    titleSmall = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp),
+    bodyLarge = TextStyle(fontWeight = FontWeight.Normal, fontSize = 15.5.sp, lineHeight = 24.sp),
+    bodyMedium = TextStyle(fontWeight = FontWeight.Normal, fontSize = 14.5.sp, lineHeight = 22.sp),
+    bodySmall = TextStyle(fontWeight = FontWeight.Normal, fontSize = 12.5.sp, lineHeight = 18.sp),
+    labelLarge = TextStyle(fontWeight = FontWeight.Medium, fontSize = 13.5.sp, lineHeight = 18.sp),
+    labelMedium = TextStyle(fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp),
+    labelSmall = TextStyle(fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 14.sp),
+)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -58,13 +81,15 @@ internal fun ThetaTheme(systemDark: Boolean = isSystemInDarkTheme(), manager: io
     CompositionLocalProvider(LocalThetaThemeTokens provides (resolved?.tokens ?: thetaTokens(colors)),
         LocalThemePreferenceState provides state, LocalThemeChoices provides choices.copy(themes = available)) {
         // Compose's platform MotionDurationScale remains in charge (including system scale 0).
-        MaterialTheme(colorScheme = colors, shapes = themeShapes(theme?.cornerScale ?: 1f),
+        MaterialTheme(colorScheme = colors, typography = ThetaTypography, shapes = themeShapes(theme?.cornerScale ?: 1f),
             motionScheme = MotionScheme.expressive(), content = content)
     }
 }
 
 internal fun themeShapes(scale: Float) = Shapes(
-    extraSmall = RoundedCornerShape((4 * scale).dp), small = RoundedCornerShape((8 * scale).dp),
-    medium = RoundedCornerShape((12 * scale).dp), large = RoundedCornerShape((16 * scale).dp),
-    extraLarge = RoundedCornerShape((28 * scale).dp),
+    extraSmall = RoundedCornerShape((6 * scale).dp),
+    small = RoundedCornerShape((10 * scale).dp),
+    medium = RoundedCornerShape((14 * scale).dp),
+    large = RoundedCornerShape((18 * scale).dp),
+    extraLarge = RoundedCornerShape((26 * scale).dp),
 )

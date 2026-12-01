@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.uiStrings
@@ -35,9 +36,15 @@ internal fun ChatPersonaSheet(snapshot: ChatUiSnapshot, actions: ChatUiActions, 
     val persona = snapshot.persona
     val busy = persona.busy || snapshot.models.saving
     val enabled = !busy && !snapshot.chat.active && !snapshot.chat.pending && !snapshot.chat.loading
-    ModalBottomSheet(onDismissRequest = close) {
-        LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { Text(strings.get(R.string.chat_persona), style = MaterialTheme.typography.titleSmall) }
+    val colors = MaterialTheme.colorScheme
+    val isDark = colors.surface.luminance() < 0.5f
+    ModalBottomSheet(
+        onDismissRequest = close,
+        containerColor = if (isDark) colors.surface else colors.surfaceContainerLow,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+    ) {
+        LazyColumn(Modifier.fillMaxWidth().navigationBarsPadding(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item { Text(strings.get(R.string.chat_persona), style = MaterialTheme.typography.titleLarge) }
             item { LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item { FilterChip(persona.selection.id == null, { actions.selectPersona(null) }, enabled = enabled,
                     label = { Text(strings.get(R.string.chat_persona_none)) }) }

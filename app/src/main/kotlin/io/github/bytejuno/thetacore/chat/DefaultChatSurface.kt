@@ -1,20 +1,26 @@
 package io.github.bytejuno.thetacore.chat
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
@@ -29,6 +35,7 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
     val state = snapshot.chat
     val strings = uiStrings()
     val tokens = LocalThetaThemeTokens.current
+    val colors = MaterialTheme.colorScheme
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
@@ -45,79 +52,201 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
     BackHandler(drawer.isOpen) { scope.launch { drawer.close() } }
     ModalNavigationDrawer(drawerState = drawer, drawerContent = {
         BoxWithConstraints {
-            ModalDrawerSheet(Modifier.width(minOf(320.dp, maxWidth * .84f)).fillMaxHeight()) {
-                Column(Modifier.padding(horizontal = tokens.pageInset)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(36.dp), tint = androidx.compose.ui.graphics.Color.Unspecified)
-                        Text(strings.get(R.string.app_name), Modifier.padding(tokens.smallGap), style = MaterialTheme.typography.titleLarge)
+            ModalDrawerSheet(
+                modifier = Modifier.width(minOf(316.dp, maxWidth * .84f)).fillMaxHeight(),
+                drawerContainerColor = colors.surfaceContainerLow,
+                drawerShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
+            ) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = colors.primaryContainer.copy(alpha = 0.65f),
+                            modifier = Modifier.size(38.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(26.dp), tint = Color.Unspecified)
+                            }
+                        }
+                        Text(strings.get(R.string.app_name), style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     }
                     DrawerSearch(query, drawer.isOpen) { if (it.length <= 512) query = it }
-                    FilledTonalButton(onClick = { closeDrawer(actions.newSession) }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
-                        Text(strings.get(R.string.chat_new))
+                    FilledTonalButton(
+                        onClick = { closeDrawer(actions.newSession) },
+                        enabled = enabled,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = colors.primaryContainer,
+                            contentColor = colors.onPrimaryContainer,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                    ) {
+                        Icon(painterResource(R.drawable.ic_chat_new), null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(strings.get(R.string.chat_new), style = MaterialTheme.typography.labelLarge)
                     }
                 }
-                LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = tokens.smallGap)) {
+                LazyColumn(
+                    Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
                     val groups = groupedSessions(state.sessions, query)
-                    if (groups.isEmpty()) item { Text(strings.get(R.string.chat_no_sessions), Modifier.padding(tokens.pageInset)) }
+                    if (groups.isEmpty()) item {
+                        Text(strings.get(R.string.chat_no_sessions),
+                            Modifier.padding(horizontal = 12.dp, vertical = 20.dp),
+                            style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    }
                     groups.forEach { (day, sessions) ->
-                        item(key = day) { Text(strings.get(when (day) {
-                            SessionDay.PINNED -> R.string.session_pinned
-                            SessionDay.TODAY -> R.string.chat_today
-                            SessionDay.YESTERDAY -> R.string.chat_yesterday
-                            SessionDay.EARLIER -> R.string.chat_earlier
-                        }), Modifier.padding(tokens.smallGap), style = MaterialTheme.typography.labelLarge) }
+                        item(key = day) {
+                            Text(
+                                strings.get(when (day) {
+                                    SessionDay.PINNED -> R.string.session_pinned
+                                    SessionDay.TODAY -> R.string.chat_today
+                                    SessionDay.YESTERDAY -> R.string.chat_yesterday
+                                    SessionDay.EARLIER -> R.string.chat_earlier
+                                }),
+                                Modifier.padding(start = 12.dp, top = 10.dp, bottom = 4.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onSurfaceVariant,
+                            )
+                        }
                         items(sessions, key = { it.sessionId }) { entry ->
-                            NavigationDrawerItem(selected = entry.sessionId == state.sessionId,
+                            val selected = entry.sessionId == state.sessionId
+                            NavigationDrawerItem(
+                                selected = selected,
                                 onClick = { if (enabled) closeDrawer { actions.selectSession(entry.sessionId) } },
-                                label = { Text(entry.title ?: strings.get(R.string.chat_session_number, state.sessions.indexOf(entry) + 1),
-                                    maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                                badge = { ChatSessionMenu(entry, enabled, actions) { deleting = entry.sessionId } })
+                                shape = RoundedCornerShape(14.dp),
+                                colors = NavigationDrawerItemDefaults.colors(
+                                    selectedContainerColor = colors.secondaryContainer,
+                                    selectedTextColor = colors.onSecondaryContainer,
+                                    unselectedContainerColor = Color.Transparent,
+                                ),
+                                label = {
+                                    Text(
+                                        entry.title ?: strings.get(R.string.chat_session_number, state.sessions.indexOf(entry) + 1),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    )
+                                },
+                                badge = { ChatSessionMenu(entry, enabled, actions) { deleting = entry.sessionId } },
+                            )
                         }
                     }
-                    if (state.moreSessionsAvailable) item { TextButton(enabled = enabled, onClick = actions.moreSessions) {
-                        Text(strings.get(R.string.chat_more_sessions))
-                    } }
+                    if (state.moreSessionsAvailable) item {
+                        TextButton(enabled = enabled, onClick = actions.moreSessions, modifier = Modifier.padding(horizontal = 4.dp)) {
+                            Text(strings.get(R.string.chat_more_sessions))
+                        }
+                    }
                 }
-                HorizontalDivider()
-                Column(Modifier.navigationBarsPadding().padding(horizontal = tokens.smallGap)) {
-                    NavigationDrawerItem(selected = false, onClick = { closeDrawer(actions.plugins) },
-                        icon = { Icon(painterResource(R.drawable.ic_drawer_plugins), null) },
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant.copy(alpha = 0.7f))
+                Column(
+                    Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    NavigationDrawerItem(
+                        selected = false,
+                        onClick = { closeDrawer(actions.plugins) },
+                        shape = RoundedCornerShape(14.dp),
+                        icon = { DrawerFooterIcon(R.drawable.ic_drawer_plugins) },
                         label = { Text(strings.get(R.string.chat_plugins)) },
                         badge = {
-                            if (snapshot.enabledPlugins > 0) Text(snapshot.enabledPlugins.toString(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        })
-                    NavigationDrawerItem(selected = false, onClick = { closeDrawer(actions.settings) },
-                        icon = { Icon(painterResource(R.drawable.ic_drawer_settings), null) },
-                        label = { Text(strings.get(R.string.chat_settings)) })
+                            if (snapshot.enabledPlugins > 0) {
+                                Surface(shape = CircleShape, color = colors.secondaryContainer) {
+                                    Text(snapshot.enabledPlugins.toString(),
+                                        Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        style = MaterialTheme.typography.labelSmall, color = colors.onSecondaryContainer)
+                                }
+                            }
+                        },
+                    )
+                    NavigationDrawerItem(
+                        selected = false,
+                        onClick = { closeDrawer(actions.settings) },
+                        shape = RoundedCornerShape(14.dp),
+                        icon = { DrawerFooterIcon(R.drawable.ic_drawer_settings) },
+                        label = { Text(strings.get(R.string.chat_settings)) },
+                    )
                 }
             }
         }
     }) {
-        ChatWindowLayout { compact ->
-            TopAppBar(title = {
-                TextButton(onClick = { if (snapshot.models.catalog.model(snapshot.models.catalog.bindings.activeChatModelRef) == null)
-                    actions.providers() else modelSheet = true }, modifier = Modifier.fillMaxWidth(),
-                    enabled = !snapshot.models.saving) {
-                        Text(snapshot.models.catalog.model(snapshot.models.catalog.bindings.activeChatModelRef)?.label
-                            ?: strings.get(R.string.chat_profile_unconfigured), Modifier.weight(1f, fill = false),
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = modelSheet)
+        val activeModel = snapshot.models.catalog.model(snapshot.models.catalog.bindings.activeChatModelRef)
+        Surface(color = tokens.canvas, modifier = Modifier.fillMaxSize()) {
+            ChatWindowLayout(horizontalPadding = false) { compact ->
+                CenterAlignedTopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = tokens.canvas),
+                    navigationIcon = {
+                        IconButton(onClick = { scope.launch { drawer.open() } }) {
+                            Icon(painterResource(R.drawable.ic_chat_menu), strings.get(R.string.chat_open_drawer))
+                        }
+                    },
+                    title = {
+                        Surface(
+                            onClick = { if (activeModel == null) actions.providers() else modelSheet = true },
+                            enabled = !snapshot.models.saving,
+                            shape = CircleShape,
+                            color = colors.surfaceContainerHigh.copy(alpha = 0.72f),
+                            border = BorderStroke(0.6.dp, colors.outlineVariant.copy(alpha = 0.75f)),
+                        ) {
+                            Row(
+                                Modifier.heightIn(min = 36.dp).padding(start = 14.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    activeModel?.label ?: strings.get(R.string.chat_profile_unconfigured),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.widthIn(max = 160.dp),
+                                )
+                                Icon(painterResource(R.drawable.ic_chat_chevron_down), null,
+                                    Modifier.size(16.dp), tint = colors.onSurfaceVariant)
+                            }
+                        }
+                    },
+                    actions = {
+                        Surface(
+                            onClick = { personaSheet = true },
+                            enabled = !snapshot.persona.busy,
+                            shape = RoundedCornerShape(12.dp),
+                            color = colors.surfaceContainerHigh.copy(alpha = 0.65f),
+                            border = BorderStroke(0.6.dp, colors.outlineVariant.copy(alpha = 0.7f)),
+                            modifier = Modifier.widthIn(max = 88.dp),
+                        ) {
+                            Box(Modifier.heightIn(min = 34.dp).padding(horizontal = 10.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center) {
+                                Text(snapshot.persona.label ?: strings.get(R.string.chat_persona),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.onSurface,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        IconButton(enabled = enabled, onClick = actions.newSession) {
+                            Icon(painterResource(R.drawable.ic_chat_new), strings.get(R.string.chat_new))
+                        }
+                    },
+                    windowInsets = WindowInsets(0, 0, 0, 0),
+                )
+                val inset = if (compact) 8.dp else 16.dp
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().padding(horizontal = inset),
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp),
+                ) {
+                    if (snapshot.approval.mode == ApprovalMode.FULL_AUTO)
+                        ChatFullAutoBanner(actions.approvalSettings, actions.balanced)
+                    ChatReadingFlow(snapshot, actions)
+                    Box(Modifier.padding(bottom = if (compact) 4.dp else 8.dp)) {
+                        ChatComposerSurface(compact, snapshot, actions)
+                    }
                 }
-            }, navigationIcon = { IconButton(onClick = { scope.launch { drawer.open() } }) {
-                Icon(painterResource(R.drawable.ic_chat_menu), strings.get(R.string.chat_open_drawer))
-            } }, actions = {
-                FilledTonalButton(onClick = { personaSheet = true }, enabled = !snapshot.persona.busy,
-                    modifier = Modifier.widthIn(max = 96.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
-                    Text(snapshot.persona.label ?: strings.get(R.string.chat_persona), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                IconButton(enabled = enabled, onClick = actions.newSession) {
-                Icon(painterResource(R.drawable.ic_chat_new), strings.get(R.string.chat_new))
-            } }, windowInsets = WindowInsets(0, 0, 0, 0))
-            if (snapshot.approval.mode == ApprovalMode.FULL_AUTO)
-                ChatFullAutoBanner(actions.approvalSettings, actions.balanced)
-            ChatReadingFlow(snapshot, actions)
-            ChatComposerSurface(compact, snapshot, actions)
+            }
         }
     }
     if (personaSheet) ChatPersonaSheet(snapshot, actions) { personaSheet = false }
@@ -131,21 +260,65 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
 }
 
 @Composable
+private fun DrawerFooterIcon(icon: Int) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = colors.primaryContainer.copy(alpha = 0.55f),
+        modifier = Modifier.size(32.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), null, Modifier.size(18.dp), tint = colors.primary)
+        }
+    }
+}
+
+@Composable
 private fun DrawerSearch(query: String, open: Boolean, change: (String) -> Unit) {
     val label = uiStrings().get(R.string.chat_search_sessions)
-    val tokens = LocalThetaThemeTokens.current
+    val colors = MaterialTheme.colorScheme
+    val isDark = colors.surface.luminance() < 0.5f
+    val fieldColor = if (isDark) colors.surfaceContainerHigh else colors.surfaceContainerLowest
     var editing by remember(open) { mutableStateOf(false) }
     if (editing) {
         val requester = remember { FocusRequester() }
-        OutlinedTextField(query, change, Modifier.fillMaxWidth().focusRequester(requester),
-            label = { Text(label) }, shape = tokens.capsule, singleLine = true)
+        OutlinedTextField(
+            value = query,
+            onValueChange = change,
+            modifier = Modifier.fillMaxWidth().focusRequester(requester),
+            placeholder = { Text(label) },
+            leadingIcon = { Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp)) },
+            shape = CircleShape,
+            singleLine = true,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = fieldColor,
+                unfocusedContainerColor = fieldColor,
+                unfocusedBorderColor = colors.outlineVariant,
+            ),
+        )
         LaunchedEffect(requester) { requester.requestFocus() }
     } else {
-        Surface(onClick = { editing = true }, enabled = open, shape = tokens.capsule,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.fillMaxWidth().semantics { if (query.isNotEmpty()) contentDescription = label }) {
-            Box(Modifier.heightIn(min = 56.dp).padding(horizontal = tokens.pageInset), contentAlignment = Alignment.CenterStart) {
-                Text(query.ifEmpty { label }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Surface(
+            onClick = { editing = true },
+            enabled = open,
+            shape = CircleShape,
+            color = fieldColor,
+            border = BorderStroke(0.7.dp, colors.outlineVariant.copy(alpha = 0.75f)),
+            modifier = Modifier.fillMaxWidth().semantics { if (query.isNotEmpty()) contentDescription = label },
+        ) {
+            Row(
+                Modifier.heightIn(min = 44.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+                Text(
+                    query.ifEmpty { label },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (query.isEmpty()) colors.onSurfaceVariant else colors.onSurface,
+                )
             }
         }
     }
