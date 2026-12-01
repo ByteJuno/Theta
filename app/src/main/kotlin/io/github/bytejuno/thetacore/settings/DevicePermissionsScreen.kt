@@ -50,13 +50,15 @@ internal fun DevicePermissionsScreen(back: () -> Unit,
         back = back, checkRoot = {
             scope.launch { checkPermission(context) }
         }, openAccessibility = { settingsFailed = !openAccessibilitySettings(context) },
-        openOverlay = { settingsFailed = !openFloatingPermissionSettings(context) })
+        openOverlay = { settingsFailed = !openFloatingPermissionSettings(context) },
+        notificationContent = { io.github.bytejuno.thetacore.notification.NotificationPermissionCard() })
 }
 
 @Composable
 internal fun DevicePermissionsContent(status: DevicePermissionsStatus, checkState: RootPermissionState,
     settingsFailed: Boolean, back: () -> Unit, checkRoot: () -> Unit,
     openAccessibility: () -> Unit, openOverlay: () -> Unit,
+    notificationContent: @Composable () -> Unit = {},
 ) {
     val strings = uiStrings()
     SettingsPage(strings.get(R.string.device_permissions_title), back) {
@@ -110,6 +112,7 @@ internal fun DevicePermissionsContent(status: DevicePermissionsStatus, checkStat
             }), style = MaterialTheme.typography.bodySmall)
             OutlinedButton(onClick = openOverlay) { Text(strings.get(R.string.device_overlay_open)) }
         }
+        notificationContent()
         if (settingsFailed) Text(strings.get(R.string.device_settings_failed), color = MaterialTheme.colorScheme.error)
     }
 }
@@ -121,7 +124,7 @@ internal val DeviceControlReadiness.label: Int get() = when (this) {
 }
 
 @Composable
-private fun PermissionCard(title: Int, state: Int, ready: Boolean, content: @Composable ColumnScope.() -> Unit) {
+internal fun PermissionCard(title: Int, state: Int, ready: Boolean, content: @Composable ColumnScope.() -> Unit) {
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
     SettingsCard {

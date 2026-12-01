@@ -29,6 +29,7 @@ private fun builtinTitleForKey(key: String): Int? = when (key) {
     "host/memory_save" -> R.string.chat_builtin_memory_save
     "host/memory_delete" -> R.string.chat_builtin_memory_delete
     "host/clipboard_read" -> R.string.chat_builtin_clipboard_read
+    "host/notifications_recent" -> R.string.chat_builtin_notifications_recent
     "host/clipboard_write" -> R.string.chat_builtin_clipboard_write
     "host/device_open_url" -> R.string.chat_builtin_device_open_url
     "host/generate_image" -> R.string.chat_builtin_generate_image

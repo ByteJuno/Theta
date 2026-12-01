@@ -35,6 +35,7 @@ internal class HostToolBridgeRoot(
         screenTools: List<Tool> = emptyList(),
         memoryTools: (InvocationStore) -> List<Tool> = { emptyList() },
         utilityTools: List<Tool> = emptyList(),
+        notificationTool: Tool? = null,
         openStore: () -> InvocationStore,
     ): HostToolExecutionService = withContext(Dispatchers.IO) {
         mutex.withLock {
@@ -57,6 +58,7 @@ internal class HostToolBridgeRoot(
                 webTools.forEach { catalog.registerHost("host/${it.id}", "1", it) }
                 screenTools.forEach { catalog.registerHost("host/${it.id}", "1", it) }
                 utilityTools.forEach { catalog.registerHost("host/${it.id}", "1", it) }
+                notificationTool?.let { catalog.registerHost("host/notifications_recent", "1", it) }
                 memoryTools(store).forEach { catalog.registerHost("host/${it.id}", "1", it) }
                 screenBackend?.let {
                     catalog.registerHost("host/screen_info", "1", io.github.bytejuno.thetacore.plugin.tools.HostScreenTool(it))

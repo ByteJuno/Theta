@@ -113,6 +113,7 @@ internal class PluginManager(context: Context,
             webTools = io.github.bytejuno.thetacore.web.WebRuntime.tools(app),
             screenTools = io.github.bytejuno.thetacore.screen.ScreenRuntime.tools(app),
             utilityTools = io.github.bytejuno.thetacore.utility.androidUtilityTools(app),
+            notificationTool = io.github.bytejuno.thetacore.notification.recentNotificationsTool(app),
             memoryTools = { io.github.bytejuno.thetacore.memory.memoryTools(app, it) }) {
             AndroidAgentStore.open(app)
         }.also { service ->
