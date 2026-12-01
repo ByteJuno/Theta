@@ -246,6 +246,7 @@
     <string name="chat_tool_unknown">结果未知，需要核对</string>
     <string name="chat_tool_running">执行中</string>
     <string name="chat_tool_complete">已完成</string>
+    <string name="chat_tool_steps_completed">已完成 %1$d 个步骤</string>
     <string name="chat_tool_rejected">已拒绝</string>
     <string name="chat_tool_failed">失败或中断</string>
     <string name="chat_older">更早的消息</string>

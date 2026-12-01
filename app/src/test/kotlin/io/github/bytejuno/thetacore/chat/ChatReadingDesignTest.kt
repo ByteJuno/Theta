@@ -41,6 +41,49 @@ class ChatReadingDesignTest {
     @Test @Config(qualifiers = "en-w640dp-h360dp-land-mdpi")
     fun englishLandscapeReadingFlow() = exercise(false, false, 1f)
 
+    @Test fun markdownTableToolFoldingAndNoTopFullAutoBanner() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val view = ComposeView(activity)
+            activity.setContentView(view)
+            val catalog = ProviderCatalog(listOf(ConfiguredProvider(ProviderConnection("local", "Local", "https://example.invalid"),
+                listOf(EnabledModel("Atlas")))), ModelBindings(ModelRef("local", "Atlas")))
+            val b1 = callBinding("local", "req1", "res1", 0, "w1")
+            val b2 = callBinding("local", "req2", "res2", 0, "w2")
+            val c1 = toolCallPart(b1, "Step one", "{}")
+            val c2 = toolCallPart(b2, "Step two", "{}")
+            fun doneRecord(b: CallBinding, name: String) = InvocationRecord(2, 1,
+                InvocationInput(BindingValue.copyOf(b), "chain", "s", "run", "step", 0, "{}", null, false, Risk.READ, modelName = name),
+                null, Status.SUCCEEDED, Risk.READ, null, null, emptyList(), null,
+                LogicalResult(Status.SUCCEEDED, Effect.NONE, "ok", false), emptyList(), null, false, false)
+            val messages = listOf(
+                message(Role.USER, textPart("Audit pages")),
+                message(Role.ASSISTANT, c1),
+                message(Role.ASSISTANT, c2),
+                message(Role.ASSISTANT, textPart("| Page | Note |\n|---|---|\n| Home | Looks sharp |")),
+            )
+            val state = ChatState(loading = false, sessionId = "s", messages = messages,
+                records = mapOf(b1.callId to doneRecord(b1, c1.name), b2.callId to doneRecord(b2, c2.name)), historyRevision = 1)
+            view.setContent {
+                ThetaTheme(systemDark = true) {
+                    DefaultChatSurface(ChatUiSnapshot(state, ModelSelectionState(catalog), ChatApprovalSettings(mode = ApprovalMode.FULL_AUTO),
+                        ChatPersonaState(), "", ChatDraftSnapshot("", emptyList(), null), 0), actions())
+                }
+            }
+            rule.waitUntil(5000) { rule.onAllNodes(hasText("|---|", substring = true)).fetchSemanticsNodes().isEmpty() }
+            rule.onNodeWithText("Looks sharp").assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.chat_full_auto_banner)).assertDoesNotExist()
+            rule.onNodeWithText(activity.getString(R.string.reading_auto_mode)).assertIsDisplayed()
+            val summary = rule.onNodeWithText(activity.getString(R.string.chat_tool_steps_completed, 2))
+            summary.assertIsDisplayed()
+            rule.onAllNodes(hasText("Step one", substring = true)).assertCountEquals(0)
+            summary.performClick()
+            rule.onNode(hasText("Step one", substring = true)).assertIsDisplayed()
+            rule.onNode(hasText("Step two", substring = true)).assertIsDisplayed()
+        } finally { controller.pause().stop().destroy() }
+    }
+
     private fun exercise(zh: Boolean, dark: Boolean, scale: Float) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {

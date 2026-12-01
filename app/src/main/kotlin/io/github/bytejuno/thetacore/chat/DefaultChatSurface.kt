@@ -175,8 +175,6 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
                     Modifier.weight(1f).fillMaxWidth().padding(horizontal = inset),
                     verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp),
                 ) {
-                    if (snapshot.approval.mode == ApprovalMode.FULL_AUTO)
-                        ChatFullAutoBanner(actions.approvalSettings, actions.balanced)
                     ChatReadingFlow(snapshot, actions)
                     Box(Modifier.padding(bottom = if (compact) 4.dp else 8.dp)) {
                         ChatComposerSurface(compact, snapshot, actions)
