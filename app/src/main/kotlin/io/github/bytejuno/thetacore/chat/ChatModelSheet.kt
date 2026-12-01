@@ -26,7 +26,32 @@ internal fun ChatModelSheet(snapshot: ChatUiSnapshot, actions: ChatUiActions, cl
         busy, state.error, close, select = { ref ->
             requested = ref
             actions.selectModel(requireNotNull(ref))
-        }, manage = { close(); actions.providers() }, sessionWindow = snapshot.chat.contextWindowTokens)
+        }, manage = { close(); actions.providers() }, sessionWindow = snapshot.chat.contextWindowTokens,
+        header = { ChatPersonaChoices(snapshot, actions, !busy && !snapshot.chat.active && !snapshot.chat.pending && !snapshot.chat.loading) })
+}
+
+@Composable
+private fun ChatPersonaChoices(snapshot: ChatUiSnapshot, actions: ChatUiActions, enabled: Boolean) {
+    val strings = uiStrings()
+    val persona = snapshot.persona
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(strings.get(R.string.chat_persona), style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            item { FilterChip(persona.selection.id == null, { actions.selectPersona(null) }, enabled = enabled,
+                label = { Text(strings.get(R.string.chat_persona_none)) }) }
+            items(persona.personas, key = { it.id }) { p ->
+                FilterChip(persona.selection.id == p.id, { actions.selectPersona(p.id) }, enabled = enabled,
+                    label = { Text(p.name) })
+            }
+        }
+        if (persona.error) {
+            Text(strings.get(R.string.chat_persona_failed), color = MaterialTheme.colorScheme.error)
+            TextButton(enabled = !persona.busy, onClick = actions.reloadPersona) { Text(strings.get(R.string.chat_provider_reload)) }
+        }
+        if (persona.selection.unavailable) Text(strings.get(R.string.chat_persona_unavailable))
+        if (persona.selection.recovered) Text(strings.get(R.string.chat_persona_recovered))
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

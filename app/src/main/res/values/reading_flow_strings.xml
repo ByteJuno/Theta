@@ -1,0 +1,9 @@
+<resources>
+    <string name="reading_default_assistant">Default assistant</string>
+    <string name="reading_welcome">What would you like to do?</string>
+    <string name="reading_welcome_detail">Ask a question, share a file, or give Theta a task.</string>
+    <string name="reading_welcome_setup">Connect a model to start chatting and getting things done.</string>
+    <string name="reading_balanced_mode">Balanced</string>
+    <string name="reading_strict_mode">Strict</string>
+    <string name="reading_auto_mode">Full auto</string>
+</resources>

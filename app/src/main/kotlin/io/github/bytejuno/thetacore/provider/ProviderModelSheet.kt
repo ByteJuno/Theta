@@ -46,6 +46,7 @@ internal fun ProviderCatalog.choices(purpose: ModelPurpose, query: String): List
 internal fun ProviderModelSheet(
     catalog: ProviderCatalog, purpose: ModelPurpose, enabled: Boolean, busy: Boolean, error: Int?,
     close: () -> Unit, select: (ModelRef?) -> Unit, manage: (() -> Unit)? = null, sessionWindow: Long? = null,
+    header: (@Composable () -> Unit)? = null,
 ) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
@@ -65,28 +66,31 @@ internal fun ProviderModelSheet(
             Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(strings.get(purpose.title), style = MaterialTheme.typography.titleLarge)
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                shape = CircleShape,
-                leadingIcon = { Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp)) },
-                placeholder = { Text(strings.get(R.string.providers_search)) },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = fieldBg,
-                    unfocusedContainerColor = fieldBg,
-                    unfocusedBorderColor = colors.outlineVariant,
-                ),
-            )
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            error?.let { Text(strings.get(it), color = colors.error, style = MaterialTheme.typography.bodySmall) }
             LazyColumn(
                 Modifier.weight(1f, fill = false),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(vertical = 2.dp),
             ) {
+                if (header != null) item { header() }
+                item { Text(strings.get(purpose.title), style = MaterialTheme.typography.titleLarge) }
+                item {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = CircleShape,
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp)) },
+                        placeholder = { Text(strings.get(R.string.providers_search)) },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = fieldBg,
+                            unfocusedContainerColor = fieldBg,
+                            unfocusedBorderColor = colors.outlineVariant,
+                        ),
+                    )
+                }
+                if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                error?.let { item { Text(strings.get(it), color = colors.error, style = MaterialTheme.typography.bodySmall) } }
                 if (purpose == ModelPurpose.IMAGE && query.isBlank()) item {
                     ModelChoiceRow(strings.get(R.string.providers_image_none), null, active == null, enabled) { select(null) }
                 }

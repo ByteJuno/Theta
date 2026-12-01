@@ -43,7 +43,6 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
         if (drawer.targetValue == DrawerValue.Open) focus.clearFocus()
     }
     var query by rememberSaveable { mutableStateOf("") }
-    var personaSheet by rememberSaveable { mutableStateOf(false) }
     var modelSheet by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     val enabled = !state.active && !state.pending && !state.loading && !snapshot.models.saving && !snapshot.persona.busy
@@ -167,65 +166,10 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
             }
         }
     }) {
-        val activeModel = snapshot.models.catalog.model(snapshot.models.catalog.bindings.activeChatModelRef)
         Surface(color = tokens.canvas, modifier = Modifier.fillMaxSize()) {
             ChatWindowLayout(horizontalPadding = false) { compact ->
-                CenterAlignedTopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = tokens.canvas),
-                    navigationIcon = {
-                        IconButton(onClick = { scope.launch { drawer.open() } }) {
-                            Icon(painterResource(R.drawable.ic_chat_menu), strings.get(R.string.chat_open_drawer))
-                        }
-                    },
-                    title = {
-                        Surface(
-                            onClick = { if (activeModel == null) actions.providers() else modelSheet = true },
-                            enabled = !snapshot.models.saving,
-                            shape = CircleShape,
-                            color = colors.surfaceContainerHigh.copy(alpha = 0.72f),
-                            border = BorderStroke(0.6.dp, colors.outlineVariant.copy(alpha = 0.75f)),
-                        ) {
-                            Row(
-                                Modifier.heightIn(min = 36.dp).padding(start = 14.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Text(
-                                    activeModel?.label ?: strings.get(R.string.chat_profile_unconfigured),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = colors.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.widthIn(max = 160.dp),
-                                )
-                                Icon(painterResource(R.drawable.ic_chat_chevron_down), null,
-                                    Modifier.size(16.dp), tint = colors.onSurfaceVariant)
-                            }
-                        }
-                    },
-                    actions = {
-                        Surface(
-                            onClick = { personaSheet = true },
-                            enabled = !snapshot.persona.busy,
-                            shape = RoundedCornerShape(12.dp),
-                            color = colors.surfaceContainerHigh.copy(alpha = 0.65f),
-                            border = BorderStroke(0.6.dp, colors.outlineVariant.copy(alpha = 0.7f)),
-                            modifier = Modifier.widthIn(max = 88.dp),
-                        ) {
-                            Box(Modifier.heightIn(min = 34.dp).padding(horizontal = 10.dp, vertical = 6.dp),
-                                contentAlignment = Alignment.Center) {
-                                Text(snapshot.persona.label ?: strings.get(R.string.chat_persona),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = colors.onSurface,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                        IconButton(enabled = enabled, onClick = actions.newSession) {
-                            Icon(painterResource(R.drawable.ic_chat_new), strings.get(R.string.chat_new))
-                        }
-                    },
-                    windowInsets = WindowInsets(0, 0, 0, 0),
-                )
+                ChatReadingTopBar(snapshot, enabled, openDrawer = { scope.launch { drawer.open() } },
+                    openModel = { modelSheet = true }, newSession = actions.newSession)
                 val inset = if (compact) 8.dp else 16.dp
                 Column(
                     Modifier.weight(1f).fillMaxWidth().padding(horizontal = inset),
@@ -241,7 +185,6 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
             }
         }
     }
-    if (personaSheet) ChatPersonaSheet(snapshot, actions) { personaSheet = false }
     if (modelSheet) ChatModelSheet(snapshot, actions) { modelSheet = false }
     deleting?.let { id -> AlertDialog(onDismissRequest = { deleting = null },
         title = { Text(strings.get(R.string.chat_delete_session)) },

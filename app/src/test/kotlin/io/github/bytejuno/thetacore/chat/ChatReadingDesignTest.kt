@@ -1,0 +1,123 @@
+package io.github.bytejuno.thetacore.chat
+
+import android.app.Application
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.unit.Density
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.agent.ledger.*
+import io.github.bytejuno.thetacore.agent.protocol.*
+import io.github.bytejuno.thetacore.plugin.DataPersona
+import io.github.bytejuno.thetacore.provider.*
+import io.github.bytejuno.thetacore.ui.theme.ThetaTheme
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [33], qualifiers = "en-w360dp-h760dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ChatReadingDesignTest {
+    @get:Rule val rule = createEmptyComposeRule()
+    private fun actions() = ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
+        { _, _, _ -> }, { _, _, _ -> }, { _, _, _, _ -> }, { _, _, _ -> }, { _, _ -> null }, { _, _ -> null })
+
+    @Test fun englishLightReadingFlow() = exercise(false, false, 1f)
+    @Test @Config(qualifiers = "zh-w360dp-h760dp-mdpi")
+    fun chineseDarkReadingFlow() = exercise(true, true, 1f)
+    @Test @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
+    fun chineseSmallScreenLargeText() = exercise(true, true, 1.6f)
+    @Test @Config(qualifiers = "en-w640dp-h360dp-land-mdpi")
+    fun englishLandscapeReadingFlow() = exercise(false, false, 1f)
+
+    private fun exercise(zh: Boolean, dark: Boolean, scale: Float) {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val view = ComposeView(activity)
+            activity.setContentView(view)
+            var catalog by mutableStateOf(ProviderCatalog(listOf(ConfiguredProvider(ProviderConnection("local", "Local", "https://example.invalid"),
+                listOf(EnabledModel("Atlas"), EnabledModel("Nova")))), ModelBindings(ModelRef("local", "Atlas"))))
+            val binding = callBinding("local", "request", "response", 0, "wire")
+            val call = toolCallPart(binding, if (zh) "阅读资料" else "Read documents", "{}")
+            val record = InvocationRecord(2, 1,
+                InvocationInput(BindingValue.copyOf(binding), "chain", "s", "run", "step", 0, "{}", null, false, Risk.READ, modelName = call.name),
+                null, Status.SUCCEEDED, Risk.READ, null, null, emptyList(), null,
+                LogicalResult(Status.SUCCEEDED, Effect.NONE, "done", false), emptyList(), null, false, false)
+            val messages = listOf(
+                message(Role.USER, textPart(if (zh) "帮我整理资料，列出需要跟进的事项。" else "Review these documents and list the next steps.")),
+                message(Role.ASSISTANT, call),
+                message(Role.ASSISTANT, textPart(if (zh) "整理好了，有 **2 件事需要跟进**：\n\n1. **确认交付范围**\n\n先和团队对齐待确认的需求。\n\n2. **补充真机测试**\n\n记录通知和后台运行的验证结果。" else "There are **two things to follow up**:\n\n1. **Confirm the delivery scope**\n\nAlign the remaining requirements with the team.\n\n2. **Complete device testing**\n\nRecord notification and background results.")),
+            )
+            var state by mutableStateOf(ChatState(loading = false, sessionId = "s", messages = messages,
+                records = mapOf(binding.callId to record), contextWindowTokens = 8192, historyRevision = 1))
+            var draft by mutableStateOf("")
+            var persona by mutableStateOf(ChatPersonaState(listOf(DataPersona("writer", if (zh) "写作助手" else "Writer", "help")), busy = false))
+            var sent = 0
+            var stopped = 0
+            var approvals = 0
+            var model: ModelRef? = null
+            val actions = actions().copy(edit = { draft = it }, send = { sent++ }, stop = { stopped++ },
+                newSession = { state = state.copy(messages = emptyList(), records = emptyMap()) },
+                approvalSettings = { approvals++ }, selectModel = {
+                    model = it
+                    catalog = catalog.copy(bindings = catalog.bindings.copy(activeChatModelRef = it))
+                },
+                selectPersona = { persona = persona.copy(selection = PersonaSelection(id = it)) })
+            view.setContent {
+                CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
+                    ThetaTheme(systemDark = dark) {
+                        DefaultChatSurface(ChatUiSnapshot(state, ModelSelectionState(catalog), ChatApprovalSettings(), persona,
+                            "", ChatDraftSnapshot(draft, emptyList(), null), 0), actions)
+                    }
+                }
+            }
+            fun capture(name: String, node: SemanticsNodeInteraction = rule.onRoot()) {
+                val directory = System.getenv("THETA_UI_EVIDENCE") ?: return
+                val config = activity.resources.configuration
+                val file = File(directory, "${if (zh) "zh" else "en"}-${if (dark) "dark" else "light"}-${config.screenWidthDp}-${config.screenHeightDp}-$scale-$name.png")
+                requireNotNull(file.parentFile).mkdirs()
+                file.outputStream().use { check(node.captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
+            }
+            val send = rule.onNodeWithContentDescription(activity.getString(R.string.chat_send))
+            send.assertIsDisplayed().assertIsNotEnabled()
+            assertTrue(send.fetchSemanticsNode().boundsInRoot.width >= 48)
+            assertTrue(send.fetchSemanticsNode().boundsInRoot.height >= 48)
+            rule.waitUntil(5000) { rule.onAllNodes(hasText("**", substring = true)).fetchSemanticsNodes().isEmpty() }
+            capture("conversation")
+            val editor = rule.onNode(hasSetTextAction())
+            editor.performClick().performTextInput("next")
+            send.assertIsEnabled().performClick()
+            rule.runOnIdle { assertEquals(1, sent) }
+            if (!compactChatWindow(activity.resources.configuration.screenHeightDp.toFloat(), scale)) {
+                rule.onNodeWithText(activity.getString(R.string.reading_balanced_mode)).performClick()
+                rule.runOnIdle { assertEquals(1, approvals) }
+            }
+            rule.runOnIdle { state = state.copy(active = true) }
+            rule.onNodeWithContentDescription(activity.getString(R.string.chat_stop)).assertIsDisplayed().performClick()
+            rule.runOnIdle { assertEquals(1, stopped); state = state.copy(active = false) }
+            rule.onNodeWithText("Atlas").performClick()
+            rule.onNodeWithText(if (zh) "写作助手" else "Writer").assertIsDisplayed().performClick()
+            rule.onNode(isSelected() and hasText(if (zh) "写作助手" else "Writer")).assertIsDisplayed()
+            capture("picker", rule.onNode(isDialog()))
+            rule.onNodeWithText("Nova").performScrollTo().assertIsDisplayed().performClick()
+            rule.runOnIdle { assertEquals(ModelRef("local", "Nova"), model) }
+            // A persisted selection closes the sheet, leaving model and persona in the toolbar.
+            rule.waitUntil(5000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
+            rule.onNodeWithContentDescription(activity.getString(R.string.chat_new)).performClick()
+            rule.onNodeWithText(activity.getString(R.string.reading_welcome)).assertIsDisplayed()
+            capture("welcome")
+        } finally { controller.pause().stop().destroy() }
+    }
+}
