@@ -32,8 +32,9 @@ internal fun ChatRecoveryCard(state: ChatState,
     var window by rememberSaveable(token) { mutableStateOf(state.contextWindowTokens?.toString() ?: "") }
     var confirm by remember(token) { mutableStateOf<ChatRecoveryAction?>(null) }
     var details by remember(state.sessionId, token) { mutableStateOf(false) }
-    val hasWindow = ChatRecoveryAction.SUMMARIZE in actions
-    val requiresWindow = ChatRecoveryAction.READMIT in actions || state.result?.let(::chatOutcome) == R.string.chat_pause_context
+    val outcome = state.result?.let(::chatOutcome)
+    val requiresWindow = ChatRecoveryAction.READMIT in actions || outcome == R.string.chat_pause_context
+    val hasWindow = ChatRecoveryAction.SUMMARIZE in actions && (requiresWindow || outcome != R.string.chat_pause_step_limit)
     var showSettings by rememberSaveable(state.sessionId, token) { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
@@ -44,7 +45,7 @@ internal fun ChatRecoveryCard(state: ChatState,
         border = androidx.compose.foundation.BorderStroke(0.9.dp, colors.outlineVariant.copy(alpha = 0.8f)),
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            val reason = when (val outcome = state.result?.let(::chatOutcome)) {
+            val reason = when (outcome) {
                 R.string.chat_model_failed -> R.string.chat_request_failed_short
                 R.string.chat_pause_context -> R.string.chat_context_exceeded_short
                 else -> outcome ?: R.string.checkpoint_title

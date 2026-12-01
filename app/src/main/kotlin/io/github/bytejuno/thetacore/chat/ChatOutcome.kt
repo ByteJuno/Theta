@@ -10,7 +10,8 @@ internal fun needsBudgetReadmission(checkpoint: CheckpointInfo?): Boolean = chec
 internal fun chatOutcome(result: RunResult): Int = when {
     result.state == RunState.COMPLETED -> R.string.chat_complete
     result.serverExecutionUnknown || result.reason.contains("reconciliation", true) || result.reason.contains("uncertain", true) -> R.string.chat_pause_reconcile
-    result.reason.contains("Step limit") || result.reason.contains("Retry limit") -> R.string.chat_pause_budget
+    result.reason.contains("Step limit") -> R.string.chat_pause_step_limit
+    result.reason.contains("Retry limit") -> R.string.chat_pause_budget
     result.reason.contains("memory budget", true) || result.reason.contains("Request budget", true) || result.reason.contains("CONTEXT_TOO_LONG") -> R.string.chat_pause_context
     result.reason.contains("Truncated") -> R.string.chat_pause_truncated
     result.reason == "Interrupted by user" -> R.string.chat_stopped
