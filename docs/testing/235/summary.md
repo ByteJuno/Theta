@@ -1,28 +1,39 @@
 # Issue 235 — official declarative themes
 
-Implementation commit: `2ec108bab97155da96d58e9ab681218fa26f29ca`
-Tested source tree: `f919c8aa3a9a9381c56a4b7aef059d0c9bf7045b`
+Implementation commit: `18d3e0c92a521cb836a028e199113b5e8b36b6bb`
+Tested source tree: `564633bb5853b9afdab3592dc1bf79c625799127`
 Base: `62a97f4de7fa870245ea227a0b74bb8a80b845df`; branch: `auto/235-official-themes`.
+Returned PR head: `651f4972df9d450e593fbc43d73b599c57f12390`.
 
-Resumed preserved implementation `4a714f031062a4c49c63f014bb3e46b77c5afb08` after its PR-capacity wait. Fetched origin and merged current main without conflicts; the merge stayed uncommitted until full preflight passed. Commit tree exactly matches the tested tree. No testing summary was committed by the writer.
+## Delivered behavior and RETURN repair
 
-Warm Paper, Emerald Mist and Midnight Ink are a separate schema-1/API-1 data plugin, with bilingual build/install/fork instructions. Host runtime code, resources and dependencies are unchanged relative to main. Gradle `packageOfficialThemes` creates the installable ZIP; the existing app-test entry point depends on two independent deterministic archive tasks. ZIP SHA-256: `93f16a171ce4e20074ac9d09ed6e60e7d479422c292b0e2d0053d9211fce28d5` (5171 bytes). APK: not generated.
+Warm Paper, Emerald Mist and Midnight Ink remain a separate schema-1/API-1 data plugin with bilingual build/install/fork instructions. Gradle packageOfficialThemes and its independent repeat archive are wired into app unit tests. No host runtime code, runtime resources or dependencies are changed relative to main.
+
+The verified OWNER RETURN (IC_kwDOVkrS_s8AAAABsywdng, https://github.com/ByteJuno/Theta/pull/242#issuecomment-7300980126) reported a timeout opening plugin management in dedicated-emulator run 20261201-042657. Its original log is bound to returned head 651f4972df9d450e593fbc43d73b599c57f12390. Read-only retrieval of that run's log, logcat and screenshot showed the drawer already open with the label Plugins. The S1/lifecycle helper only matched the obsolete Plugins and diagnostics label.
+
+This repair recognizes both exact labels, continues to reject duplicate or mixed ambiguous entries, and reports arrival only when both Extensions and plugins and Import plugin appear. Existing assertions, timeouts, crash checks and device acceptance gates remain intact. Changes in this RETURN are limited to scripts/emulator-test.py and scripts/acceptance-observation-test.py. No new dependency is needed for an exact text-selector correction.
 
 ## Current implementation validation
 
-- Full `python scripts/preflight.py` passed in 326.0s with `--configuration-cache --configuration-cache-problems=fail`. App: 1,177 tests, 1,168 passed, 9 skipped, 0 failures/errors. All five official-theme tests passed.
-- Platform skips: one POSIX execute-bit test, six RootSupervisor tests and two native ScreenCapture tests. No assertions removed or timeouts enlarged.
-- `:agent-core:test` and `:samples:storage-fixture:compileDebugKotlin` were UP-TO-DATE with unchanged source inputs; no fresh execution claimed. Storage fixture source verification passed. UI resource verification: 1,008 English/Chinese keys. Lint: 0 errors, 138 warnings.
-- Two real Gradle ZIPs match byte-for-byte, and all four payload files match committed Git blobs. Fixed ordering/timestamps/permissions, stored ZIP entries and LF source payloads preserve deterministic packaging. Every theme passes the real parser and both light/dark host contrast checks, including primary on user bubbles/error containers, while preserving host safety colors.
-- Actual ZIP consent/staging/install/cold restore/disable-enable checks pass. Current host theme chooser selections, chat rendering and send callbacks pass.
-- Eight fresh native Robolectric API33 screenshots inspected: all three themes plus chooser in English/light/360dp and Chinese/dark/320dp/fontScale 1.6. Text wraps, theme presentation is distinct and send controls remain usable with 48dp touch bounds. Chooser is scrollable; screenshots show the selected row in its current viewport. `render-evidence.json` binds image hashes, this source commit/tree and the ZIP. Old screenshots are not used as current-head evidence.
+- python scripts/acceptance-observation-test.py -v: 54 tests passed in 0.509s. Four new methods cover the current host resource through both S1 and lifecycle helper consumers, entry-only state, duplicate/mixed entries and similar-text rejection. These use controlled UI nodes to validate the script; they are not device acceptance.
+- Before the helper change, ChatNavigation ran 12 tests with 5 assertion failures across 3 new methods, reproducing missing taps and missing ambiguity errors. navigation-before.log is preserved alongside the original device failure; no assertion was removed.
+- Full python scripts/preflight.py passed in 312.9s using --configuration-cache --configuration-cache-problems=fail. Fresh app XML: 1,177 tests, 1,168 passed, 9 skipped, 0 failures/errors. All five official-theme tests passed, including native Robolectric UI tests.
+- Skips: one POSIX execute-bit test, six RootSupervisor tests and two native ScreenCapture tests. agent-core:test and storage-fixture:compileDebugKotlin were UP-TO-DATE with unchanged inputs; no fresh execution claimed for them. Storage source verification passed; 1,008 bilingual resource keys verified; lint 0 errors and 138 warnings.
+- Final fetch verified origin/main and origin/auto/235-official-themes were already ancestors before final checks. The implementation commit tree exactly equals the tested staged tree. git diff --check passed. No docs/testing summary was committed by the writer.
+- APK: not generated in this round. No device operation or new visual acceptance was performed. This is an acceptance-script repair, with no host UI changes.
 
-## Preserved earlier evidence
+## Preserved theme and failure evidence
 
-Previous implementation's 294.2s preflight and 19.1s final-LF-ZIP tests remain in run `de313335-95c5-4fae-b12e-c9c7e138c25c`. That run also preserves the initial Gradle charset setter and icon visual-vs-touch-bound assertion failures, corrected before its implementation commit. This continuation's first merge command lacked a committer identity and made no changes; retry used command-local ByteJuno identity. The current full preflight passed on its first attempt.
+Earlier implementation 2ec108bab97155da96d58e9ab681218fa26f29ca (tree f919c8aa3a9a9381c56a4b7aef059d0c9bf7045b) passed a 326.0s preflight and generated byte-identical ZIPs matching committed payloads. Its ZIP SHA-256 was 93f16a171ce4e20074ac9d09ed6e60e7d479422c292b0e2d0053d9211fce28d5 (5171 bytes). Payload and packaging code are unchanged in this RETURN; ZIP tasks were UP-TO-DATE, and current app package/install/restore tests passed.
+
+Eight prior native Robolectric API33 screenshots covered the themes and chooser in English/light/360dp and Chinese/dark/320dp/fontScale 1.6, with selection/send callbacks and 48dp touch checks. Those inspected images retain their original implementation/tree binding in run d4fb44b4-6b4d-4b14-9845-f4ed88f866ed; they are not relabeled as current-head device evidence.
+
+Run de313335-95c5-4fae-b12e-c9c7e138c25c retains the initial charset-setter and visual-vs-touch-bound assertion failures, corrected before implementation 4a714f031062a4c49c63f014bb3e46b77c5afb08. The capacity-resume run retains its initial merge identity failure. The returned head's CI build and paired-keep-size were SUCCESS at inspection, but its actual emulator regression failed (VERIFY_S1_EXIT=1 after 656s; signatures skipped). These historical results do not establish this new head's remote acceptance.
+
+This round's raw evidence stays outside Git in event-runs/60faa919-cafa-417e-a521-90c4b46e6497. diagnosis.json records origin, hashes and limitations. Failure screenshot SHA-256: 3f1f0bc85047f2f4c8e2f6c96a417e813dc6b6a6be4dd2208a297683a36ed4b3. The old failure artifact's APK digest was not available in the copied evidence; no APK identity claim is made from that screenshot.
 
 ## Limits and continuation
 
-未生成验收 APK，未操作手机或模拟器。视觉证据仅为当前源码树的 Robolectric API33 原生渲染，不能替代设备验收。9 项平台测试跳过；agent-core 与 storage-fixture 编译为 UP-TO-DATE，不记作重新执行。远端 CI/paired-keep-size、R8、签名及审核端最终模拟器回归仍待完成。
+本轮未生成验收 APK、未操作手机或模拟器、未重新验收视觉效果。脚本节点测试不能替代实际设备成功；旧失败截图只用于定位原 head 的问题。9 项平台测试跳过。新实现的 CI、最终模拟器回归、R8/签名和合并由独立审核端完成。
 
-Current remote capacity check found only tracked PR #239 open, leaving one of MAX_OPEN=2 slots available; #235 remains OPEN/auto with Depends-on: none and no existing remote branch/PR. PR239's RETURN cursor and validation remain separate. The earlier capacity wait is resolved; the publisher must fetch/check main, remote branch and capacity again, write the unique issue summary, then publish. Independent review owns CI, final regression and merge. No writer push, PR creation, device operation, protected-file edit or scheduler creation occurred.
+MAX_OPEN=2 remains full with tracked PR239 and PR242. PR242 cursor/head/waiting_evidence/merged_handled are stored separately; all other PR tracking entries are unchanged. The publisher must re-fetch and verify branch/main, update the unique testing summary and existing PR, then hand off to independent review. No writer push, PR creation, protected-file edit or new scheduler occurred.
