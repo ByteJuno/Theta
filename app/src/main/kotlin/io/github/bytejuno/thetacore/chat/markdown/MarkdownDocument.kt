@@ -3,6 +3,12 @@ package io.github.bytejuno.thetacore.chat.markdown
 import java.net.URI
 import org.commonmark.ext.gfm.strikethrough.Strikethrough
 import org.commonmark.ext.gfm.strikethrough.StrikethroughExtension
+import org.commonmark.ext.gfm.tables.TableBlock
+import org.commonmark.ext.gfm.tables.TableBody
+import org.commonmark.ext.gfm.tables.TableCell
+import org.commonmark.ext.gfm.tables.TableHead
+import org.commonmark.ext.gfm.tables.TableRow
+import org.commonmark.ext.gfm.tables.TablesExtension
 import org.commonmark.node.*
 import org.commonmark.parser.Parser
 
@@ -16,11 +22,19 @@ internal data class MarkdownStyle(
 
 internal data class MarkdownRun(val text: String, val style: MarkdownStyle = MarkdownStyle())
 
+internal enum class TableColumnAlignment { LEFT, CENTER, RIGHT }
+
+internal data class MarkdownTableCell(
+    val runs: List<MarkdownRun>,
+    val alignment: TableColumnAlignment = TableColumnAlignment.LEFT,
+)
+
 internal sealed interface MarkdownBlock {
     data class Paragraph(val runs: List<MarkdownRun>, val heading: Int = 0) : MarkdownBlock
     data class Code(val text: String, val language: String) : MarkdownBlock
     data class Quote(val blocks: List<MarkdownBlock>) : MarkdownBlock
     data class ListEntry(val marker: String, val blocks: List<MarkdownBlock>) : MarkdownBlock
+    data class Table(val headers: List<MarkdownTableCell>, val rows: List<List<MarkdownTableCell>>) : MarkdownBlock
     data object Rule : MarkdownBlock
 }
 
@@ -79,7 +93,7 @@ internal fun markdownCodeChunks(text: String): List<String> =
 /** AST only: no HTML renderer, image loader, transport or persistence side effects. */
 internal object MarkdownParser {
     private val parser = Parser.builder()
-        .extensions(listOf(StrikethroughExtension.create()))
+        .extensions(listOf(StrikethroughExtension.create(), TablesExtension.create()))
         .enabledBlockTypes(setOf(Heading::class.java, ThematicBreak::class.java, FencedCodeBlock::class.java,
             IndentedCodeBlock::class.java, BlockQuote::class.java, ListBlock::class.java))
         .maxOpenBlockParsers(MAX_NESTING)
@@ -121,10 +135,52 @@ internal object MarkdownParser {
                         item = item.next
                     }
                 }
+                is TableBlock -> parseTable(node)?.let(::add)
                 is ThematicBreak -> add(MarkdownBlock.Rule)
                 else -> addAll(blocks(node))
             }
             node = node.next
+        }
+    }
+
+    private fun parseTable(table: TableBlock): MarkdownBlock.Table? {
+        val headers = mutableListOf<MarkdownTableCell>()
+        val rows = mutableListOf<List<MarkdownTableCell>>()
+        var section = table.firstChild
+        while (section != null) {
+            when (section) {
+                is TableHead -> {
+                    var row = section.firstChild
+                    while (row != null) {
+                        if (row is TableRow && headers.isEmpty()) headers += parseTableRow(row)
+                        row = row.next
+                    }
+                }
+                is TableBody -> {
+                    var row = section.firstChild
+                    while (row != null) {
+                        if (row is TableRow) rows += parseTableRow(row)
+                        row = row.next
+                    }
+                }
+            }
+            section = section.next
+        }
+        return if (headers.isEmpty() && rows.isEmpty()) null else MarkdownBlock.Table(headers, rows)
+    }
+
+    private fun parseTableRow(row: TableRow): List<MarkdownTableCell> = buildList {
+        var cell = row.firstChild
+        while (cell != null) {
+            if (cell is TableCell) {
+                val alignment = when (cell.alignment) {
+                    TableCell.Alignment.CENTER -> TableColumnAlignment.CENTER
+                    TableCell.Alignment.RIGHT -> TableColumnAlignment.RIGHT
+                    else -> TableColumnAlignment.LEFT
+                }
+                add(MarkdownTableCell(inlines(cell), alignment))
+            }
+            cell = cell.next
         }
     }
 
