@@ -1,5 +1,15 @@
 # Issue 234 validation
 
+## Independent reviewer repair (round 4)
+
+- Reviewed head: `84e57a5d5ab5d7ddd82cfa7da405bfd36ae3e6da`, after three returns. All earlier failures and their source bindings remain below.
+- Confirmed that writer implementation `528fe57f9c175ccf664ec401c743e1a41bbfae9f` has tree `4c05fcae1f628022a489836d537ed9a5433ec1ce` and differs from the reviewed head only in this summary. Reused the bound preflight and 54 observation-test results; these are not new emulator or APK results. The navigation change preserves the complete management-header check, ambiguity rejection and original timeout.
+- Required GPU probe `MarketReasonProbe` confirmed that both plugin-wide and per-version signed revocations with no reason were accepted, disabled once and persisted an applied notice with a null reason. `TEST_HOST=gpu`, Gradle exit 0, one diagnostic test passed by asserting the faulty state. The temporary probe was not committed.
+- Repair implementation: `63eb4f46b15d928d5c3b798e7b4247bd2bad577e`. Require a nonempty reason whenever `revoked` is true, as required by DESIGN's explanation rule. Unrevoked entries may still omit it. Added a formal signed-index regression for both scopes and missing, blank and null reasons.
+- Required GPU validation on the repaired sources: `/opt/homelab-report/theta-gpu-test :app:testDebugUnitTest --tests '*MarketIndexTest*' --tests '*MarketLifecycleTest*' --tests '*MarketManagerTest*'`; `TEST_HOST=gpu`, Gradle exit 0, 27 tests, zero failures. This covers parsing, durable decisions, cold recovery and manual enable. The following summary update changes documentation only.
+- Trusted API scan passed at the reviewed head (minSdk 33, zero hits). This repair introduces no platform API, dependency, UI text or protected-file change. Existing networking, cryptography and parsing libraries and the documented property-persistence choice remain in use.
+- No APK generated or device operated; visual and Android platform crypto/signature acceptance are not claimed. Final-head CI, signature checks and emulator regression remain with the outer review script. Production bootstrap remains unconfigured and hook staging remains fail-closed.
+
 ## Writer RETURN: current Plugins navigation
 
 Implementation commit: `528fe57f9c175ccf664ec401c743e1a41bbfae9f`
