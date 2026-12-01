@@ -4,20 +4,28 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import io.github.bytejuno.thetacore.settings.AddAction
 import io.github.bytejuno.thetacore.settings.ItemAction
 import io.github.bytejuno.thetacore.settings.ItemMenu
+import io.github.bytejuno.thetacore.settings.SettingsCard
+import io.github.bytejuno.thetacore.settings.SettingsCardDivider
+import io.github.bytejuno.thetacore.settings.SettingsEmptyStateCard
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
 import io.github.bytejuno.thetacore.agent.memory.*
 import io.github.bytejuno.thetacore.settings.SettingsPage
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.*
 
@@ -95,44 +103,86 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit) {
             finally { busy = false }
         }
     }
+    val tokens = LocalThetaThemeTokens.current
+    val colors = MaterialTheme.colorScheme
+    val isDark = colors.surface.luminance() < 0.5f
+    val fieldColor = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest
     if (editing) {
         SettingsPage(strings.get(if (editingId == null) R.string.memory_add else R.string.memory_edit),
             { editing = false; error = null }, canGoBack = !busy) {
-            OutlinedTextField(content, { if (it.length <= MemoryStore.MAX_CONTENT_CHARS) content = it },
-                Modifier.fillMaxWidth().testTag(MemoryUiKeys.CONTENT), enabled = !busy,
-                label = { Text(strings.get(R.string.memory_content)) }, minLines = 3,
-                supportingText = { Text(strings.get(R.string.memory_length, content.length, MemoryStore.MAX_CONTENT_CHARS)) })
-            OutlinedTextField(editCategory, { if (it.length <= 64) editCategory = it },
-                Modifier.fillMaxWidth().testTag(MemoryUiKeys.CATEGORY), enabled = !busy, singleLine = true,
-                label = { Text(strings.get(R.string.memory_category)) })
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(pinned, { pinned = it }, enabled = !busy)
-                Text(strings.get(R.string.memory_pinned), Modifier.weight(1f))
-            }
-            error?.let { Text(strings.get(it), color = MaterialTheme.colorScheme.error) }
-            Button(onClick = { mutate { store.save(content, editCategory, pinned, id = editingId) } },
-                enabled = !busy && content.isNotBlank() && editCategory.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-                Text(strings.get(R.string.memory_save))
+            SettingsCard {
+                Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(content, { if (it.length <= MemoryStore.MAX_CONTENT_CHARS) content = it },
+                        Modifier.fillMaxWidth().testTag(MemoryUiKeys.CONTENT), enabled = !busy,
+                        shape = RoundedCornerShape(14.dp),
+                        label = { Text(strings.get(R.string.memory_content)) }, minLines = 3,
+                        supportingText = { Text(strings.get(R.string.memory_length, content.length, MemoryStore.MAX_CONTENT_CHARS)) })
+                    OutlinedTextField(editCategory, { if (it.length <= 64) editCategory = it },
+                        Modifier.fillMaxWidth().testTag(MemoryUiKeys.CATEGORY), enabled = !busy, singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        label = { Text(strings.get(R.string.memory_category)) })
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(pinned, { pinned = it }, enabled = !busy)
+                        Text(strings.get(R.string.memory_pinned), Modifier.weight(1f))
+                    }
+                    error?.let { Text(strings.get(it), color = colors.error, style = MaterialTheme.typography.bodySmall) }
+                    Button(onClick = { mutate { store.save(content, editCategory, pinned, id = editingId) } },
+                        enabled = !busy && content.isNotBlank() && editCategory.isNotBlank(),
+                        shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                        Text(strings.get(R.string.memory_save))
+                    }
+                }
             }
         }
         return
     }
+    fun startAdd() {
+        editingId = null; content = ""; editCategory = MemoryUiKeys.GENERAL; pinned = false; error = null; editing = true
+    }
     SettingsPage(strings.get(R.string.memory_title), back, canGoBack = !busy, headerAction = {
-        AddAction(R.string.memory_add, enabled = page != null && !busy) {
-            editingId = null; content = ""; editCategory = MemoryUiKeys.GENERAL; pinned = false; error = null; editing = true
-        }
+        AddAction(R.string.memory_add, enabled = page != null && !busy, onClick = ::startAdd)
     }) {
-        Text(strings.get(R.string.memory_description))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(strings.get(R.string.memory_enabled), Modifier.weight(1f))
-            Switch(page?.enabled ?: false, { value -> mutate { store.setEnabled(value) } },
-                enabled = page != null && !busy && !loading, modifier = Modifier.testTag(MemoryUiKeys.ENABLED))
+        SettingsCard {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = tokens.pageInset, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(strings.get(R.string.memory_enabled), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                    page?.let {
+                        Text(
+                            strings.get(R.string.memory_usage, it.usage.count, MemoryStore.MAX_ENTRIES, (it.usage.bytes + 1023) / 1024),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                }
+                Switch(page?.enabled ?: false, { value -> mutate { store.setEnabled(value) } },
+                    enabled = page != null && !busy && !loading, modifier = Modifier.testTag(MemoryUiKeys.ENABLED))
+            }
+            SettingsCardDivider()
+            Text(
+                strings.get(R.string.memory_description),
+                Modifier.fillMaxWidth().padding(tokens.pageInset),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
         }
-        page?.let { Text(strings.get(R.string.memory_usage, it.usage.count, MemoryStore.MAX_ENTRIES,
-            (it.usage.bytes + 1023) / 1024), style = MaterialTheme.typography.bodySmall) }
-        OutlinedTextField(query, { if (it.length <= MemoryStore.MAX_QUERY_CHARS) { query = it; offset = 0 } },
-            Modifier.fillMaxWidth().testTag(MemoryUiKeys.SEARCH), singleLine = true,
-            label = { Text(strings.get(R.string.memory_search)) })
+        OutlinedTextField(
+            query,
+            { if (it.length <= MemoryStore.MAX_QUERY_CHARS) { query = it; offset = 0 } },
+            Modifier.fillMaxWidth().testTag(MemoryUiKeys.SEARCH),
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+            leadingIcon = { Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp)) },
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = fieldColor,
+                unfocusedContainerColor = fieldColor,
+                unfocusedBorderColor = colors.outlineVariant.copy(alpha = 0.7f),
+            ),
+            label = { Text(strings.get(R.string.memory_search)) },
+        )
         page?.categories?.takeIf { it.isNotEmpty() }?.let { categories ->
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(categories, key = { it }) { name ->
@@ -144,35 +194,61 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit) {
             }
         }
         (error ?: loadError)?.let {
-            Text(strings.get(it), color = MaterialTheme.colorScheme.error)
-            TextButton(onClick = { error = null; loadError = null; reload++ }, enabled = !busy) { Text(strings.get(R.string.memory_retry)) }
-        }
-        feedback?.let { Text(strings.get(it), Modifier.testTag(MemoryUiKeys.FEEDBACK)) }
-        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-        else if (page?.items?.isEmpty() == true) Text(strings.get(R.string.memory_empty))
-        if (!loading) page?.items?.forEach { item ->
-            key(item.id) {
-                HorizontalDivider()
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).testTag(MemoryUiKeys.ENTRY).clickable(enabled = !busy, onClickLabel = strings.get(R.string.memory_edit)) {
-                        editingId = item.id; content = item.content; editCategory = item.category
-                        pinned = item.pinned; error = null; editing = true
-                    }.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(item.category, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                        Text(item.content, style = MaterialTheme.typography.bodyLarge)
-                        if (item.pinned) Text(strings.get(R.string.memory_pinned), style = MaterialTheme.typography.labelSmall)
-                        Text(strings.get(R.string.memory_source, item.sourceSessionId ?: strings.get(R.string.memory_manual)),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    ItemMenu(strings.get(R.string.item_actions, item.category), listOf(
-                        ItemAction(if (item.pinned) R.string.memory_unpin else R.string.memory_pin, !busy) { mutate { store.pin(item.id, !item.pinned) } },
-                        ItemAction(R.string.memory_delete, !busy) { deleteId = item.id },
-                    ))
+            SettingsCard {
+                Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(strings.get(it), color = colors.error, style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { error = null; loadError = null; reload++ }, enabled = !busy) { Text(strings.get(R.string.memory_retry)) }
                 }
             }
         }
-        if (offset > 0) OutlinedButton(onClick = { offset -= 20 }, enabled = !loading && !busy) { Text(strings.get(R.string.memory_previous)) }
-        if (page?.more == true) OutlinedButton(onClick = { offset += 20 }, enabled = !loading && !busy) { Text(strings.get(R.string.memory_next)) }
+        feedback?.let {
+            Text(strings.get(it), Modifier.padding(horizontal = 6.dp).testTag(MemoryUiKeys.FEEDBACK),
+                style = MaterialTheme.typography.bodySmall, color = colors.primary)
+        }
+        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        else if (page?.items?.isEmpty() == true) {
+            SettingsEmptyStateCard(
+                icon = R.drawable.ic_settings_memory,
+                message = strings.get(R.string.memory_empty),
+                actionLabel = if (query.isBlank() && category.isBlank()) strings.get(R.string.memory_add) else null,
+                actionEnabled = page != null && !busy,
+                onAction = ::startAdd,
+            )
+        }
+        if (!loading && page?.items?.isNotEmpty() == true) {
+            SettingsCard {
+                page?.items?.forEachIndexed { index, item ->
+                    key(item.id) {
+                        if (index > 0) SettingsCardDivider()
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = tokens.pageInset, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f).testTag(MemoryUiKeys.ENTRY).clickable(enabled = !busy, onClickLabel = strings.get(R.string.memory_edit)) {
+                                editingId = item.id; content = item.content; editCategory = item.category
+                                pinned = item.pinned; error = null; editing = true
+                            }.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(item.category, style = MaterialTheme.typography.labelLarge, color = colors.primary)
+                                Text(item.content, style = MaterialTheme.typography.bodyLarge)
+                                if (item.pinned) Text(strings.get(R.string.memory_pinned), style = MaterialTheme.typography.labelSmall, color = colors.primary)
+                                Text(strings.get(R.string.memory_source, item.sourceSessionId ?: strings.get(R.string.memory_manual)),
+                                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                            }
+                            ItemMenu(strings.get(R.string.item_actions, item.category), listOf(
+                                ItemAction(if (item.pinned) R.string.memory_unpin else R.string.memory_pin, !busy) { mutate { store.pin(item.id, !item.pinned) } },
+                                ItemAction(R.string.memory_delete, !busy) { deleteId = item.id },
+                            ))
+                        }
+                    }
+                }
+            }
+        }
+        if (offset > 0 || page?.more == true) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (offset > 0) OutlinedButton(onClick = { offset -= 20 }, enabled = !loading && !busy) { Text(strings.get(R.string.memory_previous)) }
+                if (page?.more == true) OutlinedButton(onClick = { offset += 20 }, enabled = !loading && !busy) { Text(strings.get(R.string.memory_next)) }
+            }
+        }
         if ((page?.usage?.count ?: 0) > 0) TextButton(onClick = { clear = true }, enabled = !busy,
             modifier = Modifier.fillMaxWidth()) { Text(strings.get(R.string.memory_clear)) }
     }

@@ -228,7 +228,7 @@
     <string name="failure_tool_quarantined">The tool is quarantined after repeated failures. Restart the app before retrying.</string>
     <string name="failure_tool_capacity">Tool execution capacity is unavailable. Wait for active calls to exit before retrying.</string>
     <string name="chat_title">Chat</string>
-    <string name="chat_plugins">Plugins and diagnostics</string>
+    <string name="chat_plugins">Plugins</string>
     <string name="chat_provider">Model settings</string>
     <string name="chat_sessions">Conversations</string>
     <string name="chat_new">New conversation</string>

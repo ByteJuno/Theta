@@ -1,18 +1,21 @@
 package io.github.bytejuno.thetacore.ui.plugins
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.*
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.plugin.*
-import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
-
-import androidx.compose.foundation.clickable
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.sdk.SettingsPage
+import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 
 @Composable
 internal fun DataPackages(
@@ -21,9 +24,17 @@ internal fun DataPackages(
     onOpenData: (ManagedPluginData) -> Unit,
 ) {
     val strings = uiStrings()
-    Text(strings.get(R.string.data_packages), style = MaterialTheme.typography.titleLarge)
-    Text(strings.get(R.string.data_ownership_notice))
-    if (dataInventory.isEmpty()) Text(strings.get(R.string.no_data_packages))
+    val colors = MaterialTheme.colorScheme
+    SettingsSectionTitle(strings.get(R.string.data_packages))
+    if (dataInventory.isEmpty()) {
+        PluginCard {
+            Text(strings.get(R.string.no_data_packages), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            Text(strings.get(R.string.data_ownership_notice), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        }
+    } else {
+        Text(strings.get(R.string.data_ownership_notice), Modifier.padding(horizontal = 6.dp),
+            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+    }
     dataInventory.forEach { plugin ->
         PluginCard {
             val manifest = plugin.record.selection?.manifest
@@ -64,8 +75,13 @@ internal fun CodePackages(
     onTool: (HostToolSelection) -> Unit, onOpen: (SettingsPage) -> Unit,
 ) {
     val strings = uiStrings()
-    Text(strings.get(R.string.code_packages), style = MaterialTheme.typography.titleLarge)
-    if (plugins.isEmpty()) Text(stringResource(R.string.no_plugins))
+    val colors = MaterialTheme.colorScheme
+    SettingsSectionTitle(strings.get(R.string.code_packages))
+    if (plugins.isEmpty()) {
+        PluginCard {
+            Text(stringResource(R.string.no_plugins), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+        }
+    }
     plugins.forEach { plugin ->
         PluginCard {
             Text(strings.get(R.string.package_name_version, plugin.manifest.name, plugin.manifest.version), style = MaterialTheme.typography.titleMedium)
@@ -118,17 +134,22 @@ internal fun CodePackages(
 @Composable
 internal fun PluginCard(content: @Composable ColumnScope.() -> Unit) {
     val tokens = LocalThetaThemeTokens.current
-    Card(Modifier.fillMaxWidth(), shape = tokens.capsule,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+    val colors = MaterialTheme.colorScheme
+    val isDark = colors.surface.luminance() < 0.5f
+    Surface(
+        Modifier.fillMaxWidth(),
+        shape = tokens.cardShape,
+        color = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest,
+        border = BorderStroke(0.7.dp, colors.outlineVariant.copy(alpha = 0.65f)),
+    ) {
         Column(Modifier.padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(tokens.smallGap), content = content)
     }
 }
 
 @Composable
 internal fun PluginBadge(label: String) {
-    val tokens = LocalThetaThemeTokens.current
-    Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant) {
-        Text(label, Modifier.padding(tokens.smallGap), style = MaterialTheme.typography.labelMedium)
+        Text(label, Modifier.padding(horizontal = 10.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall)
     }
 }

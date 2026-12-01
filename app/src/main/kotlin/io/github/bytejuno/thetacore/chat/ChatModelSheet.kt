@@ -58,7 +58,16 @@ internal fun ChatPersonaSheet(snapshot: ChatUiSnapshot, actions: ChatUiActions, 
             }
             if (persona.selection.unavailable) item { Text(strings.get(R.string.chat_persona_unavailable)) }
             if (persona.selection.recovered) item { Text(strings.get(R.string.chat_persona_recovered)) }
-            item { Text(strings.get(R.string.chat_persona_next_run), style = MaterialTheme.typography.bodySmall) }
+            item { Text(strings.get(R.string.chat_persona_next_run), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
+            item {
+                HorizontalDivider(Modifier.padding(top = 2.dp), color = colors.outlineVariant.copy(alpha = 0.6f))
+                TextButton(
+                    onClick = { close(); actions.personas() },
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                ) {
+                    Text(strings.get(R.string.settings_personas_skills))
+                }
+            }
         }
     }
 }

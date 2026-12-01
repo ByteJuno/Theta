@@ -59,4 +59,5 @@ internal data class ChatUiActions(
     val searchSessions: (String) -> Unit = {},
     val appendSpeech: (String) -> Unit = {},
     val devicePermissions: () -> Unit = {},
+    val personas: () -> Unit = {},
 )
