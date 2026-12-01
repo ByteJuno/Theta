@@ -679,6 +679,43 @@ class ChatNavigation(unittest.TestCase):
             lc.start()
         self.assertEqual([menu, entry], [call.args[0] for call in tap.call_args_list])
 
+    def test_current_drawer_label_navigates_before_confirming_plugin_header(self):
+        # PR242's failed device screenshot shows the shortened host resource.
+        menu = ET.Element('node', {'content-desc': 'Open navigation menu', 'bounds': '[0,0][48,48]'})
+        entry = ET.Element('node', text=resource('values', 'chat_plugins'), bounds='[0,80][240,128]')
+        for runner in (em, lc.em):
+            with self.subTest(runner=runner.__name__), \
+                    patch.object(runner, 'screen', side_effect=[[menu], [entry], self.plugin_header()]), \
+                    patch.object(runner, 'tap') as tap:
+                self.assertFalse(runner.plugin_entry_ready())
+                self.assertFalse(runner.plugin_entry_ready())
+                self.assertTrue(runner.plugin_entry_ready())
+                self.assertEqual([menu, entry], [call.args[0] for call in tap.call_args_list])
+
+    def test_current_drawer_entry_alone_is_not_plugin_management(self):
+        entry = ET.Element('node', text=resource('values', 'chat_plugins'), bounds='[0,80][240,128]')
+        with patch.object(em, 'screen', return_value=[entry]), patch.object(em, 'tap') as tap:
+            self.assertFalse(em.plugin_entry_ready())
+        tap.assert_called_once_with(entry)
+
+    def test_duplicate_current_or_mixed_plugin_entries_fail_without_tapping(self):
+        current = resource('values', 'chat_plugins')
+        for labels in ((current, current), (current, 'Plugins and diagnostics')):
+            with self.subTest(labels=labels), \
+                    patch.object(em, 'screen', return_value=[ET.Element('node', text=t) for t in labels]), \
+                    patch.object(em, 'tap') as tap:
+                with self.assertRaisesRegex(em.TestFailure, 'Ambiguous plugin navigation'):
+                    em.plugin_entry_ready()
+                tap.assert_not_called()
+
+    def test_similar_plugin_text_does_not_navigate_or_signal_arrival(self):
+        for label in ('Installed plugins', 'Plugins unavailable', 'Import plugin', 'Extensions and plugins'):
+            with self.subTest(label=label), \
+                    patch.object(em, 'screen', return_value=[ET.Element('node', text=label)]), \
+                    patch.object(em, 'tap') as tap:
+                self.assertFalse(em.plugin_entry_ready())
+                tap.assert_not_called()
+
     def test_emulator_navigation_uses_same_drawer_path(self):
         with patch.object(em, 'plugin_entry_ready', side_effect=[False, True]), \
                 patch.object(em, 'crashed', return_value=False), patch.object(em.time, 'sleep'):
