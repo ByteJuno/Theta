@@ -6,6 +6,11 @@ import androidx.compose.runtime.*
 import io.github.bytejuno.thetacore.settings.AddAction
 import io.github.bytejuno.thetacore.settings.ItemMenu
 import io.github.bytejuno.thetacore.settings.ItemAction
+import io.github.bytejuno.thetacore.settings.SettingsCard
+import io.github.bytejuno.thetacore.settings.SettingsCardDivider
+import io.github.bytejuno.thetacore.settings.SettingsEmptyStateCard
+import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -48,64 +53,102 @@ internal fun McpScreen(host: ThetaApplication, close: () -> Unit) {
         catch (_: Exception) { error = true }
         finally { loading = false }
     }
+    val tokens = LocalThetaThemeTokens.current
+    val colors = MaterialTheme.colorScheme
+    val canAdd = !busy && !loading && !loadFailed && !recoveryBlocked
+    fun startAdd() { selected = null; preset = null; editing = true }
     if (!editing) SettingsPage(onBack = close, canGoBack = !busy, title = strings.get(R.string.mcp_title),
-        headerAction = {
-            AddAction(R.string.mcp_add, !busy && !loading && !loadFailed && !recoveryBlocked) {
-                selected = null; preset = null; editing = true
-            }
-        },
+        headerAction = { AddAction(R.string.mcp_add, canAdd, ::startAdd) },
         content = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(strings.get(R.string.mcp_notice))
-                if (recoveryBlocked) Text(strings.get(R.string.mcp_recovery_blocked))
+                Text(
+                    strings.get(R.string.mcp_notice),
+                    Modifier.padding(horizontal = 4.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+                if (recoveryBlocked) {
+                    SettingsCard {
+                        Text(
+                            strings.get(R.string.mcp_recovery_blocked),
+                            Modifier.fillMaxWidth().padding(tokens.pageInset),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.error,
+                        )
+                    }
+                }
                 if (loading || busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (error || loadFailed) {
-                    Text(strings.get(R.string.mcp_error), color = MaterialTheme.colorScheme.error)
-                    TextButton(enabled = !busy, onClick = { action {
-                        host.mcp.reload(); presets = host.plugins.activeMcpPresets()
-                    } }) { Text(strings.get(R.string.mcp_retry)) }
-                    if (replacementAllowed) TextButton(enabled = !busy, onClick = {
-                        selected = null; preset = null; replacing = true; editing = true
-                    }) { Text(strings.get(R.string.mcp_replace)) }
-                }
-                if (!loading && connections.isEmpty()) Text(strings.get(R.string.mcp_empty))
-                connections.forEach { c ->
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(c.name, style = MaterialTheme.typography.titleMedium)
-                                Text(URI(c.url).host, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            ItemMenu(strings.get(R.string.item_actions, c.name), listOf(
-                                ItemAction(R.string.mcp_edit, !busy && !recoveryBlocked) { selected = c; preset = null; editing = true },
-                                ItemAction(R.string.mcp_refresh, !busy && !recoveryBlocked && c.enabled && (c.oauthClient == null || c.authorized)) {
-                                    action { host.mcp.refresh(c.id) }
-                                },
-                                ItemAction(R.string.mcp_delete, !busy) { action { host.mcp.delete(c.id) } },
-                            ))
-                        }
-                        Text(strings.get(c.stateText(), c.tools), style = MaterialTheme.typography.labelLarge)
-                        if (c.authorized) Text(strings.get(R.string.mcp_oauth_connected))
-                        FlowRow {
-                            if (c.usesOAuth()) {
-                                TextButton(enabled = !busy && !recoveryBlocked, onClick = { action {
-                                    context.openMcpLogin(host.mcp.beginLogin(c.id, c.name, c.url, c.oauthClient.orEmpty()))
-                                } }) { Text(strings.get(if (c.authorized) R.string.mcp_oauth_again else R.string.mcp_oauth_login)) }
-                                if (c.authorized) TextButton(enabled = !busy, onClick = { action { host.mcp.logout(c.id) } }) {
-                                    Text(strings.get(R.string.mcp_oauth_logout))
-                                }
-                            }
-                            TextButton(enabled = !busy && (!recoveryBlocked || c.enabled), onClick = { action { host.mcp.enable(c.id, !c.enabled) } }) {
-                                Text(strings.get(if (c.enabled) R.string.mcp_disable else R.string.mcp_enable))
+                    SettingsCard {
+                        Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(strings.get(R.string.mcp_error), color = colors.error, style = MaterialTheme.typography.bodySmall)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(enabled = !busy, onClick = { action {
+                                    host.mcp.reload(); presets = host.plugins.activeMcpPresets()
+                                } }) { Text(strings.get(R.string.mcp_retry)) }
+                                if (replacementAllowed) TextButton(enabled = !busy, onClick = {
+                                    selected = null; preset = null; replacing = true; editing = true
+                                }) { Text(strings.get(R.string.mcp_replace)) }
                             }
                         }
                     }
-                    HorizontalDivider()
                 }
-                if (presets.isNotEmpty()) Text(strings.get(R.string.mcp_presets), style = MaterialTheme.typography.titleSmall)
-                presets.forEach { p ->
-                    TextButton(enabled = !busy && !loadFailed && !recoveryBlocked, onClick = { selected = null; preset = p; editing = true }) {
-                        Text(strings.get(R.string.mcp_import, p.name, URI(p.url).host))
+                if (!loading && connections.isEmpty()) {
+                    SettingsEmptyStateCard(
+                        icon = R.drawable.ic_settings_mcp,
+                        message = strings.get(R.string.mcp_empty),
+                        actionLabel = strings.get(R.string.mcp_add),
+                        actionEnabled = canAdd,
+                        onAction = ::startAdd,
+                    )
+                }
+                connections.forEach { c ->
+                    SettingsCard {
+                        Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(c.name, style = MaterialTheme.typography.titleMedium)
+                                    Text(URI(c.url).host, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                }
+                                ItemMenu(strings.get(R.string.item_actions, c.name), listOf(
+                                    ItemAction(R.string.mcp_edit, !busy && !recoveryBlocked) { selected = c; preset = null; editing = true },
+                                    ItemAction(R.string.mcp_refresh, !busy && !recoveryBlocked && c.enabled && (c.oauthClient == null || c.authorized)) {
+                                        action { host.mcp.refresh(c.id) }
+                                    },
+                                    ItemAction(R.string.mcp_delete, !busy) { action { host.mcp.delete(c.id) } },
+                                ))
+                            }
+                            Text(strings.get(c.stateText(), c.tools), style = MaterialTheme.typography.labelLarge, color = colors.primary)
+                            if (c.authorized) Text(strings.get(R.string.mcp_oauth_connected), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (c.usesOAuth()) {
+                                    TextButton(enabled = !busy && !recoveryBlocked, onClick = { action {
+                                        context.openMcpLogin(host.mcp.beginLogin(c.id, c.name, c.url, c.oauthClient.orEmpty()))
+                                    } }) { Text(strings.get(if (c.authorized) R.string.mcp_oauth_again else R.string.mcp_oauth_login)) }
+                                    if (c.authorized) TextButton(enabled = !busy, onClick = { action { host.mcp.logout(c.id) } }) {
+                                        Text(strings.get(R.string.mcp_oauth_logout))
+                                    }
+                                }
+                                TextButton(enabled = !busy && (!recoveryBlocked || c.enabled), onClick = { action { host.mcp.enable(c.id, !c.enabled) } }) {
+                                    Text(strings.get(if (c.enabled) R.string.mcp_disable else R.string.mcp_enable))
+                                }
+                            }
+                        }
+                    }
+                }
+                if (presets.isNotEmpty()) {
+                    SettingsSectionTitle(strings.get(R.string.mcp_presets))
+                    SettingsCard {
+                        presets.forEachIndexed { index, p ->
+                            if (index > 0) SettingsCardDivider()
+                            TextButton(
+                                enabled = canAdd,
+                                onClick = { selected = null; preset = p; editing = true },
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+                            ) {
+                                Text(strings.get(R.string.mcp_import, p.name, URI(p.url).host), Modifier.weight(1f))
+                            }
+                        }
                     }
                 }
             }

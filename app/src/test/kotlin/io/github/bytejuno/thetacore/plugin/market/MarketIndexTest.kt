@@ -68,4 +68,26 @@ class MarketIndexTest {
         }
         assertEquals(MarketPluginType.HOOK, f.verified(f.json(type = "hook")).index.entries.single().type)
     }
+
+    @Test fun everyVersionRequiresAnHttpsRepositoryAndFullSourceCommit() {
+        val f = MarketFixture()
+        for (commit in listOf("a".repeat(40), "b".repeat(64))) {
+            val version = f.verified(f.json(commit = commit)).index.entries.single().versions.single()
+            assertEquals(commit, version.commit)
+            assertEquals("https://source.test/version-repo", version.repositoryUrl)
+        }
+        val valid = f.json()
+        val invalid = listOf(
+            valid.replace("\"commit\":\"${"c".repeat(40)}\",", ""),
+            valid.replace("\"repositoryUrl\":\"https://source.test/version-repo\",", ""),
+            valid.replace("\"commit\":\"${"c".repeat(40)}\"", "\"commit\":null"),
+            valid.replace("\"commit\":\"${"c".repeat(40)}\"", "\"commit\":12"),
+            valid.replace("\"commit\":", "\"commit\":\"${"d".repeat(40)}\",\"commit\":"),
+        ) + listOf("", "main", "abcdef0", "g".repeat(40), "A".repeat(40), "a".repeat(41)).map { f.json(commit = it) } +
+            listOf("http://source.test/repo", "https://user:pass@source.test/repo", "https://source.test/repo#main")
+                .map { f.json(repositoryUrl = it) }
+        invalid.forEach { raw ->
+            assertThrows(PluginPackageException::class.java) { f.verified(raw) }
+        }
+    }
 }

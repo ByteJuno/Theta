@@ -13,6 +13,9 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.settings.AddAction
 import io.github.bytejuno.thetacore.settings.ItemMenu
 import io.github.bytejuno.thetacore.settings.ItemAction
+import io.github.bytejuno.thetacore.settings.SettingsCard
+import io.github.bytejuno.thetacore.settings.SettingsEmptyStateCard
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
 import io.github.bytejuno.thetacore.R
@@ -60,49 +63,90 @@ internal fun AutomationScreen(host: ThetaApplication, back: () -> Unit) {
             back = { if (!busy) { editing = false; error = null } }, save = { task -> mutate { runtime.tasks.save(task) } })
         return
     }
+    val tokens = LocalThetaThemeTokens.current
+    val colors = MaterialTheme.colorScheme
+    val canAdd = !busy && book?.tasks?.size?.let { it < 100 } == true
+    fun startAdd() { editId = null; editing = true }
     SettingsPage(strings.get(R.string.automation_title), back, headerAction = {
-        AddAction(R.string.automation_add, !busy && book?.tasks?.size?.let { it < 100 } == true) {
-            editId = null; editing = true
-        }
+        AddAction(R.string.automation_add, canAdd, ::startAdd)
     }) {
-        Text(strings.get(R.string.automation_explanation))
+        Text(
+            strings.get(R.string.automation_explanation),
+            Modifier.padding(horizontal = 4.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant,
+        )
         if (!notifications) {
-            Text(strings.get(R.string.automation_notification_off))
-            TextButton(onClick = { permission.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text(strings.get(R.string.automation_notifications)) }
+            SettingsCard {
+                Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(strings.get(R.string.automation_notification_off), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    OutlinedButton(onClick = { permission.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
+                        Text(strings.get(R.string.automation_notifications))
+                    }
+                }
+            }
         }
-        error?.let { Text(strings.get(it), color = MaterialTheme.colorScheme.error) }
-        feedback?.let { Text(strings.get(it)) }
+        error?.let {
+            SettingsCard {
+                Text(strings.get(it), Modifier.fillMaxWidth().padding(tokens.pageInset), color = colors.error, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        feedback?.let {
+            Text(strings.get(it), Modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.bodySmall, color = colors.primary)
+        }
         val current = book
         if (current == null) { if (error == null) CircularProgressIndicator() }
         else {
-            if (current.recovered) Text(strings.get(R.string.automation_recovered), color = MaterialTheme.colorScheme.error)
-            if (current.tasks.isEmpty()) Text(strings.get(R.string.automation_empty))
+            if (current.recovered) {
+                SettingsCard {
+                    Text(strings.get(R.string.automation_recovered), Modifier.fillMaxWidth().padding(tokens.pageInset),
+                        color = colors.error, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            if (current.tasks.isEmpty()) {
+                SettingsEmptyStateCard(
+                    icon = R.drawable.ic_settings_automation,
+                    message = strings.get(R.string.automation_empty),
+                    actionLabel = strings.get(R.string.automation_add),
+                    actionEnabled = canAdd,
+                    onAction = ::startAdd,
+                )
+            }
             current.tasks.sortedBy { it.name }.forEach { task ->
-                HorizontalDivider()
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(task.name, style = MaterialTheme.typography.titleMedium)
-                        if (task.enabled) task.nextAt?.let { Text(strings.get(R.string.automation_next, formattedInstant(it, task.schedule.zone)),
-                            style = MaterialTheme.typography.bodyMedium) }
-                        Text(strings.get(scheduledStatusLabel(task.status)), style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary)
+                SettingsCard {
+                    Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(task.name, style = MaterialTheme.typography.titleMedium)
+                                if (task.enabled) task.nextAt?.let {
+                                    Text(strings.get(R.string.automation_next, formattedInstant(it, task.schedule.zone)),
+                                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                }
+                                Text(strings.get(scheduledStatusLabel(task.status)), style = MaterialTheme.typography.labelLarge,
+                                    color = colors.primary)
+                            }
+                            ItemMenu(strings.get(R.string.item_actions, task.name), listOf(
+                                ItemAction(R.string.automation_edit, !busy && task.activeToken == null) { editId = task.id; editing = true },
+                                ItemAction(R.string.automation_trial, !busy && task.activeToken == null) { mutate { runtime.tasks.trial(task.id) } },
+                                ItemAction(R.string.automation_delete, !busy) { deleting = task },
+                            ))
+                        }
+                        task.lastAt?.let {
+                            Text(strings.get(R.string.automation_last, formattedInstant(it, task.schedule.zone)),
+                                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        }
+                        if (task.summary.isNotBlank()) Text(task.summary, style = MaterialTheme.typography.bodySmall)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(strings.get(R.string.automation_enabled), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            Switch(task.enabled, enabled = !busy, onCheckedChange = { enabled -> mutate { runtime.tasks.enable(task.id, enabled) } })
+                        }
+                        task.sessionId?.let { session ->
+                            TextButton(onClick = { host.startActivity(automationSessionIntent(host, session).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }) {
+                                Text(strings.get(R.string.automation_result))
+                            }
+                        }
                     }
-                    ItemMenu(strings.get(R.string.item_actions, task.name), listOf(
-                        ItemAction(R.string.automation_edit, !busy && task.activeToken == null) { editId = task.id; editing = true },
-                        ItemAction(R.string.automation_trial, !busy && task.activeToken == null) { mutate { runtime.tasks.trial(task.id) } },
-                        ItemAction(R.string.automation_delete, !busy) { deleting = task },
-                    ))
                 }
-                task.lastAt?.let { Text(strings.get(R.string.automation_last, formattedInstant(it, task.schedule.zone)),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                if (task.summary.isNotBlank()) Text(task.summary)
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(strings.get(R.string.automation_enabled), Modifier.weight(1f))
-                    Switch(task.enabled, enabled = !busy, onCheckedChange = { enabled -> mutate { runtime.tasks.enable(task.id, enabled) } })
-                }
-                task.sessionId?.let { session -> TextButton(onClick = { host.startActivity(automationSessionIntent(host, session).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }) {
-                    Text(strings.get(R.string.automation_result))
-                } }
             }
         }
     }

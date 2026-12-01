@@ -8,6 +8,8 @@ import androidx.compose.ui.res.stringResource
 import io.github.bytejuno.thetacore.plugin.PluginLocalePack
 import io.github.bytejuno.thetacore.plugin.PluginManager
 import io.github.bytejuno.thetacore.plugin.providesLocales
+import io.github.bytejuno.thetacore.settings.SettingsCardDivider
+import io.github.bytejuno.thetacore.settings.SettingsRadioRow
 import kotlinx.coroutines.CancellationException
 
 internal data class LocalePackChoices(
@@ -37,10 +39,12 @@ internal fun ProvideLocalePacks(manager: PluginManager, content: @Composable () 
 
 @Composable
 internal fun LocalePackOptions(choices: LocalePackChoices) {
-    for (pack in choices.packs) {
-        TextButton(onClick = { choices.choose(pack) }) {
-            RadioButton(selected = choices.selected?.key == pack.key, onClick = null)
-            Text(stringResource(R.string.locale_pack_option, pack.locale.getDisplayName(pack.locale), pack.selection.manifest.id))
-        }
+    choices.packs.forEachIndexed { index, pack ->
+        SettingsRadioRow(
+            label = stringResource(R.string.locale_pack_option, pack.locale.getDisplayName(pack.locale), pack.selection.manifest.id),
+            selected = choices.selected?.key == pack.key,
+            onClick = { choices.choose(pack) },
+        )
+        if (index < choices.packs.lastIndex) SettingsCardDivider()
     }
 }

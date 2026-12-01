@@ -15,6 +15,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import io.github.bytejuno.thetacore.plugin.PluginLocalePack
 import io.github.bytejuno.thetacore.plugin.compatibleTranslation
+import io.github.bytejuno.thetacore.settings.SettingsCard
+import io.github.bytejuno.thetacore.settings.SettingsCardDivider
+import io.github.bytejuno.thetacore.settings.SettingsRadioRow
+import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import java.util.Locale
 
 /** Resource IDs are stable semantic keys; a future language overlay can resolve them here.
@@ -62,24 +66,29 @@ internal fun uiStrings(): UiStrings {
 }
 
 @Composable
-internal fun AppLanguageSetting() {
+internal fun AppLanguageSetting(showTitle: Boolean = true) {
     val context = LocalContext.current
     val choices = LocalLocalePacks.current
     val manager = context.getSystemService(LocaleManager::class.java)
     // LocaleManager is the only persistence owner (minSdk 33). Empty means follow system.
     // No configChanges interception or manual restart: Android recreates the Activity.
     val selected = manager.applicationLocales.let { if (it.isEmpty) "" else it[0].language }
+    val builtins = listOf("" to R.string.language_system, "zh" to R.string.language_zh, "en" to R.string.language_en)
     Column {
-        Text(uiStrings().get(R.string.language_title))
-        listOf("" to R.string.language_system, "zh" to R.string.language_zh, "en" to R.string.language_en).forEach { (tag, label) ->
-            TextButton(onClick = {
-                choices.choose(null)
-                manager.applicationLocales = LocaleList.forLanguageTags(tag)
-            }) {
-                RadioButton(selected = choices.selected == null && selected == tag, onClick = null)
-                Text(stringResource(label))
+        if (showTitle) SettingsSectionTitle(uiStrings().get(R.string.language_title))
+        SettingsCard {
+            builtins.forEachIndexed { index, (tag, label) ->
+                SettingsRadioRow(
+                    label = stringResource(label),
+                    selected = choices.selected == null && selected == tag,
+                    onClick = {
+                        choices.choose(null)
+                        manager.applicationLocales = LocaleList.forLanguageTags(tag)
+                    },
+                )
+                if (index < builtins.lastIndex || choices.packs.isNotEmpty()) SettingsCardDivider()
             }
+            LocalePackOptions(choices)
         }
-        LocalePackOptions(choices)
     }
 }

@@ -7,6 +7,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.IOException
+import io.github.bytejuno.thetacore.web.WebDns
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MarketDownloadTest {
     @get:Rule val temp = TemporaryFolder()
@@ -65,5 +67,41 @@ class MarketDownloadTest {
         }, { f.now })
         val job = launch { download.useVerified(f.verified(), "test.market", 1) { _, _, _ -> fail("cancelled stage") } }
         started.await(); job.cancelAndJoin(); clean()
+    }
+
+    @Test fun realHttpDnsDeadlineFallsBackWhileCallerRemainsActive() = runBlocking {
+        val bytes = f.bundle(); var attempts = 0; var consumed = 0
+        val dnsCancelled = AtomicBoolean()
+        val http = MarketHttp(dns = WebDns { _, _ -> { dnsCancelled.set(true) } })
+        val download = MarketDownloader(temp.root, signer, MarketTransfer { url, file, limit ->
+            attempts++
+            if (attempts == 1) http.download(url, file, limit) else file.writeBytes(bytes)
+        }, { f.now })
+        // Exercise the production 60-second deadline, not a changed timeout or mock success.
+        download.useVerified(f.verified(f.json(digest = marketDigest(bytes))), "test.market", 1) { file, _, _ ->
+            consumed++; assertArrayEquals(bytes, file.readBytes())
+        }
+        assertTrue(currentCoroutineContext().isActive)
+        assertTrue(dnsCancelled.get()); assertEquals(2, attempts); assertEquals(1, consumed); clean()
+    }
+
+    @Test fun callerDeadlineAndExplicitCancellationNeverTryAnotherMirror() = runBlocking {
+        for (deadline in listOf(false, true)) {
+            var attempts = 0
+            val started = CompletableDeferred<Unit>(); val dnsCancelled = AtomicBoolean()
+            val http = MarketHttp(dns = WebDns { _, _ -> started.complete(Unit); { dnsCancelled.set(true) } })
+            val download = MarketDownloader(temp.root, signer, MarketTransfer { url, file, limit ->
+                attempts++; http.download(url, file, limit)
+            }, { f.now })
+            val job = launch {
+                if (deadline) withTimeout(100) {
+                    download.useVerified(f.verified(), "test.market", 1) { _, _, _ -> fail("cancelled stage") }
+                } else download.useVerified(f.verified(), "test.market", 1) { _, _, _ -> fail("cancelled stage") }
+            }
+            started.await()
+            if (!deadline) job.cancel()
+            job.join()
+            assertTrue(job.isCancelled); assertTrue(dnsCancelled.get()); assertEquals(1, attempts); clean()
+        }
     }
 }

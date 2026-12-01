@@ -113,6 +113,12 @@ internal class MarketDownloader(
                         if (entry.type != MarketPluginType.DATA) dataRequire(
                             verifier.verify(file).sha256 == listOf(version.signerFingerprint), "Market signer mismatch", PluginFailureReason.SIGNER_MISMATCH)
                     }
+                } catch (timeout: TimeoutCancellationException) {
+                    // A transfer's own deadline does not cancel this caller. A caller deadline
+                    // does: propagate it instead of starting another mirror after cancellation.
+                    currentCoroutineContext().ensureActive()
+                    last = timeout
+                    continue
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (failure: Exception) { last = failure; continue }
                 index.requireFresh(now())

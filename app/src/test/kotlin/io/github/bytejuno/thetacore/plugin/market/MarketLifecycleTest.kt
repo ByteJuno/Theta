@@ -85,4 +85,34 @@ class MarketLifecycleTest {
             listOf(MarketInstalled("test.market", 2, MarketPluginType.DATA))) { fail("wrong version") }
         assertNull(MarketRevocations(temp.root).notice("test.market"))
     }
+
+    @Test fun runningAndPendingVersionReceiptsSurviveRestartAndNoticeReplacement() = runBlocking {
+        val both = listOf(1L, 2L).map { MarketInstalled("test.market", it, MarketPluginType.CODE) }
+        val index = f.verified(f.json(type = "code", revoked = true))
+        val disabled = mutableListOf<Long>()
+        MarketRevocations(temp.root).apply(index, both) { disabled += it.versionCode }
+        assertEquals(listOf(1L, 2L), disabled)
+        // Manually enabled after both decisions: reversing enumeration must not disable again.
+        MarketRevocations(temp.root).apply(index, both.reversed()) { fail("overrode manual enable") }
+        assertEquals(2, temp.root.resolve("market-revocations/receipts/test.market").listFiles()!!.size)
+        assertTrue(MarketRevocations(temp.root).notice("test.market")!!.applied)
+        // New reason is a new decision; each version is still acknowledged independently.
+        MarketRevocations(temp.root).apply(f.verified(f.json(type = "code", revoked = true, reason = "New decision")), both) {
+            disabled += it.versionCode
+        }
+        assertEquals(listOf(1L, 2L, 1L, 2L), disabled)
+        MarketRevocations(temp.root).apply(index, both) { fail("forgot older acknowledgement") }
+    }
+
+    @Test fun legacyLatestAcknowledgementIsPreservedWhenAnotherVersionIsRevoked() = runBlocking {
+        val index = f.verified(f.json(type = "code", revoked = true))
+        val one = MarketInstalled("test.market", 1, MarketPluginType.CODE)
+        MarketRevocations(temp.root).apply(index, listOf(one)) { }
+        // Simulate the previous journal format, which stored only the latest notice.
+        assertTrue(temp.root.resolve("market-revocations/receipts").deleteRecursively())
+        var disabled = 0
+        MarketRevocations(temp.root).apply(index, listOf(one.copy(versionCode = 2), one)) { disabled++ }
+        assertEquals(1, disabled)
+        MarketRevocations(temp.root).apply(index, listOf(one, one.copy(versionCode = 2))) { fail("lost legacy receipt") }
+    }
 }

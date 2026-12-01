@@ -8,7 +8,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import io.github.bytejuno.thetacore.settings.SettingsCard
+import io.github.bytejuno.thetacore.settings.SettingsLink
 import io.github.bytejuno.thetacore.settings.SettingsPage
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
@@ -96,7 +99,12 @@ internal fun ChatApprovalDialog(host: ThetaApplication, onClose: () -> Unit, onT
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(strings.get(R.string.chat_approval_mode_intro), style = MaterialTheme.typography.bodySmall)
+                Text(
+                    strings.get(R.string.chat_approval_mode_intro),
+                    Modifier.padding(horizontal = 4.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 ApprovalModeOptionCard(
                     selected = saved.mode == ApprovalMode.BALANCED && !pendingFullAuto,
                     enabled = !busy,
@@ -159,25 +167,42 @@ internal fun ChatApprovalDialog(host: ThetaApplication, onClose: () -> Unit, onT
                     description = strings.get(R.string.chat_approval_mode_strict_desc),
                     onClick = { applyMode(ApprovalMode.STRICT) },
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(strings.get(R.string.chat_approval_root_long_term), style = MaterialTheme.typography.labelLarge)
-                        Text(strings.get(R.string.chat_approval_root_long_term_desc), style = MaterialTheme.typography.bodySmall)
+                SettingsCard {
+                    val tokens = LocalThetaThemeTokens.current
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = tokens.pageInset, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(strings.get(R.string.chat_approval_root_long_term), style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                strings.get(R.string.chat_approval_root_long_term_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = saved.allowRootLongTerm,
+                            onCheckedChange = ::applyRootLongTerm,
+                            enabled = !busy,
+                        )
                     }
-                    Switch(
-                        checked = saved.allowRootLongTerm,
-                        onCheckedChange = ::applyRootLongTerm,
+                }
+                SettingsCard {
+                    SettingsLink(
+                        title = strings.get(R.string.tool_rules_title),
+                        summary = null,
                         enabled = !busy,
+                        onClick = onTools,
                     )
                 }
-                Text(strings.get(R.string.chat_approval_safety_invariants), style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = onTools, enabled = !busy) {
-                    Text(strings.get(R.string.tool_rules_title))
-                }
+                Text(
+                    strings.get(R.string.chat_approval_safety_invariants),
+                    Modifier.padding(horizontal = 4.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 error?.let { Text(strings.get(it), color = MaterialTheme.colorScheme.error) }
             }
         },

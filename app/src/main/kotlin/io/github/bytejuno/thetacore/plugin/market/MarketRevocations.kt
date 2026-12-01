@@ -21,7 +21,10 @@ internal class MarketRevocations(filesDir: File) {
 
     fun notice(id: String): MarketRevocationNotice? {
         checkId(id)
-        val file = pluginPath(root, "$id.properties")
+        return read(pluginPath(root, "$id.properties"), id)
+    }
+
+    private fun read(file: File, id: String): MarketRevocationNotice? {
         if (Files.notExists(file.toPath(), NOFOLLOW_LINKS)) return null
         dataRequire(Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS) && file.length() <= 32 * 1024, "Invalid market notice")
         val p = Properties().apply { file.inputStream().use(::load) }
@@ -50,22 +53,47 @@ internal class MarketRevocations(filesDir: File) {
                 plugin.versionCode.toString(), if (entry.revocation.revoked) "plugin" else "version",
                 revoked.reason.orEmpty()).joinToString("\u0000").toByteArray())
             val old = notice(plugin.id)
-            if (old?.token == token && old.applied) continue
+            // Preserve legacy acknowledgements before another version replaces the latest
+            // display notice. One file per token prevents running/pending versions from
+            // alternating the last token and repeatedly overriding manual re-enable.
+            if (old?.applied == true) acknowledge(old)
+            val receipt = read(receiptFile(plugin.id, token), plugin.id)
+            if (receipt != null) {
+                dataRequire(receipt.applied && receipt.token == token && receipt.type == plugin.type &&
+                    receipt.versionCode == plugin.versionCode && receipt.keyFingerprint == index.keyFingerprint,
+                    "Invalid market receipt identity")
+                if (old?.token == token && !old.applied) write(receipt)
+                continue
+            }
             val pending = MarketRevocationNotice(plugin.id, plugin.versionCode, plugin.type,
                 index.keyFingerprint, revoked.reason, token, false)
             write(pending)
             disable(plugin)
-            write(pending.copy(applied = true))
+            val applied = pending.copy(applied = true)
+            acknowledge(applied)
+            write(applied)
         }
     }
 
-    private fun write(notice: MarketRevocationNotice) {
+    private fun receiptFile(id: String, token: String) =
+        pluginPath(pluginPath(pluginPath(root, "receipts"), id), "$token.properties")
+
+    private fun acknowledge(notice: MarketRevocationNotice) {
+        val file = receiptFile(notice.id, notice.token)
+        if (read(file, notice.id) == notice) return
+        writePluginProperties(checkNotNull(file.parentFile), file.name, properties(notice))
+    }
+
+    private fun write(notice: MarketRevocationNotice) =
+        writePluginProperties(root, "${notice.id}.properties", properties(notice))
+
+    private fun properties(notice: MarketRevocationNotice): Properties {
         checkId(notice.id)
-        writePluginProperties(root, "${notice.id}.properties", Properties().apply {
+        return Properties().apply {
             setProperty("id", notice.id); setProperty("version", notice.versionCode.toString())
             setProperty("type", notice.type.name); setProperty("key", notice.keyFingerprint)
             setProperty("token", notice.token); setProperty("applied", notice.applied.toString())
             notice.reason?.let { setProperty("reason", it) }
-        })
+        }
     }
 }

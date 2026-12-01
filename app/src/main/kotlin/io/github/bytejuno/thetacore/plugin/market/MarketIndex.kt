@@ -17,6 +17,7 @@ internal data class MarketRevocation(val revoked: Boolean, val reason: String?)
 internal data class MarketVersionEntry(
     val version: String, val versionCode: Long, val apiLevel: Int, val sha256: String,
     val signerFingerprint: String?, val mirrors: List<String>, val reviewSummary: String,
+    val repositoryUrl: String, val commit: String,
     val revocation: MarketRevocation,
 )
 internal data class MarketPluginEntry(
@@ -97,7 +98,7 @@ internal fun parseMarketIndex(bytes: ByteArray): MarketIndex {
         }
         val versions = objects(entry, "versions", 256).map { version ->
             fields(version, "version", "versionCode", "apiLevel", "sha256", "signerFingerprint", "mirrors",
-                "reviewSummary", "revoked", "revokedReason")
+                "reviewSummary", "repositoryUrl", "commit", "revoked", "revokedReason")
             val code = dataInteger(version, "versionCode")
             val api = dataInteger(version, "apiLevel")
             dataRequire(code > 0 && api in 1..Int.MAX_VALUE.toLong(), "Invalid market version or API level")
@@ -113,7 +114,10 @@ internal fun parseMarketIndex(bytes: ByteArray): MarketIndex {
             val summary = dataString(version, "reviewSummary")
             dataRequire(summary == "reviewed_source", "Unknown review summary")
             MarketVersionEntry(dataString(version, "version"), code, api.toInt(), hash(version, "sha256"),
-                signer, immutable(urls), summary, revocation(version))
+                signer, immutable(urls), summary, dataString(version, "repositoryUrl").also(::marketUrl),
+                dataString(version, "commit").also {
+                    dataRequire(Regex("(?:[0-9a-f]{40}|[0-9a-f]{64})").matches(it), "Invalid source commit")
+                }, revocation(version))
         }
         dataRequire(versions.map { it.versionCode }.distinct().size == versions.size, "Duplicate market version")
         MarketPluginEntry(id, type, dataString(entry, "name"), dataString(entry, "summary"), dataString(entry, "author"),

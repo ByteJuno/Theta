@@ -60,15 +60,7 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = colors.primaryContainer.copy(alpha = 0.65f),
-                            modifier = Modifier.size(38.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(26.dp), tint = Color.Unspecified)
-                            }
-                        }
+                        Icon(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(34.dp), tint = Color.Unspecified)
                         Text(strings.get(R.string.app_name), style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     }

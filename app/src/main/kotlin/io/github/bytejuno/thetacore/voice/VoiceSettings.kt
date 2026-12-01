@@ -1,16 +1,19 @@
 package io.github.bytejuno.thetacore.voice
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.datastore.core.DataStore
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.settings.SettingsCard
+import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsPage
+import io.github.bytejuno.thetacore.settings.SettingsSwitchRow
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.uiStrings
 import java.io.IOException
 import kotlin.math.roundToInt
@@ -45,21 +48,50 @@ internal fun VoiceSettings(back: () -> Unit) {
             catch (_: IOException) { failed = true }
         }
     }
+    val tokens = LocalThetaThemeTokens.current
     SettingsPage(strings.get(R.string.voice_title), back) {
-        if (preference == null || failed) Text(strings.get(R.string.voice_preferences_unavailable))
-        if (preference != null) {
-            Row(Modifier.fillMaxWidth().toggleable(preference.enabled, role = Role.Switch,
-                onValueChange = { on -> update { it.copy(enabled = on) } }), verticalAlignment = Alignment.CenterVertically) {
-                Text(strings.get(R.string.voice_enable), Modifier.weight(1f))
-                Switch(preference.enabled, onCheckedChange = null)
+        if (preference == null || failed) {
+            SettingsCard {
+                Text(
+                    strings.get(R.string.voice_preferences_unavailable),
+                    Modifier.fillMaxWidth().padding(tokens.pageInset),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            var rate by remember(preference.ratePercent) { mutableFloatStateOf(preference.ratePercent.toFloat()) }
-            Text(strings.get(R.string.voice_rate, rate.roundToInt()))
-            Slider(value = rate, onValueChange = { rate = it }, valueRange = 50f..200f, steps = 5,
-                enabled = preference.enabled, onValueChangeFinished = {
-                    val selected = rate.roundToInt()
-                    update { it.copy(ratePercent = selected) }
-                })
+        }
+        if (preference != null) {
+            SettingsCard {
+                SettingsSwitchRow(
+                    title = strings.get(R.string.voice_enable),
+                    checked = preference.enabled,
+                    onCheckedChange = { on -> update { it.copy(enabled = on) } },
+                )
+                SettingsCardDivider()
+                var rate by remember(preference.ratePercent) { mutableFloatStateOf(preference.ratePercent.toFloat()) }
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = tokens.pageInset, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        strings.get(R.string.voice_rate, rate.roundToInt()),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                        color = if (preference.enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Slider(
+                        value = rate,
+                        onValueChange = { rate = it },
+                        valueRange = 50f..200f,
+                        steps = 5,
+                        enabled = preference.enabled,
+                        onValueChangeFinished = {
+                            val selected = rate.roundToInt()
+                            update { it.copy(ratePercent = selected) }
+                        },
+                    )
+                }
+            }
         }
     }
 }

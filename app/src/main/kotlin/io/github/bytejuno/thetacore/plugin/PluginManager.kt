@@ -284,8 +284,12 @@ internal class PluginManager(context: Context,
     suspend fun applyMarketRevocations(index: VerifiedMarketIndex) = operation {
         restoreInternal()
         index.requireFresh(System.currentTimeMillis())
-        val installed = plugins.filter { !it.pendingDelete }.map {
-            MarketInstalled(it.manifest.id, it.manifest.versionCode, MarketPluginType.CODE)
+        val installed = plugins.filter { !it.pendingDelete }.flatMap { plugin ->
+            // An update publishes the next-start manifest while retaining the old runtime.
+            // Both versions remain subject to revocation, even after ordinary disable.
+            listOfNotNull(plugin.manifest.versionCode, plugin.runtime?.version).distinct().map {
+                MarketInstalled(plugin.manifest.id, it, MarketPluginType.CODE)
+            }
         } + dataInventory.filter { !it.state.pendingDelete && it.state.version > 0 }.map {
             MarketInstalled(it.id, it.state.version, MarketPluginType.DATA)
         }
@@ -314,10 +318,11 @@ internal class PluginManager(context: Context,
             owned = staged
             staged
         } } catch (error: Throwable) {
+            // A cancelled gate waiter owns nothing and must not queue non-cancellable cleanup.
+            val stage = owned ?: throw error
             // Cancellation can win at the host-to-caller return boundary. Retire only this
             // exact confirmation, never a replacement import that acquired the gate later.
             withContext(NonCancellable) { operation {
-                val stage = owned
                 if ((stage is MarketStage.Code && session.code === stage.staged) ||
                     (stage is MarketStage.Data && session.data === stage.staged)) discardImportInternal(session)
             } }
