@@ -294,6 +294,7 @@
     <string name="chat_reply_filtered">此次回复被过滤。</string>
     <string name="chat_reply_interrupted">请求失败或已中断，部分内容不代表完整答复。</string>
     <string name="chat_pause_context">请求超出上下文或内存预算。可填写已确认的模型窗口并启用有界摘要，在保留原始历史的前提下继续。</string>
+    <string name="chat_pause_step_limit">已达到本轮步数上限，可点击「继续当前任务」追加步数继续执行。</string>
     <string name="chat_pause_budget">任务已达到累计步数或重试上限。重启或续接不会重置此上限。</string>
     <string name="chat_pause_truncated">回复被截断。请检查内容，再明确选择继续原任务。</string>
     <string name="chat_pause_repeated">任务因重复工具调用而暂停。请检查工具结果后再继续。</string>

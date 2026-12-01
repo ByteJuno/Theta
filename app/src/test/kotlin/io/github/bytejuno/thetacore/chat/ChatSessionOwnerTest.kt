@@ -1440,21 +1440,24 @@ class ChatSessionOwnerTest {
         imageTool: ((InvocationStore) -> Tool)? = null,
         snapshot: () -> OpenAiRunSnapshot = { OpenAiRunSnapshot(OpenAiProviderSettings("test", "https://example.invalid/v1", "model"), ApiKeyCredentials("test-key")) },
         userImageValidator: (ByteArray) -> ValidatedUserImage = ::validateAndDecodeAndroidUserImage,
+        attendedStepBudget: Int = DEFAULT_ATTENDED_STEP_BUDGET,
         fault: (SqliteWriteStage) -> Unit = {}): Fixture {
         val store = AndroidAgentStore.open(root, BundledSQLiteDriver(), fault)
         val host = HostToolBridgeRoot(budget, hostTool).initialize(imageTool = imageTool) { store }
-        return Fixture(store, budget, host, provider, ImageAttachments(store.privateImages), presence, snapshot, userImageValidator)
+        return Fixture(store, budget, host, provider, ImageAttachments(store.privateImages), presence, snapshot, userImageValidator, attendedStepBudget)
     }
     private inner class Fixture(val store: AndroidAgentStore, val budget: PluginExecutionBudget,
         val host: HostToolExecutionService, provider: ModelProvider, images: ImageAttachments,
         presence: ChatTaskPresence = ChatTaskPresence.None,
         snapshot: () -> OpenAiRunSnapshot,
-        userImageValidator: (ByteArray) -> ValidatedUserImage = ::validateAndDecodeAndroidUserImage) {
+        userImageValidator: (ByteArray) -> ValidatedUserImage = ::validateAndDecodeAndroidUserImage,
+        attendedStepBudget: Int = DEFAULT_ATTENDED_STEP_BUDGET) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val failures = mutableListOf<Throwable>()
         val owner = ChatSessionOwner(scope, { host }, snapshot,
             { synchronized(failures) { failures += it } }, { ModelTarget("test", provider, Credentials { "test-key" }) },
-            imageAttachments = images, presence = presence, userImageValidator = userImageValidator)
+            imageAttachments = images, presence = presence, userImageValidator = userImageValidator,
+            attendedStepBudget = attendedStepBudget)
         suspend fun close() {
             owner.stop().join()
             await { !owner.state.value.active }
@@ -2622,26 +2625,50 @@ class ChatSessionOwnerTest {
         }
     }
 
-    @Test fun pausedTaskStillExhaustsItsOwnBudgetAfterColdOpen() = runBlocking {
+    @Test fun attendedStepLimitGrantsFreshBudgetOnContinueAndFollowUpAfterColdOpen() = runBlocking {
         val root = Files.createTempDirectory("chat-paused-budget").toFile()
         val requests = AtomicInteger()
-        val model = countingProvider(requests) { if (it == 1) FinishReason.STOP else FinishReason.LENGTH }
-        try {
-            val f = fixture(root, AtomicInteger(), model)
-            f.owner.open().join()
-            f.owner.send("first task").join(); await { !f.owner.state.value.active }
-            assertEquals(R.string.chat_complete, f.owner.state.value.notice)
-            repeat(50) {
-                f.owner.send("continue unfinished task").join(); await { !f.owner.state.value.active }
-                assertEquals(R.string.chat_paused, f.owner.state.value.notice)
-                assertEquals(it + 2, requests.get())
+        val toolCalls = AtomicInteger()
+        val model = object : ModelProvider {
+            override fun executionMode(request: ChatRequest) = ModelExecutionMode.GENERATION_ONLY
+            override fun chat(request: ChatRequest, auth: Credentials): Flow<ModelEvent> = flow {
+                val n = requests.incrementAndGet()
+                emit(Events.started("step-$n", "model"))
+                if (n <= 4) {
+                    emit(Events.toolStart(0, "call-$n", "host_clock"))
+                    emit(Events.toolDelta(0, """{"n":$n}"""))
+                    emit(Events.end(0))
+                    emit(Events.finished(FinishReason.TOOL_CALLS))
+                } else {
+                    emit(Events.text(0, "finished after step extensions"))
+                    emit(Events.end(0))
+                    emit(Events.finished(FinishReason.STOP))
+                }
             }
+        }
+        try {
+            val f = fixture(root, toolCalls, model, attendedStepBudget = 2)
+            f.owner.open().join()
+            f.owner.send("long task").join(); await { !f.owner.state.value.active }
+            assertEquals(R.string.chat_paused, f.owner.state.value.notice)
+            assertEquals("Step limit", f.owner.state.value.result?.reason)
+            assertEquals(2, f.owner.state.value.result?.steps)
+            assertEquals(2, requests.get())
             f.close()
-            val cold = fixture(root, AtomicInteger(), model)
-            cold.owner.open().join(); cold.owner.send("continue after restart").join()
+
+            val cold = fixture(root, toolCalls, model, attendedStepBudget = 2)
+            cold.owner.open().join()
+            val token = requireNotNull(cold.owner.state.value.recovery)
+            cold.owner.recover(token, ChatRecoveryAction.CONTINUE, null, false).join()
             await { !cold.owner.state.value.active }
-            assertEquals(R.string.chat_paused, cold.owner.state.value.notice)
-            assertEquals(51, requests.get())
+            assertEquals("Step limit", cold.owner.state.value.result?.reason)
+            assertEquals(4, cold.owner.state.value.result?.steps)
+            assertEquals(4, requests.get())
+
+            cold.owner.send("continue").join()
+            await { !cold.owner.state.value.active }
+            assertEquals(R.string.chat_complete, cold.owner.state.value.notice)
+            assertEquals(5, requests.get())
             assertTrue(cold.failures.toString(), cold.failures.isEmpty())
             cold.close()
         } finally { root.deleteRecursively() }

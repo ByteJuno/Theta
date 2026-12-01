@@ -24,6 +24,8 @@ import kotlinx.serialization.json.jsonObject
 import java.util.UUID
 
 internal const val CHAT_PROVIDER_ID = "chat"
+internal const val DEFAULT_ATTENDED_STEP_BUDGET = 200
+private const val MAX_ATTENDED_STEPS = 100_000
 
 internal data class ChatState(
     val queued: QueuedChatMessage? = null,
@@ -91,7 +93,9 @@ internal class ChatSessionOwner(
     private val targetWithMediaForRun: ((OpenAiRunSnapshot, MediaContentReader) -> ModelTarget)? = null,
     private val userImageValidator: (ByteArray) -> ValidatedUserImage = ::validateAndDecodeAndroidUserImage,
     private val runDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val attendedStepBudget: Int = DEFAULT_ATTENDED_STEP_BUDGET,
 ) {
+    init { require(attendedStepBudget > 0) }
     private val mutable = MutableStateFlow(ChatState())
     val state = mutable.asStateFlow()
     internal val composerStore get() = tools?.sessionStore?.composerDrafts
@@ -739,7 +743,17 @@ internal class ChatSessionOwner(
                     maxOutputTokens = minOf(2048, (window / 4).toInt())
                 }, requestBudget)
             }
+            val runLimits = if (id.unattended) {
+                RunLimits()
+            } else {
+                val priorSteps = disk.accountingSteps(id.taskChainId)
+                val nextMaxSteps = (priorSteps.toLong() + attendedStepBudget)
+                    .coerceAtMost(MAX_ATTENDED_STEPS.toLong())
+                    .toInt()
+                RunLimits(maxSteps = nextMaxSteps)
+            }
             val result = AgentRunLoop(id, target, request, disk, executor(definitions),
+                limits = runLimits,
                 reasoningCapabilities = chatReasoningRecovery(config, mutable),
                 journal = entrySessions.observeAttempts(disk.sessionId, StoredRunJournal(disk)),
                 budget = requestBudget,
