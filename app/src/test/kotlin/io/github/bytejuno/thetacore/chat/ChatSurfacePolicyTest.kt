@@ -13,9 +13,9 @@ class ChatSurfacePolicyTest {
     @Test fun themeUsesBrandLightDarkAndRejectsMalformedColors() {
         val light = thetaBrandScheme(false)
         val dark = thetaBrandScheme(true)
-        assertEquals(0xFF315DCE.toInt(), light.primary.toArgb())
-        assertEquals(0xFFFAF9F7.toInt(), light.surface.toArgb())
-        assertEquals(0xFF121316.toInt(), dark.surface.toArgb())
+        assertEquals(0xFF2554C7.toInt(), light.primary.toArgb())
+        assertEquals(0xFFF7F8FA.toInt(), light.surface.toArgb())
+        assertEquals(0xFF0E1015.toInt(), dark.surface.toArgb())
         assertEquals(0xFFFFC94D.toInt(), thetaTokens(dark).brandAccent.toArgb())
         assertEquals(light.primaryContainer, thetaTokens(light).userBubbleContainer)
         assertNotEquals(thetaTokens(light).composerContainer, thetaTokens(dark).composerContainer)

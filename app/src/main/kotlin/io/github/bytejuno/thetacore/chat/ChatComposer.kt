@@ -103,7 +103,7 @@ internal fun ChatComposerSurface(compact: Boolean, snapshot: ChatUiSnapshot, act
             Icon(
                 painterResource(if (stop) R.drawable.ic_chat_stop else R.drawable.ic_chat_send),
                 strings.get(if (stop) R.string.chat_stop else R.string.chat_send),
-                Modifier.size(20.dp),
+                Modifier.size(24.dp),
             )
         }
     }
