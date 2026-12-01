@@ -1,0 +1,31 @@
+# Issue 236 validation
+
+Implementation SHA: `4a5f1f683d60ef66ed02e2458a7168ced652dd7e`
+Tree: `99a898780efe5690039560bc42300cb63b5ac016`
+Base: `28b10291db27d797dff5f79e15ed78993594692a`
+Original implementation: `dc7bba7e91482578ac9a92e0dd018c5f43f2240d`
+
+Resumed the existing `auto/236-plugin-scanner` implementation after PR capacity reopened. Merged current main without conflicts and verified all 10 issue236 implementation blobs unchanged. The merged tree contains the bounded fail-closed plugin scanner, existing CI script integration, SDK Maven Local packaging and authoring guide. No protected file or App runtime dependency changed. No testing summary was committed by the writer.
+
+- Full `python scripts/preflight.py` passed with strict configuration cache. Successful retry: 149.58 seconds.
+- App: 1183 total, 1174 passed, 9 platform skips, zero failures/errors. Fresh on this exact merged tree in the initial attempt; unchanged-input UP-TO-DATE result in the successful retry. The main changes' ChatRecoveryCard/ChatSessionOwner suites total 90 passing tests.
+- Agent core: 786 total, 785 passed, 1 skip, zero failures/errors; fresh in successful retry.
+- UI resources: 1016 English/Chinese keys; lint: 0 errors / 140 warnings. Storage source verification passed; compileDebugKotlin UP-TO-DATE.
+- Scanner: original 17/17 tests retained. Current task is UP-TO-DATE on unchanged implementation/test/fixture inputs; no fresh scanner execution claimed. Per-file Git blob and fixture SHA checks recorded. The task remains wired into existing scripts/verify-plugins.sh CI entry.
+- Scanner distribution, SDK publishToMavenLocal, official themes and Hello release Gradle tasks passed in 19.73 seconds with strict configuration cache. SDK metadata verifier passed: coordinates `io.github.bytejuno.theta:theta-sdk:0.1.0-SNAPSHOT`, MIT license, developer/SCM, Compose BOM and compile API scopes, sources/AAR and installed byte equality.
+- CLI scans of Hello debug, Hello release and official themes all passed in this round. Hello release was repackaged and its new SHA is recorded below; it is a scanner fixture built from the tested tree before the merge commit was created, not host/device acceptance. Debug/Hook/theme/SDK bytes retain their prior verified SHA.
+- Final static preflight and git diff checks passed before committing. HEAD tree exactly matches the tested index. Latest fetch confirmed main unchanged and one tracked open PR, #239. No remote branch or PR yet existed for issue236.
+
+Failure history retained outside Git: first full preflight exited 1 after 441.97 seconds. HistoryProcessTest received `Picked up _JAVA_OPTIONS...` followed by the correct `BLOCKED` response, violating its exact child-output assertion. Only the validation child environment was corrected: omit `_JAVA_OPTIONS`, retain the existing ASCII temp directory using TEMP/TMP. Fresh core retry passed; no assertions/timeouts/source changed. First merge attempt needed the required per-command ByteJuno committer identity; retried successfully without changing Git global configuration. The original round's compile/fixture failures and fixes remain in its logs.
+
+Sample/SDK artifact SHA-256 (no host APK generated):
+- `samples/hello/build/outputs/apk/debug/hello-debug.apk`: `827c6ea00a93a6a16ff98b50c8ce5e1b7bf675f11f810c853bab35509f240e42`
+- `samples/hello/build/outputs/apk/release/hello-release.apk`: `c5737b73ee7a7a767544b61fd2ea6e41a4cf4e9bb8bebe1239f4c3368e633e5c`
+- `samples/hook-fixture/build/outputs/apk/debug/hook-fixture-debug.apk`: `b0445e192dca8034158dd61fa6f66e8b55a3658f0c90abd9f4c3982d206de2ad`
+- `build/distributions/official-themes.zip`: `93f16a171ce4e20074ac9d09ed6e60e7d479422c292b0e2d0053d9211fce28d5`
+- `sdk/build/outputs/aar/sdk-release.aar`: `3af456321c06c12da7d531bd4f22015464da4acf290c0bdfc5870898675c021f`
+- `sdk/build/intermediates/source_jar/release/release-sources.jar`: `493aac5130656f12d936a5aafe4b7439a0fd621e21d32c5ddfcb67d02cde9b5a`
+
+Limits: remote PR CI, paired-keep-size and independent final review/regression remain pending. No phone/emulator operation, host APK, visual, API33 device or device/R8 acceptance claimed. Full verify-plugins.sh host/link matrix was not rerun locally; its new scanner/publication commands were executed directly on Windows. Static scanning inventories literal URLs, not computed/encrypted destinations, and is not a malware safety guarantee. Actions attestation and expected source/workflow identity remain mandatory separate index-review checks. No Maven Central upload occurred.
+
+Libraries: Commons Compress/Jackson/apksig Apache-2.0; dexlib2 2.5.2 BSD-3-Clause; test-only TestNG/Guava Apache-2.0. No library enters App runtime. Prior license evidence remains in the original round.
