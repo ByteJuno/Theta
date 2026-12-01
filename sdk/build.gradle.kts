@@ -1,7 +1,11 @@
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.compose)
+    `maven-publish`
 }
+
+group = "io.github.bytejuno.theta"
+version = "0.1.0-SNAPSHOT"
 
 android {
     namespace = "io.github.bytejuno.thetacore.sdk"
@@ -20,6 +24,42 @@ android {
     buildFeatures {
         compose = true
     }
+
+    publishing {
+        singleVariant("release") { withSourcesJar() }
+    }
+}
+
+publishing {
+    publications {
+        register<MavenPublication>("release") {
+            artifactId = "theta-sdk"
+            pom {
+                name.set("Theta Plugin SDK")
+                description.set("Public API for trusted in-process Theta plugins. API level 1.")
+                url.set("https://github.com/ByteJuno/Theta")
+                licenses {
+                    license {
+                        name.set("MIT License")
+                        url.set("https://opensource.org/license/mit")
+                        distribution.set("repo")
+                    }
+                }
+                developers {
+                    developer { id.set("ByteJuno"); name.set("ByteJuno"); url.set("https://github.com/ByteJuno") }
+                }
+                scm {
+                    url.set("https://github.com/ByteJuno/Theta")
+                    connection.set("scm:git:https://github.com/ByteJuno/Theta.git")
+                    developerConnection.set("scm:git:ssh://git@github.com/ByteJuno/Theta.git")
+                }
+            }
+        }
+    }
+}
+
+afterEvaluate {
+    publishing.publications.named<MavenPublication>("release") { from(components["release"]) }
 }
 
 dependencies {
