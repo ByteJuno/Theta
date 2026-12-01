@@ -1,5 +1,47 @@
 # Issue 234 validation
 
+Implementation commit: `702cd13f70734d4864aac8b9093c97628d79c4fe`
+Base: `62a97f4de7fa870245ea227a0b74bb8a80b845df`
+Exact validated tree: `006be7d88cc38957615d3a938390ddc94b06208a`
+Branch: `auto/234-market-engine`; PR #239 RETURN `IC_kwDOVkrS_s8AAAABsyZBwQ`.
+
+## Current RETURN repairs
+
+- Replay durable pending revocations before code recovery/loading and data activation, with no index/network dependency. Clear code rollback resume intent before update recovery. A failed state, preference or receipt write aborts cold admission and leaves the intent retryable.
+- Serialize manual enable after completion and acknowledgement of older revocation intent. If that persistence fails, enable fails without reporting success. Once enable succeeds, identical refresh and restart preserve the user's choice.
+- Do not overwrite an unfinished decision during refresh. A receipt already committed before display-write failure repairs the display without repeating disable. Retain existing per-version receipts and legacy migration.
+- Add eight regressions across code/data pending cold restore, receipt failures/manual re-enable, fail-closed cold recovery and retry, unfinished-decision replacement, and receipt/display interruption. Preserve all previous market regressions.
+- Synchronize the existing ordinary/expanded camera recreation fixture with actual host recovery and chat readiness using its existing five-second helper. Assert the attachment button is enabled before clicking; retain all camera launch/result/recreation assertions. No production UI change, assertion removal or timeout increase.
+
+## Exact-tree validation
+
+- Full `python scripts/preflight.py` with `--configuration-cache --configuration-cache-problems=fail`: PASSED in 353.36 seconds, configuration cache reused.
+- App: 1207 total, 1198 passed, 9 existing platform skips, 0 failures/errors. All result XMLs fresh. All 35 market tests passed.
+- UI resource validation: 1008 English/Chinese keys. Lint: 0 errors, 138 warnings; lint report reused after test-only synchronization. Storage fixture source check passed, compile UP-TO-DATE. Agent-core tests UP-TO-DATE on unchanged inputs; no fresh execution claimed.
+- Required `/opt/homelab-report/theta-gpu-test`: TEST_HOST=gpu, GRADLE_EXIT=0, 151 tests / 0 failures in 191.23 seconds. Selection: all market tests, PluginImport, PluginTheme, PluginData, PluginRecovery, and complete QuickEntryActivityTest. Strict configuration cache and no build cache.
+- GPU archive, preflight inputs, staged tree and final commit tree all match `006be7d88cc38957615d3a938390ddc94b06208a`. Final fetch confirmed main `62a97f4de7fa870245ea227a0b74bb8a80b845df` and feature remote `02067bde3942b87832192f7d1f1a7e5b33b7c56e`; both are ancestors. No reviewer commits overwritten. `git diff --check` passed. No protected file or testing summary committed by writer.
+- Old remote head CI build and paired-keep-size succeeded at final observation. New implementation CI remains pending; old-head CI is not transferred.
+
+## Failures and diagnosis preserved
+
+- Reviewer round 2 GPU reproductions on old head: 2 diagnostics confirmed pending intent left data active after restart and receipt failure allowed identical refresh to override manual enable. Original review verdict and JSONL retained.
+- Initial local preflight: 1207 tests, 4 failures, 9 skips, 413.38 seconds. Initial GPU: 135 tests, 3 failures, 195.87 seconds. Three new data fixtures staged with a different catalog and correctly hit `Unknown or consumed data stage`; fixed by using the manager-owned catalog. Original source/XML/logs retained.
+- Corrected-fixture local preflight: 1207 tests, 1 failure, 9 skips, 365.78 seconds; all 35 market tests passed. Corrected GPU: 135/135 passed. Remaining failure was existing ordinary camera recreation clicking before `Camera` node existed (QuickEntryActivityTest.kt:546).
+- Camera singleton passed on old head GPU (113.10 seconds), candidate GPU (112.81 seconds), and local candidate (29.71 seconds). Class diagnostic run also passed (42.06 seconds); recorded pluginsReady=false at camera start. Diagnostic output was removed. Ready-state synchronization above resolved the full-suite failure; final full preflight and 151 GPU tests passed. No claim that a singleton pass established full-suite correctness.
+- Earlier round 1 failures and validation remain below as history, not current-head evidence.
+
+## Limits and implementation choice
+
+APK: not generated. No phone/emulator operations. Visual not verified; backend repair and fixture synchronization only. Robolectric API 33 lifecycle and desktop JCA tests do not prove Android platform Ed25519/APK signer compatibility or device acceptance. Code fixtures use injected signer verification and safe mode for manual re-enable persistence; cold pending recovery additionally checks that the code load gate was never entered. R8, new-head CI and independent final emulator regression remain required.
+
+Production keys and index refresh UI remain unconfigured; hook staging fails closed. No durable index anti-rollback or trusted wall-clock guarantee added. Existing manager mutex and fsync/atomic property writer retained. AndroidX AtomicFile confirms single-file integrity still requires caller exclusion; it is not a multi-file transaction: https://github.com/androidx/androidx/blob/androidx-main/core/core/src/main/java/androidx/core/util/AtomicFile.java (source blob 03b57bf0d058ec022763fc384c9716ba4fd98e0f inspected). No new library required.
+
+Evidence directory: `E:\Desktop\AI研究\theta-auto-loop\event-runs\2bb04c92-2a7c-40d4-8517-16f182fe35b7`. Writer handed off implementation only; publisher owns this unique summary, push and PR update.
+
+## Previous round evidence (historical; not transferred)
+
+# Issue 234 validation
+
 Implementation commit: `03095b1468f5749654ab7ffd5a7bc4a1371abd79`
 Base: `62a97f4de7fa870245ea227a0b74bb8a80b845df`
 Exact validated tree: `917f833c735dc8cb47aa6364fb4b6a2995413ee0`
