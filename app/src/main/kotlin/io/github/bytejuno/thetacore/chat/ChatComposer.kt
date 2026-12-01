@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.uiStrings
 
-private val composerButtonSize = 40.dp
+private val composerButtonSize = 48.dp
 
 internal data class ChatComposerAvailability(val edit: Boolean, val attach: Boolean, val send: Boolean, val stop: Boolean)
 
@@ -49,12 +49,10 @@ internal fun ChatComposerSurface(compact: Boolean, snapshot: ChatUiSnapshot, act
 
     val attachmentControl: @Composable () -> Unit = {
         Box {
-            FilledTonalIconButton(
+            IconButton(
                 onClick = { attachments = true },
                 enabled = attach,
-                shape = CircleShape,
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = colors.surfaceContainerHigh,
+                colors = IconButtonDefaults.iconButtonColors(
                     contentColor = colors.onSurfaceVariant,
                 ),
                 modifier = Modifier.size(composerButtonSize),
@@ -122,8 +120,7 @@ internal fun ChatComposerSurface(compact: Boolean, snapshot: ChatUiSnapshot, act
     Surface(
         color = tokens.composerContainer,
         shape = tokens.capsule,
-        shadowElevation = 2.dp,
-        border = BorderStroke(0.8.dp, colors.outlineVariant.copy(alpha = 0.75f)),
+        border = BorderStroke(0.7.dp, colors.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(horizontal = if (compact) 8.dp else 10.dp, vertical = if (compact) 4.dp else 6.dp)) {
@@ -171,6 +168,8 @@ internal fun ChatComposerSurface(compact: Boolean, snapshot: ChatUiSnapshot, act
                     horizontalArrangement = Arrangement.spacedBy(gap),
                 ) {
                     attachmentControl()
+                    if (!compact) ChatComposerMode(snapshot.approval.mode, actions.approvalSettings,
+                        Modifier.weight(1f, fill = false))
                     Spacer(Modifier.weight(1f))
                     key(dictation) { io.github.bytejuno.thetacore.voice.MicrophoneButton(dictation, edit && state.sessionId != null) }
                     sendControl()
