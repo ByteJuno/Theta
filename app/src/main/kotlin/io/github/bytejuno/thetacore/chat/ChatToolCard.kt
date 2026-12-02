@@ -30,7 +30,9 @@ internal fun toolState(record: InvocationRecord?): Int = when {
 internal fun showApproval(record: InvocationRecord): Boolean = record.pending != null && !record.input.unattended
 
 internal fun forceToolExpanded(record: InvocationRecord?, inputRequired: Boolean = false): Boolean =
-    record?.let { showApproval(it) || it.result?.effect == Effect.UNKNOWN || it.recoveryPending } == true || inputRequired
+    record == null || record.state != Status.SUCCEEDED || record.pending != null ||
+        record.result?.effect == Effect.UNKNOWN || record.recoveryPending ||
+        record.input.definition?.toolKey == IMAGE_TOOL_KEY || inputRequired
 
 @Composable
 internal fun ToolCard(
@@ -57,7 +59,8 @@ internal fun ToolCard(
             val imageCall = record?.input?.definition?.toolKey == IMAGE_TOOL_KEY
             Text(title, style = MaterialTheme.typography.titleSmall)
             if (title != call.name) SelectionContainer { Text(call.name, style = MaterialTheme.typography.bodySmall) }
-            Text(strings.get(toolState(record))) // never hidden by collapsing details
+            if (record == null || !record.state.terminal || record.pending != null) ChatRunIndicator(toolState(record))
+            else Text(strings.get(toolState(record)))
             ScreenPermissionReminder(record, actions.devicePermissions)
             if (visible && record?.state == Status.RUNNING && progress != null) {
                 if (progress.text.isNotBlank()) {
@@ -129,7 +132,10 @@ internal fun ToolCard(
             }
         }
     }
-    if (forced) OutlinedCard(modifier = Modifier.fillMaxWidth(),
+    val attention = record?.let { it.pending != null || it.result?.effect == Effect.UNKNOWN || it.recoveryPending ||
+        it.state in setOf(Status.FAILED, Status.TIMED_OUT, Status.LOST, Status.REJECTED) } == true ||
+        inputRequest != null || recovery != null
+    if (attention) OutlinedCard(modifier = Modifier.fillMaxWidth(),
         shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
         colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.errorContainer,
             contentColor = MaterialTheme.colorScheme.onErrorContainer)) { details() }

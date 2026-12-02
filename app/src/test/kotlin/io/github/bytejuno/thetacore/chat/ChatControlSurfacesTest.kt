@@ -204,10 +204,10 @@ class ChatControlSurfacesTest {
             val menus = rule.onAllNodesWithContentDescription(activity.getString(R.string.chat_message_actions))
             menus.assertCountEquals(2)
             rule.onNodeWithText("Check the time").assertIsDisplayed()
-            val clockPill = activity.getString(R.string.chat_tool_capsule, activity.getString(R.string.chat_builtin_clock),
-                activity.getString(R.string.chat_tool_pending))
-            rule.onNodeWithText(clockPill).assertIsDisplayed()
-            rule.onNodeWithText("host_clock", substring = true).assertDoesNotExist()
+            rule.onAllNodesWithText(activity.getString(R.string.chat_builtin_clock)).assertCountEquals(1)
+            rule.onNodeWithText(activity.getString(R.string.chat_tool_pending)).assertIsDisplayed()
+            rule.onNodeWithText("host_clock").assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.chat_collapse)).assertDoesNotExist()
             rule.onNodeWithText("12:00").assertDoesNotExist()
             val replyNode = rule.onNodeWithText("It is noon.").assertIsDisplayed()
             val replyTop = replyNode.fetchSemanticsNode().boundsInRoot.top

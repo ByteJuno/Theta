@@ -79,7 +79,7 @@ internal fun ChatReasoning(summary: String) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     Surface(
         onClick = { expanded = !expanded },
-        shape = if (tokens.hyper) tokens.cardShape else tokens.statusShape,
+        shape = tokens.capsule,
         color = tokens.capsuleContainer,
     ) {
         Column(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
