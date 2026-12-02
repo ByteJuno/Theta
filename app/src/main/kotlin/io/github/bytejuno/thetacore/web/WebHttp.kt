@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-internal enum class WebError { ADDRESS, DOWNLOAD, RESPONSE, NETWORK, SETTINGS, INPUT }
+internal enum class WebError { ADDRESS, DOWNLOAD, RESPONSE, RATE_LIMITED, NETWORK, SETTINGS, INPUT }
 internal class WebFailure(val reason: WebError) : IOException(reason.name)
 internal const val WEB_DOWNLOAD_LIMIT = 2 * 1024 * 1024
 
@@ -51,7 +51,7 @@ private fun webUrl(url: HttpUrl): HttpUrl {
     return url.newBuilder().fragment(null).build()
 }
 
-internal class WebResponse(val url: HttpUrl, val type: String, val bytes: ByteArray)
+internal class WebResponse(val url: HttpUrl, val type: String, val bytes: ByteArray, val status: Int = 200)
 
 /** Shares the host pool, but no host headers, proxy, cookies, auth callbacks or automatic redirects.
  * Every hop resolves and validates ALL answers, then pins those exact addresses to the socket DNS.
@@ -92,8 +92,9 @@ internal class WebHttp(
                 // A new GET has no headers from the previous origin. Search credentials never redirect.
                 request = Request.Builder().url(webUrl(next.toString())).get().build()
             } else {
+                if (reply.status == 429) throw WebFailure(WebError.RATE_LIMITED)
                 if (reply.status !in 200..299) throw WebFailure(WebError.RESPONSE)
-                return@withTimeoutOrNull WebResponse(url, reply.type, reply.bytes)
+                return@withTimeoutOrNull WebResponse(url, reply.type, reply.bytes, reply.status)
             }
         }
         throw WebFailure(WebError.RESPONSE)

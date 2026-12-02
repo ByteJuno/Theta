@@ -20,20 +20,24 @@ import okio.ByteString.Companion.encodeUtf8
 import okio.FileSystem
 import okio.Path.Companion.toOkioPath
 
-internal enum class SearchBackend { SEARXNG, BRAVE, TAVILY }
+internal enum class SearchBackend { DUCKDUCKGO, SEARXNG, BRAVE, TAVILY }
 internal class WebSearchSettings(val backend: SearchBackend, val endpoint: String, val key: String) {
     init {
         webUrl(endpoint)
         require(key.length <= 4096 && key.none { it.isISOControl() })
-        require(backend == SearchBackend.SEARXNG || key.isNotBlank())
-        require(backend != SearchBackend.SEARXNG || key.isEmpty())
-        require(backend != SearchBackend.BRAVE || endpoint == BRAVE_ENDPOINT)
-        require(backend != SearchBackend.TAVILY || endpoint == TAVILY_ENDPOINT)
+        when (backend) {
+            SearchBackend.DUCKDUCKGO -> require(endpoint == DUCKDUCKGO_ENDPOINT && key.isEmpty())
+            SearchBackend.SEARXNG -> require(key.isEmpty())
+            SearchBackend.BRAVE -> require(endpoint == BRAVE_ENDPOINT && key.isNotBlank())
+            SearchBackend.TAVILY -> require(endpoint == TAVILY_ENDPOINT && key.isNotBlank())
+        }
     }
     override fun toString() = "WebSearchSettings(redacted)"
     companion object {
+        const val DUCKDUCKGO_ENDPOINT = "https://html.duckduckgo.com/html/"
         const val BRAVE_ENDPOINT = "https://api.search.brave.com/res/v1/web/search"
         const val TAVILY_ENDPOINT = "https://api.tavily.com/search"
+        fun default() = WebSearchSettings(SearchBackend.DUCKDUCKGO, DUCKDUCKGO_ENDPOINT, "")
     }
 }
 internal class WebSettingsRead(val value: WebSearchSettings? = null, val unreadable: Boolean = false)

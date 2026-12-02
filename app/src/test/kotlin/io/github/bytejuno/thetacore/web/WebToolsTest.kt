@@ -29,6 +29,7 @@ class WebToolsTest {
         val server = MockWebServer()
         private val certificate = HeldCertificate.Builder().commonName("web.test")
             .addSubjectAlternativeName("web.test").addSubjectAlternativeName("other.test")
+            .addSubjectAlternativeName("html.duckduckgo.com")
             .addSubjectAlternativeName("api.search.brave.com").addSubjectAlternativeName("api.tavily.com").build()
         private val tls = HandshakeCertificates.Builder().heldCertificate(certificate).build()
         private val trust = HandshakeCertificates.Builder().addTrustedCertificate(certificate.certificate).build()
@@ -176,20 +177,17 @@ class WebToolsTest {
         }
     }
 
-    @Test fun backendRequestsResponsesAndMissingSettingsAreBounded() = runBlocking {
+    @Test fun customBackendRequestsAndResponsesAreBounded() = runBlocking {
         val root = Files.createTempDirectory("web-settings-test").toFile()
         try {
             val store = WebSearchSettingsStore(root, cipher())
             LocalHttps().use { local ->
                 val tool = WebSearchTool(local.http(), store) { it.name }
-                assertTrue(tool.call(buildJsonObject { put("query", "test") }, env()).isError)
-                for (backend in SearchBackend.entries) {
-                    val endpoint = when (backend) {
-                        SearchBackend.SEARXNG -> "https://web.test/search"
-                        SearchBackend.BRAVE -> WebSearchSettings.BRAVE_ENDPOINT
-                        SearchBackend.TAVILY -> WebSearchSettings.TAVILY_ENDPOINT
-                    }
-                    store.save(WebSearchSettings(backend, endpoint, if (backend == SearchBackend.SEARXNG) "" else "fixture-key"))
+                for (config in listOf(WebSearchSettings(SearchBackend.SEARXNG, "https://web.test/search", ""),
+                    WebSearchSettings(SearchBackend.BRAVE, WebSearchSettings.BRAVE_ENDPOINT, "fixture-key"),
+                    WebSearchSettings(SearchBackend.TAVILY, WebSearchSettings.TAVILY_ENDPOINT, "fixture-key"))) {
+                    val backend = config.backend
+                    store.save(config)
                     val entry = """{"title":"<b>Title</b>","url":"https://example.org/a","description":"Brave snippet","content":"Other snippet","publishedDate":"2026-01-01"}"""
                     val array = "[$entry,{\"url\":\"javascript:evil()\"}]"
                     local.enqueue(if (backend == SearchBackend.BRAVE) "{\"web\":{\"results\":$array}}" else "{\"results\":$array}", "application/json")
@@ -200,6 +198,7 @@ class WebToolsTest {
                     assertEquals("2026-01-01", row["publishedAt"]!!.jsonPrimitive.content)
                     val request = local.server.takeRequest(2, TimeUnit.SECONDS)!!
                     when (backend) {
+                        SearchBackend.DUCKDUCKGO -> error("Expected a custom backend")
                         SearchBackend.SEARXNG -> { assertEquals("中文 & query", request.url!!.queryParameter("q")); assertEquals("json", request.url!!.queryParameter("format")); assertNull(request.headers["Authorization"]) }
                         SearchBackend.BRAVE -> { assertEquals("fixture-key", request.headers["X-Subscription-Token"]); assertEquals("2", request.url!!.queryParameter("count")) }
                         SearchBackend.TAVILY -> { assertEquals("Bearer fixture-key", request.headers["Authorization"]); assertEquals("POST", request.method)
@@ -208,6 +207,88 @@ class WebToolsTest {
                     }
                     assertFalse(result.toString().contains("fixture-key"))
                 }
+            }
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test fun freshInstallPostsUnicodeAndReturnsBoundedOrganicResultsWithoutUsingCipher() = runBlocking {
+        val root = Files.createTempDirectory("web-default-test").toFile()
+        val untouched = object : SecretCipher {
+            override fun encrypt(plaintext: ByteArray): ByteArray = throw AssertionError("Unexpected encrypt")
+            override fun decrypt(ciphertext: ByteArray): ByteArray = throw AssertionError("Unexpected decrypt")
+        }
+        try {
+            val store = WebSearchSettingsStore(root, untouched)
+            LocalHttps().use { local ->
+                val query = "中".repeat(1996) + " +&?"
+                fun row(href: String, title: String = "Link", more: String = "", css: String = "") =
+                    "<div class='result $css'><a class='result__a' href='$href'>$title</a>$more</div>"
+                val url = "https://example.org/a%2Fb?x=%26"
+                val wrapped = "/l/?uddg=" + URLEncoder.encode("$url#fragment", "UTF-8")
+                local.enqueue(buildString {
+                    append("<div id='links'>")
+                    append(row("https://ads.test", css = "result--ad")); append(row("https://ads.test", more = "<b class='badge--ad'>Ad</b>"))
+                    listOf("/y.js?id=1", "/l/", "/l/?uddg=https%253A%252F%252Fexample.org", "http://example.org", "javascript:void(0)",
+                        "https://user:pwd@example.org", "https://127.0.0.1", "https://[::1]", "https://example.org/" + "a".repeat(2048)).forEach { append(row(it)) }
+                    append(row(wrapped, "A".repeat(520), "<span class='result__snippet'>${"文".repeat(2001)}</span>"))
+                    append(row("$url#other")); append(row("https://another.org/", "Second")); append(row("https://last.org/")); append("</div>")
+                }, "application/xhtml+xml; charset=UTF-8")
+                val tool = WebSearchTool(local.http(), store) { it.name }
+                val result = tool.call(buildJsonObject { put("query", query); put("count", 2) }, env())
+                assertFalse(result.text, result.isError)
+                val obj = result.structured!!.jsonObject
+                assertEquals("duckduckgo", obj["source"]!!.jsonPrimitive.content)
+                val rows = obj["results"]!!.jsonArray.map { it.jsonObject }
+                assertEquals(listOf(url, "https://another.org/"), rows.map { it["url"]!!.jsonPrimitive.content })
+                assertEquals("A".repeat(512), rows.first()["title"]!!.jsonPrimitive.content)
+                assertEquals("文".repeat(2000), rows.first()["snippet"]!!.jsonPrimitive.content)
+                assertEquals(JsonNull, rows.first()["publishedAt"])
+                val request = local.server.takeRequest(2, TimeUnit.SECONDS)!!
+                assertEquals(WebSearchSettings.DUCKDUCKGO_ENDPOINT, request.url.toString()); assertEquals("POST", request.method)
+                assertEquals("text/html,application/xhtml+xml", request.headers["Accept"])
+                assertEquals("application/x-www-form-urlencoded", request.headers["Content-Type"])
+                assertEquals("q=$query", URLDecoder.decode(request.body!!.utf8(), "UTF-8"))
+                assertNull(request.headers["Authorization"]); assertNull(request.headers["Cookie"]); assertNull(request.headers["X-Subscription-Token"])
+                assertFalse(root.resolve("web-search.bin").exists())
+            }
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test fun defaultDistinguishesEmptyResultsFromChallengeAndUnexpectedResponses() = runBlocking {
+        val root = Files.createTempDirectory("web-challenge-test").toFile()
+        try {
+            val store = WebSearchSettingsStore(root, cipher())
+            LocalHttps().use { local ->
+                val tool = WebSearchTool(local.http(), store) { it.name }
+                suspend fun search() = tool.call(buildJsonObject { put("query", "test") }, env())
+                val empty = "<div class='no-results'>No matches</div>"
+                for (markup in listOf("<form id='challenge-form'></form>", "<div class='anomaly-modal'></div>",
+                    "<input name='captcha'>", "<iframe src='/captcha'></iframe>")) {
+                    local.enqueue(empty + markup)
+                    val r = search(); assertTrue(r.isError); assertEquals("RATE_LIMITED", r.text)
+                }
+                for (code in listOf(202, 429)) {
+                    local.server.enqueue(MockResponse.Builder().code(code).body(empty).addHeader("Content-Type", "text/html").build())
+                    val r = search(); assertTrue(r.isError); assertEquals("RATE_LIMITED", r.text)
+                }
+                local.enqueue("<p>Service message</p>"); assertTrue(search().isError)
+                local.enqueue(empty, "text/plain"); assertTrue(search().isError)
+                local.enqueue(empty)
+                val r = search(); assertFalse(r.text, r.isError); assertEquals(JsonArray(emptyList()), r.structured!!.jsonObject["results"])
+            }
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test fun unreadableSettingsStopSearchBeforeDns() = runBlocking {
+        val root = Files.createTempDirectory("web-unreadable-test").toFile()
+        try {
+            val damaged = byteArrayOf(1, 2, 3); root.resolve("web-search.bin").writeBytes(damaged)
+            val store = WebSearchSettingsStore(root, cipher())
+            LocalHttps().use { local ->
+                val tool = WebSearchTool(local.http(Dns { throw AssertionError("Unexpected lookup") }), store) { it.name }
+                val result = tool.call(buildJsonObject { put("query", "test") }, env())
+                assertTrue(result.isError); assertEquals("SETTINGS", result.text); assertEquals(0, local.server.requestCount)
+                assertArrayEquals(damaged, root.resolve("web-search.bin").readBytes())
             }
         } finally { root.deleteRecursively() }
     }

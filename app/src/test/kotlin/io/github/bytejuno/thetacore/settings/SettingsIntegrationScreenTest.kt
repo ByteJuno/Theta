@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
@@ -21,6 +22,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.nio.file.Files
 import javax.crypto.KeyGenerator
 
@@ -205,8 +207,81 @@ class SettingsIntegrationScreenTest {
                 rule.onNodeWithText(activity.getString(R.string.web_confirm)).performClick()
                 rule.waitUntil { rule.onAllNodesWithText(activity.getString(R.string.web_cleared)).fetchSemanticsNodes().isNotEmpty() }
                 assertNull(runBlocking { store.read().value })
+                rule.onNodeWithText(activity.getString(R.string.web_default)).assertIsSelected()
                 rule.onNodeWithContentDescription(activity.getString(R.string.settings_back)).performClick()
                 assertEquals(1, back)
+            }
+        } finally { job.cancelAndJoin(); directory.deleteRecursively() }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun freshWebSearchShowsDefaultWithoutConfigurationFields() = webDefaultScreen(savedBrave = false)
+
+    @Test fun unreadableWebSettingsRequireConfirmationBeforeRestoringDefault() = runBlocking {
+        val directory = Files.createTempDirectory("settings-damaged-test").toFile()
+        val job = SupervisorJob()
+        val record = directory.resolve("web-search.bin")
+        val damaged = byteArrayOf(1, 2, 3)
+        record.writeBytes(damaged)
+        val store = WebSearchSettingsStore(directory, AesGcmSecretCipher("settings-test") { error("Unavailable key") }, CoroutineScope(job + Dispatchers.IO))
+        try {
+            screen(content = { WebSearchSettingsScreen(store) {} }) { activity ->
+                fun node(id: Int) = rule.onNodeWithText(activity.getString(id))
+                rule.waitUntil { rule.onAllNodesWithText(activity.getString(R.string.web_unreadable)).fetchSemanticsNodes().isNotEmpty() }
+                node(R.string.web_default).assertIsSelected()
+                node(R.string.web_save).performScrollTo().performClick()
+                node(R.string.web_replace).assertIsDisplayed()
+                node(R.string.web_cancel).performClick()
+                assertArrayEquals(damaged, record.readBytes())
+                node(R.string.web_clear).performScrollTo().performClick()
+                node(R.string.web_cancel).performClick()
+                assertArrayEquals(damaged, record.readBytes())
+                node(R.string.web_save).performScrollTo().performClick()
+                node(R.string.web_confirm).performClick()
+                rule.waitUntil { rule.onAllNodesWithText(activity.getString(R.string.web_saved)).fetchSemanticsNodes().isNotEmpty() }
+                node(R.string.web_unreadable).assertDoesNotExist()
+                assertEquals("THETA-WEB-CLEARED-1", record.readText())
+            }
+        } finally { job.cancelAndJoin(); directory.deleteRecursively() }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "zh-w360dp-h640dp-mdpi")
+    fun savingDefaultRemovesBraveConfigurationAtLargeFont() = webDefaultScreen(savedBrave = true)
+
+    private fun webDefaultScreen(savedBrave: Boolean) = runBlocking {
+        val directory = Files.createTempDirectory("settings-default-test").toFile()
+        val job = SupervisorJob()
+        val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val store = WebSearchSettingsStore(directory, AesGcmSecretCipher("settings-test") { key }, CoroutineScope(job + Dispatchers.IO))
+        try {
+            if (savedBrave) store.save(WebSearchSettings(SearchBackend.BRAVE, WebSearchSettings.BRAVE_ENDPOINT, "fixture"))
+            screen(fontScale = if (savedBrave) 1.4f else 1f, dark = savedBrave, content = { WebSearchSettingsScreen(store) {} }) { activity ->
+                fun node(id: Int) = rule.onNodeWithText(activity.getString(id))
+                val default = node(R.string.web_default)
+                rule.waitUntil { rule.onAllNodes(hasText(activity.getString(R.string.web_default)) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+                if (savedBrave) {
+                    node(R.string.web_brave).assertIsSelected()
+                    default.performScrollTo().performClick()
+                }
+                default.assertIsSelected()
+                rule.onAllNodes(hasSetTextAction()).assertCountEquals(0)
+                node(R.string.web_default_hint).performScrollTo().assertIsDisplayed()
+                if (savedBrave) {
+                    node(R.string.web_save).performScrollTo().performClick()
+                    rule.waitUntil { rule.onAllNodesWithText(activity.getString(R.string.web_saved)).fetchSemanticsNodes().isNotEmpty() }
+                    node(R.string.web_saved).performScrollTo().assertIsDisplayed()
+                    assertNull(runBlocking { store.read().value })
+                    assertEquals("THETA-WEB-CLEARED-1", directory.resolve("web-search.bin").readText())
+                } else {
+                    node(R.string.web_clear).assertIsNotEnabled()
+                    default.performScrollTo().assertIsDisplayed()
+                }
+                System.getenv("THETA_WEB_UI_EVIDENCE")?.let { dir ->
+                    val name = if (savedBrave) "zh-dark-default-saved.png" else "en-light-default.png"
+                    java.io.File(dir, name).outputStream().use {
+                        check(rule.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                    }
+                }
             }
         } finally { job.cancelAndJoin(); directory.deleteRecursively() }
     }
