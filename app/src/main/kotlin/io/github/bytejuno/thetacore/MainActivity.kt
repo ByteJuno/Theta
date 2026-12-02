@@ -1,5 +1,7 @@
 package io.github.bytejuno.thetacore
 
+import io.github.bytejuno.thetacore.plugin.market.MarketStage
+import io.github.bytejuno.thetacore.ui.plugins.MarketAuthorityConsent
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -211,7 +213,7 @@ private fun ThetaCoreApp(
         stagedData = null
     }
 
-    fun stage(uri: Uri, data: Boolean = false) {
+    fun stage(data: Boolean = false, read: suspend (io.github.bytejuno.thetacore.plugin.PluginImportSession) -> MarketStage?) {
         if (staging) return
         if (data && (manager.dataRecoveryBlocked || restorePolicy.skipData)) {
             error = uiText(R.string.data_import_recovery_blocked)
@@ -224,12 +226,11 @@ private fun ThetaCoreApp(
         error = null
         request.job = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                if (data) {
-                    val value = manager.stageData(uri, request.session)
-                    if (requests.owns(request)) stagedData = value
-                } else {
-                    val value = manager.stage(uri, request.session)
-                    if (requests.owns(request)) staged = value
+                val value = read(request.session)
+                if (requests.owns(request)) when (value) {
+                    is MarketStage.Code -> staged = value.staged
+                    is MarketStage.Data -> stagedData = value.staged
+                    null -> Unit
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
@@ -241,11 +242,16 @@ private fun ThetaCoreApp(
         request.job?.start()
     }
 
+    fun stageUri(uri: Uri, data: Boolean = false) = stage(data) { session ->
+        if (data) manager.stageData(uri, session)?.let(MarketStage::Data)
+        else manager.stage(uri, session)?.let(MarketStage::Code)
+    }
+
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let { stage(it) }
+        uri?.let { stageUri(it) }
     }
     val dataPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let { stage(it, data = true) }
+        uri?.let { stageUri(it, data = true) }
     }
     LaunchedEffect(Unit) {
         try {
@@ -321,6 +327,7 @@ private fun ThetaCoreApp(
                 } else {
                     BackHandler { showPlugins = false }
                     io.github.bytejuno.thetacore.ui.plugins.PluginsScreen(
+                        manager = manager, onMarketStage = { id, version -> stage { manager.market.stage(id, version, it) } },
                         plugins = manager.plugins,
                         dataInventory = manager.dataInventory,
                         failures = manager.failures,
@@ -370,23 +377,24 @@ private fun ThetaCoreApp(
                     onDismissRequest = { importKindUri = null },
                     title = { Text(strings.get(R.string.import_kind_title)) },
                     text = { Text(strings.get(R.string.import_kind_notice)) },
-                    confirmButton = { TextButton(enabled = !staging && !manager.dataRecoveryBlocked && !restorePolicy.skipData, onClick = { importKindUri = null; stage(uri, data = true) }) { Text(strings.get(R.string.data_zip)) } },
-                    dismissButton = { TextButton(enabled = !staging, onClick = { importKindUri = null; stage(uri) }) { Text(strings.get(R.string.code_apk)) } },
+                    confirmButton = { TextButton(enabled = !staging && !manager.dataRecoveryBlocked && !restorePolicy.skipData, onClick = { importKindUri = null; stageUri(uri, data = true) }) { Text(strings.get(R.string.data_zip)) } },
+                    dismissButton = { TextButton(enabled = !staging, onClick = { importKindUri = null; stageUri(uri) }) { Text(strings.get(R.string.code_apk)) } },
                 )
             }
             stagedData?.let { plugin ->
                 val importSession = checkNotNull(requests.current).session
+                var authority by remember(plugin) { mutableStateOf(false) }
                 var acknowledged by remember(plugin) { mutableStateOf(false) }
                 AlertDialog(
                     onDismissRequest = { stagedData = null; operate { manager.discardImport(importSession) } },
                     title = { Text(strings.get(R.string.data_confirm_title)) },
                     text = {
-                        DataInstallDetails(plugin, acknowledged) { acknowledged = it }
+                        DataInstallDetails(plugin, acknowledged, extraDetails = { MarketAuthorityConsent(importSession, authority) { authority = it } }) { acknowledged = it }
                     },
                     confirmButton = {
-                        TextButton(enabled = acknowledged && !manager.dataRecoveryBlocked && !restorePolicy.skipData, onClick = {
+                        TextButton(enabled = acknowledged && (importSession.marketConfirmation == null || authority) && !manager.dataRecoveryBlocked && !restorePolicy.skipData, onClick = {
                             stagedData = null
-                            operate { manager.installData(importSession, plugin, plugin.sha256, acknowledged) }
+                            operate { manager.installData(importSession, plugin, plugin.sha256, acknowledged, marketAuthorityAcknowledged = authority) }
                         }) { Text(strings.get(R.string.confirm_zip)) }
                     },
                     dismissButton = { TextButton(onClick = { stagedData = null; operate { manager.discardImport(importSession) } }) { Text(strings.get(R.string.cancel)) } },
@@ -403,6 +411,7 @@ private fun ThetaCoreApp(
             }
             staged?.let { plugin ->
                 val importSession = checkNotNull(requests.current).session
+                var authority by remember(plugin) { mutableStateOf(false) }
                 val installed = manager.plugins.firstOrNull { it.manifest.id == plugin.manifest.id }
                 val isUpdate = installed != null && plugin.manifest.versionCode > installed.manifest.versionCode
                 // This consent belongs to this exact staged confirmation, never to the ID.
@@ -431,13 +440,14 @@ private fun ThetaCoreApp(
                             Text(strings.get(R.string.signer_digest_title))
                             plugin.signers.sha256.forEach { Text(it) }
                             Text(strings.get(R.string.signer_binding_notice))
+                            MarketAuthorityConsent(importSession, authority) { authority = it }
                         }
                     },
                     confirmButton = {
-                        TextButton(onClick = {
+                        TextButton(enabled = importSession.marketConfirmation == null || authority, onClick = {
                             val codeOnlyConsent = isUpdate && allowCodeOnlyRollback
                             staged = null
-                            operate { manager.install(plugin, importSession, allowCodeOnlyRollback = codeOnlyConsent) }
+                            operate { manager.install(plugin, importSession, allowCodeOnlyRollback = codeOnlyConsent, marketAuthorityAcknowledged = authority) }
                         }) { Text(stringResource(R.string.install)) }
                     },
                     dismissButton = {
