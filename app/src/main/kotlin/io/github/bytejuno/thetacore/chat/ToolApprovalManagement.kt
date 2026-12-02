@@ -6,6 +6,7 @@ import io.github.bytejuno.thetacore.plugin.HostToolExecutionService
 internal data class ToolApprovalSnapshot(
     val tools: List<FrozenDefinition>,
     val grants: List<PermanentToolGrant>,
+    val hasRevocableGrants: Boolean,
 )
 
 /** Takes only detached host metadata. No plugin callback or audit mutation. */
@@ -13,9 +14,10 @@ internal fun toolApprovalSnapshot(service: HostToolExecutionService, settings: C
     service.catalog.gate.withGate {
         val registered = service.catalog.registeredDefinitions().associateBy { it.toolKey }
         val tools = (service.ledger.approvalTools().associateBy { it.toolKey } + registered).values.sortedBy { it.toolKey }
-        val grants = service.ledger.permanentGrants().filter { grant ->
+        val revocable = service.ledger.permanentGrants().filter { it.receiptId !in settings.revokedReceipts }
+        val grants = revocable.filter { grant ->
             val current = registered[grant.definition.toolKey]
-            !settings.rulesUnavailable && grant.receiptId !in settings.revokedReceipts &&
+            !settings.rulesUnavailable &&
                 grant.definition.toolKey !in settings.deniedTools &&
                 current != null && current.digest == grant.definition.digest &&
                 (current.source != Source.MCP || current.version == grant.definition.version) &&
@@ -24,5 +26,5 @@ internal fun toolApprovalSnapshot(service: HostToolExecutionService, settings: C
                 grant.risk >= maxOf(current.initialRisk,
                     settings.riskOverrides[grant.definition.toolKey] ?: Risk.READ)
         }
-        ToolApprovalSnapshot(tools, grants)
+        ToolApprovalSnapshot(tools, grants, revocable.isNotEmpty())
     }

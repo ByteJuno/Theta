@@ -89,7 +89,7 @@ class SettingsIntegrationScreenTest {
         var settings by mutableStateOf(ChatApprovalSettings())
         screen(content = {
             SettingsPage("Tools", {}) {
-                ToolRulesContent(ToolApprovalSnapshot(listOf(tool), emptyList()), settings, false, {}, { _, _ -> },
+                ToolRulesContent(ToolApprovalSnapshot(listOf(tool), emptyList(), hasRevocableGrants = false), settings, false, {}, { _, _ -> },
                     { key, risk -> settings = settings.copy(riskOverrides = mapOf(key to requireNotNull(risk))) })
             }
         }) { activity ->

@@ -109,10 +109,10 @@ internal fun ToolRulesContent(data: ToolApprovalSnapshot, saved: ChatApprovalSet
             }
         }
     }
-    if (data.grants.isNotEmpty()) TextButton(enabled = !busy && !saved.rulesUnavailable, onClick = { confirmRevokeAll = true }) {
+    if (data.hasRevocableGrants) TextButton(enabled = !busy && !saved.rulesUnavailable, onClick = { confirmRevokeAll = true }) {
         Text(strings.get(R.string.tool_rules_revoke_all))
     }
-    if (confirmRevokeAll && data.grants.isNotEmpty() && !saved.rulesUnavailable) {
+    if (confirmRevokeAll && data.hasRevocableGrants && !saved.rulesUnavailable) {
         Text(strings.get(R.string.tool_rules_revoke_confirm))
         TextButton(enabled = !busy, onClick = {
             confirmRevokeAll = false
