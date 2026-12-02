@@ -71,6 +71,8 @@ class NotificationAndroidTest {
             Notification.EXTRA_TEXT to "x".repeat(16_385),
             Notification.EXTRA_TITLE to "Security code",
             Notification.EXTRA_TITLE to "x".repeat(4097),
+            Notification.EXTRA_TITLE_BIG to "Verification code",
+            Notification.EXTRA_TITLE_BIG to "x".repeat(4097),
             Notification.EXTRA_BIG_TEXT to "Password reset",
             Notification.EXTRA_BIG_TEXT to "x".repeat(16_385),
         )) {
@@ -83,6 +85,7 @@ class NotificationAndroidTest {
             assertEquals(key, 0, count())
         }
         assertEquals("Expanded delivery update", extractRecentNotification(context, notification {
+            extras.putString(Notification.EXTRA_TITLE_BIG, "Delivery details")
             extras.putString(Notification.EXTRA_BIG_TEXT, "Expanded delivery update")
         })!!.text)
     }

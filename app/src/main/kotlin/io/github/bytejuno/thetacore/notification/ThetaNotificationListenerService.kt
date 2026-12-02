@@ -50,11 +50,14 @@ internal fun extractRecentNotification(context: Context, sbn: StatusBarNotificat
                 @Suppress("DEPRECATION") (extras.get(key) != false)
         }) return null
         val title = extras.getCharSequence(Notification.EXTRA_TITLE) ?: ""
+        val expandedTitle = extras.getCharSequence(Notification.EXTRA_TITLE_BIG)
         val text = extras.getCharSequence(Notification.EXTRA_TEXT) ?: ""
         val expanded = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
-        if (title.length > 4096 || text.length > 16_384 || (expanded?.length ?: 0) > 16_384) return null
-        // A sensitivity marker can appear only in the collapsed version of an expanded message.
+        if (title.length > 4096 || (expandedTitle?.length ?: 0) > 4096 ||
+            text.length > 16_384 || (expanded?.length ?: 0) > 16_384) return null
+        // The only sensitivity marker may be in either version of the notification.
         if (sensitiveNotificationText.containsMatchIn(title) || sensitiveNotificationText.containsMatchIn(text) ||
+            (expandedTitle != null && sensitiveNotificationText.containsMatchIn(expandedTitle)) ||
             (expanded != null && sensitiveNotificationText.containsMatchIn(expanded))) return null
         val titleText = title.toString()
         val bodyText = (expanded ?: text).toString()

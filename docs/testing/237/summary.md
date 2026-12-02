@@ -1,5 +1,9 @@
 # Issue #237 notification history validation
 
+## Third review: expanded notification title
+
+On reviewed head `d9e5f7ec6bf038ee83da6a4034c58e5a6745bda5`, an API 33 Robolectric probe posted a BigTextStyle notification, then updated it under the same key. Changing only the expanded title from “Tracking reference” to “Verification code” left the synthetic alphanumeric code in the tool output (expected 0 entries, got 1). With the expanded title checked before admission, the control returned 1 entry and the sensitive update returned 0. The probe and all five NotificationAndroidTest cases passed on the GPU test host. No APK or device was used for this check.
+
 ## PR #253 disable persistence retry
 
 Implementation commit `48de2d2c87e4845b6600fc450fef5dfaf907ec52`, tree `0010a08966eb020daf66c590ed3d9cd51fe28d2d`, reviewed parent `2574fcd225139c5ad2647f28b111ba05416a6b23`, main `5d364f0d5ea023871bfd3bb50cb96e2eb0aae956`.
