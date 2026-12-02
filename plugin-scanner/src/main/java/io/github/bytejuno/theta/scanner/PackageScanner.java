@@ -273,10 +273,20 @@ public final class PackageScanner {
         if (path.startsWith("providers/")) {
             string(node, "id"); string(node, "name");
             require(Set.of("openai-chat", "openai-responses", "anthropic", "gemini").contains(string(node, "protocol")), "INVALID_PROVIDER_PROTOCOL");
-            endpoint(string(node, "baseUrl"));
+            if (node.has("models")) {
+                require(node.get("models").isArray(), "INVALID_PROVIDER_MODELS");
+                for (JsonNode model : node.get("models")) require(model.isObject(), "INVALID_PROVIDER_MODELS");
+            }
+            if (node.has("compat")) require(node.get("compat").isObject(), "INVALID_PROVIDER_COMPAT");
+            dataDestination(string(node, "baseUrl"));
         } else if (path.startsWith("mcp/")) {
-            string(node, "id"); string(node, "name"); string(node, "auth"); endpoint(string(node, "url"));
+            string(node, "id"); string(node, "name"); string(node, "auth"); dataDestination(string(node, "url"));
         }
+    }
+
+    private static void dataDestination(String value) throws Rejected {
+        var uri = endpoint(value);
+        require(Set.of("http", "https").contains(uri.getScheme()) && uri.getRawFragment() == null, "INVALID_ENDPOINT");
     }
 
     static void inspectJson(String path, JsonNode tree, Findings f) throws Rejected {

@@ -118,6 +118,18 @@ public class PackageScannerTest {
         rejects(zip(data("providers/a.json", "{\"id\":\"a\",\"name\":\"A\",\"protocol\":\"openai-chat\",\"baseUrl\":\"not a URL\"}"), false), "INVALID_ENDPOINT");
         rejects(zip(data("mcp/a.json", "{\"id\":\"a\",\"name\":\"A\",\"auth\":\"none\",\"url\":\"https://user:secret@example.com\"}"), false), "INVALID_ENDPOINT");
     }
+    @Test public void providerAndMcpConfigurationMustBeImportable() throws Exception {
+        String provider = """
+                {"id":"a","name":"A","protocol":"openai-chat","baseUrl":"https://example.org/v1","models":[{"id":"a"}],"compat":{}}
+                """;
+        String path = "providers/a.json";
+        assertTrue(scan(zip(data(path, provider), false)).accepted());
+        rejects(zip(data(path, provider.replace("[{\"id\":\"a\"}]", "{}")), false), "INVALID_PROVIDER_MODELS");
+        rejects(zip(data(path, provider.replace("[{\"id\":\"a\"}]", "[1]")), false), "INVALID_PROVIDER_MODELS");
+        rejects(zip(data(path, provider.replace("\"compat\":{}", "\"compat\":[]")), false), "INVALID_PROVIDER_COMPAT");
+        rejects(zip(data(path, provider.replace("/v1", "/v1#overview")), false), "INVALID_ENDPOINT");
+        rejects(zip(data("mcp/a.json", "{\"id\":\"a\",\"name\":\"A\",\"auth\":\"none\",\"url\":\"wss://example.org/mcp\"}"), false), "INVALID_ENDPOINT");
+    }
     @Test public void traversalCaseCollisionAndHiddenCodeAreRejected() throws Exception {
         for (String name : new String[]{"../file", "/absolute", "C:/file", "skills/../SKILL.md", "skills/a/CON.txt", "skills/a/x\\y.md"})
             rejects(zip(data(name, "x"), false), "UNSAFE_ZIP_PATH");
