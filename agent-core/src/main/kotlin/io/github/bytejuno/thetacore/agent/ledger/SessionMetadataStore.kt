@@ -15,6 +15,14 @@ internal fun createSessionMetadataSchema(db: SQLiteConnection) {
     if ("custom_title" !in columns) db.execute("ALTER TABLE sessions ADD COLUMN custom_title TEXT CHECK(custom_title IS NULL OR length(custom_title)<=120)")
     if ("pinned" !in columns) db.execute("ALTER TABLE sessions ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0 CHECK(pinned IN (0,1))")
     db.execute("CREATE INDEX IF NOT EXISTS sessions_pinned_order ON sessions(pinned DESC,session_id DESC)")
+    db.execute("""CREATE TABLE IF NOT EXISTS session_groups (
+        group_id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 48),
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL
+    ) WITHOUT ROWID""")
+    if ("group_id" !in columns) db.execute("ALTER TABLE sessions ADD COLUMN group_id TEXT")
+    db.execute("CREATE INDEX IF NOT EXISTS sessions_group_order ON sessions(group_id, pinned DESC, session_id DESC)")
 }
 
 fun normalizedSessionTitle(title: String?): String? {
@@ -29,41 +37,125 @@ fun normalizedSessionTitle(title: String?): String? {
 data class SessionListPage(val sessions: List<SessionPreview>, val cursor: String?, val hasMore: Boolean)
 
 class SessionMetadataStore(private val database: AgentDatabase) {
+    fun listGroups(): List<SessionGroup> = database.access {
+        database.connection.prepare("SELECT group_id, name, sort_order, created_at FROM session_groups ORDER BY sort_order, created_at, group_id").use { q ->
+            buildList {
+                while (q.step()) add(SessionGroup(q.getText(0), q.getText(1), q.getLong(2).toInt(), q.getLong(3)))
+            }
+        }
+    }
+
+    fun createGroup(name: String): SessionGroup = createGroup(name, null)
+
+    /** Creating from the move dialog commits the folder and membership together. */
+    fun createGroup(name: String, sessionId: String?): SessionGroup = database.access {
+        val value = normalizedSessionGroupName(name)
+        val groups = listGroups()
+        require(groups.size < SESSION_GROUP_LIMIT && groups.none { it.name.equals(value, ignoreCase = true) })
+        if (sessionId != null) requireSession(sessionId)
+        val group = SessionGroup(java.util.UUID.randomUUID().toString(), value,
+            (groups.lastOrNull()?.sortOrder ?: -1) + 1, System.currentTimeMillis())
+        database.transaction {
+            database.connection.prepare("INSERT INTO session_groups(group_id,name,sort_order,created_at) VALUES(?,?,?,?)").use {
+                it.bindText(1, group.id)
+                it.bindText(2, group.name)
+                it.bindLong(3, group.sortOrder.toLong())
+                it.bindLong(4, group.createdAt)
+                it.step()
+            }
+            if (sessionId != null) writeMembership(sessionId, group.id)
+        }
+        group
+    }
+
+    fun renameGroup(groupId: String, name: String) = database.access {
+        val value = normalizedSessionGroupName(name)
+        val groups = listGroups()
+        require(groups.any { it.id == groupId } && groups.none { it.id != groupId && it.name.equals(value, true) })
+        database.transaction {
+            database.connection.prepare("UPDATE session_groups SET name=? WHERE group_id=?").use {
+                it.bindText(1, value)
+                it.bindText(2, groupId)
+                it.step()
+            }
+        }
+        Unit
+    }
+
+    fun deleteGroup(groupId: String) = database.access {
+        database.transaction {
+            database.connection.prepare("UPDATE sessions SET group_id=NULL WHERE group_id=?").use {
+                it.bindText(1, groupId)
+                it.step()
+            }
+            database.connection.prepare("DELETE FROM session_groups WHERE group_id=?").use {
+                it.bindText(1, groupId)
+                it.step()
+            }
+        }
+        Unit
+    }
+
+    fun assignGroup(sessionId: String, groupId: String?) = database.access {
+        requireSession(sessionId)
+        require(groupId == null || listGroups().any { it.id == groupId })
+        database.transaction { writeMembership(sessionId, groupId) }
+    }
+
+    private fun writeMembership(sessionId: String, groupId: String?) {
+        database.connection.prepare("UPDATE sessions SET group_id=? WHERE session_id=?").use {
+            if (groupId == null) it.bindNull(1) else it.bindText(1, groupId)
+            it.bindText(2, sessionId)
+            it.step()
+        }
+    }
+
+    private fun requireSession(id: String) {
+        require(!database.isSessionDeleted(id))
+        require(database.connection.prepare("SELECT 1 FROM sessions WHERE session_id=?").use { it.bindText(1, id); it.step() })
+    }
     fun rename(id: String, title: String?) {
         val value = normalizedSessionTitle(title)
         update(id, "custom_title") { if (value == null) bindNull(1) else bindText(1, value) }
     }
     fun pin(id: String, pinned: Boolean) = update(id, "pinned") { bindLong(1, if (pinned) 1 else 0) }
     private fun update(id: String, column: String, bind: androidx.sqlite.SQLiteStatement.() -> Unit) = database.access {
-        require(!database.isSessionDeleted(id))
-        require(database.connection.prepare("SELECT 1 FROM sessions WHERE session_id=?").use { it.bindText(1,id); it.step() })
+        requireSession(id)
         database.transaction {
             database.connection.prepare("UPDATE sessions SET $column=? WHERE session_id=?").use {
                 it.bind(); it.bindText(2, id); it.step()
             }
         }
     }
-    internal fun metadata(id: String): Pair<String?, Boolean> = database.access {
-        database.connection.prepare("SELECT ${textColumn("custom_title", SESSION_TITLE_LIMIT * 4)}, ${integerColumn("pinned")} FROM sessions WHERE session_id=?").use {
+    internal fun metadata(id: String): SessionPreview = database.access {
+        database.connection.prepare("SELECT ${textColumn("custom_title", SESSION_TITLE_LIMIT * 4)}, ${integerColumn("pinned")}, ${textColumn("group_id", 36)} FROM sessions WHERE session_id=?").use {
             it.bindText(1, id)
-            if (!it.step()) null to false else
-                (if (it.isNull(0)) null else runCatching { normalizedSessionTitle(it.getText(0)) }.getOrNull()) to (it.getLong(1) == 1L)
+            if (!it.step()) SessionPreview(id, null) else SessionPreview(id, null,
+                if (it.isNull(0)) null else runCatching { normalizedSessionTitle(it.getText(0)) }.getOrNull(),
+                it.getLong(1) == 1L, if (it.isNull(2)) null else it.getText(2))
         }
     }
     /** Scan bounded metadata rows, including old sessions outside the first visible page. */
-    fun page(before: String? = null, query: String = "", limit: Int = 50): SessionListPage = database.access {
+    fun page(before: String? = null, query: String = "", limit: Int = 50,
+             groupFilter: SessionGroupFilter = SessionGroupFilter.All): SessionListPage = database.access {
         require(limit in 1..100 && query.length <= 512)
         val filter = query.trim()
-        val pinned = before?.let { metadata(it).second } ?: true
+        val pinned = before?.let { metadata(it).pinned } ?: true
+        val membership = when (groupFilter) {
+            SessionGroupFilter.All -> ""
+            SessionGroupFilter.Ungrouped -> "AND group_id IS NULL"
+            is SessionGroupFilter.Group -> "AND group_id = ?"
+        }
         val result = mutableListOf<SessionPreview>()
         var cursor = before
         var more = false
         database.connection.prepare("""SELECT session_id FROM sessions
             WHERE (? IS NULL OR pinned < ? OR (pinned = ? AND session_id < ?))
-            ORDER BY pinned DESC, session_id DESC""").use { q ->
+            $membership ORDER BY pinned DESC, session_id DESC""").use { q ->
             if (before == null) q.bindNull(1) else q.bindText(1,before)
             q.bindLong(2, if (pinned) 1 else 0); q.bindLong(3, if (pinned) 1 else 0)
             q.bindText(4,before.orEmpty())
+            if (groupFilter is SessionGroupFilter.Group) q.bindText(5, groupFilter.groupId)
             while (q.step()) {
                 val preview = database.sessionPreview(q.getText(0))
                 val matches = filter.isEmpty() || preview.customTitle.orEmpty().contains(filter,true) || preview.text.orEmpty().contains(filter,true)
