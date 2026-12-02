@@ -1,6 +1,8 @@
 <resources>
     <string name="chat_capsule_model">Working</string>
     <string name="chat_capsule_tool">Running</string>
+    <string name="chat_task_title_model">Thinking</string>
+    <string name="chat_task_action_open">Open</string>
     <string name="chat_result_channel">Chat results</string>
     <string name="chat_result_quiet_channel">Quiet chat results</string>
     <string name="chat_result_success">Reply ready</string>

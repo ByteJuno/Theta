@@ -35,6 +35,7 @@ private const val TASK_CHANNEL = "chat_task"
 private const val WAITING_CHANNEL = "chat_attention"
 private const val TASK_NOTIFICATION = 8301
 private const val WAITING_NOTIFICATION = 8302
+private const val BRAND_COLOR = 0xFF2554C7.toInt()
 internal const val EXECUTION_ID = "execution_id"
 
 internal class AndroidChatTaskPresence(private val context: Context,
@@ -42,12 +43,26 @@ internal class AndroidChatTaskPresence(private val context: Context,
     private val gate = Mutex()
     private var executionId: String? = null
     private var progress: ChatTaskProgress? = null
+    private var startedAtEpochMs: Long = 0L
+    private var suppressLiveUpdate: Boolean = false
     private var service: ChatTaskService? = null
     private var ready: CompletableDeferred<Unit>? = null
     private val notifications get() = context.getSystemService(NotificationManager::class.java)
 
+    /** Demote Live Update to a normal ongoing notification while the floating capsule owns the top slot. */
+    fun setSuppressLiveUpdate(suppress: Boolean) {
+        if (suppressLiveUpdate == suppress) return
+        suppressLiveUpdate = suppress
+        val current = service ?: return
+        val token = executionId ?: return
+        val activeProgress = progress ?: return
+        if (activeProgress == ChatTaskProgress.Approval || activeProgress == ChatTaskProgress.Recovery) return
+        showActive(current, token, activeProgress)
+    }
+
     override suspend fun update(executionId: String, progress: ChatTaskProgress) = withContext(Dispatchers.Main.immediate) { gate.withLock {
         if (this@AndroidChatTaskPresence.executionId == executionId && this@AndroidChatTaskPresence.progress == progress) return@withLock
+        if (this@AndroidChatTaskPresence.executionId != executionId) startedAtEpochMs = System.currentTimeMillis()
         this@AndroidChatTaskPresence.executionId = executionId
         this@AndroidChatTaskPresence.progress = progress
         channels()
@@ -81,6 +96,7 @@ internal class AndroidChatTaskPresence(private val context: Context,
         if (this@AndroidChatTaskPresence.executionId != executionId) return@withLock
         this@AndroidChatTaskPresence.executionId = null
         progress = null
+        startedAtEpochMs = 0L
         ready?.cancel()
         ready = null
         stopService()
@@ -108,6 +124,7 @@ internal class AndroidChatTaskPresence(private val context: Context,
         if (service !== candidate) return
         service = null
         progress = null
+        startedAtEpochMs = 0L
         executionId?.let { (context as ThetaApplication).chat.stop(it) }
     }
 
@@ -130,6 +147,7 @@ internal class AndroidChatTaskPresence(private val context: Context,
 
     private fun base(channel: String, text: String) = Notification.Builder(context, channel)
         .setSmallIcon(R.drawable.ic_chat_task)
+        .setColor(BRAND_COLOR)
         .setContentTitle(context.getString(R.string.app_name))
         .setContentText(text)
         .setStyle(Notification.BigTextStyle().bigText(text))
@@ -138,28 +156,59 @@ internal class AndroidChatTaskPresence(private val context: Context,
         .setOnlyAlertOnce(true)
 
     private fun showActive(service: ChatTaskService, token: String, progress: ChatTaskProgress) {
-        if (Build.VERSION.SDK_INT >= 36 && runCatching {
+        if (!suppressLiveUpdate && Build.VERSION.SDK_INT >= 36 && runCatching {
             service.show(notification(token, progress, promote = true))
         }.isSuccess) return
         service.show(notification(token, progress, promote = false))
     }
 
-    internal fun notification(token: String, progress: ChatTaskProgress, promote: Boolean): Notification {
-        val text = when (progress) {
-            is ChatTaskProgress.Tool -> context.getString(R.string.chat_task_tool, progress.name.take(80))
+    internal fun notification(
+        token: String,
+        progress: ChatTaskProgress,
+        promote: Boolean,
+        startedAtEpochMs: Long = this.startedAtEpochMs,
+    ): Notification {
+        val toolTitle = (progress as? ChatTaskProgress.Tool)?.let { localizedToolTitle(context, it.name, it.builtinToolKey) }.orEmpty()
+        val headline = if (progress is ChatTaskProgress.Tool && toolTitle.isNotBlank()) {
+            toolTitle
+        } else if (progress is ChatTaskProgress.Tool) {
+            context.getString(R.string.chat_capsule_tool)
+        } else {
+            context.getString(R.string.chat_task_title_model)
+        }
+        val body = when (progress) {
+            is ChatTaskProgress.Tool -> context.getString(R.string.chat_task_tool, toolTitle.ifBlank { progress.name.take(80) })
             else -> context.getString(R.string.chat_task_model)
         }
-        val builder = base(TASK_CHANNEL, text).setOngoing(true).setCategory(Notification.CATEGORY_SERVICE)
+        val open = contentIntent()
+        val builder = Notification.Builder(context, TASK_CHANNEL)
+            .setSmallIcon(R.drawable.ic_chat_task)
+            .setColor(BRAND_COLOR)
+            .setContentTitle(headline)
+            .setContentIntent(open)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setOnlyAlertOnce(true)
+            .setOngoing(true)
+            .setCategory(Notification.CATEGORY_SERVICE)
+            .addAction(Notification.Action.Builder(null, context.getString(R.string.chat_task_action_open), open).build())
             .addAction(chatTaskStopAction(context, token))
-        if (promote && Build.VERSION.SDK_INT >= 36) {
-            builder.setStyle(Notification.ProgressStyle().setProgressIndeterminate(true))
+        if (promote && !suppressLiveUpdate && Build.VERSION.SDK_INT >= 36) {
+            builder.setStyle(Notification.BigTextStyle().bigText(""))
                 .setShortCriticalText(context.getString(if (progress is ChatTaskProgress.Tool)
                     R.string.chat_capsule_tool else R.string.chat_capsule_model))
+            if (startedAtEpochMs > 0L) {
+                builder.setWhen(startedAtEpochMs)
+                    .setShowWhen(true)
+                    .setUsesChronometer(true)
+            }
             builder.extras.putBoolean("android.requestPromotedOngoing", true)
             // Android 16 framework revisions differ on whether a promoted style needs colorization.
             val candidate = builder.build()
             if (candidate.hasPromotableCharacteristics()) return candidate
             builder.setColorized(true)
+        } else {
+            builder.setContentText(body)
+                .setStyle(Notification.BigTextStyle().bigText(body))
         }
         return builder.build()
     }
