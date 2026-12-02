@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.chat
 
+import android.content.Context
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.InvocationRecord
 import io.github.bytejuno.thetacore.agent.ledger.Source
@@ -13,10 +14,18 @@ internal fun builtinToolTitle(name: String, record: InvocationRecord?): Int? {
     return if (definition.source == Source.FIRST_PARTY) builtinTitleForKey(definition.toolKey) else null
 }
 
+internal fun localizedToolTitle(context: Context, name: String): String {
+    val trimmed = name.trim()
+    if (trimmed.isEmpty()) return ""
+    val resource = builtinToolTitle(trimmed, null) ?: builtinTitleForKey("host/$trimmed")
+    return if (resource != null) context.getString(resource) else trimmed.take(80)
+}
+
 private fun builtinTitleForKey(key: String): Int? = when (key) {
     "host/screen_capture" -> R.string.chat_builtin_screen_capture
     "host/screen_ui_tree" -> R.string.chat_builtin_screen_ui_tree
     "host/screen_tap" -> R.string.chat_builtin_screen_tap
+    "host/screen_long_press" -> R.string.chat_builtin_screen_long_press
     "host/screen_swipe" -> R.string.chat_builtin_screen_swipe
     "host/screen_input_text" -> R.string.chat_builtin_screen_input_text
     "host/screen_key" -> R.string.chat_builtin_screen_key

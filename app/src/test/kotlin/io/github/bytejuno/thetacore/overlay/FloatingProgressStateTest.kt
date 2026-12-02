@@ -137,11 +137,27 @@ class FloatingProgressStateTest {
         assertEquals(2, calls.size)
     }
 
-    @Test fun draggingStaysInsideUsableDisplayAndSnapsToNearestEdge() {
-        assertEquals(FloatingPosition(0, 0), floatingPosition(-30, -50, 400, 800, 320, 60, false))
-        assertEquals(FloatingPosition(80, 740), floatingPosition(900, 900, 400, 800, 320, 60, false))
-        assertEquals(FloatingPosition(0, 100), floatingPosition(30, 100, 400, 800, 320, 60, true))
-        assertEquals(FloatingPosition(80, 100), floatingPosition(60, 100, 400, 800, 320, 60, true))
+    @Test fun draggingStaysInsideUsableDisplayAndSnapsToCenterOrEdges() {
+        // Centered offset coordinates: availableWidth=400, width=240 -> maxOffset=80 (or 68 with edgeMargin=12).
+        assertEquals(FloatingPosition(-80, 0), floatingPosition(-200, -50, 400, 800, 240, 60, false))
+        assertEquals(FloatingPosition(80, 740), floatingPosition(900, 900, 400, 800, 240, 60, false))
+        assertEquals(FloatingPosition(-68, 100), floatingPosition(-60, 100, 400, 800, 240, 60, true, edgeMargin = 12))
+        assertEquals(FloatingPosition(0, 100), floatingPosition(20, 100, 400, 800, 240, 60, true, edgeMargin = 12))
+        assertEquals(FloatingPosition(68, 100), floatingPosition(60, 100, 400, 800, 240, 60, true, edgeMargin = 12))
         assertEquals(FloatingPosition(0, 0), floatingPosition(10, 20, 200, 30, 320, 60, true))
+    }
+
+    @Test fun overlayOwnershipStaysStableAcrossTransientCaptureHides() {
+        val ownedEvents = mutableListOf<Boolean>()
+        val s = FloatingProgressState {}.apply { onOverlayOwnedChanged = { ownedEvents += it } }
+        s.enabled(true); s.permission(true)
+        assertTrue(ownedEvents.isEmpty())
+        s.present(task())
+        assertEquals(listOf(true), ownedEvents)
+        s.beforeCapture()
+        s.afterCapture()
+        assertEquals(listOf(true), ownedEvents)
+        s.present(null)
+        assertEquals(listOf(true, false), ownedEvents)
     }
 }

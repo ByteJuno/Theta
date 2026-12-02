@@ -10,6 +10,8 @@ internal data class FloatingTask(val taskId: String, val phase: TaskPhase, val t
 /** Main-thread state. Capture nesting never restores an obsolete or disabled task. */
 internal class FloatingProgressState(private val render: (FloatingTask?) -> Unit) {
     var task: FloatingTask? = null; private set
+    var overlayOwned: Boolean = false; private set
+    var onOverlayOwnedChanged: ((Boolean) -> Unit)? = null
     private var enabled = false
     private var permission = false
     private var foreground = false
@@ -31,7 +33,13 @@ internal class FloatingProgressState(private val render: (FloatingTask?) -> Unit
     fun foreground(value: Boolean) { foreground = value; refresh() }
     fun beforeCapture() { captures++; refresh() }
     fun afterCapture() { if (captures > 0) captures--; refresh() }
-    private fun refresh() = render(task?.takeIf {
-        enabled && permission && captures == 0 && (!foreground || toolTask || it.needsAttention)
-    })
+    private fun refresh() {
+        val eligible = task?.takeIf { enabled && permission && (!foreground || toolTask || it.needsAttention) }
+        val owned = eligible != null
+        if (overlayOwned != owned) {
+            overlayOwned = owned
+            onOverlayOwnedChanged?.invoke(owned)
+        }
+        render(eligible?.takeIf { captures == 0 })
+    }
 }

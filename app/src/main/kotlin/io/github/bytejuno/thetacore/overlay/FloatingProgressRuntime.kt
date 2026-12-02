@@ -29,9 +29,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlin.coroutines.resume
 
-internal fun floatingTaskPresence(host: ThetaApplication) = AndroidChatTaskPresence(host) { task ->
-    host.floatingProgress.present(task)
-    host.plugins.outputSurfaces.present(task)
+internal fun floatingTaskPresence(host: ThetaApplication): AndroidChatTaskPresence {
+    val presence = AndroidChatTaskPresence(host) { task ->
+        host.floatingProgress.present(task)
+        host.plugins.outputSurfaces.present(task)
+    }
+    host.floatingProgress.onOverlayActiveChanged = presence::setSuppressLiveUpdate
+    presence.setSuppressLiveUpdate(host.floatingProgress.isOverlayActive)
+    return presence
 }
 
 internal fun floatingTaskIntent(host: Application) = Intent(host, MainActivity::class.java)
@@ -60,7 +65,11 @@ internal class FloatingProgressRuntime(private val host: Application,
         runCatching { host.startActivity(floatingTaskIntent(host)) }
             .onFailure { android.util.Log.w("ThetaOverlay", "Unable to open task: ${it.javaClass.simpleName}") }
     })
-    private val state = FloatingProgressState(window::render)
+    var onOverlayActiveChanged: ((Boolean) -> Unit)? = null
+    private val state = FloatingProgressState(window::render).apply {
+        onOverlayOwnedChanged = { owned -> onOverlayActiveChanged?.invoke(owned) }
+    }
+    val isOverlayActive: Boolean get() = state.overlayOwned
     private var sessionId: String? = null
     private var progress: TaskProgress? = null
     private val started = mutableSetOf<Activity>()
