@@ -63,11 +63,19 @@ internal class MarketCatalog(context: Context, private val manager: PluginManage
     private val cache = context.cacheDir
     private val changes = Mutex()
     private val refreshes = Mutex()
-    var isCustomSource by mutableStateOf(prefs.contains("url") || prefs.contains("key"))
+    var isCustomSource by mutableStateOf(false)
         private set
-    var source by mutableStateOf(if (isCustomSource)
-        MarketSource.parse(prefs.getString("url", "").orEmpty(), prefs.getString("key", "").orEmpty()) else defaultSource)
+    var source by mutableStateOf<MarketSource?>(null)
         private set
+
+    init {
+        val saved = prefs.all
+        isCustomSource = saved.containsKey("url") || saved.containsKey("key")
+        source = if (isCustomSource) {
+            MarketSource.parse((saved["url"] as? String).orEmpty(), (saved["key"] as? String).orEmpty())
+        } else defaultSource
+    }
+
     var index by mutableStateOf<MarketIndex?>(null)
         private set
     var loading by mutableStateOf(false)

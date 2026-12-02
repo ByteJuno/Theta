@@ -83,6 +83,25 @@ class MarketManagerTest {
         assertEquals(io.github.bytejuno.thetacore.R.string.market_load_failed, restored.failure)
     }
 
+    @Test fun invalidPreferenceTypeBlocksDiscoveryUntilExplicitReset() = exercise { context, _ ->
+        val prefs = context.getSharedPreferences("market-source", Context.MODE_PRIVATE)
+        val manager = PluginManager(context)
+        for (field in listOf("url", "key")) {
+            prefs.edit().putString("url", OFFICIAL_MARKET_INDEX_URL)
+                .putString("key", OFFICIAL_MARKET_PUBLIC_KEY_BASE64).putInt(field, 1).apply()
+            val catalog = MarketCatalog(context, manager, MarketTransfer { _, _, _ -> fail("unexpected download") })
+            assertTrue(catalog.isCustomSource)
+            assertNull(catalog.source)
+            catalog.refresh(OFFICIAL_MARKET_SOURCE)
+            catalog.configure(null)
+            assertFalse(catalog.isCustomSource)
+            assertEquals(OFFICIAL_MARKET_SOURCE, catalog.source)
+            assertFalse(prefs.contains("url"))
+            assertFalse(prefs.contains("key"))
+            assertEquals(OFFICIAL_MARKET_SOURCE, MarketCatalog(context, manager).source)
+        }
+    }
+
     @Test fun customSourceRefreshRequiresExactSignatureAndCannotReuseFailedOrExpiredIndex() = exercise { context, f ->
         val url = "https://example.org/releases/index.json?channel=stable"
         val source = checkNotNull(MarketSource.parse(url, java.util.Base64.getEncoder().encodeToString(f.key.public.encoded)))
