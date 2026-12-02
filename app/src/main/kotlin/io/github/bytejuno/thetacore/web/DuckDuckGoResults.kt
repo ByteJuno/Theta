@@ -7,7 +7,8 @@ import org.jsoup.Jsoup
 import java.net.InetAddress
 
 internal fun duckDuckGoResults(response: WebResponse, count: Int): JsonObject {
-    if (response.status != 200) throw WebFailure(WebError.RATE_LIMITED)
+    if (response.status == 202) throw WebFailure(WebError.RATE_LIMITED)
+    if (response.status != 200) throw WebFailure(WebError.RESPONSE)
     val media = response.type.toMediaTypeOrNull() ?: throw WebFailure(WebError.RESPONSE)
     if ("${media.type}/${media.subtype}" !in setOf("text/html", "application/xhtml+xml")) throw WebFailure(WebError.RESPONSE)
     val page = Jsoup.parse(response.bytes.inputStream(), media.charset()?.name(), response.url.toString())

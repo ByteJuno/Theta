@@ -1,5 +1,7 @@
 package io.github.bytejuno.thetacore.web
 
+import android.app.Application
+import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.agent.protocol.callBinding
 import io.github.bytejuno.thetacore.plugin.*
@@ -16,6 +18,10 @@ import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 import java.net.*
 import java.nio.file.Files
 import java.util.concurrent.TimeUnit
@@ -25,7 +31,7 @@ import javax.crypto.KeyGenerator
 class WebToolsTest {
     /** The production DNS guard still validates public addresses. Only test sockets route to
      * loopback; real HTTPS verification, requests, redirects and bounded body reads execute. */
-    private class LocalHttps : AutoCloseable {
+    internal class LocalHttps : AutoCloseable {
         val server = MockWebServer()
         private val certificate = HeldCertificate.Builder().commonName("web.test")
             .addSubjectAlternativeName("web.test").addSubjectAlternativeName("other.test")
@@ -271,6 +277,12 @@ class WebToolsTest {
                     local.server.enqueue(MockResponse.Builder().code(code).body(empty).addHeader("Content-Type", "text/html").build())
                     val r = search(); assertTrue(r.isError); assertEquals("RATE_LIMITED", r.text)
                 }
+                for (code in listOf(204, 206)) {
+                    local.server.enqueue(MockResponse.Builder().code(code).build())
+                    val r = search()
+                    assertTrue(r.isError)
+                    assertEquals("RESPONSE", r.text)
+                }
                 local.enqueue("<p>Service message</p>"); assertTrue(search().isError)
                 local.enqueue(empty, "text/plain"); assertTrue(search().isError)
                 local.enqueue(empty)
@@ -352,5 +364,27 @@ class WebToolsTest {
                 }
             }
         } finally { budget.close(); root.toFile().deleteRecursively() }
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [33])
+class WebToolMessagesTest {
+    @Test fun rateLimitAdviceReflectsWhichToolMadeTheRequest() = runBlocking {
+        WebToolsTest.LocalHttps().use { local ->
+            val app = RuntimeEnvironment.getApplication()
+            val tools = WebRuntime.tools(app, local.http()).associateBy { it.id }
+            val env = ToolEnv("run", "session", "call", false, { _, _ -> })
+            local.server.enqueue(MockResponse.Builder().code(429).build())
+            val fetch = tools.getValue("web_fetch").call(buildJsonObject { put("url", "https://web.test/article") }, env)
+            assertTrue(fetch.isError)
+            assertEquals(app.getString(R.string.web_fetch_rate_limited_error), fetch.text)
+
+            local.server.enqueue(MockResponse.Builder().code(429).build())
+            val search = tools.getValue("web_search").call(buildJsonObject { put("query", "example") }, env)
+            assertTrue(search.isError)
+            assertEquals(app.getString(R.string.web_rate_limited_error), search.text)
+            assertEquals(2, local.server.requestCount)
+        }
     }
 }
