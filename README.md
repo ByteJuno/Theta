@@ -6,10 +6,7 @@
 
 一个“万物可插拔”的 Android AI 助手基座：内核只管 agent 循环和安全，其余功能都做成可以随时安装、卸载的插件。
 
-An Android AI assistant base where almost everything is a plugin. The core only owns the agent loop and safety; everything else can be installed and removed at any time.
-
 > **状态：工程骨架阶段，还没有可用版本。**
-> Status: project skeleton. Nothing is usable yet.
 
 ## 为什么要做
 
