@@ -174,6 +174,17 @@ class PluginsScreenTest {
         assertEquals(1, count(R.string.code_packages))
     }
 
+    @Test fun inventoryKeepsWithdrawnVersionAcrossRestartUntilUpdateActivation() {
+        val plugin = ManagedPlugin(PluginManifest("sample.plugin", "Fixture", "2.0", 2, 1, "sample.Entry"),
+            PluginState(enabled = false))
+        val pending = PluginUpdate(from = 1, to = 2)
+        plugin.updateObservation = pending
+        fun inventory() = marketInventory(listOf(plugin), emptyList(), false).single()
+        assertEquals(1L, inventory().previousVersion)
+        plugin.updateObservation = pending.copy(startedAt = 1000)
+        assertNull(inventory().previousVersion)
+    }
+
     @Test fun normalModeHasNoRecoveryBanner() = withScreen {
         assertEquals(0, count(R.string.safe_mode_all)); assertEquals(0, count(R.string.resume_next_start))
     }

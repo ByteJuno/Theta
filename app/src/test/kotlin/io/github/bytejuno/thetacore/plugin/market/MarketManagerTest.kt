@@ -83,6 +83,36 @@ class MarketManagerTest {
         assertTrue(context.cacheDir.listFiles().orEmpty().none { it.name.startsWith("market-index-") })
     }
 
+    @Test fun removingSourceDuringDownloadPersistsAndDiscardsTheLateIndex() = exercise { context, f ->
+        val url = "https://example.org/index.json"
+        val source = checkNotNull(MarketSource.parse(url, java.util.Base64.getEncoder().encodeToString(f.key.public.encoded)))
+        val raw = f.json(expires = f.now + 100_000).toByteArray()
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val manager = PluginManager(context)
+        val catalog = MarketCatalog(context, manager, MarketTransfer { address, file, _ ->
+            started.complete(Unit)
+            release.await()
+            file.writeBytes(if (address == url) raw else f.sign(raw))
+        })
+        catalog.configure(source)
+        coroutineScope {
+            val refresh = launch { catalog.refresh(source) }
+            started.await()
+            try {
+                val edit = launch(start = CoroutineStart.UNDISPATCHED) { catalog.configure(null) }
+                assertTrue("source edit waited for download", edit.isCompleted)
+                assertNull(MarketCatalog(context, manager).source)
+                assertFalse(catalog.loading)
+            } finally {
+                release.complete(Unit)
+            }
+            refresh.join()
+        }
+        assertNull(catalog.index)
+        assertNull(catalog.failure)
+    }
+
     @Test fun stageRequiresBothConfirmationsAndRevocationUsesNormalDisableWithManualReenable() = exercise { context, f ->
         val manager = PluginManager(context)
         val bytes = f.bundle()

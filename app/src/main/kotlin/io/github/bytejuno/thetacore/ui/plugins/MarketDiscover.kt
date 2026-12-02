@@ -23,6 +23,7 @@ import io.github.bytejuno.thetacore.sdk.THETA_API_LEVEL
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineStart
 
 @Composable
 internal fun MarketDiscoverRoute(catalog: MarketCatalog, inventory: List<MarketInventoryItem>, notices: List<DisabledMarketPlugin>,
@@ -37,7 +38,7 @@ internal fun MarketDiscoverRoute(catalog: MarketCatalog, inventory: List<MarketI
         staging, blocked, error, stage, cancel, { editing = true }, { refresh++ })
     if (editing) MarketSourceDialog(source, { editing = false }) {
         editing = false
-        scope.launch { catalog.configure(it) }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { catalog.configure(it) }
     }
 }
 

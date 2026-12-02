@@ -52,6 +52,7 @@ internal class MarketCatalog(context: Context, private val manager: PluginManage
     private val prefs = context.getSharedPreferences("market-source", Context.MODE_PRIVATE)
     private val cache = context.cacheDir
     private val changes = Mutex()
+    private val refreshes = Mutex()
     var source by mutableStateOf(MarketSource.parse(prefs.getString("url", "").orEmpty(), prefs.getString("key", "").orEmpty()))
         private set
     var index by mutableStateOf<MarketIndex?>(null)
@@ -70,17 +71,21 @@ internal class MarketCatalog(context: Context, private val manager: PluginManage
         return manager.marketEngine(listOf(selection.publicKey())) { generation == identity && index != null && !loading }
     }
 
-    suspend fun configure(selection: MarketSource?) = changes.withLock {
-        if (selection == source) return@withLock
-        prefs.edit().putString("url", selection?.url).putString("key", selection?.key).apply()
-        generation++
-        index = null
-        failure = null
-        engine = selection?.let(::engineFor)
-        source = selection
+    suspend fun configure(selection: MarketSource?) = withContext(NonCancellable) {
+        // A confirmed edit survives leaving the route while an accepted revocation finishes.
+        changes.withLock {
+            if (selection == source) return@withLock
+            prefs.edit().putString("url", selection?.url).putString("key", selection?.key).apply()
+            generation++
+            index = null
+            failure = null
+            loading = false
+            engine = selection?.let(::engineFor)
+            source = selection
+        }
     }
 
-    suspend fun refresh(selection: MarketSource) = changes.withLock {
+    suspend fun refresh(selection: MarketSource) = refreshes.withLock {
         val active = engine ?: return@withLock
         if (source != selection) return@withLock
         loading = true
@@ -88,16 +93,18 @@ internal class MarketCatalog(context: Context, private val manager: PluginManage
         failure = null
         try {
             val (raw, signature) = readMarketIndex(selection, cache, transport)
-            index = withContext(Dispatchers.Default) { active.accept(raw, signature) }
+            changes.withLock {
+                if (engine === active) index = withContext(Dispatchers.Default) { active.accept(raw, signature) }
+            }
         } catch (deadline: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
-            failure = R.string.market_load_failed
+            if (engine === active) failure = R.string.market_load_failed
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (e: Exception) {
-            failure = if ((e as? PluginPackageException)?.reason == PluginFailureReason.CONFIRMATION_EXPIRED)
+            if (engine === active) failure = if ((e as? PluginPackageException)?.reason == PluginFailureReason.CONFIRMATION_EXPIRED)
                 R.string.market_expired else R.string.market_load_failed
         } finally {
-            loading = false
+            if (engine === active) loading = false
             revision++
         }
     }

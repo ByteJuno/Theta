@@ -52,8 +52,8 @@ internal fun PluginsScreen(
     val isDark = colors.surface.luminance() < 0.5f
     val canvas = if (isDark) colors.surface else colors.surfaceContainerLow
     // A new route always starts on All, including skip_plugins cold-start recovery.
-    var discovering by remember { mutableStateOf(false) }
-    var filter by remember { mutableStateOf(PluginFilter.ALL) }
+    var discovering by rememberSaveable { mutableStateOf(false) }
+    var filter by rememberSaveable { mutableStateOf(PluginFilter.ALL) }
     var environmentExpanded by rememberSaveable { mutableStateOf(false) }
     var hookExpanded by rememberSaveable { mutableStateOf(false) }
     var importing by rememberSaveable { mutableStateOf(false) }

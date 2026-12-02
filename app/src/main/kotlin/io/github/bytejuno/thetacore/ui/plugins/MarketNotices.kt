@@ -16,11 +16,16 @@ import io.github.bytejuno.thetacore.plugin.market.*
 import kotlinx.coroutines.CancellationException
 
 internal data class MarketInventoryItem(val id: String, val name: String, val type: MarketPluginType,
-    val version: Long, val runningVersion: Long?, val enabled: Boolean, val canEnable: Boolean)
+    val version: Long, val previousVersion: Long?, val enabled: Boolean, val canEnable: Boolean)
 
 internal fun marketInventory(code: List<ManagedPlugin>, data: List<ManagedDataRecord>, blocked: Boolean) =
-    code.map { MarketInventoryItem(it.manifest.id, it.manifest.name, MarketPluginType.CODE, it.manifest.versionCode,
-        it.runtime?.version, it.enabled, !it.pendingDelete && !it.busy) } +
+    code.map { plugin ->
+        // Before first activation of an update, the old runtime may have been withdrawn.
+        // The update record survives a restart that clears the in-memory runtime.
+        val pending = plugin.updateObservation?.takeIf { it.to == plugin.manifest.versionCode && it.startedAt == null }
+        MarketInventoryItem(plugin.manifest.id, plugin.manifest.name, MarketPluginType.CODE, plugin.manifest.versionCode,
+            plugin.runtime?.version ?: pending?.from, plugin.enabled, !plugin.pendingDelete && !plugin.busy)
+    } +
     data.map { MarketInventoryItem(it.id, it.record.selection?.manifest?.name ?: it.id, MarketPluginType.DATA,
         it.state.version, null, it.state.enabled, !blocked && it.canEnable) }
 
@@ -35,7 +40,7 @@ internal fun marketNotices(manager: PluginManager, inventory: List<MarketInvento
         notices = disabled.mapNotNull { item ->
             try {
                 manager.marketNotice(item.id)?.takeIf { it.applied && it.type == item.type &&
-                    (it.versionCode == item.version || it.versionCode == item.runningVersion) }?.reason?.let { DisabledMarketPlugin(item, it) }
+                    (it.versionCode == item.version || it.versionCode == item.previousVersion) }?.reason?.let { DisabledMarketPlugin(item, it) }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (e: Exception) { uiFailure(e); null }
         }
