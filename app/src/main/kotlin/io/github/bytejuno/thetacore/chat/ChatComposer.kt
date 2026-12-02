@@ -180,7 +180,7 @@ internal fun ChatComposerSurface(compact: Boolean, snapshot: ChatUiSnapshot, act
                     horizontalArrangement = Arrangement.spacedBy(gap),
                 ) {
                     attachmentControl()
-                    if (!compact) ChatComposerMode(snapshot.approval.mode, actions.approvalSettings,
+                    if (!compact && !stop) ChatComposerMode(snapshot.approval.mode, actions.approvalSettings,
                         Modifier.weight(1f, fill = false))
                     Spacer(Modifier.weight(1f))
                     key(dictation) { io.github.bytejuno.thetacore.voice.MicrophoneButton(dictation, edit && state.sessionId != null) }

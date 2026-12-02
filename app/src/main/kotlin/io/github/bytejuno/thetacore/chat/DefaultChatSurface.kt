@@ -332,7 +332,11 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
         Surface(color = tokens.canvas, modifier = Modifier.fillMaxSize()) {
             ChatWindowLayout(horizontalPadding = false) { compact ->
                 ChatReadingTopBar(snapshot, enabled, openDrawer = { scope.launch { drawer.open() } },
-                    openModel = { modelSheet = true }, newSession = actions.newSession)
+                    openModel = { modelSheet = true }, newSession = actions.newSession) {
+                    if (compact || state.active || state.pending) {
+                        ChatComposerMode(snapshot.approval.mode, actions.approvalSettings)
+                    }
+                }
                 val inset = if (compact) 8.dp else 16.dp
                 Column(
                     Modifier.weight(1f).fillMaxWidth().padding(horizontal = inset),
