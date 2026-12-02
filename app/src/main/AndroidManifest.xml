@@ -57,6 +57,11 @@
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/screen_accessibility" />
         </service>
         <service android:name=".chat.DocumentParserService" android:exported="false" android:process=":document_parser" />
+        <service android:name=".notification.ThetaNotificationListenerService" android:exported="true"
+            android:label="@string/notification_access_title"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+        </service>
         <service android:name=".chat.ChatTaskService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="User-started interactive agent inference and local tool execution; stops while awaiting user input" />
