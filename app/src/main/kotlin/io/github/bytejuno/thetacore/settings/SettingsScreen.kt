@@ -92,9 +92,7 @@ private fun SettingsGroup(title: Int, entries: List<SettingsEntry>, navigate: (S
                 else -> null
             }
             SettingsLink(strings.get(label), summary?.let { strings.get(it) } ?: summaries[destination], icon) { navigate(destination) }
-            if (index < entries.lastIndex) HorizontalDivider(
-                Modifier.padding(start = tokens.pageInset + 36.dp + 12.dp, end = tokens.pageInset),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            if (index < entries.lastIndex) SettingsCardDivider(insetStart = tokens.pageInset + 36.dp + 12.dp)
         }
     }
 }

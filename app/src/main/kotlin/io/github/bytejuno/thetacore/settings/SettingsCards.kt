@@ -1,6 +1,8 @@
 package io.github.bytejuno.thetacore.settings
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -19,7 +21,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
-import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.*
 
 @Composable
 internal fun SettingsSectionTitle(text: String) {
@@ -36,11 +38,13 @@ internal fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
+    val container = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = tokens.cardShape,
-        color = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest,
-        border = BorderStroke(0.7.dp, colors.outlineVariant.copy(alpha = 0.65f)),
+        color = container,
+        contentColor = if (tokens.hyper) colors.onSurface else contentColorFor(container),
+        border = tokens.cardBorder(colors.outlineVariant.copy(alpha = 0.65f)),
     ) {
         Column(content = content)
     }
@@ -51,6 +55,7 @@ internal fun SettingsCardDivider(insetStart: Dp = LocalThetaThemeTokens.current.
     val tokens = LocalThetaThemeTokens.current
     HorizontalDivider(
         Modifier.padding(start = insetStart, end = tokens.pageInset),
+        thickness = if (tokens.hyper) .5.dp else DividerDefaults.Thickness,
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
     )
 }
@@ -73,7 +78,7 @@ internal fun SettingsRadioRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        RadioButton(selected = selected, onClick = null, enabled = enabled)
+        ThetaChoiceIndicator(selected, enabled)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(label, style = MaterialTheme.typography.bodyLarge, fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal)
             if (subtitle != null) {
@@ -108,7 +113,7 @@ internal fun SettingsSwitchRow(
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
         }
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled, modifier = switchModifier)
+        ThetaSwitch(checked = checked, onCheckedChange = null, enabled = enabled, modifier = switchModifier)
     }
 }
 
@@ -181,15 +186,19 @@ internal fun SettingsLink(
 ) {
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
     Row(
-        Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick)
+        Modifier.fillMaxWidth().hyperPressScale(enabled, source).clickable(
+            interactionSource = source, indication = if (tokens.hyper) null else LocalIndication.current,
+            enabled = enabled, onClick = onClick,
+        )
             .heightIn(min = 58.dp).padding(horizontal = tokens.pageInset, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
             Surface(
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(if (tokens.hyper) 12.dp else 10.dp),
                 color = colors.primaryContainer.copy(alpha = 0.62f),
                 modifier = Modifier.size(36.dp),
             ) {

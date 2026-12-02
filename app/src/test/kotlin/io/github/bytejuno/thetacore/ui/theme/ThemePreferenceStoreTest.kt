@@ -1,6 +1,8 @@
 package io.github.bytejuno.thetacore.ui.theme
 
 import androidx.datastore.core.CorruptionException
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.io.IOException
 import java.nio.file.Files
 import kotlinx.coroutines.*
@@ -16,6 +18,45 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ThemePreferenceStoreTest {
+    @Test fun styleReadsBothLegacyFormatsAndSurvivesThemeRevocationAndRecreation() = runBlocking {
+        val directory = Files.createTempDirectory("theta-style").toFile()
+        try {
+            val file = directory.resolve(ThemePreferenceStore.FILE_NAME)
+            val store = ThemePreferenceStore(directory)
+            file.writeText("""{"mode":"LIGHT","dynamic":true}""")
+            assertEquals(ThemePreference(ThemeMode.LIGHT, true), store.current())
+            val key = "test.plugin/ocean"
+            file.writeText("""{"mode":"DARK","dynamic":false,"themeKey":"$key"}""")
+            assertEquals(ThemePreference(ThemeMode.DARK, false, key), store.current())
+            for (style in listOf(UiStyle.HYPER, UiStyle.MATERIAL3, UiStyle.HYPER)) {
+                store.setUiStyle(style)
+                assertEquals(ThemePreference(ThemeMode.DARK, false, key, style), ThemePreferenceStore(directory).current())
+                assertEquals(style.name, kotlinx.serialization.json.Json.parseToJsonElement(file.readText())
+                    .jsonObject.getValue("uiStyle").jsonPrimitive.content)
+            }
+            store.clearPluginTheme("test.plugin")
+            assertEquals(ThemePreference(ThemeMode.DARK, uiStyle = UiStyle.HYPER), store.current())
+            store.setDynamic(true)
+            assertEquals(ThemePreference(ThemeMode.DARK, true, uiStyle = UiStyle.HYPER), store.current())
+        } finally { directory.deleteRecursively() }
+    }
+
+    @Test fun hyperPaletteMeetsTextAndSafetyContrastInBothModes() {
+        for (dark in listOf(false, true)) {
+            val colors = hyperBrandScheme(dark)
+            val host = thetaBrandScheme(dark)
+            assertEquals(host.error, colors.error)
+            assertEquals(host.errorContainer, colors.errorContainer)
+            val surfaces = listOf(colors.background, colors.surface, colors.surfaceVariant, colors.surfaceContainerLowest,
+                colors.surfaceContainerLow, colors.surfaceContainer, colors.surfaceContainerHigh, colors.surfaceContainerHighest)
+            val pairs = surfaces.flatMap { surface -> listOf(colors.primary, colors.onSurface, colors.onSurfaceVariant,
+                colors.error).map { it to surface } } + listOf(colors.onPrimary to colors.primary,
+                colors.onPrimaryContainer to colors.primaryContainer, colors.primary to colors.primaryContainer,
+                colors.onError to colors.error, colors.onErrorContainer to colors.errorContainer, colors.primary to colors.errorContainer)
+            for ((fg, bg) in pairs) assertTrue("dark=$dark fg=$fg bg=$bg ratio=${themeContrast(fg, bg)}", themeContrast(fg, bg) >= 4.5)
+        }
+    }
+
     @Test fun repeatedExplicitChoiceInvalidatesOnlyOlderFallbacksAcrossStoreOwners() = runBlocking {
         val root = Files.createTempDirectory("theta-theme-fallback-generation").toFile()
         try {
@@ -92,9 +133,13 @@ class ThemePreferenceStoreTest {
 
     @Test fun corruptFileIsAtomicallyReplacedWithSafeDefaults() = runBlocking {
         for (invalid in listOf("broken", "x".repeat(4097), """{"mode":"MIDNIGHT","dynamic":true}""",
-            """{"mode":"DARK","dynamic":"true"}""", """{"mode":"DARK"}""")) {
+            """{"mode":"DARK","dynamic":"true"}""", """{"mode":"DARK"}""", """{"mode":"DARK","dynamic":true,"uiStyle":null}""",
+            """{"mode":"DARK","dynamic":true,"uiStyle":1}""", """{"mode":"DARK","dynamic":true,"uiStyle":"UNKNOWN"}""",
+            """{"mode":"DARK","dynamic":true,"extra":false}""")) {
             val root = Files.createTempDirectory("theta-theme-corruption").toFile()
             val file = root.resolve(ThemePreferenceStore.FILE_NAME)
+            try { ThemePreferenceSerializer().readFrom(Buffer().writeUtf8(invalid)); fail("Expected corruption") }
+            catch (_: CorruptionException) { }
             file.writeText(invalid)
             assertEquals(ThemePreference(), ThemePreferenceStore(root, legacyDynamic = false).current())
             assertEquals(ThemePreference(), ThemePreferenceSerializer().readFrom(Buffer().write(file.readBytes())))

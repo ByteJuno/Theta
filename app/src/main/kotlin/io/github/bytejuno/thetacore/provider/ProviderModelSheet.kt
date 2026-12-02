@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaChoiceIndicator
 
 internal enum class ModelPurpose(val title: Int) {
     CHAT(R.string.providers_chat_binding), IMAGE(R.string.providers_image_binding);
@@ -51,6 +52,7 @@ internal fun ProviderModelSheet(
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
+    val tokens = LocalThetaThemeTokens.current
     val sheetBg = if (isDark) colors.surface else colors.surfaceContainerLow
     val fieldBg = if (isDark) colors.surfaceContainer else colors.surfaceContainerLowest
     var query by rememberSaveable { mutableStateOf("") }
@@ -60,7 +62,7 @@ internal fun ProviderModelSheet(
         onDismissRequest = close,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = sheetBg,
-        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+        shape = tokens.sheetShape,
     ) {
         Column(
             Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(horizontal = 16.dp),
@@ -68,7 +70,7 @@ internal fun ProviderModelSheet(
         ) {
             LazyColumn(
                 Modifier.weight(1f, fill = false),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(if (tokens.hyper) 12.dp else 8.dp),
                 contentPadding = PaddingValues(vertical = 2.dp),
             ) {
                 if (header != null) item { header() }
@@ -129,9 +131,9 @@ private fun ModelChoiceRow(label: String, provider: String?, selected: Boolean, 
     val isDark = colors.surface.luminance() < 0.5f
     val unselectedBg = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest
     Surface(
-        shape = RoundedCornerShape((14 * tokens.cornerScale).dp),
+        shape = if (tokens.hyper) tokens.cardShape else RoundedCornerShape((14 * tokens.cornerScale).dp),
         color = if (selected) colors.primaryContainer else unselectedBg,
-        border = BorderStroke(
+        border = if (tokens.hyper) null else BorderStroke(
             width = if (selected) 1.2.dp else 0.7.dp,
             color = if (selected) colors.primary else colors.outlineVariant.copy(alpha = 0.7f),
         ),
@@ -159,7 +161,7 @@ private fun ModelChoiceRow(label: String, provider: String?, selected: Boolean, 
                     )
                 }
             }
-            RadioButton(selected, onClick = null, enabled = enabled)
+            ThetaChoiceIndicator(selected, enabled)
         }
     }
 }

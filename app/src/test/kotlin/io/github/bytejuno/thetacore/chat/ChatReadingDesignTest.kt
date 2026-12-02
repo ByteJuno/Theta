@@ -14,7 +14,7 @@ import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.plugin.DataPersona
 import io.github.bytejuno.thetacore.provider.*
-import io.github.bytejuno.thetacore.ui.theme.ThetaTheme
+import io.github.bytejuno.thetacore.ui.theme.*
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -84,12 +84,17 @@ class ChatReadingDesignTest {
         } finally { controller.pause().stop().destroy() }
     }
 
-    private fun exercise(zh: Boolean, dark: Boolean, scale: Float) {
+    @Test fun hyperChatModelPersonaAndComposer() = exercise(false, false, 1f, hyper = true)
+
+    private fun exercise(zh: Boolean, dark: Boolean, scale: Float, hyper: Boolean = false) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {
             val activity = controller.get()
             val view = ComposeView(activity)
             activity.setContentView(view)
+            if (hyper) kotlinx.coroutines.runBlocking {
+                themePreferenceStore(activity).setUiStyle(UiStyle.HYPER)
+            }
             var catalog by mutableStateOf(ProviderCatalog(listOf(ConfiguredProvider(ProviderConnection("local", "Local", "https://example.invalid"),
                 listOf(EnabledModel("Atlas"), EnabledModel("Nova")))), ModelBindings(ModelRef("local", "Atlas"))))
             val binding = callBinding("local", "request", "response", 0, "wire")
@@ -110,6 +115,7 @@ class ChatReadingDesignTest {
             var sent = 0
             var stopped = 0
             var approvals = 0
+            var renderedStyle = UiStyle.MATERIAL3
             var model: ModelRef? = null
             val actions = actions().copy(edit = { draft = it }, send = { sent++ }, stop = { stopped++ },
                 newSession = { state = state.copy(messages = emptyList(), records = emptyMap()) },
@@ -121,15 +127,17 @@ class ChatReadingDesignTest {
             view.setContent {
                 CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
                     ThetaTheme(systemDark = dark) {
+                        renderedStyle = LocalThetaThemeTokens.current.uiStyle
                         DefaultChatSurface(ChatUiSnapshot(state, ModelSelectionState(catalog), ChatApprovalSettings(), persona,
                             "", ChatDraftSnapshot(draft, emptyList(), null), 0), actions)
                     }
                 }
             }
+            if (hyper) rule.waitUntil(5000) { renderedStyle == UiStyle.HYPER }
             fun capture(name: String, node: SemanticsNodeInteraction = rule.onRoot()) {
-                val directory = System.getenv("THETA_UI_EVIDENCE") ?: return
+                val directory = System.getenv(if (hyper) "THETA_HYPER_EVIDENCE" else "THETA_UI_EVIDENCE") ?: return
                 val config = activity.resources.configuration
-                val file = File(directory, "${if (zh) "zh" else "en"}-${if (dark) "dark" else "light"}-${config.screenWidthDp}-${config.screenHeightDp}-$scale-$name.png")
+                val file = File(directory, "${if (hyper) "hyper-" else ""}${if (zh) "zh" else "en"}-${if (dark) "dark" else "light"}-${config.screenWidthDp}-${config.screenHeightDp}-$scale-$name.png")
                 requireNotNull(file.parentFile).mkdirs()
                 file.outputStream().use { check(node.captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
             }

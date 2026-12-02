@@ -1,6 +1,5 @@
 package io.github.bytejuno.thetacore.chat
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -120,7 +119,8 @@ internal fun ChatComposerSurface(compact: Boolean, snapshot: ChatUiSnapshot, act
     Surface(
         color = tokens.composerContainer,
         shape = tokens.capsule,
-        border = BorderStroke(0.7.dp, colors.outlineVariant),
+        border = tokens.cardBorder(colors.outlineVariant),
+        shadowElevation = if (tokens.hyper) 2.dp else 0.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(horizontal = if (compact) 8.dp else 10.dp, vertical = if (compact) 4.dp else 6.dp)) {

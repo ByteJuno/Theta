@@ -16,6 +16,7 @@ import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsPage
 import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
 import io.github.bytejuno.thetacore.uiStrings
 
 @Composable
@@ -36,7 +37,7 @@ internal fun FloatingProgressSettings(host: ThetaApplication, back: () -> Unit) 
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                Switch(
+                ThetaSwitch(
                     checked = enabled,
                     onCheckedChange = runtime::setEnabled,
                     modifier = Modifier.semantics { contentDescription = title },

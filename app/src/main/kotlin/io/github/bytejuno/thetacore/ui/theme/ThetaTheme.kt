@@ -1,6 +1,7 @@
 package io.github.bytejuno.thetacore.ui.theme
 
 import android.os.Build
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -25,18 +26,25 @@ internal data class ThetaThemeTokens(
     val onCapsule: Color = onUserBubble,
     val cornerScale: Float = 1f,
     val messageStyle: MessageStyle = MessageStyle.EDITORIAL,
-    val contentGap: Dp = 12.dp,
+    val uiStyle: UiStyle = UiStyle.MATERIAL3,
     val smallGap: Dp = 8.dp,
     val pageInset: Dp = 16.dp,
 ) {
-    val capsule get() = RoundedCornerShape((24 * cornerScale).dp)
+    val hyper get() = uiStyle == UiStyle.HYPER
+    val contentGap get() = if (hyper) 16.dp else 12.dp
+    val borderWidth get() = if (hyper) 0.dp else 0.7.dp
+    fun cardBorder(color: Color) = if (hyper) null else androidx.compose.foundation.BorderStroke(borderWidth, color)
+    val sheetCorner get() = if (hyper) 28.dp else 26.dp
+    val sheetShape get() = RoundedCornerShape(topStart = sheetCorner, topEnd = sheetCorner)
+    val drawerCorner get() = if (hyper) 26.dp else 24.dp
+    val capsule get() = RoundedCornerShape(((if (hyper) 26 else 24) * cornerScale).dp)
     val bubbleShape get() = RoundedCornerShape(
         topStart = (20 * cornerScale).dp,
         topEnd = (20 * cornerScale).dp,
         bottomStart = (20 * cornerScale).dp,
         bottomEnd = (6 * cornerScale).dp,
     )
-    val cardShape get() = RoundedCornerShape((18 * cornerScale).dp)
+    val cardShape get() = RoundedCornerShape(((if (hyper) 20 else 18) * cornerScale).dp)
     val statusShape get() = RoundedCornerShape((12 * cornerScale).dp)
     val messageGap get() = if (messageStyle == MessageStyle.COMPACT) 6.dp else 18.dp
 }
@@ -56,6 +64,14 @@ private val ThetaTypography = Typography(
     labelSmall = TextStyle(fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 14.sp),
 )
 
+// Material effects springs are critically damped; use their matching speeds for spatial motion too.
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private object HyperMotion : MotionScheme by MotionScheme.standard() {
+    override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> = defaultEffectsSpec()
+    override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> = fastEffectsSpec()
+    override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> = slowEffectsSpec()
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ThetaTheme(systemDark: Boolean = isSystemInDarkTheme(), manager: io.github.bytejuno.thetacore.plugin.PluginManager? = null,
@@ -72,18 +88,27 @@ internal fun ThetaTheme(systemDark: Boolean = isSystemInDarkTheme(), manager: io
     } }
     val theme = available.singleOrNull { it.key == state.preference.themeKey }
     val resolved = theme?.let { resolvePluginTheme(it, base(dark, it.useDynamicColor), dark) }
-    val colors = resolved?.colors ?: base(dark, state.preference.themeKey == null && state.preference.dynamic)
+    val preference = state.preference
+    val colors = when {
+        resolved != null -> resolved.colors
+        preference.uiStyle == UiStyle.HYPER && !preference.dynamic && preference.themeKey == null -> hyperBrandScheme(dark)
+        else -> base(dark, preference.themeKey == null && preference.dynamic)
+    }
+    val baseTokens = resolved?.tokens ?: thetaTokens(colors)
+    val tokens = baseTokens.copy(uiStyle = preference.uiStyle,
+        capsuleContainer = if (resolved == null && preference.uiStyle == UiStyle.HYPER) baseTokens.composerContainer
+            else baseTokens.capsuleContainer)
     val preferenceRevision = state.revision
     LaunchedEffect(state.preference, preferenceRevision, state.loading, state.saving, choices.loading, available) {
         val key = state.preference.themeKey
         if (key != null && !state.loading && !state.saving && !state.failed && !choices.loading && available.none { it.key == key })
             state.clearUnavailableTheme(key, preferenceRevision)
     }
-    CompositionLocalProvider(LocalThetaThemeTokens provides (resolved?.tokens ?: thetaTokens(colors)),
+    CompositionLocalProvider(LocalThetaThemeTokens provides tokens,
         LocalThemePreferenceState provides state, LocalThemeChoices provides choices.copy(themes = available)) {
         // Compose's platform MotionDurationScale remains in charge (including system scale 0).
         MaterialTheme(colorScheme = colors, typography = ThetaTypography, shapes = themeShapes(theme?.cornerScale ?: 1f),
-            motionScheme = MotionScheme.expressive(), content = content)
+            motionScheme = if (tokens.hyper) HyperMotion else MotionScheme.expressive(), content = content)
     }
 }
 
