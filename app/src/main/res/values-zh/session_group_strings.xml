@@ -1,0 +1,15 @@
+<resources>
+    <string name="session_group_all">全部</string>
+    <string name="session_group_ungrouped">未分组</string>
+    <string name="session_group_manage">管理分组</string>
+    <string name="session_group_create">新建分组</string>
+    <string name="session_group_rename">重命名分组</string>
+    <string name="session_group_delete">删除分组</string>
+    <string name="session_group_delete_named">删除分组“%1$s”</string>
+    <string name="session_group_delete_message">删除“%1$s”？分组里的会话会保留在“全部”和“未分组”中。</string>
+    <string name="session_group_move">移动到分组</string>
+    <string name="session_group_create_move">新建分组并移入</string>
+    <string name="session_group_name">分组名称</string>
+    <string name="session_group_invalid">请输入 1 至 48 个字符的名称，并避免重名。</string>
+    <string name="session_group_limit">最多可创建 50 个分组。</string>
+</resources>

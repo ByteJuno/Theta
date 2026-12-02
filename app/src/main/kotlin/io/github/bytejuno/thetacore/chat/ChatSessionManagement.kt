@@ -1,6 +1,7 @@
 package io.github.bytejuno.thetacore.chat
 
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.agent.ledger.SessionGroupFilter
 import io.github.bytejuno.thetacore.agent.run.*
 import io.github.bytejuno.thetacore.plugin.AndroidAgentStore
 import kotlinx.coroutines.*
@@ -22,6 +23,7 @@ internal class ChatSessionManagement(
     private val toolStatus: (String) -> String? = { null },
 ) {
     private var query = ""
+    private var selectedGroup: SessionGroupFilter = SessionGroupFilter.All
     private val searchSequence = AtomicLong()
     private var cursor: String? = null
     private fun idle() { check(!state.value.active && !state.value.pending && !state.value.loading) }
@@ -36,20 +38,62 @@ internal class ChatSessionManagement(
     }
     fun more() = operation {
         if (!state.value.moreSessionsAvailable) return@operation
-        val page = store().sessionMetadata.page(cursor, query)
+        val page = store().sessionMetadata.page(cursor, query, groupFilter = selectedGroup)
         cursor = page.cursor
         state.update { it.copy(sessions = visible((it.sessions + page.sessions).distinctBy { s -> s.sessionId }), moreSessionsAvailable = page.hasMore) }
     }
     private fun visible(page: List<SessionPreview>): List<SessionPreview> {
         // Retain the selected-row affordance in an unfiltered drawer; search never injects non-hits.
-        val selected = state.value.sessionId?.takeIf { query.isBlank() }?.let { store().sessionPreview(it) }
+        val selected = state.value.sessionId?.takeIf { query.isBlank() && selectedGroup == SessionGroupFilter.All }?.let { store().sessionPreview(it) }
         return (listOfNotNull(selected) + page).distinctBy { it.sessionId }.sortedByDescending { it.pinned }
     }
     /** Called inside the owner's operation gate after any selection/deletion, sharing query and cursor. */
     fun reload() {
-        val page = store().sessionMetadata.page(query = query)
+        val metadata = store().sessionMetadata
+        val groups = metadata.listGroups()
+        val group = selectedGroup as? SessionGroupFilter.Group
+        if (groups.isEmpty() || (group != null && groups.none { it.id == group.groupId })) {
+            selectedGroup = SessionGroupFilter.All
+        }
+        val page = metadata.page(query = query, groupFilter = selectedGroup)
         cursor = page.cursor
-        state.update { it.copy(sessions = visible(page.sessions), moreSessionsAvailable = page.hasMore) }
+        state.update { it.copy(sessions = visible(page.sessions), moreSessionsAvailable = page.hasMore,
+            groups = groups, selectedGroup = selectedGroup) }
+    }
+    fun selectGroup(filter: SessionGroupFilter) = operation {
+        idle()
+        selectedGroup = filter
+        reload()
+    }
+
+    fun createGroup(name: String, sessionId: String? = null) = operation {
+        idle()
+        store().sessionMetadata.createGroup(name, sessionId)
+        reload()
+    }
+
+    fun renameGroup(id: String, name: String) = operation {
+        idle()
+        store().sessionMetadata.renameGroup(id, name)
+        reload()
+    }
+
+    fun deleteGroup(id: String) = operation {
+        idle()
+        store().sessionMetadata.deleteGroup(id)
+        reload()
+    }
+
+    fun assignSessionGroup(sessionId: String, groupId: String?) = operation {
+        idle()
+        store().sessionMetadata.assignGroup(sessionId, groupId)
+        reload()
+    }
+
+    fun admitNewSession(history: SqliteRunHistory) {
+        val group = selectedGroup as? SessionGroupFilter.Group ?: return
+        idle()
+        store().sessionMetadata.assignGroup(history.sessionId, group.groupId)
     }
     fun rename(id: String, title: String?) = operation { idle(); store().sessionMetadata.rename(id,title); reload() }
     fun pin(id: String, pinned: Boolean) = operation { idle(); store().sessionMetadata.pin(id,pinned); reload() }

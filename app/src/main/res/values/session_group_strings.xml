@@ -1,0 +1,15 @@
+<resources>
+    <string name="session_group_all">All</string>
+    <string name="session_group_ungrouped">Ungrouped</string>
+    <string name="session_group_manage">Manage groups</string>
+    <string name="session_group_create">New group</string>
+    <string name="session_group_rename">Rename group</string>
+    <string name="session_group_delete">Delete group</string>
+    <string name="session_group_delete_named">Delete group %1$s</string>
+    <string name="session_group_delete_message">Delete “%1$s”? Its conversations will stay in All and Ungrouped.</string>
+    <string name="session_group_move">Move to group</string>
+    <string name="session_group_create_move">Create group and move</string>
+    <string name="session_group_name">Group name</string>
+    <string name="session_group_invalid">Use a unique name of 1–48 characters.</string>
+    <string name="session_group_limit">You can create up to 50 groups.</string>
+</resources>

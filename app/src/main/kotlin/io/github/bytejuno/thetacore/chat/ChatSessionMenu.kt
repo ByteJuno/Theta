@@ -14,18 +14,22 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.agent.run.SessionPreview
 import io.github.bytejuno.thetacore.agent.ledger.SESSION_TITLE_LIMIT
+import io.github.bytejuno.thetacore.agent.ledger.SessionGroup
 import io.github.bytejuno.thetacore.agent.ledger.normalizedSessionTitle
 
 @Composable
-internal fun ChatSessionMenu(entry: SessionPreview, enabled: Boolean, actions: ChatUiActions, delete: () -> Unit) {
+internal fun ChatSessionMenu(entry: SessionPreview, enabled: Boolean, actions: ChatUiActions,
+    groups: List<SessionGroup> = emptyList(), delete: () -> Unit) {
     val strings = uiStrings()
     var expanded by remember { mutableStateOf(false) }
     var renaming by rememberSaveable(entry.sessionId) { mutableStateOf(false) }
+    var moving by rememberSaveable(entry.sessionId) { mutableStateOf(false) }
     Box {
         IconButton(onClick = { expanded = true }, enabled = enabled, modifier = Modifier.size(48.dp)) {
             Icon(painterResource(R.drawable.ic_session_more), strings.get(R.string.session_more))
         }
         DropdownMenu(expanded && enabled, { expanded = false }) {
+            DropdownMenuItem(text = { Text(strings.get(R.string.session_group_move)) }, onClick = { expanded = false; moving = true })
             DropdownMenuItem(text = { Text(strings.get(R.string.session_rename)) }, onClick = { expanded = false; renaming = true })
             DropdownMenuItem(text = { Text(strings.get(if (entry.pinned) R.string.session_unpin else R.string.session_pin)) },
                 onClick = { expanded = false; actions.pinSession(entry.sessionId, !entry.pinned) })
@@ -36,6 +40,7 @@ internal fun ChatSessionMenu(entry: SessionPreview, enabled: Boolean, actions: C
     if (renaming) SessionRenameDialog(entry, enabled, { renaming = false }) { title ->
         actions.renameSession(entry.sessionId, title); renaming = false
     }
+    if (moving) SessionGroupMove(entry, groups, enabled, actions) { moving = false }
 }
 
 @Composable

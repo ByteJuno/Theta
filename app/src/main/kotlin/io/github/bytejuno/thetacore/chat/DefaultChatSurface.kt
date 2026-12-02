@@ -111,6 +111,7 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
                         Icon(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(34.dp), tint = Color.Unspecified)
                         Text(strings.get(R.string.app_name), style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        SessionGroupManager(state.groups, enabled, actions)
                     }
                     DrawerSearch(query, drawer.isOpen) { if (it.length <= 512) query = it }
                     FilledTonalButton(
@@ -128,6 +129,7 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
                         Spacer(Modifier.width(8.dp))
                         Text(strings.get(R.string.chat_new), style = MaterialTheme.typography.labelLarge)
                     }
+                    SessionGroupFilters(state, enabled, actions.selectGroup)
                     if (!enabled) Text(
                         strings.get(if (state.active || state.pending) R.string.chat_new_wait_for_run else R.string.chat_new_wait_for_ready),
                         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
@@ -140,7 +142,10 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     val filter = query.trim()
-                    snapshot.externalSessionGroups.forEach { group ->
+                    val externalGroups = snapshot.externalSessionGroups.takeIf {
+                        state.selectedGroup == io.github.bytejuno.thetacore.agent.ledger.SessionGroupFilter.All
+                    }.orEmpty()
+                    externalGroups.forEach { group ->
                         val groupKey = ExternalGroupKey(System.identityHashCode(group), group.id)
                         val groupState = externalStates[groupKey] ?: ExternalGroupState(loading = drawer.isOpen)
                         val visibleItems = groupState.items
@@ -262,7 +267,7 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
                         }
                     }
                     val groups = groupedSessions(state.sessions, query)
-                    if (groups.isEmpty() && snapshot.externalSessionGroups.isEmpty()) item {
+                    if (groups.isEmpty() && externalGroups.isEmpty()) item {
                         Text(strings.get(R.string.chat_no_sessions),
                             Modifier.padding(horizontal = 12.dp, vertical = 20.dp),
                             style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
@@ -288,6 +293,8 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
                                 selected = entry.sessionId == state.sessionId, enabled = enabled, actions = actions,
                                 select = { closeDrawer { actions.selectSession(entry.sessionId) } },
                                 delete = { deleting = entry.sessionId },
+                                groups = state.groups,
+                                showGroupName = state.selectedGroup == io.github.bytejuno.thetacore.agent.ledger.SessionGroupFilter.All,
                             )
                         }
                     }
