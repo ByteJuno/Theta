@@ -16,6 +16,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.Density
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.plugin.PluginManager
 import io.github.bytejuno.thetacore.plugin.market.*
 import io.github.bytejuno.thetacore.ui.theme.ThetaTheme
 import org.junit.Assert.*
@@ -68,7 +69,7 @@ class MarketDiscoverTest {
         val index = fixtureIndex()
         var selection: Pair<String, Long>? = null
         var staging by mutableStateOf(false)
-        render(content = { MarketDiscoverContent(source, index, false, null, emptyList(), emptyList(), {}, staging, false, null,
+        render(content = { MarketDiscoverContent(source, true, index, false, null, emptyList(), emptyList(), {}, staging, false, null,
             { id, version -> selection = id to version; staging = true }, { staging = false }, {}, {}) }) { activity ->
             fun node(key: Int) = rule.onNodeWithText(activity.getString(key))
             node(R.string.market_reviewed).assertExists()
@@ -94,7 +95,7 @@ class MarketDiscoverTest {
         val item = MarketInventoryItem("test.market", "Test", MarketPluginType.DATA, 1, null, false, true)
         val notice = DisabledMarketPlugin(item, "Withdrawn source")
         var disabled by mutableStateOf(true)
-        render(true, { MarketDiscoverContent(source, index, false, null, listOf(item), if (disabled) listOf(notice) else emptyList(),
+        render(true, { MarketDiscoverContent(source, true, index, false, null, listOf(item), if (disabled) listOf(notice) else emptyList(),
             { assertEquals(item, it); disabled = false }, false, false, null, { _, _ -> fail() }, {}, {}, {}) }) { activity ->
             val reenable = rule.onNodeWithText(activity.getString(R.string.market_reenable))
             reenable.assertIsDisplayed()
@@ -109,7 +110,7 @@ class MarketDiscoverTest {
     @Test fun expiredIndexDisablesInstallAndUpdate() {
         val index = fixture.verified().index
         var installed by mutableStateOf(false)
-        render(content = { MarketDiscoverContent(source, index, false, null,
+        render(content = { MarketDiscoverContent(source, true, index, false, null,
             if (installed) listOf(MarketInventoryItem("test.market", "Test", MarketPluginType.DATA, 0, null, true, true)) else emptyList(),
             emptyList(), {}, false, false, null, { _, _ -> fail() }, {}, {}, {}) }) { activity ->
             rule.onNodeWithText(activity.getString(R.string.market_expired)).assertExists()
@@ -119,12 +120,38 @@ class MarketDiscoverTest {
         }
     }
 
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun officialAndThirdPartyLabelsFollowSavedSelectionAndReset() {
+        render(content = { activity ->
+            val catalog = remember { MarketCatalog(activity, PluginManager(activity), MarketTransfer { _, _, _ ->
+                throw java.io.IOException("offline fixture")
+            }) }
+            MarketDiscoverRoute(catalog, emptyList(), emptyList(), {}, false, false, null, { _, _ -> }, {})
+        }) { activity ->
+            fun node(key: Int) = rule.onNodeWithText(activity.getString(key))
+            node(R.string.market_official).assertIsDisplayed()
+            screenshot("en-official.png")
+            node(R.string.market_configure).performClick()
+            node(R.string.market_reset_official).assertDoesNotExist()
+            val fields = rule.onAllNodes(hasSetTextAction())
+            fields[0].performTextReplacement(source.url)
+            fields[1].performTextReplacement(source.key)
+            node(R.string.market_use).performClick()
+            node(R.string.market_custom).assertIsDisplayed()
+            node(R.string.market_official).assertDoesNotExist()
+            node(R.string.market_configure).performClick()
+            node(R.string.market_reset_official).performScrollTo().performClick()
+            node(R.string.market_official).assertIsDisplayed()
+            node(R.string.market_custom).assertDoesNotExist()
+        }
+    }
+
     @Test fun customSourceNeedsHttpsAndValidPublicKey() {
         var saved: MarketSource? = null
         var editing by mutableStateOf(false)
         render(content = { activity ->
             TextButton(onClick = { editing = true }) { Text(activity.getString(R.string.market_configure)) }
-            if (editing) MarketSourceDialog(null, { editing = false }, { saved = it; editing = false })
+            if (editing) MarketSourceDialog(null, false, true, { editing = false }, { saved = it; editing = false })
         }) { activity ->
             rule.onNodeWithText(activity.getString(R.string.market_configure)).performClick()
             val fields = rule.onAllNodes(hasSetTextAction())

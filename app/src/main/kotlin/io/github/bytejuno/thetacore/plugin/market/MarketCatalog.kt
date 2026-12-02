@@ -15,6 +15,11 @@ import java.security.KeyFactory
 import java.security.spec.X509EncodedKeySpec
 import java.util.Base64
 
+internal const val OFFICIAL_MARKET_INDEX_URL = "https://bytejuno.github.io/theta-plugins/v1/index.json"
+internal const val OFFICIAL_MARKET_PUBLIC_KEY_BASE64 = "MCowBQYDK2VwAyEALhC++sN7TzDG3v0xM2gjQ9cxPUyMRyosTXpQ0+nJDSU="
+
+internal val OFFICIAL_MARKET_SOURCE = requireNotNull(MarketSource.parse(OFFICIAL_MARKET_INDEX_URL, OFFICIAL_MARKET_PUBLIC_KEY_BASE64))
+
 private fun HttpUrl.signatureUrl(): HttpUrl = newBuilder().encodedPath(encodedPath + ".sig").build()
 
 internal data class MarketSource(val url: String, val key: String) {
@@ -53,12 +58,15 @@ internal suspend fun readMarketIndex(source: MarketSource, cache: File, transpor
 /** One source and engine per manager, shared by all plugin screens. The generation also
  * binds pending confirmation to the selected trust root across edits, failures and retries. */
 internal class MarketCatalog(context: Context, private val manager: PluginManager,
-    private val transport: MarketTransfer = MarketHttp()) {
+    private val transport: MarketTransfer = MarketHttp(), val defaultSource: MarketSource? = OFFICIAL_MARKET_SOURCE) {
     private val prefs = context.getSharedPreferences("market-source", Context.MODE_PRIVATE)
     private val cache = context.cacheDir
     private val changes = Mutex()
     private val refreshes = Mutex()
-    var source by mutableStateOf(MarketSource.parse(prefs.getString("url", "").orEmpty(), prefs.getString("key", "").orEmpty()))
+    var isCustomSource by mutableStateOf(prefs.contains("url") || prefs.contains("key"))
+        private set
+    var source by mutableStateOf(if (isCustomSource)
+        MarketSource.parse(prefs.getString("url", "").orEmpty(), prefs.getString("key", "").orEmpty()) else defaultSource)
         private set
     var index by mutableStateOf<MarketIndex?>(null)
         private set
@@ -79,14 +87,16 @@ internal class MarketCatalog(context: Context, private val manager: PluginManage
     suspend fun configure(selection: MarketSource?) = withContext(NonCancellable) {
         // A confirmed edit survives leaving the route while an accepted revocation finishes.
         changes.withLock {
-            if (selection == source) return@withLock
+            val effective = selection ?: defaultSource
+            if (effective == source && isCustomSource == (selection != null)) return@withLock
             prefs.edit().putString("url", selection?.url).putString("key", selection?.key).apply()
             generation++
             index = null
             failure = null
             loading = false
-            engine = selection?.let(::engineFor)
-            source = selection
+            engine = effective?.let(::engineFor)
+            source = effective
+            isCustomSource = selection != null
         }
     }
 
