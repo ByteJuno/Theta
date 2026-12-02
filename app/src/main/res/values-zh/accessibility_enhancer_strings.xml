@@ -15,6 +15,7 @@
     <string name="accessibility_enhancer_grant_failed">未能获得增强权限，请尝试 ADB 命令或使用系统设置。</string>
     <string name="accessibility_enhancer_saved_on">自动恢复已开启</string>
     <string name="accessibility_enhancer_saved_off">自动恢复已停止</string>
+    <string name="accessibility_enhancer_retry_off">重新保存关闭设置</string>
     <string name="accessibility_enhancer_save_failed">无法保存选项。若刚关闭，当前进程已停止恢复；请在重启应用前重试保存。</string>
     <string name="accessibility_enhancer_cooling">自动恢复冷却中，请稍后重试</string>
 </resources>

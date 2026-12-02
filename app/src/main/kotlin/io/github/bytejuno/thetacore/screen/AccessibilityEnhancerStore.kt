@@ -14,9 +14,11 @@ internal class AccessibilityEnhancerStore(directory: File) {
     private val atomicFile = AtomicFile(file.toFile())
     private val shared = synchronized(states) { states.getOrPut(file.toString()) { State() } }
     val enabled = shared.enabled.asStateFlow()
+    val optOutPending = shared.optOutPending.asStateFlow()
 
     fun stopAutomatically() = synchronized(shared) {
         shared.stopped = true
+        shared.optOutPending.value = true
         shared.enabled.value = false
     }
 
@@ -57,6 +59,7 @@ internal class AccessibilityEnhancerStore(directory: File) {
                 throw IOException("Accessibility preference commit failed")
             shared.stopped = !value
             shared.enabled.value = value
+            shared.optOutPending.value = false
         } catch (failure: Exception) {
             atomicFile.failWrite(stream)
             throw failure
@@ -73,6 +76,7 @@ internal class AccessibilityEnhancerStore(directory: File) {
 
     private class State {
         val enabled = MutableStateFlow(false)
+        val optOutPending = MutableStateFlow(false)
         var stopped = false
     }
     companion object {

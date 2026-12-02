@@ -20,3 +20,10 @@
 - 真实 OEM 重绑、开机/覆盖升级广播、Root 管理器、最终模拟器回归、当前 head CI、R8、实体断电仍未验证，由独立审核端继续。
 - SettingsProvider 无跨进程 CAS；进程内 Mutex 和恢复前重读不承诺跨应用并发写的原子性。NonCancellable 只保护协程取消，不能保证进程被系统杀死后继续执行。
 - 已核对 Android13 AOSP AtomicFile；平台成熟实现不增加依赖。新证据绑定完整实现 SHA；旧 CI 和视觉证据不迁移。
+
+## 第二轮审核修复
+
+- 基于 `56d8e492133987b09b66e36c51a6bd98d97bd25b`，与上述实现提交相比仅摘要不同，采信原有适用测试证据。
+- GPU 界面探针复现撤销增强权限后关闭保存失败的死路，当前进程已停止但磁盘仍为 true，开关与重试按钮数量均为 0，首次 1 项测试失败。修复为共享待保存状态及中英文关闭重试按钮，页面重建后仍可重试。
+- 首次修复定向检查 18 项、失败 0。最终代码运行 `AccessibilityOptOutProbe`、`AccessibilityEnhancerStoreTest`、`AccessibilityEnhancementUiTest`、`AccessibilityEnhancementRootTest`、`DevicePermissionsTest`，GPU 回执为 GRADLE_EXIT=0，22 项、失败 0。探针确认页面重建后有 1 个重试按钮，点击后磁盘为 false 且待保存状态清除。探针和原始输出不入 Git。
+- 中英文 18 个资源键成对，git diff --check 通过。当前修复视觉未验证，待测场景为保存失败后的重试按钮及中英文小屏大字体布局。最终提交的模拟器回归由外层脚本执行。

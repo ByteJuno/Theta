@@ -27,6 +27,7 @@ internal fun AccessibilityEnhancementControls() {
     val context = LocalContext.current
     val runtime = remember(context) { AccessibilityEnhancerRuntime.get(context) }
     val enabled by runtime.store.enabled.collectAsState()
+    val optOutPending by runtime.store.optOutPending.collectAsState()
     val rootState by RootRuntime.permissionCheck.collectAsState()
     var granted by remember { mutableStateOf(hasWriteSecureSettings(context)) }
     var busy by remember { mutableStateOf(false) }
@@ -36,6 +37,19 @@ internal fun AccessibilityEnhancementControls() {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         granted = hasWriteSecureSettings(context)
         scope.launch { withContext(Dispatchers.IO) { runtime.store.load() } }
+    }
+    fun save(value: Boolean) {
+        if (saving) return
+        saving = true
+        if (!value) runtime.store.stopAutomatically()
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { runtime.store.setEnabled(value) }
+                message = if (value) R.string.accessibility_enhancer_saved_on else R.string.accessibility_enhancer_saved_off
+            } catch (cancelled: CancellationException) { throw cancelled
+            } catch (_: Exception) { message = R.string.accessibility_enhancer_save_failed
+            } finally { saving = false }
+        }
     }
     AccessibilityEnhancementContent(granted, enabled, busy || rootState.inFlight, saving, message,
         accessibilityAdbCommand(context.packageName),
@@ -64,18 +78,12 @@ internal fun AccessibilityEnhancementControls() {
                     busy = false
                 }
             }
-        }, toggle = { value ->
-            if (!value) runtime.store.stopAutomatically()
-            scope.launch {
-                saving = true
-                try {
-                    withContext(Dispatchers.IO) { runtime.store.setEnabled(value) }
-                    message = if (value) R.string.accessibility_enhancer_saved_on else R.string.accessibility_enhancer_saved_off
-                } catch (cancelled: CancellationException) { throw cancelled
-                } catch (_: Exception) { message = R.string.accessibility_enhancer_save_failed
-                } finally { saving = false }
-            }
-        })
+        }, toggle = ::save)
+    if (optOutPending && !saving) {
+        TextButton(onClick = { save(false) }) {
+            Text(uiStrings().get(R.string.accessibility_enhancer_retry_off))
+        }
+    }
 }
 
 @Composable

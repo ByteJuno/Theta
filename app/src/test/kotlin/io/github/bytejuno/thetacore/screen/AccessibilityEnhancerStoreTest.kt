@@ -101,8 +101,12 @@ class AccessibilityEnhancerStoreTest {
             assertFalse(store.load())
             assertThrows(java.io.IOException::class.java) { store.setEnabled(false) }
             assertFalse(store.enabled.value)
+            assertTrue(AccessibilityEnhancerStore(root).optOutPending.value)
             sidecar.delete()
             assertFalse(store.load())
+            store.setEnabled(false)
+            assertFalse(AccessibilityEnhancerStore(root).optOutPending.value)
+            assertEquals("{\"keepAliveEnabled\":false}\n", root.resolve(AccessibilityEnhancerStore.FILE_NAME).readText())
         }
     }
 

@@ -15,6 +15,7 @@
     <string name="accessibility_enhancer_grant_failed">Permission was not granted. Try the ADB command or system settings.</string>
     <string name="accessibility_enhancer_saved_on">Automatic recovery enabled</string>
     <string name="accessibility_enhancer_saved_off">Automatic recovery stopped</string>
+    <string name="accessibility_enhancer_retry_off">Retry saving automatic recovery as off</string>
     <string name="accessibility_enhancer_save_failed">Could not save this choice. Recovery remains stopped if you turned it off; retry before restarting the app.</string>
     <string name="accessibility_enhancer_cooling">Please wait before another automatic recovery attempt</string>
 </resources>
