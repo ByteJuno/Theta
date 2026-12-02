@@ -10,6 +10,15 @@ import android.content.ComponentName
 import android.service.notification.NotificationListenerService
 import android.provider.Settings
 import android.service.notification.StatusBarNotification
+import io.github.bytejuno.thetacore.sdk.ToolEnv
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -49,17 +58,54 @@ class NotificationAndroidTest {
         assertNotNull(extractRecentNotification(context, notification { extras.putBoolean("android.sensitive", false) }))
     }
 
+    @Test fun rejectedUpdateRemovesPreviousEntryFromToolResults() = runBlocking {
+        val history = NotificationHistory({ true }, initiallyEnabled = true)
+        val tool = RecentNotificationsTool(history, context::getString)
+        val env = ToolEnv("run", "session", "call", true, { _, _ -> })
+        suspend fun count() = tool.call(buildJsonObject {}, env).structured!!
+            .jsonObject.getValue("notifications").jsonArray.size
+        fun post(sbn: StatusBarNotification) = history.record(sbn.key) { extractRecentNotification(context, sbn) }
+
+        for ((key, value) in listOf(
+            Notification.EXTRA_TEXT to "验证码",
+            Notification.EXTRA_TEXT to "x".repeat(16_385),
+            Notification.EXTRA_TITLE to "Security code",
+            Notification.EXTRA_TITLE to "x".repeat(4097),
+            Notification.EXTRA_BIG_TEXT to "Password reset",
+            Notification.EXTRA_BIG_TEXT to "x".repeat(16_385),
+        )) {
+            post(notification())
+            assertEquals(1, count())
+            post(notification {
+                extras.putString(Notification.EXTRA_BIG_TEXT, "A3B7C9")
+                extras.putString(key, value)
+            })
+            assertEquals(key, 0, count())
+        }
+        assertEquals("Expanded delivery update", extractRecentNotification(context, notification {
+            extras.putString(Notification.EXTRA_BIG_TEXT, "Expanded delivery update")
+        })!!.text)
+    }
+
     @Test fun atomicPreferenceIsDefaultOffAndPersistsOnlyOneBit() {
         val directory = Files.createTempDirectory("notification-preference").toFile()
+        val file = directory.resolve("notification-history-enabled")
+        fun openStore(check: (NotificationPreference) -> Unit) {
+            val job = SupervisorJob()
+            try {
+                check(NotificationPreference(directory, CoroutineScope(Dispatchers.IO + job)))
+            } finally { runBlocking { job.cancelAndJoin() } }
+        }
         try {
-            val preference = NotificationPreference(directory)
-            assertFalse(preference.read()); preference.write(true)
-            assertTrue(NotificationPreference(directory).read())
-            assertArrayEquals(byteArrayOf(1), directory.resolve("notification-history-enabled").readBytes())
-            preference.write(false); assertFalse(NotificationPreference(directory).read())
-            directory.resolve("notification-history-enabled").writeText("corrupt")
-            assertFalse(NotificationPreference(directory).read())
-            assertEquals(listOf("notification-history-enabled"), directory.list()!!.toList())
+            openStore { assertFalse(it.read()); it.write(true) }
+            assertArrayEquals(byteArrayOf(1), file.readBytes())
+            openStore { assertTrue(it.read()); it.write(false) }
+            assertArrayEquals(byteArrayOf(0), file.readBytes())
+            openStore { assertFalse(it.read()) }
+            file.writeText("corrupt")
+            openStore { assertFalse(it.read()); it.write(true) }
+            assertArrayEquals(byteArrayOf(1), file.readBytes())
+            assertEquals(listOf(file.name), directory.list()!!.toList())
         } finally { directory.deleteRecursively() }
     }
 

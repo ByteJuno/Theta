@@ -49,14 +49,16 @@ internal fun extractRecentNotification(context: Context, sbn: StatusBarNotificat
             (key.contains("sensitive", true) || key.contains("redact", true)) &&
                 @Suppress("DEPRECATION") (extras.get(key) != false)
         }) return null
-        val title = (extras.getCharSequence(Notification.EXTRA_TITLE) ?: "")
-        val body = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
-            ?: (extras.getCharSequence(Notification.EXTRA_TEXT) ?: "")
-        // Inspect the entire accepted text before truncating; oversized payloads fail closed.
-        if (title.length > 4096 || body.length > 16_384) return null
-        val titleText = title.toString(); val bodyText = body.toString()
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE) ?: ""
+        val text = extras.getCharSequence(Notification.EXTRA_TEXT) ?: ""
+        val expanded = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
+        if (title.length > 4096 || text.length > 16_384 || (expanded?.length ?: 0) > 16_384) return null
+        // A sensitivity marker can appear only in the collapsed version of an expanded message.
+        if (sensitiveNotificationText.containsMatchIn(title) || sensitiveNotificationText.containsMatchIn(text) ||
+            (expanded != null && sensitiveNotificationText.containsMatchIn(expanded))) return null
+        val titleText = title.toString()
+        val bodyText = (expanded ?: text).toString()
         if (titleText.isBlank() && bodyText.isBlank()) return null
-        if (sensitiveNotificationText.containsMatchIn(titleText) || sensitiveNotificationText.containsMatchIn(bodyText)) return null
         val label = try {
             context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(sbn.packageName, 0))
                 .take(128).toString()
