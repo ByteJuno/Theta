@@ -64,9 +64,9 @@ internal class FloatingProgressRuntime(private val host: Application,
     private val window = FloatingProgressWindow(host, ::stop, {
         runCatching { host.startActivity(floatingTaskIntent(host)) }
             .onFailure { android.util.Log.w("ThetaOverlay", "Unable to open task: ${it.javaClass.simpleName}") }
-    })
+    }, onWindowLost = ::windowLost)
     var onOverlayActiveChanged: ((Boolean) -> Unit)? = null
-    private val state = FloatingProgressState(window::render).apply {
+    private val state: FloatingProgressState = FloatingProgressState(window::render).apply {
         onOverlayOwnedChanged = { owned -> onOverlayActiveChanged?.invoke(owned) }
     }
     val isOverlayActive: Boolean get() = state.overlayOwned
@@ -74,6 +74,8 @@ internal class FloatingProgressRuntime(private val host: Application,
     private var progress: TaskProgress? = null
     private val started = mutableSetOf<Activity>()
     private var installed = false
+
+    private fun windowLost() = state.windowLost()
 
     fun install() {
         if (installed) return

@@ -46,7 +46,7 @@ internal fun floatingPosition(
 
 /** A bounded native window avoids giving an overlay its own Activity or Compose lifecycle. */
 internal class FloatingProgressWindow(private val context: Context, private val stop: (FloatingTask) -> Unit,
-    private val open: () -> Unit) {
+    private val open: () -> Unit, private val onWindowLost: () -> Unit = {}) {
     private val manager = context.getSystemService(WindowManager::class.java)
     private var view: FloatingProgressView? = null
     private var configuration: Configuration? = null
@@ -61,8 +61,8 @@ internal class FloatingProgressWindow(private val context: Context, private val 
         setTitle(context.getString(R.string.floating_progress_title))
     }
 
-    fun render(task: FloatingTask?) {
-        if (task == null) { remove(); return }
+    fun render(task: FloatingTask?): Boolean {
+        if (task == null) { remove(); return false }
         try {
             if (configuration != context.resources.configuration) remove()
             val current = view ?: FloatingProgressView(context, stop, open).also { created ->
@@ -78,6 +78,7 @@ internal class FloatingProgressWindow(private val context: Context, private val 
             android.util.Log.w("ThetaOverlay", "Overlay unavailable: ${error.javaClass.simpleName}")
             remove() // Notification progress continues even if permission was revoked mid-update.
         }
+        return view != null
     }
 
     private fun remove() {
@@ -104,7 +105,7 @@ internal class FloatingProgressWindow(private val context: Context, private val 
         if (params.x == next.x && params.y == next.y) return
         params.x = next.x; params.y = next.y
         try { manager.updateViewLayout(current, params) }
-        catch (_: RuntimeException) { remove() }
+        catch (_: RuntimeException) { remove(); onWindowLost() }
     }
 }
 
@@ -134,6 +135,7 @@ internal class FloatingProgressView(context: Context, stop: (FloatingTask) -> Un
         status.apply {
             textSize = 13.5f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            minWidth = context.dp(48)
             minHeight = context.dp(48)
             gravity = Gravity.CENTER_VERTICAL
             setPadding(context.dp(2), context.dp(4), context.dp(10), context.dp(4))
@@ -211,7 +213,7 @@ internal class FloatingProgressView(context: Context, stop: (FloatingTask) -> Un
         }
         task = value
         val text = when (value.phase) {
-            TaskPhase.TOOL -> localizedToolTitle(context, value.toolName.orEmpty())
+            TaskPhase.TOOL -> localizedToolTitle(context, value.toolName, value.builtinToolKey)
                 .ifBlank { context.getString(R.string.floating_progress_model) }
             TaskPhase.APPROVAL -> context.getString(R.string.floating_progress_approval)
             TaskPhase.RECOVERY -> context.getString(R.string.floating_progress_recovery)

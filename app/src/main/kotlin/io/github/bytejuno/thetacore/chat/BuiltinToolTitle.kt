@@ -14,12 +14,8 @@ internal fun builtinToolTitle(name: String, record: InvocationRecord?): Int? {
     return if (definition.source == Source.FIRST_PARTY) builtinTitleForKey(definition.toolKey) else null
 }
 
-internal fun localizedToolTitle(context: Context, name: String): String {
-    val trimmed = name.trim()
-    if (trimmed.isEmpty()) return ""
-    val resource = builtinToolTitle(trimmed, null) ?: builtinTitleForKey("host/$trimmed")
-    return if (resource != null) context.getString(resource) else trimmed.take(80)
-}
+internal fun localizedToolTitle(context: Context, name: String?, builtinToolKey: String?): String =
+    builtinToolKey?.let(::builtinTitleForKey)?.let { context.getString(it) } ?: name.orEmpty().trim().take(80)
 
 private fun builtinTitleForKey(key: String): Int? = when (key) {
     "host/screen_capture" -> R.string.chat_builtin_screen_capture

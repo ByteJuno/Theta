@@ -137,12 +137,16 @@ class FloatingProgressViewTest {
         assertEquals(app.dp(6), window.params.y)
 
         val view = FloatingProgressView(app, {}, {})
-        view.bind(FloatingTask("run", TaskPhase.TOOL, "host_screen_tap"))
+        view.bind(FloatingTask("run", TaskPhase.TOOL, "host_screen_tap", "host/screen_tap"))
         assertEquals(app.getString(io.github.bytejuno.thetacore.R.string.chat_builtin_screen_tap), view.status.text.toString())
         view.measure(
             View.MeasureSpec.makeMeasureSpec(app.dp(400), View.MeasureSpec.AT_MOST),
             View.MeasureSpec.makeMeasureSpec(app.dp(200), View.MeasureSpec.AT_MOST),
         )
         assertTrue("Expected compact centered capsule width <= 264dp, got ${view.measuredWidth}", view.measuredWidth <= app.dp(264))
+        view.bind(FloatingTask("run", TaskPhase.TOOL, "i_i_i"))
+        view.measure(View.MeasureSpec.makeMeasureSpec(app.dp(320), View.MeasureSpec.AT_MOST),
+            View.MeasureSpec.makeMeasureSpec(app.dp(640), View.MeasureSpec.AT_MOST))
+        assertTrue(view.status.measuredWidth >= app.dp(48))
     }
 }

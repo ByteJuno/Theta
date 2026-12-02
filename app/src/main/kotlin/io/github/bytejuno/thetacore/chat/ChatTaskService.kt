@@ -168,7 +168,7 @@ internal class AndroidChatTaskPresence(private val context: Context,
         promote: Boolean,
         startedAtEpochMs: Long = this.startedAtEpochMs,
     ): Notification {
-        val toolTitle = (progress as? ChatTaskProgress.Tool)?.let { localizedToolTitle(context, it.name) }.orEmpty()
+        val toolTitle = (progress as? ChatTaskProgress.Tool)?.let { localizedToolTitle(context, it.name, it.builtinToolKey) }.orEmpty()
         val headline = if (progress is ChatTaskProgress.Tool && toolTitle.isNotBlank()) {
             toolTitle
         } else if (progress is ChatTaskProgress.Tool) {

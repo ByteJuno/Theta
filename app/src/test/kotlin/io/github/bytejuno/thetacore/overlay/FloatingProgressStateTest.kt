@@ -13,7 +13,7 @@ import org.junit.Test
 
 class FloatingProgressStateTest {
     private var visible: FloatingTask? = null
-    private fun state() = FloatingProgressState { visible = it }.apply { enabled(true); permission(true) }
+    private fun state() = FloatingProgressState { visible = it; it != null }.apply { enabled(true); permission(true) }
     private fun task(phase: TaskPhase = TaskPhase.MODEL, tool: String? = null, id: String = "run") = OutputTaskProgress(id, phase, tool)
 
     @Test fun idleAndForegroundChatStayHiddenButBackgroundAndScreenChainAreVisible() {
@@ -83,7 +83,7 @@ class FloatingProgressStateTest {
         for (action in listOf("screen_capture", "screen_tap", "screen_long_press", "screen_swipe"))
           for (outcome in listOf("success", "failure", "cancel")) {
             val events = mutableListOf<String>()
-            val s = FloatingProgressState { events += if (it == null) "hidden" else "visible" }
+            val s = FloatingProgressState { events += if (it == null) "hidden" else "visible"; it != null }
             s.enabled(true); s.permission(true); s.present(task()); events.clear()
             val backend = object : ScreenControlBackend {
                 override val ready = true
@@ -149,7 +149,7 @@ class FloatingProgressStateTest {
 
     @Test fun overlayOwnershipStaysStableAcrossTransientCaptureHides() {
         val ownedEvents = mutableListOf<Boolean>()
-        val s = FloatingProgressState {}.apply { onOverlayOwnedChanged = { ownedEvents += it } }
+        val s = FloatingProgressState { it != null }.apply { onOverlayOwnedChanged = { ownedEvents += it } }
         s.enabled(true); s.permission(true)
         assertTrue(ownedEvents.isEmpty())
         s.present(task())
@@ -158,6 +158,25 @@ class FloatingProgressStateTest {
         s.afterCapture()
         assertEquals(listOf(true), ownedEvents)
         s.present(null)
+        assertEquals(listOf(true, false), ownedEvents)
+    }
+
+    @Test fun failedAttachmentLeavesLiveUpdateAvailableUntilTheNextSuccessfulRender() {
+        var acceptWindow = false
+        val ownedEvents = mutableListOf<Boolean>()
+        val state = FloatingProgressState { it != null && acceptWindow }
+        state.onOverlayOwnedChanged = { ownedEvents += it }
+        state.enabled(true)
+        state.permission(true)
+        state.present(task())
+        state.beforeCapture()
+        state.afterCapture()
+        assertFalse(state.overlayOwned)
+        assertTrue(ownedEvents.isEmpty())
+        acceptWindow = true
+        state.present(task())
+        assertTrue(state.overlayOwned)
+        state.windowLost()
         assertEquals(listOf(true, false), ownedEvents)
     }
 }

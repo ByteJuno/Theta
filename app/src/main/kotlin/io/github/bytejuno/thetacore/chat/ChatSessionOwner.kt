@@ -568,7 +568,7 @@ internal class ChatSessionOwner(
                 check(active?.isActive == true && mutable.value.executionId == executionId)
                 val record = requireNotNull(host.ledger.get(callId))
                 check(record.input.runId == activeRunId && record.input.sessionId == history!!.sessionId)
-                try { runOverrides.presence(presence).update(executionId, ChatTaskProgress.Tool(record.input.definition?.modelName.orEmpty())) }
+                try { runOverrides.presence(presence).update(executionId, record.toolProgress()) }
                 catch (error: Exception) {
                     report(error)
                     active?.cancel(CancellationException("Tool foreground admission failed", error))

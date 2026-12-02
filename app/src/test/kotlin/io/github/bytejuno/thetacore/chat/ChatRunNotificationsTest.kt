@@ -31,7 +31,9 @@ class ChatRunNotificationsTest {
         val startedAt = 1_700_000_000_000L
         val expectedTitles = mapOf(
             ChatTaskProgress.Model to app.getString(R.string.chat_task_title_model),
-            ChatTaskProgress.Tool("host_screen_tap") to app.getString(R.string.chat_builtin_screen_tap),
+            ChatTaskProgress.Tool("host_screen_tap", "host/screen_tap") to app.getString(R.string.chat_builtin_screen_tap),
+            ChatTaskProgress.Tool("host_screen_tap_979df1570ec1", "host/screen_tap") to app.getString(R.string.chat_builtin_screen_tap),
+            ChatTaskProgress.Tool("host_screen_tap") to "host_screen_tap",
             ChatTaskProgress.Tool("calendar") to "calendar",
         )
         for ((phase, title) in expectedTitles) {
@@ -57,7 +59,7 @@ class ChatRunNotificationsTest {
 
         // When the floating capsule owns the top slot, Live Update is suppressed to avoid duplicate top capsules.
         presence.setSuppressLiveUpdate(true)
-        val suppressed = presence.notification("token", ChatTaskProgress.Tool("host_screen_tap"), promote = true, startedAtEpochMs = startedAt)
+        val suppressed = presence.notification("token", ChatTaskProgress.Tool("host_screen_tap", "host/screen_tap"), promote = true, startedAtEpochMs = startedAt)
         assertFalse(suppressed.extras.getBoolean("android.requestPromotedOngoing"))
         assertNull(suppressed.shortCriticalText)
         assertEquals(app.getString(R.string.chat_builtin_screen_tap), suppressed.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
