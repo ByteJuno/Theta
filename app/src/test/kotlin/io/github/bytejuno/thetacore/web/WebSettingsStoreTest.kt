@@ -79,6 +79,20 @@ class WebSettingsStoreTest {
         } finally { root.deleteRecursively() }
     }
 
+    @Test fun explicitDuckDuckGoRecordRoundTripsAndRequiresFixedEndpointAndEmptyKey() = runBlocking<Unit> {
+        val root = Files.createTempDirectory("web-explicit-default").toFile()
+        try {
+            val cipher = cipher(); val default = WebSearchSettings.default()
+            opened(root, cipher) { it.save(default) }
+            opened(root, cipher) { store ->
+                val saved = store.read().value!!
+                assertEquals(SearchBackend.DUCKDUCKGO, saved.backend); assertEquals(default.endpoint, saved.endpoint); assertEquals("", saved.key)
+            }
+            assertThrows(IllegalArgumentException::class.java) { WebSearchSettings(default.backend, "https://other.test", "") }
+            assertThrows(IllegalArgumentException::class.java) { WebSearchSettings(default.backend, default.endpoint, "key") }
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun invalidKeyCanBeClearedThenReconfiguredAfterColdStartWithoutReadOrClearRecovery() = runBlocking {
         val root = Files.createTempDirectory("web-recovery-test").toFile()
         try {
