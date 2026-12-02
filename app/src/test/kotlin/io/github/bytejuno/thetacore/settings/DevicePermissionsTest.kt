@@ -143,11 +143,15 @@ class DevicePermissionsTest {
 
     @Test fun serviceConnectionAndDisconnectionPublishPassiveReadiness() {
         val service = Robolectric.buildService(ThetaAccessibilityService::class.java).create().get()
+        val generation = ThetaAccessibilityService.connectionGeneration.value
         assertFalse(ThetaAccessibilityService.readiness.value)
         org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(service, "onServiceConnected")
         assertTrue(ThetaAccessibilityService.readiness.value)
+        assertEquals(generation + 1, ThetaAccessibilityService.connectionGeneration.value)
         service.onUnbind(Intent())
         assertFalse(ThetaAccessibilityService.readiness.value)
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(service, "onServiceConnected")
+        assertEquals(generation + 2, ThetaAccessibilityService.connectionGeneration.value)
         org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(service, "onServiceConnected"); service.onDestroy()
         assertFalse(ThetaAccessibilityService.readiness.value)
     }

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_enhancer_granted">Enhancement permission granted</string>
+    <string name="accessibility_enhancer_not_granted">Enhancement permission not granted</string>
+    <string name="accessibility_enhancer_restart">Enable / restart accessibility</string>
+    <string name="accessibility_enhancer_grant_help">Optional: grant once using Root or ADB. Automatic recovery uses Android settings, never a background Root request.</string>
+    <string name="accessibility_enhancer_grant_root">Grant enhancement via Root (once)</string>
+    <string name="accessibility_enhancer_copy">Copy ADB command</string>
+    <string name="accessibility_enhancer_copied">ADB command copied</string>
+    <string name="accessibility_enhancer_keep_alive">Keep accessibility ready</string>
+    <string name="accessibility_enhancer_keep_alive_help">Off by default. When enabled, restore only Theta accessibility on startup, reboot, update or screen control. Other services stay unchanged. Turning this off stops automatic recovery, not an already connected service.</string>
+    <string name="accessibility_enhancer_ready">Accessibility is connected</string>
+    <string name="accessibility_enhancer_timeout">Android did not confirm a new connection. Try the system accessibility settings.</string>
+    <string name="accessibility_enhancer_write_failed">Could not update accessibility settings. Use system settings instead.</string>
+    <string name="accessibility_enhancer_grant_failed">Permission was not granted. Try the ADB command or system settings.</string>
+    <string name="accessibility_enhancer_saved_on">Automatic recovery enabled</string>
+    <string name="accessibility_enhancer_saved_off">Automatic recovery stopped</string>
+    <string name="accessibility_enhancer_retry_off">Retry saving automatic recovery as off</string>
+    <string name="accessibility_enhancer_save_failed">Could not save this choice. Recovery remains stopped if you turned it off; retry before restarting the app.</string>
+    <string name="accessibility_enhancer_cooling">Please wait before another automatic recovery attempt</string>
+</resources>

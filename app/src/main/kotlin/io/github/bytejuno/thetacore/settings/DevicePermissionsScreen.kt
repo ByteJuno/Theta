@@ -51,6 +51,7 @@ internal fun DevicePermissionsScreen(back: () -> Unit,
             scope.launch { checkPermission(context) }
         }, openAccessibility = { settingsFailed = !openAccessibilitySettings(context) },
         openOverlay = { settingsFailed = !openFloatingPermissionSettings(context) },
+        accessibilityContent = { AccessibilityEnhancementControls() },
         notificationContent = { io.github.bytejuno.thetacore.notification.NotificationPermissionCard() })
 }
 
@@ -59,6 +60,7 @@ internal fun DevicePermissionsContent(status: DevicePermissionsStatus, checkStat
     settingsFailed: Boolean, back: () -> Unit, checkRoot: () -> Unit,
     openAccessibility: () -> Unit, openOverlay: () -> Unit,
     notificationContent: @Composable () -> Unit = {},
+    accessibilityContent: @Composable () -> Unit = {},
 ) {
     val strings = uiStrings()
     SettingsPage(strings.get(R.string.device_permissions_title), back) {
@@ -99,6 +101,7 @@ internal fun DevicePermissionsContent(status: DevicePermissionsStatus, checkStat
         PermissionCard(R.string.device_accessibility_title,
             if (status.accessibility) R.string.device_accessibility_ready else R.string.device_accessibility_not_ready, status.accessibility) {
             OutlinedButton(onClick = openAccessibility) { Text(strings.get(R.string.device_accessibility_open)) }
+            accessibilityContent()
         }
         PermissionCard(R.string.device_overlay_title, when (status.overlay) {
             true -> R.string.settings_allowed
