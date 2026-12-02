@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_enhancer_granted">增强权限已授权</string>
+    <string name="accessibility_enhancer_not_granted">增强权限未授权</string>
+    <string name="accessibility_enhancer_restart">一键开启 / 重启无障碍</string>
+    <string name="accessibility_enhancer_grant_help">可选：通过 Root 或 ADB 一次授权。自动恢复只使用 Android 系统设置，不会在后台请求 Root。</string>
+    <string name="accessibility_enhancer_grant_root">通过 Root 授予增强权限（一次性）</string>
+    <string name="accessibility_enhancer_copy">复制 ADB 授权命令</string>
+    <string name="accessibility_enhancer_copied">ADB 命令已复制</string>
+    <string name="accessibility_enhancer_keep_alive">无障碍自动保持</string>
+    <string name="accessibility_enhancer_keep_alive_help">默认关闭。开启后在启动、重启、更新或控屏需要时，仅恢复 Theta 自身的无障碍服务，不影响其他应用。关闭后停止自动恢复，不会断开已连接的服务。</string>
+    <string name="accessibility_enhancer_ready">无障碍服务已连接</string>
+    <string name="accessibility_enhancer_timeout">系统未确认新的服务连接，请尝试在系统无障碍设置中重新开启。</string>
+    <string name="accessibility_enhancer_write_failed">无法更新无障碍配置，请使用系统设置开启。</string>
+    <string name="accessibility_enhancer_grant_failed">未能获得增强权限，请尝试 ADB 命令或使用系统设置。</string>
+    <string name="accessibility_enhancer_saved_on">自动恢复已开启</string>
+    <string name="accessibility_enhancer_saved_off">自动恢复已停止</string>
+    <string name="accessibility_enhancer_retry_off">重新保存关闭设置</string>
+    <string name="accessibility_enhancer_save_failed">无法保存选项。若刚关闭，当前进程已停止恢复；请在重启应用前重试保存。</string>
+    <string name="accessibility_enhancer_cooling">自动恢复冷却中，请稍后重试</string>
+</resources>

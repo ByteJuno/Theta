@@ -39,6 +39,18 @@ internal object RootRuntime {
     /** User action only. Keep the guard until RootBridge has joined actual process cleanup. */
     suspend fun checkPermission(context: Context,
         backend: RootBackend = SuRootBackend(File(context.noBackupFilesDir, "root-calls")),
+    ): RootPermissionCheck? = executePermissionCommand(context, backend, "id -u") { it.stdout.trim() == "0" }
+
+    suspend fun grantAccessibilityEnhancement(context: Context,
+        backend: RootBackend = SuRootBackend(File(context.noBackupFilesDir, "root-calls")),
+        timeoutMs: Long = 30_000,
+    ): RootPermissionCheck? = executePermissionCommand(context, backend,
+        io.github.bytejuno.thetacore.screen.accessibilityGrantCommand(context.packageName), timeoutMs) {
+        io.github.bytejuno.thetacore.screen.hasWriteSecureSettings(context)
+    }
+
+    private suspend fun executePermissionCommand(context: Context, backend: RootBackend,
+        command: String, timeoutMs: Long = 30_000, confirmed: (RootResult) -> Boolean,
     ): RootPermissionCheck? {
         val previous = permissionState.value
         if (previous.inFlight || !permissionState.compareAndSet(previous, RootPermissionState(inFlight = true))) return null
@@ -55,10 +67,10 @@ internal object RootRuntime {
                         }) }
                     },
                     onCleanupComplete = { cleanupConfirmed = true },
-                ).execute("id -u")
+                ).execute(command, timeoutMs)
             }
             val answer = when {
-                result.outcome == RootOutcome.COMPLETED && result.exitCode == 0 && result.stdout.trim() == "0" -> RootPermissionCheck.CONFIRMED
+                result.outcome == RootOutcome.COMPLETED && result.exitCode == 0 && confirmed(result) -> RootPermissionCheck.CONFIRMED
                 result.outcome == RootOutcome.DENIED -> RootPermissionCheck.DENIED
                 result.outcome == RootOutcome.UNAVAILABLE -> RootPermissionCheck.UNAVAILABLE
                 result.outcome == RootOutcome.TIMED_OUT -> RootPermissionCheck.TIMED_OUT
