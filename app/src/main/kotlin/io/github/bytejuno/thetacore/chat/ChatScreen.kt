@@ -4,5 +4,10 @@ import androidx.compose.runtime.Composable
 import io.github.bytejuno.thetacore.ThetaApplication
 
 @Composable
-internal fun ChatScreen(host: ThetaApplication, drafts: ChatComposerDrafts, resumed: Boolean = true, onPlugins: () -> Unit) =
-    ChatRoute(host, drafts, resumed, onPlugins = onPlugins)
+internal fun ChatScreen(
+    host: ThetaApplication,
+    drafts: ChatComposerDrafts,
+    resumed: Boolean = true,
+    onOpenExternalSession: (io.github.bytejuno.thetacore.sdk.ExternalSessionGroup, String) -> Unit = { _, _ -> },
+    onPlugins: () -> Unit,
+) = ChatRoute(host, drafts, resumed, onOpenExternalSession = onOpenExternalSession, onPlugins = onPlugins)

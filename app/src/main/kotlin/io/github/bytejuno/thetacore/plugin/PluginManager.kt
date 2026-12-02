@@ -20,6 +20,7 @@ import io.github.bytejuno.thetacore.sdk.PluginPrefs
 import io.github.bytejuno.thetacore.sdk.PluginSecrets
 import java.util.IdentityHashMap
 import kotlinx.serialization.json.JsonObject
+import io.github.bytejuno.thetacore.sdk.ExternalSessionGroup
 import io.github.bytejuno.thetacore.sdk.PluginContext
 import io.github.bytejuno.thetacore.sdk.Registration
 import io.github.bytejuno.thetacore.sdk.SettingsPage
@@ -61,6 +62,10 @@ internal class ManagedPlugin(val manifest: PluginManifest, state: PluginState) {
     val pages: List<SettingsPage>
         get() = runtime?.takeIf { it.active && !it.context.faults.hasFault() }
             ?.context?.extensions?.filterIsInstance<SettingsPage>().orEmpty()
+
+    val externalSessionGroups: List<ExternalSessionGroup>
+        get() = runtime?.takeIf { it.active && !it.context.faults.hasFault() }
+            ?.context?.extensions?.filterIsInstance<ExternalSessionGroup>().orEmpty()
 
     val entryCapacityExceeded: Boolean
         get() = runtime?.takeIf { it.active }?.context?.entryCapacityExceeded == true

@@ -4,6 +4,7 @@ import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.provider.ModelSelectionState
 import io.github.bytejuno.thetacore.provider.ModelRef
+import io.github.bytejuno.thetacore.sdk.ExternalSessionGroup
 import kotlinx.serialization.json.JsonObject
 
 /** App-only read projection. No owner, store or mutable draft is exposed to the surface. */
@@ -15,6 +16,7 @@ internal data class ChatUiSnapshot(
     val stream: String,
     val draft: ChatDraftSnapshot,
     val enabledPlugins: Int,
+    val externalSessionGroups: List<ExternalSessionGroup> = emptyList(),
 )
 internal data class ChatDraftSnapshot(val text: String, val images: List<PendingUserImage>, val error: Int?,
     val documents: List<ComposerDocument> = emptyList(), val importing: Boolean = false)
@@ -60,4 +62,5 @@ internal data class ChatUiActions(
     val appendSpeech: (String) -> Unit = {},
     val devicePermissions: () -> Unit = {},
     val personas: () -> Unit = {},
+    val openExternalSession: (ExternalSessionGroup, String) -> Unit = { _, _ -> },
 )
