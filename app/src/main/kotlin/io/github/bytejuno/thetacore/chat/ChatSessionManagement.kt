@@ -52,7 +52,9 @@ internal class ChatSessionManagement(
         val metadata = store().sessionMetadata
         val groups = metadata.listGroups()
         val group = selectedGroup as? SessionGroupFilter.Group
-        if (group != null && groups.none { it.id == group.groupId }) selectedGroup = SessionGroupFilter.All
+        if (groups.isEmpty() || (group != null && groups.none { it.id == group.groupId })) {
+            selectedGroup = SessionGroupFilter.All
+        }
         val page = metadata.page(query = query, groupFilter = selectedGroup)
         cursor = page.cursor
         state.update { it.copy(sessions = visible(page.sessions), moreSessionsAvailable = page.hasMore,
