@@ -1,0 +1,151 @@
+package io.github.bytejuno.thetacore.ui.plugins
+
+import android.app.Application
+import android.content.ActivityNotFoundException
+import android.content.ContextWrapper
+import android.content.Intent
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.unit.Density
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.plugin.market.*
+import io.github.bytejuno.thetacore.ui.theme.ThetaTheme
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.util.Base64
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [33], qualifiers = "en-w360dp-h640dp-mdpi")
+class MarketDiscoverTest {
+    @get:Rule val rule = createEmptyComposeRule()
+    private val fixture = MarketFixture()
+    private val source = MarketSource.parse("https://example.org/index.json", Base64.getEncoder().encodeToString(fixture.key.public.encoded))!!
+    private fun fixtureIndex(revoked: Boolean = false) = fixture.verified(fixture.json(expires = Long.MAX_VALUE, revoked = revoked)).index
+
+    private fun render(dark: Boolean = false, content: @Composable (ComponentActivity) -> Unit, check: (ComponentActivity) -> Unit) {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        val activity = controller.get()
+        try {
+            val view = ComposeView(activity)
+            activity.setContentView(view)
+            view.setContent {
+                CompositionLocalProvider(LocalDensity provides Density(1f, if (dark) 1.4f else 1f)) {
+                    ThetaTheme(systemDark = dark) { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        Column { content(activity) }
+                    } }
+                }
+            }
+            rule.waitForIdle()
+            check(activity)
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    private fun screenshot(name: String) {
+        System.getenv("THETA_MARKET_UI_EVIDENCE")?.let { dir ->
+            File(dir, name).outputStream().use {
+                check(rule.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+            }
+        }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun verifiedListingSearchFiltersAndStaging() {
+        val index = fixtureIndex()
+        var selection: Pair<String, Long>? = null
+        var staging by mutableStateOf(false)
+        render(content = { MarketDiscoverContent(source, index, false, null, emptyList(), emptyList(), {}, staging, false, null,
+            { id, version -> selection = id to version; staging = true }, { staging = false }, {}, {}) }) { activity ->
+            fun node(key: Int) = rule.onNodeWithText(activity.getString(key))
+            node(R.string.market_reviewed).assertExists()
+            node(R.string.market_single).assertExists()
+            screenshot("en-discover.png")
+            node(R.string.plugins_filter_code).performClick()
+            node(R.string.market_no_matches).assertExists()
+            node(R.string.plugins_filter_all).performClick()
+            val search = rule.onNode(hasSetTextAction())
+            search.performTextInput("missing")
+            node(R.string.market_no_matches).assertExists()
+            search.performTextReplacement("author")
+            node(R.string.install).performScrollTo().performClick()
+            assertEquals("test.market" to 1L, selection)
+            node(R.string.cancel).assertIsDisplayed().performClick()
+            node(R.string.market_downloading).assertDoesNotExist()
+        }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "zh-w360dp-h640dp-mdpi")
+    fun revokedDisclosureAndManualReenableInChinese() {
+        val index = fixtureIndex(true)
+        val item = MarketInventoryItem("test.market", "Test", MarketPluginType.DATA, 1, null, false, true)
+        val notice = DisabledMarketPlugin(item, "Withdrawn source")
+        var disabled by mutableStateOf(true)
+        render(true, { MarketDiscoverContent(source, index, false, null, listOf(item), if (disabled) listOf(notice) else emptyList(),
+            { assertEquals(item, it); disabled = false }, false, false, null, { _, _ -> fail() }, {}, {}, {}) }) { activity ->
+            val reenable = rule.onNodeWithText(activity.getString(R.string.market_reenable))
+            reenable.assertIsDisplayed()
+            screenshot("zh-dark-withdrawal.png")
+            reenable.performClick().assertDoesNotExist()
+            rule.onNodeWithText("已审查此版本的源码").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText("已下架").performScrollTo().assertIsNotEnabled()
+            rule.onNodeWithText(notice.reason).assertExists()
+        }
+    }
+
+    @Test fun expiredIndexDisablesInstallAndUpdate() {
+        val index = fixture.verified().index
+        var installed by mutableStateOf(false)
+        render(content = { MarketDiscoverContent(source, index, false, null,
+            if (installed) listOf(MarketInventoryItem("test.market", "Test", MarketPluginType.DATA, 0, null, true, true)) else emptyList(),
+            emptyList(), {}, false, false, null, { _, _ -> fail() }, {}, {}, {}) }) { activity ->
+            rule.onNodeWithText(activity.getString(R.string.market_expired)).assertExists()
+            rule.onNodeWithText("Install").performScrollTo().assertIsNotEnabled()
+            rule.runOnIdle { installed = true }
+            rule.onNodeWithText("Update").performScrollTo().assertIsNotEnabled()
+        }
+    }
+
+    @Test fun customSourceNeedsHttpsAndValidPublicKey() {
+        var saved: MarketSource? = null
+        var editing by mutableStateOf(false)
+        render(content = { activity ->
+            TextButton(onClick = { editing = true }) { Text(activity.getString(R.string.market_configure)) }
+            if (editing) MarketSourceDialog(null, { editing = false }, { saved = it; editing = false })
+        }) { activity ->
+            rule.onNodeWithText(activity.getString(R.string.market_configure)).performClick()
+            val fields = rule.onAllNodes(hasSetTextAction())
+            val use = rule.onNodeWithText(activity.getString(R.string.market_use))
+            fields[0].performTextInput("http://example.org/index.json")
+            fields[1].performTextInput(source.key)
+            use.assertIsNotEnabled()
+            fields[0].performTextReplacement(source.url)
+            fields[1].performTextReplacement("invalid")
+            use.assertIsNotEnabled()
+            fields[1].performTextReplacement(source.key)
+            use.assertIsEnabled().performClick()
+            assertEquals(source, saved)
+            val attempts = mutableListOf<Intent>()
+            val missing = object : ContextWrapper(activity) {
+                override fun startActivity(intent: Intent) { attempts += intent; throw ActivityNotFoundException() }
+            }
+            assertFalse(openMarketLink(missing, "file:///report"))
+            assertFalse(openMarketLink(missing, source.url))
+            assertEquals(Intent.ACTION_VIEW, attempts.single().action)
+            assertEquals(source.url, attempts.single().dataString)
+        }
+    }
+}

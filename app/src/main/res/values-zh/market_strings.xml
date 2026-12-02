@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="market_installed">已安装</string>
+    <string name="market_discover">发现扩展</string>
+    <string name="market_custom">第三方索引</string>
+    <string name="market_configure">配置第三方索引</string>
+    <string name="market_empty_title">尚未配置官方索引</string>
+    <string name="market_empty_detail">要浏览扩展，请添加你信任的维护者提供的索引和公钥。</string>
+    <string name="market_refresh">刷新索引</string>
+    <string name="market_loading">正在校验索引…</string>
+    <string name="market_downloading">正在下载并校验扩展包…</string>
+    <string name="market_load_failed">无法校验索引。请检查地址、公钥和网络连接，然后刷新。</string>
+    <string name="market_expired">索引不在有效期内。请刷新后再安装或更新。</string>
+    <string name="market_recovery">恢复模式下无法安装扩展。</string>
+    <string name="market_search">搜索扩展</string>
+    <string name="market_hook">Hook</string>
+    <string name="market_no_matches">没有匹配的扩展</string>
+    <string name="market_revoked">已下架</string>
+    <string name="market_incompatible">当前宿主不支持</string>
+    <string name="market_update">更新</string>
+    <string name="market_by">作者：%1$s</string>
+    <string name="market_version">版本 %1$s</string>
+    <string name="market_reviewed">已审查此版本的源码</string>
+    <string name="market_single">单人审查</string>
+    <string name="market_dual">双人审查</string>
+    <string name="market_source">查看源码</string>
+    <string name="market_report">反馈问题</string>
+    <string name="market_link_failed">没有可打开此链接的应用。</string>
+    <string name="market_source_help">请使用可信的 HTTPS 索引及其 Base64 编码的 Ed25519 公钥（X.509）。签名文件位于同一路径，文件名末尾加 .sig。该维护者可以停用你设备上已下架的扩展。</string>
+    <string name="market_url">索引地址</string>
+    <string name="market_key">Ed25519 公钥</string>
+    <string name="market_invalid">请输入有效的 HTTPS 文件地址和 Ed25519 公钥。</string>
+    <string name="market_remove">移除索引</string>
+    <string name="market_use">使用此索引</string>
+    <string name="market_disabled_name">%1$s 因下架已停用</string>
+    <string name="market_reenable">手动重新启用</string>
+    <string name="market_authority">我知道此索引的维护者可以远程停用已下架的扩展包，我可以手动重新启用。</string>
+</resources>

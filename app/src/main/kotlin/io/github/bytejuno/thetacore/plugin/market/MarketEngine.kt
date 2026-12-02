@@ -13,6 +13,7 @@ import java.io.File
 internal class MarketEngine(
     private val manager: PluginManager, private val downloader: MarketDownloader,
     trustedKeys: List<ByteArray>, private val now: () -> Long = System::currentTimeMillis,
+    private val sourceAvailable: () -> Boolean = { true },
 ) {
     private val keys = trustedKeys.map { it.copyOf() }
     private val refresh = Mutex()
@@ -28,11 +29,13 @@ internal class MarketEngine(
     }
 
     suspend fun stage(id: String, versionCode: Long, session: PluginImportSession): MarketStage {
+        dataRequire(sourceAvailable(), "Market source unavailable")
         val snapshot = current ?: throw PluginPackageException("No verified market index")
         val (entry, version) = snapshot.selection(id, versionCode, now())
         dataRequire(entry.type != MarketPluginType.HOOK, "Hook package staging is not supported by this host")
         dataRequire(version.apiLevel <= THETA_API_LEVEL, "Unsupported market API level", PluginFailureReason.UNSUPPORTED_API)
         val confirmation = MarketConfirmation(entry, version) {
+            dataRequire(sourceAvailable(), "Market source unavailable")
             val latest = current ?: throw PluginPackageException("No verified market index")
             val (newEntry, newVersion) = latest.selection(id, versionCode, now())
             dataRequire(newEntry.type == entry.type && newVersion == version, "Market selection changed; confirm again")

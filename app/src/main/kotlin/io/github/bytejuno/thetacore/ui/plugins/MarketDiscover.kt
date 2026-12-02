@@ -1,0 +1,190 @@
+package io.github.bytejuno.thetacore.ui.plugins
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.UiText
+import io.github.bytejuno.thetacore.uiStrings
+import io.github.bytejuno.thetacore.plugin.market.*
+import io.github.bytejuno.thetacore.sdk.THETA_API_LEVEL
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineStart
+
+@Composable
+internal fun MarketDiscoverRoute(catalog: MarketCatalog, inventory: List<MarketInventoryItem>, notices: List<DisabledMarketPlugin>,
+    reenable: (MarketInventoryItem) -> Unit, staging: Boolean, blocked: Boolean, error: UiText?,
+    stage: (String, Long) -> Unit, cancel: () -> Unit) {
+    val source = catalog.source
+    var editing by remember { mutableStateOf(false) }
+    var refresh by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(catalog, source, refresh) { if (source != null) catalog.refresh(source) }
+    MarketDiscoverContent(source, catalog.index, catalog.loading, catalog.failure, inventory, notices, reenable,
+        staging, blocked, error, stage, cancel, { editing = true }, { refresh++ })
+    if (editing) MarketSourceDialog(source, { editing = false }) {
+        editing = false
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { catalog.configure(it) }
+    }
+}
+
+@Composable
+internal fun MarketDiscoverContent(source: MarketSource?, index: MarketIndex?, loading: Boolean, failure: Int?,
+    inventory: List<MarketInventoryItem>, notices: List<DisabledMarketPlugin>, reenable: (MarketInventoryItem) -> Unit,
+    staging: Boolean, blocked: Boolean, error: UiText?, stage: (String, Long) -> Unit, cancel: () -> Unit,
+    configure: () -> Unit, refresh: () -> Unit) {
+    val tokens = LocalThetaThemeTokens.current
+    val context = LocalContext.current
+    val strings = uiStrings()
+    var query by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf<MarketPluginType?>(null) }
+    val expired by produceState(index != null && System.currentTimeMillis() > index.expiresAtEpochMs, index) {
+        value = false
+        if (index != null) {
+            val remaining = index.expiresAtEpochMs - System.currentTimeMillis()
+            if (remaining >= 0) delay(remaining + 1)
+            value = true
+        }
+    }
+    val entries = remember(index, query, filter) { index?.entries.orEmpty().filter { item ->
+        (filter == null || item.type == filter) && listOf(item.name, item.id, item.author, item.summary).any { it.contains(query.trim(), true) }
+    } }
+    if (staging) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = tokens.pageInset)) {
+            Text(stringResource(R.string.market_downloading))
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            TextButton(onClick = cancel) { Text(stringResource(R.string.cancel)) }
+        }
+    }
+    LazyColumn(Modifier.fillMaxWidth().navigationBarsPadding(), contentPadding = PaddingValues(horizontal = tokens.pageInset, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(tokens.contentGap)) {
+        if (notices.isNotEmpty()) item { Column { MarketNotices(notices, reenable) } }
+        if (source == null) item {
+            PluginCard {
+                Text(stringResource(R.string.market_empty_title), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.market_empty_detail))
+                FilledTonalButton(onClick = configure) { Text(stringResource(R.string.market_configure)) }
+            }
+        } else item {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
+                TextButton(onClick = configure, enabled = !staging) { Text(stringResource(R.string.market_custom)) }
+                TextButton(onClick = refresh, enabled = !loading && !staging) { Text(stringResource(R.string.market_refresh)) }
+            }
+        }
+        if (loading) item {
+            Column {
+                Text(stringResource(R.string.market_loading))
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+        }
+        if (failure != null || expired) item { Text(stringResource(failure ?: R.string.market_expired), color = MaterialTheme.colorScheme.error) }
+        if (blocked) item { Text(stringResource(R.string.market_recovery)) }
+        if (error != null) item { Text(strings.get(error), color = MaterialTheme.colorScheme.error) }
+        if (index != null) {
+            item {
+                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text(stringResource(R.string.market_search)) })
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
+                    (listOf(null) + MarketPluginType.entries).forEach { type ->
+                        FilterChip(filter == type, { filter = type }, label = { Text(stringResource(type.label())) })
+                    }
+                }
+            }
+            if (entries.isEmpty()) item { Text(stringResource(R.string.market_no_matches)) }
+            items(entries, key = { it.id }) { entry ->
+                val installed = inventory.find { it.id == entry.id }
+                MarketListing(entry, index.reviewModel, installed, !blocked && !expired && !loading && !staging && failure == null,
+                    stage, { openMarketLink(context, it) })
+            }
+        }
+    }
+}
+
+private fun MarketPluginType?.label() = when (this) {
+    MarketPluginType.CODE -> R.string.plugins_filter_code
+    MarketPluginType.DATA -> R.string.plugins_filter_data
+    MarketPluginType.HOOK -> R.string.market_hook
+    null -> R.string.plugins_filter_all
+}
+
+@Composable
+private fun MarketListing(entry: MarketPluginEntry, model: MarketReviewModel, installed: MarketInventoryItem?, available: Boolean,
+    stage: (String, Long) -> Unit, open: (String) -> Boolean) {
+    // Prefer the latest installable version. If every compatible version was withdrawn, explain why.
+    val version = remember(entry) {
+        val compatible = entry.versions.filter { it.apiLevel <= THETA_API_LEVEL }
+        compatible.filterNot { it.revocation.revoked }.maxByOrNull { it.versionCode } ?: compatible.maxByOrNull { it.versionCode }
+    }
+    val withdrawal = if (entry.revocation.revoked) entry.revocation else version?.revocation?.takeIf { it.revoked }
+    val action = when {
+        withdrawal != null -> R.string.market_revoked
+        version == null || entry.type == MarketPluginType.HOOK || (installed != null && installed.type != entry.type) -> R.string.market_incompatible
+        installed == null -> R.string.install
+        installed.version >= version.versionCode -> R.string.market_installed
+        else -> R.string.market_update
+    }
+    var linkFailed by remember(entry) { mutableStateOf(false) }
+    PluginCard {
+        Text(entry.name, style = MaterialTheme.typography.titleMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PluginBadge(stringResource(entry.type.label()))
+            Text(stringResource(R.string.market_by, entry.author), style = MaterialTheme.typography.bodyMedium)
+        }
+        Text(entry.summary)
+        if (version != null) {
+            Text(stringResource(R.string.market_version, version.version), style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.market_reviewed), style = MaterialTheme.typography.bodyMedium)
+            val single = model == MarketReviewModel.SINGLE_MAINTAINER || entry.type == MarketPluginType.DATA
+            Text(stringResource(if (single) R.string.market_single else R.string.market_dual), style = MaterialTheme.typography.labelMedium)
+        }
+        withdrawal?.reason?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        Button(onClick = { version?.let { stage(entry.id, it.versionCode) } },
+            enabled = available && action in listOf(R.string.install, R.string.market_update)) { Text(stringResource(action)) }
+        FlowRow {
+            TextButton(onClick = { linkFailed = !open(version?.repositoryUrl ?: entry.repositoryUrl) }) { Text(stringResource(R.string.market_source)) }
+            TextButton(onClick = { linkFailed = !open(entry.reportUrl) }) { Text(stringResource(R.string.market_report)) }
+        }
+        if (linkFailed) Text(stringResource(R.string.market_link_failed), color = MaterialTheme.colorScheme.error)
+    }
+}
+
+internal fun openMarketLink(context: Context, raw: String): Boolean {
+    val address = try { marketUrl(raw) } catch (_: Exception) { return false }
+    return try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address.toString())).addCategory(Intent.CATEGORY_BROWSABLE))
+        true
+    } catch (_: ActivityNotFoundException) { false } catch (_: SecurityException) { false }
+}
+
+@Composable
+internal fun MarketSourceDialog(source: MarketSource?, dismiss: () -> Unit, save: (MarketSource?) -> Unit) {
+    var url by remember(source) { mutableStateOf(source?.url.orEmpty()) }
+    var key by remember(source) { mutableStateOf(source?.key.orEmpty()) }
+    val valid = remember(url, key) { MarketSource.parse(url, key) }
+    AlertDialog(onDismissRequest = dismiss, modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(0.92f),
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        title = { Text(stringResource(R.string.market_custom)) }, text = {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.market_source_help))
+            OutlinedTextField(url, { if (it.length <= 2048) url = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.market_url)) })
+            OutlinedTextField(key, { if (it.length <= 256) key = it }, Modifier.fillMaxWidth(), maxLines = 4, label = { Text(stringResource(R.string.market_key)) })
+            if (valid == null && url.isNotBlank() && key.isNotBlank()) Text(stringResource(R.string.market_invalid), color = MaterialTheme.colorScheme.error)
+            if (source != null) TextButton(onClick = { save(null) }) { Text(stringResource(R.string.market_remove)) }
+        }
+    }, confirmButton = { TextButton(enabled = valid != null, onClick = { valid?.let(save) }) { Text(stringResource(R.string.market_use)) } },
+        dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } })
+}

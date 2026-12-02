@@ -46,6 +46,82 @@ class MarketManagerTest {
         } finally { scope.cancel(); root.deleteRecursively() }
     }
 
+    @Test fun customSourceRefreshRequiresExactSignatureAndCannotReuseFailedOrExpiredIndex() = exercise { context, f ->
+        val url = "https://example.org/releases/index.json?channel=stable"
+        val source = checkNotNull(MarketSource.parse(url, java.util.Base64.getEncoder().encodeToString(f.key.public.encoded)))
+        var bytes = f.json(expires = f.now + 100_000).toByteArray()
+        var signature = f.sign(bytes)
+        val requests = mutableListOf<String>()
+        val manager = PluginManager(context)
+        val catalog = MarketCatalog(context, manager, MarketTransfer { address, file, limit ->
+            requests += address
+            val expected = if (address == url) MARKET_INDEX_MAX_BYTES.toLong() else 64L
+            assertEquals(expected, limit)
+            file.writeBytes(if (address == url) bytes else signature)
+        })
+        assertNull(catalog.source)
+        catalog.refresh(source)
+        assertTrue(requests.isEmpty())
+        catalog.configure(source)
+        assertEquals(source, MarketCatalog(context, manager).source)
+        catalog.refresh(source)
+        assertEquals(listOf(url, "https://example.org/releases/index.json.sig?channel=stable"), requests)
+        assertEquals("test.market", catalog.index!!.entries.single().id)
+        signature[0] = signature[0].inc()
+        catalog.refresh(source)
+        assertNull(catalog.index)
+        assertEquals(io.github.bytejuno.thetacore.R.string.market_load_failed, catalog.failure)
+        try { catalog.stage("test.market", 1, PluginImportSession()); fail("invalid source staged") }
+        catch (_: PluginPackageException) { }
+        bytes = f.json(expires = f.now - 1).toByteArray()
+        signature = f.sign(bytes)
+        catalog.refresh(source)
+        assertNull(catalog.index)
+        assertEquals(io.github.bytejuno.thetacore.R.string.market_expired, catalog.failure)
+        catalog.configure(null)
+        assertNull(MarketCatalog(context, manager).source)
+        assertTrue(context.cacheDir.listFiles().orEmpty().none { it.name.startsWith("market-index-") })
+    }
+
+    @Test fun customSourceLengthIncludesEncodedPathAndSignatureSuffix() = exercise { _, f ->
+        val key = java.util.Base64.getEncoder().encodeToString(f.key.public.encoded)
+        val prefix = "https://example.org/"
+        val limit = prefix + "a".repeat(2048 - prefix.length - ".sig".length)
+        assertNotNull(MarketSource.parse(limit, key))
+        assertNull(MarketSource.parse(limit + "a", key))
+        assertNull(MarketSource.parse(prefix + "\u6587/".repeat(210) + "index.json", key))
+    }
+
+    @Test fun removingSourceDuringDownloadPersistsAndDiscardsTheLateIndex() = exercise { context, f ->
+        val url = "https://example.org/index.json"
+        val source = checkNotNull(MarketSource.parse(url, java.util.Base64.getEncoder().encodeToString(f.key.public.encoded)))
+        val raw = f.json(expires = f.now + 100_000).toByteArray()
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val manager = PluginManager(context)
+        val catalog = MarketCatalog(context, manager, MarketTransfer { address, file, _ ->
+            started.complete(Unit)
+            release.await()
+            file.writeBytes(if (address == url) raw else f.sign(raw))
+        })
+        catalog.configure(source)
+        coroutineScope {
+            val refresh = launch { catalog.refresh(source) }
+            started.await()
+            try {
+                val edit = launch(start = CoroutineStart.UNDISPATCHED) { catalog.configure(null) }
+                assertTrue("source edit waited for download", edit.isCompleted)
+                assertNull(MarketCatalog(context, manager).source)
+                assertFalse(catalog.loading)
+            } finally {
+                release.complete(Unit)
+            }
+            refresh.join()
+        }
+        assertNull(catalog.index)
+        assertNull(catalog.failure)
+    }
+
     @Test fun stageRequiresBothConfirmationsAndRevocationUsesNormalDisableWithManualReenable() = exercise { context, f ->
         val manager = PluginManager(context)
         val bytes = f.bundle()
