@@ -9,10 +9,13 @@ import io.github.bytejuno.thetacore.plugin.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import okhttp3.HttpUrl
 import java.io.File
 import java.security.KeyFactory
 import java.security.spec.X509EncodedKeySpec
 import java.util.Base64
+
+private fun HttpUrl.signatureUrl(): HttpUrl = newBuilder().encodedPath(encodedPath + ".sig").build()
 
 internal data class MarketSource(val url: String, val key: String) {
     fun publicKey(): ByteArray = Base64.getDecoder().decode(key)
@@ -21,6 +24,8 @@ internal data class MarketSource(val url: String, val key: String) {
         fun parse(url: String, key: String): MarketSource? = try {
             val address = marketUrl(url.trim())
             require(address.pathSegments.last().isNotEmpty() && key.length <= 256)
+            // The transport validates the encoded URL, including the longer signature path.
+            marketUrl(address.signatureUrl().toString())
             val bytes = Base64.getDecoder().decode(key.trim())
             val spki = X509EncodedKeySpec(bytes)
             require(KeyFactory.getInstance("Ed25519").generatePublic(spki).encoded.contentEquals(bytes))
@@ -34,7 +39,7 @@ internal data class MarketSource(val url: String, val key: String) {
 internal suspend fun readMarketIndex(source: MarketSource, cache: File, transport: MarketTransfer): Pair<ByteArray, ByteArray> =
     withContext(Dispatchers.IO) {
         val url = marketUrl(source.url)
-        val signatureUrl = url.newBuilder().encodedPath(url.encodedPath + ".sig").build()
+        val signatureUrl = url.signatureUrl()
         suspend fun read(address: String, limit: Int): ByteArray {
             val file = File.createTempFile("market-index-", ".tmp", cache)
             try {

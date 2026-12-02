@@ -83,6 +83,15 @@ class MarketManagerTest {
         assertTrue(context.cacheDir.listFiles().orEmpty().none { it.name.startsWith("market-index-") })
     }
 
+    @Test fun customSourceLengthIncludesEncodedPathAndSignatureSuffix() = exercise { _, f ->
+        val key = java.util.Base64.getEncoder().encodeToString(f.key.public.encoded)
+        val prefix = "https://example.org/"
+        val limit = prefix + "a".repeat(2048 - prefix.length - ".sig".length)
+        assertNotNull(MarketSource.parse(limit, key))
+        assertNull(MarketSource.parse(limit + "a", key))
+        assertNull(MarketSource.parse(prefix + "\u6587/".repeat(210) + "index.json", key))
+    }
+
     @Test fun removingSourceDuringDownloadPersistsAndDiscardsTheLateIndex() = exercise { context, f ->
         val url = "https://example.org/index.json"
         val source = checkNotNull(MarketSource.parse(url, java.util.Base64.getEncoder().encodeToString(f.key.public.encoded)))
