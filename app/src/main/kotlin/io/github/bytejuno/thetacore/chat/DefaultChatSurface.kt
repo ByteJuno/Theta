@@ -26,8 +26,24 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.agent.ledger.ApprovalMode
+import io.github.bytejuno.thetacore.sdk.ExternalSessionGroup
+import io.github.bytejuno.thetacore.sdk.ExternalSessionItem
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+
+private data class ExternalGroupKey(val identity: Int, val id: String)
+private enum class ExternalRowKind { HEADER, LOADING, FAILED, EMPTY, DIVIDER }
+private data class ExternalRowKey(val group: ExternalGroupKey, val kind: ExternalRowKind)
+private data class ExternalItemKey(val group: ExternalGroupKey, val itemId: String)
+
+private data class ExternalGroupState(
+    val loading: Boolean = false,
+    val items: List<ExternalSessionItem> = emptyList(),
+    val failed: Boolean = false,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -45,8 +61,27 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
     var query by rememberSaveable { mutableStateOf("") }
     var modelSheet by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
+    var externalStates by remember { mutableStateOf<Map<ExternalGroupKey, ExternalGroupState>>(emptyMap()) }
+    var externalRefreshSeq by remember { mutableIntStateOf(0) }
     val enabled = !state.active && !state.pending && !state.loading && !snapshot.models.saving && !snapshot.persona.busy
     LaunchedEffect(drawer.isOpen, query) { if (drawer.isOpen) actions.searchSessions(query) }
+    LaunchedEffect(drawer.isOpen, snapshot.externalSessionGroups, externalRefreshSeq) {
+        if (!drawer.isOpen || snapshot.externalSessionGroups.isEmpty()) return@LaunchedEffect
+        snapshot.externalSessionGroups.forEach { group ->
+            val key = ExternalGroupKey(System.identityHashCode(group), group.id)
+            launch {
+                val previous = externalStates[key]
+                externalStates = externalStates + (key to (previous?.copy(loading = true, failed = false) ?: ExternalGroupState(loading = true)))
+                val loaded = runCatching {
+                    withContext(Dispatchers.IO) { withTimeout(10_000L) { group.loadSessions() } }
+                }
+                externalStates = externalStates + (key to loaded.fold(
+                    onSuccess = { ExternalGroupState(loading = false, items = it, failed = false) },
+                    onFailure = { ExternalGroupState(loading = false, items = previous?.items.orEmpty(), failed = true) },
+                ))
+            }
+        }
+    }
     fun closeDrawer(action: () -> Unit) { scope.launch { drawer.close(); action() } }
     BackHandler(drawer.isOpen) { scope.launch { drawer.close() } }
     ModalNavigationDrawer(drawerState = drawer, drawerContent = {
@@ -85,8 +120,128 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
+                    val filter = query.trim()
+                    snapshot.externalSessionGroups.forEach { group ->
+                        val groupKey = ExternalGroupKey(System.identityHashCode(group), group.id)
+                        val groupState = externalStates[groupKey] ?: ExternalGroupState(loading = drawer.isOpen)
+                        val visibleItems = groupState.items.filter { item ->
+                            filter.isEmpty() ||
+                                item.title.contains(filter, ignoreCase = true) ||
+                                item.subtitle.contains(filter, ignoreCase = true)
+                        }
+                        item(key = ExternalRowKey(groupKey, ExternalRowKind.HEADER)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    group.groupTitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.primary,
+                                )
+                                TextButton(
+                                    onClick = { externalRefreshSeq++ },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                    modifier = Modifier.heightIn(min = 32.dp),
+                                ) {
+                                    Text(
+                                        strings.get(R.string.external_sessions_refresh),
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                }
+                            }
+                        }
+                        if (groupState.loading && visibleItems.isEmpty()) {
+                            item(key = ExternalRowKey(groupKey, ExternalRowKind.LOADING)) {
+                                Text(
+                                    strings.get(R.string.external_sessions_loading),
+                                    Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant,
+                                )
+                            }
+                        } else if (groupState.failed && visibleItems.isEmpty()) {
+                            item(key = ExternalRowKey(groupKey, ExternalRowKind.FAILED)) {
+                                Text(
+                                    strings.get(R.string.external_sessions_failed),
+                                    Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.error,
+                                )
+                            }
+                        } else if (visibleItems.isEmpty()) {
+                            item(key = ExternalRowKey(groupKey, ExternalRowKind.EMPTY)) {
+                                Text(
+                                    strings.get(R.string.external_sessions_empty),
+                                    Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant,
+                                )
+                            }
+                        } else {
+                            items(visibleItems, key = { ExternalItemKey(groupKey, it.id) }) { entry ->
+                                NavigationDrawerItem(
+                                    selected = false,
+                                    onClick = { closeDrawer { actions.openExternalSession(group, entry.id) } },
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = NavigationDrawerItemDefaults.colors(
+                                        unselectedContainerColor = Color.Transparent,
+                                    ),
+                                    label = {
+                                        Column {
+                                            Text(
+                                                entry.title,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                            )
+                                            if (entry.subtitle.isNotBlank()) {
+                                                Text(
+                                                    entry.subtitle,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = colors.onSurfaceVariant,
+                                                )
+                                            }
+                                        }
+                                    },
+                                    badge = {
+                                        if (entry.badge.isNotBlank()) {
+                                            val badgeBg = when {
+                                                entry.attention -> colors.errorContainer
+                                                entry.active -> colors.primaryContainer
+                                                else -> colors.surfaceVariant
+                                            }
+                                            val badgeFg = when {
+                                                entry.attention -> colors.onErrorContainer
+                                                entry.active -> colors.onPrimaryContainer
+                                                else -> colors.onSurfaceVariant
+                                            }
+                                            Surface(shape = CircleShape, color = badgeBg) {
+                                                Text(
+                                                    entry.badge,
+                                                    Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = badgeFg,
+                                                )
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                        item(key = ExternalRowKey(groupKey, ExternalRowKind.DIVIDER)) {
+                            HorizontalDivider(
+                                Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                color = colors.outlineVariant.copy(alpha = 0.5f),
+                            )
+                        }
+                    }
                     val groups = groupedSessions(state.sessions, query)
-                    if (groups.isEmpty()) item {
+                    if (groups.isEmpty() && snapshot.externalSessionGroups.isEmpty()) item {
                         Text(strings.get(R.string.chat_no_sessions),
                             Modifier.padding(horizontal = 12.dp, vertical = 20.dp),
                             style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)

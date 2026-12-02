@@ -73,4 +73,23 @@ class ScreenCaptureTest {
         } finally { bitmap.recycle() }
         assertThrows(IllegalArgumentException::class.java) { decodeScreenCapture(byteArrayOf(1, 2, 3)) }
     }
+
+    @Test fun flagSecureDetectorFlagsBlackContentWithStatusBarWithoutFalsePositivesOnDarkMode() {
+        val w = 734
+        val h = 1600
+        // Simulated FLAG_SECURE blackout: white status bar (top 5%) & gesture bar (bottom 3%), pure black middle.
+        assertTrue(isLikelyFlagSecureBlack(w, h) { _, y ->
+            if (y < 80 || y > 1550) 0xffffffff.toInt() else 0xff000000.toInt()
+        })
+        // Dark-mode app: #141414 background (RGB 20,20,20) with white text bands -> must NOT flag as FLAG_SECURE.
+        assertFalse(isLikelyFlagSecureBlack(w, h) { _, y ->
+            if (y % 40 < 4) 0xffeeeeee.toInt() else 0xff141414.toInt()
+        })
+        // Pure OLED black background with bright white text lines (~5% bright pixels) -> must NOT flag as FLAG_SECURE.
+        assertFalse(isLikelyFlagSecureBlack(w, h) { _, y ->
+            if (y % 20 == 0) 0xffffffff.toInt() else 0xff000000.toInt()
+        })
+        // Normal colorful screen -> must NOT flag.
+        assertFalse(isLikelyFlagSecureBlack(w, h) { _, _ -> 0xfff5f5f5.toInt() })
+    }
 }

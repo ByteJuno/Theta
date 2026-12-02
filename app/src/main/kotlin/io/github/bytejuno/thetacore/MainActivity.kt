@@ -52,6 +52,7 @@ import io.github.bytejuno.thetacore.plugin.PluginPackageException
 import io.github.bytejuno.thetacore.plugin.StagedPlugin
 import io.github.bytejuno.thetacore.plugin.detectHostEnvironmentSafely
 import io.github.bytejuno.thetacore.plugin.openAccessibilitySettings
+import io.github.bytejuno.thetacore.sdk.ExternalSessionGroup
 import io.github.bytejuno.thetacore.sdk.SettingsPage
 import java.io.IOException
 import kotlinx.coroutines.launch
@@ -139,6 +140,7 @@ private fun ThetaCoreApp(
     val drafts = io.github.bytejuno.thetacore.chat.rememberChatComposerDrafts(application.chat)
     val scope = rememberCoroutineScope()
     var openPage by remember { mutableStateOf<SettingsPage?>(null) }
+    var openExternalSession by remember { mutableStateOf<Pair<ExternalSessionGroup, String>?>(null) }
     val requests = remember(manager) { PluginImportRequests(manager::closeImport) }
     DisposableEffect(requests) { onDispose { requests.cancel() } }
     var dataPage by remember { mutableStateOf<ManagedPluginData?>(null) }
@@ -173,6 +175,7 @@ private fun ThetaCoreApp(
     fun leavePage() {
         pageLease.beforeRender(null)
         openPage = null
+        openExternalSession = null
         dataPage = null
     }
 
@@ -265,10 +268,18 @@ private fun ThetaCoreApp(
     val activePage = openPage?.takeIf { page -> manager.plugins.any { it.pages.any { p -> p === page } } }
     LaunchedEffect(activePage) { if (activePage == null) openPage = null }
 
+    val activeExternalSession = openExternalSession?.takeIf { (group, _) ->
+        manager.plugins.any { it.externalSessionGroups.any { g -> g === group } }
+    }
+    LaunchedEffect(activeExternalSession) { if (activeExternalSession == null) openExternalSession = null }
+
     val activeDataPage = dataPage?.takeIf { manager.isDataPageActive(it) }
     LaunchedEffect(activeDataPage) { if (activeDataPage == null) dataPage = null }
     val selectedOwner = activeDataPage?.selection?.manifest?.id
         ?: activePage?.let { page -> manager.plugins.firstOrNull { it.pages.any { candidate -> candidate === page } }?.manifest?.id }
+        ?: activeExternalSession?.let { (group, _) ->
+            manager.plugins.firstOrNull { it.externalSessionGroups.any { candidate -> candidate === group } }?.manifest?.id
+        }
     // Journal BEFORE plugin Content, including a retained Activity returning from another
     // Activity. A stopped/non-owner host list must never clear the foreground journal.
     val pageAdmitted = resumed && pageLease.beforeRender(selectedOwner)
@@ -277,7 +288,7 @@ private fun ThetaCoreApp(
         Surface(modifier = Modifier.fillMaxSize()) {
             Column(modifier = Modifier.safeDrawingPadding()) {
                 io.github.bytejuno.thetacore.entry.PendingQuickShareNotice()
-                if ((activeDataPage != null || activePage != null) && !pageAdmitted) {
+                if ((activeDataPage != null || activePage != null || activeExternalSession != null) && !pageAdmitted) {
                     Text(if (!resumed || !pageLease.ownsPage) strings.get(R.string.plugin_page_paused)
                         else strings.get(R.string.plugin_page_journal_blocked))
                     TextButton(onClick = { leavePage() }) { Text(strings.get(R.string.back_to_plugins)) }
@@ -287,8 +298,26 @@ private fun ThetaCoreApp(
                 } else if (activePage != null) {
                     BackHandler { leavePage() }
                     activePage.Content()
+                } else if (activeExternalSession != null) {
+                    BackHandler { leavePage() }
+                    activeExternalSession.first.SessionDetail(activeExternalSession.second) { leavePage() }
                 } else if (!showPlugins) {
-                    androidx.compose.runtime.key(fullChatRequest) { io.github.bytejuno.thetacore.chat.ChatScreen(application, drafts, resumed) { showPlugins = true } }
+                    androidx.compose.runtime.key(fullChatRequest) {
+                        io.github.bytejuno.thetacore.chat.ChatScreen(
+                            host = application,
+                            drafts = drafts,
+                            resumed = resumed,
+                            onPlugins = { showPlugins = true },
+                            onOpenExternalSession = { group, sessionId ->
+                                val owner = manager.plugins.firstOrNull { it.externalSessionGroups.any { candidate -> candidate === group } }
+                                if (owner != null && pageLease.beforeRender(owner.manifest.id)) {
+                                    openExternalSession = group to sessionId
+                                } else {
+                                    error = uiText(R.string.page_journal_failed)
+                                }
+                            },
+                        )
+                    }
                 } else {
                     BackHandler { showPlugins = false }
                     io.github.bytejuno.thetacore.ui.plugins.PluginsScreen(

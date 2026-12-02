@@ -18,6 +18,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
     composer: ChatComposerDraft, stream: String, models: ChatModelSelection, modelState: ModelSelectionState,
     approval: ChatApprovalSettings, launchTask: (() -> Unit) -> Unit, onPlugins: () -> Unit,
     quick: io.github.bytejuno.thetacore.entry.QuickEntryControls? = null,
+    onOpenExternalSession: (io.github.bytejuno.thetacore.sdk.ExternalSessionGroup, String) -> Unit = { _, _ -> },
     gallery: () -> Unit, camera: () -> Unit, files: () -> Unit) {
     val owner = host.chat
     val requestNotifications = rememberChatNotificationRequest()
@@ -35,9 +36,11 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         operating || composer.importing || models.state.value.saving || persona.state.busy
     val exportSession = rememberSessionExporter(host, ::locked)
     fun backSettings() = backFromSettings(settings, { owner.latest() }, persona::load)
+    val externalGroups = host.plugins.plugins.flatMap { it.externalSessionGroups }
     val snapshot = ChatUiSnapshot(state.copy(loading = state.loading || operating), modelState, approval,
         persona.state, stream, ChatDraftSnapshot(composer.input, composer.images.toList(), composer.error, composer.documents.toList(), composer.importing),
-        host.plugins.plugins.count { it.enabled } + host.plugins.dataInventory.count { it.state.enabled })
+        host.plugins.plugins.count { it.enabled } + host.plugins.dataInventory.count { it.state.enabled },
+        externalSessionGroups = externalGroups)
     fun operation(block: suspend () -> Unit) {
         if (locked()) return
         operating = true
@@ -60,6 +63,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         approvalSettings = { settings.open(SettingsDestination.SAFETY) },
         devicePermissions = { settings.open(SettingsDestination.DEVICE_PERMISSIONS) },
         personas = { settings.open(SettingsDestination.PERSONAS) },
+        openExternalSession = onOpenExternalSession,
         balanced = { scope.launch { try { withContext(Dispatchers.IO) { host.approvalSettings.setMode(ApprovalMode.BALANCED) } }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { error = R.string.chat_operation_failed } } },
