@@ -14,10 +14,17 @@ class AccessibilityEnhancerTest {
     private class Settings : AccessibilitySettings {
         override var hasPermission = true
         override var connected = false
+        override var connectionGeneration = 0L
         var raw = ""
         var accepted = true
         var ready = true
         var denied = false
+        var onAwait: suspend () -> Unit = {
+            if (ready && !connected) {
+                connected = true
+                connectionGeneration++
+            }
+        }
         val events = mutableListOf<String>()
         override fun services(): String {
             if (denied) throw SecurityException()
@@ -29,7 +36,11 @@ class AccessibilityEnhancerTest {
             return accepted
         }
         override fun enableAccessibility(): Boolean { events += "enabled:1"; return accepted }
-        override suspend fun awaitReady(): Boolean { events += "await"; return ready }
+        override suspend fun awaitReady(afterGeneration: Long): Boolean {
+            events += "await"
+            onAwait()
+            return connected && connectionGeneration > afterGeneration
+        }
     }
     private fun enhancer(settings: Settings, allowed: () -> Boolean = { true },
         pause: suspend (Long) -> Unit = { settings.events += "pause:$it" },
@@ -109,9 +120,63 @@ class AccessibilityEnhancerTest {
     @Test fun forcedRestartDoesNotTreatTheOldConnectionAsNewSuccess() = runTest {
         val settings = Settings().apply { raw = own; connected = true }
         assertEquals(AccessibilityEnhancementResult.REBIND_TIMED_OUT, enhancer(settings).ensureReady(forceRestart = true))
-        assertFalse(settings.events.contains("await"))
+        assertTrue(settings.events.contains("await"))
         assertEquals(AccessibilityEnhancementResult.ENABLED,
             enhancer(settings, pause = { settings.connected = false }).ensureReady(forceRestart = true))
+    }
+
+    @Test fun manualRestartFinishesRestoringOtherServicesAfterPageCancellation() = runTest {
+        val entered = CompletableDeferred<Unit>()
+        val settings = Settings().apply { raw = "other/.Service:$own" }
+        val engine = enhancer(settings, pause = { entered.complete(Unit); delay(it) })
+        val page = launch { engine.ensureReady(forceRestart = true) }
+        entered.await()
+        assertEquals("other/.Service", settings.raw)
+        page.cancel()
+        settings.raw += ":new/.Service"
+        page.join()
+        assertTrue(page.isCancelled)
+        assertEquals("other/.Service:new/.Service:$own", settings.raw)
+        assertEquals(listOf("services:other/.Service", "services:other/.Service:new/.Service:$own",
+            "enabled:1", "await"), settings.events)
+        assertEquals(AccessibilityEnhancementResult.ALREADY_CONNECTED, engine.ensureReady())
+    }
+
+    @Test fun manualCancellationRemainsBoundedAndReleasesTheMutex() = runTest {
+        val awaiting = CompletableDeferred<Unit>()
+        val settings = Settings().apply {
+            raw = own
+            onAwait = { awaiting.complete(Unit); awaitCancellation() }
+        }
+        val engine = enhancer(settings, pause = { delay(it) })
+        val started = testScheduler.currentTime
+        val page = launch { engine.ensureReady(forceRestart = true) }
+        awaiting.await()
+        page.cancelAndJoin()
+        assertEquals(2_000L, testScheduler.currentTime - started)
+        assertEquals(own, settings.raw)
+        settings.hasPermission = false
+        assertEquals(AccessibilityEnhancementResult.MISSING_PERMISSION, engine.ensureReady())
+    }
+
+    @Test fun restartWaitsForDelayedDisconnectAndNewConnectionCallback() = runTest {
+        val settings = Settings().apply {
+            raw = own
+            connected = true
+            connectionGeneration = 4
+            onAwait = {
+                delay(100)
+                connected = false
+                delay(100)
+                connected = true
+                connectionGeneration++
+            }
+        }
+        val started = testScheduler.currentTime
+        assertEquals(AccessibilityEnhancementResult.ENABLED,
+            enhancer(settings, pause = { delay(it) }).ensureReady(forceRestart = true))
+        assertEquals(350L, testScheduler.currentTime - started)
+        assertEquals(5L, settings.connectionGeneration)
     }
 
     @Test fun grantCommandRejectsShellSyntax() {

@@ -56,6 +56,7 @@ class AccessibilityEnhancementRootTest {
     }
 
     @Test fun disabledRuntimeAndUnrecognizedBroadcastNeverWriteSettings() = runBlocking {
+        requireAccessibilityAtomicReplacement()
         val runtime = AccessibilityEnhancerRuntime.get(context)
         runtime.store.setEnabled(false)
         shadowOf(context).grantPermissions(Manifest.permission.WRITE_SECURE_SETTINGS)

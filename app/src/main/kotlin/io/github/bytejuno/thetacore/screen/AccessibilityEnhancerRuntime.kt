@@ -24,15 +24,18 @@ internal class AccessibilityEnhancerRuntime private constructor(private val cont
         object : AccessibilitySettings {
             override val hasPermission get() = hasWriteSecureSettings(context)
             override val connected get() = ThetaAccessibilityService.connected != null
+            override val connectionGeneration get() = ThetaAccessibilityService.connectionGeneration.value
             override fun services() = Settings.Secure.getString(context.contentResolver,
                 Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
             override fun writeServices(value: String) = Settings.Secure.putString(context.contentResolver,
                 Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, value)
             override fun enableAccessibility() = Settings.Secure.putInt(context.contentResolver,
                 Settings.Secure.ACCESSIBILITY_ENABLED, 1)
-            override suspend fun awaitReady() = withTimeoutOrNull(1_500) {
-                ThetaAccessibilityService.readiness.first { it }
-            } == true
+            override suspend fun awaitReady(afterGeneration: Long) = withTimeoutOrNull(1_500) {
+                ThetaAccessibilityService.connectionGeneration.first {
+                    it > afterGeneration && ThetaAccessibilityService.connected != null
+                }
+            } != null
         }, { store.enabled.value }, SystemClock::elapsedRealtime)
 
     fun install() {

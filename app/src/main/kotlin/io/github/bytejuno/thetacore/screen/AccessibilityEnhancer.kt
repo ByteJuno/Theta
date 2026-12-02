@@ -1,9 +1,14 @@
 package io.github.bytejuno.thetacore.screen
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal fun isOwnAccessibilityComponent(entry: String, packageName: String, className: String): Boolean {
     val parts = entry.split('/')
@@ -35,10 +40,11 @@ internal enum class AccessibilityEnhancementResult {
 internal interface AccessibilitySettings {
     val hasPermission: Boolean
     val connected: Boolean
+    val connectionGeneration: Long
     fun services(): String
     fun writeServices(value: String): Boolean
     fun enableAccessibility(): Boolean
-    suspend fun awaitReady(): Boolean
+    suspend fun awaitReady(afterGeneration: Long): Boolean
 }
 
 internal class AccessibilityEnhancer(
@@ -65,23 +71,11 @@ internal class AccessibilityEnhancer(
                         return@withLock AccessibilityEnhancementResult.COOLING_DOWN
                     lastAutomaticAttempt = now
                 }
-                val raw = settings.services()
-                var disconnected = !settings.connected
-                if (forceRestart || raw.split(':').any { isOwnAccessibilityComponent(it, packageName, className) }) {
-                    if (automatic && !automaticAllowed()) return@withLock AccessibilityEnhancementResult.DISABLED
-                    if (!settings.writeServices(withoutOwnAccessibilityService(raw, packageName, className)))
-                        return@withLock AccessibilityEnhancementResult.WRITE_FAILED
-                    pause(150)
-                    disconnected = !settings.connected
+                currentCoroutineContext().ensureActive()
+                if (automatic) recover(automatic, forceRestart) else withContext(NonCancellable) {
+                    withTimeoutOrNull(2_000) { recover(automatic, forceRestart) }
+                        ?: AccessibilityEnhancementResult.REBIND_TIMED_OUT
                 }
-                if (automatic && !automaticAllowed()) return@withLock AccessibilityEnhancementResult.DISABLED
-                if (!settings.hasPermission) return@withLock AccessibilityEnhancementResult.MISSING_PERMISSION
-                if (!settings.writeServices(withOwnAccessibilityService(settings.services(), packageName, className)))
-                    return@withLock AccessibilityEnhancementResult.WRITE_FAILED
-                if (automatic && !automaticAllowed()) return@withLock AccessibilityEnhancementResult.DISABLED
-                if (!settings.enableAccessibility()) return@withLock AccessibilityEnhancementResult.WRITE_FAILED
-                if (disconnected && settings.awaitReady()) AccessibilityEnhancementResult.ENABLED
-                else AccessibilityEnhancementResult.REBIND_TIMED_OUT
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: SecurityException) {
@@ -90,5 +84,24 @@ internal class AccessibilityEnhancer(
                 AccessibilityEnhancementResult.WRITE_FAILED
             }
         }
+    }
+
+    private suspend fun recover(automatic: Boolean, forceRestart: Boolean): AccessibilityEnhancementResult {
+        val generation = settings.connectionGeneration
+        val raw = settings.services()
+        if (forceRestart || raw.split(':').any { isOwnAccessibilityComponent(it, packageName, className) }) {
+            if (automatic && !automaticAllowed()) return AccessibilityEnhancementResult.DISABLED
+            if (!settings.writeServices(withoutOwnAccessibilityService(raw, packageName, className)))
+                return AccessibilityEnhancementResult.WRITE_FAILED
+            pause(150)
+        }
+        if (automatic && !automaticAllowed()) return AccessibilityEnhancementResult.DISABLED
+        if (!settings.hasPermission) return AccessibilityEnhancementResult.MISSING_PERMISSION
+        if (!settings.writeServices(withOwnAccessibilityService(settings.services(), packageName, className)))
+            return AccessibilityEnhancementResult.WRITE_FAILED
+        if (automatic && !automaticAllowed()) return AccessibilityEnhancementResult.DISABLED
+        if (!settings.enableAccessibility()) return AccessibilityEnhancementResult.WRITE_FAILED
+        return if (settings.awaitReady(generation)) AccessibilityEnhancementResult.ENABLED
+        else AccessibilityEnhancementResult.REBIND_TIMED_OUT
     }
 }

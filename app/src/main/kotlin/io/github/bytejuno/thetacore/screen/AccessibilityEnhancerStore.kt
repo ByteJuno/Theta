@@ -1,22 +1,17 @@
 package io.github.bytejuno.thetacore.screen
 
+import android.util.AtomicFile
 import java.io.File
 import java.io.IOException
-import java.nio.ByteBuffer
-import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
-import java.nio.file.StandardCopyOption.ATOMIC_MOVE
-import java.nio.file.StandardCopyOption.REPLACE_EXISTING
-import java.nio.file.StandardOpenOption.CREATE_NEW
-import java.nio.file.StandardOpenOption.WRITE
-import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 internal class AccessibilityEnhancerStore(directory: File) {
     private val root = directory.toPath().toAbsolutePath().normalize()
     private val file = root.resolve(FILE_NAME)
+    private val atomicFile = AtomicFile(file.toFile())
     private val shared = synchronized(states) { states.getOrPut(file.toString()) { State() } }
     val enabled = shared.enabled.asStateFlow()
 
@@ -28,9 +23,9 @@ internal class AccessibilityEnhancerStore(directory: File) {
     fun load(): Boolean = synchronized(shared) {
         val value = try {
             checkPaths()
-            if (Files.notExists(file, NOFOLLOW_LINKS)) false else {
+            if (Files.notExists(file, NOFOLLOW_LINKS) && Files.notExists(root.resolve("$FILE_NAME.bak"), NOFOLLOW_LINKS)) false else {
                 val bytes = ByteArray(65)
-                val count = Files.newInputStream(file, NOFOLLOW_LINKS).use { stream ->
+                val count = atomicFile.openRead().use { stream ->
                     var size = 0
                     while (size < bytes.size) {
                         val read = stream.read(bytes, size, bytes.size - size)
@@ -49,23 +44,30 @@ internal class AccessibilityEnhancerStore(directory: File) {
         if (!value) stopAutomatically()
         checkPaths()
         Files.createDirectories(root)
-        val temp = root.resolve(FILE_NAME + "-" + UUID.randomUUID() + ".tmp")
+        val bytes = "{\"keepAliveEnabled\":$value}\n".toByteArray()
+        val stream = atomicFile.startWrite()
         try {
-            FileChannel.open(temp, WRITE, CREATE_NEW, NOFOLLOW_LINKS).use { channel ->
-                val bytes = ByteBuffer.wrap("{\"keepAliveEnabled\":$value}\n".toByteArray())
-                while (bytes.hasRemaining()) channel.write(bytes)
-                channel.force(true)
-            }
+            stream.write(bytes)
+            stream.fd.sync()
             checkPaths()
-            Files.move(temp, file, ATOMIC_MOVE, REPLACE_EXISTING)
+            atomicFile.finishWrite(stream)
+            checkPaths()
+            if (Files.exists(root.resolve("$FILE_NAME.new"), NOFOLLOW_LINKS) ||
+                !atomicFile.openRead().use { it.readNBytes(65) }.contentEquals(bytes))
+                throw IOException("Accessibility preference commit failed")
             shared.stopped = !value
             shared.enabled.value = value
-        } finally { Files.deleteIfExists(temp) }
+        } catch (failure: Exception) {
+            atomicFile.failWrite(stream)
+            throw failure
+        }
     }
 
     private fun checkPaths() {
         if (!(Files.notExists(root, NOFOLLOW_LINKS) || Files.isDirectory(root, NOFOLLOW_LINKS)) ||
-            !(Files.notExists(file, NOFOLLOW_LINKS) || Files.isRegularFile(file, NOFOLLOW_LINKS)))
+            listOf(file, root.resolve("$FILE_NAME.new"), root.resolve("$FILE_NAME.bak")).any {
+                !(Files.notExists(it, NOFOLLOW_LINKS) || Files.isRegularFile(it, NOFOLLOW_LINKS))
+            })
             throw IOException("Accessibility preference path unavailable")
     }
 

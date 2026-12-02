@@ -22,10 +22,15 @@ class ThetaAccessibilityService : AccessibilityService() {
     companion object {
         private val readinessState = MutableStateFlow(false)
         internal val readiness = readinessState.asStateFlow()
+        private val connectionGenerationState = MutableStateFlow(0L)
+        internal val connectionGeneration = connectionGenerationState.asStateFlow()
         @Volatile internal var connected: ThetaAccessibilityService? = null
             private set(value) { field = value; readinessState.value = value != null }
     }
-    override fun onServiceConnected() { connected = this }
+    override fun onServiceConnected() {
+        connected = this
+        connectionGenerationState.value += 1
+    }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
     override fun onInterrupt() = Unit
     override fun onUnbind(intent: Intent?): Boolean { if (connected === this) connected = null; return super.onUnbind(intent) }

@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.Density
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.root.RootPermissionState
 import io.github.bytejuno.thetacore.screen.AccessibilityEnhancerStore
+import io.github.bytejuno.thetacore.screen.requireAccessibilityAtomicReplacement
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -36,6 +37,7 @@ class AccessibilityEnhancementUiTest {
     fun grantedChineseDarkLargeTextPersistsOptInAndOptOut() = screen(true, true, 1.5f)
 
     private fun screen(granted: Boolean, dark: Boolean, fontScale: Float) {
+        if (granted) requireAccessibilityAtomicReplacement()
         val store = AccessibilityEnhancerStore(directory.root)
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         var grants = 0
