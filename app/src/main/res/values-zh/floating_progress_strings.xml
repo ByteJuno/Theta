@@ -12,4 +12,16 @@
     <string name="floating_progress_recovery">等待恢复确认 · 点击处理</string>
     <string name="floating_progress_stop">停止</string>
     <string name="floating_progress_open">%1$s。打开 Theta</string>
+    <string name="floating_progress_open_short">回 Theta</string>
+    <string name="floating_progress_supplement">插话</string>
+    <string name="floating_progress_supplement_hint">输入补充或插话…</string>
+    <string name="floating_progress_send">发送</string>
+    <string name="floating_progress_cancel">取消</string>
+    <string name="floating_progress_toggle">%1$s。点击展开或收起控制</string>
+    <string name="floating_result_title_done">任务已完成</string>
+    <string name="floating_result_title_failed">任务执行失败</string>
+    <string name="floating_result_copy">复制</string>
+    <string name="floating_result_copied">已复制</string>
+    <string name="floating_result_done">关闭</string>
+    <string name="floating_result_open_theta">打开 Theta</string>
 </resources>

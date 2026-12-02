@@ -115,6 +115,9 @@ internal class ChatSessionOwner(
     private var cachedPage: HistoryPage? = null
     private val previewLock = Any()
     private val preview = StringBuilder()
+    private val thoughtTail = StringBuilder()
+    private val liveThoughtState = MutableStateFlow("")
+    internal val liveThought = liveThoughtState.asStateFlow()
     fun previewText(): String = synchronized(previewLock) { preview.toString() }
 
     private fun launchOperation(action: suspend () -> Unit) = scope.launch(Dispatchers.IO) {
@@ -659,7 +662,12 @@ internal class ChatSessionOwner(
                 withContext(NonCancellable) {
                     gate.withLock {
                         active = null
-                        synchronized(previewLock) { preview.setLength(0); observedRequest = null }
+                        synchronized(previewLock) {
+                            preview.setLength(0)
+                            thoughtTail.setLength(0)
+                            observedRequest = null
+                        }
+                        liveThoughtState.value = ""
                         try {
                             val host = requireNotNull(tools)
                             val runId = requireNotNull(identity ?: pending?.identity).runId
@@ -764,14 +772,29 @@ internal class ChatSessionOwner(
                 } },
                 onEvent = { requestId, event ->
                     entrySessions.modelEvent(disk.sessionId, event)
-                    synchronized(previewLock) {
-                    if (requestId != observedRequest) { observedRequest = requestId; preview.setLength(0) }
-                    if (event is ModelEvent.TextDelta) {
-                        preview.append(event.text)
-                        if (preview.length > 64_000) preview.delete(0, preview.length - 64_000)
+                    val updatedThought = synchronized(previewLock) {
+                        if (requestId != observedRequest) {
+                            observedRequest = requestId
+                            preview.setLength(0)
+                            thoughtTail.setLength(0)
+                        }
+                        when (event) {
+                            is ModelEvent.TextDelta -> {
+                                preview.append(event.text)
+                                if (preview.length > 64_000) preview.delete(0, preview.length - 64_000)
+                                appendThoughtTail(thoughtTail, event.text)
+                            }
+                            is ModelEvent.ReasoningDelta -> appendThoughtTail(thoughtTail, event.text)
+                            is ModelEvent.Finished, is ModelEvent.Failed -> {
+                                preview.setLength(0)
+                                thoughtTail.setLength(0)
+                                ""
+                            }
+                            else -> null
+                        }
                     }
-                    if (event is ModelEvent.Finished || event is ModelEvent.Failed) preview.setLength(0)
-                } }).runChatTask()
+                    if (updatedThought != null) liveThoughtState.value = updatedThought
+                }).runChatTask()
             disk.saveChatResult(result)
             return when (result.state) {
                 RunState.COMPLETED -> R.string.chat_complete
@@ -805,4 +828,27 @@ internal class ChatSessionOwner(
             override val maxOutputTokens: Int = minOf(2048, (window / 4).toInt())
         } else configured
     }
+}
+
+private const val MAX_THOUGHT_TAIL_CHARS = 96
+
+private fun appendThoughtTail(buffer: StringBuilder, delta: String): String {
+    if (delta.isEmpty()) return buffer.toString()
+    var lastWasSpace = buffer.isNotEmpty() && buffer[buffer.length - 1] == ' '
+    for (ch in delta) {
+        if (ch.isWhitespace()) {
+            if (!lastWasSpace && buffer.isNotEmpty()) {
+                buffer.append(' ')
+                lastWasSpace = true
+            }
+        } else {
+            buffer.append(ch)
+            lastWasSpace = false
+        }
+    }
+    if (buffer.length > MAX_THOUGHT_TAIL_CHARS) {
+        buffer.delete(0, buffer.length - MAX_THOUGHT_TAIL_CHARS)
+        while (buffer.isNotEmpty() && buffer[0] == ' ') buffer.deleteCharAt(0)
+    }
+    return buffer.toString()
 }

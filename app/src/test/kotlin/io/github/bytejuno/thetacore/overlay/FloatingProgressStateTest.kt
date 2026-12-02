@@ -179,4 +179,21 @@ class FloatingProgressStateTest {
         state.windowLost()
         assertEquals(listOf(true, false), ownedEvents)
     }
+
+    @Test fun ambientGlowShowsOnlyDuringActiveToolTaskAndHidesDuringCaptureOrAttention() {
+        val glowEvents = mutableListOf<Boolean>()
+        val s = FloatingProgressState { it != null }.apply { onGlowVisibleChanged = { glowEvents += it } }
+        s.enabled(true); s.permission(true)
+        s.present(task(TaskPhase.MODEL))
+        assertFalse(s.glowVisible)
+        s.present(task(TaskPhase.TOOL))
+        assertTrue(s.glowVisible)
+        s.beforeCapture()
+        assertFalse(s.glowVisible)
+        s.afterCapture()
+        assertTrue(s.glowVisible)
+        s.present(task(TaskPhase.APPROVAL))
+        assertFalse(s.glowVisible)
+        assertEquals(listOf(true, false, true, false), glowEvents)
+    }
 }
