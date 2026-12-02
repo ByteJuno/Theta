@@ -1,5 +1,21 @@
 # Issue #237 notification history validation
 
+## PR #253 RETURN repair
+
+Implementation commit `3c82926c288896914de066f6411477a8bebf51a5`, tested tree `66303a4853d3c3c82882fa532ab8947de9b5697e`, reviewed parent `0ec67582c2fe679f89f04e95e63a47c576956323`, main `5d364f0d5ea023871bfd3bb50cb96e2eb0aae956`.
+
+The listener now checks the length and sensitivity of title, ordinary text and expanded text before selecting the displayed body. A rejected update evicts the previous record under the same notification key. The process-wide runtime uses the existing AndroidX DataStore with the original non-backup one-byte file. Missing, corrupt or unreadable preferences default to off. Enabling still requires a successful update. Disabling clears the process cache before persistence. An I/O failure while disabling can leave the previously persisted bit on disk; the UI reports save failure and the current process remains disabled.
+
+The new tool regression failed on the reviewed code (expected zero, got one for android.text) and passed on this implementation. The same test covers rejected updates in each field, oversize payloads, same-key eviction, and the positive expanded-text path. Cold reopen tests verify off/on data, corrupt-file recovery and the one-byte format. Raw failure, Gradle log and focused XML are in `E:\Desktop\AI研究\theta-auto-loop\event-runs\7642188b-e420-422a-b404-6a27ea39bbe2`.
+
+Full strict preflight passed in 384.75 seconds. App ran 1,236 tests: 1,227 passed, 9 skipped, zero failures/errors. The notification and host startup suites are included (13/13 passed). 1,032 bilingual keys verified; lint reported 0 errors and 142 warnings. Core tests and storage fixture compilation were UP-TO-DATE. Configuration cache reused; precommit static and diff checks passed.
+
+No APK generated. 视觉未验证。No phone or emulator operated. Live notification delivery, system/OEM redaction, new-head CI, and final independent regression/merge remain unverified. Filtering uses visible signals and cannot identify every secret.
+
+## Earlier implementation evidence (original commit only)
+
+# Issue #237 notification history validation
+
 Implementation commit: `eebdfae18fd988e536774855a2ecb57c4426af76`
 Tested tree: `0ee223ba9165a4952b2e2b8b4b455a9703305d43`
 Base: `5d364f0d5ea023871bfd3bb50cb96e2eb0aae956`
