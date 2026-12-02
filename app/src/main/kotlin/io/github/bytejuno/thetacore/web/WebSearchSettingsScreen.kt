@@ -31,7 +31,7 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
     var loading by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var unreadable by remember { mutableStateOf(false) }
-    var backend by remember { mutableStateOf(SearchBackend.SEARXNG) }
+    var backend by remember { mutableStateOf(SearchBackend.DUCKDUCKGO) }
     var endpoint by remember { mutableStateOf("") }
     // Never persist an API key in saved instance state or display an existing key in cleartext.
     var key by remember { mutableStateOf("") }
@@ -49,16 +49,19 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
         busy = true; notice = null
         scope.launch {
             try {
-                val next = if (clear) null else WebSearchSettings(backend, when (backend) {
-                    SearchBackend.SEARXNG -> endpoint.trim()
-                    SearchBackend.BRAVE -> WebSearchSettings.BRAVE_ENDPOINT
-                    SearchBackend.TAVILY -> WebSearchSettings.TAVILY_ENDPOINT
-                }, if (backend == SearchBackend.SEARXNG) "" else key.ifBlank {
-                    original?.takeIf { it.backend == backend }?.key.orEmpty()
-                })
+                val secret = key.ifBlank { original?.takeIf { it.backend == backend }?.key.orEmpty() }
+                val next = if (clear) null else when (backend) {
+                    SearchBackend.DUCKDUCKGO -> null
+                    SearchBackend.SEARXNG -> WebSearchSettings(backend, endpoint.trim(), "")
+                    SearchBackend.BRAVE -> WebSearchSettings(backend, WebSearchSettings.BRAVE_ENDPOINT, secret)
+                    SearchBackend.TAVILY -> WebSearchSettings(backend, WebSearchSettings.TAVILY_ENDPOINT, secret)
+                }
                 withContext(Dispatchers.IO) { store.save(next, replacement) }
                 original = next; unreadable = false; key = ""
-                if (clear) endpoint = ""
+                if (next == null) {
+                    endpoint = ""
+                    backend = SearchBackend.DUCKDUCKGO
+                }
                 notice = if (clear) R.string.web_cleared else R.string.web_saved
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { notice = R.string.web_save_error }
@@ -83,6 +86,7 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
             SearchBackend.entries.forEachIndexed { index, option ->
                 SettingsRadioRow(
                     label = strings.get(when (option) {
+                        SearchBackend.DUCKDUCKGO -> R.string.web_default
                         SearchBackend.SEARXNG -> R.string.web_searxng
                         SearchBackend.BRAVE -> R.string.web_brave
                         SearchBackend.TAVILY -> R.string.web_tavily
@@ -96,7 +100,11 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
         }
         SettingsCard {
             Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (backend == SearchBackend.SEARXNG) OutlinedTextField(
+                if (backend == SearchBackend.DUCKDUCKGO) Text(
+                    strings.get(R.string.web_default_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                ) else if (backend == SearchBackend.SEARXNG) OutlinedTextField(
                     value = endpoint,
                     onValueChange = { if (it.length <= 8192) endpoint = it },
                     enabled = !busy && !loading,
