@@ -524,4 +524,8 @@
     <string name="chat_persona_close">Done</string>
     <string name="item_actions">Actions for %1$s</string>
     <string name="plugin_import_menu">Import plugin</string>
+    <string name="external_sessions_refresh">Refresh</string>
+    <string name="external_sessions_loading">Loading…</string>
+    <string name="external_sessions_empty">No sessions</string>
+    <string name="external_sessions_failed">Unable to load — tap Refresh</string>
 </resources>
