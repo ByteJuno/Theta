@@ -20,6 +20,9 @@ class ThemePreferenceStateTest {
             val state = ThemePreferenceState(store, scope)
             state.load()
             withTimeout(5000) { while (state.loading) delay(1) }
+            state.setUiStyle(UiStyle.HYPER)
+            withTimeout(5000) { while (state.saving || state.preference.uiStyle != UiStyle.HYPER) delay(1) }
+            assertEquals(key, state.preference.themeKey)
             val observed = state.revision
             ThemePreferenceStore(directory).setTheme(key)
             assertTrue(state.revision > observed)
@@ -30,7 +33,7 @@ class ThemePreferenceStateTest {
             assertEquals(key, store.current().themeKey)
             state.clearUnavailableTheme(key, state.revision)
             withTimeout(5000) { while (state.saving) delay(1) }
-            assertEquals(ThemePreference(dynamic = false), store.current())
+            assertEquals(ThemePreference(uiStyle = UiStyle.HYPER), store.current())
         } finally { scope.cancel(); directory.deleteRecursively() }
     }
 

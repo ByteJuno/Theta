@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.provider.*
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -62,13 +63,14 @@ internal fun ChatPersonaSheet(snapshot: ChatUiSnapshot, actions: ChatUiActions, 
     val busy = persona.busy || snapshot.models.saving
     val enabled = !busy && !snapshot.chat.active && !snapshot.chat.pending && !snapshot.chat.loading
     val colors = MaterialTheme.colorScheme
+    val tokens = LocalThetaThemeTokens.current
     val isDark = colors.surface.luminance() < 0.5f
     ModalBottomSheet(
         onDismissRequest = close,
         containerColor = if (isDark) colors.surface else colors.surfaceContainerLow,
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+        shape = tokens.sheetShape,
     ) {
-        LazyColumn(Modifier.fillMaxWidth().navigationBarsPadding(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(Modifier.fillMaxWidth().navigationBarsPadding(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(if (tokens.hyper) 14.dp else 10.dp)) {
             item { Text(strings.get(R.string.chat_persona), style = MaterialTheme.typography.titleLarge) }
             item { LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item { FilterChip(persona.selection.id == null, { actions.selectPersona(null) }, enabled = enabled,

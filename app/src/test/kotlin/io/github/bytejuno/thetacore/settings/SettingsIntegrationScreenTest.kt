@@ -9,6 +9,8 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import io.github.bytejuno.thetacore.ui.theme.*
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Density
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.root.*
@@ -44,6 +46,30 @@ class SettingsIntegrationScreenTest {
             })
             rule.waitForIdle(); block(activity)
         } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun hyperSwitchesExposeOneActionPerControlAndRespectDisabledState() {
+        var checked by mutableStateOf(false)
+        screen(content = {
+            val tokens = LocalThetaThemeTokens.current.copy(uiStyle = UiStyle.HYPER)
+            CompositionLocalProvider(LocalThetaThemeTokens provides tokens) {
+                SettingsPage("Controls", {}) {
+                    ThetaSwitch(checked, { checked = it })
+                    SettingsSwitchRow("Mirror", checked, {}, enabled = false)
+                    SettingsRadioRow("Selected", true) {}
+                }
+            }
+        }) { _ ->
+            val switches = SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.Role,
+                androidx.compose.ui.semantics.Role.Switch)
+            rule.onAllNodes(switches).assertCountEquals(2)
+            val toggle = rule.onNode(switches and isEnabled())
+            toggle.assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp).assertIsOff().performClick()
+            toggle.assertIsOn()
+            rule.onNodeWithText("Mirror").assertIsNotEnabled().assertIsOn()
+            rule.onNodeWithText("Selected").assertIsSelected().assert(SemanticsMatcher.expectValue(
+                androidx.compose.ui.semantics.SemanticsProperties.Role, androidx.compose.ui.semantics.Role.RadioButton))
+        }
     }
 
     @Test fun hubHasOneSearchAndOneDeviceEntryAndNavigatesBackToHub() {

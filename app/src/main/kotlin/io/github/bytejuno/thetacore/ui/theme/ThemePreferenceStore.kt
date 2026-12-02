@@ -23,7 +23,13 @@ import okio.FileSystem
 import okio.Path.Companion.toOkioPath
 
 internal enum class ThemeMode { SYSTEM, LIGHT, DARK }
-internal data class ThemePreference(val mode: ThemeMode = ThemeMode.SYSTEM, val dynamic: Boolean = false, val themeKey: String? = null) {
+internal enum class UiStyle { MATERIAL3, HYPER }
+internal data class ThemePreference(
+    val mode: ThemeMode = ThemeMode.SYSTEM,
+    val dynamic: Boolean = false,
+    val themeKey: String? = null,
+    val uiStyle: UiStyle = UiStyle.MATERIAL3,
+) {
     fun isDark(systemDark: Boolean) = when (mode) {
         ThemeMode.SYSTEM -> systemDark
         ThemeMode.LIGHT -> false
@@ -49,6 +55,7 @@ internal class ThemePreferenceStore(directory: File, private val legacyDynamic: 
     suspend fun current(): ThemePreference = lock.withLock { read().also {
         if (shared.committed.value?.preference != it) publish(it)
     } }
+    suspend fun setUiStyle(style: UiStyle) { lock.withLock { persist(read().copy(uiStyle = style)) } }
     suspend fun setMode(mode: ThemeMode) { lock.withLock { persist(read().copy(mode = mode)) } }
     suspend fun setDynamic(dynamic: Boolean) { lock.withLock { persist(read().copy(dynamic = dynamic, themeKey = null)) } }
     suspend fun setTheme(key: String) { lock.withLock { persist(read().copy(themeKey = key, dynamic = false)) } }
@@ -130,7 +137,7 @@ internal class ThemePreferenceSerializer(legacyDynamic: Boolean = false) : OkioS
         try {
             require(bytes.size <= 4096)
             val value = Json.parseToJsonElement(bytes.toString(Charsets.UTF_8)).jsonObject
-            require(value.keys == setOf("mode", "dynamic") || value.keys == setOf("mode", "dynamic", "themeKey"))
+            require(value.keys.all { it in setOf("mode", "dynamic", "themeKey", "uiStyle") })
             val mode = value.getValue("mode").jsonPrimitive
             val dynamic = value.getValue("dynamic").jsonPrimitive
             require(mode.isString && !dynamic.isString)
@@ -139,12 +146,21 @@ internal class ThemePreferenceSerializer(legacyDynamic: Boolean = false) : OkioS
                     require(key.length <= 265 && Regex("[a-zA-Z0-9_.-]+/[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}").matches(key))
                 }
             }
-            return ThemePreference(ThemeMode.valueOf(mode.content), requireNotNull(dynamic.booleanOrNull), themeKey)
+            val style = value["uiStyle"]?.jsonPrimitive?.let {
+                require(it.isString)
+                UiStyle.valueOf(it.content)
+            } ?: UiStyle.MATERIAL3
+            return ThemePreference(ThemeMode.valueOf(mode.content), requireNotNull(dynamic.booleanOrNull), themeKey, style)
         } catch (error: Exception) {
             throw CorruptionException("Invalid theme preference", error)
         }
     }
     override suspend fun writeTo(t: ThemePreference, sink: BufferedSink) {
-        sink.writeUtf8(buildJsonObject { put("mode", t.mode.name); put("dynamic", t.dynamic); put("themeKey", t.themeKey) }.toString())
+        sink.writeUtf8(buildJsonObject {
+            put("mode", t.mode.name)
+            put("dynamic", t.dynamic)
+            put("themeKey", t.themeKey)
+            put("uiStyle", t.uiStyle.name)
+        }.toString())
     }
 }

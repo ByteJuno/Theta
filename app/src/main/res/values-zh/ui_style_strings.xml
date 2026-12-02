@@ -1,0 +1,6 @@
+<resources>
+    <string name="ui_style_title">界面风格</string>
+    <string name="ui_style_material">Material 3（默认）</string>
+    <string name="ui_style_hyper">Hyper（Miuix 风格）</string>
+    <string name="ui_style_hyper_detail">大标题、无描边圆角卡片和胶囊开关。</string>
+</resources>

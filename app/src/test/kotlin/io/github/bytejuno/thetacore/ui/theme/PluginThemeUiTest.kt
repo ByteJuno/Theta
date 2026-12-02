@@ -1,6 +1,8 @@
 package io.github.bytejuno.thetacore.ui.theme
 
 import android.app.Application
+import androidx.compose.ui.graphics.asAndroidBitmap
+import org.robolectric.annotation.GraphicsMode
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.activity.ComponentActivity
@@ -679,6 +681,43 @@ class PluginThemeUiTest {
             assertTrue(restored.dataPlugins.isEmpty())
         }
     }
+
+    private fun hyperAppearance(dark: Boolean, scale: Float) = screen(dark = dark, fontScale = scale) {
+        fun node(id: Int) = rule.onNodeWithText(context.getString(id))
+        val title = context.getString(R.string.settings_appearance)
+        val store = ThemePreferenceStore(context.noBackupFilesDir)
+        node(R.string.ui_style_material).assertIsSelected()
+        node(R.string.ui_style_hyper).performClick()
+        await { tokens.hyper && !state.saving }
+        assertEquals(UiStyle.HYPER, runBlocking { store.current() }.uiStyle)
+        assertEquals(hyperBrandScheme(dark).primary, colors.primary)
+        node(R.string.ui_style_hyper).assertIsSelected()
+        rule.onAllNodesWithText(title).assertCountEquals(1)
+        fun capture(position: String) {
+            val directory = System.getenv("THETA_HYPER_EVIDENCE") ?: return
+            File(directory, "${if (dark) "zh-dark" else "en-light"}-appearance-$position.png").outputStream().use {
+                check(rule.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+            }
+        }
+        capture("expanded")
+        node(R.string.settings_future_chat_detail).performScrollTo().assertIsDisplayed()
+        rule.onAllNodesWithText(title).assertCountEquals(1)
+        rule.onNodeWithText(title).assertIsDisplayed()
+        capture("collapsed")
+        select()
+        assertTrue(tokens.hyper)
+        assertEquals(MessageStyle.COMPACT, tokens.messageStyle)
+        assertEquals(if (dark) brandColor("#FFFFFF") else brandColor("#101030"), tokens.assistantText)
+        node(R.string.ui_style_material).performScrollTo().performClick()
+        await { !tokens.hyper && !state.saving }
+        assertEquals(ThemePreference(themeKey = "test.prompts/ocean"), runBlocking { store.current() })
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun englishHyperStyleAndCollapsedTitle() = hyperAppearance(false, 1f)
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "zh-rCN-w320dp-h640dp-mdpi")
+    fun chineseDarkHyperStyleAndCollapsedTitleAtLargeText() = hyperAppearance(true, 1.5f)
 
     @Test fun selectionAppliesAndDisableImmediatelyRestoresPersistedBrandAndDoesNotReselectOnEnable() = screen {
         val safety = colors.errorContainer

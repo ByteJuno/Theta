@@ -69,6 +69,23 @@ internal fun thetaBrandScheme(dark: Boolean): ColorScheme = if (dark) darkColorS
     outlineVariant = brandColor("#E2E6EF"),
 )
 
+/** Keep the host error roles when changing only the built-in brand palette. */
+internal fun hyperBrandScheme(dark: Boolean): ColorScheme {
+    fun tone(light: String, night: String) = brandColor(if (dark) night else light)
+    val canvas = tone("#F7F7F7", "#000000")
+    val text = tone("#141414", "#F2F2F2")
+    return thetaBrandScheme(dark).copy(
+        primary = tone("#1657CC", "#87BAFF"), onPrimary = tone("#FFFFFF", "#001E4D"),
+        primaryContainer = tone("#E3EEFF", "#143266"), onPrimaryContainer = tone("#0A3685", "#D8E8FF"),
+        background = canvas, surface = canvas, onBackground = text, onSurface = text,
+        onSurfaceVariant = tone("#595959", "#A3A3A3"),
+        surfaceContainerLowest = tone("#FFFFFF", "#171717"), surfaceContainerLow = tone("#F7F7F7", "#1F1F1F"),
+        surfaceContainer = tone("#EFEFEF", "#1F1F1F"), surfaceVariant = tone("#EFEFEF", "#1F1F1F"),
+        surfaceContainerHigh = tone("#EFEFEF", "#282828"), surfaceContainerHighest = tone("#E8E8E8", "#303030"),
+        outline = tone("#777777", "#929292"), outlineVariant = tone("#E8E8E8", "#2E2E2E"),
+    )
+}
+
 internal fun thetaTokens(colors: ColorScheme): ThetaThemeTokens {
     val isDark = colors.surface.luminance() < 0.5f
     val elevated = if (isDark) colors.surfaceContainer else colors.surfaceContainerLowest

@@ -31,7 +31,8 @@ internal fun ChatReadingTopBar(snapshot: ChatUiSnapshot, enabled: Boolean, openD
         },
         title = {
             Surface(onClick = openModel, enabled = !snapshot.models.saving && !snapshot.persona.busy,
-                shape = tokens.statusShape, color = tokens.canvas) {
+                shape = if (tokens.hyper) tokens.capsule else tokens.statusShape,
+                color = if (tokens.hyper) tokens.composerContainer else tokens.canvas) {
                 Column(Modifier.widthIn(max = 220.dp).heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

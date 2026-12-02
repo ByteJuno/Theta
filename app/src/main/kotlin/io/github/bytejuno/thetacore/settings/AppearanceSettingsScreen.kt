@@ -27,6 +27,15 @@ internal fun AppearanceSettingsScreen(back: () -> Unit) {
                 }
             }
         }
+        SettingsSectionTitle(strings.get(R.string.ui_style_title))
+        SettingsCard {
+            SettingsRadioRow(strings.get(R.string.ui_style_material), state.preference.uiStyle == UiStyle.MATERIAL3, enabled) {
+                state.setUiStyle(UiStyle.MATERIAL3)
+            }
+            SettingsCardDivider()
+            SettingsRadioRow(strings.get(R.string.ui_style_hyper), state.preference.uiStyle == UiStyle.HYPER, enabled,
+                subtitle = strings.get(R.string.ui_style_hyper_detail)) { state.setUiStyle(UiStyle.HYPER) }
+        }
         SettingsSectionTitle(strings.get(R.string.settings_theme_mode))
         SettingsCard {
             val modes = listOf(

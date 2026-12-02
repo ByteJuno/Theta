@@ -104,8 +104,8 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
         BoxWithConstraints {
             ModalDrawerSheet(
                 modifier = Modifier.width(minOf(316.dp, maxWidth * .84f)).fillMaxHeight(),
-                drawerContainerColor = colors.surfaceContainerLow,
-                drawerShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
+                drawerContainerColor = if (tokens.hyper) tokens.composerContainer else colors.surfaceContainerLow,
+                drawerShape = RoundedCornerShape(topEnd = tokens.drawerCorner, bottomEnd = tokens.drawerCorner),
             ) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
