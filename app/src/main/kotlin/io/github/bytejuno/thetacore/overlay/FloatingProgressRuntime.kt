@@ -3,8 +3,8 @@ package io.github.bytejuno.thetacore.overlay
 import android.app.Activity
 import android.app.AppOpsManager
 import android.app.Application
-import android.content.Intent
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -14,23 +14,39 @@ import android.view.Choreographer
 import io.github.bytejuno.thetacore.MainActivity
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
+import io.github.bytejuno.thetacore.agent.ledger.InvocationRecord
+import io.github.bytejuno.thetacore.agent.ledger.Status
+import io.github.bytejuno.thetacore.agent.protocol.Role
+import io.github.bytejuno.thetacore.automation.automationSessionIntent
 import io.github.bytejuno.thetacore.chat.AndroidChatTaskPresence
 import io.github.bytejuno.thetacore.chat.ChatSessionOwner
 import io.github.bytejuno.thetacore.chat.ChatState
 import io.github.bytejuno.thetacore.chat.OutputTaskProgress
+import io.github.bytejuno.thetacore.chat.chatOutcome
+import io.github.bytejuno.thetacore.chat.messageCopyText
 import io.github.bytejuno.thetacore.screen.ScreenCaptureVisibilityHook
 import io.github.bytejuno.thetacore.screen.ScreenRuntime
+import io.github.bytejuno.thetacore.screen.ThetaAccessibilityService
 import io.github.bytejuno.thetacore.sdk.DeviceInfo
 import io.github.bytejuno.thetacore.sdk.OutputSurface
-import io.github.bytejuno.thetacore.sdk.TaskProgress
 import io.github.bytejuno.thetacore.sdk.TaskPhase
+import io.github.bytejuno.thetacore.sdk.TaskProgress
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlin.coroutines.resume
 
 internal fun floatingTaskPresence(host: ThetaApplication): AndroidChatTaskPresence {
-    val presence = AndroidChatTaskPresence(host) { task ->
+    val presence = AndroidChatTaskPresence(
+        context = host,
+        onResult = { sessionId, executionId, state, notice, attention ->
+            host.floatingProgress.presentResult(sessionId, executionId, state, notice, attention)
+        },
+    ) { task ->
         host.floatingProgress.present(task)
         host.plugins.outputSurfaces.present(task)
     }
@@ -61,21 +77,43 @@ internal class FloatingProgressRuntime(private val host: Application,
     val permission = permissionState.asStateFlow()
     private val main = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val window = FloatingProgressWindow(host, ::stop, {
-        runCatching { host.startActivity(floatingTaskIntent(host)) }
-            .onFailure { android.util.Log.w("ThetaOverlay", "Unable to open task: ${it.javaClass.simpleName}") }
-    }, onWindowLost = ::windowLost)
+    private val window = FloatingProgressWindow(
+        context = host,
+        stop = ::stop,
+        open = {
+            runCatching { host.startActivity(floatingTaskIntent(host)) }
+                .onFailure { android.util.Log.w("ThetaOverlay", "Unable to open task: ${it.javaClass.simpleName}") }
+        },
+        supplement = ::supplement,
+        onWindowLost = ::windowLost,
+    )
+    private val glowWindow = OverlayGlowWindow(host)
+    private val resultCard = OverlayResultCardWindow(host) { targetSessionId ->
+        val intent = if (targetSessionId.isNotBlank()) {
+            automationSessionIntent(host, targetSessionId)
+        } else {
+            floatingTaskIntent(host)
+        }
+        runCatching { host.startActivity(intent) }
+            .onFailure { android.util.Log.w("ThetaOverlay", "Unable to open session: ${it.javaClass.simpleName}") }
+    }
     var onOverlayActiveChanged: ((Boolean) -> Unit)? = null
     private val state: FloatingProgressState = FloatingProgressState(window::render).apply {
         onOverlayOwnedChanged = { owned -> onOverlayActiveChanged?.invoke(owned) }
+        onGlowVisibleChanged = { visible -> glowWindow.render(visible) }
     }
     val isOverlayActive: Boolean get() = state.overlayOwned
     private var sessionId: String? = null
     private var progress: TaskProgress? = null
+    private var latestThought: String = ""
+    private var lastToolExecutionId: String? = null
     private val started = mutableSetOf<Activity>()
     private var installed = false
 
-    private fun windowLost() = state.windowLost()
+    private fun windowLost() {
+        glowWindow.remove()
+        state.windowLost()
+    }
 
     fun install() {
         if (installed) return
@@ -83,11 +121,24 @@ internal class FloatingProgressRuntime(private val host: Application,
         state.enabled(enabled.value)
         refreshPermission()
         scope.launch { chat().state.collect(::refreshTask) }
+        scope.launch {
+            chat().liveThought.collect { thought ->
+                latestThought = thought
+                refreshSubtitle(chat().state.value)
+            }
+        }
+        scope.launch {
+            ThetaAccessibilityService.readiness.collect { refreshPermission() }
+        }
         ScreenRuntime.captureVisibilityHook = this
         // Like AndroidX ProcessLifecycleOwner, count started activities rather than retaining
         // one Activity's resumed flag. No Activity or Compose lifetime owns an active task.
         host.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
-            override fun onActivityStarted(activity: Activity) { started += activity; state.foreground(true) }
+            override fun onActivityStarted(activity: Activity) {
+                started += activity
+                resultCard.dismiss()
+                state.foreground(true)
+            }
             override fun onActivityStopped(activity: Activity) { started -= activity; state.foreground(started.isNotEmpty()) }
             override fun onActivityResumed(activity: Activity) { refreshPermission() }
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
@@ -104,12 +155,13 @@ internal class FloatingProgressRuntime(private val host: Application,
     fun setEnabled(value: Boolean) {
         preferences.edit().putBoolean("enabled", value).apply()
         enabledState.value = value
+        if (!value) resultCard.dismiss()
         state.enabled(value)
         refreshPermission()
     }
 
     private fun refreshPermission() {
-        permissionState.value = Settings.canDrawOverlays(host)
+        permissionState.value = hasOverlayPermission(host)
         state.permission(permission.value)
     }
 
@@ -123,17 +175,66 @@ internal class FloatingProgressRuntime(private val host: Application,
     fun present(task: TaskProgress?) {
         sessionId = chat().state.value.sessionId
         progress = task
+        if (task?.phase == TaskPhase.TOOL) lastToolExecutionId = task.taskId
+        if (task != null) resultCard.dismiss()
         refreshTask(chat().state.value)
+    }
+
+    fun presentResult(sessionId: String, executionId: String, chatState: ChatState, notice: Int, attention: Boolean) {
+        if (attention || !enabled.value || !permission.value || state.isForeground) return
+        if (lastToolExecutionId != executionId) return
+        if (notice != R.string.chat_complete && notice != R.string.chat_model_failed) return
+        val failed = notice == R.string.chat_model_failed || chatState.error != null
+        val title = host.getString(if (failed) R.string.floating_result_title_failed else R.string.floating_result_title_done)
+        val body = when {
+            chatState.error != null -> host.getString(chatState.error)
+            notice == R.string.chat_complete && !chatState.showingOlder ->
+                chatState.messages.lastOrNull()?.takeIf { it.role == Role.ASSISTANT }?.let(::messageCopyText)
+            notice == R.string.chat_model_failed -> chatState.result?.let { host.getString(chatOutcome(it)) }
+            else -> null
+        }.orEmpty().trim()
+        if (body.isBlank()) return
+        resultCard.show(OverlayResultPayload(sessionId = sessionId, title = title, body = body, failed = failed))
     }
 
     private fun refreshTask(chat: ChatState) {
         if (sessionId != chat.sessionId || progress?.taskId != chat.executionId) progress = null
         sessionId = chat.sessionId
+        if (chat.active) resultCard.dismiss()
         // Runtime events describe an admitted execution. Saved approvals and late exits
         // are durable chat state and can arrive without any runtime event at all.
         state.present(if (chat.active) progress ?: chat.executionId?.let {
             OutputTaskProgress(it, TaskPhase.MODEL, null)
         } else floatingAttention(chat))
+        refreshSubtitle(chat)
+    }
+
+    private fun refreshSubtitle(chat: ChatState) {
+        val current = state.task
+        if (current == null || current.needsAttention) {
+            state.subtitle("")
+            return
+        }
+        val line = when (current.phase) {
+            TaskPhase.TOOL -> {
+                val runningRecord = chat.records.values.firstOrNull { it.state == Status.RUNNING && it.pending == null }
+                val progressNote = runningRecord?.let { chat.toolProgress[it.callId]?.text }
+                progressNote?.takeIf { it.isNotBlank() } ?: runningRecord?.let(::extractToolArgsPreview).orEmpty()
+            }
+            TaskPhase.MODEL -> latestThought
+            else -> ""
+        }
+        state.subtitle(line)
+    }
+
+    private fun supplement(text: String) {
+        val current = chat().state.value
+        val sid = current.sessionId ?: return
+        if (current.active) {
+            chat().controls.enqueue(sid, text, emptyList(), emptyList(), null, interrupt = true)
+        } else {
+            chat().send(text)
+        }
     }
 
     private fun stop(task: FloatingTask) {
@@ -161,5 +262,31 @@ internal class FloatingProgressRuntime(private val host: Application,
         val callback = Choreographer.FrameCallback { if (continuation.isActive) continuation.resume(Unit) }
         continuation.invokeOnCancellation { choreographer.removeFrameCallback(callback) }
         choreographer.postFrameCallback(callback)
+    }
+}
+
+internal fun extractToolArgsPreview(record: InvocationRecord): String {
+    val key = record.input.definition?.toolKey.orEmpty()
+    val raw = record.input.argsJson
+    if (raw.isBlank()) return ""
+    val obj = runCatching { Json.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: return ""
+    fun str(k: String) = (obj[k] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+    return when (key) {
+        "host/screen_tap", "host/screen_long_press" -> {
+            val x = str("x"); val y = str("y")
+            if (x != null && y != null) "($x, $y)" else ""
+        }
+        "host/screen_swipe" -> {
+            val x1 = str("startX") ?: str("x1"); val y1 = str("startY") ?: str("y1")
+            val x2 = str("endX") ?: str("x2"); val y2 = str("endY") ?: str("y2")
+            if (x1 != null && y1 != null && x2 != null && y2 != null) "($x1,$y1) → ($x2,$y2)" else ""
+        }
+        "host/screen_input_text" -> str("text")?.take(48).orEmpty()
+        "host/screen_key" -> str("key").orEmpty()
+        "host/app_launch" -> str("packageName") ?: str("package") ?: str("app") ?: ""
+        "host/web_search" -> str("query")?.take(48).orEmpty()
+        "host/web_fetch", "host/device_open_url" -> str("url")?.take(56).orEmpty()
+        "host/root_shell" -> str("command")?.take(48).orEmpty()
+        else -> str("query") ?: str("text") ?: str("url") ?: str("path") ?: ""
     }
 }
