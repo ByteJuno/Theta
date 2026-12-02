@@ -1,15 +1,24 @@
 package io.github.bytejuno.thetacore.overlay
 
-import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.RectF
+import android.graphics.SweepGradient
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
 import android.view.*
+import android.view.animation.LinearInterpolator
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import io.github.bytejuno.thetacore.R
@@ -45,51 +54,88 @@ internal fun floatingPosition(
 }
 
 /** A bounded native window avoids giving an overlay its own Activity or Compose lifecycle. */
-internal class FloatingProgressWindow(private val context: Context, private val stop: (FloatingTask) -> Unit,
-    private val open: () -> Unit, private val onWindowLost: () -> Unit = {}) {
-    private val manager = context.getSystemService(WindowManager::class.java)
+internal class FloatingProgressWindow(
+    private val context: Context,
+    private val stop: (FloatingTask) -> Unit,
+    private val open: () -> Unit,
+    private val supplement: ((String) -> Unit)? = null,
+    private val onWindowLost: () -> Unit = {},
+) {
+    private var host: OverlayWindowHost? = null
     private var view: FloatingProgressView? = null
     private var configuration: Configuration? = null
-    internal val params = WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,
-        WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-        PixelFormat.TRANSLUCENT).apply {
+    internal val params = WindowManager.LayoutParams(
+        WindowManager.LayoutParams.WRAP_CONTENT,
+        WindowManager.LayoutParams.WRAP_CONTENT,
+        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+        PixelFormat.TRANSLUCENT,
+    ).apply {
         // Centered right below the status bar, matching system capsule / Eta overlay placement.
         gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
         x = 0
         y = context.dp(6)
+        softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
         setTitle(context.getString(R.string.floating_progress_title))
     }
 
     fun render(task: FloatingTask?): Boolean {
         if (task == null) { remove(); return false }
         try {
-            if (configuration != context.resources.configuration) remove()
-            val current = view ?: FloatingProgressView(context, stop, open).also { created ->
+            val resolved = resolveOverlayHost(context)
+            if (configuration != context.resources.configuration || host?.windowType != resolved.windowType) {
+                remove()
+            }
+            val current = view ?: FloatingProgressView(resolved.context, stop, open, supplement).also { created ->
                 created.drag = { dx, dy, snap -> move(dx, dy, snap) }
+                created.onFocusableChanged = { focusable -> setInputFocusable(focusable) }
                 created.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> move(0, 0, false) }
                 created.bind(task)
                 configuration = Configuration(context.resources.configuration)
-                manager.addView(created, params)
+                params.type = resolved.windowType
+                params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                resolved.manager.addView(created, params)
+                host = resolved
                 view = created
             }
             current.bind(task)
+            return true
         } catch (error: RuntimeException) {
             android.util.Log.w("ThetaOverlay", "Overlay unavailable: ${error.javaClass.simpleName}")
             remove() // Notification progress continues even if permission was revoked mid-update.
+            return false
         }
-        return view != null
+    }
+
+    private fun setInputFocusable(focusable: Boolean) {
+        val current = view ?: return
+        val manager = host?.manager ?: return
+        val nextFlags = if (focusable) {
+            params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+        } else {
+            params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        }
+        if (params.flags == nextFlags) return
+        params.flags = nextFlags
+        try { manager.updateViewLayout(current, params) }
+        catch (_: RuntimeException) { remove(); onWindowLost() }
     }
 
     private fun remove() {
         val previous = view ?: return
+        val manager = host?.manager
         view = null
-        try { manager.removeViewImmediate(previous) }
+        host = null
+        params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        try { manager?.removeViewImmediate(previous) }
         catch (error: RuntimeException) { android.util.Log.w("ThetaOverlay", "Overlay already detached: ${error.javaClass.simpleName}") }
     }
 
     private fun move(dx: Int, dy: Int, snap: Boolean) {
         val current = view ?: return
+        val manager = host?.manager ?: return
         val metrics = manager.currentWindowMetrics
         val insets = metrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
         val next = floatingPosition(
@@ -111,13 +157,123 @@ internal class FloatingProgressWindow(private val context: Context, private val 
 
 internal fun Context.dp(value: Int) = (value * resources.displayMetrics.density).roundToInt()
 
-internal class FloatingProgressView(context: Context, stop: (FloatingTask) -> Unit, open: () -> Unit) : LinearLayout(context) {
-    private val indicator = View(context)
+/** Rotating sweep-gradient halo indicator inspired by Eta's PhaseIndicator. */
+internal class PhaseIndicatorView(context: Context) : View(context) {
+    private var accentColor = Color.rgb(37, 84, 199)
+    private var spinning = true
+    private var angle = 0f
+    private var animator: ValueAnimator? = null
+
+    private val matrix = Matrix()
+    private val arcRect = RectF()
+    private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+
+    fun configure(accent: Int, active: Boolean) {
+        if (accentColor == accent && spinning == active) return
+        accentColor = accent
+        spinning = active
+        updateShader()
+        updateAnimator()
+        invalidate()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        updateAnimator()
+    }
+
+    override fun onDetachedFromWindow() {
+        animator?.cancel()
+        animator = null
+        super.onDetachedFromWindow()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        updateShader()
+    }
+
+    private fun updateShader() {
+        val size = minOf(width, height).toFloat()
+        if (size <= 0f) return
+        val r = size / 2f
+        val stroke = r * 0.34f
+        arcPaint.strokeWidth = stroke
+        ringPaint.strokeWidth = stroke
+        ringPaint.color = accentColor
+        bgPaint.color = Color.argb(42, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
+        dotPaint.color = accentColor
+        arcRect.set(stroke / 2f, stroke / 2f, size - stroke / 2f, size - stroke / 2f)
+        arcPaint.shader = SweepGradient(r, r, intArrayOf(Color.TRANSPARENT, accentColor), null)
+    }
+
+    private fun updateAnimator() {
+        if (!isAttachedToWindow || !spinning) {
+            animator?.cancel()
+            animator = null
+            return
+        }
+        if (animator?.isRunning == true) return
+        animator = ValueAnimator.ofFloat(0f, 360f).apply {
+            duration = 1100L
+            repeatCount = ValueAnimator.INFINITE
+            interpolator = LinearInterpolator()
+            addUpdateListener {
+                angle = it.animatedValue as Float
+                invalidate()
+            }
+            start()
+        }
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val r = minOf(width, height) / 2f
+        if (r <= 0f) return
+        if (!spinning) {
+            canvas.drawCircle(r, r, r * 0.72f, ringPaint)
+            return
+        }
+        canvas.drawCircle(r, r, r, bgPaint)
+        arcPaint.shader?.let { s ->
+            matrix.setRotate(angle, r, r)
+            s.setLocalMatrix(matrix)
+        }
+        canvas.drawArc(arcRect, 0f, 290f, false, arcPaint)
+        canvas.drawCircle(r, r, r * 0.25f, dotPaint)
+    }
+}
+
+internal class FloatingProgressView(
+    context: Context,
+    private val stop: (FloatingTask) -> Unit,
+    private val open: () -> Unit,
+    private val supplement: ((String) -> Unit)? = null,
+) : LinearLayout(context) {
+    private val indicator = PhaseIndicatorView(context)
     internal val status = TextView(context)
+    internal val subtitle = TextView(context)
+    private val chevron = ChevronIndicatorView(context)
+    private val controlsRow = LinearLayout(context)
+    internal val supplementButton = Button(context)
+    internal val openButton = Button(context)
     internal val stopButton = Button(context)
-    private var pulse: ObjectAnimator? = null
+    private val supplementPanel = LinearLayout(context)
+    internal val supplementInput = EditText(context)
+    internal val sendSupplementButton = Button(context)
+    internal val cancelSupplementButton = Button(context)
+
     private var task: FloatingTask? = null
+    internal var expanded = false; private set
+    internal var supplementMode = false; private set
     var drag: (Int, Int, Boolean) -> Unit = { _, _, _ -> }
+    var onFocusableChanged: (Boolean) -> Unit = {}
+
     private var downX = 0f; private var downY = 0f
     private var lastX = 0f; private var lastY = 0f
     private var dragging = false
@@ -125,84 +281,227 @@ internal class FloatingProgressView(context: Context, stop: (FloatingTask) -> Un
     private val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
     init {
-        orientation = HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(context.dp(12), context.dp(4), context.dp(6), context.dp(4))
+        orientation = VERTICAL
         elevation = context.dp(10).toFloat()
-        addView(indicator, LayoutParams(context.dp(9), context.dp(9)).apply {
-            marginEnd = context.dp(8)
+
+        // Row 1: Compact Eta-style status pill header
+        val header = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(context.dp(14), context.dp(4), context.dp(12), context.dp(4))
+        }
+        header.addView(indicator, LayoutParams(context.dp(16), context.dp(16)).apply {
+            marginEnd = context.dp(10)
         })
+
+        val textColumn = LinearLayout(context).apply {
+            orientation = VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         status.apply {
             textSize = 13.5f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             minWidth = context.dp(48)
             minHeight = context.dp(48)
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(context.dp(2), context.dp(4), context.dp(10), context.dp(4))
+            setPadding(0, context.dp(2), context.dp(6), context.dp(2))
             isClickable = true
             isFocusable = true
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-            setOnClickListener { open() }
-            setOnTouchListener { _, event ->
-                when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> { downX = event.rawX; lastX = downX; downY = event.rawY; lastY = downY; dragging = false; true }
-                    MotionEvent.ACTION_MOVE -> {
-                        if (abs(event.rawX - downX) > slop || abs(event.rawY - downY) > slop) dragging = true
-                        if (dragging) drag((event.rawX - lastX).roundToInt(), (event.rawY - lastY).roundToInt(), false)
-                        lastX = event.rawX; lastY = event.rawY
-                        true
-                    }
-                    MotionEvent.ACTION_UP -> { if (dragging) drag(0, 0, true) else performClick(); true }
-                    MotionEvent.ACTION_CANCEL -> { if (dragging) drag(0, 0, true); true }
-                    else -> false
-                }
+            setOnClickListener { handleHeaderTap() }
+            setOnTouchListener { _, event -> handleHeaderTouch(event) }
+        }
+        subtitle.apply {
+            textSize = 11f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.START
+            setTextColor(if (dark) Color.rgb(166, 171, 186) else Color.rgb(100, 107, 122))
+            visibility = GONE
+            setPadding(0, 0, context.dp(6), context.dp(4))
+            setOnClickListener { handleHeaderTap() }
+            setOnTouchListener { _, event -> handleHeaderTouch(event) }
+        }
+        textColumn.addView(status, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        textColumn.addView(subtitle, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        header.addView(textColumn, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, 1f))
+
+        chevron.apply {
+            setTint(if (dark) Color.rgb(166, 171, 186) else Color.rgb(112, 118, 134))
+            setOnClickListener { handleHeaderTap() }
+        }
+        header.addView(chevron, LayoutParams(context.dp(18), context.dp(18)).apply { marginStart = context.dp(4) })
+        addView(header, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+
+        // Row 2: Expandable control buttons (Supplement / Open / Stop)
+        controlsRow.apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(context.dp(10), 0, context.dp(10), context.dp(10))
+            visibility = GONE
+        }
+        styleActionButton(
+            button = supplementButton,
+            label = context.getString(R.string.floating_progress_supplement),
+            bgColor = if (dark) Color.rgb(52, 55, 66) else Color.rgb(236, 239, 246),
+            textColor = if (dark) Color.rgb(235, 238, 245) else Color.rgb(32, 36, 48),
+        ) {
+            setSupplementMode(true)
+        }
+        styleActionButton(
+            button = openButton,
+            label = context.getString(R.string.floating_progress_open_short),
+            bgColor = if (dark) Color.rgb(42, 54, 82) else Color.rgb(232, 239, 255),
+            textColor = if (dark) Color.rgb(154, 188, 255) else Color.rgb(37, 84, 199),
+        ) {
+            setExpanded(false)
+            open()
+        }
+        styleActionButton(
+            button = stopButton,
+            label = context.getString(R.string.floating_progress_stop),
+            bgColor = if (dark) Color.rgb(92, 36, 34) else Color.rgb(252, 232, 230),
+            textColor = if (dark) Color.rgb(255, 180, 171) else Color.rgb(197, 34, 31),
+        ) {
+            task?.let(stop)
+        }
+        val gap = context.dp(8)
+        controlsRow.addView(supplementButton, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginEnd = gap })
+        controlsRow.addView(openButton, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginEnd = gap })
+        controlsRow.addView(stopButton, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        addView(controlsRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+
+        // Row 3: Inline supplement input panel (Eta-style OverlaySupplementInput)
+        supplementPanel.apply {
+            orientation = VERTICAL
+            setPadding(context.dp(12), 0, context.dp(12), context.dp(12))
+            visibility = GONE
+        }
+        supplementInput.apply {
+            hint = context.getString(R.string.floating_progress_supplement_hint)
+            textSize = 13.5f
+            maxLines = 3
+            imeOptions = EditorInfo.IME_ACTION_SEND
+            setTextColor(if (dark) Color.rgb(237, 237, 244) else Color.rgb(24, 27, 36))
+            setHintTextColor(if (dark) Color.rgb(142, 148, 164) else Color.rgb(122, 128, 142))
+            setPadding(context.dp(12), context.dp(10), context.dp(12), context.dp(10))
+            background = GradientDrawable().apply {
+                setColor(if (dark) Color.rgb(48, 50, 60) else Color.rgb(238, 240, 247))
+                cornerRadius = context.dp(14).toFloat()
+            }
+            setOnEditorActionListener { _, actionId, _ ->
+                if (actionId == EditorInfo.IME_ACTION_SEND) { submitSupplement(); true } else false
             }
         }
-        addView(status, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, 1f))
-        stopButton.apply {
-            text = context.getString(R.string.floating_progress_stop)
-            textSize = 13f
+        supplementPanel.addView(supplementInput, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = context.dp(8)
+        })
+        val inputActions = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.END
+        }
+        styleActionButton(
+            button = cancelSupplementButton,
+            label = context.getString(R.string.floating_progress_cancel),
+            bgColor = if (dark) Color.rgb(52, 55, 66) else Color.rgb(236, 239, 246),
+            textColor = if (dark) Color.rgb(220, 224, 235) else Color.rgb(55, 60, 74),
+        ) { setSupplementMode(false) }
+        styleActionButton(
+            button = sendSupplementButton,
+            label = context.getString(R.string.floating_progress_send),
+            bgColor = Color.rgb(37, 84, 199),
+            textColor = Color.WHITE,
+        ) { submitSupplement() }
+        inputActions.addView(cancelSupplementButton, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginEnd = gap })
+        inputActions.addView(sendSupplementButton, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        supplementPanel.addView(inputActions, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        addView(supplementPanel, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+    }
+
+    private fun styleActionButton(button: Button, label: String, bgColor: Int, textColor: Int, onClick: () -> Unit) {
+        button.apply {
+            text = label
+            textSize = 12.5f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             isAllCaps = false
             minHeight = context.dp(48); minimumHeight = context.dp(48)
             minWidth = context.dp(56); minimumWidth = context.dp(56)
-            setPadding(context.dp(14), context.dp(6), context.dp(14), context.dp(6))
-            setTextColor(if (dark) Color.rgb(255, 180, 171) else Color.rgb(197, 34, 31))
+            setPadding(context.dp(12), context.dp(6), context.dp(12), context.dp(6))
+            setTextColor(textColor)
             background = GradientDrawable().apply {
-                setColor(if (dark) Color.rgb(92, 36, 34) else Color.rgb(252, 232, 230))
-                cornerRadius = context.dp(24).toFloat()
+                setColor(bgColor)
+                cornerRadius = context.dp(20).toFloat()
             }
-            setOnClickListener { task?.let(stop) }
+            setOnClickListener { onClick() }
         }
-        addView(stopButton, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
     }
 
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        updatePulse()
+    private fun handleHeaderTap() {
+        val current = task
+        if (current?.needsAttention == true) {
+            open()
+        } else {
+            setExpanded(!expanded)
+        }
     }
 
-    override fun onDetachedFromWindow() {
-        pulse?.cancel()
-        pulse = null
-        super.onDetachedFromWindow()
+    private fun handleHeaderTouch(event: MotionEvent): Boolean = when (event.actionMasked) {
+        MotionEvent.ACTION_DOWN -> { downX = event.rawX; lastX = downX; downY = event.rawY; lastY = downY; dragging = false; true }
+        MotionEvent.ACTION_MOVE -> {
+            if (abs(event.rawX - downX) > slop || abs(event.rawY - downY) > slop) dragging = true
+            if (dragging) drag((event.rawX - lastX).roundToInt(), (event.rawY - lastY).roundToInt(), false)
+            lastX = event.rawX; lastY = event.rawY
+            true
+        }
+        MotionEvent.ACTION_UP -> { if (dragging) drag(0, 0, true) else status.performClick(); true }
+        MotionEvent.ACTION_CANCEL -> { if (dragging) drag(0, 0, true); true }
+        else -> false
     }
 
-    private fun updatePulse() {
-        val active = isAttachedToWindow && task?.needsAttention != true
-        if (!active) {
-            pulse?.cancel()
-            pulse = null
-            indicator.alpha = 1f
-            return
+    internal fun setExpanded(value: Boolean) {
+        expanded = value
+        if (!value && supplementMode) setSupplementMode(false)
+        syncExpansionVisibility()
+    }
+
+    internal fun setSupplementMode(enabled: Boolean) {
+        if (supplementMode == enabled) return
+        supplementMode = enabled
+        if (enabled) {
+            expanded = true
+            onFocusableChanged(true)
+            syncExpansionVisibility()
+            supplementInput.requestFocus()
+            post {
+                val imm = context.getSystemService(InputMethodManager::class.java)
+                imm?.showSoftInput(supplementInput, 0)
+            }
+        } else {
+            val imm = context.getSystemService(InputMethodManager::class.java)
+            imm?.hideSoftInputFromWindow(supplementInput.windowToken, 0)
+            supplementInput.clearFocus()
+            supplementInput.setText("")
+            onFocusableChanged(false)
+            syncExpansionVisibility()
         }
-        if (pulse?.isRunning == true) return
-        pulse = ObjectAnimator.ofFloat(indicator, View.ALPHA, 1f, 0.38f).apply {
-            duration = 850L
-            repeatCount = ValueAnimator.INFINITE
-            repeatMode = ValueAnimator.REVERSE
-            start()
-        }
+    }
+
+    private fun submitSupplement() {
+        val text = supplementInput.text?.toString()?.trim().orEmpty()
+        if (text.isBlank()) return
+        setSupplementMode(false)
+        setExpanded(false)
+        supplement?.invoke(text)
+    }
+
+    private fun syncExpansionVisibility() {
+        val needsAttention = task?.needsAttention == true
+        val showControls = (expanded || needsAttention) && !supplementMode
+        controlsRow.visibility = if (showControls) VISIBLE else GONE
+        supplementButton.visibility = if (supplement != null && !needsAttention) VISIBLE else GONE
+        openButton.visibility = if (needsAttention) GONE else VISIBLE
+        supplementPanel.visibility = if (supplementMode) VISIBLE else GONE
+        chevron.visibility = if (needsAttention) GONE else VISIBLE
+        chevron.setExpanded(expanded)
     }
 
     fun bind(value: FloatingTask) {
@@ -210,6 +509,7 @@ internal class FloatingProgressView(context: Context, stop: (FloatingTask) -> Un
             // Retire a press or posted click admitted for the previous task before rebinding.
             stopButton.cancelPendingInputEvents()
             stopButton.isPressed = false
+            if (supplementMode) setSupplementMode(false)
         }
         task = value
         val text = when (value.phase) {
@@ -220,29 +520,40 @@ internal class FloatingProgressView(context: Context, stop: (FloatingTask) -> Un
             else -> context.getString(R.string.floating_progress_model)
         }
         if (status.text != text) status.text = text
-        status.contentDescription = context.getString(R.string.floating_progress_open, text)
-        status.setTextColor(if (dark) Color.rgb(237, 237, 244) else Color.rgb(24, 27, 36))
-        indicator.background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(
-                when {
-                    value.needsAttention && dark -> Color.rgb(255, 209, 128)
-                    value.needsAttention -> Color.rgb(217, 119, 6)
-                    dark -> Color.rgb(126, 166, 255)
-                    else -> Color.rgb(37, 84, 199)
-                }
-            )
+        val sub = value.subtitle.trim().takeIf { !value.needsAttention && it.isNotEmpty() }.orEmpty()
+        if (sub.isNotEmpty()) {
+            if (subtitle.text != sub) subtitle.text = sub
+            subtitle.visibility = VISIBLE
+            status.minHeight = context.dp(24)
+        } else {
+            subtitle.visibility = GONE
+            status.minHeight = context.dp(48)
         }
+        status.contentDescription = if (value.needsAttention) {
+            context.getString(R.string.floating_progress_open, text)
+        } else {
+            context.getString(R.string.floating_progress_toggle, text)
+        }
+        status.setTextColor(if (dark) Color.rgb(237, 237, 244) else Color.rgb(24, 27, 36))
+
+        val accent = when {
+            value.needsAttention && dark -> Color.rgb(255, 209, 128)
+            value.needsAttention -> Color.rgb(217, 119, 6)
+            dark -> Color.rgb(126, 166, 255)
+            else -> Color.rgb(37, 84, 199)
+        }
+        indicator.configure(accent = accent, active = !value.needsAttention)
+
         background = GradientDrawable().apply {
             setColor(if (dark) Color.argb(246, 36, 38, 46) else Color.argb(246, 248, 249, 253))
-            cornerRadius = context.dp(28).toFloat()
+            cornerRadius = context.dp(24).toFloat()
             if (value.needsAttention) {
                 setStroke(context.dp(2), if (dark) Color.rgb(255, 209, 128) else Color.rgb(180, 105, 0))
             } else {
                 setStroke(context.dp(1).coerceAtLeast(1), if (dark) Color.argb(40, 255, 255, 255) else Color.argb(26, 20, 26, 42))
             }
         }
-        updatePulse()
+        syncExpansionVisibility()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -250,12 +561,54 @@ internal class FloatingProgressView(context: Context, stop: (FloatingTask) -> Un
             ?: resources.displayMetrics.widthPixels
         val mode = MeasureSpec.getMode(widthMeasureSpec)
         val limit = if (mode == MeasureSpec.UNSPECIFIED) screen else minOf(screen, MeasureSpec.getSize(widthMeasureSpec))
+        val targetMax = if (supplementMode || expanded) context.dp(296) else context.dp(256)
         val spec = if (mode == MeasureSpec.EXACTLY) {
             MeasureSpec.makeMeasureSpec(minOf(context.dp(320), limit).coerceAtLeast(1), MeasureSpec.EXACTLY)
         } else {
-            val maxWidth = minOf(context.dp(264), (limit - context.dp(24)).coerceAtLeast(minOf(limit, context.dp(200)))).coerceAtLeast(1)
+            val maxWidth = minOf(targetMax, (limit - context.dp(24)).coerceAtLeast(minOf(limit, context.dp(200)))).coerceAtLeast(1)
             MeasureSpec.makeMeasureSpec(maxWidth, MeasureSpec.AT_MOST)
         }
         super.onMeasure(spec, heightMeasureSpec)
+    }
+}
+
+internal class ChevronIndicatorView(context: Context) : View(context) {
+    private var expanded = false
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        strokeWidth = context.dp(2).toFloat()
+        color = Color.rgb(112, 118, 134)
+    }
+    private val path = android.graphics.Path()
+
+    fun setTint(color: Int) {
+        paint.color = color
+        invalidate()
+    }
+
+    fun setExpanded(value: Boolean) {
+        if (expanded == value) return
+        expanded = value
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val cx = width / 2f
+        val cy = height / 2f
+        val dx = minOf(width, height) * 0.24f
+        val dy = minOf(width, height) * 0.13f
+        path.reset()
+        if (expanded) {
+            path.moveTo(cx - dx, cy + dy)
+            path.lineTo(cx, cy - dy)
+            path.lineTo(cx + dx, cy + dy)
+        } else {
+            path.moveTo(cx - dx, cy - dy)
+            path.lineTo(cx, cy + dy)
+            path.lineTo(cx + dx, cy - dy)
+        }
+        canvas.drawPath(path, paint)
     }
 }

@@ -12,4 +12,16 @@
     <string name="floating_progress_recovery">Review recovery · Tap to open</string>
     <string name="floating_progress_stop">Stop</string>
     <string name="floating_progress_open">%1$s. Open Theta</string>
+    <string name="floating_progress_open_short">Open</string>
+    <string name="floating_progress_supplement">Supplement</string>
+    <string name="floating_progress_supplement_hint">Add instruction…</string>
+    <string name="floating_progress_send">Send</string>
+    <string name="floating_progress_cancel">Cancel</string>
+    <string name="floating_progress_toggle">%1$s. Tap to toggle controls</string>
+    <string name="floating_result_title_done">Task completed</string>
+    <string name="floating_result_title_failed">Task failed</string>
+    <string name="floating_result_copy">Copy</string>
+    <string name="floating_result_copied">Copied</string>
+    <string name="floating_result_done">Done</string>
+    <string name="floating_result_open_theta">Open Theta</string>
 </resources>
