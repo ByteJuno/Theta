@@ -34,7 +34,8 @@ internal object ScreenRuntime {
             override suspend fun beforeCapture() { active = captureVisibilityHook; active?.beforeCapture() }
             override suspend fun afterCapture() { try { active?.afterCapture() } finally { active = null } }
         }
-        val control = ScreenController(root, accessibility, { app.getString(R.string.screen_permission_required) }, visibility) { env ->
+        val control = ScreenController(root, accessibility, { app.getString(R.string.screen_permission_required) }, visibility,
+            ensureAccessibilityReady = { AccessibilityEnhancerRuntime.get(app).ensureAutomatically() }) { env ->
             RootRuntime.confirmForScreen(app) {
                 env.approveRootRecheck(app.getString(R.string.screen_root_recheck))
             }

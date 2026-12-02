@@ -32,6 +32,7 @@ internal class ScreenController(
     private val accessibility: ScreenControlBackend,
     private val unavailableMessage: () -> String,
     private val visibility: ScreenCaptureVisibilityHook? = null,
+    private val ensureAccessibilityReady: suspend () -> Boolean = { false },
     private val confirmRoot: suspend (ToolEnv) -> Boolean = { false },
 ) {
     private suspend fun rootAvailable(env: ToolEnv?) = root.ready || (env != null && confirmRoot(env))
@@ -40,7 +41,9 @@ internal class ScreenController(
         currentCoroutineContext().ensureActive()
         if (action.name == "screen_ui_tree") return readTree(action, env)
         // Keep the floating task entry available while a cold check waits for approval.
-        val useRoot = rootAvailable(env)
+        val attemptRecovery = !root.ready && !accessibility.ready
+        val recovered = attemptRecovery && ensureAccessibilityReady()
+        val useRoot = if (recovered && accessibility.ready) false else rootAvailable(env)
         // A capsule omitted from a screenshot must not intercept the subsequent tool gesture.
         val hideOverlay = action.name in setOf("screen_capture", "screen_tap", "screen_long_press", "screen_swipe")
         try {
@@ -50,6 +53,7 @@ internal class ScreenController(
                 if (!reply.unavailableBeforeStart) return reply.result
             }
             currentCoroutineContext().ensureActive()
+            if (!accessibility.ready && !attemptRecovery) ensureAccessibilityReady()
             if (accessibility.ready) return accessibility.execute(action).result
             return ToolResult(unavailableMessage(), isError = true, effect = ToolEffect.NONE)
         } finally {
@@ -58,6 +62,7 @@ internal class ScreenController(
     }
 
     private suspend fun readTree(action: ScreenAction, env: ToolEnv?): ToolResult {
+        if (!accessibility.ready) ensureAccessibilityReady()
         // Reading the in-memory tree is cheap and has no action to replay on fallback.
         val reply = if (accessibility.ready) try {
             accessibility.execute(action)
