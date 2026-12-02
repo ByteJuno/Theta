@@ -1,5 +1,21 @@
 # Issue #237 notification history validation
 
+## PR #253 disable persistence retry
+
+Implementation commit `48de2d2c87e4845b6600fc450fef5dfaf907ec52`, tree `0010a08966eb020daf66c590ed3d9cd51fe28d2d`, reviewed parent `2574fcd225139c5ad2647f28b111ba05416a6b23`, main `5d364f0d5ea023871bfd3bb50cb96e2eb0aae956`.
+
+On the parent, a fault injected into the first disable write left the DataStore value true. The cache was empty and the tool was blocked, but Compose had no retry action. The failed regression XML and log are preserved in `E:\Desktop\AI研究\theta-auto-loop\event-runs\d6479fe9-4a6b-4462-889f-0e9d87044936`.
+
+On this tree the same regression exercised the retry, recorded exactly two false writes, verified blocked tool access during both write callbacks, then reopened the same real DataStore under a new scope and verified the tool remained unavailable. The failed write was injected at the persistence boundary. System settings revocation was exercised only through the UI callback and settings intent tests.
+
+Strict preflight passed in 381.3s. App tests: 1228 passed, 9 skipped, zero failures or errors. All 14 notification and host startup checks passed. 1035 paired UI keys passed. Lint: 0 errors, 142 warnings. Agent core tests and storage fixture compilation were UP-TO-DATE.
+
+Robolectric native API 33 screenshots `en-light-disable.png` and `zh-dark-disable.png` in the run directory show the failed disable state in Device Permissions on this tree. At 360dp and 1.6x font, the restart warning and both actions wrap visibly in English light and Chinese dark. The build under test was the debug unit-test target. No installable APK generated or device operated. Actual Android/OEM revocation, live deliveries, remote CI and final independent regression remain pending.
+
+## Prior validation and original failure evidence
+
+# Issue #237 notification history validation
+
 ## PR #253 RETURN repair
 
 Implementation commit `3c82926c288896914de066f6411477a8bebf51a5`, tested tree `66303a4853d3c3c82882fa532ab8947de9b5697e`, reviewed parent `0ec67582c2fe679f89f04e95e63a47c576956323`, main `5d364f0d5ea023871bfd3bb50cb96e2eb0aae956`.
