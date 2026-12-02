@@ -4,10 +4,7 @@ import io.github.bytejuno.thetacore.plugin.*
 import kotlinx.serialization.json.*
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import java.security.KeyFactory
 import java.security.MessageDigest
-import java.security.Signature
-import java.security.spec.X509EncodedKeySpec
 import java.util.Collections
 
 internal const val MARKET_INDEX_MAX_BYTES = 2 * 1024 * 1024
@@ -31,8 +28,7 @@ internal data class MarketIndex(
 )
 
 /** Parsed models alone carry no authority. Only exact-byte verification can mint this capability.
- * Keys are supplied by host configuration, never by an index or a mirror. Empty trust fails closed.
- * X.509 SubjectPublicKeyInfo Ed25519 keys work on JDK and Android API 33+ without another provider. */
+ * Keys are supplied by host configuration, never by an index or a mirror. Empty trust fails closed. */
 internal class VerifiedMarketIndex private constructor(val index: MarketIndex, val keyFingerprint: String) {
     fun requireFresh(now: Long) {
         dataRequire(now >= index.generatedAtEpochMs && now <= index.expiresAtEpochMs, "Market index is not current",
@@ -54,10 +50,7 @@ internal class VerifiedMarketIndex private constructor(val index: MarketIndex, v
             dataRequire(trustedKeys.isNotEmpty() && trustedKeys.size <= 16, "No bounded market trust configuration")
             val bytes = raw.copyOf()
             val signer = trustedKeys.firstOrNull { encoded ->
-                try {
-                    val key = KeyFactory.getInstance("Ed25519").generatePublic(X509EncodedKeySpec(encoded))
-                    Signature.getInstance("Ed25519").run { initVerify(key); update(bytes); verify(signature) }
-                } catch (_: java.security.GeneralSecurityException) { false }
+                verifiesMarketSignature(encoded, bytes, signature)
             } ?: throw PluginPackageException("Market index signature rejected")
             return VerifiedMarketIndex(parseMarketIndex(bytes), marketDigest(signer)).also { it.requireFresh(now) }
         }

@@ -33,17 +33,17 @@ internal fun MarketDiscoverRoute(catalog: MarketCatalog, inventory: List<MarketI
     var editing by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(catalog, source, refresh) { if (source != null) catalog.refresh(source) }
-    MarketDiscoverContent(source, catalog.index, catalog.loading, catalog.failure, inventory, notices, reenable,
+    LaunchedEffect(catalog, source, catalog.isCustomSource, refresh) { if (source != null) catalog.refresh(source) }
+    MarketDiscoverContent(source, catalog.isCustomSource, catalog.index, catalog.loading, catalog.failure, inventory, notices, reenable,
         staging, blocked, error, stage, cancel, { editing = true }, { refresh++ })
-    if (editing) MarketSourceDialog(source, { editing = false }) {
+    if (editing) MarketSourceDialog(source.takeIf { catalog.isCustomSource }, catalog.isCustomSource, catalog.defaultSource != null, { editing = false }) {
         editing = false
         scope.launch(start = CoroutineStart.UNDISPATCHED) { catalog.configure(it) }
     }
 }
 
 @Composable
-internal fun MarketDiscoverContent(source: MarketSource?, index: MarketIndex?, loading: Boolean, failure: Int?,
+internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolean, index: MarketIndex?, loading: Boolean, failure: Int?,
     inventory: List<MarketInventoryItem>, notices: List<DisabledMarketPlugin>, reenable: (MarketInventoryItem) -> Unit,
     staging: Boolean, blocked: Boolean, error: UiText?, stage: (String, Long) -> Unit, cancel: () -> Unit,
     configure: () -> Unit, refresh: () -> Unit) {
@@ -75,14 +75,18 @@ internal fun MarketDiscoverContent(source: MarketSource?, index: MarketIndex?, l
         if (notices.isNotEmpty()) item { Column { MarketNotices(notices, reenable) } }
         if (source == null) item {
             PluginCard {
-                Text(stringResource(R.string.market_empty_title), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(if (isCustomSource) R.string.market_invalid else R.string.market_empty_title), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.market_empty_detail))
                 FilledTonalButton(onClick = configure) { Text(stringResource(R.string.market_configure)) }
             }
         } else item {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
-                TextButton(onClick = configure, enabled = !staging) { Text(stringResource(R.string.market_custom)) }
-                TextButton(onClick = refresh, enabled = !loading && !staging) { Text(stringResource(R.string.market_refresh)) }
+            Column {
+                Text(stringResource(if (isCustomSource) R.string.market_custom else R.string.market_official),
+                    style = MaterialTheme.typography.titleMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
+                    TextButton(onClick = configure, enabled = !staging) { Text(stringResource(R.string.market_configure)) }
+                    TextButton(onClick = refresh, enabled = !loading && !staging) { Text(stringResource(R.string.market_refresh)) }
+                }
             }
         }
         if (loading) item {
@@ -171,7 +175,7 @@ internal fun openMarketLink(context: Context, raw: String): Boolean {
 }
 
 @Composable
-internal fun MarketSourceDialog(source: MarketSource?, dismiss: () -> Unit, save: (MarketSource?) -> Unit) {
+internal fun MarketSourceDialog(source: MarketSource?, isCustomSource: Boolean, hasDefault: Boolean, dismiss: () -> Unit, save: (MarketSource?) -> Unit) {
     var url by remember(source) { mutableStateOf(source?.url.orEmpty()) }
     var key by remember(source) { mutableStateOf(source?.key.orEmpty()) }
     val valid = remember(url, key) { MarketSource.parse(url, key) }
@@ -183,7 +187,9 @@ internal fun MarketSourceDialog(source: MarketSource?, dismiss: () -> Unit, save
             OutlinedTextField(url, { if (it.length <= 2048) url = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.market_url)) })
             OutlinedTextField(key, { if (it.length <= 256) key = it }, Modifier.fillMaxWidth(), maxLines = 4, label = { Text(stringResource(R.string.market_key)) })
             if (valid == null && url.isNotBlank() && key.isNotBlank()) Text(stringResource(R.string.market_invalid), color = MaterialTheme.colorScheme.error)
-            if (source != null) TextButton(onClick = { save(null) }) { Text(stringResource(R.string.market_remove)) }
+            if (isCustomSource) TextButton(onClick = { save(null) }) {
+                Text(stringResource(if (hasDefault) R.string.market_reset_official else R.string.market_remove))
+            }
         }
     }, confirmButton = { TextButton(enabled = valid != null, onClick = { valid?.let(save) }) { Text(stringResource(R.string.market_use)) } },
         dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } })
