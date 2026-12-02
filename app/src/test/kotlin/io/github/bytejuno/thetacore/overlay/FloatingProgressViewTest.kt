@@ -111,12 +111,17 @@ class FloatingProgressViewTest {
         }
     }
 
-    @Test fun draggingStatusSnapsWithoutOpeningOrStoppingAndTapStillOpens() {
+    @Test fun draggingStatusSnapsWithoutExpandingOrStoppingAndTapTogglesControlsAndSupplement() {
         val app = RuntimeEnvironment.getApplication()
         var opens = 0; var stops = 0
+        val supplements = mutableListOf<String>()
+        val focusStates = mutableListOf<Boolean>()
         val moves = mutableListOf<Triple<Int, Int, Boolean>>()
-        val view = FloatingProgressView(app, { stops++ }, { opens++ })
-        view.bind(FloatingTask("run", TaskPhase.MODEL, null))
+        val view = FloatingProgressView(app, { stops++ }, { opens++ }, { supplements += it })
+        view.onFocusableChanged = { focusStates += it }
+        view.bind(FloatingTask("run", TaskPhase.MODEL, null, subtitle = "checking login button"))
+        assertEquals(View.VISIBLE, view.subtitle.visibility)
+        assertEquals("checking login button", view.subtitle.text.toString())
         view.drag = { x, y, snap -> moves += Triple(x, y, snap) }
         fun touch(action: Int, x: Float, y: Float) {
             val event = MotionEvent.obtain(0, 10, action, x, y, 0)
@@ -124,9 +129,40 @@ class FloatingProgressViewTest {
         }
         touch(MotionEvent.ACTION_DOWN, 0f, 0f); touch(MotionEvent.ACTION_MOVE, 100f, 200f); touch(MotionEvent.ACTION_UP, 100f, 200f)
         assertEquals(listOf(Triple(100, 200, false), Triple(0, 0, true)), moves)
-        assertEquals(0, opens); assertEquals(0, stops)
+        assertFalse(view.expanded); assertEquals(0, opens); assertEquals(0, stops)
+
+        // Tap header expands Eta-style control drawer.
         touch(MotionEvent.ACTION_DOWN, 0f, 0f); touch(MotionEvent.ACTION_UP, 0f, 0f)
+        assertTrue(view.expanded)
+        view.openButton.performClick()
         assertEquals(1, opens)
+        assertFalse(view.expanded)
+
+        // Expand again and send inline supplement instruction.
+        view.status.performClick()
+        assertTrue(view.expanded)
+        view.supplementButton.performClick()
+        assertTrue(view.supplementMode)
+        assertEquals(listOf(true), focusStates)
+        view.supplementInput.setText("use account B")
+        view.sendSupplementButton.performClick()
+        assertEquals(listOf("use account B"), supplements)
+        assertFalse(view.supplementMode)
+        assertFalse(view.expanded)
+        assertEquals(listOf(true, false), focusStates)
+    }
+
+    @Test fun resultCardSupportsCopyDismissAndOpen() {
+        val app = RuntimeEnvironment.getApplication()
+        var dismissed = 0; var opened = 0
+        val payload = OverlayResultPayload("s-1", "Task completed", "All checks passed.", failed = false)
+        val card = OverlayResultCardView(app, payload, { dismissed++ }, { opened++ })
+        assertEquals("Task completed", card.titleView.text.toString())
+        assertEquals("All checks passed.", card.bodyView.text.toString())
+        card.copyButton.performClick()
+        assertEquals(app.getString(io.github.bytejuno.thetacore.R.string.floating_result_copied), card.copyButton.text.toString())
+        card.doneButton.performClick(); assertEquals(1, dismissed)
+        card.openButton.performClick(); assertEquals(1, opened)
     }
 
     @Test fun defaultsToCenteredTopCapsuleWithCompactWidthAndLocalizedToolTitle() {

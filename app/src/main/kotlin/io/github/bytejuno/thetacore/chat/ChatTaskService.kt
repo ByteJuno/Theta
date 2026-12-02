@@ -38,8 +38,11 @@ private const val WAITING_NOTIFICATION = 8302
 private const val BRAND_COLOR = 0xFF2554C7.toInt()
 internal const val EXECUTION_ID = "execution_id"
 
-internal class AndroidChatTaskPresence(private val context: Context,
-    private val output: (io.github.bytejuno.thetacore.sdk.TaskProgress?) -> Unit) : ChatTaskPresence {
+internal class AndroidChatTaskPresence(
+    private val context: Context,
+    private val onResult: (String, String, ChatState, Int, Boolean) -> Unit = { _, _, _, _, _ -> },
+    private val output: (io.github.bytejuno.thetacore.sdk.TaskProgress?) -> Unit,
+) : ChatTaskPresence {
     private val gate = Mutex()
     private var executionId: String? = null
     private var progress: ChatTaskProgress? = null
@@ -215,6 +218,8 @@ internal class AndroidChatTaskPresence(private val context: Context,
 
     override suspend fun result(sessionId: String, executionId: String, state: ChatState, notice: Int, attention: Boolean) {
         withContext(Dispatchers.Main.immediate) {
+            runCatching { onResult(sessionId, executionId, state, notice, attention) }
+                .onFailure { android.util.Log.w("ThetaChat", "Unable to present overlay result: ${it.javaClass.simpleName}") }
             runCatching { ChatResultNotifications.post(context, sessionId, executionId, state, notice, attention) }
                 .onFailure { android.util.Log.w("ThetaChat", "Unable to post run result: ${it.javaClass.simpleName}") }
         }
