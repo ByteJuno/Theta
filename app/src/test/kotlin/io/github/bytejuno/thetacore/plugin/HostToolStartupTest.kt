@@ -35,6 +35,7 @@ class HostToolStartupTest {
                     webTools = WebRuntime.tools(app),
                     screenTools = ScreenRuntime.tools(app),
                     utilityTools = androidUtilityTools(app),
+                    notificationTool = io.github.bytejuno.thetacore.notification.recentNotificationsTool(app),
                     memoryTools = { memoryTools(app, it) },
                 ) { store }
                 val keys = service.catalog.freeze("startup-check").values.mapTo(linkedSetOf()) { it.toolKey }
@@ -53,6 +54,7 @@ class HostToolStartupTest {
                     "host/app_launch",
                     "host/screen_input_text",
                     "host/clipboard_read",
+                    "host/notifications_recent",
                     "host/clipboard_write",
                     "host/device_open_url",
                     "host/memory_search",
