@@ -17,7 +17,7 @@ import io.github.bytejuno.thetacore.uiStrings
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ChatReadingTopBar(snapshot: ChatUiSnapshot, enabled: Boolean, openDrawer: () -> Unit,
-    openModel: () -> Unit, newSession: () -> Unit) {
+    openModel: () -> Unit, newSession: () -> Unit, modeAction: @Composable () -> Unit) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val tokens = LocalThetaThemeTokens.current
@@ -48,6 +48,7 @@ internal fun ChatReadingTopBar(snapshot: ChatUiSnapshot, enabled: Boolean, openD
             }
         },
         actions = {
+            modeAction()
             IconButton(enabled = enabled, onClick = newSession) {
                 Icon(painterResource(R.drawable.ic_chat_new), strings.get(R.string.chat_new), Modifier.size(22.dp))
             }

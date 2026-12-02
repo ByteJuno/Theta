@@ -1,6 +1,5 @@
 package io.github.bytejuno.thetacore.chat
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -148,8 +147,7 @@ internal fun ColumnScope.ChatReadingFlow(snapshot: ChatUiSnapshot, actions: Chat
             }
         }
         if (entryFeedback != null) item { entryFeedback() }
-        if (state.active) item { Text(strings.get(if (state.records.values.any { it.pending != null })
-            R.string.chat_tool_approval else R.string.chat_running)) }
+        chatRunIndicatorLabel(state)?.let { label -> item { ChatRunIndicator(label) } }
         state.error?.let { error -> item { Text(strings.get(error), color = MaterialTheme.colorScheme.error) } }
         if (state.pending && !state.active && state.records.values.none { it.pending != null }) item {
             if (state.pendingUnattended) Text(strings.get(R.string.automation_pending_session))
@@ -178,7 +176,7 @@ private fun CompletedToolGroupRow(
             if (showAssistantLabel) ChatAssistantLabel()
             Surface(
                 onClick = { expanded = !expanded },
-                shape = tokens.statusShape,
+                shape = tokens.capsule,
                 color = tokens.capsuleContainer,
                 contentColor = tokens.onCapsule,
             ) {
@@ -228,9 +226,8 @@ private fun ChatReplyArchiveCard(state: ChatState, actions: ChatUiActions) {
     var expanded by rememberSaveable(state.sessionId) { mutableStateOf(false) }
     Surface(
         onClick = { expanded = !expanded },
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(24.dp),
         color = colors.surfaceContainerLow,
-        border = BorderStroke(0.7.dp, colors.outlineVariant.copy(alpha = 0.7f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

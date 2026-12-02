@@ -47,14 +47,40 @@ class ChatSurfacePolicyTest {
 
     @Test fun approvalUnknownRecoveryAndInputCannotBeCollapsed() {
         val done = record()
-        assertFalse(forceToolExpanded(null))
+        assertTrue(forceToolExpanded(null))
         assertFalse(forceToolExpanded(done))
-        assertFalse(forceToolExpanded(done.copy(state = Status.RUNNING)))
+        Status.entries.filter { it != Status.SUCCEEDED }.forEach { status ->
+            assertTrue(status.name, forceToolExpanded(done.copy(state = status)))
+        }
         assertTrue(forceToolExpanded(done, inputRequired = true))
         assertTrue(forceToolExpanded(done.copy(result = done.result!!.copy(effect = Effect.UNKNOWN))))
         assertTrue(forceToolExpanded(done.copy(recoveryPending = true)))
         val pending = done.copy(pending = ApprovalRequest("request", "call", "digest", "version", 1, Risk.WRITE, emptyList(), false))
         assertTrue(forceToolExpanded(pending))
-        assertFalse(forceToolExpanded(pending.copy(input = pending.input.copy(unattended = true))))
+        assertTrue(forceToolExpanded(pending.copy(input = pending.input.copy(unattended = true))))
+    }
+
+    @Test fun runIndicatorDoesNotRepeatVisibleToolStatus() {
+        val done = record()
+        val call = toolCallPart(done.input.binding, "tool", "{}")
+        val state = ChatState(active = true, messages = listOf(message(Role.ASSISTANT, call)),
+            records = mapOf(done.callId to done))
+        assertEquals(io.github.bytejuno.thetacore.R.string.chat_running, chatRunIndicatorLabel(state))
+        assertNull(chatRunIndicatorLabel(state.copy(active = false)))
+        assertNull(chatRunIndicatorLabel(state.copy(records = emptyMap())))
+        Status.entries.filterNot { it.terminal }.forEach { status ->
+            assertNull(chatRunIndicatorLabel(state.copy(records = mapOf(done.callId to done.copy(state = status)))))
+        }
+        val pending = done.copy(pending = ApprovalRequest("request", "call", "digest", "version", 1, Risk.WRITE, emptyList(), false))
+        assertNull(chatRunIndicatorLabel(state.copy(records = mapOf(done.callId to pending))))
+        assertEquals(io.github.bytejuno.thetacore.R.string.chat_tool_approval,
+            chatRunIndicatorLabel(state.copy(messages = emptyList(), records = mapOf(done.callId to pending))))
+    }
+
+    @Test fun successfulImageResultIsNeverCollapsed() {
+        val done = record()
+        val definition = FrozenDefinition(IMAGE_TOOL_KEY, "image", "Image", "Generate image", "{}", Risk.READ,
+            Source.FIRST_PARTY, "host", "1", 1, false, null, false, null)
+        assertTrue(forceToolExpanded(done.copy(input = done.input.copy(definition = definition, modelName = definition.modelName))))
     }
 }
