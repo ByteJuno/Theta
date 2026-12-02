@@ -49,6 +49,7 @@ internal fun AppearanceSettingsScreen(back: () -> Unit) {
             }
         }
         SettingsSectionTitle(strings.get(R.string.settings_theme_palette))
+        ThemeChatPreview()
         val selected = choices.themes.any { it.key == state.preference.themeKey }
         SettingsCard {
             SettingsRadioRow(
@@ -104,13 +105,29 @@ internal fun AppearanceSettingsScreen(back: () -> Unit) {
             color = colors.onSurfaceVariant,
         )
         SettingsSectionTitle(strings.get(R.string.settings_future_chat))
-        SettingsCard {
-            Text(
-                strings.get(R.string.settings_future_chat_detail),
-                Modifier.fillMaxWidth().padding(tokens.pageInset),
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.onSurfaceVariant,
-            )
+        SettingsHintText(strings.get(R.string.settings_future_chat_detail))
+    }
+}
+
+@Composable
+internal fun ThemeChatPreview() {
+    val strings = uiStrings()
+    val tokens = LocalThetaThemeTokens.current
+    val colors = MaterialTheme.colorScheme
+    Surface(color = tokens.canvas, shape = tokens.cardShape) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Surface(Modifier.align(androidx.compose.ui.Alignment.End), shape = tokens.bubbleShape,
+                color = tokens.userBubbleContainer, contentColor = tokens.onUserBubble) {
+                Text(strings.get(R.string.settings_preview_user), Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+            }
+            Text(strings.get(R.string.settings_preview_reply), color = tokens.assistantText)
+            Surface(color = colors.errorContainer, contentColor = colors.onErrorContainer, shape = tokens.statusShape) {
+                Text(strings.get(R.string.settings_preview_warning), Modifier.padding(8.dp), style = MaterialTheme.typography.bodySmall)
+            }
+            Surface(shape = tokens.capsule, color = colors.primary, contentColor = colors.onPrimary) {
+                Text(strings.get(R.string.settings_preview_review), Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    style = MaterialTheme.typography.labelLarge)
+            }
         }
     }
 }

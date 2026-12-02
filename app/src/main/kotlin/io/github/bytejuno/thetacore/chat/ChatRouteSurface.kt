@@ -101,7 +101,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
             pages.SaveableStateProvider(destination ?: SettingsDestination.CHAT) {
                 if (destination == null && quick != null) io.github.bytejuno.thetacore.entry.QuickEntrySurface(snapshot, actions, quick)
                 else if (destination == null) DefaultChatSurface(snapshot, actions)
-                else SettingsScreen(host, destination, settings::open, ::backSettings, !locked())
+                else SettingsScreen(host, destination, settings::open, ::backSettings, !locked(), onPlugins)
             }
         }
     }

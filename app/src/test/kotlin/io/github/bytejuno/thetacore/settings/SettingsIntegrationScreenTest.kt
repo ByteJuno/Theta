@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
@@ -13,6 +14,9 @@ import io.github.bytejuno.thetacore.ui.theme.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Density
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.chat.*
+import io.github.bytejuno.thetacore.agent.ledger.*
+import io.github.bytejuno.thetacore.plugin.PluginPromptData
 import io.github.bytejuno.thetacore.root.*
 import io.github.bytejuno.thetacore.storage.AesGcmSecretCipher
 import io.github.bytejuno.thetacore.web.*
@@ -46,6 +50,89 @@ class SettingsIntegrationScreenTest {
             })
             rule.waitForIdle(); block(activity)
         } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
+    fun settingsHomeRendersSeparatedRowsAtLargeFont() {
+        screen(fontScale = 1.6f, dark = true, content = { SettingsHome({}, {}) }) { activity ->
+            val first = rule.onNodeWithText(activity.getString(R.string.providers_title))
+            val second = rule.onNodeWithText(activity.getString(R.string.settings_personas_skills))
+            val gap = second.fetchSemanticsNode().boundsInRoot.top - first.fetchSemanticsNode().boundsInRoot.bottom
+            assertEquals(2f, gap, .1f)
+            System.getenv("THETA_UI_EVIDENCE")?.let { dir ->
+                java.io.File(dir, "settings-home-zh-dark-large.png").outputStream().use {
+                    check(rule.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                }
+            }
+        }
+    }
+
+    @Test fun emptyPersonasShowExtensionsAndIndependentRunNotice() {
+        var opened = false
+        var enabled by mutableStateOf(false)
+        screen(content = {
+            PersonaSettingsContent(ChatPersonaState(busy = false), PluginPromptData(), false, false, enabled,
+                back = {}, onPlugins = { opened = true }, reload = {}, select = {})
+        }) { activity ->
+            rule.onNodeWithText(activity.getString(R.string.settings_persona_busy)).assertExists()
+            rule.onNodeWithText(activity.getString(R.string.settings_open_extensions)).performScrollTo().performClick()
+            assertTrue(opened)
+            rule.runOnIdle { enabled = true }
+            rule.onNodeWithText(activity.getString(R.string.settings_persona_busy)).assertDoesNotExist()
+            rule.onNodeWithText(activity.getString(R.string.settings_personas_empty_title)).assertExists()
+        }
+    }
+
+    @Test fun toolRuleSummaryExpandsAndSavesMinimumRisk() {
+        val tool = FrozenDefinition("host/clock", "clock", "Clock", "", "{}", Risk.READ, Source.FIRST_PARTY,
+            "host", "1", 1, true, null, true, null)
+        var settings by mutableStateOf(ChatApprovalSettings())
+        screen(content = {
+            SettingsPage("Tools", {}) {
+                ToolRulesContent(ToolApprovalSnapshot(listOf(tool), emptyList()), settings, false, {}, { _, _ -> },
+                    { key, risk -> settings = settings.copy(riskOverrides = mapOf(key to requireNotNull(risk))) })
+            }
+        }) { activity ->
+            rule.onNodeWithText(activity.getString(R.string.tool_rules_revoke_all)).assertDoesNotExist()
+            val detail = rule.onNodeWithText(activity.getString(R.string.tool_rules_minimum_risk))
+            detail.assertDoesNotExist()
+            rule.onNodeWithText(tool.name).performScrollTo().performClick()
+            detail.performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.tool_rules_risk_write)).performScrollTo().performClick()
+            assertEquals(Risk.WRITE, settings.riskOverrides[tool.toolKey])
+            rule.onNodeWithText(tool.name).performScrollTo().performClick()
+            detail.assertDoesNotExist()
+            rule.onNode(hasText(tool.name) and hasText(activity.getString(R.string.tool_rules_risk_write))).assertExists()
+        }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun previewRendersActivePaletteAndHostWarning() {
+        var dark by mutableStateOf(false)
+        screen(content = {
+            val scheme = thetaBrandScheme(dark)
+            MaterialTheme(colorScheme = scheme) {
+                CompositionLocalProvider(LocalThetaThemeTokens provides thetaTokens(scheme).copy(
+                    uiStyle = if (dark) UiStyle.HYPER else UiStyle.MATERIAL3)) { ThemeChatPreview() }
+            }
+        }) { activity ->
+            for (night in listOf(false, true)) {
+                rule.runOnIdle { dark = night }
+                rule.onNodeWithText(activity.getString(R.string.settings_preview_warning)).assertIsDisplayed()
+                val bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
+                val pixels = IntArray(bitmap.width * bitmap.height)
+                bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+                val scheme = thetaBrandScheme(night)
+                for (color in listOf(scheme.primary, scheme.errorContainer, thetaTokens(scheme).userBubbleContainer)) {
+                    assertTrue(pixels.count { it == color.toArgb() } >= 100)
+                }
+                System.getenv("THETA_UI_EVIDENCE")?.let { dir ->
+                    java.io.File(dir, "settings-preview-$night.png").outputStream().use {
+                        check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                    }
+                }
+            }
+        }
     }
 
     @Test fun hyperSwitchesExposeOneActionPerControlAndRespectDisabledState() {

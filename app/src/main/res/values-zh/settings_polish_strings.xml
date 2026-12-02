@@ -1,0 +1,23 @@
+<resources>
+    <string name="settings_preferences_group">偏好设置</string>
+    <string name="settings_device_group">设备与诊断</string>
+    <string name="settings_default_models">默认模型</string>
+    <string name="settings_personas_empty_title">暂无可用人设或技能</string>
+    <string name="settings_personas_empty_hint">前往扩展页，查看可用于对话的人设与技能。</string>
+    <string name="settings_open_extensions">前往扩展与插件</string>
+    <string name="settings_memory_empty_title">暂无记忆</string>
+    <string name="settings_memory_empty_hint">添加一条希望 Theta 记住的信息。</string>
+    <string name="settings_memory_no_matches">没有匹配的记忆</string>
+    <string name="settings_memory_empty_category">此分类暂无记忆</string>
+    <string name="settings_memory_filter_hint">试试其他关键词或分类。</string>
+    <string name="settings_automation_empty_title">暂无定时任务</string>
+    <string name="settings_automation_empty_hint">设置提示词和执行时间。</string>
+    <string name="settings_mcp_empty_title">暂无 MCP 连接</string>
+    <string name="settings_mcp_empty_hint">添加服务器或导入预设。</string>
+    <string name="settings_balanced_label">省心模式</string>
+    <string name="settings_recommended">默认推荐</string>
+    <string name="settings_preview_user">明天提醒我</string>
+    <string name="settings_preview_reply">可以，我来创建提醒。</string>
+    <string name="settings_preview_warning">继续操作需要授权</string>
+    <string name="settings_preview_review">查看请求</string>
+</resources>

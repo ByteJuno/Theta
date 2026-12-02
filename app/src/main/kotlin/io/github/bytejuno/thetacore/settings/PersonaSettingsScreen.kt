@@ -15,10 +15,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun PersonaSettingsScreen(host: ThetaApplication, enabled: Boolean, back: () -> Unit) {
-    val strings = uiStrings()
-    val tokens = LocalThetaThemeTokens.current
-    val colors = MaterialTheme.colorScheme
+internal fun PersonaSettingsScreen(host: ThetaApplication, enabled: Boolean, back: () -> Unit, onPlugins: (() -> Unit)? = null) {
     val persona = rememberChatPersonaSelection(host)
     val scope = rememberCoroutineScope()
     var data by remember { mutableStateOf(PluginPromptData()) }
@@ -34,25 +31,29 @@ internal fun PersonaSettingsScreen(host: ThetaApplication, enabled: Boolean, bac
         }
     }
     LaunchedEffect(host) { reload() }
-    val state = persona.state
+    PersonaSettingsContent(persona.state, data, loading, failed, enabled, back, onPlugins, ::reload, persona::select)
+}
+
+@Composable
+internal fun PersonaSettingsContent(state: io.github.bytejuno.thetacore.chat.ChatPersonaState, data: PluginPromptData,
+    loading: Boolean, failed: Boolean, enabled: Boolean, back: () -> Unit, onPlugins: (() -> Unit)?,
+    reload: () -> Unit, select: (String?) -> Unit) {
+    val strings = uiStrings()
+    val tokens = LocalThetaThemeTokens.current
+    val colors = MaterialTheme.colorScheme
     SettingsPage(
         strings.get(R.string.settings_personas_skills),
         back,
         canGoBack = !state.busy,
         headerAction = {
-            TextButton(enabled = !loading && !state.busy, onClick = ::reload) {
+            TextButton(enabled = !loading && !state.busy, onClick = reload) {
                 Text(strings.get(R.string.chat_provider_reload))
             }
         },
     ) {
         if (loading || state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (!enabled) {
-            Text(
-                strings.get(R.string.settings_persona_busy),
-                Modifier.padding(horizontal = 6.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant,
-            )
+            SettingsHintText(strings.get(R.string.settings_persona_busy))
         }
         if (state.error || failed || data.errors.isNotEmpty()) {
             SettingsCard {
@@ -80,13 +81,20 @@ internal fun PersonaSettingsScreen(host: ThetaApplication, enabled: Boolean, bac
                 color = colors.onSurfaceVariant,
             )
         }
+        if (!loading && !state.busy && !state.error && !failed && data.errors.isEmpty() &&
+            state.personas.isEmpty() && data.skills.isEmpty() && state.selection.id == null && !state.selection.unavailable) {
+            SettingsEmptyStateCard(R.drawable.ic_settings_persona, strings.get(R.string.settings_personas_empty_title),
+                strings.get(R.string.settings_personas_empty_hint), strings.get(R.string.settings_open_extensions),
+                onAction = onPlugins)
+            return@SettingsPage
+        }
         SettingsSectionTitle(strings.get(R.string.chat_persona))
         SettingsCard {
             SettingsRadioRow(
                 label = strings.get(R.string.chat_persona_none),
                 selected = state.selection.id == null,
                 enabled = enabled && !state.busy,
-                onClick = { persona.select(null) },
+                onClick = { select(null) },
             )
             state.personas.forEach { item ->
                 SettingsCardDivider()
@@ -95,7 +103,7 @@ internal fun PersonaSettingsScreen(host: ThetaApplication, enabled: Boolean, bac
                     subtitle = item.id,
                     selected = state.selection.id == item.id,
                     enabled = enabled && !state.busy,
-                    onClick = { persona.select(item.id) },
+                    onClick = { select(item.id) },
                 )
             }
             if (!loading && !state.busy && state.personas.isEmpty()) {

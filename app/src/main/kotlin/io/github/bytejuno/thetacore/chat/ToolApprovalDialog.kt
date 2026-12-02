@@ -7,6 +7,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.settings.SettingsPage
+import io.github.bytejuno.thetacore.settings.SettingsCard
+import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.saveable.rememberSaveable
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
 import io.github.bytejuno.thetacore.agent.ledger.Risk
@@ -27,7 +31,6 @@ internal fun ToolApprovalDialog(host: ThetaApplication, onClose: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
     var completed by remember { mutableStateOf(false) }
-    var confirmRevokeAll by remember { mutableStateOf(false) }
 
     fun update(change: ((HostToolExecutionService) -> Unit)? = null) {
         if (busy) return
@@ -67,71 +70,94 @@ internal fun ToolApprovalDialog(host: ThetaApplication, onClose: () -> Unit) {
                 if (completed) Text(strings.get(R.string.tool_rules_saved))
                 TextButton(onClick = { update() }, enabled = !busy) { Text(strings.get(R.string.tool_rules_refresh)) }
                 snapshot?.let { data ->
-                    Text(strings.get(R.string.tool_rules_grants), style = MaterialTheme.typography.titleMedium)
-                    if (data.grants.isEmpty()) Text(strings.get(R.string.tool_rules_no_grants))
-                    for ((key, grants) in data.grants.groupBy { it.definition.toolKey to it.definition.digest }) {
-                        OutlinedCard(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(grants.first().definition.name, style = MaterialTheme.typography.titleSmall)
-                                Text(key.first, style = MaterialTheme.typography.bodySmall)
-                                Text(strings.get(R.string.tool_rules_grant_detail,
-                                    strings.get(riskLabel(grants.maxOf { it.risk })), key.second.take(12)))
-                                TextButton(enabled = !busy && !saved.rulesUnavailable, onClick = {
-                                    update { service ->
-                                        store.revoke(service.ledger.permanentGrants().filter {
-                                            it.definition.toolKey == key.first && it.definition.digest == key.second
-                                        }.map { it.receiptId }.toSet())
-                                    }
-                                }) { Text(strings.get(R.string.tool_rules_revoke)) }
+                    ToolRulesContent(data, saved, busy, revoke = { key ->
+                        update { service ->
+                            val grants = service.ledger.permanentGrants().filter {
+                                key == null || (it.definition.toolKey == key.first && it.definition.digest == key.second)
                             }
+                            store.revoke(grants.map { it.receiptId }.toSet())
                         }
-                    }
-                    TextButton(enabled = !busy && !saved.rulesUnavailable, onClick = { confirmRevokeAll = true }) {
-                        Text(strings.get(R.string.tool_rules_revoke_all))
-                    }
-                    if (confirmRevokeAll) {
-                        Text(strings.get(R.string.tool_rules_revoke_confirm))
-                        TextButton(enabled = !busy, onClick = {
-                            confirmRevokeAll = false
-                            update { service -> store.revoke(service.ledger.permanentGrants().map { it.receiptId }.toSet()) }
-                        }) { Text(strings.get(R.string.tool_rules_revoke_all)) }
-                        TextButton(enabled = !busy, onClick = { confirmRevokeAll = false }) { Text(strings.get(R.string.cancel)) }
-                    }
-                    Text(strings.get(R.string.tool_rules_tools), style = MaterialTheme.typography.titleMedium)
-                    if (data.tools.isEmpty()) Text(strings.get(R.string.tool_rules_no_tools))
-                    data.tools.forEach { tool ->
-                        OutlinedCard(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(tool.name, style = MaterialTheme.typography.titleSmall)
-                                Text(tool.toolKey, style = MaterialTheme.typography.bodySmall)
-                                Text(strings.get(R.string.tool_rules_declared, strings.get(riskLabel(tool.declaredRisk))))
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(strings.get(R.string.tool_rules_deny), Modifier.weight(1f))
-                                    Switch(checked = tool.toolKey in saved.deniedTools, enabled = !busy && !saved.rulesUnavailable,
-                                        onCheckedChange = { denied -> update {
-                                            store.setToolRule(tool.toolKey, denied, store.current().riskOverrides[tool.toolKey])
-                                        } })
-                                }
-                                Text(strings.get(R.string.tool_rules_minimum_risk), style = MaterialTheme.typography.labelLarge)
-                                val choices = listOf<Risk?>(null) + Risk.entries.filter { it >= tool.declaredRisk }
-                                choices.forEach { risk ->
-                                    val selected = saved.riskOverrides[tool.toolKey] == risk
-                                    OutlinedButton(modifier = Modifier.fillMaxWidth(), enabled = !busy && !saved.rulesUnavailable,
-                                        onClick = { update {
-                                            store.setToolRule(tool.toolKey, tool.toolKey in store.current().deniedTools, risk)
-                                        } }) {
-                                        RadioButton(selected = selected, onClick = null, enabled = !busy && !saved.rulesUnavailable)
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(strings.get(risk?.let(::riskLabel) ?: R.string.tool_rules_default), Modifier.weight(1f))
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    }, deny = { key, denied ->
+                        update { store.setToolRule(key, denied, store.current().riskOverrides[key]) }
+                    }, setRisk = { key, risk ->
+                        update { store.setToolRule(key, key in store.current().deniedTools, risk) }
+                    })
                 }
             }
         },
     )
+}
+
+@Composable
+internal fun ToolRulesContent(data: ToolApprovalSnapshot, saved: ChatApprovalSettings, busy: Boolean,
+    revoke: (Pair<String, String>?) -> Unit, deny: (String, Boolean) -> Unit, setRisk: (String, Risk?) -> Unit) {
+    val strings = uiStrings()
+    var expandedTool by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmRevokeAll by remember(data.grants) { mutableStateOf(false) }
+    Text(strings.get(R.string.tool_rules_grants), style = MaterialTheme.typography.titleMedium)
+    if (data.grants.isEmpty()) Text(strings.get(R.string.tool_rules_no_grants))
+    for ((key, grants) in data.grants.groupBy { it.definition.toolKey to it.definition.digest }) {
+        OutlinedCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(grants.first().definition.name, style = MaterialTheme.typography.titleSmall)
+                Text(key.first, style = MaterialTheme.typography.bodySmall)
+                Text(strings.get(R.string.tool_rules_grant_detail,
+                    strings.get(riskLabel(grants.maxOf { it.risk })), key.second.take(12)))
+                TextButton(enabled = !busy && !saved.rulesUnavailable, onClick = {
+                    revoke(key)
+                }) { Text(strings.get(R.string.tool_rules_revoke)) }
+            }
+        }
+    }
+    if (data.grants.isNotEmpty()) TextButton(enabled = !busy && !saved.rulesUnavailable, onClick = { confirmRevokeAll = true }) {
+        Text(strings.get(R.string.tool_rules_revoke_all))
+    }
+    if (confirmRevokeAll && data.grants.isNotEmpty() && !saved.rulesUnavailable) {
+        Text(strings.get(R.string.tool_rules_revoke_confirm))
+        TextButton(enabled = !busy, onClick = {
+            confirmRevokeAll = false
+            revoke(null)
+        }) { Text(strings.get(R.string.tool_rules_revoke_all)) }
+        TextButton(enabled = !busy, onClick = { confirmRevokeAll = false }) { Text(strings.get(R.string.cancel)) }
+    }
+    Text(strings.get(R.string.tool_rules_tools), style = MaterialTheme.typography.titleMedium)
+    if (data.tools.isEmpty()) Text(strings.get(R.string.tool_rules_no_tools))
+    data.tools.forEach { tool ->
+        SettingsCard {
+            val denied = tool.toolKey in saved.deniedTools
+            val risk = saved.riskOverrides[tool.toolKey]
+            Row(Modifier.fillMaxWidth().clickable { expandedTool = if (expandedTool == tool.toolKey) null else tool.toolKey }
+                .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(tool.name, style = MaterialTheme.typography.titleSmall)
+                    Text(strings.get(if (denied) R.string.tool_rules_deny else risk?.let(::riskLabel) ?: R.string.tool_rules_default),
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                SettingsStatusBadge(strings.get(riskLabel(tool.declaredRisk)), positive = false)
+            }
+            if (expandedTool == tool.toolKey) Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(tool.toolKey, style = MaterialTheme.typography.bodySmall)
+                Text(strings.get(R.string.tool_rules_declared, strings.get(riskLabel(tool.declaredRisk))))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(strings.get(R.string.tool_rules_deny), Modifier.weight(1f))
+                    Switch(checked = tool.toolKey in saved.deniedTools, enabled = !busy && !saved.rulesUnavailable,
+                        onCheckedChange = { deny(tool.toolKey, it) })
+                }
+                Text(strings.get(R.string.tool_rules_minimum_risk), style = MaterialTheme.typography.labelLarge)
+                val choices = listOf<Risk?>(null) + Risk.entries.filter { it >= tool.declaredRisk }
+                choices.forEach { risk ->
+                    val selected = saved.riskOverrides[tool.toolKey] == risk
+                    OutlinedButton(modifier = Modifier.fillMaxWidth(), enabled = !busy && !saved.rulesUnavailable,
+                        onClick = { setRisk(tool.toolKey, risk) }) {
+                        RadioButton(selected = selected, onClick = null, enabled = !busy && !saved.rulesUnavailable)
+                        Spacer(Modifier.width(8.dp))
+                        Text(strings.get(risk?.let(::riskLabel) ?: R.string.tool_rules_default), Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
 }
 
 private fun riskLabel(risk: Risk): Int = when (risk) {
