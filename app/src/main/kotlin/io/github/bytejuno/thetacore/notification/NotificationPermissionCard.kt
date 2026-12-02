@@ -35,8 +35,8 @@ internal fun NotificationPermissionCard() {
             scope.launch {
                 try {
                     withContext(Dispatchers.IO) { history.setEnabled(enabled) }
-                } catch (_: IOException) { feedback = R.string.notification_save_failed
-                } catch (_: SecurityException) { feedback = R.string.notification_save_failed
+                } catch (_: IOException) { if (enabled) feedback = R.string.notification_save_failed
+                } catch (_: SecurityException) { if (enabled) feedback = R.string.notification_save_failed
                 } finally { busy = false }
             }
         }, clear = { history.clearHistory(); feedback = R.string.notification_cleared })
@@ -47,18 +47,29 @@ internal fun NotificationPermissionContent(state: NotificationAccessState, busy:
     openSettings: () -> Unit, setEnabled: (Boolean) -> Unit, clear: () -> Unit,
 ) {
     val strings = uiStrings()
+    val toggleAvailable = !busy && !state.disablePending
     PermissionCard(R.string.notification_access_title,
         if (state.granted) R.string.notification_access_ready else R.string.notification_access_off, state.granted) {
         Text(strings.get(R.string.notification_privacy), style = MaterialTheme.typography.bodySmall)
-        OutlinedButton(onClick = openSettings) { Text(strings.get(R.string.notification_open_settings)) }
+        if (!state.disablePending) {
+            OutlinedButton(onClick = openSettings) { Text(strings.get(R.string.notification_open_settings)) }
+        }
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-            .toggleable(value = state.enabled, enabled = !busy, role = Role.Switch, onValueChange = setEnabled),
+            .toggleable(value = state.enabled, enabled = toggleAvailable, role = Role.Switch, onValueChange = setEnabled),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Text(strings.get(R.string.notification_history_toggle), Modifier.weight(1f))
-            Switch(checked = state.enabled, onCheckedChange = null, enabled = !busy)
+            Switch(checked = state.enabled, onCheckedChange = null, enabled = toggleAvailable)
         }
-        Text(strings.get(if (state.readable) R.string.notification_reading_enabled else R.string.notification_reading_disabled),
-            style = MaterialTheme.typography.bodySmall)
+        if (state.disablePending) {
+            Text(strings.get(R.string.notification_disable_pending), color = MaterialTheme.colorScheme.error)
+            Button(onClick = { setEnabled(false) }, enabled = !busy) {
+                Text(strings.get(R.string.notification_retry_disable))
+            }
+            OutlinedButton(onClick = openSettings) { Text(strings.get(R.string.notification_revoke_access)) }
+        } else {
+            Text(strings.get(if (state.readable) R.string.notification_reading_enabled else R.string.notification_reading_disabled),
+                style = MaterialTheme.typography.bodySmall)
+        }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         OutlinedButton(onClick = clear, enabled = state.count > 0 && !busy) {
             Text(strings.get(R.string.notification_clear))

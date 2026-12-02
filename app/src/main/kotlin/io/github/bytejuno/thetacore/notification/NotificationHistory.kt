@@ -9,7 +9,7 @@ internal data class RecentNotification(
 )
 
 internal data class NotificationAccessState(val granted: Boolean = false, val enabled: Boolean = false,
-    val count: Int = 0) {
+    val count: Int = 0, val disablePending: Boolean = false) {
     val readable get() = granted && enabled
 }
 
@@ -21,20 +21,28 @@ internal class NotificationHistory(
 ) {
     private val entries = LinkedHashMap<String, RecentNotification>()
     private var enabled = initiallyEnabled
+    private var disablePending = false
     private val mutableState = MutableStateFlow(NotificationAccessState())
     val state = mutableState.asStateFlow()
 
     @Synchronized fun refresh(): NotificationAccessState {
         val granted = try { permission() } catch (_: SecurityException) { false }
         if (!granted || !enabled) entries.clear()
-        return NotificationAccessState(granted, enabled, entries.size).also { mutableState.value = it }
+        return NotificationAccessState(granted, enabled, entries.size, disablePending).also { mutableState.value = it }
     }
 
     @Synchronized fun setEnabled(value: Boolean) {
         // Revocation takes effect even when the preference write fails. Enabling requires a
         // successful atomic commit, so neither a failed write nor a concurrent read grants access.
-        if (!value) { enabled = false; entries.clear(); refresh() }
+        if (value && disablePending) return
+        if (!value) {
+            enabled = false
+            disablePending = true
+            entries.clear()
+            refresh()
+        }
         persistEnabled(value)
+        disablePending = false
         enabled = value
         refresh()
     }
