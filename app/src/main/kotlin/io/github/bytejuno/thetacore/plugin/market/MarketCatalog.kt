@@ -11,8 +11,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.HttpUrl
 import java.io.File
-import java.security.KeyFactory
-import java.security.spec.X509EncodedKeySpec
 import java.util.Base64
 
 internal const val OFFICIAL_MARKET_INDEX_URL = "https://bytejuno.github.io/theta-plugins/v1/index.json"
@@ -32,8 +30,7 @@ internal data class MarketSource(val url: String, val key: String) {
             // The transport validates the encoded URL, including the longer signature path.
             marketUrl(address.signatureUrl().toString())
             val bytes = Base64.getDecoder().decode(key.trim())
-            val spki = X509EncodedKeySpec(bytes)
-            require(KeyFactory.getInstance("Ed25519").generatePublic(spki).encoded.contentEquals(bytes))
+            require(isMarketPublicKey(bytes))
             MarketSource(address.toString(), Base64.getEncoder().encodeToString(bytes))
         } catch (_: Exception) { null }
     }

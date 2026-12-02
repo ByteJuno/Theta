@@ -20,7 +20,7 @@ import java.nio.file.Files
 import java.util.concurrent.TimeUnit
 
 /** Real manager mutation gate, stores and data activation on an API 33 Robolectric runtime.
- * No APK signature/platform-device claim: Ed25519 runs on the desktop JCA provider. */
+ * Fixtures sign with desktop JCA and the catalog verifies with its production verifier. */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [33])
 class MarketManagerTest {
