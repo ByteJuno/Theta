@@ -22,7 +22,7 @@ internal fun ChatSessionMenu(entry: SessionPreview, enabled: Boolean, actions: C
     var expanded by remember { mutableStateOf(false) }
     var renaming by rememberSaveable(entry.sessionId) { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { expanded = true }, enabled = enabled) {
+        IconButton(onClick = { expanded = true }, enabled = enabled, modifier = Modifier.size(48.dp)) {
             Icon(painterResource(R.drawable.ic_session_more), strings.get(R.string.session_more))
         }
         DropdownMenu(expanded && enabled, { expanded = false }) {

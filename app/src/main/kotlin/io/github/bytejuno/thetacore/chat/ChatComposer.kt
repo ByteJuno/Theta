@@ -13,6 +13,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
@@ -87,21 +89,31 @@ internal fun ChatComposerSurface(compact: Boolean, snapshot: ChatUiSnapshot, act
     }
 
     val sendControl: @Composable () -> Unit = {
-        FilledIconButton(
-            onClick = if (stop) actions.stop else actions.send,
-            enabled = stop || send,
+        if (stop) Button(
+            onClick = actions.stop,
+            shape = CircleShape,
+            colors = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier.heightIn(min = composerButtonSize).semantics { contentDescription = strings.get(R.string.chat_stop) },
+        ) {
+            Icon(painterResource(R.drawable.ic_chat_stop), null, Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(strings.get(R.string.chat_stop), maxLines = 1)
+        } else FilledIconButton(
+            onClick = actions.send,
+            enabled = send,
             shape = CircleShape,
             colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = if (stop) colors.error else colors.primary,
-                contentColor = if (stop) colors.onError else colors.onPrimary,
+                containerColor = colors.primary,
+                contentColor = colors.onPrimary,
                 disabledContainerColor = colors.surfaceContainerHigh,
                 disabledContentColor = colors.onSurfaceVariant.copy(alpha = 0.5f),
             ),
             modifier = Modifier.size(composerButtonSize),
         ) {
             Icon(
-                painterResource(if (stop) R.drawable.ic_chat_stop else R.drawable.ic_chat_send),
-                strings.get(if (stop) R.string.chat_stop else R.string.chat_send),
+                painterResource(R.drawable.ic_chat_send),
+                strings.get(R.string.chat_send),
                 Modifier.size(24.dp),
             )
         }
@@ -118,12 +130,11 @@ internal fun ChatComposerSurface(compact: Boolean, snapshot: ChatUiSnapshot, act
 
     Surface(
         color = tokens.composerContainer,
-        shape = tokens.capsule,
-        border = tokens.cardBorder(colors.outlineVariant),
-        shadowElevation = if (tokens.hyper) 2.dp else 0.dp,
+        shape = RoundedCornerShape(28.dp),
+        shadowElevation = 1.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(horizontal = if (compact) 8.dp else 10.dp, vertical = if (compact) 4.dp else 6.dp)) {
+        Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
             if (state.queued != null) Column(Modifier.weight(1f, fill = false).heightIn(max = if (compact) 120.dp else 240.dp)
                 .verticalScroll(rememberScrollState())) { ChatQueueStatus(snapshot, actions) }
             if (draft.images.isNotEmpty() || draft.documents.isNotEmpty() || draft.importing) {
@@ -147,7 +158,8 @@ internal fun ChatComposerSurface(compact: Boolean, snapshot: ChatUiSnapshot, act
             // IME insets can switch layout while editing. Keep the field and controls mounted.
             Box(Modifier.fillMaxWidth()) {
                 val gap = if (compact) 4.dp else 6.dp
-                val fieldInset = if (compact)
+                val inlineControls = compact && !stop
+                val fieldInset = if (inlineControls)
                     PaddingValues(start = composerButtonSize + gap, end = (composerButtonSize + gap) * 2)
                 else PaddingValues(bottom = composerButtonSize + 2.dp)
                 TextField(
@@ -162,8 +174,8 @@ internal fun ChatComposerSurface(compact: Boolean, snapshot: ChatUiSnapshot, act
                     colors = inputColors,
                 )
                 Row(
-                    Modifier.align(if (compact) Alignment.Center else Alignment.BottomCenter).fillMaxWidth()
-                        .padding(if (compact) PaddingValues(0.dp) else PaddingValues(start = 2.dp, end = 2.dp, bottom = 2.dp)),
+                    Modifier.align(if (inlineControls) Alignment.Center else Alignment.BottomCenter).fillMaxWidth()
+                        .padding(if (inlineControls) PaddingValues(0.dp) else PaddingValues(start = 2.dp, end = 2.dp, bottom = 2.dp)),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(gap),
                 ) {

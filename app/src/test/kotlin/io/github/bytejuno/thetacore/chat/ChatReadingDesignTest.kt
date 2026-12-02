@@ -201,6 +201,8 @@ class ChatReadingDesignTest {
                 rule.runOnIdle { assertEquals(1, approvals) }
             }
             rule.runOnIdle { state = state.copy(active = true) }
+            rule.onNodeWithText(activity.getString(R.string.chat_stop)).assertIsDisplayed()
+            capture("running")
             rule.onNodeWithContentDescription(activity.getString(R.string.chat_stop)).assertIsDisplayed().performClick()
             rule.runOnIdle { assertEquals(1, stopped); state = state.copy(active = false) }
             rule.onNodeWithText("Atlas").performClick()

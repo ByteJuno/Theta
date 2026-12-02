@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -202,9 +201,8 @@ private fun MarkdownTable(block: MarkdownBlock.Table) {
     val bodyColor = if (isDark) colors.onSurface.copy(alpha = 0.91f) else colors.onSurface
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = if (isDark) colors.surfaceContainer else colors.surfaceContainerLowest,
-        border = BorderStroke(0.8.dp, colors.outlineVariant.copy(alpha = 0.7f)),
+        shape = RoundedCornerShape(20.dp),
+        color = colors.surfaceContainerLow,
     ) {
         Column(Modifier.horizontalScroll(rememberScrollState())) {
             if (block.headers.isNotEmpty()) {
@@ -272,12 +270,10 @@ private fun MarkdownCode(block: MarkdownBlock.Code) {
     val copyLabel = strings.get(R.string.markdown_copy_code)
     val copyFailed = strings.get(R.string.markdown_copy_failed)
     val chunks = remember(block.text) { markdownCodeChunks(block.text) }
-    val isDark = colors.surface.luminance() < 0.5f
     Surface(
         Modifier.fillMaxWidth(),
-        color = if (isDark) colors.surfaceContainer else colors.surfaceContainerLowest,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(0.8.dp, colors.outlineVariant.copy(alpha = 0.75f)),
+        color = colors.surfaceContainerLow,
+        shape = RoundedCornerShape(20.dp),
     ) {
         Column {
             Row(

@@ -1,7 +1,6 @@
 package io.github.bytejuno.thetacore.chat
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -13,7 +12,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
@@ -118,18 +116,23 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
                     FilledTonalButton(
                         onClick = { closeDrawer(actions.newSession) },
                         enabled = enabled,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = CircleShape,
                         colors = ButtonDefaults.filledTonalButtonColors(
                             containerColor = colors.primaryContainer,
                             contentColor = colors.onPrimaryContainer,
                         ),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     ) {
                         Icon(painterResource(R.drawable.ic_chat_new), null, Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(strings.get(R.string.chat_new), style = MaterialTheme.typography.labelLarge)
                     }
+                    if (!enabled) Text(
+                        strings.get(if (state.active || state.pending) R.string.chat_new_wait_for_run else R.string.chat_new_wait_for_ready),
+                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
                 }
                 LazyColumn(
                     Modifier.weight(1f),
@@ -279,25 +282,12 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
                             )
                         }
                         items(sessions, key = { it.sessionId }) { entry ->
-                            val selected = entry.sessionId == state.sessionId
-                            NavigationDrawerItem(
-                                selected = selected,
-                                onClick = { if (enabled) closeDrawer { actions.selectSession(entry.sessionId) } },
-                                shape = RoundedCornerShape(14.dp),
-                                colors = NavigationDrawerItemDefaults.colors(
-                                    selectedContainerColor = colors.secondaryContainer,
-                                    selectedTextColor = colors.onSecondaryContainer,
-                                    unselectedContainerColor = Color.Transparent,
-                                ),
-                                label = {
-                                    Text(
-                                        entry.title ?: strings.get(R.string.chat_session_number, state.sessions.indexOf(entry) + 1),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                    )
-                                },
-                                badge = { ChatSessionMenu(entry, enabled, actions) { deleting = entry.sessionId } },
+                            ChatSessionRow(
+                                entry = entry,
+                                title = entry.title ?: strings.get(R.string.chat_session_number, state.sessions.indexOf(entry) + 1),
+                                selected = entry.sessionId == state.sessionId, enabled = enabled, actions = actions,
+                                select = { closeDrawer { actions.selectSession(entry.sessionId) } },
+                                delete = { deleting = entry.sessionId },
                             )
                         }
                     }
@@ -383,8 +373,7 @@ private fun DrawerFooterIcon(icon: Int) {
 private fun DrawerSearch(query: String, open: Boolean, change: (String) -> Unit) {
     val label = uiStrings().get(R.string.chat_search_sessions)
     val colors = MaterialTheme.colorScheme
-    val isDark = colors.surface.luminance() < 0.5f
-    val fieldColor = if (isDark) colors.surfaceContainerHigh else colors.surfaceContainerLowest
+    val fieldColor = colors.surfaceContainerHigh
     var editing by remember(open) { mutableStateOf(false) }
     if (editing) {
         val requester = remember { FocusRequester() }
@@ -399,7 +388,8 @@ private fun DrawerSearch(query: String, open: Boolean, change: (String) -> Unit)
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = fieldColor,
                 unfocusedContainerColor = fieldColor,
-                unfocusedBorderColor = colors.outlineVariant,
+                focusedBorderColor = Color.Transparent,
+                unfocusedBorderColor = Color.Transparent,
             ),
         )
         LaunchedEffect(requester) { requester.requestFocus() }
@@ -409,11 +399,10 @@ private fun DrawerSearch(query: String, open: Boolean, change: (String) -> Unit)
             enabled = open,
             shape = CircleShape,
             color = fieldColor,
-            border = BorderStroke(0.7.dp, colors.outlineVariant.copy(alpha = 0.75f)),
             modifier = Modifier.fillMaxWidth().semantics { if (query.isNotEmpty()) contentDescription = label },
         ) {
             Row(
-                Modifier.heightIn(min = 44.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+                Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
