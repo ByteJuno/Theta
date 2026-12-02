@@ -18,3 +18,13 @@ for flavor in normalV1 normalV2 initThrow initBlock initThrowV2 initBlockV2 disa
   test -s "$apk"
   python3 -I scripts/check-plugin-links.py "$host" "$apk" "$android_jar"
 done
+
+# Existing PR Check entry: the scanner is never an orphan subproject. Keep its
+# runtime independent of :app, including paired-keep-size's runtime graph.
+./gradlew --no-daemon --configuration-cache --configuration-cache-problems=fail \
+  :plugin-scanner:test :plugin-scanner:installDist :sdk:publishToMavenLocal packageOfficialThemes
+scanner=plugin-scanner/build/install/plugin-scanner/bin/plugin-scanner
+"$scanner" samples/hello/build/outputs/apk/debug/hello-debug.apk
+"$scanner" "$hello"
+"$scanner" build/distributions/official-themes.zip
+python3 -I scripts/verify-sdk-publication.py

@@ -26,6 +26,7 @@ rootProject.name = "theta-core"
 include(":agent-core")
 include(":app")
 include(":sdk")
+include(":plugin-scanner")
 include(":samples:hello")
 include(":samples:probe")
 include(":samples:fixtures")
