@@ -279,8 +279,10 @@ internal class PluginManager(context: Context,
         }
     }
 
-    fun marketEngine(trustedKeys: List<ByteArray>): MarketEngine = MarketEngine(this,
-        MarketDownloader(app.cacheDir, PlatformPluginSignatureVerifier(app.packageManager)), trustedKeys)
+    val market by lazy { MarketCatalog(app, this) }
+
+    fun marketEngine(trustedKeys: List<ByteArray>, available: () -> Boolean = { true }): MarketEngine = MarketEngine(this,
+        MarketDownloader(app.cacheDir, PlatformPluginSignatureVerifier(app.packageManager)), trustedKeys, sourceAvailable = available)
 
     suspend fun marketNotice(id: String): MarketRevocationNotice? = operation {
         withContext(Dispatchers.IO) { marketRevocations.notice(id) }

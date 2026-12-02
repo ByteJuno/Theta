@@ -30,6 +30,7 @@ import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 /** Host-owned presentation only. Import, recovery, admission and confirmations stay in the host. */
 @Composable
 internal fun PluginsScreen(
+    manager: PluginManager, onMarketStage: (String, Long) -> Unit,
     plugins: List<ManagedPlugin>, dataInventory: List<ManagedDataRecord>,
     failures: List<String>, rejectedIds: List<String>,
     restorePolicy: PluginRestorePolicy, resumeRequested: Boolean,
@@ -51,7 +52,8 @@ internal fun PluginsScreen(
     val isDark = colors.surface.luminance() < 0.5f
     val canvas = if (isDark) colors.surface else colors.surfaceContainerLow
     // A new route always starts on All, including skip_plugins cold-start recovery.
-    var filter by rememberSaveable { mutableStateOf(PluginFilter.ALL) }
+    var discovering by remember { mutableStateOf(false) }
+    var filter by remember { mutableStateOf(PluginFilter.ALL) }
     var environmentExpanded by rememberSaveable { mutableStateOf(false) }
     var hookExpanded by rememberSaveable { mutableStateOf(false) }
     var importing by rememberSaveable { mutableStateOf(false) }
@@ -67,13 +69,33 @@ internal fun PluginsScreen(
                     Text(strings.get(R.string.api_level, THETA_API_LEVEL), style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant)
                 }
-                TextButton(onClick = { importing = !importing }) { Text(strings.get(R.string.plugin_import_menu)) }
+                if (!discovering) TextButton(onClick = { importing = !importing }) { Text(strings.get(R.string.plugin_import_menu)) }
+            }
+            Row(Modifier.fillMaxWidth().selectableGroup()) {
+                listOf(R.string.market_installed, R.string.market_discover).forEachIndexed { position, label ->
+                    Tab(selected = discovering == (position == 1), enabled = !staging,
+                        onClick = { discovering = position == 1 }, modifier = Modifier.weight(1f),
+                        text = { Text(strings.get(label), fontWeight = if (discovering == (position == 1)) FontWeight.Bold else FontWeight.Normal) })
+                }
+            }
+            val inventory = marketInventory(plugins, dataInventory, dataRecoveryBlocked)
+            val notices = marketNotices(manager, inventory)
+            val reenable: (MarketInventoryItem) -> Unit = { item ->
+                if (item.type == io.github.bytejuno.thetacore.plugin.market.MarketPluginType.CODE)
+                    plugins.find { it.manifest.id == item.id && !it.enabled }?.let(onToggle)
+                else dataInventory.find { it.id == item.id && !it.state.enabled }?.let(onToggleData)
+            }
+            if (discovering) {
+                MarketDiscoverRoute(manager.market, inventory, notices, reenable, staging, dataRecoveryBlocked,
+                    error, onMarketStage, onCancelReading)
+                return@Column
             }
             // Exactly one vertical scroll owner; filters wrap instead of creating a second scroll node.
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scrollState)
                 .navigationBarsPadding()
                 .padding(horizontal = tokens.pageInset, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(tokens.contentGap)) {
+                MarketNotices(notices, reenable)
                 PluginRecoveryBanner(restorePolicy, recovery, resumeRequested, onResume)
                 if (importing || staging || recovery || dataRecoveryBlocked || error != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
                     Button(onClick = onPick, enabled = !staging) { Text(strings.get(R.string.import_code)) }

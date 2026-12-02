@@ -35,7 +35,8 @@ internal data class MarketIndex(
  * X.509 SubjectPublicKeyInfo Ed25519 keys work on JDK and Android API 33+ without another provider. */
 internal class VerifiedMarketIndex private constructor(val index: MarketIndex, val keyFingerprint: String) {
     fun requireFresh(now: Long) {
-        dataRequire(now >= index.generatedAtEpochMs && now <= index.expiresAtEpochMs, "Market index is not current")
+        dataRequire(now >= index.generatedAtEpochMs && now <= index.expiresAtEpochMs, "Market index is not current",
+            PluginFailureReason.CONFIRMATION_EXPIRED)
     }
 
     fun selection(id: String, versionCode: Long, now: Long): Pair<MarketPluginEntry, MarketVersionEntry> {

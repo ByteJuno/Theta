@@ -46,6 +46,43 @@ class MarketManagerTest {
         } finally { scope.cancel(); root.deleteRecursively() }
     }
 
+    @Test fun customSourceRefreshRequiresExactSignatureAndCannotReuseFailedOrExpiredIndex() = exercise { context, f ->
+        val url = "https://example.org/releases/index.json?channel=stable"
+        val source = checkNotNull(MarketSource.parse(url, java.util.Base64.getEncoder().encodeToString(f.key.public.encoded)))
+        var bytes = f.json(expires = f.now + 100_000).toByteArray()
+        var signature = f.sign(bytes)
+        val requests = mutableListOf<String>()
+        val manager = PluginManager(context)
+        val catalog = MarketCatalog(context, manager, MarketTransfer { address, file, limit ->
+            requests += address
+            val expected = if (address == url) MARKET_INDEX_MAX_BYTES.toLong() else 64L
+            assertEquals(expected, limit)
+            file.writeBytes(if (address == url) bytes else signature)
+        })
+        assertNull(catalog.source)
+        catalog.refresh(source)
+        assertTrue(requests.isEmpty())
+        catalog.configure(source)
+        assertEquals(source, MarketCatalog(context, manager).source)
+        catalog.refresh(source)
+        assertEquals(listOf(url, "https://example.org/releases/index.json.sig?channel=stable"), requests)
+        assertEquals("test.market", catalog.index!!.entries.single().id)
+        signature[0] = signature[0].inc()
+        catalog.refresh(source)
+        assertNull(catalog.index)
+        assertEquals(io.github.bytejuno.thetacore.R.string.market_load_failed, catalog.failure)
+        try { catalog.stage("test.market", 1, PluginImportSession()); fail("invalid source staged") }
+        catch (_: PluginPackageException) { }
+        bytes = f.json(expires = f.now - 1).toByteArray()
+        signature = f.sign(bytes)
+        catalog.refresh(source)
+        assertNull(catalog.index)
+        assertEquals(io.github.bytejuno.thetacore.R.string.market_expired, catalog.failure)
+        catalog.configure(null)
+        assertNull(MarketCatalog(context, manager).source)
+        assertTrue(context.cacheDir.listFiles().orEmpty().none { it.name.startsWith("market-index-") })
+    }
+
     @Test fun stageRequiresBothConfirmationsAndRevocationUsesNormalDisableWithManualReenable() = exercise { context, f ->
         val manager = PluginManager(context)
         val bytes = f.bundle()

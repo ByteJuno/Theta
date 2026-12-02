@@ -40,10 +40,11 @@ class PluginsScreenTest {
             val screen = Screen(compose, composeRule)
             val plugins = if (populated) listOf(ManagedPlugin(
                 PluginManifest("sample.plugin", "Fixture", "1.0", 1, 1, "sample.Entry"), PluginState()).apply { canRollback = true; busy(busy) }) else emptyList()
+            val manager = PluginManager(activity)
             compose.setContent {
                 CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
                     MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
-                        PluginsScreen(plugins, listOfNotNull(data), emptyList(), listOf("rejected.plugin").filter { safe },
+                        PluginsScreen(manager, { _, _ -> }, plugins, listOfNotNull(data), emptyList(), listOf("rejected.plugin").filter { safe },
                             PluginRestorePolicy(safe, safe, if (safe) setOf("suspect.plugin") else emptySet()), false,
                             null, safe, staging, safe, HostEnvironmentStatus(),
                             onBack = { screen.back++ }, onResume = { screen.resume++ },
@@ -161,6 +162,16 @@ class PluginsScreenTest {
         click(R.string.plugins_filter_environment)
         click(R.string.resume_next_start); click("Clear-data uninstall rejected.plugin")
         assertEquals(1, resume); assertEquals(1, rejected)
+    }
+
+    @Test fun discoverStartsUnconfiguredAndInstalledStaysTheDefaultInRecovery() = withScreen(safe = true) {
+        assertEquals(true, matches(text(R.string.market_installed), true).single().config.getOrNull(SemanticsProperties.Selected))
+        assertEquals(true, matches(text(R.string.plugins_filter_all), true).single().config.getOrNull(SemanticsProperties.Selected))
+        click(R.string.market_discover)
+        assertEquals(1, count(R.string.market_empty_title)); assertEquals(1, count(R.string.market_configure))
+        assertEquals(0, count(R.string.market_loading)); assertEquals(0, count(R.string.code_packages))
+        click(R.string.market_installed)
+        assertEquals(1, count(R.string.code_packages))
     }
 
     @Test fun normalModeHasNoRecoveryBanner() = withScreen {
