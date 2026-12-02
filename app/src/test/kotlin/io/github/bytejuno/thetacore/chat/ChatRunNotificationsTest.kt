@@ -28,19 +28,41 @@ class ChatRunNotificationsTest {
 
     @Test @Config(sdk = [36]) fun activeRunRequestsLiveUpdateWithStopAndShortLabel() {
         val presence = AndroidChatTaskPresence(app) {}
-        for (phase in listOf(ChatTaskProgress.Model, ChatTaskProgress.Tool("calendar"))) {
-            val notification = presence.notification("token", phase, true)
-            assertEquals(Notification.ProgressStyle::class.java.name, notification.extras.getString(Notification.EXTRA_TEMPLATE))
-            assertTrue(notification.extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE))
+        val startedAt = 1_700_000_000_000L
+        val expectedTitles = mapOf(
+            ChatTaskProgress.Model to app.getString(R.string.chat_task_title_model),
+            ChatTaskProgress.Tool("host_screen_tap", "host/screen_tap") to app.getString(R.string.chat_builtin_screen_tap),
+            ChatTaskProgress.Tool("host_screen_tap_979df1570ec1", "host/screen_tap") to app.getString(R.string.chat_builtin_screen_tap),
+            ChatTaskProgress.Tool("host_screen_tap") to "host_screen_tap",
+            ChatTaskProgress.Tool("calendar") to "calendar",
+        )
+        for ((phase, title) in expectedTitles) {
+            val notification = presence.notification("token", phase, promote = true, startedAtEpochMs = startedAt)
+            assertEquals(Notification.BigTextStyle::class.java.name, notification.extras.getString(Notification.EXTRA_TEMPLATE))
+            assertEquals(title, notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
+            assertTrue(notification.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
+            assertEquals(startedAt, notification.`when`)
             assertTrue(notification.extras.getBoolean("android.requestPromotedOngoing"))
             assertTrue(notification.shortCriticalText.orEmpty().length in 1..7)
             assertTrue(notification.hasPromotableCharacteristics())
             assertEquals(Notification.VISIBILITY_PRIVATE, notification.visibility)
-            assertEquals("token", shadowOf(notification.actions.single().actionIntent).savedIntent.getStringExtra(EXECUTION_ID))
+            assertEquals(
+                listOf(app.getString(R.string.chat_task_action_open), app.getString(R.string.chat_stop)),
+                notification.actions.map { it.title.toString() },
+            )
+            assertEquals("token", shadowOf(notification.actions.last().actionIntent).savedIntent.getStringExtra(EXECUTION_ID))
         }
-        val fallback = presence.notification("token", ChatTaskProgress.Model, false)
+        val fallback = presence.notification("token", ChatTaskProgress.Model, promote = false, startedAtEpochMs = startedAt)
         assertEquals(Notification.BigTextStyle::class.java.name, fallback.extras.getString(Notification.EXTRA_TEMPLATE))
         assertFalse(fallback.extras.getBoolean("android.requestPromotedOngoing"))
+        assertNull(fallback.shortCriticalText)
+
+        // When the floating capsule owns the top slot, Live Update is suppressed to avoid duplicate top capsules.
+        presence.setSuppressLiveUpdate(true)
+        val suppressed = presence.notification("token", ChatTaskProgress.Tool("host_screen_tap", "host/screen_tap"), promote = true, startedAtEpochMs = startedAt)
+        assertFalse(suppressed.extras.getBoolean("android.requestPromotedOngoing"))
+        assertNull(suppressed.shortCriticalText)
+        assertEquals(app.getString(R.string.chat_builtin_screen_tap), suppressed.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
     }
 
     @Test fun postsRedactedSessionResultsAndClearsOnlyTheOpenedConversation() {

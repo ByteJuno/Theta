@@ -4,6 +4,7 @@
     <string name="chat_builtin_screen_capture">Capture screen</string>
     <string name="chat_builtin_screen_ui_tree">Read screen layout</string>
     <string name="chat_builtin_screen_tap">Tap screen</string>
+    <string name="chat_builtin_screen_long_press">Long-press screen</string>
     <string name="chat_builtin_screen_swipe">Swipe screen</string>
     <string name="chat_builtin_screen_input_text">Enter text</string>
     <string name="chat_builtin_screen_key">Press key</string>

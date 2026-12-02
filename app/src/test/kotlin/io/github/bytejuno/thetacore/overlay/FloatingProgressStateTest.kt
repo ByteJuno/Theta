@@ -13,7 +13,7 @@ import org.junit.Test
 
 class FloatingProgressStateTest {
     private var visible: FloatingTask? = null
-    private fun state() = FloatingProgressState { visible = it }.apply { enabled(true); permission(true) }
+    private fun state() = FloatingProgressState { visible = it; it != null }.apply { enabled(true); permission(true) }
     private fun task(phase: TaskPhase = TaskPhase.MODEL, tool: String? = null, id: String = "run") = OutputTaskProgress(id, phase, tool)
 
     @Test fun idleAndForegroundChatStayHiddenButBackgroundAndScreenChainAreVisible() {
@@ -83,7 +83,7 @@ class FloatingProgressStateTest {
         for (action in listOf("screen_capture", "screen_tap", "screen_long_press", "screen_swipe"))
           for (outcome in listOf("success", "failure", "cancel")) {
             val events = mutableListOf<String>()
-            val s = FloatingProgressState { events += if (it == null) "hidden" else "visible" }
+            val s = FloatingProgressState { events += if (it == null) "hidden" else "visible"; it != null }
             s.enabled(true); s.permission(true); s.present(task()); events.clear()
             val backend = object : ScreenControlBackend {
                 override val ready = true
@@ -137,11 +137,46 @@ class FloatingProgressStateTest {
         assertEquals(2, calls.size)
     }
 
-    @Test fun draggingStaysInsideUsableDisplayAndSnapsToNearestEdge() {
-        assertEquals(FloatingPosition(0, 0), floatingPosition(-30, -50, 400, 800, 320, 60, false))
-        assertEquals(FloatingPosition(80, 740), floatingPosition(900, 900, 400, 800, 320, 60, false))
-        assertEquals(FloatingPosition(0, 100), floatingPosition(30, 100, 400, 800, 320, 60, true))
-        assertEquals(FloatingPosition(80, 100), floatingPosition(60, 100, 400, 800, 320, 60, true))
+    @Test fun draggingStaysInsideUsableDisplayAndSnapsToCenterOrEdges() {
+        // Centered offset coordinates: availableWidth=400, width=240 -> maxOffset=80 (or 68 with edgeMargin=12).
+        assertEquals(FloatingPosition(-80, 0), floatingPosition(-200, -50, 400, 800, 240, 60, false))
+        assertEquals(FloatingPosition(80, 740), floatingPosition(900, 900, 400, 800, 240, 60, false))
+        assertEquals(FloatingPosition(-68, 100), floatingPosition(-60, 100, 400, 800, 240, 60, true, edgeMargin = 12))
+        assertEquals(FloatingPosition(0, 100), floatingPosition(20, 100, 400, 800, 240, 60, true, edgeMargin = 12))
+        assertEquals(FloatingPosition(68, 100), floatingPosition(60, 100, 400, 800, 240, 60, true, edgeMargin = 12))
         assertEquals(FloatingPosition(0, 0), floatingPosition(10, 20, 200, 30, 320, 60, true))
+    }
+
+    @Test fun overlayOwnershipStaysStableAcrossTransientCaptureHides() {
+        val ownedEvents = mutableListOf<Boolean>()
+        val s = FloatingProgressState { it != null }.apply { onOverlayOwnedChanged = { ownedEvents += it } }
+        s.enabled(true); s.permission(true)
+        assertTrue(ownedEvents.isEmpty())
+        s.present(task())
+        assertEquals(listOf(true), ownedEvents)
+        s.beforeCapture()
+        s.afterCapture()
+        assertEquals(listOf(true), ownedEvents)
+        s.present(null)
+        assertEquals(listOf(true, false), ownedEvents)
+    }
+
+    @Test fun failedAttachmentLeavesLiveUpdateAvailableUntilTheNextSuccessfulRender() {
+        var acceptWindow = false
+        val ownedEvents = mutableListOf<Boolean>()
+        val state = FloatingProgressState { it != null && acceptWindow }
+        state.onOverlayOwnedChanged = { ownedEvents += it }
+        state.enabled(true)
+        state.permission(true)
+        state.present(task())
+        state.beforeCapture()
+        state.afterCapture()
+        assertFalse(state.overlayOwned)
+        assertTrue(ownedEvents.isEmpty())
+        acceptWindow = true
+        state.present(task())
+        assertTrue(state.overlayOwned)
+        state.windowLost()
+        assertEquals(listOf(true, false), ownedEvents)
     }
 }

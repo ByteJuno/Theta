@@ -4,6 +4,7 @@
     <string name="chat_builtin_screen_capture">截取屏幕</string>
     <string name="chat_builtin_screen_ui_tree">读取屏幕界面</string>
     <string name="chat_builtin_screen_tap">点按屏幕</string>
+    <string name="chat_builtin_screen_long_press">长按屏幕</string>
     <string name="chat_builtin_screen_swipe">滑动屏幕</string>
     <string name="chat_builtin_screen_input_text">输入文字</string>
     <string name="chat_builtin_screen_key">按下按键</string>
