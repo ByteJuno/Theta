@@ -36,8 +36,24 @@ import kotlinx.coroutines.withTimeout
 
 private data class ExternalGroupKey(val identity: Int, val id: String)
 private enum class ExternalRowKind { HEADER, LOADING, FAILED, EMPTY, DIVIDER }
-private data class ExternalRowKey(val group: ExternalGroupKey, val kind: ExternalRowKind)
-private data class ExternalItemKey(val group: ExternalGroupKey, val itemId: String)
+
+private fun externalRowKey(groupKey: ExternalGroupKey, kind: ExternalRowKind): String = buildString {
+    append('@')
+    append(groupKey.identity)
+    append(':')
+    append(kind.ordinal)
+    append(':')
+    append(groupKey.id)
+}
+
+private fun externalItemKey(groupKey: ExternalGroupKey, itemId: String): String = buildString {
+    append('#')
+    append(groupKey.identity)
+    append(':')
+    append(groupKey.id)
+    append(':')
+    append(itemId)
+}
 
 private data class ExternalGroupState(
     val loading: Boolean = false,
@@ -124,12 +140,14 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
                     snapshot.externalSessionGroups.forEach { group ->
                         val groupKey = ExternalGroupKey(System.identityHashCode(group), group.id)
                         val groupState = externalStates[groupKey] ?: ExternalGroupState(loading = drawer.isOpen)
-                        val visibleItems = groupState.items.filter { item ->
-                            filter.isEmpty() ||
-                                item.title.contains(filter, ignoreCase = true) ||
-                                item.subtitle.contains(filter, ignoreCase = true)
-                        }
-                        item(key = ExternalRowKey(groupKey, ExternalRowKind.HEADER)) {
+                        val visibleItems = groupState.items
+                            .distinctBy { it.id }
+                            .filter { item ->
+                                filter.isEmpty() ||
+                                    item.title.contains(filter, ignoreCase = true) ||
+                                    item.subtitle.contains(filter, ignoreCase = true)
+                            }
+                        item(key = externalRowKey(groupKey, ExternalRowKind.HEADER)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -154,7 +172,7 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
                             }
                         }
                         if (groupState.loading && visibleItems.isEmpty()) {
-                            item(key = ExternalRowKey(groupKey, ExternalRowKind.LOADING)) {
+                            item(key = externalRowKey(groupKey, ExternalRowKind.LOADING)) {
                                 Text(
                                     strings.get(R.string.external_sessions_loading),
                                     Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -163,7 +181,7 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
                                 )
                             }
                         } else if (groupState.failed && visibleItems.isEmpty()) {
-                            item(key = ExternalRowKey(groupKey, ExternalRowKind.FAILED)) {
+                            item(key = externalRowKey(groupKey, ExternalRowKind.FAILED)) {
                                 Text(
                                     strings.get(R.string.external_sessions_failed),
                                     Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -172,7 +190,7 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
                                 )
                             }
                         } else if (visibleItems.isEmpty()) {
-                            item(key = ExternalRowKey(groupKey, ExternalRowKind.EMPTY)) {
+                            item(key = externalRowKey(groupKey, ExternalRowKind.EMPTY)) {
                                 Text(
                                     strings.get(R.string.external_sessions_empty),
                                     Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -181,7 +199,7 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
                                 )
                             }
                         } else {
-                            items(visibleItems, key = { ExternalItemKey(groupKey, it.id) }) { entry ->
+                            items(visibleItems, key = { externalItemKey(groupKey, it.id) }) { entry ->
                                 NavigationDrawerItem(
                                     selected = false,
                                     onClick = { closeDrawer { actions.openExternalSession(group, entry.id) } },
@@ -233,7 +251,7 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
                                 )
                             }
                         }
-                        item(key = ExternalRowKey(groupKey, ExternalRowKind.DIVIDER)) {
+                        item(key = externalRowKey(groupKey, ExternalRowKind.DIVIDER)) {
                             HorizontalDivider(
                                 Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                                 color = colors.outlineVariant.copy(alpha = 0.5f),

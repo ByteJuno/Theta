@@ -14,6 +14,8 @@ import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.plugin.DataPersona
 import io.github.bytejuno.thetacore.provider.*
+import io.github.bytejuno.thetacore.sdk.ExternalSessionGroup
+import io.github.bytejuno.thetacore.sdk.ExternalSessionItem
 import io.github.bytejuno.thetacore.ui.theme.*
 import org.junit.Assert.*
 import org.junit.Rule
@@ -85,6 +87,49 @@ class ChatReadingDesignTest {
     }
 
     @Test fun hyperChatModelPersonaAndComposer() = exercise(false, false, 1f, hyper = true)
+
+    @Test fun externalSessionGroupRendersInDrawerAndOpensSession() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val view = ComposeView(activity)
+            activity.setContentView(view)
+            val group = object : ExternalSessionGroup {
+                override val id = "hapi_sessions"
+                override val groupTitle = "HAPI"
+                override suspend fun loadSessions(): List<ExternalSessionItem> = listOf(
+                    ExternalSessionItem("s-1", "osaka-lab", "claude · ai-work", badge = "Running", active = true),
+                )
+                @Composable override fun SessionDetail(sessionId: String, onBack: () -> Unit) = Unit
+            }
+            var opened: Pair<ExternalSessionGroup, String>? = null
+            val snapshot = ChatUiSnapshot(
+                chat = ChatState(loading = false, sessionId = "s", historyRevision = 1),
+                models = ModelSelectionState(),
+                approval = ChatApprovalSettings(),
+                persona = ChatPersonaState(),
+                stream = "",
+                draft = ChatDraftSnapshot("", emptyList(), null),
+                enabledPlugins = 1,
+                externalSessionGroups = listOf(group),
+            )
+            val uiActions = actions().copy(openExternalSession = { g, id -> opened = g to id })
+            view.setContent {
+                ThetaTheme(systemDark = true) {
+                    DefaultChatSurface(snapshot, uiActions)
+                }
+            }
+            rule.onNodeWithContentDescription(activity.getString(R.string.chat_open_drawer)).performClick()
+            rule.waitUntil(5000) {
+                rule.onAllNodesWithText("osaka-lab").fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.onNodeWithText("HAPI").assertIsDisplayed()
+            rule.onNodeWithText("osaka-lab").assertIsDisplayed().performClick()
+            rule.waitUntil(5000) { opened != null }
+            assertEquals("s-1", opened?.second)
+            assertSame(group, opened?.first)
+        } finally { controller.pause().stop().destroy() }
+    }
 
     private fun exercise(zh: Boolean, dark: Boolean, scale: Float, hyper: Boolean = false) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
