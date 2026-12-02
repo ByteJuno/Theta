@@ -123,4 +123,16 @@ class MarkdownDocumentTest {
         assertEquals("https://example.com", runs.first().style.link)
         assertEquals("site and *literal*", runs.joinToString("") { it.text })
     }
+
+    @Test fun gfmTablesParseHeadersRowsAlignmentsAndInlineFormatting() {
+        val source = "| Page | Details | Score |\n|:---|:---:|---:|\n| **Home** | Clean `layout` | 10 |\n| Settings | Grouped cards | 9 |"
+        for (end in 0..source.length) assertEquals(source.take(end), MarkdownParser.parse(source.take(end)).source)
+        val table = MarkdownParser.parse(source).blocks.single() as MarkdownBlock.Table
+        assertEquals(listOf("Page", "Details", "Score"), table.headers.map { c -> c.runs.joinToString("") { it.text } })
+        assertEquals(listOf(TableColumnAlignment.LEFT, TableColumnAlignment.CENTER, TableColumnAlignment.RIGHT), table.headers.map { it.alignment })
+        assertEquals(2, table.rows.size)
+        assertTrue(table.rows[0][0].runs.single().style.bold)
+        assertTrue(table.rows[0][1].runs.any { it.text == "layout" && it.style.code })
+        assertEquals("9", table.rows[1][2].runs.single().text)
+    }
 }

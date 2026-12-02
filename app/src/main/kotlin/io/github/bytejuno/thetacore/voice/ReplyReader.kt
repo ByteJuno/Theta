@@ -18,6 +18,10 @@ internal fun spokenReply(message: Message, codeLabel: String): String {
         is MarkdownBlock.Code -> codeLabel
         is MarkdownBlock.ListEntry -> block.blocks.joinToString("\n", transform = ::render)
         is MarkdownBlock.Quote -> block.blocks.joinToString("\n", transform = ::render)
+        is MarkdownBlock.Table -> buildList {
+            if (block.headers.isNotEmpty()) add(block.headers.joinToString(", ") { c -> c.runs.joinToString("") { it.text } })
+            block.rows.forEach { row -> add(row.joinToString(", ") { c -> c.runs.joinToString("") { it.text } }) }
+        }.joinToString("\n")
         MarkdownBlock.Rule -> ""
     }
     val parts = message.parts.filterIsInstance<ContentPart.Text>()

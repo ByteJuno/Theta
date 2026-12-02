@@ -246,6 +246,7 @@
     <string name="chat_tool_unknown">Result unknown — review required</string>
     <string name="chat_tool_running">Running</string>
     <string name="chat_tool_complete">Completed</string>
+    <string name="chat_tool_steps_completed">Completed %1$d steps</string>
     <string name="chat_tool_rejected">Rejected</string>
     <string name="chat_tool_failed">Failed or interrupted</string>
     <string name="chat_older">Earlier messages</string>

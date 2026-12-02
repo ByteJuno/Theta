@@ -131,6 +131,7 @@ dependencies {
     implementation("com.tom-roush:pdfbox-android:2.0.27.0") // Apache-2.0; document text extraction.
     implementation("org.commonmark:commonmark:0.33.0")
     implementation("org.commonmark:commonmark-ext-gfm-strikethrough:0.33.0")
+    implementation("org.commonmark:commonmark-ext-gfm-tables:0.33.0")
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
     implementation("org.jsoup:jsoup:1.21.2") // MIT; bounded HTML parsing for built-in web tools.
