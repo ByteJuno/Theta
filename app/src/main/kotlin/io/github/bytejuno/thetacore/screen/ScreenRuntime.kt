@@ -48,6 +48,7 @@ internal object ScreenRuntime {
             }.getOrDefault(1080 to 2400)
         }
         val control = ScreenController(
+            preferredRoute = io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime.get(app).route(),
             root = root,
             accessibility = accessibility,
             unavailableMessage = { app.getString(R.string.screen_permission_required) },

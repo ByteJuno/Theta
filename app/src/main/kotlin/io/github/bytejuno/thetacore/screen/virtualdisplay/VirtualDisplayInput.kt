@@ -1,0 +1,88 @@
+package io.github.bytejuno.thetacore.screen.virtualdisplay
+
+import android.annotation.SuppressLint
+import android.content.ClipData
+import android.os.IBinder
+import android.os.PersistableBundle
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.InputEvent
+import android.view.KeyEvent
+import android.view.MotionEvent
+import kotlinx.serialization.json.*
+
+@SuppressLint("PrivateApi", "SoonBlockedPrivateApi")
+internal class VirtualDisplayInput {
+    private val type = Class.forName("android.hardware.input.InputManager")
+    private val manager = type.getMethod("getInstance").invoke(null)
+    private val inject = type.getMethod("injectInputEvent", InputEvent::class.java, Int::class.javaPrimitiveType)
+    private val display = InputEvent::class.java.getMethod("setDisplayId", Int::class.javaPrimitiveType)
+    private val clipboardType = Class.forName("android.content.IClipboard")
+    private val clipboard = Class.forName("android.content.IClipboard\$Stub").getMethod("asInterface", IBinder::class.java).invoke(null,
+        Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java).invoke(null, "clipboard"))
+    private val setClip = clipboardType.methods.singleOrNull { it.name == "setPrimaryClip" &&
+        it.parameterTypes.toList() in listOf(
+            listOf(ClipData::class.java, String::class.java, String::class.java, Int::class.javaPrimitiveType),
+            listOf(ClipData::class.java, String::class.java, String::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)) }
+        ?: throw VirtualDisplayFailure("UNSUPPORTED_CLIPBOARD_SIGNATURE")
+    private val getClip = clipboardType.methods.singleOrNull { it.name == "getPrimaryClip" &&
+        it.parameterTypes.toList() == setClip.parameterTypes.drop(1) }
+        ?: throw VirtualDisplayFailure("UNSUPPORTED_CLIPBOARD_SIGNATURE")
+
+    private fun send(event: InputEvent, displayId: Int) {
+        display.invoke(event, displayId)
+        check(inject.invoke(manager, event, 2) == true)
+    }
+    private fun key(code: Int, displayId: Int, meta: Int = 0) {
+        val now = SystemClock.uptimeMillis()
+        send(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, meta, -1, 0, 0, InputDevice.SOURCE_KEYBOARD), displayId)
+        send(KeyEvent(now, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, code, 0, meta, -1, 0, 0, InputDevice.SOURCE_KEYBOARD), displayId)
+    }
+    private fun swipe(x1: Int, y1: Int, x2: Int, y2: Int, duration: Int, displayId: Int) {
+        val down = SystemClock.uptimeMillis()
+        fun motion(action: Int, x: Float, y: Float) {
+            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)
+            try { event.source = InputDevice.SOURCE_TOUCHSCREEN; send(event, displayId) } finally { event.recycle() }
+        }
+        motion(MotionEvent.ACTION_DOWN, x1.toFloat(), y1.toFloat())
+        try {
+            while (true) {
+                val fraction = ((SystemClock.uptimeMillis() - down).toFloat() / duration).coerceAtMost(1f)
+                if (fraction >= 1) break
+                motion(MotionEvent.ACTION_MOVE, x1 + (x2 - x1) * fraction, y1 + (y2 - y1) * fraction)
+                Thread.sleep(16)
+            }
+        } finally { motion(MotionEvent.ACTION_UP, x2.toFloat(), y2.toFloat()) }
+    }
+    fun execute(command: VirtualDisplayCommand, displayId: Int) {
+        val a = command.args
+        fun n(key: String, default: Int = 0) = a[key]?.jsonPrimitive?.int ?: default
+        when (command.operation) {
+            "tap" -> swipe(n("x"), n("y"), n("x"), n("y"), 1, displayId)
+            "long_press" -> swipe(n("x"), n("y"), n("x"), n("y"), n("durationMs", 800), displayId)
+            "swipe" -> swipe(n("x1"), n("y1"), n("x2"), n("y2"), n("durationMs"), displayId)
+            "key" -> key(n("keyCode"), displayId)
+            "input_text" -> {
+                val clip = ClipData.newPlainText("Theta", a.getValue("text").jsonPrimitive.content).apply {
+                    description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+                }
+                val params = mutableListOf<Any?>(clip, "com.android.shell", null, 0)
+                if (setClip.parameterTypes.size == 5) params += 0
+                setClip.invoke(clipboard, *params.toTypedArray())
+                val actual = getClip.invoke(clipboard, *params.drop(1).toTypedArray()) as? ClipData
+                check(actual?.itemCount == 1 && actual.getItemAt(0).text?.toString() == a.getValue("text").jsonPrimitive.content)
+                if (a.getValue("mode").jsonPrimitive.content == "replace") key(KeyEvent.KEYCODE_A, displayId, KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON)
+                key(KeyEvent.KEYCODE_PASTE, displayId)
+                if (a.getValue("submit").jsonPrimitive.boolean) key(KeyEvent.KEYCODE_ENTER, displayId)
+            }
+            "launch_app" -> {
+                val process = ProcessBuilder("/system/bin/am", "start", "-W", "--display", displayId.toString(), "-n",
+                    a.getValue("component").jsonPrimitive.content).redirectErrorStream(true).start()
+                // No user text in argv; bounded/discarded command output. Supervisor owns the child.
+                process.inputStream.use { val b = ByteArray(4096); while (it.read(b) >= 0) Unit }
+                check(process.waitFor() == 0)
+            }
+            else -> throw VirtualDisplayFailure("UNSUPPORTED_OPERATION")
+        }
+    }
+}

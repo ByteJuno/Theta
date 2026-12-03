@@ -65,6 +65,8 @@ internal object DefaultScreenAfterActionPolicy : ScreenAfterActionPolicy {
     }
 }
 
+internal fun interface ScreenRoute { suspend fun execute(action: ScreenAction, env: ToolEnv?): ToolResult? }
+
 internal class ScreenController(
     private val root: ScreenControlBackend,
     private val accessibility: ScreenControlBackend,
@@ -74,6 +76,7 @@ internal class ScreenController(
     private val displaySizeProvider: () -> Pair<Int, Int> = { 1080 to 2400 },
     private val afterActionPolicy: ScreenAfterActionPolicy? = null,
     private val treeCollector: (suspend (Int) -> CompactTreeResult?)? = null,
+    private val preferredRoute: ScreenRoute? = null,
     private val confirmRoot: suspend (ToolEnv) -> Boolean = { false },
 ) {
     private val latestSnapshot = AtomicReference<ScreenObservationSnapshot?>(null)
@@ -166,6 +169,7 @@ internal class ScreenController(
 
     suspend fun execute(action: ScreenAction, env: ToolEnv? = null): ToolResult {
         currentCoroutineContext().ensureActive()
+        preferredRoute?.execute(action, env)?.let { return it }
         return when (action.name) {
             "screen_ui_tree" -> readTree(action, env)
             "screen_observe" -> observeScreen(action, env)
@@ -430,6 +434,7 @@ internal class ScreenController(
                 captureJson["height"]?.let { put("imageHeight", it) }
                 captureJson["annotated"]?.let { put("annotated", it) }
                 captureJson["protectedBlackScreen"]?.let { put("protectedBlackScreen", it) }
+                captureJson["protectedDisplay"]?.let { put("protectedDisplay", it) }
             }
         }
         val base = ToolResult(

@@ -11,6 +11,28 @@ import java.util.concurrent.TimeUnit
 /** Real POSIX child/process-group tests. Android paths and UID check are adapted for Linux CI;
  * this is supervisor evidence, not su/Magisk/KernelSU/APatch device acceptance. */
 class RootSupervisorTest {
+    @Test fun interactiveProtocolStdinReachesChildAndEofCleansGroup() = runBlocking {
+        assumeTrue(System.getProperty("os.name").orEmpty().startsWith("Linux"))
+        val directory = Files.createTempDirectory("theta-interactive-").toFile()
+        val script = rootSupervisorScript("cat", directory, interactive = true)
+            .replace("/system/bin/", "/usr/bin/")
+            .replace("PATH=/system/bin:/system/xbin", "PATH=/usr/bin:/bin")
+            .replace("!= 0", "!= \"${'$'}(/usr/bin/id -u)\"")
+        val process = ProcessBuilder("/bin/sh", "-c", script).start()
+        try {
+            awaitFile(directory.resolve("group"))
+            process.outputStream.write("{\"op\":\"ping\"}\n".toByteArray()); process.outputStream.flush()
+            process.outputStream.close()
+            assertTrue("EOF must terminate the child and its supervisor", process.waitFor(5, TimeUnit.SECONDS))
+            assertEquals("{\"op\":\"ping\"}\n", process.inputStream.bufferedReader().readText())
+            assertEquals("clean", directory.resolve("clean").readText())
+        } finally {
+            directory.resolve("group").takeIf { it.isFile }?.readText()?.let(::killGroup)
+            process.destroyForcibly(); process.waitFor(5, TimeUnit.SECONDS)
+            directory.deleteRecursively()
+        }
+    }
+
     private fun script(command: String, directory: File) = rootSupervisorScript(command, directory)
         .replace("/system/bin/", "/usr/bin/")
         .replace("PATH=/system/bin:/system/xbin", "PATH=/usr/bin:/bin")

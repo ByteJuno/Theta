@@ -92,8 +92,18 @@ class ThetaAccessibilityService : AccessibilityService() {
     internal suspend fun collectCompactTree(
         maxNodes: Int = SCREEN_NODE_LIMIT,
         observationId: String? = null,
+        displayId: Int = Display.DEFAULT_DISPLAY,
     ): CompactTreeResult? = withContext(Dispatchers.IO) {
-        val root = rootInActiveWindow ?: return@withContext null
+        require(displayId >= Display.DEFAULT_DISPLAY)
+        val selectedWindows = if (displayId == Display.DEFAULT_DISPLAY) emptyList() else {
+            val all = windowsOnAllDisplays
+            val selected = all.get(displayId).orEmpty().filter { it.displayId == displayId }
+            for (i in 0 until all.size()) all.valueAt(i).forEach { if (it !in selected) it.recycle() }
+            selected
+        }
+        val roots = if (displayId == Display.DEFAULT_DISPLAY) listOfNotNull(rootInActiveWindow)
+            else selectedWindows.mapNotNull { it.root }
+        if (roots.isEmpty()) { selectedWindows.forEach { it.recycle() }; return@withContext null }
         val nodes = mutableListOf<ScreenNode>()
         val activePath = Collections.newSetFromMap(IdentityHashMap<AccessibilityNodeInfo, Boolean>())
         var visited = 0
@@ -185,10 +195,11 @@ class ThetaAccessibilityService : AccessibilityService() {
         }
 
         try {
-            traverse(root, 0, null, null, null)
+            roots.forEach { traverse(it, 0, null, null, null) }
             compactScreenTreeWithNodes(nodes, truncated, maxNodes, observationId)
         } finally {
-            root.recycle()
+            roots.forEach { it.recycle() }
+            selectedWindows.forEach { it.recycle() }
         }
     }
 
