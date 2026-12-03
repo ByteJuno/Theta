@@ -1,10 +1,11 @@
-实现提交 ba7f3f40b0cbd42df26f1517545d2aa71c4a1756
-源码树 236d906fd796f2d0393e0baa737a98340c0a4f4c
-主线 10c314a9c5fcc17f10d469595cf9325a61b9c227
+# Issue #251 validation
 
-插件页沿用「已安装 / 全部」默认入口，四个筛选项使用可换行的无描边选项卡。四项环境能力分别显示文本状态，保留未验证状态、恢复横幅、卸载和诊断操作。空清单复用公共设置模板。
-
-调整内置 Material 3 和 Hyper 深浅色表面、分隔、禁用内容与警示容器。新增语义对比度矩阵，验证插件页选中态及环境状态的读屏分组。完整 preflight 通过，覆盖应用与核心单测、双语资源、lint 和 storage-fixture。英文浅色 360dp 与中文深色 320dp、1.6 倍字号已检查实际渲染。
-
-定向 21 项通过。完整检查统计 {"app": {"tests": 1315, "errors": 0, "failures": 0, "skipped": 0}, "agent-core": {"tests": 788, "errors": 0, "failures": 0, "skipped": 0}}。采用严格配置缓存；核心模块复用匹配输入的 Gradle 缓存。原始输出与截图保存在 E:\Desktop\AI研究\theta-auto-loop\event-runs\7d7948c0-6ea2-49ee-97fa-9a69798fe26c。
-Robolectric API 33 组件渲染。未生成宿主 APK，未操作手机；安装包、独立 CI 和正式模拟器回归待审核端验证。
+- Implementation commit: `d1b9425743eced29d76284198c75d6adea029a8e`; tested tree: `2cb91973bb24c48bd887b2a4cd75eb18e6a237cc`.
+- Latest main: `7c4b7843c01894c60f1eba9d832ee987f052021a`; reviewer branch head preserved: `e1e17e89dba1b172f111eb8399b59d9290d20fea`. This merge resolves SettingsCards/ThemePreferences conflicts and preserves the main-line Miuix integration, plugin filters, readiness rows, safety actions and contrast calibration.
+- Full `python3 scripts/preflight.py --gradle-arg=--configuration-cache --gradle-arg=--configuration-cache-problems=fail --gradle-arg=--max-workers=4 --gradle-arg=--console=plain` passed on the exact staged tree before commit. Elapsed: 504.63s. The committed tree was checked for equality after commit.
+- App tests: 1332 passed, 0 failed/errors/skipped; fresh execution. Focused classes within that run: PluginsScreenTest 17, MarketDiscoverTest 5, BrandContrastTest 1, SettingsContrastTest 2 (25 passed).
+- Agent-core: 788 passed, 0 failed/errors/skipped; Gradle FROM-CACHE for matching inputs, not a fresh execution.
+- UI resources: 1191 English/Chinese keys passed. lintDebug: 0 errors, 163 warnings. Storage-fixture source verifier and compileDebugKotlin passed. Strict configuration cache stored.
+- Inspected 8 current-tree native Robolectric API 33 renders: Material 3 and Hyper plugin environment pages in English light 360dp and Chinese dark 320dp at 1.6x font; both styles' disabled settings controls in light/dark. No clipped text observed in inspected component regions. Chinese Shizuku unverified status intentionally wraps as a complete badge below its label; lower content remains scrollable. Tests retain single-scroll, Role.Tab, default Installed/ALL and recovery action coverage.
+- Screenshot SHA256 and source binding are in local `visual-evidence.json`; raw logs/XML/screenshots remain outside Git in `E:\Desktop\AI研究\theta-auto-loop\event-runs\ee55c652-c582-47be-8a07-00e22ca1d5d8`. Previous provider failure evidence remains in `event-runs/e53faa02-1954-410b-82af-f66c6d53c610`.
+- APK: not generated. Robolectric API 33 组件渲染；未生成本轮宿主 APK、未操作手机或模拟器，未做设备/API33 设备/R8 验收。当前实现的远端 CI、正式模拟器回归和合并仍由独立审核端完成。设置控件截图只证明组件区域，白色测试 Activity 余下画布不作为完整页面主题验收。
