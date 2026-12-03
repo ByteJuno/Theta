@@ -177,7 +177,7 @@ class AgentRunLoop(
             require(saved.taskChainId == identity.taskChainId && saved.goal == policy.goal)
             require(saved.catalog == tools.definitions.sortedBy { it.modelName })
             require(matches(saved, source, saved.settingsKey)) { "Budget readmission requires unchanged durable source" }
-            require(saved.budgetKey != budgetKey()) { "Choose a changed window or summary configuration" }
+            if (saved.budgetKey == budgetKey()) throw UnchangedBudgetReadmissionException()
             val records = tools.currentCheckpointRecords(sourceRecords)
             require(records.map { it.atLedgerPrecision() } == saved.ledger.map { it.atLedgerPrecision() } && !tools.checkpointBlocked(records))
             val existingView = loadReusableView(disk, source, policy, sourceRecords)
@@ -239,7 +239,8 @@ class AgentRunLoop(
     ): ContextCheckpoint? {
         val saved = disk.loadCheckpoint()
         val view = disk.loadView() ?: saved?.takeIf { it.kind == "VIEW" } ?: return null
-        if (view.sourceCount > policy.priorMessageCount ||
+        val maxReusableCount = if (policy.autoCompactActiveRun) source.messages.size else policy.priorMessageCount
+        if (view.sourceCount > maxReusableCount ||
             view.catalog != tools.definitions.sortedBy { it.modelName } ||
             !matches(view, source, settingsKey(target.id, config, target.provider.contextConfigurationKey()))
         ) return null
@@ -341,6 +342,81 @@ class AgentRunLoop(
         contextView = saved
         return true
     }
+
+    /** Partition a validated history into indivisible turn boundaries (never splitting a ToolCall from its ToolResult). */
+    private fun atomicTurnEndIndices(messages: List<Message>): List<Int> {
+        val ends = mutableListOf<Int>()
+        var i = 0
+        while (i < messages.size) {
+            i += if (messages[i].parts.any { it is ContentPart.ToolCall } && i + 1 < messages.size && messages[i + 1].role == Role.TOOL) 2 else 1
+            ends += i
+        }
+        return ends
+    }
+
+    /** Rolling active-run compaction at complete tool-step boundaries when explicitly enabled. */
+    private suspend fun compactActiveRun(source: HistorySnapshot, proactive: Boolean): Boolean {
+        val policy = contextPolicy ?: return false
+        if (!policy.autoCompactActiveRun || policy.summaryModel == null || summaryFailed) return false
+        val disk = history as? SqliteRunHistory ?: return false
+        if (serverLoopOpen || serverUnknown) return false
+        if (proactive && retries + 2 >= limits.maxRetries) return false
+        val records = tools.checkpointRecords(source.messages)
+        if (tools.compactionBlocked(records)) return false
+        val existing = contextView
+        val baseCount = existing?.sourceCount ?: 0
+        val ends = atomicTurnEndIndices(source.messages)
+        if (ends.isEmpty()) return false
+        val capacity = budget.limit(config.model)
+        val keepOptions = when {
+            proactive -> listOf(2, 1)
+            capacity == null -> listOf(1, 0)
+            else -> listOf(2, 1, 0)
+        }
+        val summaryReserve = policy.summaryModel.request.maxOutputTokens?.toLong() ?: 1024L
+        var chosenSplit: Int? = null
+        var fallbackSplit: Int? = null
+        for (keep in keepOptions) {
+            val endIndex = ends.size - 1 - keep
+            if (endIndex < 0) continue
+            val split = ends[endIndex]
+            if (split <= baseCount) continue
+            val deltaSlice = source.messages.subList(baseCount, split)
+            // Never summarize a prefix that contains no completed assistant/tool turn (e.g. a lone short user prompt).
+            if (deltaSlice.none { it.role != Role.USER }) continue
+            if (fallbackSplit == null) fallbackSplit = split
+            if (proactive) {
+                chosenSplit = split
+                break
+            }
+            val tail = source.messages.subList(split, source.messages.size)
+            val tailFitsMemory = requestViewLimit.admits(tail)
+            val tailTokens = if (tailFitsMemory) budget.tokens(copyRequest(config, tail)) else null
+            val tailFitsWindow = capacity == null || (tailTokens != null && tailTokens + summaryReserve <= capacity)
+            if (tailFitsMemory && tailFitsWindow) {
+                chosenSplit = split
+                break
+            }
+        }
+        val splitIndex = chosenSplit ?: fallbackSplit ?: return false
+        val toSummarize = if (existing == null) source.messages.subList(0, splitIndex)
+            else listOf(existing.prefixMessage()) + source.messages.subList(existing.sourceCount, splitIndex)
+        val beforeMessages = requestMessages(source)
+        val beforeTokens = if (requestViewLimit.admits(beforeMessages)) budget.tokens(copyRequest(config, beforeMessages)) else null
+        val summary = summarize(source, toSummarize, records, "${identity.sessionId}@${source.revision}") ?: return false
+        val saved = checkpoint(source, splitIndex, summary, "VIEW", "Active run summary", false,
+            tools.currentCheckpointRecords(records))
+        val summarized = saved.messages(source.messages)
+        if (!requestViewLimit.admits(summarized)) return false
+        val afterTokens = budget.tokens(copyRequest(config, summarized))
+        if (beforeTokens != null && (afterTokens == null || afterTokens >= beforeTokens)) return false
+        disk.saveCheckpoint(saved)
+        contextView = saved
+        return true
+    }
+
+    private suspend fun compactForBudget(source: HistorySnapshot): Boolean =
+        compactPrior(source) || compactActiveRun(source, proactive = false)
 
     /** Checkpoint creation never starts a new run. The host explicitly selects the returned ID.
      * A failed summary, unknown side effect, or open server loop yields a durable PAUSED record. */
@@ -463,12 +539,13 @@ class AgentRunLoop(
         // A newer interrupted task must not inherit the previous turn's completed status.
         if (chatTask) (history as SqliteRunHistory).saveChatResult(RunResult(RunState.PAUSED,
             "Run admitted; awaiting durable completion", steps, retries))
-        if (rejectedContextReadmission && !compactPrior(view))
+        if (rejectedContextReadmission && !compactForBudget(view))
             return pauseContext(view, "Model error: CONTEXT_TOO_LONG")
         val causes = mutableMapOf<String, Int>()
         // Transient failures share one budget per selected endpoint/model, regardless of error code.
         // Credentials are deliberately excluded: rotating a key must not reset this budget.
         val transientCauses = mutableMapOf<Pair<String, String>, Int>()
+        var lastProactiveCompactSize = -1
         while (steps < limits.maxSteps) {
             currentCoroutineContext().ensureActive()
             if (tools.continuationBlocked(identity))
@@ -477,7 +554,7 @@ class AgentRunLoop(
             val rawMessages = requestMessages(view)
             val outgoing = target.provider.prepareToolMedia(copyRequest(config, rawMessages))
             if (!requestViewLimit.admits(outgoing.messages)) {
-                if (!irreducible(view) && compactPrior(view)) continue
+                if (!irreducible(view) && compactForBudget(view)) continue
                 return pauseContext(view, "Request memory budget exceeded; checkpoint required")
             }
             val messages = cachedView(outgoing.messages).map { m ->
@@ -491,8 +568,15 @@ class AgentRunLoop(
             val estimate = budget.tokens(request)
             val capacity = budget.limit(request.model)
             if (estimate != null && capacity != null && estimate > capacity) {
-                if (!irreducible(view) && compactPrior(view)) continue
+                if (!irreducible(view) && compactForBudget(view)) continue
                 return pauseContext(view, "Request budget exceeded; checkpoint required")
+            }
+            val proactivePolicy = contextPolicy
+            if (proactivePolicy != null && proactivePolicy.autoCompactActiveRun && proactivePolicy.summaryModel != null &&
+                estimate != null && capacity != null && lastProactiveCompactSize != view.messages.size &&
+                estimate >= (capacity * proactivePolicy.proactiveCompactPercent.toLong()) / 100L) {
+                lastProactiveCompactSize = view.messages.size
+                if (!irreducible(view) && (compactPrior(view) || compactActiveRun(view, proactive = true))) continue
             }
             if (!mediaSupported(target, request)) return result(RunState.FAILED, "Image input disabled for active model")
             // PAUSED confirms an open server loop even if the request was initially
@@ -565,7 +649,7 @@ class AgentRunLoop(
                     persistAccounting()
                     continue
                 }
-                if (terminal.error.code == ModelErrorCode.CONTEXT_TOO_LONG && n == 0 && !irreducible(view) && compactPrior(view)) {
+                if (terminal.error.code == ModelErrorCode.CONTEXT_TOO_LONG && n == 0 && !irreducible(view) && compactForBudget(view)) {
                     causes[key] = n + 1
                     continue
                 }
@@ -616,8 +700,14 @@ class AgentRunLoop(
                     recover(RecoveryDecision(RecoveryAction.INCREASE_OUTPUT), null, request)) {
                     causes["length"] = 1; continue
                 }
-                if (finish.reason == FinishReason.CONTEXT_EXCEEDED)
+                if (finish.reason == FinishReason.CONTEXT_EXCEEDED) {
+                    if (contextPolicy?.autoCompactActiveRun == true && causes.getOrDefault("context_exceeded", 0) == 0 &&
+                        !irreducible(view) && compactForBudget(view)) {
+                        causes["context_exceeded"] = 1
+                        continue
+                    }
                     return pauseContext(view, "Truncated response; checkpoint required")
+                }
                 return result(RunState.PAUSED, "Truncated response; checkpoint or user decision required")
             }
             steps++
@@ -712,8 +802,14 @@ class AgentRunLoop(
             if (duplicate) return result(RunState.PAUSED, "Repeated tool call limit")
             if (truncated) {
                 serverUnknown = mode != ModelExecutionMode.GENERATION_ONLY
-                if (finish.reason == FinishReason.CONTEXT_EXCEEDED)
+                if (finish.reason == FinishReason.CONTEXT_EXCEEDED) {
+                    if (contextPolicy?.autoCompactActiveRun == true && causes.getOrDefault("context_exceeded", 0) == 0 &&
+                        !irreducible(view) && compactForBudget(view)) {
+                        causes["context_exceeded"] = 1
+                        continue
+                    }
                     return pauseContext(view, "Truncated response; checkpoint required")
+                }
                 return result(RunState.PAUSED, "Truncated response; checkpoint or user decision required", serverUnknown)
             }
             serverLoopOpen = finish.reason == FinishReason.PAUSED

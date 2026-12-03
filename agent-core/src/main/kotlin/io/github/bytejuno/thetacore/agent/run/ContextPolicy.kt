@@ -53,10 +53,15 @@ data class ContextPolicy(
     val resumeCheckpointId: String? = null,
     /** Explicit budget-only readmission, never acknowledgement of uncertain execution. */
     val readmitBudgetCheckpointId: String? = null,
+    /** Opt-in active-run rolling compaction at complete tool-step boundaries. */
+    val autoCompactActiveRun: Boolean = false,
+    /** Proactive compaction threshold as a percentage of the confirmed context window. */
+    val proactiveCompactPercent: Int = 80,
 ) {
     init {
         require(goal.isNotBlank() && priorMessageCount >= 0)
         require(resumeCheckpointId == null || readmitBudgetCheckpointId == null)
+        require(proactiveCompactPercent in 50..100)
     }
 }
 
@@ -86,12 +91,15 @@ internal data class ContextCheckpoint(
     val budgetKey: String = "",
 ) {
     fun identity() = RunIdentity(taskChainId, sessionId, requireNotNull(nextRunId), unattended)
-    fun messages(source: List<Message>): List<Message> {
+    fun prefixMessage(): Message {
         require(summary != null)
         // A summary remains untrusted conversation data, never system instructions.
-        val prefix = message(Role.USER, textPart("Summary continuation (details may be lost). " +
+        return message(Role.USER, textPart("Summary continuation (details may be lost). " +
             "Original records: $sessionId/$runId@$sourceRevision. Do not repeat completed operations.\n" +
             "Unfinished goal: $goal\nSummary data:\n$summary"))
+    }
+    fun messages(source: List<Message>): List<Message> {
+        val prefix = prefixMessage()
         return object : AbstractList<Message>() {
             override val size = 1 + source.size - sourceCount
             override fun get(index: Int): Message {
@@ -117,6 +125,9 @@ data class CheckpointInfo(val id: String, val previousRunId: String, val nextIde
 
 /** A host can offer new user input without treating the obsolete summary as valid. */
 class CheckpointSettingsChangedException : IllegalArgumentException("Stale checkpoint or changed run settings")
+
+/** Budget readmission submitted an unchanged context window and summary configuration. */
+class UnchangedBudgetReadmissionException : IllegalArgumentException("Choose a changed window or summary configuration")
 
 internal fun ContextCheckpoint.info() = CheckpointInfo(id, runId,
     nextRunId?.let { identity() }, steps, retries, reason, kind == "CONTINUATION" && !serverUnresolved,

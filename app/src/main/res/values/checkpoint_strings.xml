@@ -10,6 +10,7 @@
     <string name="checkpoint_current_window">Current model window: %1$d tokens</string>
     <string name="checkpoint_selected_window">Selected model window: %1$d tokens</string>
     <string name="checkpoint_window_help">Enter 1,024–1,000,000 tokens. Larger-window retry requires a value greater than the current window. This setting does not increase the provider’s actual capacity.</string>
+    <string name="checkpoint_window_unchanged">Increase the context window or change the summary setting before retrying.</string>
     <string name="checkpoint_details">Technical checkpoint details</string>
     <string name="checkpoint_identifier">Checkpoint: %1$s</string>
     <string name="checkpoint_run">Paused run: %1$s</string>

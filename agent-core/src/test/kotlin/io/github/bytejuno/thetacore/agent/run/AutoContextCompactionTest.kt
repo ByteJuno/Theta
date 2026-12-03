@@ -1,0 +1,188 @@
+package io.github.bytejuno.thetacore.agent.run
+
+import io.github.bytejuno.thetacore.agent.ledger.*
+import io.github.bytejuno.thetacore.agent.protocol.*
+import kotlinx.coroutines.test.runTest
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import kotlin.test.*
+
+class AutoContextCompactionTest {
+    @get:Rule val temporary = TemporaryFolder()
+    private val root get() = temporary.root.toPath()
+    private val durability = Durability.PROCESS_CRASH_ONLY
+    private val identity = RunIdentity("chain", "session", "run")
+
+    private fun user(text: String) = message(Role.USER, textPart(text))
+
+    private fun cost(r: ChatRequest): Long = (r.system?.length ?: 0).toLong() +
+        r.tools.sumOf { it.name.length + it.description.length + it.inputSchema.toString().length } +
+        r.messages.sumOf { m ->
+            m.parts.sumOf { p ->
+                when (p) {
+                    is ContentPart.Text -> p.text.length.toLong()
+                    is ContentPart.Media -> 4096L + (p.blob.sizeBytes / 128L)
+                    is ContentPart.Reasoning -> (p.summary?.length ?: 0).toLong() + (p.replay?.payload?.length ?: 0)
+                    is ContentPart.ToolCall -> p.argsJson.length.toLong() + p.name.length
+                    is ContentPart.ToolResult -> p.text.length.toLong()
+                }
+            }
+        }
+
+    private fun budget(window: Long?) = ContextBudget(::cost, { window })
+
+    private fun summaryModel(provider: ModelProvider, window: Long = 20_000L) =
+        SummaryModel(
+            ModelTarget("summary", provider, Credentials { "test" }),
+            chatRequest("m") {
+                toolChoice = ToolChoice.None
+                maxOutputTokens = 100
+            },
+            budget(window),
+        )
+
+    private fun toolCallStep(callNum: Int, payload: String): List<ModelEvent> = listOf(
+        Events.started("step-$callNum", "m"),
+        Events.toolStart(0, "w$callNum", "read_info"),
+        Events.toolDelta(0, """{"query":"$payload"}"""),
+        Events.end(0),
+        Events.finished(FinishReason.TOOL_CALLS),
+    )
+
+    private fun finalAnswer(text: String = "all done"): List<ModelEvent> = listOf(
+        Events.started("final", "m"),
+        Events.text(0, text),
+        Events.end(0),
+        Events.finished(FinishReason.STOP),
+    )
+
+    @Test fun activeRunCompactsRollingToolStepsWithoutPausing() = runTest {
+        val fixture = RunFixture(definitions = listOf(testDefinition("read_info")))
+        fixture.onSubmit = { ticket ->
+            fixture.ledger.complete(ticket.callId, ticket.attemptId, Status.SUCCEEDED, "r".repeat(600))
+        }
+        val mainProvider = ScriptProvider(
+            listOf(
+                toolCallStep(1, "q1"),
+                toolCallStep(2, "q2"),
+                toolCallStep(3, "q3"),
+                toolCallStep(4, "q4"),
+                finalAnswer("completed after rolling compaction"),
+            ),
+        )
+        val summaryProvider = ScriptProvider(
+            listOf(
+                finalAnswer("compact summary 1"),
+                finalAnswer("compact summary 2"),
+                finalAnswer("compact summary 3"),
+            ),
+        )
+        TestRunHistory.create(root.resolve("rolling-active"), "session", durability).use { history ->
+            history.append(0, listOf(user("solve multi-step task")))
+            val result = AgentRunLoop(
+                identity,
+                ModelTarget("provider", mainProvider, Credentials { "test" }),
+                fixture.request(),
+                history,
+                LedgerToolExecutor(fixture.ledger, fixture.gate, fixture.definitions, fixture.bridge, RunApprovals { Decision.ALLOW_ONCE }),
+                fixture.journal,
+                budget = budget(2200L),
+                limits = RunLimits(maxSteps = 20, maxRetries = 12),
+                timeouts = EventTimeouts(100, 100),
+                contextPolicy = ContextPolicy(
+                    goal = "solve multi-step task",
+                    priorMessageCount = 0,
+                    summaryModel = summaryModel(summaryProvider),
+                    autoCompactActiveRun = true,
+                    proactiveCompactPercent = 80,
+                ),
+            ).run()
+
+            assertEquals(RunState.COMPLETED, result.state, result.reason)
+            assertTrue(summaryProvider.requests.isNotEmpty(), "Expected active-run rolling compaction to invoke summary model")
+            assertEquals(5, mainProvider.requests.size)
+            // Original durable history remains intact (1 user + 4*(assistant+tool) + 1 final assistant = 10).
+            assertEquals(10, history.snapshot().messages.size)
+            // Every main request after compaction kept valid tool call/result pairing.
+            mainProvider.requests.forEach { req -> validateHistory(req.messages) }
+        }
+    }
+
+    @Test fun activeRunAutoCompactsOnServerContextTooLongEvenWhenWindowUnknown() = runTest {
+        val fixture = RunFixture(definitions = listOf(testDefinition("read_info")))
+        fixture.onSubmit = { ticket ->
+            fixture.ledger.complete(ticket.callId, ticket.attemptId, Status.SUCCEEDED, "x".repeat(800))
+        }
+        val mainProvider = ScriptProvider(
+            listOf(
+                toolCallStep(1, "step1"),
+                toolCallStep(2, "step2"),
+                listOf(Events.failed(modelError(ModelErrorCode.CONTEXT_TOO_LONG, "prompt too long"))),
+                finalAnswer("recovered seamlessly"),
+            ),
+        )
+        val summaryProvider = ScriptProvider(listOf(finalAnswer("condensed prior steps")))
+        TestRunHistory.create(root.resolve("server-too-long"), "session", durability).use { history ->
+            history.append(0, listOf(user("long task")))
+            val result = AgentRunLoop(
+                identity,
+                ModelTarget("provider", mainProvider, Credentials { "test" }),
+                fixture.request(),
+                history,
+                LedgerToolExecutor(fixture.ledger, fixture.gate, fixture.definitions, fixture.bridge, RunApprovals { Decision.ALLOW_ONCE }),
+                fixture.journal,
+                budget = budget(null),
+                limits = RunLimits(maxSteps = 20, maxRetries = 12),
+                timeouts = EventTimeouts(100, 100),
+                contextPolicy = ContextPolicy(
+                    goal = "long task",
+                    priorMessageCount = 0,
+                    summaryModel = summaryModel(summaryProvider),
+                    autoCompactActiveRun = true,
+                ),
+            ).run()
+
+            assertEquals(RunState.COMPLETED, result.state, result.reason)
+            assertEquals(1, summaryProvider.requests.size)
+            assertEquals(4, mainProvider.requests.size)
+            val recoveredMessages = mainProvider.requests.last().messages
+            assertTrue(recoveredMessages.first().parts.filterIsInstance<ContentPart.Text>().single().text.contains("condensed prior steps"))
+            validateHistory(recoveredMessages)
+        }
+    }
+
+    @Test fun unchangedBudgetReadmissionThrowsTypedException() = runTest {
+        val fixture = RunFixture()
+        val provider = ScriptProvider(listOf(finalAnswer()))
+        TestRunHistory.create(root.resolve("unchanged-budget"), "session", durability).use { history ->
+            history.append(0, listOf(user("x".repeat(2000))))
+            val first = AgentRunLoop(
+                identity,
+                ModelTarget("provider", provider, Credentials { "test" }),
+                fixture.request(),
+                history,
+                LedgerToolExecutor(fixture.ledger, fixture.gate, fixture.definitions, fixture.bridge, RunApprovals { Decision.ALLOW_ONCE }),
+                fixture.journal,
+                budget = budget(500L),
+                contextPolicy = ContextPolicy("goal", priorMessageCount = 0),
+            ).run()
+            assertEquals(RunState.PAUSED, first.state)
+            val saved = assertNotNull(history.loadCheckpoint())
+            assertEquals("BUDGET", saved.pauseClass)
+
+            assertFailsWith<UnchangedBudgetReadmissionException> {
+                AgentRunLoop(
+                    identity.copy(runId = "retry-same-budget"),
+                    ModelTarget("provider", provider, Credentials { "test" }),
+                    fixture.request(),
+                    history,
+                    LedgerToolExecutor(fixture.ledger, fixture.gate, fixture.definitions, fixture.bridge, RunApprovals { Decision.ALLOW_ONCE }),
+                    fixture.journal,
+                    budget = budget(500L),
+                    contextPolicy = ContextPolicy("goal", priorMessageCount = 0, readmitBudgetCheckpointId = saved.id),
+                ).run()
+            }
+        }
+    }
+}
