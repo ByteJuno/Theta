@@ -1,21 +1,21 @@
 package io.github.bytejuno.thetacore.ui.plugins
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.*
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.plugin.*
 import io.github.bytejuno.thetacore.sdk.SettingsPage
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
+import io.github.bytejuno.thetacore.settings.SettingsCard
+import io.github.bytejuno.thetacore.settings.SettingsEmptyStateCard
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.disabledContentColor
 
 @Composable
 internal fun DataPackages(
@@ -27,10 +27,8 @@ internal fun DataPackages(
     val colors = MaterialTheme.colorScheme
     SettingsSectionTitle(strings.get(R.string.data_packages))
     if (dataInventory.isEmpty()) {
-        PluginCard {
-            Text(strings.get(R.string.no_data_packages), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-            Text(strings.get(R.string.data_ownership_notice), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-        }
+        SettingsEmptyStateCard(R.drawable.ic_drawer_plugins, strings.get(R.string.no_data_packages),
+            strings.get(R.string.data_ownership_notice))
     } else {
         Text(strings.get(R.string.data_ownership_notice), Modifier.padding(horizontal = 6.dp),
             style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
@@ -53,6 +51,7 @@ internal fun DataPackages(
             if (manifest == null) Text(strings.get(R.string.recorded_digest, plugin.state.sha256))
             FlowRow {
                 TextButton(enabled = !plugin.state.pendingDelete && (plugin.state.enabled || (!dataRecoveryBlocked && plugin.canEnable)),
+                    colors = ButtonDefaults.textButtonColors(disabledContentColor = colors.disabledContentColor),
                     onClick = { onToggleData(plugin) }) {
                     Text(if (plugin.state.enabled) strings.get(R.string.disable_data) else strings.get(R.string.enable_data))
                 }
@@ -75,12 +74,11 @@ internal fun CodePackages(
     onTool: (HostToolSelection) -> Unit, onOpen: (SettingsPage) -> Unit,
 ) {
     val strings = uiStrings()
-    val colors = MaterialTheme.colorScheme
     SettingsSectionTitle(strings.get(R.string.code_packages))
+    val actionColors = ButtonDefaults.textButtonColors(disabledContentColor = MaterialTheme.colorScheme.disabledContentColor)
     if (plugins.isEmpty()) {
-        PluginCard {
-            Text(stringResource(R.string.no_plugins), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-        }
+        SettingsEmptyStateCard(R.drawable.ic_drawer_plugins, strings.get(R.string.no_plugins),
+            strings.get(R.string.plugin_empty_code_hint))
     }
     plugins.forEach { plugin ->
         PluginCard {
@@ -95,16 +93,19 @@ internal fun CodePackages(
             FlowRow {
                 TextButton(
                     onClick = { onToggle(plugin) },
+                    colors = actionColors,
                     enabled = !plugin.busy && !plugin.pendingDelete,
                 ) { Text(strings.get(R.string.toggle_plugin, if (plugin.enabled) strings.get(R.string.disable) else strings.get(R.string.enable), plugin.manifest.name)) }
                 TextButton(
                     onClick = { onUninstall(plugin) },
+                    colors = actionColors,
                     enabled = !plugin.busy && !plugin.pendingDelete,
                 ) { Text(strings.get(R.string.uninstall_plugin_named, plugin.manifest.name)) }
             }
             if (plugin.canRollback) {
                 TextButton(
                     onClick = { onRollback(plugin) },
+                    colors = actionColors,
                     enabled = !plugin.busy && !plugin.pendingDelete,
                 ) { Text(strings.get(R.string.rollback_plugin_named, plugin.manifest.name)) }
             }
@@ -115,6 +116,7 @@ internal fun CodePackages(
             entries.forEachIndexed { index, entry -> HostEntryState(entry, index) }
             plugin.tools.forEachIndexed { index, tool ->
                 TextButton(enabled = !plugin.busy && !plugin.pendingDelete,
+                    colors = actionColors,
                     onClick = { onTool(HostToolSelection(plugin.manifest.id, index, tool)) }) {
                     // No Tool.id/spec (or other plugin getter) on Main.
                     Text(strings.get(R.string.invoke_tool, index + 1))
@@ -134,14 +136,7 @@ internal fun CodePackages(
 @Composable
 internal fun PluginCard(content: @Composable ColumnScope.() -> Unit) {
     val tokens = LocalThetaThemeTokens.current
-    val colors = MaterialTheme.colorScheme
-    val isDark = colors.surface.luminance() < 0.5f
-    Surface(
-        Modifier.fillMaxWidth(),
-        shape = tokens.cardShape,
-        color = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest,
-        border = BorderStroke(0.7.dp, colors.outlineVariant.copy(alpha = 0.65f)),
-    ) {
+    SettingsCard {
         Column(Modifier.padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(tokens.smallGap), content = content)
     }
 }

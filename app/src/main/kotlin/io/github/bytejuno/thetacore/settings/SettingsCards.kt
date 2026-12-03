@@ -85,7 +85,7 @@ internal fun SettingsCardDivider(insetStart: Dp = LocalThetaThemeTokens.current.
     HorizontalDivider(
         Modifier.padding(start = insetStart, end = tokens.pageInset),
         thickness = .5.dp,
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+        color = MaterialTheme.colorScheme.outlineVariant,
     )
 }
 
@@ -109,9 +109,10 @@ internal fun SettingsRadioRow(
     ) {
         ThetaChoiceIndicator(selected, enabled)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(label, style = MaterialTheme.typography.bodyLarge, fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal)
+            Text(label, style = MaterialTheme.typography.bodyLarge, fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                color = if (enabled) colors.onSurface else colors.disabledContentColor)
             if (subtitle != null) {
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = if (enabled) colors.onSurfaceVariant else colors.disabledContentColor)
             }
         }
     }
@@ -137,9 +138,10 @@ internal fun SettingsSwitchRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium,
+                color = if (enabled) colors.onSurface else colors.disabledContentColor)
             if (subtitle != null) {
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = if (enabled) colors.onSurfaceVariant else colors.disabledContentColor)
             }
         }
         ThetaSwitch(checked = checked, onCheckedChange = null, enabled = enabled, modifier = switchModifier)
@@ -198,6 +200,7 @@ internal fun SettingsEmptyStateCard(
                     onClick = onAction,
                     enabled = actionEnabled,
                     shape = CircleShape,
+                    colors = ButtonDefaults.filledTonalButtonColors(disabledContentColor = colors.disabledContentColor),
                 ) {
                     Text(actionLabel)
                 }
@@ -238,11 +241,12 @@ internal fun SettingsLink(
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium,
+                color = if (enabled) colors.onSurface else colors.disabledContentColor)
             if (summary != null) Text(
                 summary,
                 style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant,
+                color = if (enabled) colors.onSurfaceVariant else colors.disabledContentColor,
             )
         }
         if (enabled) Icon(
