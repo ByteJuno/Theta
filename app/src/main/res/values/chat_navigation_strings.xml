@@ -1,0 +1,18 @@
+<resources>
+    <string name="chat_nav_outline">Outline</string>
+    <string name="chat_nav_outline_count">Outline · %1$d</string>
+    <string name="chat_nav_outline_title">Conversation outline</string>
+    <string name="chat_nav_search_hint">Search messages in this chat…</string>
+    <string name="chat_nav_no_matches">No matching messages found</string>
+    <string name="chat_nav_jump_bottom">Jump to latest</string>
+    <string name="chat_nav_qa_only">Q&amp;A only</string>
+    <string name="chat_nav_qa_only_banner">Q&amp;A only · Show all steps</string>
+    <string name="chat_nav_loading_older">Loading earlier messages…</string>
+    <string name="chat_nav_load_older_search">Load earlier messages to search more</string>
+    <string name="chat_nav_turn_tools">%1$d tool steps</string>
+    <string name="chat_nav_turn_images">Image</string>
+    <string name="chat_nav_expand_message">Show more</string>
+    <string name="chat_nav_collapse_message">Show less</string>
+    <string name="chat_nav_turn_number">#%1$d</string>
+    <string name="chat_nav_clear_search">Clear</string>
+</resources>

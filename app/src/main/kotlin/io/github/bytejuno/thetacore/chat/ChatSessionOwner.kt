@@ -47,6 +47,7 @@ internal data class ChatState(
     val scheduledRecoveries: List<ScheduledToolRecovery> = emptyList(),
     val older: HistoryCursor? = null,
     val showingOlder: Boolean = false,
+    val loadingOlder: Boolean = false,
     val active: Boolean = false,
     val pending: Boolean = false,
     val pendingUnattended: Boolean = false,
@@ -116,6 +117,8 @@ internal class ChatSessionOwner(
     private var observedRequest: String? = null
     private var cachedPageSession: String? = null
     private var cachedPage: HistoryPage? = null
+    private var cachedPageLimit: Int = DEFAULT_HISTORY_PAGE_SIZE
+    private var loadedPageLimit: Int = DEFAULT_HISTORY_PAGE_SIZE
     private val previewLock = Any()
     private val preview = StringBuilder()
     private val thoughtTail = StringBuilder()
@@ -216,6 +219,9 @@ internal class ChatSessionOwner(
         }
         val key = id ?: "${System.currentTimeMillis()}-${UUID.randomUUID()}"
         val disk = if (id == null) store.createHistory(key) else store.openHistory(key)
+        loadedPageLimit = DEFAULT_HISTORY_PAGE_SIZE
+        cachedPage = null
+        cachedPageSession = null
         val next = try {
             prepareSelectedHistory(disk, host)
             val initial = ChatState(loading = false, acceptedDraft = mutable.value.acceptedDraft,
@@ -269,14 +275,16 @@ internal class ChatSessionOwner(
 
     private suspend fun pageState(disk: SqliteRunHistory, before: HistoryCursor?): (ChatState) -> ChatState {
         val host = requireNotNull(tools)
+        val requestedLimit = if (before == null) loadedPageLimit else DEFAULT_HISTORY_PAGE_SIZE
         val page = if (before == null && active != null && cachedPageSession == disk.sessionId &&
-            cachedPage?.revision == disk.revision()) {
+            cachedPageLimit == requestedLimit && cachedPage?.revision == disk.revision()) {
             cachedPage!!
         } else {
-            disk.page(before, 40).also { loaded ->
+            disk.page(before, requestedLimit).also { loaded ->
                 if (before == null) {
                     cachedPageSession = disk.sessionId
                     cachedPage = loaded
+                    cachedPageLimit = requestedLimit
                 }
             }
         }
@@ -316,8 +324,55 @@ internal class ChatSessionOwner(
         val page = requireNotNull(history).journalPage(before)
         mutable.update { it.copy(journal = page.replies + it.journal, olderJournal = page.older) }
     }
-    fun older() = launchOperation { check(active == null && !mutable.value.pending); mutable.value.older?.let { refresh(it) } }
-    fun latest() = launchOperation { refresh() }
+    fun older() = launchOperation {
+        val current = mutable.value
+        val before = current.older ?: return@launchOperation
+        if (current.loadingOlder) return@launchOperation
+        val disk = requireNotNull(history)
+        val host = requireNotNull(tools)
+        mutable.update { it.copy(loadingOlder = true) }
+        try {
+            val olderPage = disk.page(before, DEFAULT_HISTORY_PAGE_SIZE)
+            if (olderPage.messages.isEmpty()) {
+                mutable.update { it.copy(older = olderPage.older, loadingOlder = false) }
+                return@launchOperation
+            }
+            val olderRecords = olderPage.messages.flatMap { it.parts.filterIsInstance<ContentPart.ToolCall>() }
+                .mapNotNull { host.ledger.get(it.binding.callId) }.associateBy { it.callId }
+            val mergedKeys = olderRecords.keys + current.records.keys
+            val progress = host.activeProgressSnapshot(mergedKeys)
+            val inputs = host.activeInputs(mergedKeys)
+            val pendingRecoveries = host.ledger.pendingRecoveries()
+            loadedPageLimit = (loadedPageLimit + olderPage.messages.size).coerceAtMost(MAX_HISTORY_PAGE_SIZE)
+            cachedPage = null
+            val newOffset = (olderPage.totalMessages - olderPage.messages.size).coerceAtLeast(0)
+            mutable.update { state ->
+                if (state.sessionId != disk.sessionId) state.copy(loadingOlder = false)
+                else {
+                    val mergedRecords = olderRecords + state.records
+                    state.copy(
+                        messageOffset = newOffset,
+                        messages = olderPage.messages + state.messages,
+                        records = mergedRecords,
+                        toolProgress = progress,
+                        toolInputs = inputs,
+                        recoveries = pendingRecoveries.filter { it.callId in mergedRecords }.associateBy { it.callId },
+                        older = olderPage.older,
+                        showingOlder = false,
+                        loadingOlder = false,
+                    )
+                }
+            }
+        } catch (error: Throwable) {
+            mutable.update { it.copy(loadingOlder = false) }
+            throw error
+        }
+    }
+    fun latest() = launchOperation {
+        loadedPageLimit = DEFAULT_HISTORY_PAGE_SIZE
+        cachedPage = null
+        refresh()
+    }
 
     private fun observeLateExits(host: HostToolExecutionService, runId: String) {
         requireNotNull(host.sessionStore).records().filter {
@@ -849,6 +904,8 @@ internal class ChatSessionOwner(
 }
 
 private const val MAX_THOUGHT_TAIL_CHARS = 96
+private const val DEFAULT_HISTORY_PAGE_SIZE = 40
+private const val MAX_HISTORY_PAGE_SIZE = 800
 
 private fun appendThoughtTail(buffer: StringBuilder, delta: String): String {
     if (delta.isEmpty()) return buffer.toString()
