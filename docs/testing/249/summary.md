@@ -1,7 +1,7 @@
-实现提交：c4393a9f40d9fe462fd77975e1647fede58ea83e。
+实现提交 d0220b700c5bf277088ed48076a175dbbed5b73c，验证树 ba814c472a81b82cf54ee5daca74ca21223e3afc。
 
-设置首页按偏好与设备诊断分组，Material 3 采用分段色调卡片，Hyper 沿用整卡与折叠标题。统一服务商默认模型、记忆、定时任务、MCP 与人设空状态等入口。工具规则按需展开，保留拒绝、最低风险等级和全自动二次确认。外观页即时预览主题气泡与宿主警示色。
+设置首页分组、设置空状态、工具审批规则与外观预览沿用 #249 的实现。本轮合入主线市场下载取消修复，保留审核员追加的失效永久授权撤销修复。
 
-最终源码在 Linux 通过完整严格预检，测试汇总 2085 项零失败。Robolectric API 33 检查中文小屏大字体设置首页、英文浅色 Material 3 和深色 Hyper 预览。Windows 首次全量预检有一项 AtomicFile 替换失败，该用例在 Linux 已通过。未生成可安装 APK，其他页面整页视觉、真机、正式模拟器回归和远端 CI 待验证。
+Linux 完整严格预检用时 8 分 30 秒。双语资源、lint、storage-fixture 检查与编译通过。应用实跑 1311 项，agent-core 从 Gradle 缓存取得 788 项，均零失败、零跳过。市场下载 7 项（含创建临时文件返回时取消）、工具授权管理 4 项、设置集成 17 项、记忆界面 3 项均通过。
 
-Linux 完整预检耗时 7 分 58 秒。双语资源、lint、storage-fixture 编译及 agent-core 与 app 单测门禁全部成功。最终 JUnit 中 SettingsIntegrationScreenTest 17 项、MemoryScreenTest 3 项全部执行通过，AccessibilityEnhancerStoreTest 7 项全部执行通过。中文 320dp、1.6 倍字号首页的首两行间距为 2dp，截图中可见行标题完整。两张英文预览均显示气泡、助手文字、警示和主色操作。
+本轮未生成宿主 APK，视觉未人工复核。当前提交的设置首页与外观预览实机显示、正式模拟器回归及远端 CI 尚待验证。
