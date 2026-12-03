@@ -18,14 +18,21 @@ internal fun localizedToolTitle(context: Context, name: String?, builtinToolKey:
     builtinToolKey?.let(::builtinTitleForKey)?.let { context.getString(it) } ?: name.orEmpty().trim().take(80)
 
 private fun builtinTitleForKey(key: String): Int? = when (key) {
+    "host/screen_observe" -> R.string.chat_builtin_screen_observe
     "host/screen_capture" -> R.string.chat_builtin_screen_capture
     "host/screen_ui_tree" -> R.string.chat_builtin_screen_ui_tree
+    "host/screen_zoom" -> R.string.chat_builtin_screen_zoom
+    "host/screen_wait" -> R.string.chat_builtin_screen_wait
     "host/screen_tap" -> R.string.chat_builtin_screen_tap
+    "host/screen_tap_element" -> R.string.chat_builtin_screen_tap_element
     "host/screen_long_press" -> R.string.chat_builtin_screen_long_press
+    "host/screen_long_press_element" -> R.string.chat_builtin_screen_long_press_element
     "host/screen_swipe" -> R.string.chat_builtin_screen_swipe
+    "host/screen_scroll" -> R.string.chat_builtin_screen_scroll
     "host/screen_input_text" -> R.string.chat_builtin_screen_input_text
     "host/screen_key" -> R.string.chat_builtin_screen_key
     "host/app_list" -> R.string.chat_builtin_app_list
+    "host/app_search" -> R.string.chat_builtin_app_search
     "host/app_launch" -> R.string.chat_builtin_app_launch
     "host/web_search" -> R.string.chat_builtin_web_search
     "host/web_fetch" -> R.string.chat_builtin_web_fetch

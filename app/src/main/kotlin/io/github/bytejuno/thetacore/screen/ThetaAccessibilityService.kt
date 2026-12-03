@@ -15,7 +15,12 @@ import io.github.bytejuno.thetacore.sdk.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.Collections
+import java.util.IdentityHashMap
 import java.util.concurrent.Executor
+
+private const val MAX_TREE_DEPTH = 32
+private const val SCROLL_SETTLE_MS = 300L
 
 /** Enabled only by the user's Android Accessibility settings; never starts an enable prompt. */
 class ThetaAccessibilityService : AccessibilityService() {
@@ -39,60 +44,410 @@ class ThetaAccessibilityService : AccessibilityService() {
     internal suspend fun execute(action: ScreenAction): ScreenReply {
         currentCoroutineContext().ensureActive()
         return try {
-            val result = when (action.name) {
-                "screen_capture" -> capture()
-                "screen_ui_tree" -> tree()
+            when (action.name) {
+                "screen_capture" -> capture(action.annotateNodes)
+                "screen_zoom" -> zoom(
+                    action.number("x1"), action.number("y1"),
+                    action.number("x2"), action.number("y2"),
+                )
+                "screen_ui_tree" -> tree(action.number("maxNodes", SCREEN_NODE_LIMIT))
                 "screen_tap", "screen_long_press", "screen_swipe" -> gesture(action)
-                "screen_input_text" -> withContext(Dispatchers.Main.immediate) {
-                    val root = rootInActiveWindow ?: return@withContext unavailableScreenReply(getString(R.string.screen_focus_required))
-                    try {
-                        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-                            ?: return@withContext unavailableScreenReply(getString(R.string.screen_focus_required))
-                        try {
-                            if (!focused.isEditable) return@withContext unavailableScreenReply(getString(R.string.screen_focus_required))
-                            val applied = focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
-                                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, action.text("text"))
-                            })
-                            actionReply(applied)
-                        } finally { focused.recycle() }
-                    } finally { root.recycle() }
-                }
-                "screen_key" -> withContext(Dispatchers.Main.immediate) {
-                    if (action.text("key") == "enter") {
-                        val root = rootInActiveWindow ?: return@withContext unavailableScreenReply(getString(R.string.screen_focus_required))
-                        try {
-                            val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-                                ?: return@withContext unavailableScreenReply(getString(R.string.screen_focus_required))
-                            try { actionReply(focused.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)) }
-                            finally { focused.recycle() }
-                        } finally { root.recycle() }
-                    } else actionReply(performGlobalAction(when (action.text("key")) {
-                        "back" -> GLOBAL_ACTION_BACK; "home" -> GLOBAL_ACTION_HOME; else -> GLOBAL_ACTION_RECENTS
-                    }))
-                }
+                "screen_tap_element" -> clickElement(
+                    targetBounds = action.targetBounds,
+                    fallbackX = action.number("x"),
+                    fallbackY = action.number("y"),
+                )
+                "screen_long_press_element" -> longClickElement(
+                    targetBounds = action.targetBounds,
+                    fallbackX = action.number("x"),
+                    fallbackY = action.number("y"),
+                    durationMs = action.number("durationMs", 800),
+                )
+                "screen_scroll" -> scroll(
+                    direction = action.text("direction"),
+                    amount = action.optionalText("amount") ?: "page",
+                    targetBounds = action.targetBounds,
+                )
+                "screen_input_text" -> inputText(
+                    text = action.text("text"),
+                    mode = action.optionalText("mode") ?: "replace",
+                    submit = action.boolean("submit", false),
+                    targetBounds = action.targetBounds,
+                )
+                "screen_key" -> pressKey(action.text("key"))
                 else -> unavailableScreenReply(getString(R.string.screen_read_failed))
             }
-            result
         } catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { ScreenReply(ToolResult(getString(if (action.writes) R.string.screen_action_unknown else R.string.screen_read_failed),
-            isError = true, effect = if (action.writes) ToolEffect.UNKNOWN else ToolEffect.NONE)) }
+        catch (_: Exception) {
+            ScreenReply(
+                ToolResult(
+                    getString(if (action.writes) R.string.screen_action_unknown else R.string.screen_read_failed),
+                    isError = true,
+                    effect = if (action.writes) ToolEffect.UNKNOWN else ToolEffect.NONE,
+                ),
+            )
+        }
     }
 
-    private fun actionReply(ok: Boolean) = ScreenReply(ToolResult(
-        getString(if (ok) R.string.screen_action_sent else R.string.screen_action_unknown),
-        isError = !ok, effect = if (ok) ToolEffect.APPLIED else ToolEffect.UNKNOWN,
-    ))
+    internal suspend fun collectCompactTree(
+        maxNodes: Int = SCREEN_NODE_LIMIT,
+        observationId: String? = null,
+    ): CompactTreeResult? = withContext(Dispatchers.IO) {
+        val root = rootInActiveWindow ?: return@withContext null
+        val nodes = mutableListOf<ScreenNode>()
+        val activePath = Collections.newSetFromMap(IdentityHashMap<AccessibilityNodeInfo, Boolean>())
+        var visited = 0
+        var truncated = false
+        val ownPackage = packageName
+
+        fun traverse(
+            node: AccessibilityNodeInfo,
+            depth: Int,
+            clickableAncestor: ScreenBounds?,
+            longClickableAncestor: ScreenBounds?,
+            scrollableAncestor: ScreenBounds?,
+        ) {
+            if (depth > MAX_TREE_DEPTH || visited >= SCREEN_SCAN_LIMIT || !activePath.add(node)) {
+                if (visited >= SCREEN_SCAN_LIMIT) truncated = true
+                return
+            }
+            try {
+                visited++
+                val pkg = node.packageName?.toString().orEmpty()
+                // Skip Theta's own floating overlay if it ever appears as an active subtree.
+                if (pkg == ownPackage && depth > 0) return
+                val rect = Rect()
+                node.getBoundsInScreen(rect)
+                val left = rect.left.coerceAtLeast(0)
+                val top = rect.top.coerceAtLeast(0)
+                val right = rect.right.coerceAtMost(32767)
+                val bottom = rect.bottom.coerceAtMost(32767)
+                val bounds = ScreenBounds(left, top, right, bottom)
+                val enabled = node.isEnabled
+                val clickable = node.isClickable
+                val longClickable = node.isLongClickable
+                val scrollable = node.isScrollable || hasScrollAction(node)
+                val clickTarget = if (clickable && enabled && bounds.valid) bounds else clickableAncestor
+                val longClickTarget = if (longClickable && enabled && bounds.valid) bounds else longClickableAncestor
+                val scrollTarget = if (scrollable && enabled && bounds.valid) bounds else scrollableAncestor
+                val isPassword = node.isPassword
+                val showingHint = runCatching { node.isShowingHintText }.getOrDefault(false)
+                val rawText = node.text?.toString().orEmpty()
+                val realText = when {
+                    isPassword -> ""
+                    showingHint -> ""
+                    else -> shortScreenText(rawText)
+                }
+                val hintText = when {
+                    isPassword -> ""
+                    showingHint && rawText.isNotBlank() -> shortScreenText(rawText, 100)
+                    else -> shortScreenText(runCatching { node.hintText?.toString().orEmpty() }.getOrDefault(""), 100)
+                }
+                val desc = if (isPassword) "" else shortScreenText(node.contentDescription?.toString().orEmpty())
+                nodes += ScreenNode(
+                    packageName = pkg,
+                    className = node.className?.toString().orEmpty(),
+                    text = realText,
+                    description = desc,
+                    left = left, top = top, right = right, bottom = bottom,
+                    visible = node.isVisibleToUser,
+                    clickable = clickable,
+                    editable = node.isEditable,
+                    scrollable = scrollable,
+                    password = isPassword,
+                    resourceId = node.viewIdResourceName.orEmpty(),
+                    checkable = node.isCheckable,
+                    checked = node.isChecked,
+                    selected = node.isSelected,
+                    longClickable = longClickable,
+                    focused = node.isFocused,
+                    enabled = enabled,
+                    hint = hintText,
+                    clickBounds = clickTarget,
+                    longClickBounds = longClickTarget,
+                    scrollBounds = scrollTarget,
+                )
+                for (i in 0 until node.childCount) {
+                    if (visited >= SCREEN_SCAN_LIMIT) {
+                        truncated = true
+                        break
+                    }
+                    val child = runCatching { node.getChild(i) }.getOrNull() ?: continue
+                    try {
+                        traverse(child, depth + 1, clickTarget, longClickTarget, scrollTarget)
+                    } finally {
+                        child.recycle()
+                    }
+                }
+            } finally {
+                activePath.remove(node)
+            }
+        }
+
+        try {
+            traverse(root, 0, null, null, null)
+            compactScreenTreeWithNodes(nodes, truncated, maxNodes, observationId)
+        } finally {
+            root.recycle()
+        }
+    }
+
+    private suspend fun tree(maxNodes: Int): ScreenReply {
+        val result = collectCompactTree(maxNodes)
+            ?: return unavailableScreenReply(getString(R.string.screen_read_failed))
+        return ScreenReply(ToolResult(structured = result.json, effect = ToolEffect.NONE))
+    }
+
+    private suspend fun pressKey(key: String): ScreenReply = withContext(Dispatchers.Main.immediate) {
+        if (key == "enter") {
+            val root = rootInActiveWindow ?: return@withContext unavailableScreenReply(getString(R.string.screen_focus_required))
+            try {
+                val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+                    ?: return@withContext unavailableScreenReply(getString(R.string.screen_focus_required))
+                try { actionReply(focused.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)) }
+                finally { focused.recycle() }
+            } finally { root.recycle() }
+        } else {
+            actionReply(performGlobalAction(when (key) {
+                "back" -> GLOBAL_ACTION_BACK
+                "home" -> GLOBAL_ACTION_HOME
+                else -> GLOBAL_ACTION_RECENTS
+            }))
+        }
+    }
+
+    private suspend fun inputText(
+        text: String,
+        mode: String,
+        submit: Boolean,
+        targetBounds: ScreenBounds?,
+    ): ScreenReply = withContext(Dispatchers.Main.immediate) {
+        val root = rootInActiveWindow ?: return@withContext unavailableScreenReply(getString(R.string.screen_focus_required))
+        var target: AccessibilityNodeInfo? = null
+        try {
+            target = if (targetBounds != null) {
+                findNodeMatchingBounds(root, targetBounds) { it.isEditable && it.isEnabled && it.isVisibleToUser }
+                    ?: findNodeMatchingBounds(root, targetBounds) { it.isClickable && it.isEnabled }
+            } else {
+                root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            }
+            val node = target ?: return@withContext unavailableScreenReply(getString(R.string.screen_focus_required))
+            if (!node.isEditable) {
+                // Click container once to activate editor if it wraps an EditText, then re-read focus.
+                node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                val refocused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+                if (refocused == null || !refocused.isEditable) {
+                    refocused?.recycle()
+                    return@withContext unavailableScreenReply(getString(R.string.screen_focus_required))
+                }
+                node.recycle()
+                target = refocused
+            }
+            val editable = target!!
+            if (!editable.isFocused) {
+                editable.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+            }
+            val finalText: String
+            var cursorTarget: Int? = null
+            if (mode == "append") {
+                if (editable.isPassword) {
+                    return@withContext unavailableScreenReply("Cannot safely append to a password field; use mode=replace instead.")
+                }
+                val showingHint = runCatching { editable.isShowingHintText }.getOrDefault(false)
+                val existing = if (showingHint) "" else editable.text?.toString().orEmpty()
+                val selStart = editable.textSelectionStart
+                val selEnd = editable.textSelectionEnd
+                val plan = planAppendText(existing, text, selStart, selEnd)
+                finalText = plan.first
+                cursorTarget = plan.second
+            } else {
+                finalText = text
+            }
+            val applied = editable.performAction(
+                AccessibilityNodeInfo.ACTION_SET_TEXT,
+                Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, finalText) },
+            )
+            if (!applied) return@withContext actionReply(false)
+            cursorTarget?.let { pos ->
+                editable.performAction(
+                    AccessibilityNodeInfo.ACTION_SET_SELECTION,
+                    Bundle().apply {
+                        putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, pos)
+                        putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, pos)
+                    },
+                )
+            }
+            var submitted: Boolean? = null
+            if (submit) {
+                submitted = editable.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+            }
+            ScreenReply(
+                ToolResult(
+                    text = getString(R.string.screen_action_sent),
+                    structured = kotlinx.serialization.json.buildJsonObject {
+                        put("mode", kotlinx.serialization.json.JsonPrimitive(mode))
+                        submitted?.let { put("submitted", kotlinx.serialization.json.JsonPrimitive(it)) }
+                    },
+                    effect = ToolEffect.APPLIED,
+                ),
+            )
+        } finally {
+            target?.recycle()
+            root.recycle()
+        }
+    }
+
+    private suspend fun clickElement(
+        targetBounds: ScreenBounds?,
+        fallbackX: Int,
+        fallbackY: Int,
+    ): ScreenReply {
+        if (targetBounds != null) {
+            val clicked = withContext(Dispatchers.Main.immediate) {
+                val root = rootInActiveWindow ?: return@withContext false
+                try {
+                    val node = findNodeMatchingBounds(root, targetBounds) { it.isClickable && it.isEnabled && it.isVisibleToUser }
+                    if (node != null) {
+                        try { node.performAction(AccessibilityNodeInfo.ACTION_CLICK) }
+                        finally { node.recycle() }
+                    } else false
+                } finally { root.recycle() }
+            }
+            if (clicked) return actionReply(true)
+        }
+        return dispatchTapGesture(fallbackX, fallbackY, 50L)
+    }
+
+    private suspend fun longClickElement(
+        targetBounds: ScreenBounds?,
+        fallbackX: Int,
+        fallbackY: Int,
+        durationMs: Int,
+    ): ScreenReply {
+        if (targetBounds != null) {
+            val clicked = withContext(Dispatchers.Main.immediate) {
+                val root = rootInActiveWindow ?: return@withContext false
+                try {
+                    val node = findNodeMatchingBounds(root, targetBounds) { it.isLongClickable && it.isEnabled && it.isVisibleToUser }
+                    if (node != null) {
+                        try { node.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK) }
+                        finally { node.recycle() }
+                    } else false
+                } finally { root.recycle() }
+            }
+            if (clicked) return actionReply(true)
+        }
+        return dispatchTapGesture(fallbackX, fallbackY, durationMs.toLong())
+    }
+
+    private suspend fun scroll(
+        direction: String,
+        amount: String,
+        targetBounds: ScreenBounds?,
+    ): ScreenReply {
+        val beforeTree = collectCompactTree(SCREEN_AFTER_ACTION_NODES)
+        val containerBounds: ScreenBounds? = withContext(Dispatchers.Main.immediate) {
+            val root = rootInActiveWindow ?: return@withContext null
+            try {
+                val candidate = if (targetBounds != null) {
+                    findNodeMatchingBounds(root, targetBounds) { (it.isScrollable || hasScrollAction(it)) && it.isEnabled }
+                } else {
+                    findBestScrollableContainer(root, direction)
+                }
+                if (candidate != null) {
+                    try {
+                        val rect = Rect().also(candidate::getBoundsInScreen)
+                        val bounds = ScreenBounds(
+                            rect.left.coerceAtLeast(0), rect.top.coerceAtLeast(0),
+                            rect.right.coerceAtMost(32767), rect.bottom.coerceAtMost(32767),
+                        )
+                        if (amount == "page") {
+                            val actionId = resolveScrollActionId(candidate, direction)
+                            if (actionId != null && candidate.performAction(actionId)) {
+                                return@withContext ScreenBounds(-1, -1, -1, -1) // Sentinel: native action succeeded
+                            }
+                        }
+                        bounds.takeIf { it.valid }
+                    } finally { candidate.recycle() }
+                } else null
+            } finally { root.recycle() }
+        }
+
+        val performedNative = containerBounds?.left == -1
+        if (!performedNative) {
+            val dm = resources.displayMetrics
+            val area = containerBounds ?: ScreenBounds(
+                (dm.widthPixels * 0.08f).toInt(),
+                (dm.heightPixels * 0.16f).toInt(),
+                (dm.widthPixels * 0.92f).toInt(),
+                (dm.heightPixels * 0.84f).toInt(),
+            )
+            val swipe = computeScrollSwipe(area, direction, amount)
+            val gestureReply = dispatchSwipeGesture(swipe.x1, swipe.y1, swipe.x2, swipe.y2, if (amount == "small") 320L else 480L)
+            if (gestureReply.result.isError) return gestureReply
+        }
+
+        delay(SCROLL_SETTLE_MS)
+        val afterTree = collectCompactTree(SCREEN_AFTER_ACTION_NODES)
+        val moved = if (beforeTree != null && afterTree != null && afterTree.kept.isNotEmpty()) {
+            screenNodeSignature(beforeTree.kept) != screenNodeSignature(afterTree.kept)
+        } else null
+        val atBoundary = moved == false
+
+        return ScreenReply(
+            ToolResult(
+                text = if (atBoundary) "Scrolled $direction ($amount), but content did not move (likely at boundary)." else getString(R.string.screen_action_sent),
+                structured = kotlinx.serialization.json.buildJsonObject {
+                    put("direction", kotlinx.serialization.json.JsonPrimitive(direction))
+                    put("amount", kotlinx.serialization.json.JsonPrimitive(amount))
+                    put("method", kotlinx.serialization.json.JsonPrimitive(if (performedNative) "accessibility_action" else "gesture_swipe"))
+                    moved?.let { put("moved", kotlinx.serialization.json.JsonPrimitive(it)) }
+                    put("atBoundary", kotlinx.serialization.json.JsonPrimitive(atBoundary))
+                },
+                effect = ToolEffect.APPLIED,
+            ),
+        )
+    }
+
+    private fun actionReply(ok: Boolean) = ScreenReply(
+        ToolResult(
+            getString(if (ok) R.string.screen_action_sent else R.string.screen_action_unknown),
+            isError = !ok,
+            effect = if (ok) ToolEffect.APPLIED else ToolEffect.UNKNOWN,
+        ),
+    )
 
     private suspend fun gesture(action: ScreenAction): ScreenReply {
-        val done = CompletableDeferred<Boolean>()
-        val path = Path().apply {
-            if (action.name == "screen_swipe") {
-                moveTo(action.number("x1").toFloat(), action.number("y1").toFloat())
-                lineTo(action.number("x2").toFloat(), action.number("y2").toFloat())
-            } else moveTo(action.number("x").toFloat(), action.number("y").toFloat())
+        return if (action.name == "screen_swipe") {
+            dispatchSwipeGesture(
+                action.number("x1"), action.number("y1"),
+                action.number("x2"), action.number("y2"),
+                action.number("durationMs", 400).toLong(),
+            )
+        } else {
+            val duration = if (action.name == "screen_tap") 50L else action.number("durationMs", 800).toLong()
+            dispatchTapGesture(action.number("x"), action.number("y"), duration)
         }
-        val duration = when (action.name) { "screen_tap" -> 50; "screen_long_press" -> action.number("durationMs", 800); else -> action.number("durationMs", 400) }
-        val gesture = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, duration.toLong())).build()
+    }
+
+    private suspend fun dispatchTapGesture(x: Int, y: Int, durationMs: Long): ScreenReply {
+        val path = Path().apply { moveTo(x.toFloat(), y.toFloat()) }
+        return dispatchPathGesture(path, durationMs)
+    }
+
+    private suspend fun dispatchSwipeGesture(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long): ScreenReply {
+        val path = Path().apply {
+            moveTo(x1.toFloat(), y1.toFloat())
+            lineTo(x2.toFloat(), y2.toFloat())
+        }
+        return dispatchPathGesture(path, durationMs)
+    }
+
+    private suspend fun dispatchPathGesture(path: Path, durationMs: Long): ScreenReply {
+        val done = CompletableDeferred<Boolean>()
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, durationMs.coerceAtLeast(1L)))
+            .build()
         // Main-thread submission is atomic with respect to cancellation; once accepted we must
         // await onCompleted/onCancelled even if the invocation is already logically cancelled.
         return withContext(Dispatchers.Main.immediate) {
@@ -107,7 +462,19 @@ class ThetaAccessibilityService : AccessibilityService() {
         }
     }
 
-    private suspend fun capture(): ScreenReply {
+    private suspend fun capture(annotateNodes: List<IndexedScreenNode>): ScreenReply {
+        return captureBitmap { bitmap ->
+            encodeScreenCapture(bitmap, bitmap.width, bitmap.height, annotateNodes)
+        }
+    }
+
+    private suspend fun zoom(x1: Int, y1: Int, x2: Int, y2: Int): ScreenReply {
+        return captureBitmap { bitmap ->
+            cropAndEncodeScreenRegion(bitmap, x1, y1, x2, y2, bitmap.width, bitmap.height)
+        }
+    }
+
+    private suspend fun captureBitmap(transform: (Bitmap) -> ToolResult): ScreenReply {
         val done = CompletableDeferred<Result<Bitmap>>()
         return withContext(Dispatchers.Main.immediate) {
             currentCoroutineContext().ensureActive()
@@ -125,7 +492,7 @@ class ThetaAccessibilityService : AccessibilityService() {
             var bitmap: Bitmap? = null
             try {
                 bitmap = done.await().getOrThrow()
-                ScreenReply(withContext(Dispatchers.Default) { encodeScreenCapture(bitmap) })
+                ScreenReply(withContext(Dispatchers.Default) { transform(bitmap) })
             } finally {
                 // Drain late callbacks and release their buffer before the worker releases screen.
                 withContext(NonCancellable) { (bitmap ?: done.await().getOrNull())?.recycle() }
@@ -133,30 +500,160 @@ class ThetaAccessibilityService : AccessibilityService() {
         }
     }
 
-    private suspend fun tree(): ScreenReply = withContext(Dispatchers.IO) {
-        val root = rootInActiveWindow ?: return@withContext unavailableScreenReply(getString(R.string.screen_read_failed))
-        val queue = java.util.ArrayDeque<AccessibilityNodeInfo>(); queue.add(root)
-        val nodes = mutableListOf<ScreenNode>(); var count = 0; var truncated = false
+    private fun findNodeMatchingBounds(
+        root: AccessibilityNodeInfo,
+        target: ScreenBounds,
+        predicate: (AccessibilityNodeInfo) -> Boolean,
+    ): AccessibilityNodeInfo? {
+        val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(AccessibilityNodeInfo.obtain(root))
+        var visited = 0
+        var best: AccessibilityNodeInfo? = null
         try {
-            while (queue.isNotEmpty()) {
-                currentCoroutineContext().ensureActive()
+            while (queue.isNotEmpty() && visited < SCREEN_SCAN_LIMIT) {
                 val node = queue.removeFirst()
-                try {
-                    val bounds = Rect(); node.getBoundsInScreen(bounds)
-                    nodes += ScreenNode(node.packageName?.toString().orEmpty(), node.className?.toString().orEmpty(),
-                        if (node.isPassword) "" else shortScreenText(node.text?.toString().orEmpty()),
-                        if (node.isPassword) "" else shortScreenText(node.contentDescription?.toString().orEmpty()),
-                        bounds.left.coerceAtLeast(0), bounds.top.coerceAtLeast(0), bounds.right.coerceAtMost(32767), bounds.bottom.coerceAtMost(32767),
-                        node.isVisibleToUser, node.isClickable, node.isEditable, node.isScrollable, node.isPassword,
-                        node.viewIdResourceName.orEmpty(), node.isCheckable, node.isChecked, node.isSelected)
-                    count++
-                    for (i in 0 until node.childCount) {
-                        if (count + queue.size >= SCREEN_SCAN_LIMIT) { truncated = true; break }
-                        node.getChild(i)?.let(queue::addLast)
-                    }
-                } finally { node.recycle() }
+                visited++
+                val rect = Rect().also(node::getBoundsInScreen)
+                val matchesBounds = rect.left == target.left && rect.top == target.top &&
+                    rect.right == target.right && rect.bottom == target.bottom
+                if (matchesBounds && predicate(node)) {
+                    best = node
+                    break
+                }
+                for (i in 0 until node.childCount) {
+                    runCatching { node.getChild(i) }.getOrNull()?.let(queue::addLast)
+                }
+                node.recycle()
             }
-            ScreenReply(ToolResult(structured = compactScreenTree(nodes, truncated), effect = ToolEffect.NONE))
-        } finally { queue.forEach { it.recycle() } }
+        } finally {
+            queue.forEach { it.recycle() }
+        }
+        return best
     }
+
+    private fun findBestScrollableContainer(root: AccessibilityNodeInfo, direction: String): AccessibilityNodeInfo? {
+        val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(AccessibilityNodeInfo.obtain(root))
+        var visited = 0
+        var best: AccessibilityNodeInfo? = null
+        var bestScore = -1L
+        try {
+            while (queue.isNotEmpty() && visited < 512) {
+                val node = queue.removeFirst()
+                visited++
+                var kept = false
+                if (node.isVisibleToUser && node.isEnabled && (node.isScrollable || hasScrollAction(node))) {
+                    val rect = Rect().also(node::getBoundsInScreen)
+                    val area = rect.width().toLong().coerceAtLeast(0L) * rect.height().toLong().coerceAtLeast(0L)
+                    if (area > 0) {
+                        val actionBonus = if (resolveScrollActionId(node, direction) != null) 10_000_000_000L else 0L
+                        val score = actionBonus + area
+                        if (score > bestScore) {
+                            best?.recycle()
+                            best = node
+                            bestScore = score
+                            kept = true
+                        }
+                    }
+                }
+                for (i in 0 until node.childCount) {
+                    runCatching { node.getChild(i) }.getOrNull()?.let(queue::addLast)
+                }
+                if (!kept) node.recycle()
+            }
+        } finally {
+            queue.forEach { it.recycle() }
+        }
+        return best
+    }
+
+    private fun hasScrollAction(node: AccessibilityNodeInfo): Boolean {
+        val ids = node.actionList?.map { it.id } ?: return false
+        return ids.any { it in SCROLL_ACTION_IDS }
+    }
+
+    private fun resolveScrollActionId(node: AccessibilityNodeInfo, direction: String): Int? {
+        val ids = node.actionList?.map { it.id }?.toSet() ?: return null
+        val exact = when (direction) {
+            "down" -> AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN.id
+            "up" -> AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP.id
+            "left" -> AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT.id
+            "right" -> AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT.id
+            else -> return null
+        }
+        if (exact in ids) return exact
+        val page = when (direction) {
+            "down" -> AccessibilityNodeInfo.AccessibilityAction.ACTION_PAGE_DOWN.id
+            "up" -> AccessibilityNodeInfo.AccessibilityAction.ACTION_PAGE_UP.id
+            "left" -> AccessibilityNodeInfo.AccessibilityAction.ACTION_PAGE_LEFT.id
+            "right" -> AccessibilityNodeInfo.AccessibilityAction.ACTION_PAGE_RIGHT.id
+            else -> null
+        }
+        if (page != null && page in ids) return page
+        return when (direction) {
+            "down", "right" -> AccessibilityNodeInfo.ACTION_SCROLL_FORWARD.takeIf { it in ids }
+            "up", "left" -> AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD.takeIf { it in ids }
+            else -> null
+        }
+    }
+
+    private val SCROLL_ACTION_IDS = setOf(
+        AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP.id,
+        AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN.id,
+        AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT.id,
+        AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT.id,
+        AccessibilityNodeInfo.ACTION_SCROLL_FORWARD,
+        AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD,
+        AccessibilityNodeInfo.AccessibilityAction.ACTION_PAGE_UP.id,
+        AccessibilityNodeInfo.AccessibilityAction.ACTION_PAGE_DOWN.id,
+        AccessibilityNodeInfo.AccessibilityAction.ACTION_PAGE_LEFT.id,
+        AccessibilityNodeInfo.AccessibilityAction.ACTION_PAGE_RIGHT.id,
+    )
+}
+
+internal data class ScrollSwipeVector(val x1: Int, val y1: Int, val x2: Int, val y2: Int)
+
+/**
+ * Translates a content-browsing direction ("down" = reveal content below) into a finger swipe vector.
+ */
+internal fun computeScrollSwipe(area: ScreenBounds, direction: String, amount: String): ScrollSwipeVector {
+    val span = if (amount == "small") 0.35f else 0.68f
+    val margin = (1f - span) / 2f
+    val cx = area.centerX
+    val cy = area.centerY
+    return when (direction) {
+        "down" -> ScrollSwipeVector(
+            x1 = cx, y1 = area.top + (area.height * (1f - margin)).toInt(),
+            x2 = cx, y2 = area.top + (area.height * margin).toInt(),
+        )
+        "up" -> ScrollSwipeVector(
+            x1 = cx, y1 = area.top + (area.height * margin).toInt(),
+            x2 = cx, y2 = area.top + (area.height * (1f - margin)).toInt(),
+        )
+        "right" -> ScrollSwipeVector(
+            x1 = area.left + (area.width * (1f - margin)).toInt(), y1 = cy,
+            x2 = area.left + (area.width * margin).toInt(), y2 = cy,
+        )
+        "left" -> ScrollSwipeVector(
+            x1 = area.left + (area.width * margin).toInt(), y1 = cy,
+            x2 = area.left + (area.width * (1f - margin)).toInt(), y2 = cy,
+        )
+        else -> throw IllegalArgumentException("Unsupported scroll direction: $direction")
+    }
+}
+
+/**
+ * Reconstructs appended text using UTF-16 selection bounds, returning (newText, newCursorOffset).
+ */
+internal fun planAppendText(
+    existing: String,
+    inserted: String,
+    selectionStart: Int,
+    selectionEnd: Int,
+): Pair<String, Int> {
+    val validSel = selectionStart in 0..existing.length && selectionEnd in 0..existing.length
+    val start = if (validSel) minOf(selectionStart, selectionEnd) else existing.length
+    val end = if (validSel) maxOf(selectionStart, selectionEnd) else existing.length
+    val combined = existing.substring(0, start) + inserted + existing.substring(end)
+    return combined to (start + inserted.length)
 }

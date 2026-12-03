@@ -1,14 +1,21 @@
 <resources>
     <string name="chat_request_failed_short">模型请求失败。</string>
     <string name="chat_context_exceeded_short">请求超出上下文或内存预算。</string>
+    <string name="chat_builtin_screen_observe">观察屏幕</string>
     <string name="chat_builtin_screen_capture">截取屏幕</string>
     <string name="chat_builtin_screen_ui_tree">读取屏幕界面</string>
+    <string name="chat_builtin_screen_zoom">放大屏幕区域</string>
+    <string name="chat_builtin_screen_wait">等待屏幕变化</string>
     <string name="chat_builtin_screen_tap">点按屏幕</string>
+    <string name="chat_builtin_screen_tap_element">点按控件</string>
     <string name="chat_builtin_screen_long_press">长按屏幕</string>
+    <string name="chat_builtin_screen_long_press_element">长按控件</string>
     <string name="chat_builtin_screen_swipe">滑动屏幕</string>
+    <string name="chat_builtin_screen_scroll">滚动屏幕</string>
     <string name="chat_builtin_screen_input_text">输入文字</string>
     <string name="chat_builtin_screen_key">按下按键</string>
     <string name="chat_builtin_app_list">查看应用列表</string>
+    <string name="chat_builtin_app_search">搜索应用</string>
     <string name="chat_builtin_app_launch">启动应用</string>
     <string name="chat_builtin_web_search">联网搜索</string>
     <string name="chat_builtin_web_fetch">读取网页</string>

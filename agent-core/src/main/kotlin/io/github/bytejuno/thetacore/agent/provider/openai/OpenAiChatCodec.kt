@@ -40,9 +40,16 @@ class OpenAiChatCodec(
         return units
     }
 
+    fun prepareToolMedia(source: ChatRequest, checkAvailability: Boolean = true): ChatRequest =
+        availableToolMediaRequest(source, mediaReader, checkAvailability) {
+            config.compat.supportsImageInput && it.kind == MediaKind.IMAGE &&
+                it.blob.mimeType in ALLOWED_IMAGE_MIME_TYPES &&
+                it.blob.sizeBytes in 1L..ImageLimits.BYTES.toLong()
+        }
+
     fun encode(source: ChatRequest, onSchemaDiagnostics: (ToolSchemaPreparation) -> Unit = {}): String {
         // Preflight the entire request before the first media read or base64 allocation.
-        val request = toolMediaRequest(source) { false }
+        val request = prepareToolMedia(source)
         require(ImagePayloadBudget.admitsMessages(request.messages)) { "Image request exceeds memory budget" }
         return encodeInternal(request, includeMediaPayload = true, onSchemaDiagnostics)
     }
@@ -52,10 +59,10 @@ class OpenAiChatCodec(
      * allocating large base64 strings during context admission checks.
      */
     fun estimateRequestBytes(source: ChatRequest): Long {
-        val request = toolMediaRequest(source) { false }
+        val request = prepareToolMedia(source, checkAvailability = mediaReader != null)
         val structural = encodeInternal(request, includeMediaPayload = false).toByteArray(Charsets.UTF_8).size.toLong()
         val mediaCost = request.messages.sumOf { message ->
-            message.parts.filterIsInstance<ContentPart.Media>().sumOf { part ->
+            message.mediaParts().sumOf { part ->
                 IMAGE_BUDGET_BASE_BYTES + (part.blob.sizeBytes / IMAGE_BUDGET_SIZE_DIVISOR)
             }
         }
@@ -123,8 +130,7 @@ class OpenAiChatCodec(
             putJsonObject("cache_control") { put("type", "ephemeral") }
         }) }
 
-    private fun encodeHistory(source: ChatRequest, includeMediaPayload: Boolean): JsonArray {
-        val request = toolMediaRequest(source) { false }
+    private fun encodeHistory(request: ChatRequest, includeMediaPayload: Boolean): JsonArray {
         val output = mutableListOf<JsonElement>()
         request.system?.let { output += buildJsonObject { put("role", "system"); put("content", it) } }
         var pending = emptyList<ContentPart.ToolCall>()
@@ -138,9 +144,28 @@ class OpenAiChatCodec(
             } }
             if (message.role == Role.TOOL) {
                 require(pending.isNotEmpty() && message.parts.size == pending.size) { "Tool results must exactly follow calls" }
+                val batchMedia = mutableListOf<Pair<String, ContentPart.Media>>()
                 message.parts.zip(pending).forEach { (part, call) ->
                     require(part is ContentPart.ToolResult && part.callId == call.binding.callId) { "Tool result order or identity mismatch" }
-                    output += buildJsonObject { put("role", "tool"); put("tool_call_id", wireIds.getValue(part.callId)); put("content", cachedText(part.text, message.cacheBreakpoint && part == message.parts.last())) }
+                    val media = part.content.filterIsInstance<ContentPart.Media>()
+                    media.forEach { batchMedia += call.name to it }
+                    val toolText = when {
+                        part.text.isNotEmpty() -> part.text
+                        media.isNotEmpty() -> "[Attached ${media.size} image(s) in the immediately following user observation message.]"
+                        else -> ""
+                    }
+                    output += buildJsonObject { put("role", "tool"); put("tool_call_id", wireIds.getValue(part.callId)); put("content", cachedText(toolText, message.cacheBreakpoint && part == message.parts.last())) }
+                }
+                if (batchMedia.isNotEmpty()) {
+                    val toolNames = batchMedia.map { it.first }.distinct().joinToString(", ")
+                    val transientParts = buildList<ContentPart> {
+                        add(textPart("Latest image observation(s) from tool call(s): $toolNames."))
+                        batchMedia.forEach { add(it.second) }
+                    }
+                    output += buildJsonObject {
+                        put("role", "user")
+                        put("content", encodeMultimodalUserContent(message(Role.USER, *transientParts.toTypedArray()), includeMediaPayload))
+                    }
                 }
                 pending = emptyList()
             } else {

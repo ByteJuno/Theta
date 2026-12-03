@@ -82,10 +82,24 @@ class ScreenControllerTest {
     }
 
     @Test fun captureAndAllWriteActionsStillPreferRoot() = runBlocking {
-        for (name in ScreenTool.descriptions.keys.filter { it != "screen_ui_tree" }) {
+        val rootPreferred = listOf(
+            "screen_capture",
+            "screen_tap",
+            "screen_long_press",
+            "screen_swipe",
+            "screen_key",
+            "app_launch",
+            "screen_input_text",
+        )
+        for (name in rootPreferred) {
             val root = Backend(); val access = Backend()
             val control = ScreenController(root, access, { "missing" })
-            val action = ScreenAction(name, buildJsonObject {})
+            val args = when (name) {
+                "screen_tap", "screen_long_press" -> buildJsonObject { put("x", 10); put("y", 20) }
+                "screen_swipe" -> buildJsonObject { put("x1", 10); put("y1", 20); put("x2", 30); put("y2", 40) }
+                else -> buildJsonObject {}
+            }
+            val action = ScreenAction(name, args)
             assertEquals(root.reply.result, control.execute(action))
             assertTrue(access.actions.isEmpty())
             root.reply = unavailableScreenReply("unavailable")
@@ -130,12 +144,12 @@ class ScreenControllerTest {
 
     @Test fun everyToolUsesScreenLeaseAndReadWriteRisksRemainExplicit() {
         val b = Backend(); val c = ScreenController(b, b, { "missing" })
-        assertEquals(9, ScreenTool.descriptions.size)
+        assertEquals(16, ScreenTool.descriptions.size)
         ScreenTool.descriptions.keys.forEach {
             val tool = ScreenTool(it, c)
             assertEquals("screen", tool.spec.exclusiveResource)
             assertFalse(tool.spec.idempotent)
-            assertEquals(if (it in setOf("screen_capture", "screen_ui_tree", "app_list")) ToolRisk.READ else ToolRisk.DEVICE_CONTROL, tool.spec.risk)
+            assertEquals(if (it in ScreenTool.reads) ToolRisk.READ else ToolRisk.DEVICE_CONTROL, tool.spec.risk)
         }
     }
 
