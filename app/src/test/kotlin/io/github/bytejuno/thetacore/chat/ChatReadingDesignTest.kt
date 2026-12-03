@@ -7,7 +7,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.unit.Density
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.*
@@ -129,6 +129,41 @@ class ChatReadingDesignTest {
             assertEquals("s-1", opened?.second)
             assertSame(group, opened?.first)
         } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun backgroundCompletionReturnsToUiThreadBeforeUpdatingChat() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        // Hold IO until the first frame is visible, then verify the continuation is queued
+        // back onto the test UI thread before it changes state or schedules layout.
+        val release = java.util.concurrent.CountDownLatch(1)
+        val started = java.util.concurrent.atomic.AtomicBoolean()
+        val resumedOnMain = java.util.concurrent.atomic.AtomicReference<Boolean>()
+        try {
+            val activity = controller.get()
+            val view = ComposeView(activity)
+            activity.setContentView(view)
+            view.setContent {
+                var loaded by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        started.set(true)
+                        check(release.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                    }
+                    resumedOnMain.set(android.os.Looper.myLooper() == android.os.Looper.getMainLooper())
+                    loaded = true
+                }
+                ThetaTheme { androidx.compose.material3.Text(if (loaded) "Loaded" else "Loading") }
+            }
+            rule.onNodeWithText("Loading").assertIsDisplayed()
+            rule.waitUntil(5000) { started.get() }
+            release.countDown()
+            rule.waitUntil(5000) { resumedOnMain.get() != null }
+            assertEquals("Async UI continuation must run on the UI thread", true, resumedOnMain.get())
+            rule.onNodeWithText("Loaded").assertIsDisplayed()
+        } finally {
+            release.countDown()
+            controller.pause().stop().destroy()
+        }
     }
 
     private fun exercise(zh: Boolean, dark: Boolean, scale: Float, hyper: Boolean = false) {
