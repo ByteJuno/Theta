@@ -1,5 +1,9 @@
 package io.github.bytejuno.thetacore.chat
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import io.github.bytejuno.thetacore.ui.theme.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -72,6 +76,21 @@ private fun buildTimelineEntries(visibleIndices: List<Int>, state: ChatState): L
 @Composable
 internal fun ColumnScope.ChatReadingFlow(snapshot: ChatUiSnapshot, actions: ChatUiActions,
     entryFeedback: (@Composable () -> Unit)? = null) {
+    val identity = readingMotionIdentity(snapshot)
+    AnimatedContent(snapshot, modifier = Modifier.weight(1f).fillMaxWidth(),
+        contentKey = ::readingMotionIdentity, transitionSpec = { thetaSessionCrossfade() }) { page ->
+        ThetaMotionTarget(readingMotionIdentity(page) == identity, Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize()) { ChatReadingTimeline(page, actions, entryFeedback) }
+        }
+    }
+}
+
+internal fun readingMotionIdentity(snapshot: ChatUiSnapshot) = snapshot.chat.sessionId to
+    (!snapshot.chat.loading && snapshot.chat.messages.isEmpty())
+
+@Composable
+private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: ChatUiActions,
+    entryFeedback: (@Composable () -> Unit)?) {
     val strings = uiStrings()
     val state = snapshot.chat
     // Equal history pages can contain fresh message instances used to locate fork points.
@@ -189,12 +208,7 @@ private fun CompletedToolGroupRow(
                         strings.get(R.string.chat_tool_steps_completed, entry.toolCount),
                         style = MaterialTheme.typography.labelMedium,
                     )
-                    Icon(
-                        painterResource(if (expanded) R.drawable.ic_chat_chevron_down else R.drawable.ic_settings_chevron),
-                        null,
-                        Modifier.size(14.dp),
-                        tint = tokens.onCapsule,
-                    )
+                    ThetaExpandChevron(expanded, Modifier.size(14.dp))
                 }
             }
             if (tokens.hyper) {
@@ -213,7 +227,7 @@ private fun CompletedToolGroupRow(
                     contentColor = tokens.onCapsule,
                 ) { summaryRow() }
             }
-            if (expanded) {
+            ThetaExpandable(expanded, spacing = tokens.smallGap) {
                 Column(verticalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
                     entry.messageIndices.forEach { messageIndex ->
                         state.messages[messageIndex].parts.filterIsInstance<ContentPart.ToolCall>().forEach { call ->
@@ -245,7 +259,7 @@ private fun ChatReplyArchiveCard(state: ChatState, actions: ChatUiActions) {
         color = colors.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.animateContentSize(tween(ThetaMotion.EXPAND)).padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -267,14 +281,9 @@ private fun ChatReplyArchiveCard(state: ChatState, actions: ChatUiActions) {
                         )
                     }
                 }
-                Icon(
-                    painterResource(if (expanded) R.drawable.ic_chat_chevron_down else R.drawable.ic_settings_chevron),
-                    null,
-                    Modifier.size(16.dp),
-                    tint = colors.onSurfaceVariant,
-                )
+                ThetaExpandChevron(expanded, Modifier.size(16.dp))
             }
-            if (expanded) {
+            ThetaExpandable(expanded, spacing = 8.dp) {
                 Text(
                     strings.get(R.string.chat_reply_archive_notice),
                     style = MaterialTheme.typography.bodySmall,

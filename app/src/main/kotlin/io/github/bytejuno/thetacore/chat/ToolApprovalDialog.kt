@@ -1,5 +1,7 @@
 package io.github.bytejuno.thetacore.chat
 
+import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
+import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -137,8 +139,9 @@ internal fun ToolRulesContent(data: ToolApprovalSnapshot, saved: ChatApprovalSet
                         style = MaterialTheme.typography.bodySmall)
                 }
                 SettingsStatusBadge(strings.get(riskLabel(tool.declaredRisk)), positive = false)
+                ThetaExpandChevron(expandedTool == tool.toolKey)
             }
-            if (expandedTool == tool.toolKey) Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ThetaExpandable(expandedTool == tool.toolKey) { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(tool.toolKey, style = MaterialTheme.typography.bodySmall)
                 Text(strings.get(R.string.tool_rules_declared, strings.get(riskLabel(tool.declaredRisk))))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -157,7 +160,7 @@ internal fun ToolRulesContent(data: ToolApprovalSnapshot, saved: ChatApprovalSet
                         Text(strings.get(risk?.let(::riskLabel) ?: R.string.tool_rules_default), Modifier.weight(1f))
                     }
                 }
-            }
+            } }
         }
     }
 }

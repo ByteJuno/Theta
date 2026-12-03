@@ -1,5 +1,8 @@
 package io.github.bytejuno.thetacore.ui.plugins
 
+import io.github.bytejuno.thetacore.ui.theme.ThetaSelectionFade
+import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
+import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -86,91 +89,88 @@ internal fun PluginsScreen(
                     plugins.find { it.manifest.id == item.id && !it.enabled }?.let(onToggle)
                 else dataInventory.find { it.id == item.id && !it.state.enabled }?.let(onToggleData)
             }
-            if (discovering) {
-                MarketDiscoverRoute(manager.market, inventory, notices, reenable, staging, dataRecoveryBlocked,
-                    error, onMarketStage, onCancelReading)
-                return@Column
-            }
-            // Exactly one vertical scroll owner; filters wrap instead of creating a second scroll node.
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scrollState)
-                .navigationBarsPadding()
-                .padding(horizontal = tokens.pageInset, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(tokens.contentGap)) {
-                MarketNotices(notices, reenable)
-                PluginRecoveryBanner(restorePolicy, recovery, resumeRequested, onResume)
-                if (importing || staging || recovery || dataRecoveryBlocked || error != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
-                    Button(onClick = onPick, enabled = !staging,
-                        colors = ButtonDefaults.buttonColors(disabledContentColor = colors.disabledContentColor)) { Text(strings.get(R.string.import_code)) }
-                    FilledTonalButton(onClick = onPickData, enabled = !staging && !dataRecoveryBlocked,
-                        colors = ButtonDefaults.filledTonalButtonColors(disabledContentColor = colors.disabledContentColor)) {
-                        Text(strings.get(R.string.import_data))
-                    }
-                    if (staging) TextButton(onClick = onCancelReading) { Text(strings.get(R.string.cancel_reading)) }
-                    TextButton(onClick = onRetryCleanup) { Text(strings.get(R.string.retry_import_cleanup)) }
-                }
-                if (dataRecoveryBlocked) Text(strings.get(R.string.data_recovery_notice), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                error?.let { Text(strings.get(it), color = colors.error, style = MaterialTheme.typography.bodySmall) }
-                if (failures.isNotEmpty()) {
-                    LaunchedEffect(failures.toList()) { failures.forEach(::logUiDiagnostic) }
-                    Text(strings.get(R.string.plugin_diagnostics_failed, failures.size), color = colors.error, style = MaterialTheme.typography.bodySmall)
-                }
-                // Safety recovery controls are not hidden by a presentation filter.
-                rejectedIds.forEach { id ->
-                    TextButton(onClick = { onRemoveRejected(id) }) { Text(strings.get(R.string.rejected_uninstall, id)) }
-                }
-                FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
-                    PluginFilter.entries.forEach { item ->
-                        val selected = filter == item
-                        Surface(
-                            selected = selected, onClick = { filter = item },
-                            modifier = Modifier.semantics { role = Role.Tab },
-                            shape = CircleShape,
-                            color = if (selected) colors.secondaryContainer else Color.Transparent,
-                            contentColor = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant,
-                        ) {
-                            Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                                Text(strings.get(item.label), style = MaterialTheme.typography.labelLarge)
+            ThetaSelectionFade(discovering to filter, Modifier.weight(1f).fillMaxWidth()) {
+                if (discovering) {
+                    MarketDiscoverRoute(manager.market, inventory, notices, reenable, staging, dataRecoveryBlocked,
+                        error, onMarketStage, onCancelReading)
+                } else {
+                    // Exactly one vertical scroll owner; filters wrap instead of creating a second scroll node.
+                    Column(Modifier.fillMaxSize().verticalScroll(scrollState)
+                        .navigationBarsPadding()
+                        .padding(horizontal = tokens.pageInset, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(tokens.contentGap)) {
+                        MarketNotices(notices, reenable)
+                        PluginRecoveryBanner(restorePolicy, recovery, resumeRequested, onResume)
+                        if (importing || staging || recovery || dataRecoveryBlocked || error != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
+                            Button(onClick = onPick, enabled = !staging,
+                                colors = ButtonDefaults.buttonColors(disabledContentColor = colors.disabledContentColor)) { Text(strings.get(R.string.import_code)) }
+                            FilledTonalButton(onClick = onPickData, enabled = !staging && !dataRecoveryBlocked,
+                                colors = ButtonDefaults.filledTonalButtonColors(disabledContentColor = colors.disabledContentColor)) {
+                                Text(strings.get(R.string.import_data))
+                            }
+                            if (staging) TextButton(onClick = onCancelReading) { Text(strings.get(R.string.cancel_reading)) }
+                            TextButton(onClick = onRetryCleanup) { Text(strings.get(R.string.retry_import_cleanup)) }
+                        }
+                        if (dataRecoveryBlocked) Text(strings.get(R.string.data_recovery_notice), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        error?.let { Text(strings.get(it), color = colors.error, style = MaterialTheme.typography.bodySmall) }
+                        if (failures.isNotEmpty()) {
+                            LaunchedEffect(failures.toList()) { failures.forEach(::logUiDiagnostic) }
+                            Text(strings.get(R.string.plugin_diagnostics_failed, failures.size), color = colors.error, style = MaterialTheme.typography.bodySmall)
+                        }
+                        // Safety recovery controls are not hidden by a presentation filter.
+                        rejectedIds.forEach { id ->
+                            TextButton(onClick = { onRemoveRejected(id) }) { Text(strings.get(R.string.rejected_uninstall, id)) }
+                        }
+                        FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
+                            PluginFilter.entries.forEach { item ->
+                                val selected = filter == item
+                                Surface(
+                                    selected = selected, onClick = { filter = item },
+                                    modifier = Modifier.semantics { role = Role.Tab },
+                                    shape = CircleShape,
+                                    color = if (selected) colors.secondaryContainer else Color.Transparent,
+                                    contentColor = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant,
+                                ) {
+                                    Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                                        Text(strings.get(item.label), style = MaterialTheme.typography.labelLarge)
+                                    }
+                                }
                             }
                         }
+                        if (filter.data) DataPackages(dataInventory, dataRecoveryBlocked, onToggleData, onUninstallData, onOpenData)
+                        if (filter.code) CodePackages(plugins, hostEnvironment, onOpenAccessibility, onToggle, onUninstall,
+                            onRollback, onTool, onOpen)
+                        if (filter.environment) {
+                            EnvironmentCard(hostEnvironment, environmentExpanded, { environmentExpanded = !environmentExpanded },
+                                onRefreshEnvironment, onOpenAccessibility)
+                            PluginCard {
+                                val state = strings.get(if (hookExpanded) R.string.plugins_expanded else R.string.plugins_collapsed)
+                                Row(
+                                    Modifier.fillMaxWidth()
+                                        .clickable { hookExpanded = !hookExpanded }
+                                        .heightIn(min = 44.dp)
+                                        .semantics { stateDescription = state },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        strings.get(if (hookExpanded) R.string.plugins_hide_hook else R.string.plugins_show_hook),
+                                        Modifier.weight(1f),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    ThetaExpandChevron(hookExpanded)
+                                }
+                                ThetaExpandable(hookExpanded, spacing = tokens.smallGap) {
+                                    SettingsCardDivider(insetStart = 0.dp)
+                                    io.github.bytejuno.thetacore.hook.HookDiagnosticsPanel()
+                                }
+                            }
+                        }
+                        Text(strings.get(R.string.plugin_env_advisory_notice), Modifier.padding(horizontal = 4.dp),
+                            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
                 }
-                if (filter.data) DataPackages(dataInventory, dataRecoveryBlocked, onToggleData, onUninstallData, onOpenData)
-                if (filter.code) CodePackages(plugins, hostEnvironment, onOpenAccessibility, onToggle, onUninstall,
-                    onRollback, onTool, onOpen)
-                if (filter.environment) {
-                    EnvironmentCard(hostEnvironment, environmentExpanded, { environmentExpanded = !environmentExpanded },
-                        onRefreshEnvironment, onOpenAccessibility)
-                    PluginCard {
-                        val state = strings.get(if (hookExpanded) R.string.plugins_expanded else R.string.plugins_collapsed)
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .clickable { hookExpanded = !hookExpanded }
-                                .heightIn(min = 44.dp)
-                                .semantics { stateDescription = state },
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                strings.get(if (hookExpanded) R.string.plugins_hide_hook else R.string.plugins_show_hook),
-                                Modifier.weight(1f),
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium,
-                            )
-                            Icon(
-                                painterResource(if (hookExpanded) R.drawable.ic_chat_chevron_down else R.drawable.ic_settings_chevron),
-                                null,
-                                Modifier.size(16.dp),
-                                tint = colors.onSurfaceVariant,
-                            )
-                        }
-                        if (hookExpanded) {
-                            SettingsCardDivider(insetStart = 0.dp)
-                            io.github.bytejuno.thetacore.hook.HookDiagnosticsPanel()
-                        }
-                    }
-                }
-                Text(strings.get(R.string.plugin_env_advisory_notice), Modifier.padding(horizontal = 4.dp),
-                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
         }
     }
@@ -232,6 +232,7 @@ private fun EnvironmentCard(environment: HostEnvironmentStatus, expanded: Boolea
                 style = MaterialTheme.typography.labelMedium,
                 color = colors.primary,
             )
+            ThetaExpandChevron(expanded)
         }
         for (key in HostRequirementKey.entries) {
             val label = when (key) {
@@ -255,7 +256,7 @@ private fun EnvironmentCard(environment: HostEnvironmentStatus, expanded: Boolea
                 SettingsStatusBadge(strings.get(status), positive = readiness == EnvironmentReadiness.READY)
             }
         }
-        if (expanded) {
+        ThetaExpandable(expanded) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = onRefresh) { Text(strings.get(R.string.plugin_env_refresh)) }
                 if (!environment.accessibilityEnabled) TextButton(onClick = onOpenAccessibility) {

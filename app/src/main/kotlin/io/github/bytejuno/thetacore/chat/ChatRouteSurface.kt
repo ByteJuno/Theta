@@ -10,7 +10,6 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.ApprovalMode
 import io.github.bytejuno.thetacore.provider.*
 import io.github.bytejuno.thetacore.settings.*
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import kotlinx.coroutines.*
 
 @Composable
@@ -25,7 +24,6 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
     val scope = rememberCoroutineScope()
     val persona = rememberChatPersonaSelection(host)
     val settings = rememberSettingsNavigator()
-    val pages = rememberSaveableStateHolder()
     val toolInputDrafts = remember { ToolInputDrafts() }
     SideEffect { toolInputDrafts.retain(state.toolInputs.values.map { it.id }.toSet()) }
     var operating by remember { mutableStateOf(false) }
@@ -100,13 +98,14 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
             }
         })
     val destination = settings.navigation.current
-    ChatSessionNavigation(owner, state.sessionId, destination == null)
+    val chatVisible = destination == null && io.github.bytejuno.thetacore.ui.theme.LocalThetaPageActive.current
+    ChatSessionNavigation(owner, state.sessionId, chatVisible)
     CompositionLocalProvider(LocalToolInputDrafts provides toolInputDrafts) {
-        io.github.bytejuno.thetacore.voice.ChatVoicePlayback(state, destination == null) {
-            pages.SaveableStateProvider(destination ?: SettingsDestination.CHAT) {
-                if (destination == null && quick != null) io.github.bytejuno.thetacore.entry.QuickEntrySurface(snapshot, actions, quick)
-                else if (destination == null) DefaultChatSurface(snapshot, actions)
-                else SettingsScreen(host, destination, settings::open, ::backSettings, !locked(), onPlugins)
+        io.github.bytejuno.thetacore.voice.ChatVoicePlayback(state, chatVisible) {
+            SettingsRouteMotion(settings.navigation) { page ->
+                if (page == null && quick != null) io.github.bytejuno.thetacore.entry.QuickEntrySurface(snapshot, actions, quick)
+                else if (page == null) DefaultChatSurface(snapshot, actions)
+                else SettingsScreen(host, page, settings::open, ::backSettings, !locked(), onPlugins)
             }
         }
     }

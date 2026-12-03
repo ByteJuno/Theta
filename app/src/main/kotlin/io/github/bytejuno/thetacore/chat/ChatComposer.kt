@@ -1,5 +1,7 @@
 package io.github.bytejuno.thetacore.chat
 
+import androidx.compose.animation.AnimatedContent
+import io.github.bytejuno.thetacore.ui.theme.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -98,33 +100,38 @@ internal fun ChatComposerSurface(compact: Boolean, snapshot: ChatUiSnapshot, act
     }
 
     val sendControl: @Composable () -> Unit = {
-        if (stop) Button(
-            onClick = actions.stop,
-            shape = CircleShape,
-            colors = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            modifier = Modifier.heightIn(min = composerButtonSize).semantics { contentDescription = strings.get(R.string.chat_stop) },
-        ) {
-            Icon(painterResource(R.drawable.ic_chat_stop), null, Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(strings.get(R.string.chat_stop), maxLines = 1)
-        } else FilledIconButton(
-            onClick = actions.send,
-            enabled = send,
-            shape = CircleShape,
-            colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = colors.primary,
-                contentColor = colors.onPrimary,
-                disabledContainerColor = colors.surfaceContainerHigh,
-                disabledContentColor = colors.onSurfaceVariant.copy(alpha = 0.5f),
-            ),
-            modifier = Modifier.size(composerButtonSize),
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_chat_send),
-                strings.get(R.string.chat_send),
-                Modifier.size(24.dp),
-            )
+        AnimatedContent(stop, transitionSpec = { thetaControlMorph() }) { stopping ->
+            ThetaMotionTarget(stopping == stop) {
+                if (stopping) Button(
+                    onClick = actions.stop,
+                    enabled = stop,
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier.heightIn(min = composerButtonSize).semantics { contentDescription = strings.get(R.string.chat_stop) },
+                ) {
+                    Icon(painterResource(R.drawable.ic_chat_stop), null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(strings.get(R.string.chat_stop), maxLines = 1)
+                } else FilledIconButton(
+                    onClick = actions.send,
+                    enabled = send,
+                    shape = CircleShape,
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = colors.primary,
+                        contentColor = colors.onPrimary,
+                        disabledContainerColor = colors.surfaceContainerHigh,
+                        disabledContentColor = colors.onSurfaceVariant.copy(alpha = 0.5f),
+                    ),
+                    modifier = Modifier.size(composerButtonSize),
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_chat_send),
+                        strings.get(R.string.chat_send),
+                        Modifier.size(24.dp),
+                    )
+                }
+            }
         }
     }
 
@@ -139,11 +146,14 @@ internal fun ChatComposerSurface(compact: Boolean, snapshot: ChatUiSnapshot, act
 
     val composerBody: @Composable () -> Unit = {
         Column(Modifier.padding(horizontal = if (tokens.hyper) 10.dp else 8.dp, vertical = if (tokens.hyper) 6.dp else 4.dp)) {
-            if (state.queued != null) Column(Modifier.weight(1f, fill = false).heightIn(max = if (compact) 120.dp else 240.dp)
-                .verticalScroll(rememberScrollState())) { ChatQueueStatus(snapshot, actions) }
-            if (draft.images.isNotEmpty() || draft.documents.isNotEmpty() || draft.importing) {
+            ThetaExpandable(state.queued != null, Modifier.weight(1f, fill = false)) {
+                Column(Modifier.heightIn(max = if (compact) 120.dp else 240.dp)
+                    .verticalScroll(rememberScrollState())) { ChatQueueStatus(snapshot, actions) }
+            }
+            ThetaExpandable(draft.images.isNotEmpty() || draft.documents.isNotEmpty() || draft.importing,
+                Modifier.weight(1f, fill = false)) {
                 // Reserve the input row first; attachment previews scroll within the remaining space.
-                Column(Modifier.weight(1f, fill = false).heightIn(max = if (compact) 120.dp else 240.dp)
+                Column(Modifier.heightIn(max = if (compact) 120.dp else 240.dp)
                     .verticalScroll(rememberScrollState())) {
                     if (draft.images.isNotEmpty()) LazyRow(Modifier.fillMaxWidth().padding(bottom = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
