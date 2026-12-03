@@ -26,6 +26,9 @@ class OpenAiChatProvider(
             message.parts.filterIsInstance<ContentPart.Reasoning>().all { !config.compat.replayReasoning || it.replay != null }
     override fun supportsMediaInput(kind: MediaKind, model: String): Boolean =
         kind == MediaKind.IMAGE && config.compat.supportsImageInput
+    override fun supportsToolResultMedia(kind: MediaKind, model: String): Boolean =
+        kind == MediaKind.IMAGE && config.compat.supportsImageInput
+    override fun prepareToolMedia(request: ChatRequest): ChatRequest = codec.prepareToolMedia(request)
     override fun executionMode(request: ChatRequest): ModelExecutionMode =
         if (request.extraBody.isEmpty()) ModelExecutionMode.GENERATION_ONLY else ModelExecutionMode.MAY_EXECUTE_SERVER_TOOLS
     override fun toolNamesForExecution(request: ChatRequest): Set<String> =

@@ -1,6 +1,7 @@
 package io.github.bytejuno.thetacore.screen
 
 import android.content.Context
+import android.view.WindowManager
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.root.*
 import io.github.bytejuno.thetacore.sdk.Tool
@@ -34,17 +35,49 @@ internal object ScreenRuntime {
             override suspend fun beforeCapture() { active = captureVisibilityHook; active?.beforeCapture() }
             override suspend fun afterCapture() { try { active?.afterCapture() } finally { active = null } }
         }
-        val control = ScreenController(root, accessibility, { app.getString(R.string.screen_permission_required) }, visibility,
-            ensureAccessibilityReady = { AccessibilityEnhancerRuntime.get(app).ensureAutomatically() }) { env ->
-            RootRuntime.confirmForScreen(app) {
-                env.approveRootRecheck(app.getString(R.string.screen_root_recheck))
-            }
+        val displaySize: () -> Pair<Int, Int> = {
+            runCatching {
+                val wm = app.getSystemService(WindowManager::class.java)
+                val bounds = wm?.currentWindowMetrics?.bounds
+                if (bounds != null && bounds.width() > 0 && bounds.height() > 0) {
+                    bounds.width() to bounds.height()
+                } else {
+                    val dm = app.resources.displayMetrics
+                    dm.widthPixels.coerceAtLeast(1) to dm.heightPixels.coerceAtLeast(1)
+                }
+            }.getOrDefault(1080 to 2400)
         }
+        val control = ScreenController(
+            root = root,
+            accessibility = accessibility,
+            unavailableMessage = { app.getString(R.string.screen_permission_required) },
+            visibility = visibility,
+            ensureAccessibilityReady = { AccessibilityEnhancerRuntime.get(app).ensureAutomatically() },
+            displaySizeProvider = displaySize,
+            afterActionPolicy = DefaultScreenAfterActionPolicy,
+            treeCollector = { maxNodes -> ThetaAccessibilityService.connected?.collectCompactTree(maxNodes) },
+            confirmRoot = { env ->
+                RootRuntime.confirmForScreen(app) {
+                    env.approveRootRecheck(app.getString(R.string.screen_root_recheck))
+                }
+            },
+        )
         val appBackend = object : ScreenControlBackend {
             override val ready = true
-            override suspend fun execute(action: ScreenAction) = ScreenReply(withContext(Dispatchers.IO) { apps.list() })
+            override suspend fun execute(action: ScreenAction) = ScreenReply(withContext(Dispatchers.IO) {
+                when (action.name) {
+                    "app_search" -> apps.search(
+                        query = action.text("query"),
+                        includeSystem = action.boolean("includeSystem", false),
+                        limit = action.number("limit", 15),
+                    )
+                    else -> apps.list()
+                }
+            })
         }
         val appControl = ScreenController(appBackend, accessibility, { app.getString(R.string.screen_permission_required) })
-        return ScreenTool.descriptions.keys.map { ScreenTool(it, if (it == "app_list") appControl else control) }
+        return ScreenTool.descriptions.keys.map {
+            ScreenTool(it, if (it in setOf("app_list", "app_search")) appControl else control)
+        }
     }
 }

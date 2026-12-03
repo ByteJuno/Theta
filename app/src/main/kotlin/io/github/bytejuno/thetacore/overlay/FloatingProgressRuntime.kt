@@ -276,6 +276,21 @@ internal fun extractToolArgsPreview(record: InvocationRecord): String {
             val x = str("x"); val y = str("y")
             if (x != null && y != null) "($x, $y)" else ""
         }
+        "host/screen_tap_element", "host/screen_long_press_element" -> {
+            str("index")?.let { "#$it" }.orEmpty()
+        }
+        "host/screen_scroll" -> {
+            val dir = str("direction")
+            val amt = str("amount")
+            listOfNotNull(dir, amt).joinToString(" ")
+        }
+        "host/screen_wait" -> {
+            str("waitForText")?.take(32) ?: str("waitForPackage")?.take(32) ?: str("durationMs")?.let { "${it}ms" } ?: ""
+        }
+        "host/screen_zoom" -> {
+            val x1 = str("x1"); val y1 = str("y1"); val x2 = str("x2"); val y2 = str("y2")
+            if (x1 != null && y1 != null && x2 != null && y2 != null) "[$x1,$y1,$x2,$y2]" else ""
+        }
         "host/screen_swipe" -> {
             val x1 = str("startX") ?: str("x1"); val y1 = str("startY") ?: str("y1")
             val x2 = str("endX") ?: str("x2"); val y2 = str("endY") ?: str("y2")
@@ -283,6 +298,7 @@ internal fun extractToolArgsPreview(record: InvocationRecord): String {
         }
         "host/screen_input_text" -> str("text")?.take(48).orEmpty()
         "host/screen_key" -> str("key").orEmpty()
+        "host/app_search" -> str("query")?.take(48).orEmpty()
         "host/app_launch" -> str("packageName") ?: str("package") ?: str("app") ?: ""
         "host/web_search" -> str("query")?.take(48).orEmpty()
         "host/web_fetch", "host/device_open_url" -> str("url")?.take(56).orEmpty()

@@ -1,14 +1,21 @@
 <resources>
     <string name="chat_request_failed_short">The model request failed.</string>
     <string name="chat_context_exceeded_short">The request exceeds the available context or memory budget.</string>
+    <string name="chat_builtin_screen_observe">Observe screen</string>
     <string name="chat_builtin_screen_capture">Capture screen</string>
     <string name="chat_builtin_screen_ui_tree">Read screen layout</string>
+    <string name="chat_builtin_screen_zoom">Zoom screen region</string>
+    <string name="chat_builtin_screen_wait">Wait for screen</string>
     <string name="chat_builtin_screen_tap">Tap screen</string>
+    <string name="chat_builtin_screen_tap_element">Tap UI element</string>
     <string name="chat_builtin_screen_long_press">Long-press screen</string>
+    <string name="chat_builtin_screen_long_press_element">Long-press UI element</string>
     <string name="chat_builtin_screen_swipe">Swipe screen</string>
+    <string name="chat_builtin_screen_scroll">Scroll screen</string>
     <string name="chat_builtin_screen_input_text">Enter text</string>
     <string name="chat_builtin_screen_key">Press key</string>
     <string name="chat_builtin_app_list">List apps</string>
+    <string name="chat_builtin_app_search">Search apps</string>
     <string name="chat_builtin_app_launch">Launch app</string>
     <string name="chat_builtin_web_search">Search the web</string>
     <string name="chat_builtin_web_fetch">Read web page</string>
