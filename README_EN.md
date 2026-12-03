@@ -41,4 +41,4 @@ See [docs/DESIGN.md](docs/DESIGN.md) for the architecture and [docs/PLUGIN_API.m
 
 ## License
 
-[MIT](LICENSE) (`sdk/` always remains MIT; per [docs/DESIGN.md](docs/DESIGN.md), the host may include GPL / LGPL open-source components with full compliance obligations, while AGPL and unlicensed code remain prohibited). Written from scratch; does not copy code from Eta.
+[MIT](LICENSE) (all repository modules including `sdk/`, `agent-core/`, and `app/` remain MIT; per [docs/DESIGN.md](docs/DESIGN.md), the host may include separate-process GPL / LGPL tools and compliant LGPL libraries with full notice/source obligations without linking GPL libraries in-process, while AGPL and unlicensed code remain prohibited). Written from scratch; does not copy code from Eta.

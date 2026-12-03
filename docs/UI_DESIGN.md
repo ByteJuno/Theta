@@ -9,7 +9,7 @@ Theta 的 UI 采用**克制版 Material 3 Expressive + 现代 AI 阅读流**风�
 
 1. **原生现代质感（零重依赖）**
    - 直接基于仓库已锁定的 `compose-bom = 2026.09.00`（Material 3 + `surfaceContainer*` 分层容器 + `ModalNavigationDrawer` + `ModalBottomSheet` + `MotionScheme.expressive()` 弹簧物理动效），遵循系统「减弱动画」无障碍设置。
-   - 图标优先采用轻量 Android Vector Drawable（`res/drawable/ic_*.xml`）或 `material-icons-core`，**禁止引入体积庞大的 `material-icons-extended`**；不引入 WebView。
+   - 图标优先采用轻量 Android Vector Drawable（`res/drawable/ic_*.xml`）或 `material-icons-core`，**禁止引入体积庞大的 `material-icons-extended`**；常规宿主界面与聊天消息渲染不引入 WebView（WebView 仅限 [DESIGN.md](DESIGN.md) 第 2 节定义的宿主内置浏览器基础能力层受控使用）。
 2. **品牌识别（取自 [theta-icon.svg](theta-icon.svg)）**
    - 吉祥物「探头团子」：钴蓝 `#315DCE` 底色、白色圆润剪影与双竖椭圆眼、顶部暖金 `#FFC94D` 天线光点。
    - **默认品牌色板 + 可选动态取色**：新安装默认使用 Theta 品牌色，深浅色跟随系统。Material You 动态取色保留为可选项；已有明确保存的动态取色、明暗模式和插件主题选择不被升级覆盖：
