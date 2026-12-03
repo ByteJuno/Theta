@@ -15,6 +15,8 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
 import io.github.bytejuno.thetacore.agent.ledger.Risk
 import io.github.bytejuno.thetacore.plugin.HostToolExecutionService
+import io.github.bytejuno.thetacore.ui.theme.ThetaChoiceIndicator
+import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -141,7 +143,7 @@ internal fun ToolRulesContent(data: ToolApprovalSnapshot, saved: ChatApprovalSet
                 Text(strings.get(R.string.tool_rules_declared, strings.get(riskLabel(tool.declaredRisk))))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(strings.get(R.string.tool_rules_deny), Modifier.weight(1f))
-                    Switch(checked = tool.toolKey in saved.deniedTools, enabled = !busy && !saved.rulesUnavailable,
+                    ThetaSwitch(checked = tool.toolKey in saved.deniedTools, enabled = !busy && !saved.rulesUnavailable,
                         onCheckedChange = { deny(tool.toolKey, it) })
                 }
                 Text(strings.get(R.string.tool_rules_minimum_risk), style = MaterialTheme.typography.labelLarge)
@@ -150,7 +152,7 @@ internal fun ToolRulesContent(data: ToolApprovalSnapshot, saved: ChatApprovalSet
                     val selected = saved.riskOverrides[tool.toolKey] == risk
                     OutlinedButton(modifier = Modifier.fillMaxWidth(), enabled = !busy && !saved.rulesUnavailable,
                         onClick = { setRisk(tool.toolKey, risk) }) {
-                        RadioButton(selected = selected, onClick = null, enabled = !busy && !saved.rulesUnavailable)
+                        ThetaChoiceIndicator(selected = selected, enabled = !busy && !saved.rulesUnavailable)
                         Spacer(Modifier.width(8.dp))
                         Text(strings.get(risk?.let(::riskLabel) ?: R.string.tool_rules_default), Modifier.weight(1f))
                     }

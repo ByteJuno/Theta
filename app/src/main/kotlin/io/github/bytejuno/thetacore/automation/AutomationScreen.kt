@@ -16,6 +16,8 @@ import io.github.bytejuno.thetacore.settings.ItemAction
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SettingsEmptyStateCard
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaConfirmDialog
+import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
 import io.github.bytejuno.thetacore.R
@@ -134,7 +136,7 @@ internal fun AutomationScreen(host: ThetaApplication, back: () -> Unit) {
                         if (task.summary.isNotBlank()) Text(task.summary, style = MaterialTheme.typography.bodySmall)
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(strings.get(R.string.automation_enabled), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                            Switch(task.enabled, enabled = !busy, onCheckedChange = { enabled -> mutate { runtime.tasks.enable(task.id, enabled) } })
+                            ThetaSwitch(task.enabled, enabled = !busy, onCheckedChange = { enabled -> mutate { runtime.tasks.enable(task.id, enabled) } })
                         }
                         task.sessionId?.let { session ->
                             TextButton(onClick = { host.startActivity(automationSessionIntent(host, session).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }) {
@@ -146,10 +148,19 @@ internal fun AutomationScreen(host: ThetaApplication, back: () -> Unit) {
             }
         }
     }
-    deleting?.let { task -> AlertDialog(onDismissRequest = { if (!busy) deleting = null },
-        title = { Text(strings.get(R.string.automation_delete)) }, text = { Text(strings.get(R.string.automation_delete_confirm, task.name)) },
-        confirmButton = { TextButton(enabled = !busy, onClick = { mutate { runtime.tasks.delete(task.id) } }) { Text(strings.get(R.string.automation_delete)) } },
-        dismissButton = { TextButton(enabled = !busy, onClick = { deleting = null }) { Text(strings.get(R.string.cancel)) } }) }
+    deleting?.let { task ->
+        ThetaConfirmDialog(
+            title = strings.get(R.string.automation_delete),
+            message = strings.get(R.string.automation_delete_confirm, task.name),
+            confirmLabel = strings.get(R.string.automation_delete),
+            dismissLabel = strings.get(R.string.cancel),
+            confirmEnabled = !busy,
+            dismissEnabled = !busy,
+            destructive = true,
+            onConfirm = { mutate { runtime.tasks.delete(task.id) } },
+            onDismiss = { if (!busy) deleting = null },
+        )
+    }
 }
 
 @Composable

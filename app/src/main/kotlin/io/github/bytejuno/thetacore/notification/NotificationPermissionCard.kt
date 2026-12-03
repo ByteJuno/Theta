@@ -13,6 +13,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.settings.PermissionCard
 import io.github.bytejuno.thetacore.settings.SystemSettingsButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -59,7 +60,7 @@ internal fun NotificationPermissionContent(state: NotificationAccessState, busy:
             .toggleable(value = state.enabled, enabled = toggleAvailable, role = Role.Switch, onValueChange = setEnabled),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Text(strings.get(R.string.notification_history_toggle), Modifier.weight(1f))
-            Switch(checked = state.enabled, onCheckedChange = null, enabled = toggleAvailable)
+            ThetaSwitch(checked = state.enabled, onCheckedChange = null, enabled = toggleAvailable)
         }
         if (state.disablePending) {
             Text(strings.get(R.string.notification_disable_pending), color = MaterialTheme.colorScheme.error)

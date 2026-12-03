@@ -13,12 +13,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.uiStrings
+import top.yukonga.miuix.kmp.utils.overScrollVertical
 
 /** One full-height scroll owner; actions stay reachable with an IME, landscape or large text. */
 @Composable
@@ -32,8 +32,7 @@ internal fun SettingsPage(
 ) {
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
-    val isDark = colors.surface.luminance() < 0.5f
-    val canvas = if (tokens.hyper && !isDark) colors.surfaceContainerLow else colors.surface
+    val canvas = colors.surface
     val scroll = rememberScrollState()
     var titleHeight by remember { mutableIntStateOf(1) }
     val collapse = if (tokens.hyper) (scroll.value.toFloat() / titleHeight).coerceIn(0f, 1f) else 1f
@@ -53,16 +52,18 @@ internal fun SettingsPage(
                 headerAction()
             }
             Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)
+                Modifier.weight(1f).fillMaxWidth()
+                    .then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier)
+                    .verticalScroll(scroll)
                     .navigationBarsPadding()
-                    .padding(horizontal = tokens.pageInset, vertical = 10.dp),
+                    .padding(horizontal = if (tokens.hyper) 12.dp else tokens.pageInset, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(tokens.contentGap),
             ) {
                 if (tokens.hyper) {
                     Text(title, Modifier.fillMaxWidth().onSizeChanged { titleHeight = it.height.coerceAtLeast(1) }
                         .alpha(1f - collapse).then(if (collapse >= .5f) Modifier.clearAndSetSemantics {} else Modifier)
-                        .padding(top = 4.dp, bottom = 8.dp),
-                        style = MaterialTheme.typography.headlineMedium, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                        .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp),
+                        style = MaterialTheme.typography.headlineMedium, fontSize = 32.sp, fontWeight = FontWeight.Normal)
                 }
                 content()
                 actions()

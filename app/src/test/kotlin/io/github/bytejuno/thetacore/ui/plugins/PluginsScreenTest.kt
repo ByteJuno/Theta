@@ -15,7 +15,8 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.plugin.*
-import io.github.bytejuno.thetacore.ui.theme.ThetaTheme
+import io.github.bytejuno.thetacore.ui.theme.*
+import kotlinx.coroutines.runBlocking
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import org.junit.Assert.*
@@ -33,11 +34,12 @@ import org.robolectric.annotation.Config
 class PluginsScreenTest {
     @get:Rule val composeRule = createEmptyComposeRule()
     private fun withScreen(staging: Boolean = false, safe: Boolean = false, fontScale: Float = 1f,
-        dark: Boolean = false, populated: Boolean = false, busy: Boolean = false,
+        dark: Boolean = false, style: UiStyle = UiStyle.MATERIAL3, populated: Boolean = false, busy: Boolean = false,
         data: ManagedDataRecord? = null, environment: HostEnvironmentStatus = HostEnvironmentStatus(), block: Screen.() -> Unit) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {
             val activity = controller.get()
+            runBlocking { themePreferenceStore(activity).setUiStyle(style) }
             val compose = ComposeView(activity)
             activity.setContentView(compose)
             val screen = Screen(compose, composeRule)
@@ -47,6 +49,7 @@ class PluginsScreenTest {
             compose.setContent {
                 CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
                     ThetaTheme(systemDark = dark) {
+                        screen.style = LocalThetaThemeTokens.current.uiStyle
                         PluginsScreen(manager, { _, _ -> }, plugins, listOfNotNull(data), emptyList(), listOf("rejected.plugin").filter { safe },
                             PluginRestorePolicy(safe, safe, if (safe) setOf("suspect.plugin") else emptySet()), false,
                             null, safe, staging, safe, environment,
@@ -59,12 +62,14 @@ class PluginsScreenTest {
                     }
                 }
             }
+            composeRule.waitUntil { screen.style == style }
             screen.settle()
             screen.block()
         } finally { controller.pause().stop().destroy() }
     }
 
     private class Screen(val view: ComposeView, val rule: ComposeTestRule) {
+        var style: UiStyle? = null
         val scroll = ScrollState(0)
         var back = 0; var resume = 0; var refresh = 0; var accessibility = 0; var cancel = 0
         var removals = 0; var rollbacks = 0; var dataToggles = 0; var dataRemovals = 0
@@ -164,7 +169,14 @@ class PluginsScreenTest {
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "zh-rCN-w320dp-h640dp-mdpi")
     fun chineseEnvironmentRowsAtLargeFont() = verifyEnvironment(true)
 
-    private fun verifyEnvironment(dark: Boolean) = withScreen(dark = dark, fontScale = if (dark) 1.6f else 1f,
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun hyperEnglishEnvironmentRowsPairNamesWithReadiness() = verifyEnvironment(false, UiStyle.HYPER)
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "zh-rCN-w320dp-h640dp-mdpi")
+    fun hyperChineseEnvironmentRowsAtLargeFont() = verifyEnvironment(true, UiStyle.HYPER)
+
+    private fun verifyEnvironment(dark: Boolean, style: UiStyle = UiStyle.MATERIAL3) = withScreen(
+        dark = dark, style = style, fontScale = if (dark) 1.6f else 1f,
         environment = HostEnvironmentStatus(accessibilityEnabled = true, shizukuAvailable = true)) {
         click(R.string.plugins_filter_environment)
         scroll.dispatchRawDelta(-scroll.value.toFloat())
@@ -179,7 +191,7 @@ class PluginsScreenTest {
             assertEquals(listOf(text(label), text(status)), row.config[SemanticsProperties.Text].map { it.text })
         }
         System.getenv("THETA_PLUGIN_UI_EVIDENCE")?.let { dir ->
-            File(dir, if (dark) "plugins-zh-dark-large.png" else "plugins-en-light.png").outputStream().use {
+            File(dir, "plugins-${style.name.lowercase()}-${if (dark) "zh-dark-large" else "en-light"}.png").outputStream().use {
                 check(rule.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
             }
         }

@@ -26,6 +26,7 @@ import io.github.bytejuno.thetacore.ThetaApplication
 import io.github.bytejuno.thetacore.agent.memory.*
 import io.github.bytejuno.thetacore.settings.SettingsPage
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.*
 
@@ -160,7 +161,7 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit) {
                         )
                     }
                 }
-                Switch(page?.enabled ?: false, { value -> mutate { store.setEnabled(value) } },
+                ThetaSwitch(page?.enabled ?: false, { value -> mutate { store.setEnabled(value) } },
                     enabled = page != null && !busy && !loading, modifier = Modifier.testTag(MemoryUiKeys.ENABLED))
             }
             SettingsCardDivider()

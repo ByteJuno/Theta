@@ -1,18 +1,22 @@
 package io.github.bytejuno.thetacore.chat
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.ApprovalMode
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.uiStrings
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -26,15 +30,25 @@ internal fun ChatReadingTopBar(snapshot: ChatUiSnapshot, enabled: Boolean, openD
         colors = TopAppBarDefaults.topAppBarColors(containerColor = tokens.canvas),
         navigationIcon = {
             IconButton(onClick = openDrawer) {
-                Icon(painterResource(R.drawable.ic_chat_menu), strings.get(R.string.chat_open_drawer), Modifier.size(22.dp))
+                if (tokens.hyper) {
+                    Surface(shape = CircleShape, color = tokens.composerContainer, modifier = Modifier.size(40.dp)) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(painterResource(R.drawable.ic_chat_menu), strings.get(R.string.chat_open_drawer), Modifier.size(20.dp))
+                        }
+                    }
+                } else {
+                    Icon(painterResource(R.drawable.ic_chat_menu), strings.get(R.string.chat_open_drawer), Modifier.size(22.dp))
+                }
             }
         },
         title = {
-            Surface(onClick = openModel, enabled = !snapshot.models.saving && !snapshot.persona.busy,
-                shape = if (tokens.hyper) tokens.capsule else tokens.statusShape,
-                color = if (tokens.hyper) tokens.composerContainer else tokens.canvas) {
-                Column(Modifier.widthIn(max = 220.dp).heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            val titleContent: @Composable () -> Unit = {
+                Column(
+                    Modifier.widthIn(max = 220.dp).heightIn(min = 48.dp)
+                        .padding(horizontal = if (tokens.hyper) 16.dp else 10.dp, vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(model?.label ?: strings.get(R.string.chat_profile_unconfigured),
                             Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleSmall,
@@ -46,11 +60,29 @@ internal fun ChatReadingTopBar(snapshot: ChatUiSnapshot, enabled: Boolean, openD
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+            if (tokens.hyper) {
+                Box(
+                    Modifier
+                        .squircleSurface(color = tokens.composerContainer, cornerRadius = 22.dp)
+                        .clickable(enabled = !snapshot.models.saving && !snapshot.persona.busy, role = Role.Button, onClick = openModel),
+                ) { titleContent() }
+            } else {
+                Surface(onClick = openModel, enabled = !snapshot.models.saving && !snapshot.persona.busy,
+                    shape = tokens.statusShape, color = tokens.canvas) { titleContent() }
+            }
         },
         actions = {
             modeAction()
             IconButton(enabled = enabled, onClick = newSession) {
-                Icon(painterResource(R.drawable.ic_chat_new), strings.get(R.string.chat_new), Modifier.size(22.dp))
+                if (tokens.hyper) {
+                    Surface(shape = CircleShape, color = tokens.composerContainer, modifier = Modifier.size(40.dp)) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(painterResource(R.drawable.ic_chat_new), strings.get(R.string.chat_new), Modifier.size(20.dp))
+                        }
+                    }
+                } else {
+                    Icon(painterResource(R.drawable.ic_chat_new), strings.get(R.string.chat_new), Modifier.size(22.dp))
+                }
             }
         },
         windowInsets = WindowInsets(0, 0, 0, 0),
