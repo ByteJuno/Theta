@@ -4,7 +4,7 @@
 
 <img src="docs/theta-icon.svg" width="88" height="88" alt="Theta icon" align="right" />
 
-一个“万物可插拔”的 Android AI 助手基座：内核只管 agent 循环和安全，其余功能都做成可以随时安装、卸载的插件。
+一个“万物可插拔”的 Android AI 助手基座：宿主统一提供 agent 核心、安全审批，以及 Root 桥、屏幕控制与虚拟屏、终端与本地 Linux 环境、共享工作区、内置浏览器等共享基础能力；其余业务功能、模型提供商与厂商适配均做成可随时安装、卸载的插件。
 
 > **状态：工程骨架阶段，还没有可用版本。**
 
@@ -41,4 +41,4 @@ dex 插件和 App 同进程运行，信任模型与 LSPosed 模块相同：只�
 
 ## 许可证
 
-[MIT](LICENSE)。本项目全新编写，不复制 Eta 的代码。
+[MIT](LICENSE)（主仓各模块含 `sdk/`、`agent-core/`、`app/` 均保持 MIT；宿主按 [docs/DESIGN.md](docs/DESIGN.md) 的合规规则允许引入独立进程执行的 GPL / LGPL 组件及合规 LGPL 库并履行对应披露与源码义务，不在同进程直接链接 GPL 库，仍禁止 AGPL 与无许可证代码）。本项目全新编写，不复制 Eta 的代码。
