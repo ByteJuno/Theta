@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="virtual_display_title">Background screen control (experimental)</string>
+    <string name="virtual_display_prefer">Prefer background screen control</string>
+    <string name="virtual_display_disabled">Disabled</string>
+    <string name="virtual_display_ready">Ready for the next screen action</string>
+    <string name="virtual_display_permission">Confirm Root permission above before using this feature. Shizuku support is planned for a later phase.</string>
+    <string name="virtual_display_running">Running on background display %1$d</string>
+    <string name="virtual_display_closing">Releasing the background display…</string>
+    <string name="virtual_display_secure">Protected pages may appear black. Stop and complete those steps manually on the main screen.</string>
+    <string name="virtual_display_failed">Background control is unavailable. Check Root permission or turn this option off to use the main screen.</string>
+    <string name="virtual_display_save_failed">Could not save this preference. Try again.</string>
+    <string name="virtual_display_stop">Stop background display</string>
+</resources>

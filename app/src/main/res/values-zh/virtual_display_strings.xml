@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="virtual_display_title">后台虚拟屏控屏（实验性）</string>
+    <string name="virtual_display_prefer">优先使用后台虚拟屏控屏</string>
+    <string name="virtual_display_disabled">未启用</string>
+    <string name="virtual_display_ready">就绪，等待控屏操作</string>
+    <string name="virtual_display_permission">请先在上方确认 Root 权限。免 Root 的 Shizuku 通道将在后续阶段接入。</string>
+    <string name="virtual_display_running">正在后台运行：屏幕 %1$d</string>
+    <string name="virtual_display_closing">正在回收后台虚拟屏…</string>
+    <string name="virtual_display_secure">受系统保护的页面可能呈现黑屏。请停止操作，切回主屏手动完成这些步骤。</string>
+    <string name="virtual_display_failed">后台控屏暂不可用。请检查 Root 权限，或关闭此选项后使用主屏。</string>
+    <string name="virtual_display_save_failed">偏好保存失败，请重试。</string>
+    <string name="virtual_display_stop">停止后台虚拟屏</string>
+</resources>

@@ -52,7 +52,8 @@ internal fun DevicePermissionsScreen(back: () -> Unit,
         }, openAccessibility = { settingsFailed = !openAccessibilitySettings(context) },
         openOverlay = { settingsFailed = !openFloatingPermissionSettings(context) },
         accessibilityContent = { AccessibilityEnhancementControls() },
-        notificationContent = { io.github.bytejuno.thetacore.notification.NotificationPermissionCard() })
+        notificationContent = { io.github.bytejuno.thetacore.notification.NotificationPermissionCard() },
+        virtualDisplayContent = { io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayControls() })
 }
 
 @Composable
@@ -61,6 +62,7 @@ internal fun DevicePermissionsContent(status: DevicePermissionsStatus, checkStat
     openAccessibility: () -> Unit, openOverlay: () -> Unit,
     notificationContent: @Composable () -> Unit = {},
     accessibilityContent: @Composable () -> Unit = {},
+    virtualDisplayContent: @Composable () -> Unit = {},
 ) {
     val strings = uiStrings()
     SettingsPage(strings.get(R.string.device_permissions_title), back) {
@@ -118,6 +120,7 @@ internal fun DevicePermissionsContent(status: DevicePermissionsStatus, checkStat
             }), style = MaterialTheme.typography.bodySmall)
             SystemSettingsButton(strings.get(R.string.device_overlay_open), openOverlay)
         }
+        virtualDisplayContent()
         notificationContent()
         if (settingsFailed) Text(strings.get(R.string.device_settings_failed), color = MaterialTheme.colorScheme.error)
     }

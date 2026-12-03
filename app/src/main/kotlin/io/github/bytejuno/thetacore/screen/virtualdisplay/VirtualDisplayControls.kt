@@ -1,0 +1,64 @@
+package io.github.bytejuno.thetacore.screen.virtualdisplay
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Alignment
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.root.RootRuntime
+import io.github.bytejuno.thetacore.settings.SettingsCard
+import io.github.bytejuno.thetacore.uiStrings
+import kotlinx.coroutines.launch
+
+@Composable
+internal fun VirtualDisplayControls() {
+    val context = LocalContext.current
+    val runtime = remember { VirtualDisplayRuntime.get(context) }
+    val enabled by runtime.preference.collectAsState()
+    val state by runtime.session.state.collectAsState()
+    val root by RootRuntime.readiness.collectAsState()
+    val scope = rememberCoroutineScope()
+    var saving by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    VirtualDisplayContent(enabled, state, root, saving, failed,
+        change = { value -> scope.launch {
+            saving = true; failed = false
+            try { runtime.setPreferred(value) } catch (_: Exception) { failed = true }
+            finally { saving = false }
+        } }, stop = { runtime.session.requestStop() })
+}
+
+@Composable
+internal fun VirtualDisplayContent(enabled: Boolean, state: VirtualDisplayState, root: Boolean,
+    saving: Boolean, failed: Boolean, change: (Boolean) -> Unit, stop: () -> Unit) {
+    val strings = uiStrings()
+    val label = strings.get(R.string.virtual_display_prefer)
+    SettingsCard {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(strings.get(R.string.virtual_display_title), style = MaterialTheme.typography.titleMedium)
+            Text(when {
+                state.closing -> strings.get(R.string.virtual_display_closing)
+                state.displayId != null -> strings.get(R.string.virtual_display_running, state.displayId)
+                !enabled -> strings.get(R.string.virtual_display_disabled)
+                state.failure != null || !root -> strings.get(R.string.virtual_display_failed)
+                else -> strings.get(R.string.virtual_display_ready)
+            }, style = MaterialTheme.typography.bodyMedium)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                Switch(enabled, change, enabled = !saving && !state.closing,
+                    modifier = Modifier.semantics { contentDescription = label })
+            }
+            Text(strings.get(R.string.virtual_display_permission), style = MaterialTheme.typography.bodySmall)
+            Text(strings.get(R.string.virtual_display_secure), style = MaterialTheme.typography.bodySmall)
+            if (state.displayId != null) OutlinedButton(onClick = stop, enabled = !state.closing) {
+                Text(strings.get(R.string.virtual_display_stop))
+            }
+            if (failed) Text(strings.get(R.string.virtual_display_save_failed), color = MaterialTheme.colorScheme.error)
+        }
+    }
+}
