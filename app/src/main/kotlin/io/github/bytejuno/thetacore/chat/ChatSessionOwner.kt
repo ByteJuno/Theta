@@ -723,6 +723,7 @@ internal class ChatSessionOwner(
             finally {
                 withContext(NonCancellable) {
                     gate.withLock {
+                        io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime.finish(activeRunId)
                         active = null
                         synchronized(previewLock) {
                             preview.setLength(0)

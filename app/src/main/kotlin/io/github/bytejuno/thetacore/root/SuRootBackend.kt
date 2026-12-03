@@ -34,7 +34,7 @@ private fun shellQuote(value: String) = "'" + value.replace("'", "'\\''") + "'"
  * cleanup on cancellation or host death; it is outside the command's process group.
  * Deliberate daemonization/setsid by arbitrary root code is outside this containment boundary.
  */
-internal fun rootSupervisorScript(command: String, directory: File): String {
+internal fun rootSupervisorScript(command: String, directory: File, interactive: Boolean = false): String {
     val dir = shellQuote(directory.absolutePath)
     val child = """
         d=$dir
@@ -67,11 +67,12 @@ internal fun rootSupervisorScript(command: String, directory: File): String {
         if [ -e "${'$'}d/stop" ]; then reject cancelled; fi
         if ! command -v setsid >/dev/null 2>&1; then reject unavailable; fi
         printf launching > "${'$'}d/launched" || reject start_failed
-        setsid -w /system/bin/sh -c ${shellQuote(child)} theta-root ${shellQuote(command)} &
+        exec 3<&0
+        setsid -w /system/bin/sh -c ${shellQuote(child)} theta-root ${shellQuote(command)} ${if (interactive) "<&3" else ""} &
         launcher=${'$'}!
         # Explicit fd duplication avoids the shell's /dev/null stdin for asynchronous jobs.
         exec 3<&0
-        ( read -r signal <&3; printf stop > "${'$'}d/stop" ) &
+        ${if (interactive) "( while [ ! -e \"${'$'}d/stop\" ]; do /system/bin/sleep 1; done ) &" else "( read -r signal <&3; printf stop > \"${'$'}d/stop\" ) &"}
         watcher=${'$'}!
         while [ ! -f "${'$'}d/group" ] || [ ! -s "${'$'}d/group" ]; do
             if ! /system/bin/kill -0 "${'$'}launcher" 2>/dev/null; then
