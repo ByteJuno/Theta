@@ -1,0 +1,23 @@
+<resources>
+    <string name="settings_preferences_group">Preferences</string>
+    <string name="settings_device_group">Device and diagnostics</string>
+    <string name="settings_default_models">Default models</string>
+    <string name="settings_personas_empty_title">No personas or skills yet</string>
+    <string name="settings_personas_empty_hint">Extensions can provide personas and skills for your next chat.</string>
+    <string name="settings_open_extensions">Open Extensions &amp; Plugins</string>
+    <string name="settings_memory_empty_title">No memories yet</string>
+    <string name="settings_memory_empty_hint">Add a fact you want Theta to remember.</string>
+    <string name="settings_memory_no_matches">No matching memories</string>
+    <string name="settings_memory_empty_category">No memories in this category</string>
+    <string name="settings_memory_filter_hint">Try another search or category.</string>
+    <string name="settings_automation_empty_title">No scheduled tasks</string>
+    <string name="settings_automation_empty_hint">Choose a prompt and a time to run it.</string>
+    <string name="settings_mcp_empty_title">No MCP connections</string>
+    <string name="settings_mcp_empty_hint">Add a server or import a preset.</string>
+    <string name="settings_balanced_label">Balanced mode</string>
+    <string name="settings_recommended">Recommended default</string>
+    <string name="settings_preview_user">Remind me tomorrow</string>
+    <string name="settings_preview_reply">I can create a reminder.</string>
+    <string name="settings_preview_warning">Approval required to continue</string>
+    <string name="settings_preview_review">Review request</string>
+</resources>

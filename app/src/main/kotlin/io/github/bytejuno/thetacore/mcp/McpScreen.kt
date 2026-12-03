@@ -10,6 +10,8 @@ import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsEmptyStateCard
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
+import io.github.bytejuno.thetacore.settings.SettingsHintText
+import androidx.compose.ui.res.painterResource
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,15 +60,10 @@ internal fun McpScreen(host: ThetaApplication, close: () -> Unit) {
     val canAdd = !busy && !loading && !loadFailed && !recoveryBlocked
     fun startAdd() { selected = null; preset = null; editing = true }
     if (!editing) SettingsPage(onBack = close, canGoBack = !busy, title = strings.get(R.string.mcp_title),
-        headerAction = { AddAction(R.string.mcp_add, canAdd, ::startAdd) },
+        headerAction = { if (connections.isNotEmpty()) AddAction(R.string.mcp_add, canAdd, ::startAdd) },
         content = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    strings.get(R.string.mcp_notice),
-                    Modifier.padding(horizontal = 4.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
-                )
+                SettingsHintText(strings.get(R.string.mcp_notice))
                 if (recoveryBlocked) {
                     SettingsCard {
                         Text(
@@ -93,10 +90,11 @@ internal fun McpScreen(host: ThetaApplication, close: () -> Unit) {
                         }
                     }
                 }
-                if (!loading && connections.isEmpty()) {
+                if (!loading && !loadFailed && !recoveryBlocked && connections.isEmpty()) {
                     SettingsEmptyStateCard(
                         icon = R.drawable.ic_settings_mcp,
-                        message = strings.get(R.string.mcp_empty),
+                        title = strings.get(R.string.settings_mcp_empty_title),
+                        message = strings.get(R.string.settings_mcp_empty_hint),
                         actionLabel = strings.get(R.string.mcp_add),
                         actionEnabled = canAdd,
                         onAction = ::startAdd,
@@ -124,7 +122,11 @@ internal fun McpScreen(host: ThetaApplication, close: () -> Unit) {
                                 if (c.usesOAuth()) {
                                     TextButton(enabled = !busy && !recoveryBlocked, onClick = { action {
                                         context.openMcpLogin(host.mcp.beginLogin(c.id, c.name, c.url, c.oauthClient.orEmpty()))
-                                    } }) { Text(strings.get(if (c.authorized) R.string.mcp_oauth_again else R.string.mcp_oauth_login)) }
+                                    } }) {
+                                        Text(strings.get(if (c.authorized) R.string.mcp_oauth_again else R.string.mcp_oauth_login))
+                                        Spacer(Modifier.width(4.dp))
+                                        Icon(painterResource(R.drawable.ic_settings_open_external), null, Modifier.size(16.dp))
+                                    }
                                     if (c.authorized) TextButton(enabled = !busy, onClick = { action { host.mcp.logout(c.id) } }) {
                                         Text(strings.get(R.string.mcp_oauth_logout))
                                     }
@@ -204,6 +206,7 @@ private fun McpEditor(host: ThetaApplication, selected: McpConnectionView?, pres
             if (error) Text(strings.get(if (oauth) R.string.mcp_oauth_failed else R.string.mcp_error), color = MaterialTheme.colorScheme.error)
         }
     }, actions = {
+        SettingsHintText(strings.get(R.string.mcp_notice))
         TextButton(enabled = !busy && (!replacing || confirmed) && name.isNotBlank() && destination.isNotBlank() && (oauth || noAuth || token.isNotBlank() || canReuse),
             onClick = {
                 busy = true; error = false

@@ -36,7 +36,7 @@ class MemoryScreenTest {
                     MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) { MemoryContent(store.memories) {} }
                 }
             }
-            rule.waitUntil(10_000) { rule.onAllNodesWithText(activity.getString(R.string.memory_empty)).fetchSemanticsNodes().isNotEmpty() }
+            rule.waitUntil(10_000) { rule.onAllNodesWithText(activity.getString(R.string.settings_memory_empty_title)).fetchSemanticsNodes().isNotEmpty() }
             block(activity, store.memories)
         } finally { controller.pause().stop().destroy(); store.close() }
     }
@@ -52,7 +52,8 @@ class MemoryScreenTest {
     }
 
     @Test fun addEditPinSearchDisableAndConfirmedClearUsePersistentStore() = screen { activity, store ->
-        rule.onNodeWithContentDescription(activity.getString(R.string.memory_add)).performClick()
+        rule.onNodeWithContentDescription(activity.getString(R.string.memory_add)).assertDoesNotExist()
+        click(activity, R.string.memory_add)
         rule.onNodeWithTag(MemoryUiKeys.CONTENT).performTextInput("Prefers tea")
         click(activity, R.string.memory_save); saved()
         assertEquals("Prefers tea", store.search().single().content)
@@ -61,7 +62,8 @@ class MemoryScreenTest {
         click(activity, R.string.memory_save); saved()
         menuAction(activity, R.string.memory_pin); saved(); assertTrue(store.search().single().pinned)
         rule.onNodeWithTag(MemoryUiKeys.SEARCH).performScrollTo().performTextInput("missing")
-        rule.waitUntil(10_000) { rule.onAllNodesWithText(activity.getString(R.string.memory_empty)).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(10_000) { rule.onAllNodesWithText(activity.getString(R.string.settings_memory_no_matches)).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText(activity.getString(R.string.settings_memory_empty_title)).assertDoesNotExist()
         rule.onNodeWithTag(MemoryUiKeys.ENABLED).performScrollTo().performClick(); saved()
         assertFalse(store.enabled()); assertEquals(1, store.usage().count)
         click(activity, R.string.memory_clear)
@@ -74,7 +76,7 @@ class MemoryScreenTest {
 
     @Test @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
     fun chineseSmallScreenLargeTextHasReachableEditorAndActions() = screen(2f, true) { activity, store ->
-        rule.onNodeWithContentDescription(activity.getString(R.string.memory_add)).performClick()
+        click(activity, R.string.memory_add)
         rule.onNodeWithTag(MemoryUiKeys.CONTENT).performTextInput("偏好中文与大字体")
         rule.onNodeWithTag(MemoryUiKeys.CATEGORY).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(activity.getString(R.string.memory_save)).performScrollTo().assertIsDisplayed().performClick()

@@ -33,7 +33,7 @@ internal fun SettingsPage(
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
-    val canvas = if (isDark) colors.surface else colors.surfaceContainerLow
+    val canvas = if (tokens.hyper && !isDark) colors.surfaceContainerLow else colors.surface
     val scroll = rememberScrollState()
     var titleHeight by remember { mutableIntStateOf(1) }
     val collapse = if (tokens.hyper) (scroll.value.toFloat() / titleHeight).coerceIn(0f, 1f) else 1f

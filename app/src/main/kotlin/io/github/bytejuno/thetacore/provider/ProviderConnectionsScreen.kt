@@ -1,9 +1,10 @@
 package io.github.bytejuno.thetacore.provider
 
 import io.github.bytejuno.thetacore.settings.SettingsLink
-import io.github.bytejuno.thetacore.settings.SettingsCard
+import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
+import io.github.bytejuno.thetacore.settings.SettingsItemGroup
+import io.github.bytejuno.thetacore.settings.SettingsHintText
 import androidx.compose.foundation.layout.*
-import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.*
@@ -110,8 +111,8 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
             ProviderPage.EDIT -> editor?.connection?.displayName ?: strings.get(R.string.providers_add)
         },
         headerAction = {
-            if (page == ProviderPage.DIRECTORY && !unreadable) IconButton(enabled = editable, onClick = { page = ProviderPage.ADD; saved = false }) {
-                Icon(painterResource(R.drawable.ic_chat_new), strings.get(R.string.providers_add))
+            if (page == ProviderPage.DIRECTORY && !unreadable) TextButton(enabled = editable, onClick = { page = ProviderPage.ADD; saved = false }) {
+                Text(strings.get(R.string.providers_add))
             }
             if (page == ProviderPage.EDIT) {
                 if (models.isEmpty() && tab != EditorTab.MODELS) {
@@ -149,24 +150,23 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                 if (replacing) Text(strings.get(R.string.providers_replace_warning), color = MaterialTheme.colorScheme.error)
                 when (page) {
                     ProviderPage.DIRECTORY -> if (!unreadable && !loading) {
-                        ModelPurpose.entries.forEach { purpose ->
+                        SettingsSectionTitle(strings.get(R.string.settings_default_models))
+                        SettingsItemGroup(ModelPurpose.entries.size) { index ->
+                            val purpose = ModelPurpose.entries[index]
                             val ref = purpose.active(catalog)
                             val provider = catalog.providers.firstOrNull { it.connection.providerId == ref?.providerId }
-                            SettingsCard {
-                                SettingsLink(strings.get(purpose.title),
-                                    provider?.let { strings.get(R.string.providers_model_source, catalog.model(ref)?.label.orEmpty(), it.connection.displayName) }
-                                        ?: strings.get(if (purpose == ModelPurpose.IMAGE) R.string.providers_image_none else R.string.chat_profile_unconfigured),
-                                    enabled = editable && catalog.providers.isNotEmpty()) { picker = purpose }
-                            }
+                            SettingsLink(strings.get(purpose.title),
+                                provider?.let { strings.get(R.string.providers_model_source, catalog.model(ref)?.label.orEmpty(), it.connection.displayName) }
+                                    ?: strings.get(if (purpose == ModelPurpose.IMAGE) R.string.providers_image_none else R.string.chat_profile_unconfigured),
+                                enabled = editable && catalog.providers.isNotEmpty()) { picker = purpose }
                         }
-                        Text(strings.get(R.string.providers_saved), style = MaterialTheme.typography.titleMedium)
-                        if (catalog.providers.isEmpty()) Text(strings.get(R.string.providers_empty))
-                        catalog.providers.forEach { p ->
-                            SettingsCard {
-                                SettingsLink(p.connection.displayName,
-                                    strings.get(R.string.providers_count, android.net.Uri.parse(p.connection.baseUrl).host.orEmpty(), p.models.size),
-                                    enabled = editable) { edit(p) }
-                            }
+                        SettingsSectionTitle(strings.get(R.string.providers_saved))
+                        if (catalog.providers.isEmpty()) SettingsHintText(strings.get(R.string.providers_empty))
+                        SettingsItemGroup(catalog.providers.size) { index ->
+                            val p = catalog.providers[index]
+                            SettingsLink(p.connection.displayName,
+                                strings.get(R.string.providers_count, android.net.Uri.parse(p.connection.baseUrl).host.orEmpty(), p.models.size),
+                                enabled = editable) { edit(p) }
                         }
                     }
                     ProviderPage.ADD -> {

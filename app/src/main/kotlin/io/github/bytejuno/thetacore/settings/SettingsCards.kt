@@ -17,7 +17,6 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
@@ -38,16 +37,46 @@ internal fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
-    val container = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest
+    val container = if (tokens.hyper && !isDark) colors.surfaceContainerLowest else colors.surfaceContainerLow
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = tokens.cardShape,
         color = container,
         contentColor = if (tokens.hyper) colors.onSurface else contentColorFor(container),
-        border = tokens.cardBorder(colors.outlineVariant.copy(alpha = 0.65f)),
     ) {
         Column(content = content)
     }
+}
+
+@Composable
+internal fun SettingsItemGroup(size: Int, item: @Composable (Int) -> Unit) {
+    if (size == 0) return
+    if (LocalThetaThemeTokens.current.hyper) {
+        SettingsCard {
+            repeat(size) { index ->
+                if (index > 0) SettingsCardDivider()
+                item(index)
+            }
+        }
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            repeat(size) { index ->
+                val top = if (index == 0) 20.dp else 6.dp
+                val bottom = if (index == size - 1) 20.dp else 6.dp
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(top, top, bottom, bottom),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                ) { item(index) }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SettingsHintText(text: String) {
+    Text(text, Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
@@ -55,8 +84,8 @@ internal fun SettingsCardDivider(insetStart: Dp = LocalThetaThemeTokens.current.
     val tokens = LocalThetaThemeTokens.current
     HorizontalDivider(
         Modifier.padding(start = insetStart, end = tokens.pageInset),
-        thickness = if (tokens.hyper) .5.dp else DividerDefaults.Thickness,
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+        thickness = .5.dp,
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
     )
 }
 
@@ -121,8 +150,8 @@ internal fun SettingsSwitchRow(
 internal fun SettingsStatusBadge(label: String, positive: Boolean) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        shape = CircleShape,
-        color = if (positive) colors.primaryContainer else colors.surfaceContainerHigh,
+        shape = RoundedCornerShape(6.dp),
+        color = if (positive) colors.primaryContainer.copy(alpha = .45f) else colors.surfaceContainerHigh,
         contentColor = if (positive) colors.onPrimaryContainer else colors.onSurfaceVariant,
     ) {
         Text(
@@ -136,6 +165,7 @@ internal fun SettingsStatusBadge(label: String, positive: Boolean) {
 @Composable
 internal fun SettingsEmptyStateCard(
     icon: Int,
+    title: String,
     message: String,
     actionLabel: String? = null,
     actionEnabled: Boolean = true,
@@ -145,7 +175,7 @@ internal fun SettingsEmptyStateCard(
     SettingsCard {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            horizontalAlignment = Alignment.Start,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Surface(
@@ -157,17 +187,17 @@ internal fun SettingsEmptyStateCard(
                     Icon(painterResource(icon), null, Modifier.size(24.dp), tint = colors.primary)
                 }
             }
+            Text(title, style = MaterialTheme.typography.titleMedium)
             Text(
                 message,
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant,
-                textAlign = TextAlign.Center,
             )
             if (actionLabel != null && onAction != null) {
                 FilledTonalButton(
                     onClick = onAction,
                     enabled = actionEnabled,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = CircleShape,
                 ) {
                     Text(actionLabel)
                 }
@@ -199,7 +229,7 @@ internal fun SettingsLink(
         if (icon != null) {
             Surface(
                 shape = RoundedCornerShape(if (tokens.hyper) 12.dp else 10.dp),
-                color = colors.primaryContainer.copy(alpha = 0.62f),
+                color = colors.primaryContainer.copy(alpha = 0.32f),
                 modifier = Modifier.size(36.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {

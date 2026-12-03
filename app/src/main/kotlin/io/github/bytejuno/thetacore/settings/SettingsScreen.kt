@@ -1,21 +1,16 @@
 package io.github.bytejuno.thetacore.settings
 
-import androidx.compose.foundation.layout.*
-import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.*
 import io.github.bytejuno.thetacore.ui.theme.ThemeMode
 import io.github.bytejuno.thetacore.ui.theme.LocalThemePreferenceState
 import io.github.bytejuno.thetacore.agent.ledger.ApprovalMode
-import androidx.compose.material3.*
-import androidx.compose.ui.Modifier
 import io.github.bytejuno.thetacore.*
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.chat.*
-import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 
 @Composable
 internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestination,
-    navigate: (SettingsDestination) -> Unit, back: () -> Unit, personaEnabled: Boolean) {
+    navigate: (SettingsDestination) -> Unit, back: () -> Unit, personaEnabled: Boolean, onPlugins: (() -> Unit)? = null) {
     val strings = uiStrings()
     when (destination) {
         SettingsDestination.HOME -> {
@@ -31,7 +26,7 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
         SettingsDestination.MEMORY -> io.github.bytejuno.thetacore.memory.MemoryScreen(host, back)
         SettingsDestination.AUTOMATION -> io.github.bytejuno.thetacore.automation.AutomationScreen(host, back)
         SettingsDestination.MCP -> io.github.bytejuno.thetacore.mcp.McpScreen(host, back)
-        SettingsDestination.PERSONAS -> PersonaSettingsScreen(host, personaEnabled, back)
+        SettingsDestination.PERSONAS -> PersonaSettingsScreen(host, personaEnabled, back, onPlugins)
         SettingsDestination.APPEARANCE -> AppearanceSettingsScreen(back)
         SettingsDestination.VOICE -> io.github.bytejuno.thetacore.voice.VoiceSettings(back)
         SettingsDestination.LANGUAGE -> SettingsPage(strings.get(R.string.language_title), back) { AppLanguageSetting(showTitle = false) }
@@ -55,11 +50,12 @@ internal fun SettingsHome(navigate: (SettingsDestination) -> Unit, back: () -> U
             SettingsEntry(R.string.automation_title, SettingsDestination.AUTOMATION, R.drawable.ic_settings_automation),
             SettingsEntry(R.string.mcp_title, SettingsDestination.MCP, R.drawable.ic_settings_mcp)), navigate, summaries)
         SettingsGroup(R.string.settings_safety, listOf(SettingsEntry(R.string.chat_approval_settings, SettingsDestination.SAFETY, R.drawable.ic_settings_safety)), navigate, summaries, approval)
-        SettingsGroup(R.string.settings_customization, listOf(SettingsEntry(R.string.settings_appearance, SettingsDestination.APPEARANCE, R.drawable.ic_settings_appearance)), navigate, summaries, mode = mode)
-        SettingsGroup(R.string.settings_system, listOf(
-            SettingsEntry(R.string.device_permissions_title, SettingsDestination.DEVICE_PERMISSIONS, R.drawable.ic_settings_device),
+        SettingsGroup(R.string.settings_preferences_group, listOf(
+            SettingsEntry(R.string.settings_appearance, SettingsDestination.APPEARANCE, R.drawable.ic_settings_appearance),
             SettingsEntry(R.string.language_title, SettingsDestination.LANGUAGE, R.drawable.ic_settings_language),
-            SettingsEntry(R.string.voice_title, SettingsDestination.VOICE, R.drawable.ic_voice_mic),
+            SettingsEntry(R.string.voice_title, SettingsDestination.VOICE, R.drawable.ic_voice_mic)), navigate, summaries, mode = mode)
+        SettingsGroup(R.string.settings_device_group, listOf(
+            SettingsEntry(R.string.device_permissions_title, SettingsDestination.DEVICE_PERMISSIONS, R.drawable.ic_settings_device),
             SettingsEntry(R.string.floating_progress_title, SettingsDestination.FLOATING_PROGRESS, R.drawable.ic_settings_overlay),
             SettingsEntry(R.string.background_title, SettingsDestination.BACKGROUND, R.drawable.ic_settings_background)), navigate, summaries)
     }
@@ -71,28 +67,24 @@ private data class SettingsEntry(val label: Int, val destination: SettingsDestin
 private fun SettingsGroup(title: Int, entries: List<SettingsEntry>, navigate: (SettingsDestination) -> Unit,
     summaries: Map<SettingsDestination, String>, approval: ApprovalMode? = null, mode: ThemeMode? = null) {
     val strings = uiStrings()
-    val tokens = LocalThetaThemeTokens.current
-    Text(strings.get(title), modifier = Modifier.padding(start = 6.dp, top = 4.dp), style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant)
-    SettingsCard {
-        entries.forEachIndexed { index, (label, destination, icon) ->
-            val summary = when (destination) {
-                SettingsDestination.APPEARANCE -> when (mode) {
-                    null -> null
-                    ThemeMode.SYSTEM -> R.string.settings_theme_system
-                    ThemeMode.LIGHT -> R.string.settings_theme_light
-                    ThemeMode.DARK -> R.string.settings_theme_dark
-                }
-                SettingsDestination.SAFETY -> when (approval) {
-                    ApprovalMode.BALANCED -> R.string.chat_approval_mode_balanced
-                    ApprovalMode.FULL_AUTO -> R.string.chat_approval_mode_full_auto
-                    null -> null
-                    else -> R.string.chat_approval_mode_strict
-                }
-                else -> null
+    SettingsSectionTitle(strings.get(title))
+    SettingsItemGroup(entries.size) { index ->
+        val (label, destination, icon) = entries[index]
+        val summary = when (destination) {
+            SettingsDestination.APPEARANCE -> when (mode) {
+                null -> null
+                ThemeMode.SYSTEM -> R.string.settings_theme_system
+                ThemeMode.LIGHT -> R.string.settings_theme_light
+                ThemeMode.DARK -> R.string.settings_theme_dark
             }
-            SettingsLink(strings.get(label), summary?.let { strings.get(it) } ?: summaries[destination], icon) { navigate(destination) }
-            if (index < entries.lastIndex) SettingsCardDivider(insetStart = tokens.pageInset + 36.dp + 12.dp)
+            SettingsDestination.SAFETY -> when (approval) {
+                ApprovalMode.BALANCED -> R.string.chat_approval_mode_balanced
+                ApprovalMode.FULL_AUTO -> R.string.chat_approval_mode_full_auto
+                null -> null
+                else -> R.string.chat_approval_mode_strict
+            }
+            else -> null
         }
+        SettingsLink(strings.get(label), summary?.let { strings.get(it) } ?: summaries[destination], icon) { navigate(destination) }
     }
 }

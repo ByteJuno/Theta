@@ -90,7 +90,13 @@ class ToolApprovalManagementTest {
             val receipt = service.ledger.get(waiting.callId)!!.receipts.single()
             assertEquals(1, toolApprovalSnapshot(service, settings.current()).grants.size)
             assertTrue(toolApprovalSnapshot(service, settings.current()).tools.any { it.toolKey == "host/clock" })
+            settings.setToolRule("host/clock", true, Risk.DEVICE_CONTROL)
+            val denied = toolApprovalSnapshot(service, settings.current())
+            assertTrue(denied.grants.isEmpty())
+            assertTrue(denied.hasRevocableGrants)
             settings.revoke(setOf(receipt.request.id))
+            settings.setToolRule("host/clock", false, Risk.DEVICE_CONTROL)
+            assertFalse(toolApprovalSnapshot(service, settings.current()).hasRevocableGrants)
             assertTrue(toolApprovalSnapshot(service, settings.current()).grants.isEmpty())
             assertEquals(listOf(receipt), service.ledger.get(waiting.callId)!!.receipts)
             val second = (service.prepare(input("second")) as Mutation.Applied).record

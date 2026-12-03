@@ -68,14 +68,9 @@ internal fun AutomationScreen(host: ThetaApplication, back: () -> Unit) {
     val canAdd = !busy && book?.tasks?.size?.let { it < 100 } == true
     fun startAdd() { editId = null; editing = true }
     SettingsPage(strings.get(R.string.automation_title), back, headerAction = {
-        AddAction(R.string.automation_add, canAdd, ::startAdd)
+        if (book?.tasks?.isNotEmpty() == true) AddAction(R.string.automation_add, canAdd, ::startAdd)
     }) {
-        Text(
-            strings.get(R.string.automation_explanation),
-            Modifier.padding(horizontal = 4.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.onSurfaceVariant,
-        )
+        io.github.bytejuno.thetacore.settings.SettingsHintText(strings.get(R.string.automation_explanation))
         if (!notifications) {
             SettingsCard {
                 Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -106,7 +101,8 @@ internal fun AutomationScreen(host: ThetaApplication, back: () -> Unit) {
             if (current.tasks.isEmpty()) {
                 SettingsEmptyStateCard(
                     icon = R.drawable.ic_settings_automation,
-                    message = strings.get(R.string.automation_empty),
+                    title = strings.get(R.string.settings_automation_empty_title),
+                    message = strings.get(R.string.settings_automation_empty_hint),
                     actionLabel = strings.get(R.string.automation_add),
                     actionEnabled = canAdd,
                     onAction = ::startAdd,

@@ -1,7 +1,8 @@
 package io.github.bytejuno.thetacore.chat
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -106,14 +107,16 @@ internal fun ChatApprovalDialog(host: ThetaApplication, onClose: () -> Unit, onT
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 ApprovalModeOptionCard(
-                    selected = saved.mode == ApprovalMode.BALANCED && !pendingFullAuto,
+                    selected = saved.mode == ApprovalMode.BALANCED,
+                    recommended = true,
                     enabled = !busy,
-                    title = strings.get(R.string.chat_approval_mode_balanced),
+                    title = strings.get(R.string.settings_balanced_label),
                     description = strings.get(R.string.chat_approval_mode_balanced_desc),
                     onClick = { applyMode(ApprovalMode.BALANCED) },
                 )
                 ApprovalModeOptionCard(
-                    selected = saved.mode == ApprovalMode.FULL_AUTO || pendingFullAuto,
+                    selected = saved.mode == ApprovalMode.FULL_AUTO,
+                    warning = true,
                     enabled = !busy,
                     title = strings.get(R.string.chat_approval_mode_full_auto),
                     description = strings.get(R.string.chat_approval_mode_full_auto_desc),
@@ -161,7 +164,7 @@ internal fun ChatApprovalDialog(host: ThetaApplication, onClose: () -> Unit, onT
                     }
                 }
                 ApprovalModeOptionCard(
-                    selected = saved.mode == ApprovalMode.STRICT && !pendingFullAuto,
+                    selected = saved.mode == ApprovalMode.STRICT,
                     enabled = !busy,
                     title = strings.get(R.string.chat_approval_mode_strict),
                     description = strings.get(R.string.chat_approval_mode_strict_desc),
@@ -215,28 +218,23 @@ private fun ApprovalModeOptionCard(
     enabled: Boolean,
     title: String,
     description: String,
+    recommended: Boolean = false,
+    warning: Boolean = false,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val isDark = colors.surface.luminance() < 0.5f
-    val unselectedBg = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest
-    OutlinedCard(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.outlinedCardColors(
-            containerColor = if (selected) colors.primaryContainer else unselectedBg,
-            contentColor = if (selected) colors.onPrimaryContainer else colors.onSurface,
-        ),
-        border = BorderStroke(if (selected) 1.5.dp else 0.7.dp, if (selected) colors.primary else colors.outlineVariant.copy(alpha = 0.7f))) {
+    SettingsCard {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            modifier = Modifier.fillMaxWidth().selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onClick).padding(14.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.Top,
         ) {
             RadioButton(selected = selected, onClick = null, enabled = enabled)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(title, style = MaterialTheme.typography.titleSmall)
+                if (recommended) SettingsStatusBadge(uiStrings().get(R.string.settings_recommended), positive = false)
                 Text(description, style = MaterialTheme.typography.bodySmall,
-                    color = if (selected) colors.onPrimaryContainer.copy(alpha = 0.85f) else colors.onSurfaceVariant)
+                    color = if (warning) colors.error else colors.onSurfaceVariant)
             }
         }
     }

@@ -140,7 +140,9 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit) {
         editingId = null; content = ""; editCategory = MemoryUiKeys.GENERAL; pinned = false; error = null; editing = true
     }
     SettingsPage(strings.get(R.string.memory_title), back, canGoBack = !busy, headerAction = {
-        AddAction(R.string.memory_add, enabled = page != null && !busy, onClick = ::startAdd)
+        if (loading || page?.items?.isEmpty() != true || query.isNotBlank() || category.isNotBlank()) {
+            AddAction(R.string.memory_add, enabled = page != null && !busy, onClick = ::startAdd)
+        }
     }) {
         SettingsCard {
             Row(
@@ -209,7 +211,13 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit) {
         else if (page?.items?.isEmpty() == true) {
             SettingsEmptyStateCard(
                 icon = R.drawable.ic_settings_memory,
-                message = strings.get(R.string.memory_empty),
+                title = strings.get(when {
+                    query.isNotBlank() -> R.string.settings_memory_no_matches
+                    category.isNotBlank() -> R.string.settings_memory_empty_category
+                    else -> R.string.settings_memory_empty_title
+                }),
+                message = strings.get(if (query.isNotBlank() || category.isNotBlank()) R.string.settings_memory_filter_hint
+                    else R.string.settings_memory_empty_hint),
                 actionLabel = if (query.isBlank() && category.isBlank()) strings.get(R.string.memory_add) else null,
                 actionEnabled = page != null && !busy,
                 onAction = ::startAdd,
