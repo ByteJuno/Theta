@@ -8,6 +8,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ComposeView
@@ -342,6 +344,57 @@ class ThetaMotionTest {
             assertFalse("Outgoing page must release input focus", focused)
             assertEquals("draft", text)
         } finally { rule.mainClock.autoAdvance = true; controller.pause().stop().destroy() }
+    }
+
+    @Test fun outgoingScrollableSettingsPageReleasesDescendantFocus() {
+        val navigator = SettingsNavigator(SettingsNavigation().open(SettingsDestination.HOME))
+        var text by mutableStateOf("")
+        var focused = false
+        screen({ MaterialTheme {
+            SettingsRouteMotion(navigator.navigation) { destination ->
+                if (destination == SettingsDestination.HOME) SettingsPage("Old page", navigator::back) {
+                    TextField(text, { text = it }, Modifier.onFocusChanged { focused = it.isFocused })
+                } else SettingsPage("New page", navigator::back) { Text("New content") }
+            }
+        } }) {
+            rule.onNode(hasSetTextAction()).performTextInput("draft")
+            assertTrue(focused)
+            rule.mainClock.autoAdvance = false
+            update { navigator.open(SettingsDestination.LANGUAGE) }
+            repeat(2) { rule.mainClock.advanceTimeByFrame() }
+            rule.onRoot().performKeyInput { pressKey(Key.A) }
+            assertFalse("Retiring a scroll container must release its descendant's focus", focused)
+            assertEquals("draft", text)
+        }
+    }
+
+    @Test fun outgoingPageReleasePreservesIncomingAutoFocus() {
+        val navigator = SettingsNavigator(SettingsNavigation().open(SettingsDestination.HOME))
+        var oldText by mutableStateOf("")
+        var newText by mutableStateOf("")
+        var newFocused = false
+        screen({ MaterialTheme {
+            SettingsRouteMotion(navigator.navigation) { destination ->
+                SettingsPage(destination?.name.orEmpty(), navigator::back) {
+                    if (destination == SettingsDestination.HOME) TextField(oldText, { oldText = it })
+                    else {
+                        val requester = remember { FocusRequester() }
+                        TextField(newText, { newText = it }, Modifier.focusRequester(requester)
+                            .onFocusChanged { newFocused = it.isFocused })
+                        LaunchedEffect(requester) { requester.requestFocus() }
+                    }
+                }
+            }
+        } }) {
+            rule.onNode(hasSetTextAction()).performTextInput("draft")
+            rule.mainClock.autoAdvance = false
+            update { navigator.open(SettingsDestination.LANGUAGE) }
+            repeat(2) { rule.mainClock.advanceTimeByFrame() }
+            rule.onRoot().performKeyInput { pressKey(Key.A) }
+            assertTrue("The incoming page must retain its new focus", newFocused)
+            assertEquals("a", newText)
+            assertEquals("draft", oldText)
+        }
     }
 
     private fun snapshot() = ChatUiSnapshot(ChatState(loading = false, sessionId = "one",

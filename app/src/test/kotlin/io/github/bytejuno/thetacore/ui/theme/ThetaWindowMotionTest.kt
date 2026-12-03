@@ -29,9 +29,20 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowDialog
 import java.io.File
 import java.nio.file.Files
+
+/** Robolectric cannot render the platform magnifier. Selection handles keep their real windows/input. */
+@Implements(android.widget.Magnifier::class)
+class MotionSelectionMagnifier {
+    @Implementation fun show(sourceX: Float, sourceY: Float) = Unit
+    @Implementation fun show(sourceX: Float, sourceY: Float, windowX: Float, windowY: Float) = Unit
+    @Implementation fun update() = Unit
+    @Implementation fun dismiss() = Unit
+}
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [33], qualifiers = "en-w360dp-h640dp-mdpi")
@@ -152,6 +163,20 @@ class ThetaWindowMotionTest {
             rule.onNodeWithContentDescription(more).performTouchInput { click() }
             rule.onNodeWithText(regenerate).performTouchInput { click() }
             assertEquals("New session menu remains usable", listOf("two"), forks.map { it.sessionId })
+        }
+    }
+
+    @Test @Config(shadows = [MotionSelectionMagnifier::class])
+    fun sessionSwitchRemovesTextSelectionHandlesBeforeExitCompletes() {
+        var snapshot by mutableStateOf(snapshot().copy(chat = ChatState(loading = false, sessionId = "one",
+            messages = listOf(message(Role.USER, textPart("Selection text"))))))
+        screen(content = {
+            MaterialTheme { Column(Modifier.fillMaxSize()) { ChatReadingFlow(snapshot, actions()) } }
+        }) {
+            rule.onNodeWithText("Selection text").performTouchInput { longClick() }
+            rule.onAllNodes(isPopup()).assertCountEquals(2)
+            startExit { snapshot = snapshot.copy(chat = snapshot.chat.copy(sessionId = "two")) }
+            rule.onAllNodes(isPopup()).assertCountEquals(0)
         }
     }
 

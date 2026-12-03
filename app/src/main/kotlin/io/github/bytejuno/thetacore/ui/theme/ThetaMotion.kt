@@ -2,16 +2,19 @@ package io.github.bytejuno.thetacore.ui.theme
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -75,13 +78,24 @@ internal fun ThetaPageWindow(content: @Composable () -> Unit) {
 @Composable
 internal fun ThetaMotionTarget(active: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val effective = active && LocalThetaPageActive.current
+    val currentActive by rememberUpdatedState(effective)
+    val focus = LocalFocusManager.current
+    var hasFocus by remember { mutableStateOf(false) }
+    // Scroll containers can own intermediate focus targets. Track the entire page subtree.
+    if (!effective && hasFocus) SideEffect {
+        if (hasFocus) focus.clearFocus(force = true)
+    }
     CompositionLocalProvider(LocalThetaPageActive provides effective) {
-        Box(modifier.then(if (effective) Modifier else Modifier.focusProperties { canFocus = false }
-            .clearAndSetSemantics {}.pointerInput(Unit) {
+        // Join hit testing before a gesture starts so retirement also consumes its remaining events.
+        Box(modifier.onFocusChanged { hasFocus = it.hasFocus }.focusGroup().pointerInput(Unit) {
             awaitPointerEventScope {
-                while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    if (!currentActive) event.changes.forEach { it.consume() }
+                }
             }
-        })) { content() }
+        }.then(if (effective) Modifier else Modifier.focusProperties { canFocus = false }
+            .clearAndSetSemantics {})) { content() }
     }
 }
 
