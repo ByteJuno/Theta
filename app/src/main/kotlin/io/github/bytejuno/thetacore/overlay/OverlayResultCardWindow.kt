@@ -3,11 +3,14 @@ package io.github.bytejuno.thetacore.overlay
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -186,6 +189,7 @@ internal class OverlayResultCardView(
         // Footer: Done + Open Theta
         val footer = LinearLayout(context).apply {
             orientation = HORIZONTAL
+            isBaselineAligned = false
             gravity = Gravity.CENTER_VERTICAL
         }
         stylePillButton(
@@ -202,8 +206,8 @@ internal class OverlayResultCardView(
             textColor = Color.WHITE,
             onClick = onOpen,
         )
-        footer.addView(doneButton, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = context.dp(10) })
-        footer.addView(openButton, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        footer.addView(doneButton, LayoutParams(0, context.dp(44), 1f).apply { marginEnd = context.dp(10) })
+        footer.addView(openButton, LayoutParams(0, context.dp(44), 1f))
         addView(footer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     }
 
@@ -220,18 +224,37 @@ internal class OverlayResultCardView(
     }
 
     private fun stylePillButton(button: Button, label: String, bgColor: Int, textColor: Int, onClick: () -> Unit) {
+        val radius = context.dp(16).toFloat()
+        val content = GradientDrawable().apply {
+            setColor(bgColor)
+            cornerRadius = radius
+            setStroke(
+                context.dp(1).coerceAtLeast(1),
+                if (dark) Color.argb(32, 255, 255, 255) else Color.argb(20, 24, 32, 54),
+            )
+        }
+        val mask = GradientDrawable().apply {
+            setColor(Color.WHITE)
+            cornerRadius = radius
+        }
+        val ripple = if (textColor == Color.WHITE) Color.argb(64, 255, 255, 255)
+            else if (dark) Color.argb(48, 255, 255, 255) else Color.argb(32, 24, 32, 54)
         button.apply {
             text = label
             textSize = 13.5f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             isAllCaps = false
+            maxLines = 1
+            isSingleLine = true
+            ellipsize = TextUtils.TruncateAt.END
+            includeFontPadding = false
+            gravity = Gravity.CENTER
+            stateListAnimator = null
+            elevation = 0f
             minHeight = context.dp(44); minimumHeight = context.dp(44)
-            setPadding(context.dp(14), context.dp(8), context.dp(14), context.dp(8))
+            setPadding(context.dp(14), 0, context.dp(14), 0)
             setTextColor(textColor)
-            background = GradientDrawable().apply {
-                setColor(bgColor)
-                cornerRadius = context.dp(20).toFloat()
-            }
+            background = RippleDrawable(ColorStateList.valueOf(ripple), content, mask)
             setOnClickListener { onClick() }
         }
     }

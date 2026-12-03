@@ -93,6 +93,8 @@ class ApprovalPolicy(
         val i = record.input
         val definition = i.definition ?: return Verdict.DENY
         if (denied(i)) return Verdict.DENY
+        val currentMode = mode()
+        if (currentMode == ApprovalMode.FULL_AUTO && !i.unattended) return Verdict.ALLOW
         if (unknown.isNotEmpty()) return if (i.unattended) Verdict.DENY else Verdict.ASK
         val grant = all.any { other ->
             other.input.definition?.toolKey == definition.toolKey && other.definitionDigest == record.definitionDigest &&
@@ -107,7 +109,7 @@ class ApprovalPolicy(
         if (i.unattended) {
             return if (risk == Risk.READ && definition.source == Source.FIRST_PARTY) Verdict.ALLOW else Verdict.DENY
         }
-        return when (mode()) {
+        return when (currentMode) {
             ApprovalMode.STRICT ->
                 if (risk == Risk.READ && definition.source == Source.FIRST_PARTY) Verdict.ALLOW else Verdict.ASK
             ApprovalMode.BALANCED ->
