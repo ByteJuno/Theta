@@ -96,6 +96,7 @@ internal class ChatSessionOwner(
     private val userImageValidator: (ByteArray) -> ValidatedUserImage = ::validateAndDecodeAndroidUserImage,
     private val runDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val attendedStepBudget: Int = DEFAULT_ATTENDED_STEP_BUDGET,
+    private val autoCompactByDefault: Boolean = false,
 ) {
     init { require(attendedStepBudget > 0) }
     private val mutable = MutableStateFlow(ChatState())
@@ -133,6 +134,7 @@ internal class ChatSessionOwner(
         diagnostic(error)
         val label = when (error) {
             is CheckpointSettingsChangedException -> R.string.checkpoint_settings_changed
+            is UnchangedBudgetReadmissionException -> R.string.checkpoint_window_unchanged
             is ChatTaskPresenceException -> R.string.chat_background_failed
             is ProviderSettingsException -> when (error.failure) {
                 ProviderSettingsException.Failure.NOT_CONFIGURED -> R.string.chat_configure_first
@@ -429,7 +431,8 @@ internal class ChatSessionOwner(
                 resumeInternal(reconcileId = requireNotNull(expected.reconciliation).id)
             }
             ChatRecoveryAction.READMIT, ChatRecoveryAction.SUMMARIZE -> {
-                check(confirmed && validRecoveryWindow(action, window, expected.context.contextWindowTokens))
+                check(confirmed && validRecoveryWindow(action, window, expected.context.contextWindowTokens,
+                    expected.context.summaryWindowTokens, needsBudgetReadmission(expected.checkpoint)))
                 resumeInternal(summaryWindowTokens = window, summarize = action == ChatRecoveryAction.SUMMARIZE)
             }
             ChatRecoveryAction.CONTINUE_SUMMARY -> { check(confirmed); resumeInternal() }
@@ -462,7 +465,7 @@ internal class ChatSessionOwner(
         }
         val resumeId = checkpoint?.takeIf { it.canContinue }?.id
         val readmitId = checkpoint?.takeIf { it.kind == "PAUSED" && it.pauseClass == "BUDGET" }?.id
-        start(snapshot, null, identity, resumeId, readmitId)
+        start(snapshot, null, identity, resumeId, readmitId, allowAutoSummary = summarize)
     }
     fun respondInput(callId: String, requestId: String, answer: JsonObject?) = launchOperation {
         val host = requireNotNull(tools)
@@ -605,7 +608,8 @@ internal class ChatSessionOwner(
 
     @OptIn(ExperimentalCoroutinesApi::class, DelicateCoroutinesApi::class)
     private fun start(snapshot: OpenAiRunSnapshot?, pending: PendingHistoryStep?, identity: RunIdentity? = null,
-        resumeId: String? = null, readmitId: String? = null, executionId: String = UUID.randomUUID().toString()) {
+        resumeId: String? = null, readmitId: String? = null, executionId: String = UUID.randomUUID().toString(),
+        allowAutoSummary: Boolean = true) {
         check(active == null)
         val running = requireNotNull(identity ?: pending?.identity)
         activeRunId = running.runId
@@ -618,7 +622,7 @@ internal class ChatSessionOwner(
                 gate.withLock { currentCoroutineContext().ensureActive() }
                 runOverrides.presence(presence).update(executionId, ChatTaskProgress.Model)
                 notice = withStatusUpdates {
-                    val result = executeChat(snapshot, pending, identity, resumeId, readmitId)
+                    val result = executeChat(snapshot, pending, identity, resumeId, readmitId, allowAutoSummary)
                     // Admission can pause after submitting a parallel sibling. Keep the
                     // execution identity, approvals and foreground owner until that sibling
                     // settles; only an explicit continuation may submit the remaining calls.
@@ -696,7 +700,7 @@ internal class ChatSessionOwner(
     }
 
     private suspend fun executeChat(snapshot: OpenAiRunSnapshot?, pending: PendingHistoryStep?, identity: RunIdentity?,
-        resumeId: String?, readmitId: String?): Int {
+        resumeId: String?, readmitId: String?, allowAutoSummary: Boolean = true): Int {
         val disk = requireNotNull(history)
         if (pending != null) {
             val calls = pending.assistant.parts.filterIsInstance<ContentPart.ToolCall>().map { part ->
@@ -741,18 +745,21 @@ internal class ChatSessionOwner(
             val screenMedia = io.github.bytejuno.thetacore.screen.ScreenModelMedia(tools?.ledger, disk.sessionId, mediaReader)
             val target = targetWithMediaForRun?.invoke(config, screenMedia.reader) ?: targetForRun(config)
             val estimateRequestBytes = config.requestByteEstimator(screenMedia.reader)
-            val requestBudget = ContextBudget({ candidate ->
-                try {
-                    256L + estimateRequestBytes(candidate)
-                } catch (_: IllegalArgumentException) {
-                    null
-                }
-            }, { window })
-            val summary = context.summaryWindowTokens?.let { window ->
+            val estimateTokens: (ChatRequest) -> Long? = { candidate ->
+                estimateChatRequestTokens(candidate, estimateRequestBytes)
+            }
+            val requestBudget = ContextBudget(estimateTokens, { window })
+            val effectiveSummaryWindow = when {
+                !allowAutoSummary -> null
+                context.summaryWindowTokens != null -> context.summaryWindowTokens
+                autoCompactByDefault && !id.unattended -> window ?: DEFAULT_AUTO_SUMMARY_WINDOW_TOKENS
+                else -> null
+            }
+            val summary = effectiveSummaryWindow?.let { summaryWindow ->
                 SummaryModel(target, chatRequest(config.settings.model) {
                     toolChoice = ToolChoice.None
-                    maxOutputTokens = minOf(2048, (window / 4).toInt())
-                }, requestBudget)
+                    maxOutputTokens = minOf(2048, (summaryWindow / 4).toInt())
+                }, ContextBudget(estimateTokens, { summaryWindow }))
             }
             val runLimits = if (id.unattended) {
                 RunLimits()
@@ -768,7 +775,14 @@ internal class ChatSessionOwner(
                 reasoningCapabilities = chatReasoningRecovery(config, mutable),
                 journal = entrySessions.observeAttempts(disk.sessionId, StoredRunJournal(disk)),
                 budget = requestBudget,
-                contextPolicy = ContextPolicy(context.goal, context.priorMessageCount, summary, resumeId, readmitId),
+                contextPolicy = ContextPolicy(
+                    context.goal,
+                    context.priorMessageCount,
+                    summary,
+                    resumeId,
+                    readmitId,
+                    autoCompactActiveRun = autoCompactByDefault && summary != null && !id.unattended,
+                ),
                 beforeModelSubmit = { gate.withLock {
                     currentCoroutineContext().ensureActive()
                     runOverrides.presence(presence).update(requireNotNull(mutable.value.executionId), ChatTaskProgress.Model)

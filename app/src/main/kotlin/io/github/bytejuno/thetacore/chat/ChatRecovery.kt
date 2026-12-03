@@ -27,5 +27,17 @@ internal fun recoveryActions(state: ChatState): Set<ChatRecoveryAction> {
     return setOf(ChatRecoveryAction.CONTINUE, ChatRecoveryAction.SUMMARIZE)
 }
 
-internal fun validRecoveryWindow(action: ChatRecoveryAction, window: Long?, current: Long?): Boolean =
-    window != null && window in 1024..1_000_000 && (action != ChatRecoveryAction.READMIT || current == null || window > current)
+internal fun validRecoveryWindow(
+    action: ChatRecoveryAction,
+    window: Long?,
+    current: Long?,
+    currentSummaryWindow: Long? = null,
+    budgetPause: Boolean = false,
+): Boolean {
+    if (window == null || window !in 1024..1_000_000) return false
+    if (action == ChatRecoveryAction.READMIT && current != null && window <= current) return false
+    if (budgetPause && action == ChatRecoveryAction.SUMMARIZE && current != null && currentSummaryWindow != null && window <= current) {
+        return false
+    }
+    return true
+}
