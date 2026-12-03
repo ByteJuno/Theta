@@ -81,12 +81,15 @@ internal class VirtualDisplayRoute(
                     "launch_app" -> put("component", component(action.text("packageName")) ?: throw VirtualDisplayFailure("APP_NOT_LAUNCHABLE"))
                 }
             }
+            val command = VirtualDisplayCommand(op, args)
+            try { VirtualDisplayProtocol.encode(command, session.size) }
+            catch (_: Exception) { throw VirtualDisplayFailure("INVALID_COMMAND") }
             if (op == "input_text" && action.targetBounds != null) {
                 session.exchange(VirtualDisplayCommand("tap", buildJsonObject {
                     put("x", action.targetBounds.centerX); put("y", action.targetBounds.centerY)
                 }))
             }
-            session.exchange(VirtualDisplayCommand(op, args))
+            session.exchange(command)
             if (op == "launch_app") session.launched(action.text("packageName"))
             return ScreenReply(ToolResult(structured = buildJsonObject { put("displayId", id) }, effect = ToolEffect.APPLIED))
         }
@@ -107,12 +110,13 @@ internal class VirtualDisplayRoute(
                 controller.execute(action, env)
             }
         } catch (cancelled: CancellationException) { throw cancelled }
-        catch (error: VirtualDisplayFailure) { failure(error.code, action.writes && error.mayHaveExecuted) }
+        catch (error: VirtualDisplayFailure) { failure(error.code, action.writes && error.mayHaveExecuted, error.priorWriteApplied) }
         catch (_: Exception) { failure("VIRTUAL_DISPLAY_FAILED", action.writes) }
     }
-    private fun failure(code: String, unknown: Boolean = false) = ToolResult(
+    private fun failure(code: String, unknown: Boolean = false, priorWriteApplied: Boolean = false) = ToolResult(
         text = if (unknown) "Background screen action may have executed. Do not replay it; inspect the display or ask for manual takeover."
+            else if (priorWriteApplied) "Background screen action stopped after an earlier step was applied ($code). Inspect the display before continuing; do not replay the whole action."
             else "Background display is unavailable ($code). Check device permissions or explicitly disable background control to use the main screen.",
-        structured = buildJsonObject { put("code", code); put("route", "virtualDisplay") }, isError = true,
-        effect = if (unknown) ToolEffect.UNKNOWN else ToolEffect.NONE)
+        structured = buildJsonObject { put("code", code); put("route", "virtualDisplay"); put("priorWriteApplied", priorWriteApplied) }, isError = true,
+        effect = if (unknown) ToolEffect.UNKNOWN else if (priorWriteApplied) ToolEffect.APPLIED else ToolEffect.NONE)
 }

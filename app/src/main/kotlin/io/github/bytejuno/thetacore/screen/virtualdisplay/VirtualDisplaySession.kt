@@ -20,9 +20,14 @@ internal class VirtualDisplaySession(
     private val gate = Mutex()
     private val mutable = MutableStateFlow(VirtualDisplayState())
     val state = mutable.asStateFlow()
-    @Volatile private var connection: VirtualDisplayConnection? = null
-    @Volatile private var owner: String? = null
-    private val stopping = AtomicBoolean()
+    // One published identity covers opening, connected and closing. Old stop requests retain
+    // this identity even while transport callbacks block or a newer run replaces it.
+    private class Instance(val owner: String) {
+        @Volatile var connection: VirtualDisplayConnection? = null
+        val stopping = AtomicBoolean()
+        var operationApplied = false // Only accessed under gate.
+    }
+    @Volatile private var current: Instance? = null
     private var idle: Job? = null
     private var generation = 0L
     var onFrame: ((CaptureFrame) -> Unit)? = null
@@ -32,13 +37,13 @@ internal class VirtualDisplaySession(
     suspend fun <T> use(runId: String, block: suspend (Int) -> T): T = gate.withLock {
         idle?.cancel(); idle = null
         try {
-            if (owner != null && owner != runId) closeLocked()
-            if (connection == null) {
-                stopping.set(false)
+            if (current?.owner != null && current?.owner != runId) closeLocked()
+            if (current == null) {
                 if (!transport.ready) throw VirtualDisplayFailure("ROOT_NOT_CONFIRMED")
-                owner = runId
-                connection = transport.open()
-                if (stopping.get()) throw VirtualDisplayFailure("SESSION_STOPPED")
+                val opening = Instance(runId)
+                current = opening
+                opening.connection = transport.open()
+                if (opening.stopping.get()) throw VirtualDisplayFailure("SESSION_STOPPED")
                 val reply = exchange(VirtualDisplayCommand("create", buildJsonObject {
                     put("width", size.width); put("height", size.height); put("dpi", size.dpi)
                 }))
@@ -46,18 +51,22 @@ internal class VirtualDisplaySession(
                     ?: throw VirtualDisplayFailure("INVALID_DISPLAY")
                 mutable.value = VirtualDisplayState(displayId = id, generation = ++generation)
             }
-            if (stopping.get()) throw VirtualDisplayFailure("SESSION_STOPPED")
+            requireNotNull(current).operationApplied = false
+            if (current?.stopping?.get() == true) throw VirtualDisplayFailure("SESSION_STOPPED")
             block(requireNotNull(state.value.displayId))
         } catch (error: Throwable) {
+            val applied = current?.operationApplied == true
             withContext(NonCancellable) { closeLocked() }
-            if (error is VirtualDisplayFailure) mutable.value = VirtualDisplayState(failure = error.code)
-            throw error
+            if (error is CancellationException) throw error
+            val failure = error as? VirtualDisplayFailure ?: VirtualDisplayFailure("VIRTUAL_DISPLAY_FAILED")
+            mutable.value = VirtualDisplayState(failure = failure.code)
+            throw VirtualDisplayFailure(failure.code, failure.mayHaveExecuted, applied || failure.priorWriteApplied)
         } finally {
-            if (connection != null) {
-                val expected = generation
+            if (current != null) {
+                val expected = current
                 idle = scope.launch {
                     delay(idleMs)
-                    gate.withLock { if (expected == generation) closeLocked() }
+                    gate.withLock { closeLocked(expected) }
                 }
             }
         }
@@ -65,8 +74,12 @@ internal class VirtualDisplaySession(
 
     /** Must be called inside use; failure never triggers a replay on a different display. */
     suspend fun exchange(command: VirtualDisplayCommand): JsonObject {
-        if (stopping.get()) throw VirtualDisplayFailure("SESSION_STOPPED")
-        val reply = try { requireNotNull(connection).exchange(command, size) }
+        val instance = current ?: throw VirtualDisplayFailure("SESSION_STOPPED")
+        if (instance.stopping.get()) throw VirtualDisplayFailure("SESSION_STOPPED")
+        // Complete payload validation before entering any transport, including multi-step input.
+        try { VirtualDisplayProtocol.encode(command, size) }
+        catch (_: Exception) { throw VirtualDisplayFailure("INVALID_COMMAND") }
+        val reply = try { requireNotNull(instance.connection).exchange(command, size) }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: VirtualDisplayFailure) { throw failure }
         catch (_: Exception) { throw VirtualDisplayFailure("CHANNEL_LOST", command.writes) }
@@ -74,27 +87,32 @@ internal class VirtualDisplaySession(
             val code = reply["code"]?.jsonPrimitive?.contentOrNull?.takeIf { it.matches(Regex("[A-Z_]{1,64}")) } ?: "INVALID_REPLY"
             throw VirtualDisplayFailure(code, command.writes && reply["started"]?.jsonPrimitive?.booleanOrNull != false)
         }
+        if (command.writes) instance.operationApplied = true
         return reply
     }
     fun launched(packageName: String) { mutable.value = mutable.value.copy(activePackageName = packageName) }
     fun publish(frame: CaptureFrame) { runCatching { onFrame?.invoke(frame) } }
     fun requestStop(runId: String? = null) {
-        if (runId != null && owner != runId) return
-        stopping.set(true); connection?.requestStop()
-        val expected = connection
-        scope.launch { gate.withLock { if (connection === expected) closeLocked() } }
+        val expected = current ?: return
+        if (runId != null && expected.owner != runId) return
+        expected.stopping.set(true)
+        expected.connection?.requestStop()
+        scope.launch { gate.withLock { closeLocked(expected) } }
     }
-    suspend fun stop(runId: String? = null) = gate.withLock {
-        if (runId == null || owner == runId) closeLocked()
+    suspend fun stop(runId: String? = null) {
+        val expected = current ?: return
+        if (runId != null && expected.owner != runId) return
+        gate.withLock { closeLocked(expected) }
     }
-    private suspend fun closeLocked() {
+    private suspend fun closeLocked(expected: Instance? = current) {
+        if (current !== expected) return
         idle?.cancel(); idle = null
-        val current = connection
-        if (current != null) {
+        val connection = expected?.connection
+        if (connection != null) {
             mutable.value = mutable.value.copy(closing = true)
-            withContext(NonCancellable) { current.close() }
+            withContext(NonCancellable) { connection.close() }
         }
-        connection = null; owner = null
+        current = null
         mutable.value = VirtualDisplayState()
     }
 }

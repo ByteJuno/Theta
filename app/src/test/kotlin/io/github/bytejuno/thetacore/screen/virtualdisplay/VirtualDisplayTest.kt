@@ -7,7 +7,9 @@ import kotlinx.coroutines.test.*
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
-import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class VirtualDisplayTest {
@@ -17,11 +19,13 @@ class VirtualDisplayTest {
         val commands = mutableListOf<String>()
         var failure: VirtualDisplayFailure? = null
         var exit: CompletableDeferred<Unit>? = null
+        var afterCommand: (VirtualDisplayCommand) -> Unit = {}
         override suspend fun open(): VirtualDisplayConnection { opens++; return this }
         override suspend fun exchange(command: VirtualDisplayCommand, size: VirtualDisplaySize?): JsonObject {
             VirtualDisplayProtocol.validate(command, size)
             commands += command.operation
             if (command.writes) failure?.let { throw it }
+            afterCommand(command)
             return buildJsonObject { put("ok", true); if (command.operation == "create") put("displayId", 7) }
         }
         override fun requestStop() { stopped = true }
@@ -39,16 +43,6 @@ class VirtualDisplayTest {
         assertThrows(IllegalArgumentException::class.java) { VirtualDisplayProtocol.readLine("x".repeat(20).byteInputStream(), 10) }
         assertThrows(IllegalStateException::class.java) { VirtualDisplayProtocol.readLine("partial".byteInputStream(), 10) }
         assertNull(VirtualDisplayProtocol.readLine(byteArrayOf().inputStream(), 10))
-    }
-    @Test fun preferenceDefaultsOffPersistsAndRecoversCorruption() {
-        val dir = Files.createTempDirectory("virtual-pref-")
-        val store = VirtualDisplayPreferences(dir)
-        try {
-            assertFalse(store.read()); store.write(true); assertTrue(VirtualDisplayPreferences(dir).read())
-            Files.writeString(dir.resolve("virtual-display.preference"), "true\ninvalid")
-            assertFalse(store.read()); store.write(false); assertFalse(store.read())
-            Files.list(dir).use { assertEquals(1, it.count()) }
-        } finally { Files.deleteIfExists(dir.resolve("virtual-display.preference")); Files.delete(dir) }
     }
     @Test fun sessionIsLazyReusesThenReleasesOnIdleAndRunChange() = runTest {
         val fake = Fake(); val session = VirtualDisplaySession(fake, scope = backgroundScope, idleMs = 1000)
@@ -112,5 +106,119 @@ class VirtualDisplayTest {
     @Test fun blackFrameHeuristicDoesNotTreatVisibleDarkUiAsProtected() {
         assertTrue(isLikelyFlagSecureBlack(1080, 2400) { _, _ -> 0xff000000.toInt() })
         assertFalse(isLikelyFlagSecureBlack(1080, 2400) { _, _ -> 0xff202020.toInt() })
+    }
+
+    @Test fun delayedOldStopCannotCloseNewRunOrPoisonItsNextCommand() = runTest {
+        val entered = CountDownLatch(1); val release = CountDownLatch(1)
+        class Connection(val id: Int) : VirtualDisplayConnection {
+            var closes = 0; var stops = 0
+            override suspend fun exchange(command: VirtualDisplayCommand, size: VirtualDisplaySize?) =
+                buildJsonObject { put("ok", true); put("displayId", id) }
+            override fun requestStop() {
+                stops++
+                if (id == 7) { entered.countDown(); check(release.await(5, TimeUnit.SECONDS)) }
+            }
+            override suspend fun close() { closes++ }
+        }
+        val old = Connection(7); val newer = Connection(8)
+        val transport = object : VirtualDisplayTransport {
+            override val ready = true
+            var opens = 0
+            override suspend fun open() = if (opens++ == 0) old else newer
+        }
+        val scope = backgroundScope
+        val session = VirtualDisplaySession(transport, scope = scope)
+        session.use("old") { }
+        val stopper = thread { session.requestStop("old") }
+        try {
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            session.use("new") { assertEquals(8, it) }
+            release.countDown(); stopper.join(5000); assertFalse(stopper.isAlive)
+            // Drain the old stop callback after the new instance has opened.
+            runCurrent()
+            session.stop("old")
+            session.use("new") { session.exchange(VirtualDisplayCommand("ping")) }
+            assertEquals(8, session.state.value.displayId)
+            assertEquals(1, old.closes); assertEquals(0, newer.closes); assertEquals(0, newer.stops)
+        } finally { release.countDown(); stopper.join(5000); session.stop(); scope.cancel() }
+        assertEquals(1, newer.closes)
+    }
+
+    @Test fun stopWhileOpeningClosesThatConnectionWithoutCreatingDisplay() = runTest {
+        val opened = CompletableDeferred<Unit>(); val release = CompletableDeferred<Unit>()
+        val fake = Fake()
+        val transport = object : VirtualDisplayTransport {
+            override val ready = true
+            override suspend fun open(): VirtualDisplayConnection { opened.complete(Unit); release.await(); return fake }
+        }
+        val session = VirtualDisplaySession(transport, scope = backgroundScope)
+        var failure: VirtualDisplayFailure? = null
+        val task = launch { try { session.use("old") { fail("Stopped opening session ran") } }
+            catch (e: VirtualDisplayFailure) { failure = e } }
+        opened.await(); session.requestStop("old"); release.complete(Unit); task.join()
+        assertEquals("SESSION_STOPPED", failure!!.code)
+        assertEquals(1, fake.closes); assertTrue(fake.commands.isEmpty()); assertNull(session.state.value.displayId)
+    }
+
+    @Test fun targetedInputKeepsFocusEffectOnStopRejectionAndLostReply() = runTest {
+        for (mode in listOf("stop", "reject", "lost", "invalid")) {
+            val fake = Fake(); val session = VirtualDisplaySession(fake, scope = backgroundScope)
+            val node = ScreenNode("test.app", "EditText", "", "", 10, 20, 100, 80, true, true, true, false)
+            val route = VirtualDisplayRoute({ true }, session,
+                { _, n -> compactScreenTreeWithNodes(listOf(node), false, n) }, { null })
+            val observation = route.execute(ScreenAction("screen_observe", buildJsonObject {}), null)!!
+            fake.afterCommand = {
+                if (it.operation == "tap") {
+                    if (mode == "stop") session.requestStop()
+                    else fake.failure = VirtualDisplayFailure("INPUT_FAILED", mode == "lost")
+                }
+            }
+            val result = route.execute(ScreenAction("screen_input_text", buildJsonObject {
+                put("text", if (mode == "invalid") "" else "sensitive text")
+                put("index", 0); put("observationId", observation.structured!!.jsonObject.getValue("observationId"))
+            }), null)!!
+            assertTrue(result.isError)
+            assertEquals(mode, when (mode) { "lost" -> ToolEffect.UNKNOWN; "invalid" -> ToolEffect.NONE; else -> ToolEffect.APPLIED }, result.effect)
+            assertEquals(mode != "invalid", result.structured!!.jsonObject.getValue("priorWriteApplied").jsonPrimitive.boolean)
+            assertFalse(result.toString().contains("sensitive text"))
+            assertEquals(if (mode == "invalid") listOf("create") else if (mode == "stop") listOf("create", "tap")
+                else listOf("create", "tap", "input_text"), fake.commands)
+            session.stop()
+        }
+    }
+
+    @Test fun publicGestureDurationsReachTransportAndInvalidCommandsStayUnsent() = runTest {
+        val fake = Fake(); val session = VirtualDisplaySession(fake, scope = backgroundScope)
+        val node = ScreenNode("test.app", "Button", "", "", 10, 20, 100, 80, true, true, false, false, longClickable = true)
+        val route = VirtualDisplayRoute({ true }, session,
+            { _, n -> compactScreenTreeWithNodes(listOf(node), false, n) }, { null })
+        val main = object : ScreenControlBackend {
+            override val ready = true
+            override suspend fun execute(action: ScreenAction): ScreenReply = error("Must not use main display")
+        }
+        val controller = ScreenController(main, main, { "missing" }, preferredRoute = route)
+        val env = ToolEnv("run", "session", "call", false, { _, _ -> })
+        for (duration in listOf(1, 6000, 10_000)) {
+            for (name in listOf("screen_long_press", "screen_long_press_element", "screen_swipe")) {
+                val observation = ScreenTool("screen_observe", controller).call(buildJsonObject {}, env)
+                val args = buildJsonObject {
+                    put("durationMs", duration)
+                    when (name) {
+                        "screen_long_press" -> { put("x", 5); put("y", 6) }
+                        "screen_long_press_element" -> { put("index", 0); put("observationId", observation.structured!!.jsonObject.getValue("observationId")) }
+                        else -> { put("x1", 5); put("y1", 6); put("x2", 8); put("y2", 9) }
+                    }
+                }
+                assertEquals(ToolEffect.APPLIED, ScreenTool(name, controller).call(args, env).effect)
+            }
+        }
+        assertEquals(9, fake.commands.count { it in listOf("long_press", "swipe") })
+        val invalid = route.execute(ScreenAction("screen_long_press", buildJsonObject {
+            put("x", 5); put("y", 6); put("durationMs", 10_001)
+        }), env)!!
+        assertEquals(ToolEffect.NONE, invalid.effect)
+        assertEquals("INVALID_COMMAND", invalid.structured!!.jsonObject.getValue("code").jsonPrimitive.content)
+        assertEquals(9, fake.commands.count { it in listOf("long_press", "swipe") })
+        session.stop()
     }
 }

@@ -47,6 +47,7 @@ internal data class ChatState(
     val scheduledRecoveries: List<ScheduledToolRecovery> = emptyList(),
     val older: HistoryCursor? = null,
     val showingOlder: Boolean = false,
+    val loadingOlder: Boolean = false,
     val active: Boolean = false,
     val pending: Boolean = false,
     val pendingUnattended: Boolean = false,
@@ -96,6 +97,7 @@ internal class ChatSessionOwner(
     private val userImageValidator: (ByteArray) -> ValidatedUserImage = ::validateAndDecodeAndroidUserImage,
     private val runDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val attendedStepBudget: Int = DEFAULT_ATTENDED_STEP_BUDGET,
+    private val autoCompactByDefault: Boolean = false,
 ) {
     init { require(attendedStepBudget > 0) }
     private val mutable = MutableStateFlow(ChatState())
@@ -115,6 +117,8 @@ internal class ChatSessionOwner(
     private var observedRequest: String? = null
     private var cachedPageSession: String? = null
     private var cachedPage: HistoryPage? = null
+    private var cachedPageLimit: Int = DEFAULT_HISTORY_PAGE_SIZE
+    private var loadedPageLimit: Int = DEFAULT_HISTORY_PAGE_SIZE
     private val previewLock = Any()
     private val preview = StringBuilder()
     private val thoughtTail = StringBuilder()
@@ -133,6 +137,7 @@ internal class ChatSessionOwner(
         diagnostic(error)
         val label = when (error) {
             is CheckpointSettingsChangedException -> R.string.checkpoint_settings_changed
+            is UnchangedBudgetReadmissionException -> R.string.checkpoint_window_unchanged
             is ChatTaskPresenceException -> R.string.chat_background_failed
             is ProviderSettingsException -> when (error.failure) {
                 ProviderSettingsException.Failure.NOT_CONFIGURED -> R.string.chat_configure_first
@@ -214,6 +219,9 @@ internal class ChatSessionOwner(
         }
         val key = id ?: "${System.currentTimeMillis()}-${UUID.randomUUID()}"
         val disk = if (id == null) store.createHistory(key) else store.openHistory(key)
+        loadedPageLimit = DEFAULT_HISTORY_PAGE_SIZE
+        cachedPage = null
+        cachedPageSession = null
         val next = try {
             prepareSelectedHistory(disk, host)
             val initial = ChatState(loading = false, acceptedDraft = mutable.value.acceptedDraft,
@@ -267,14 +275,16 @@ internal class ChatSessionOwner(
 
     private suspend fun pageState(disk: SqliteRunHistory, before: HistoryCursor?): (ChatState) -> ChatState {
         val host = requireNotNull(tools)
+        val requestedLimit = if (before == null) loadedPageLimit else DEFAULT_HISTORY_PAGE_SIZE
         val page = if (before == null && active != null && cachedPageSession == disk.sessionId &&
-            cachedPage?.revision == disk.revision()) {
+            cachedPageLimit == requestedLimit && cachedPage?.revision == disk.revision()) {
             cachedPage!!
         } else {
-            disk.page(before, 40).also { loaded ->
+            disk.page(before, requestedLimit).also { loaded ->
                 if (before == null) {
                     cachedPageSession = disk.sessionId
                     cachedPage = loaded
+                    cachedPageLimit = requestedLimit
                 }
             }
         }
@@ -314,8 +324,55 @@ internal class ChatSessionOwner(
         val page = requireNotNull(history).journalPage(before)
         mutable.update { it.copy(journal = page.replies + it.journal, olderJournal = page.older) }
     }
-    fun older() = launchOperation { check(active == null && !mutable.value.pending); mutable.value.older?.let { refresh(it) } }
-    fun latest() = launchOperation { refresh() }
+    fun older() = launchOperation {
+        val current = mutable.value
+        val before = current.older ?: return@launchOperation
+        if (current.loadingOlder) return@launchOperation
+        val disk = requireNotNull(history)
+        val host = requireNotNull(tools)
+        mutable.update { it.copy(loadingOlder = true) }
+        try {
+            val olderPage = disk.page(before, DEFAULT_HISTORY_PAGE_SIZE)
+            if (olderPage.messages.isEmpty()) {
+                mutable.update { it.copy(older = olderPage.older, loadingOlder = false) }
+                return@launchOperation
+            }
+            val olderRecords = olderPage.messages.flatMap { it.parts.filterIsInstance<ContentPart.ToolCall>() }
+                .mapNotNull { host.ledger.get(it.binding.callId) }.associateBy { it.callId }
+            val mergedKeys = olderRecords.keys + current.records.keys
+            val progress = host.activeProgressSnapshot(mergedKeys)
+            val inputs = host.activeInputs(mergedKeys)
+            val pendingRecoveries = host.ledger.pendingRecoveries()
+            loadedPageLimit = (loadedPageLimit + olderPage.messages.size).coerceAtMost(MAX_HISTORY_PAGE_SIZE)
+            cachedPage = null
+            val newOffset = (olderPage.totalMessages - olderPage.messages.size).coerceAtLeast(0)
+            mutable.update { state ->
+                if (state.sessionId != disk.sessionId) state.copy(loadingOlder = false)
+                else {
+                    val mergedRecords = olderRecords + state.records
+                    state.copy(
+                        messageOffset = newOffset,
+                        messages = olderPage.messages + state.messages,
+                        records = mergedRecords,
+                        toolProgress = progress,
+                        toolInputs = inputs,
+                        recoveries = pendingRecoveries.filter { it.callId in mergedRecords }.associateBy { it.callId },
+                        older = olderPage.older,
+                        showingOlder = false,
+                        loadingOlder = false,
+                    )
+                }
+            }
+        } catch (error: Throwable) {
+            mutable.update { it.copy(loadingOlder = false) }
+            throw error
+        }
+    }
+    fun latest() = launchOperation {
+        loadedPageLimit = DEFAULT_HISTORY_PAGE_SIZE
+        cachedPage = null
+        refresh()
+    }
 
     private fun observeLateExits(host: HostToolExecutionService, runId: String) {
         requireNotNull(host.sessionStore).records().filter {
@@ -429,7 +486,8 @@ internal class ChatSessionOwner(
                 resumeInternal(reconcileId = requireNotNull(expected.reconciliation).id)
             }
             ChatRecoveryAction.READMIT, ChatRecoveryAction.SUMMARIZE -> {
-                check(confirmed && validRecoveryWindow(action, window, expected.context.contextWindowTokens))
+                check(confirmed && validRecoveryWindow(action, window, expected.context.contextWindowTokens,
+                    expected.context.summaryWindowTokens, needsBudgetReadmission(expected.checkpoint)))
                 resumeInternal(summaryWindowTokens = window, summarize = action == ChatRecoveryAction.SUMMARIZE)
             }
             ChatRecoveryAction.CONTINUE_SUMMARY -> { check(confirmed); resumeInternal() }
@@ -462,7 +520,7 @@ internal class ChatSessionOwner(
         }
         val resumeId = checkpoint?.takeIf { it.canContinue }?.id
         val readmitId = checkpoint?.takeIf { it.kind == "PAUSED" && it.pauseClass == "BUDGET" }?.id
-        start(snapshot, null, identity, resumeId, readmitId)
+        start(snapshot, null, identity, resumeId, readmitId, allowAutoSummary = summarize)
     }
     fun respondInput(callId: String, requestId: String, answer: JsonObject?) = launchOperation {
         val host = requireNotNull(tools)
@@ -605,7 +663,8 @@ internal class ChatSessionOwner(
 
     @OptIn(ExperimentalCoroutinesApi::class, DelicateCoroutinesApi::class)
     private fun start(snapshot: OpenAiRunSnapshot?, pending: PendingHistoryStep?, identity: RunIdentity? = null,
-        resumeId: String? = null, readmitId: String? = null, executionId: String = UUID.randomUUID().toString()) {
+        resumeId: String? = null, readmitId: String? = null, executionId: String = UUID.randomUUID().toString(),
+        allowAutoSummary: Boolean = true) {
         check(active == null)
         val running = requireNotNull(identity ?: pending?.identity)
         activeRunId = running.runId
@@ -618,7 +677,7 @@ internal class ChatSessionOwner(
                 gate.withLock { currentCoroutineContext().ensureActive() }
                 runOverrides.presence(presence).update(executionId, ChatTaskProgress.Model)
                 notice = withStatusUpdates {
-                    val result = executeChat(snapshot, pending, identity, resumeId, readmitId)
+                    val result = executeChat(snapshot, pending, identity, resumeId, readmitId, allowAutoSummary)
                     // Admission can pause after submitting a parallel sibling. Keep the
                     // execution identity, approvals and foreground owner until that sibling
                     // settles; only an explicit continuation may submit the remaining calls.
@@ -697,7 +756,7 @@ internal class ChatSessionOwner(
     }
 
     private suspend fun executeChat(snapshot: OpenAiRunSnapshot?, pending: PendingHistoryStep?, identity: RunIdentity?,
-        resumeId: String?, readmitId: String?): Int {
+        resumeId: String?, readmitId: String?, allowAutoSummary: Boolean = true): Int {
         val disk = requireNotNull(history)
         if (pending != null) {
             val calls = pending.assistant.parts.filterIsInstance<ContentPart.ToolCall>().map { part ->
@@ -742,18 +801,21 @@ internal class ChatSessionOwner(
             val screenMedia = io.github.bytejuno.thetacore.screen.ScreenModelMedia(tools?.ledger, disk.sessionId, mediaReader)
             val target = targetWithMediaForRun?.invoke(config, screenMedia.reader) ?: targetForRun(config)
             val estimateRequestBytes = config.requestByteEstimator(screenMedia.reader)
-            val requestBudget = ContextBudget({ candidate ->
-                try {
-                    256L + estimateRequestBytes(candidate)
-                } catch (_: IllegalArgumentException) {
-                    null
-                }
-            }, { window })
-            val summary = context.summaryWindowTokens?.let { window ->
+            val estimateTokens: (ChatRequest) -> Long? = { candidate ->
+                estimateChatRequestTokens(candidate, estimateRequestBytes)
+            }
+            val requestBudget = ContextBudget(estimateTokens, { window })
+            val effectiveSummaryWindow = when {
+                !allowAutoSummary -> null
+                context.summaryWindowTokens != null -> context.summaryWindowTokens
+                autoCompactByDefault && !id.unattended -> window ?: DEFAULT_AUTO_SUMMARY_WINDOW_TOKENS
+                else -> null
+            }
+            val summary = effectiveSummaryWindow?.let { summaryWindow ->
                 SummaryModel(target, chatRequest(config.settings.model) {
                     toolChoice = ToolChoice.None
-                    maxOutputTokens = minOf(2048, (window / 4).toInt())
-                }, requestBudget)
+                    maxOutputTokens = minOf(2048, (summaryWindow / 4).toInt())
+                }, ContextBudget(estimateTokens, { summaryWindow }))
             }
             val runLimits = if (id.unattended) {
                 RunLimits()
@@ -769,7 +831,14 @@ internal class ChatSessionOwner(
                 reasoningCapabilities = chatReasoningRecovery(config, mutable),
                 journal = entrySessions.observeAttempts(disk.sessionId, StoredRunJournal(disk)),
                 budget = requestBudget,
-                contextPolicy = ContextPolicy(context.goal, context.priorMessageCount, summary, resumeId, readmitId),
+                contextPolicy = ContextPolicy(
+                    context.goal,
+                    context.priorMessageCount,
+                    summary,
+                    resumeId,
+                    readmitId,
+                    autoCompactActiveRun = autoCompactByDefault && summary != null && !id.unattended,
+                ),
                 beforeModelSubmit = { gate.withLock {
                     currentCoroutineContext().ensureActive()
                     runOverrides.presence(presence).update(requireNotNull(mutable.value.executionId), ChatTaskProgress.Model)
@@ -836,6 +905,8 @@ internal class ChatSessionOwner(
 }
 
 private const val MAX_THOUGHT_TAIL_CHARS = 96
+private const val DEFAULT_HISTORY_PAGE_SIZE = 40
+private const val MAX_HISTORY_PAGE_SIZE = 800
 
 private fun appendThoughtTail(buffer: StringBuilder, delta: String): String {
     if (delta.isEmpty()) return buffer.toString()

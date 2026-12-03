@@ -17,17 +17,9 @@ internal class VirtualDisplayInput {
     private val manager = type.getMethod("getInstance").invoke(null)
     private val inject = type.getMethod("injectInputEvent", InputEvent::class.java, Int::class.javaPrimitiveType)
     private val display = InputEvent::class.java.getMethod("setDisplayId", Int::class.javaPrimitiveType)
-    private val clipboardType = Class.forName("android.content.IClipboard")
-    private val clipboard = Class.forName("android.content.IClipboard\$Stub").getMethod("asInterface", IBinder::class.java).invoke(null,
-        Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java).invoke(null, "clipboard"))
-    private val setClip = clipboardType.methods.singleOrNull { it.name == "setPrimaryClip" &&
-        it.parameterTypes.toList() in listOf(
-            listOf(ClipData::class.java, String::class.java, String::class.java, Int::class.javaPrimitiveType),
-            listOf(ClipData::class.java, String::class.java, String::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)) }
-        ?: throw VirtualDisplayFailure("UNSUPPORTED_CLIPBOARD_SIGNATURE")
-    private val getClip = clipboardType.methods.singleOrNull { it.name == "getPrimaryClip" &&
-        it.parameterTypes.toList() == setClip.parameterTypes.drop(1) }
-        ?: throw VirtualDisplayFailure("UNSUPPORTED_CLIPBOARD_SIGNATURE")
+    private val clipboard = VirtualDisplayClipboard(Class.forName("android.content.IClipboard"),
+        Class.forName("android.content.IClipboard\$Stub").getMethod("asInterface", IBinder::class.java).invoke(null,
+            Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java).invoke(null, "clipboard")))
 
     private fun send(event: InputEvent, displayId: Int) {
         display.invoke(event, displayId)
@@ -66,10 +58,7 @@ internal class VirtualDisplayInput {
                 val clip = ClipData.newPlainText("Theta", a.getValue("text").jsonPrimitive.content).apply {
                     description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
                 }
-                val params = mutableListOf<Any?>(clip, "com.android.shell", null, 0)
-                if (setClip.parameterTypes.size == 5) params += 0
-                setClip.invoke(clipboard, *params.toTypedArray())
-                val actual = getClip.invoke(clipboard, *params.drop(1).toTypedArray()) as? ClipData
+                val actual = clipboard.writeAndRead(clip)
                 check(actual?.itemCount == 1 && actual.getItemAt(0).text?.toString() == a.getValue("text").jsonPrimitive.content)
                 if (a.getValue("mode").jsonPrimitive.content == "replace") key(KeyEvent.KEYCODE_A, displayId, KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON)
                 key(KeyEvent.KEYCODE_PASTE, displayId)
@@ -84,5 +73,31 @@ internal class VirtualDisplayInput {
             }
             else -> throw VirtualDisplayFailure("UNSUPPORTED_OPERATION")
         }
+    }
+}
+
+/** AOSP 13 has no attribution tag; 14–16 add attribution and device ID. Reject unknown ABIs. */
+internal class VirtualDisplayClipboard(api: Class<*>, private val service: Any?) {
+    private val tails = listOf(
+        listOf(String::class.java, Int::class.javaPrimitiveType),
+        listOf(String::class.java, String::class.java, Int::class.javaPrimitiveType),
+        listOf(String::class.java, String::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType),
+    )
+    private val set = api.methods.singleOrNull { it.name == "setPrimaryClip" &&
+        it.returnType == Void.TYPE && it.parameterTypes.firstOrNull() == ClipData::class.java &&
+        it.parameterTypes.drop(1) in tails }
+        ?: throw VirtualDisplayFailure("UNSUPPORTED_CLIPBOARD_SIGNATURE")
+    private val get = api.methods.singleOrNull { it.name == "getPrimaryClip" &&
+        it.returnType == ClipData::class.java && it.parameterTypes.toList() == set.parameterTypes.drop(1) }
+        ?: throw VirtualDisplayFailure("UNSUPPORTED_CLIPBOARD_SIGNATURE")
+
+    fun writeAndRead(clip: ClipData): ClipData? {
+        val tail = when (get.parameterCount) {
+            2 -> arrayOf<Any?>("com.android.shell", 0)
+            3 -> arrayOf<Any?>("com.android.shell", null, 0)
+            else -> arrayOf<Any?>("com.android.shell", null, 0, 0)
+        }
+        set.invoke(service, clip, *tail)
+        return get.invoke(service, *tail) as? ClipData
     }
 }

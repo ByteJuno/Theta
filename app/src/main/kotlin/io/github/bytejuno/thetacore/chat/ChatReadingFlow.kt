@@ -1,5 +1,11 @@
 package io.github.bytejuno.thetacore.chat
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -12,155 +18,343 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role as SemanticsRole
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
-import io.github.bytejuno.thetacore.uiStrings
-import io.github.bytejuno.thetacore.agent.ledger.Status
 import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.agent.run.RunState
 import io.github.bytejuno.thetacore.chat.markdown.MarkdownText
+import io.github.bytejuno.thetacore.uiStrings
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 
-private sealed interface ReadingTimelineEntry {
-    val role: Role
-    data class Single(val messageIndex: Int, override val role: Role) : ReadingTimelineEntry
-    data class CompletedToolGroup(val messageIndices: List<Int>, val toolCount: Int) : ReadingTimelineEntry {
-        override val role: Role get() = Role.ASSISTANT
-    }
-}
-
-private fun isCollapsibleCompletedToolMessage(message: Message, state: ChatState): Boolean {
-    if (message.role != Role.ASSISTANT) return false
-    val timelineParts = message.parts.filter(ContentPart::isTimelineContent)
-    if (timelineParts.isEmpty() || timelineParts.any { it !is ContentPart.ToolCall }) return false
-    return timelineParts.filterIsInstance<ContentPart.ToolCall>().all { call ->
-        val record = state.records[call.binding.callId]
-        record != null &&
-            record.state == Status.SUCCEEDED &&
-            !forceToolExpanded(record, state.toolInputs[call.binding.callId] != null) &&
-            state.recoveries[call.binding.callId] == null &&
-            record.input.definition?.toolKey != IMAGE_TOOL_KEY
-    }
-}
-
-private fun buildTimelineEntries(visibleIndices: List<Int>, state: ChatState): List<ReadingTimelineEntry> = buildList {
-    var cursor = 0
-    while (cursor < visibleIndices.size) {
-        val start = cursor
-        var tools = 0
-        while (cursor < visibleIndices.size && isCollapsibleCompletedToolMessage(state.messages[visibleIndices[cursor]], state)) {
-            tools += state.messages[visibleIndices[cursor]].parts.count { it is ContentPart.ToolCall }
-            cursor++
-        }
-        val runLen = cursor - start
-        if (runLen >= 2) {
-            add(ReadingTimelineEntry.CompletedToolGroup(visibleIndices.subList(start, cursor), tools))
-        } else if (runLen == 1) {
-            val idx = visibleIndices[start]
-            add(ReadingTimelineEntry.Single(idx, state.messages[idx].role))
-        } else {
-            val idx = visibleIndices[cursor]
-            add(ReadingTimelineEntry.Single(idx, state.messages[idx].role))
-            cursor++
-        }
-    }
-}
-
 @Composable
-internal fun ColumnScope.ChatReadingFlow(snapshot: ChatUiSnapshot, actions: ChatUiActions,
-    entryFeedback: (@Composable () -> Unit)? = null) {
+internal fun ColumnScope.ChatReadingFlow(
+    snapshot: ChatUiSnapshot,
+    actions: ChatUiActions,
+    entryFeedback: (@Composable () -> Unit)? = null,
+) {
     val strings = uiStrings()
     val state = snapshot.chat
+    val colors = MaterialTheme.colorScheme
+    val tokens = io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens.current
+    val scope = rememberCoroutineScope()
+
+    var qaOnly by rememberSaveable(state.sessionId) { mutableStateOf(false) }
+    var showOutline by rememberSaveable(state.sessionId) { mutableStateOf(false) }
+    var highlightedAbsoluteIndex by remember(state.sessionId) { mutableStateOf<Long?>(null) }
+
+    LaunchedEffect(highlightedAbsoluteIndex) {
+        if (highlightedAbsoluteIndex != null) {
+            delay(1400L)
+            highlightedAbsoluteIndex = null
+        }
+    }
+
     // Equal history pages can contain fresh message instances used to locate fork points.
     val visibleIndices = remember(state.messages) {
         state.messages.indices.filter { state.messages[it].parts.any(ContentPart::isTimelineContent) }
     }
-    val timelineEntries = remember(visibleIndices, state.records, state.toolInputs, state.recoveries) {
-        buildTimelineEntries(visibleIndices, state)
+    val timelineEntries = remember(visibleIndices, state.records, state.toolInputs, state.recoveries, qaOnly) {
+        buildTimelineEntries(visibleIndices, state, qaOnly)
+    }
+    val turns = remember(state.messages, state.messageOffset) {
+        buildConversationTurns(state.messages, state.messageOffset)
     }
     val stream = snapshot.stream
     val listState = rememberLazyListState()
-    val tokens = io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens.current
-    LaunchedEffect(state.messages.size, stream.isNotEmpty(), state.active, state.error, snapshot.draft.error, state.pending) {
-        if (!state.showingOlder && listState.layoutInfo.totalItemsCount > 0)
-            listState.animateScrollToItem(listState.layoutInfo.totalItemsCount - 1)
-    }
-    if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-    LazyColumn(
-        Modifier.weight(1f).fillMaxWidth().then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier),
-        state = listState,
-        contentPadding = PaddingValues(top = 8.dp, bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(tokens.messageGap),
-    ) {
-        if (state.personaUnavailable) item { Text(strings.get(R.string.chat_persona_unavailable)) }
-        if (state.personaRecovered) item { Text(strings.get(R.string.chat_persona_recovered)) }
-        if (state.older != null && !state.active && !state.pending) item {
-            TextButton(onClick = { actions.older() }) { Text(strings.get(R.string.chat_older)) }
-        }
-        if (state.showingOlder) item {
-            TextButton(onClick = { actions.latest() }) { Text(strings.get(R.string.chat_latest)) }
-        }
-        if (!state.loading && state.messages.isEmpty()) item {
-            Box(Modifier.fillMaxWidth(), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                // Center in a tall viewport, but let the entire welcome page scroll in a short one.
-                Spacer(Modifier.fillParentMaxHeight(0.85f))
-                ChatWelcome(snapshot.models.catalog.bindings.activeChatModelRef == null, actions)
-            }
-        }
-        itemsIndexed(timelineEntries) { position, entry ->
-            val previousRole = timelineEntries.getOrNull(position - 1)?.role
-            when (entry) {
-                is ReadingTimelineEntry.Single -> ChatMessage(
-                    state.messages[entry.messageIndex],
-                    snapshot,
-                    actions,
-                    showAssistantLabel = previousRole != Role.ASSISTANT,
-                )
-                is ReadingTimelineEntry.CompletedToolGroup -> CompletedToolGroupRow(
-                    entry = entry,
-                    snapshot = snapshot,
-                    actions = actions,
-                    showAssistantLabel = previousRole != Role.ASSISTANT,
-                )
-            }
-        }
-        if (state.recoveries.isNotEmpty()) item { io.github.bytejuno.thetacore.entry.QuickCaptureRecoveryCards(snapshot, actions) }
 
-        if (state.journal.isNotEmpty() || state.olderJournal != null) item {
-            ChatReplyArchiveCard(state, actions)
-        }
-        if (!state.active && !state.pending && (state.checkpoint != null || state.reconciliation != null ||
-                state.result?.state in setOf(RunState.PAUSED, RunState.FAILED))) item {
-            ChatRecoveryCard(state) { token, action, window, confirmed ->
-                actions.recover(token, action, window, confirmed)
+    var initialScrollDone by remember(state.sessionId) { mutableStateOf(false) }
+    var previousOffset by remember(state.sessionId) { mutableLongStateOf(state.messageOffset) }
+    var previousEntryCount by remember(state.sessionId) { mutableIntStateOf(timelineEntries.size) }
+    var lastMessageCount by remember(state.sessionId) { mutableIntStateOf(state.messages.size) }
+
+    val isAtBottom by remember {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val total = info.totalItemsCount
+            if (total == 0) true
+            else {
+                val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+                lastVisible >= total - 2
             }
         }
-        if (stream.isNotEmpty()) item {
-            if (visibleIndices.lastOrNull()?.let { state.messages[it].role } != Role.ASSISTANT) ChatAssistantLabel()
-            ChatAssistantBody { MarkdownText(stream) }
-        }
-        if (!state.active && state.scheduledRecoveries.isNotEmpty()) item { ScheduledRecoveryCards(state, actions.resolve) }
-        state.reasoningAdjustment?.let { adjustment -> item { ChatReasoningNotice(adjustment) } }
-        if (state.notice != null || chatDiagnostic(state) != null) item {
-            Column {
-                state.notice?.let { Text(strings.get(it), style = MaterialTheme.typography.bodyMedium) }
-                ChatDiagnostics(state)
+    }
+
+    // Preserve exact reading anchor when an older page is prepended at the top.
+    LaunchedEffect(state.messageOffset, timelineEntries.size) {
+        if (state.messageOffset < previousOffset) {
+            val added = timelineEntries.size - previousEntryCount
+            if (added > 0) {
+                val targetIndex = (listState.firstVisibleItemIndex + added).coerceAtLeast(0)
+                listState.scrollToItem(targetIndex, listState.firstVisibleItemScrollOffset)
             }
         }
-        if (entryFeedback != null) item { entryFeedback() }
-        chatRunIndicatorLabel(state)?.let { label -> item { ChatRunIndicator(label) } }
-        state.error?.let { error -> item { Text(strings.get(error), color = MaterialTheme.colorScheme.error) } }
-        if (state.pending && !state.active && state.records.values.none { it.pending != null }) item {
-            if (state.pendingUnattended) Text(strings.get(R.string.automation_pending_session))
-            else TextButton(onClick = { actions.continueSavedStep() }) { Text(strings.get(R.string.chat_finish_saved)) }
+        previousOffset = state.messageOffset
+        previousEntryCount = timelineEntries.size
+    }
+
+    // Smart sticky-bottom scroll: follow new messages & stream ONLY when already near bottom
+    // or when the user submits a fresh message / first opens a session.
+    LaunchedEffect(state.sessionId, state.messages.size, stream.isNotEmpty(), state.active, state.error, snapshot.draft.error, state.pending) {
+        val total = listState.layoutInfo.totalItemsCount
+        val appendedAtBottom = state.messages.size > lastMessageCount && state.messageOffset == previousOffset
+        val latestIsUser = appendedAtBottom && state.messages.lastOrNull()?.role == Role.USER
+        lastMessageCount = state.messages.size
+        if (total > 0 && !state.showingOlder) {
+            if (!initialScrollDone) {
+                listState.scrollToItem(total - 1)
+                initialScrollDone = true
+            } else if (isAtBottom || latestIsUser) {
+                listState.animateScrollToItem(total - 1)
+            }
         }
-        snapshot.draft.error?.let { error -> item {
-            Text(if (error == R.string.chat_image_limit) strings.get(error, MAX_USER_IMAGES_PER_MESSAGE) else strings.get(error),
-                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-        } }
+    }
+
+    // Automatically prepend earlier messages when the user scrolls to the top of the list.
+    LaunchedEffect(listState, state.sessionId, state.older, state.loadingOlder, state.loading, initialScrollDone) {
+        if (!initialScrollDone || state.older == null || state.loadingOlder || state.loading) return@LaunchedEffect
+        snapshotFlow { listState.firstVisibleItemIndex }
+            .distinctUntilChanged()
+            .collect { firstIndex ->
+                if (firstIndex <= 1) {
+                    actions.older()
+                }
+            }
+    }
+
+    val headerItemCount = remember(
+        state.personaUnavailable,
+        state.personaRecovered,
+        state.older != null,
+        state.loadingOlder,
+        state.showingOlder,
+    ) {
+        var count = 0
+        if (state.personaUnavailable) count++
+        if (state.personaRecovered) count++
+        if (state.older != null || state.loadingOlder) count++
+        if (state.showingOlder) count++
+        count
+    }
+
+    if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+
+    Box(Modifier.weight(1f).fillMaxWidth()) {
+        LazyColumn(
+            Modifier.fillMaxSize().then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier),
+            state = listState,
+            contentPadding = PaddingValues(top = if (qaOnly) 48.dp else 8.dp, bottom = 56.dp),
+            verticalArrangement = Arrangement.spacedBy(tokens.messageGap),
+        ) {
+            if (state.personaUnavailable) item(key = -1) { Text(strings.get(R.string.chat_persona_unavailable)) }
+            if (state.personaRecovered) item(key = -2) { Text(strings.get(R.string.chat_persona_recovered)) }
+            if (state.older != null || state.loadingOlder) item(key = -3) {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    if (state.loadingOlder) {
+                        Row(
+                            Modifier.padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                            Text(
+                                strings.get(R.string.chat_nav_loading_older),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        TextButton(onClick = { actions.older() }) { Text(strings.get(R.string.chat_older)) }
+                    }
+                }
+            }
+            if (state.showingOlder) item(key = -4) {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    TextButton(onClick = { actions.latest() }) { Text(strings.get(R.string.chat_latest)) }
+                }
+            }
+            if (!state.loading && state.messages.isEmpty()) item(key = -5) {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    // Center in a tall viewport, but let the entire welcome page scroll in a short one.
+                    Spacer(Modifier.fillParentMaxHeight(0.85f))
+                    ChatWelcome(snapshot.models.catalog.bindings.activeChatModelRef == null, actions)
+                }
+            }
+            itemsIndexed(
+                items = timelineEntries,
+                key = { _, entry -> entry.stableKey(state.messageOffset) },
+            ) { position, entry ->
+                val previousRole = timelineEntries.getOrNull(position - 1)?.role
+                val isHighlighted = highlightedAbsoluteIndex != null &&
+                    entry is ReadingTimelineEntry.Single &&
+                    (state.messageOffset + entry.messageIndex) == highlightedAbsoluteIndex
+                val highlightBg by animateColorAsState(
+                    targetValue = if (isHighlighted) colors.primary.copy(alpha = 0.12f) else Color.Transparent,
+                )
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(highlightBg),
+                ) {
+                    when (entry) {
+                        is ReadingTimelineEntry.Single -> ChatMessage(
+                            state.messages[entry.messageIndex],
+                            snapshot,
+                            actions,
+                            showAssistantLabel = previousRole != Role.ASSISTANT,
+                            hideIntermediateReasoning = qaOnly,
+                        )
+                        is ReadingTimelineEntry.CompletedToolGroup -> CompletedToolGroupRow(
+                            entry = entry,
+                            snapshot = snapshot,
+                            actions = actions,
+                            showAssistantLabel = previousRole != Role.ASSISTANT,
+                        )
+                    }
+                }
+            }
+            if (state.recoveries.isNotEmpty()) item(key = -10) { io.github.bytejuno.thetacore.entry.QuickCaptureRecoveryCards(snapshot, actions) }
+
+            if (state.journal.isNotEmpty() || state.olderJournal != null) item(key = -11) {
+                ChatReplyArchiveCard(state, actions)
+            }
+            if (!state.active && !state.pending && (state.checkpoint != null || state.reconciliation != null ||
+                    state.result?.state in setOf(RunState.PAUSED, RunState.FAILED))) item(key = -12) {
+                ChatRecoveryCard(state) { token, action, window, confirmed ->
+                    actions.recover(token, action, window, confirmed)
+                }
+            }
+            if (stream.isNotEmpty()) item(key = -13) {
+                if (visibleIndices.lastOrNull()?.let { state.messages[it].role } != Role.ASSISTANT) ChatAssistantLabel()
+                ChatAssistantBody { MarkdownText(stream) }
+            }
+            if (!state.active && state.scheduledRecoveries.isNotEmpty()) item(key = -14) { ScheduledRecoveryCards(state, actions.resolve) }
+            state.reasoningAdjustment?.let { adjustment -> item(key = -15) { ChatReasoningNotice(adjustment) } }
+            if (state.notice != null || chatDiagnostic(state) != null) item(key = -16) {
+                Column {
+                    state.notice?.let { Text(strings.get(it), style = MaterialTheme.typography.bodyMedium) }
+                    ChatDiagnostics(state)
+                }
+            }
+            if (entryFeedback != null) item(key = -17) { entryFeedback() }
+            chatRunIndicatorLabel(state)?.let { label -> item(key = -18) { ChatRunIndicator(label) } }
+            state.error?.let { error -> item(key = -19) { Text(strings.get(error), color = MaterialTheme.colorScheme.error) } }
+            if (state.pending && !state.active && state.records.values.none { it.pending != null }) item(key = -20) {
+                if (state.pendingUnattended) Text(strings.get(R.string.automation_pending_session))
+                else TextButton(onClick = { actions.continueSavedStep() }) { Text(strings.get(R.string.chat_finish_saved)) }
+            }
+            snapshot.draft.error?.let { error -> item(key = -21) {
+                Text(if (error == R.string.chat_image_limit) strings.get(error, MAX_USER_IMAGES_PER_MESSAGE) else strings.get(error),
+                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            } }
+        }
+
+        // Top Q&A-only mode indicator pill (1-tap exit back to full timeline)
+        QaOnlyTopBanner(
+            visible = qaOnly,
+            text = strings.get(R.string.chat_nav_qa_only_banner),
+            onExit = { qaOnly = false },
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp),
+        )
+
+        // Bottom-end floating quick-navigation controls: Outline / Search + Jump-to-Bottom
+        val showOutlinePill = turns.size >= 2 || qaOnly
+        val showJumpBottom = !isAtBottom && timelineEntries.isNotEmpty()
+        if (showOutlinePill || showJumpBottom) {
+            Row(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 2.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (showOutlinePill) {
+                    val outlineLabel = if (turns.isNotEmpty()) {
+                        strings.get(R.string.chat_nav_outline_count, turns.size)
+                    } else {
+                        strings.get(R.string.chat_nav_outline)
+                    }
+                    Surface(
+                        onClick = { showOutline = true },
+                        shape = CircleShape,
+                        color = if (tokens.hyper) tokens.composerContainer.copy(alpha = 0.96f) else colors.surfaceContainerHigh,
+                        contentColor = colors.onSurface,
+                        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.55f)),
+                        shadowElevation = 2.dp,
+                    ) {
+                        Row(
+                            Modifier.heightIn(min = 38.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(painterResource(R.drawable.ic_chat_menu), null, Modifier.size(15.dp), tint = colors.onSurfaceVariant)
+                            Text(outlineLabel, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+                AnimatedVisibility(visible = showJumpBottom, enter = fadeIn(), exit = fadeOut()) {
+                    val jumpDesc = strings.get(R.string.chat_nav_jump_bottom)
+                    Surface(
+                        onClick = {
+                            scope.launch {
+                                val target = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
+                                listState.animateScrollToItem(target)
+                            }
+                        },
+                        shape = CircleShape,
+                        color = if (tokens.hyper) tokens.composerContainer.copy(alpha = 0.96f) else colors.surfaceContainerHigh,
+                        contentColor = colors.onSurface,
+                        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.55f)),
+                        shadowElevation = 2.dp,
+                        modifier = Modifier.size(40.dp).semantics { contentDescription = jumpDesc },
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(painterResource(R.drawable.ic_chat_chevron_down), null, Modifier.size(18.dp))
+                            if (state.active || stream.isNotEmpty()) {
+                                Box(
+                                    Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(top = 7.dp, end = 7.dp)
+                                        .size(7.dp)
+                                        .background(colors.primary, CircleShape),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showOutline) {
+        ChatOutlineSheet(
+            turns = turns,
+            qaOnly = qaOnly,
+            hasOlder = state.older != null,
+            loadingOlder = state.loadingOlder,
+            onToggleQaOnly = { qaOnly = !qaOnly },
+            onLoadOlder = { actions.older() },
+            onSelectTurn = { selected ->
+                val entryIdx = timelineEntries.indexOfFirst { it.containsMessageIndex(selected.messageIndex) }
+                if (entryIdx >= 0) {
+                    highlightedAbsoluteIndex = selected.absoluteIndex
+                    scope.launch {
+                        listState.animateScrollToItem(headerItemCount + entryIdx)
+                    }
+                }
+            },
+            onDismiss = { showOutline = false },
+        )
     }
 }
 
@@ -216,16 +410,20 @@ private fun CompletedToolGroupRow(
             if (expanded) {
                 Column(verticalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
                     entry.messageIndices.forEach { messageIndex ->
-                        state.messages[messageIndex].parts.filterIsInstance<ContentPart.ToolCall>().forEach { call ->
-                            ToolCard(
-                                call,
-                                state.records[call.binding.callId],
-                                state.toolProgress[call.binding.callId],
-                                state.toolInputs[call.binding.callId],
-                                state.recoveries[call.binding.callId],
-                                snapshot.approval.allowRootLongTerm,
-                                actions,
-                            )
+                        state.messages[messageIndex].parts.forEach { part ->
+                            when (part) {
+                                is ContentPart.Reasoning -> part.summary?.takeIf { it.isNotBlank() }?.let { ChatReasoning(it) }
+                                is ContentPart.ToolCall -> ToolCard(
+                                    part,
+                                    state.records[part.binding.callId],
+                                    state.toolProgress[part.binding.callId],
+                                    state.toolInputs[part.binding.callId],
+                                    state.recoveries[part.binding.callId],
+                                    snapshot.approval.allowRootLongTerm,
+                                    actions,
+                                )
+                                else -> Unit
+                            }
                         }
                     }
                 }
@@ -302,6 +500,37 @@ private fun ChatReplyArchiveCard(state: ChatState, actions: ChatUiActions) {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QaOnlyTopBanner(
+    visible: Boolean,
+    text: String,
+    onExit: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    Box(modifier) {
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(),
+            exit = fadeOut(),
+        ) {
+            Surface(
+                onClick = onExit,
+                shape = CircleShape,
+                color = colors.primaryContainer,
+                contentColor = colors.onPrimaryContainer,
+                tonalElevation = 2.dp,
+            ) {
+                Text(
+                    text,
+                    Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                )
             }
         }
     }

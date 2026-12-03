@@ -63,8 +63,8 @@ internal object VirtualDisplayProtocol {
         when (command.operation) {
             "create" -> { fields("width", "height", "dpi"); VirtualDisplaySize(integer("width", 64..4096), integer("height", 64..4096), integer("dpi", 72..960)) }
             "capture", "ping", "close" -> fields()
-            "tap", "long_press" -> { fields("x", "y", "durationMs"); coordinate("x", "y"); if ("durationMs" in a) integer("durationMs", 1..5000) }
-            "swipe" -> { fields("x1", "y1", "x2", "y2", "durationMs"); coordinate("x1", "y1"); coordinate("x2", "y2"); integer("durationMs", 1..5000) }
+            "tap", "long_press" -> { fields("x", "y", "durationMs"); coordinate("x", "y"); if ("durationMs" in a) integer("durationMs", 1..10_000) }
+            "swipe" -> { fields("x1", "y1", "x2", "y2", "durationMs"); coordinate("x1", "y1"); coordinate("x2", "y2"); integer("durationMs", 1..10_000) }
             "key" -> { fields("keyCode"); require(integer("keyCode", 0..300) in setOf(3, 4, 66, 187, 279)) }
             "input_text" -> {
                 fields("text", "submit", "mode")

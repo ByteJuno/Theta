@@ -55,7 +55,8 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
             targetWithMediaForRun = io.github.bytejuno.thetacore.chat.sharedTargetWithMediaFactory(modelTransport),
             userImageValidator = { bytes ->
                 io.github.bytejuno.thetacore.chat.validateAndDecodeAndroidUserImage(bytes)
-            })
+            },
+            autoCompactByDefault = true)
     }
     private val hostToolsOwner = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var hostToolsStartup: Deferred<HostToolExecutionService>

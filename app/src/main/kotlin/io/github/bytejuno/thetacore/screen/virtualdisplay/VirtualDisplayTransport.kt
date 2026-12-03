@@ -14,4 +14,5 @@ internal interface VirtualDisplayConnection {
     suspend fun close()
 }
 
-internal class VirtualDisplayFailure(val code: String, val mayHaveExecuted: Boolean = false) : Exception(code)
+internal class VirtualDisplayFailure(val code: String, val mayHaveExecuted: Boolean = false,
+    val priorWriteApplied: Boolean = false) : Exception(code)

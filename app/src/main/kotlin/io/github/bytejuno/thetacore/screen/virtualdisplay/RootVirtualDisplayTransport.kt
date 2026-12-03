@@ -59,7 +59,8 @@ private class RootVirtualDisplayConnection(private val process: Process, private
         runCatching { process.errorStream.use { val b = ByteArray(4096); while (it.read(b) >= 0) Unit } }
     }
     override suspend fun exchange(command: VirtualDisplayCommand, size: VirtualDisplaySize?): JsonObject {
-        val encoded = VirtualDisplayProtocol.encode(command, size)
+        val encoded = try { VirtualDisplayProtocol.encode(command, size) }
+        catch (_: Exception) { throw VirtualDisplayFailure("INVALID_COMMAND") }
         var sent = false
         try {
             return withTimeout(25_000) {

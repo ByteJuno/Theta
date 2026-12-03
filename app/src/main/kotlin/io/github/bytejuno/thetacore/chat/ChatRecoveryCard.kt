@@ -83,7 +83,8 @@ internal fun ChatRecoveryCard(state: ChatState,
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         actions.filter { it == ChatRecoveryAction.READMIT || it == ChatRecoveryAction.SUMMARIZE }.forEach { action ->
                             OutlinedButton(onClick = { confirm = action },
-                                enabled = validRecoveryWindow(action, window.toLongOrNull(), state.contextWindowTokens)) {
+                                enabled = validRecoveryWindow(action, window.toLongOrNull(), state.contextWindowTokens,
+                                    state.summaryWindowTokens, needsBudgetReadmission(state.checkpoint))) {
                                 Text(strings.get(recoveryLabel(action)))
                             }
                         }
