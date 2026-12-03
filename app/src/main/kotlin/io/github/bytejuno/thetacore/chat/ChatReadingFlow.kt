@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.chat
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -12,6 +13,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role as SemanticsRole
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.uiStrings
@@ -19,6 +21,8 @@ import io.github.bytejuno.thetacore.agent.ledger.Status
 import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.agent.run.RunState
 import io.github.bytejuno.thetacore.chat.markdown.MarkdownText
+import top.yukonga.miuix.kmp.squircle.squircleSurface
+import top.yukonga.miuix.kmp.utils.overScrollVertical
 
 private sealed interface ReadingTimelineEntry {
     val role: Role
@@ -86,7 +90,7 @@ internal fun ColumnScope.ChatReadingFlow(snapshot: ChatUiSnapshot, actions: Chat
     }
     if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
     LazyColumn(
-        Modifier.weight(1f).fillMaxWidth(),
+        Modifier.weight(1f).fillMaxWidth().then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier),
         state = listState,
         contentPadding = PaddingValues(top = 8.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(tokens.messageGap),
@@ -174,14 +178,9 @@ private fun CompletedToolGroupRow(
     ChatAssistantBody {
         Column(verticalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
             if (showAssistantLabel) ChatAssistantLabel()
-            Surface(
-                onClick = { expanded = !expanded },
-                shape = tokens.capsule,
-                color = tokens.capsuleContainer,
-                contentColor = tokens.onCapsule,
-            ) {
+            val summaryRow: @Composable () -> Unit = {
                 Row(
-                    Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+                    Modifier.heightIn(min = 48.dp).padding(horizontal = if (tokens.hyper) 14.dp else 12.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -197,6 +196,22 @@ private fun CompletedToolGroupRow(
                         tint = tokens.onCapsule,
                     )
                 }
+            }
+            if (tokens.hyper) {
+                Box(
+                    Modifier
+                        .squircleSurface(color = tokens.capsuleContainer, cornerRadius = tokens.statusCorner)
+                        .clickable(role = SemanticsRole.Button, onClick = { expanded = !expanded }),
+                ) {
+                    CompositionLocalProvider(LocalContentColor provides tokens.onCapsule) { summaryRow() }
+                }
+            } else {
+                Surface(
+                    onClick = { expanded = !expanded },
+                    shape = tokens.capsule,
+                    color = tokens.capsuleContainer,
+                    contentColor = tokens.onCapsule,
+                ) { summaryRow() }
             }
             if (expanded) {
                 Column(verticalArrangement = Arrangement.spacedBy(tokens.smallGap)) {

@@ -16,6 +16,7 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.root.RootPermissionCheck
 import io.github.bytejuno.thetacore.root.RootRuntime
 import io.github.bytejuno.thetacore.screen.*
+import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -111,7 +112,7 @@ internal fun AccessibilityEnhancementContent(granted: Boolean, enabled: Boolean,
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Text(keepAliveLabel, Modifier.weight(1f))
-            Switch(checked = enabled, onCheckedChange = toggle, enabled = !saving && (granted || enabled),
+            ThetaSwitch(checked = enabled, onCheckedChange = toggle, enabled = !saving && (granted || enabled),
                 modifier = Modifier.semantics { contentDescription = keepAliveLabel })
         }
         Text(strings.get(R.string.accessibility_enhancer_keep_alive_help), style = MaterialTheme.typography.bodySmall)

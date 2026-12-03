@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.uiStrings
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 private val composerButtonSize = 48.dp
 
@@ -58,7 +59,15 @@ internal fun ChatComposerSurface(compact: Boolean, snapshot: ChatUiSnapshot, act
                 ),
                 modifier = Modifier.size(composerButtonSize),
             ) {
-                Icon(painterResource(R.drawable.ic_chat_attach), strings.get(R.string.chat_add_attachment), Modifier.size(20.dp))
+                if (tokens.hyper) {
+                    Surface(shape = CircleShape, color = colors.surfaceContainerHigh, modifier = Modifier.size(36.dp)) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(painterResource(R.drawable.ic_chat_attach), strings.get(R.string.chat_add_attachment), Modifier.size(18.dp))
+                        }
+                    }
+                } else {
+                    Icon(painterResource(R.drawable.ic_chat_attach), strings.get(R.string.chat_add_attachment), Modifier.size(20.dp))
+                }
             }
             DropdownMenu(
                 expanded = attachments && attach,
@@ -128,13 +137,8 @@ internal fun ChatComposerSurface(compact: Boolean, snapshot: ChatUiSnapshot, act
         disabledIndicatorColor = Color.Transparent,
     )
 
-    Surface(
-        color = tokens.composerContainer,
-        shape = RoundedCornerShape(28.dp),
-        shadowElevation = 1.dp,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+    val composerBody: @Composable () -> Unit = {
+        Column(Modifier.padding(horizontal = if (tokens.hyper) 10.dp else 8.dp, vertical = if (tokens.hyper) 6.dp else 4.dp)) {
             if (state.queued != null) Column(Modifier.weight(1f, fill = false).heightIn(max = if (compact) 120.dp else 240.dp)
                 .verticalScroll(rememberScrollState())) { ChatQueueStatus(snapshot, actions) }
             if (draft.images.isNotEmpty() || draft.documents.isNotEmpty() || draft.importing) {
@@ -188,5 +192,20 @@ internal fun ChatComposerSurface(compact: Boolean, snapshot: ChatUiSnapshot, act
                 }
             }
         }
+    }
+    if (tokens.hyper) {
+        Box(
+            Modifier.fillMaxWidth()
+                .squircleSurface(color = tokens.composerContainer, cornerRadius = 24.dp),
+        ) {
+            CompositionLocalProvider(LocalContentColor provides colors.onSurface) { composerBody() }
+        }
+    } else {
+        Surface(
+            color = tokens.composerContainer,
+            shape = RoundedCornerShape(28.dp),
+            shadowElevation = 1.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) { composerBody() }
     }
 }
