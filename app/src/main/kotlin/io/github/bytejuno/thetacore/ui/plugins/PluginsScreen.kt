@@ -5,13 +5,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -25,7 +26,9 @@ import io.github.bytejuno.thetacore.plugin.*
 import io.github.bytejuno.thetacore.sdk.SettingsPage
 import io.github.bytejuno.thetacore.sdk.THETA_API_LEVEL
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
+import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.disabledContentColor
 
 /** Host-owned presentation only. Import, recovery, admission and confirmations stay in the host. */
 @Composable
@@ -49,15 +52,13 @@ internal fun PluginsScreen(
     val strings = uiStrings()
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
-    val isDark = colors.surface.luminance() < 0.5f
-    val canvas = if (isDark) colors.surface else colors.surfaceContainerLow
     // A new route always starts on All, including skip_plugins cold-start recovery.
     var discovering by rememberSaveable { mutableStateOf(false) }
     var filter by rememberSaveable { mutableStateOf(PluginFilter.ALL) }
     var environmentExpanded by rememberSaveable { mutableStateOf(false) }
     var hookExpanded by rememberSaveable { mutableStateOf(false) }
     var importing by rememberSaveable { mutableStateOf(false) }
-    Surface(Modifier.fillMaxSize(), color = canvas) {
+    Surface(Modifier.fillMaxSize(), color = colors.surface) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp, end = 12.dp, top = 4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -98,8 +99,10 @@ internal fun PluginsScreen(
                 MarketNotices(notices, reenable)
                 PluginRecoveryBanner(restorePolicy, recovery, resumeRequested, onResume)
                 if (importing || staging || recovery || dataRecoveryBlocked || error != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
-                    Button(onClick = onPick, enabled = !staging) { Text(strings.get(R.string.import_code)) }
-                    FilledTonalButton(onClick = onPickData, enabled = !staging && !dataRecoveryBlocked) {
+                    Button(onClick = onPick, enabled = !staging,
+                        colors = ButtonDefaults.buttonColors(disabledContentColor = colors.disabledContentColor)) { Text(strings.get(R.string.import_code)) }
+                    FilledTonalButton(onClick = onPickData, enabled = !staging && !dataRecoveryBlocked,
+                        colors = ButtonDefaults.filledTonalButtonColors(disabledContentColor = colors.disabledContentColor)) {
                         Text(strings.get(R.string.import_data))
                     }
                     if (staging) TextButton(onClick = onCancelReading) { Text(strings.get(R.string.cancel_reading)) }
@@ -117,9 +120,18 @@ internal fun PluginsScreen(
                 }
                 FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
                     PluginFilter.entries.forEach { item ->
-                        FilterChip(selected = filter == item, onClick = { filter = item },
-                            modifier = Modifier.heightIn(min = 48.dp).semantics { role = Role.Tab },
-                            label = { Text(strings.get(item.label)) })
+                        val selected = filter == item
+                        Surface(
+                            selected = selected, onClick = { filter = item },
+                            modifier = Modifier.semantics { role = Role.Tab },
+                            shape = CircleShape,
+                            color = if (selected) colors.secondaryContainer else Color.Transparent,
+                            contentColor = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant,
+                        ) {
+                            Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                                Text(strings.get(item.label), style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
                     }
                 }
                 if (filter.data) DataPackages(dataInventory, dataRecoveryBlocked, onToggleData, onUninstallData, onOpenData)
@@ -184,7 +196,8 @@ private fun PluginRecoveryBanner(policy: PluginRestorePolicy, recovery: Boolean,
                     else -> R.string.suspects_quarantined
                 }), style = MaterialTheme.typography.titleSmall)
                 if (policy.suspects.isNotEmpty()) Text(strings.get(R.string.suspect_plugins, policy.suspects.sorted().joinToString()))
-                TextButton(enabled = !resumeRequested, onClick = onResume) {
+                TextButton(enabled = !resumeRequested, onClick = onResume,
+                    colors = ButtonDefaults.textButtonColors(disabledContentColor = MaterialTheme.colorScheme.disabledContentColor)) {
                     Text(strings.get(if (resumeRequested) R.string.resume_saved else R.string.resume_next_start))
                 }
             }
@@ -198,11 +211,6 @@ private fun EnvironmentCard(environment: HostEnvironmentStatus, expanded: Boolea
     onRefresh: () -> Unit, onOpenAccessibility: () -> Unit) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
-    fun readinessText(key: HostRequirementKey): String = strings.get(when (environment.readiness(key)) {
-        EnvironmentReadiness.READY -> R.string.plugin_env_state_ready
-        EnvironmentReadiness.DETECTED_UNVERIFIED -> R.string.plugin_env_state_unverified
-        EnvironmentReadiness.UNAVAILABLE -> R.string.plugin_env_state_unavailable
-    })
     PluginCard {
         val state = strings.get(if (expanded) R.string.plugins_expanded else R.string.plugins_collapsed)
         Row(
@@ -225,9 +233,28 @@ private fun EnvironmentCard(environment: HostEnvironmentStatus, expanded: Boolea
                 color = colors.primary,
             )
         }
-        Text(strings.get(R.string.plugin_env_host_summary, readinessText(HostRequirementKey.ACCESSIBILITY),
-            readinessText(HostRequirementKey.SHIZUKU), readinessText(HostRequirementKey.ROOT), readinessText(HostRequirementKey.LSPOSED)),
-            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        for (key in HostRequirementKey.entries) {
+            val label = when (key) {
+                HostRequirementKey.ACCESSIBILITY -> R.string.plugin_status_accessibility
+                HostRequirementKey.SHIZUKU -> R.string.plugin_status_shizuku
+                HostRequirementKey.ROOT -> R.string.plugin_status_root
+                HostRequirementKey.LSPOSED -> R.string.plugin_status_lsposed
+            }
+            val readiness = environment.readiness(key)
+            val status = when (readiness) {
+                EnvironmentReadiness.READY -> R.string.plugin_env_state_ready
+                EnvironmentReadiness.DETECTED_UNVERIFIED -> R.string.plugin_env_state_unverified
+                EnvironmentReadiness.UNAVAILABLE -> R.string.plugin_env_state_unavailable
+            }
+            FlowRow(
+                Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+                horizontalArrangement = Arrangement.SpaceBetween,
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(strings.get(label), Modifier.padding(end = 8.dp), style = MaterialTheme.typography.bodyMedium)
+                SettingsStatusBadge(strings.get(status), positive = readiness == EnvironmentReadiness.READY)
+            }
+        }
         if (expanded) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = onRefresh) { Text(strings.get(R.string.plugin_env_refresh)) }

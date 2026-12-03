@@ -39,12 +39,13 @@ internal fun thetaBrandScheme(dark: Boolean): ColorScheme = if (dark) darkColorS
     surfaceVariant = brandColor("#1E222D"),
     onSurfaceVariant = brandColor("#A8B1C2"),
     surfaceContainerLowest = brandColor("#14171F"),
-    surfaceContainerLow = brandColor("#181B24"),
+    surfaceContainerLow = brandColor("#1B1F29"),
     surfaceContainer = brandColor("#1E222D"),
     surfaceContainerHigh = brandColor("#252A37"),
     surfaceContainerHighest = brandColor("#2E3444"),
     outline = brandColor("#636D82"),
-    outlineVariant = brandColor("#2A3040"),
+    outlineVariant = brandColor("#505969"),
+    errorContainer = brandColor("#592328"),
 ) else lightColorScheme(
     primary = brandColor("#2554C7"),
     onPrimary = Color.White,
@@ -65,12 +66,13 @@ internal fun thetaBrandScheme(dark: Boolean): ColorScheme = if (dark) darkColorS
     surfaceVariant = brandColor("#ECEFF5"),
     onSurfaceVariant = brandColor("#4B5568"),
     surfaceContainerLowest = Color.White,
-    surfaceContainerLow = brandColor("#F2F4F8"),
+    surfaceContainerLow = brandColor("#EEF1F6"),
     surfaceContainer = brandColor("#ECEFF5"),
     surfaceContainerHigh = brandColor("#E4E8F1"),
     surfaceContainerHighest = brandColor("#DCE1EC"),
     outline = brandColor("#7A8599"),
-    outlineVariant = brandColor("#E2E6EF"),
+    outlineVariant = brandColor("#ADB5C3"),
+    errorContainer = brandColor("#FFE2DE"),
 )
 
 /** Keep the host error roles when changing only the built-in brand palette. */
@@ -82,11 +84,11 @@ internal fun hyperBrandScheme(dark: Boolean): ColorScheme {
         primary = tone("#0B57D0", "#87BAFF"), onPrimary = tone("#FFFFFF", "#001E4D"),
         primaryContainer = tone("#E3EEFF", "#143266"), onPrimaryContainer = tone("#0A3685", "#DCEAFF"),
         background = canvas, surface = canvas, onBackground = text, onSurface = text,
-        onSurfaceVariant = tone("#595959", "#A6A6A6"),
-        surfaceContainerLowest = tone("#FFFFFF", "#141414"), surfaceContainerLow = tone("#F2F2F2", "#1C1C1C"),
-        surfaceContainer = tone("#EBEBEB", "#222222"), surfaceVariant = tone("#EBEBEB", "#222222"),
-        surfaceContainerHigh = tone("#E9E9E9", "#282828"), surfaceContainerHighest = tone("#E6E6E6", "#303030"),
-        outline = tone("#757575", "#8F8F8F"), outlineVariant = tone("#E2E2E2", "#303030"),
+        onSurfaceVariant = tone("#595959", "#A3A3A3"),
+        surfaceContainerLowest = tone("#FFFFFF", "#151515"), surfaceContainerLow = tone("#F3F3F3", "#1D1D1D"),
+        surfaceContainer = tone("#EFEFEF", "#242424"), surfaceVariant = tone("#EFEFEF", "#242424"),
+        surfaceContainerHigh = tone("#EAEAEA", "#2A2A2A"), surfaceContainerHighest = tone("#E5E5E5", "#303030"),
+        outline = tone("#777777", "#929292"), outlineVariant = tone("#B1B1B1", "#535353"),
     )
 }
 

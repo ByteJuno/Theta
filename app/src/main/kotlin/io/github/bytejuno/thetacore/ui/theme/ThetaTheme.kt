@@ -57,6 +57,8 @@ internal data class ThetaThemeTokens(
 
 internal val LocalThetaThemeTokens = staticCompositionLocalOf { thetaTokens(thetaBrandScheme(false)) }
 
+internal val ColorScheme.disabledContentColor: Color get() = onSurface.copy(alpha = .56f)
+
 private val ThetaTypography = Typography(
     headlineSmall = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 30.sp, letterSpacing = (-0.2).sp),
     titleLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 19.sp, lineHeight = 26.sp, letterSpacing = (-0.1).sp),

@@ -5,9 +5,9 @@ import androidx.compose.foundation.ScrollState
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onRoot
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
@@ -15,6 +15,10 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.plugin.*
+import io.github.bytejuno.thetacore.ui.theme.*
+import kotlinx.coroutines.runBlocking
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.Rule
@@ -30,11 +34,12 @@ import org.robolectric.annotation.Config
 class PluginsScreenTest {
     @get:Rule val composeRule = createEmptyComposeRule()
     private fun withScreen(staging: Boolean = false, safe: Boolean = false, fontScale: Float = 1f,
-        dark: Boolean = false, populated: Boolean = false, busy: Boolean = false,
-        data: ManagedDataRecord? = null, block: Screen.() -> Unit) {
+        dark: Boolean = false, style: UiStyle = UiStyle.MATERIAL3, populated: Boolean = false, busy: Boolean = false,
+        data: ManagedDataRecord? = null, environment: HostEnvironmentStatus = HostEnvironmentStatus(), block: Screen.() -> Unit) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {
             val activity = controller.get()
+            runBlocking { themePreferenceStore(activity).setUiStyle(style) }
             val compose = ComposeView(activity)
             activity.setContentView(compose)
             val screen = Screen(compose, composeRule)
@@ -43,10 +48,11 @@ class PluginsScreenTest {
             val manager = PluginManager(activity)
             compose.setContent {
                 CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
-                    MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
+                    ThetaTheme(systemDark = dark) {
+                        screen.style = LocalThetaThemeTokens.current.uiStyle
                         PluginsScreen(manager, { _, _ -> }, plugins, listOfNotNull(data), emptyList(), listOf("rejected.plugin").filter { safe },
                             PluginRestorePolicy(safe, safe, if (safe) setOf("suspect.plugin") else emptySet()), false,
-                            null, safe, staging, safe, HostEnvironmentStatus(),
+                            null, safe, staging, safe, environment,
                             onBack = { screen.back++ }, onResume = { screen.resume++ },
                             onRefreshEnvironment = { screen.refresh++ }, onOpenAccessibility = { screen.accessibility++ },
                             onTool = {}, onCancelReading = { screen.cancel++ }, onRetryCleanup = { screen.cleanup++ },
@@ -56,12 +62,14 @@ class PluginsScreenTest {
                     }
                 }
             }
+            composeRule.waitUntil { screen.style == style }
             screen.settle()
             screen.block()
         } finally { controller.pause().stop().destroy() }
     }
 
     private class Screen(val view: ComposeView, val rule: ComposeTestRule) {
+        var style: UiStyle? = null
         val scroll = ScrollState(0)
         var back = 0; var resume = 0; var refresh = 0; var accessibility = 0; var cancel = 0
         var removals = 0; var rollbacks = 0; var dataToggles = 0; var dataRemovals = 0
@@ -130,6 +138,9 @@ class PluginsScreenTest {
             R.string.plugins_filter_code to listOf(1, 0, 0), R.string.plugins_filter_data to listOf(0, 1, 0),
             R.string.plugins_filter_environment to listOf(0, 0, 1), R.string.plugins_filter_all to listOf(1, 1, 1))) {
             click(tab)
+            val selectedTab = matches(text(tab), true).single().config
+            assertEquals(Role.Tab, selectedTab.getOrNull(SemanticsProperties.Role))
+            assertEquals(true, selectedTab.getOrNull(SemanticsProperties.Selected))
             assertEquals(sections, listOf(count(R.string.code_packages), count(R.string.data_packages), count(R.string.plugin_env_host_title)))
             assertEquals(1, count(R.string.plugin_env_advisory_notice))
         }
@@ -150,6 +161,40 @@ class PluginsScreenTest {
         assertTrue(disabled(R.string.import_code)); assertTrue(disabled(R.string.import_data))
         click(R.string.cancel_reading); click(R.string.retry_import_cleanup)
         assertEquals(1, cancel); assertEquals(1, cleanup)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun englishEnvironmentRowsPairNamesWithReadiness() = verifyEnvironment(false)
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "zh-rCN-w320dp-h640dp-mdpi")
+    fun chineseEnvironmentRowsAtLargeFont() = verifyEnvironment(true)
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun hyperEnglishEnvironmentRowsPairNamesWithReadiness() = verifyEnvironment(false, UiStyle.HYPER)
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "zh-rCN-w320dp-h640dp-mdpi")
+    fun hyperChineseEnvironmentRowsAtLargeFont() = verifyEnvironment(true, UiStyle.HYPER)
+
+    private fun verifyEnvironment(dark: Boolean, style: UiStyle = UiStyle.MATERIAL3) = withScreen(
+        dark = dark, style = style, fontScale = if (dark) 1.6f else 1f,
+        environment = HostEnvironmentStatus(accessibilityEnabled = true, shizukuAvailable = true)) {
+        click(R.string.plugins_filter_environment)
+        scroll.dispatchRawDelta(-scroll.value.toFloat())
+        settle()
+        for ((label, status) in listOf(
+            R.string.plugin_status_accessibility to R.string.plugin_env_state_ready,
+            R.string.plugin_status_shizuku to R.string.plugin_env_state_unverified,
+            R.string.plugin_status_root to R.string.plugin_env_state_unavailable,
+            R.string.plugin_status_lsposed to R.string.plugin_env_state_unavailable,
+        )) {
+            val row = matches(text(label), true).single()
+            assertEquals(listOf(text(label), text(status)), row.config[SemanticsProperties.Text].map { it.text })
+        }
+        System.getenv("THETA_PLUGIN_UI_EVIDENCE")?.let { dir ->
+            File(dir, "plugins-${style.name.lowercase()}-${if (dark) "zh-dark-large" else "en-light"}.png").outputStream().use {
+                check(rule.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+            }
+        }
     }
 
     @Test fun safeModeDefaultsToAllAndKeepsRecoveryActionsAcrossFilters() = withScreen(safe = true, populated = true) {

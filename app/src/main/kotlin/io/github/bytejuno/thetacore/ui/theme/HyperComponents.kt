@@ -157,14 +157,18 @@ internal fun ThetaTonalButton(
     cornerRadius: Dp = 16.dp,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
     if (!LocalThetaThemeTokens.current.hyper) {
-        FilledTonalButton(onClick = onClick, modifier = modifier, enabled = enabled, shape = CircleShape, content = content)
+        FilledTonalButton(
+            onClick = onClick, modifier = modifier, enabled = enabled, shape = CircleShape,
+            colors = ButtonDefaults.filledTonalButtonColors(disabledContentColor = colors.disabledContentColor),
+            content = content,
+        )
         return
     }
-    val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
     val container = if (isDark) colors.surfaceContainerHigh else colors.surfaceContainerHighest
-    val contentColor = if (enabled) colors.onSurface else colors.onSurfaceVariant.copy(alpha = 0.5f)
+    val contentColor = if (enabled) colors.onSurface else colors.disabledContentColor
     MiuixButton(
         onClick = onClick,
         modifier = modifier.heightIn(min = 48.dp),
@@ -174,7 +178,7 @@ internal fun ThetaTonalButton(
             color = container,
             disabledColor = container.copy(alpha = 0.5f),
             contentColor = colors.onSurface,
-            disabledContentColor = colors.onSurfaceVariant.copy(alpha = 0.5f),
+            disabledContentColor = colors.disabledContentColor,
         ),
     ) {
         CompositionLocalProvider(LocalContentColor provides contentColor) { content() }
