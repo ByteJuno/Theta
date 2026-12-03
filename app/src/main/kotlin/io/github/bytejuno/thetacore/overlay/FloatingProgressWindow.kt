@@ -2,6 +2,7 @@ package io.github.bytejuno.thetacore.overlay
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
@@ -12,6 +13,7 @@ import android.graphics.RectF
 import android.graphics.SweepGradient
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.text.TextUtils
 import android.view.*
 import android.view.animation.LinearInterpolator
@@ -259,6 +261,7 @@ internal class FloatingProgressView(
     internal val status = TextView(context)
     internal val subtitle = TextView(context)
     private val chevron = ChevronIndicatorView(context)
+    private val controlsDivider = View(context)
     private val controlsRow = LinearLayout(context)
     internal val supplementButton = Button(context)
     internal val openButton = Button(context)
@@ -332,26 +335,43 @@ internal class FloatingProgressView(
         header.addView(chevron, LayoutParams(context.dp(18), context.dp(18)).apply { marginStart = context.dp(4) })
         addView(header, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
+        // Subtle hairline divider shown when expanded controls or supplement input is visible
+        controlsDivider.apply {
+            setBackgroundColor(if (dark) Color.argb(30, 255, 255, 255) else Color.argb(20, 20, 26, 42))
+            visibility = GONE
+        }
+        addView(controlsDivider, LayoutParams(LayoutParams.MATCH_PARENT, 1.coerceAtLeast(context.dp(1) / 2)).apply {
+            marginStart = context.dp(14)
+            marginEnd = context.dp(14)
+            bottomMargin = context.dp(10)
+        })
+
         // Row 2: Expandable control buttons (Supplement / Open / Stop)
+        // Disable baseline alignment so mixed CJK + Latin labels never stagger vertically.
         controlsRow.apply {
             orientation = HORIZONTAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(context.dp(10), 0, context.dp(10), context.dp(10))
+            isBaselineAligned = false
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(context.dp(12), 0, context.dp(12), context.dp(12))
             visibility = GONE
         }
         styleActionButton(
             button = supplementButton,
             label = context.getString(R.string.floating_progress_supplement),
-            bgColor = if (dark) Color.rgb(52, 55, 66) else Color.rgb(236, 239, 246),
-            textColor = if (dark) Color.rgb(235, 238, 245) else Color.rgb(32, 36, 48),
+            bgColor = if (dark) Color.rgb(50, 54, 66) else Color.rgb(240, 242, 248),
+            strokeColor = if (dark) Color.argb(36, 255, 255, 255) else Color.argb(24, 24, 32, 54),
+            textColor = if (dark) Color.rgb(235, 238, 245) else Color.rgb(32, 37, 50),
+            rippleColor = if (dark) Color.argb(48, 255, 255, 255) else Color.argb(32, 24, 32, 54),
         ) {
             setSupplementMode(true)
         }
         styleActionButton(
             button = openButton,
             label = context.getString(R.string.floating_progress_open_short),
-            bgColor = if (dark) Color.rgb(42, 54, 82) else Color.rgb(232, 239, 255),
-            textColor = if (dark) Color.rgb(154, 188, 255) else Color.rgb(37, 84, 199),
+            bgColor = if (dark) Color.argb(235, 37, 52, 86) else Color.rgb(232, 240, 255),
+            strokeColor = if (dark) Color.argb(72, 130, 174, 255) else Color.argb(48, 37, 84, 199),
+            textColor = if (dark) Color.rgb(154, 192, 255) else Color.rgb(29, 78, 216),
+            rippleColor = if (dark) Color.argb(56, 154, 192, 255) else Color.argb(38, 37, 84, 199),
         ) {
             setExpanded(false)
             open()
@@ -359,18 +379,21 @@ internal class FloatingProgressView(
         styleActionButton(
             button = stopButton,
             label = context.getString(R.string.floating_progress_stop),
-            bgColor = if (dark) Color.rgb(92, 36, 34) else Color.rgb(252, 232, 230),
-            textColor = if (dark) Color.rgb(255, 180, 171) else Color.rgb(197, 34, 31),
+            bgColor = if (dark) Color.argb(235, 86, 36, 38) else Color.rgb(254, 236, 235),
+            strokeColor = if (dark) Color.argb(72, 255, 138, 130) else Color.argb(46, 217, 45, 32),
+            textColor = if (dark) Color.rgb(255, 168, 162) else Color.rgb(197, 34, 31),
+            rippleColor = if (dark) Color.argb(56, 255, 168, 162) else Color.argb(38, 197, 34, 31),
         ) {
             task?.let(stop)
         }
         val gap = context.dp(8)
-        controlsRow.addView(supplementButton, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginEnd = gap })
-        controlsRow.addView(openButton, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginEnd = gap })
-        controlsRow.addView(stopButton, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        val actionHeight = context.dp(48)
+        controlsRow.addView(supplementButton, LayoutParams(0, actionHeight, 1f).apply { marginEnd = gap })
+        controlsRow.addView(openButton, LayoutParams(0, actionHeight, 1f).apply { marginEnd = gap })
+        controlsRow.addView(stopButton, LayoutParams(0, actionHeight, 1f))
         addView(controlsRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
-        // Row 3: Inline supplement input panel (Eta-style OverlaySupplementInput)
+        // Row 3: Inline supplement input panel
         supplementPanel.apply {
             orientation = VERTICAL
             setPadding(context.dp(12), 0, context.dp(12), context.dp(12))
@@ -397,40 +420,68 @@ internal class FloatingProgressView(
         })
         val inputActions = LinearLayout(context).apply {
             orientation = HORIZONTAL
-            gravity = Gravity.END
+            isBaselineAligned = false
+            gravity = Gravity.CENTER_VERTICAL
         }
         styleActionButton(
             button = cancelSupplementButton,
             label = context.getString(R.string.floating_progress_cancel),
-            bgColor = if (dark) Color.rgb(52, 55, 66) else Color.rgb(236, 239, 246),
+            bgColor = if (dark) Color.rgb(50, 54, 66) else Color.rgb(240, 242, 248),
+            strokeColor = if (dark) Color.argb(36, 255, 255, 255) else Color.argb(24, 24, 32, 54),
             textColor = if (dark) Color.rgb(220, 224, 235) else Color.rgb(55, 60, 74),
+            rippleColor = if (dark) Color.argb(48, 255, 255, 255) else Color.argb(32, 24, 32, 54),
         ) { setSupplementMode(false) }
         styleActionButton(
             button = sendSupplementButton,
             label = context.getString(R.string.floating_progress_send),
             bgColor = Color.rgb(37, 84, 199),
+            strokeColor = Color.argb(48, 255, 255, 255),
             textColor = Color.WHITE,
+            rippleColor = Color.argb(64, 255, 255, 255),
         ) { submitSupplement() }
-        inputActions.addView(cancelSupplementButton, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginEnd = gap })
-        inputActions.addView(sendSupplementButton, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        inputActions.addView(cancelSupplementButton, LayoutParams(0, actionHeight, 1f).apply { marginEnd = gap })
+        inputActions.addView(sendSupplementButton, LayoutParams(0, actionHeight, 1f))
         supplementPanel.addView(inputActions, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         addView(supplementPanel, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     }
 
-    private fun styleActionButton(button: Button, label: String, bgColor: Int, textColor: Int, onClick: () -> Unit) {
+    private fun styleActionButton(
+        button: Button,
+        label: String,
+        bgColor: Int,
+        strokeColor: Int,
+        textColor: Int,
+        rippleColor: Int,
+        onClick: () -> Unit,
+    ) {
+        val radius = context.dp(15).toFloat()
+        val strokeWidth = context.dp(1).coerceAtLeast(1)
+        val content = GradientDrawable().apply {
+            setColor(bgColor)
+            cornerRadius = radius
+            setStroke(strokeWidth, strokeColor)
+        }
+        val mask = GradientDrawable().apply {
+            setColor(Color.WHITE)
+            cornerRadius = radius
+        }
         button.apply {
             text = label
-            textSize = 12.5f
+            textSize = 13f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             isAllCaps = false
+            maxLines = 1
+            isSingleLine = true
+            ellipsize = TextUtils.TruncateAt.END
+            includeFontPadding = false
+            gravity = Gravity.CENTER
+            stateListAnimator = null
+            elevation = 0f
             minHeight = context.dp(48); minimumHeight = context.dp(48)
-            minWidth = context.dp(56); minimumWidth = context.dp(56)
-            setPadding(context.dp(12), context.dp(6), context.dp(12), context.dp(6))
+            minWidth = context.dp(48); minimumWidth = context.dp(48)
+            setPadding(context.dp(8), 0, context.dp(8), 0)
             setTextColor(textColor)
-            background = GradientDrawable().apply {
-                setColor(bgColor)
-                cornerRadius = context.dp(20).toFloat()
-            }
+            background = RippleDrawable(ColorStateList.valueOf(rippleColor), content, mask)
             setOnClickListener { onClick() }
         }
     }
@@ -496,9 +547,14 @@ internal class FloatingProgressView(
     private fun syncExpansionVisibility() {
         val needsAttention = task?.needsAttention == true
         val showControls = (expanded || needsAttention) && !supplementMode
+        controlsDivider.visibility = if (showControls || supplementMode) VISIBLE else GONE
         controlsRow.visibility = if (showControls) VISIBLE else GONE
-        supplementButton.visibility = if (supplement != null && !needsAttention) VISIBLE else GONE
-        openButton.visibility = if (needsAttention) GONE else VISIBLE
+        val showSupplement = supplement != null && !needsAttention
+        val showOpen = !needsAttention
+        supplementButton.visibility = if (showSupplement) VISIBLE else GONE
+        openButton.visibility = if (showOpen) VISIBLE else GONE
+        (supplementButton.layoutParams as? LayoutParams)?.marginEnd = if (showSupplement && (showOpen || stopButton.visibility == VISIBLE)) context.dp(8) else 0
+        (openButton.layoutParams as? LayoutParams)?.marginEnd = if (showOpen) context.dp(8) else 0
         supplementPanel.visibility = if (supplementMode) VISIBLE else GONE
         chevron.visibility = if (needsAttention) GONE else VISIBLE
         chevron.setExpanded(expanded)
@@ -561,11 +617,14 @@ internal class FloatingProgressView(
             ?: resources.displayMetrics.widthPixels
         val mode = MeasureSpec.getMode(widthMeasureSpec)
         val limit = if (mode == MeasureSpec.UNSPECIFIED) screen else minOf(screen, MeasureSpec.getSize(widthMeasureSpec))
-        val targetMax = if (supplementMode || expanded) context.dp(296) else context.dp(256)
+        val showExpandedCard = expanded || supplementMode || task?.needsAttention == true
         val spec = if (mode == MeasureSpec.EXACTLY) {
             MeasureSpec.makeMeasureSpec(minOf(context.dp(320), limit).coerceAtLeast(1), MeasureSpec.EXACTLY)
+        } else if (showExpandedCard) {
+            val targetWidth = minOf(context.dp(304), (limit - context.dp(24)).coerceAtLeast(minOf(limit, context.dp(220)))).coerceAtLeast(1)
+            MeasureSpec.makeMeasureSpec(targetWidth, MeasureSpec.EXACTLY)
         } else {
-            val maxWidth = minOf(targetMax, (limit - context.dp(24)).coerceAtLeast(minOf(limit, context.dp(200)))).coerceAtLeast(1)
+            val maxWidth = minOf(context.dp(256), (limit - context.dp(24)).coerceAtLeast(minOf(limit, context.dp(200)))).coerceAtLeast(1)
             MeasureSpec.makeMeasureSpec(maxWidth, MeasureSpec.AT_MOST)
         }
         super.onMeasure(spec, heightMeasureSpec)

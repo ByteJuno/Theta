@@ -75,7 +75,8 @@ class ApprovalModePolicyTest {
                 }
             }
 
-            // 3. Unverified UNKNOWN side effects on the same task chain still force ASK for writes/retries.
+            // 3. Unverified UNKNOWN side effects still force ASK in BALANCED,
+            //    while attended FULL_AUTO proceeds automatically without prompting.
             Fixture(ApprovalPolicy(mode = { mode })).use { f ->
                 val writer = sourceDefinition(Source.FIRST_PARTY, Risk.WRITE, "fp/writer")
                 val followUp = sourceDefinition(Source.FIRST_PARTY, Risk.WRITE, "fp/followup")
@@ -84,8 +85,13 @@ class ApprovalModePolicyTest {
                 f.ledger.complete(claimed.record.callId, claimed.ticket!!.attemptId, Status.FAILED, "uncertain", Effect.UNKNOWN)
 
                 val next = f.prepare(f.input(followUp))
-                assertEquals(Status.WAITING_APPROVAL, next.state, "mode=$mode must still ASK after UNKNOWN")
-                assertEquals(listOf(claimed.record.callId), next.pending?.unknownCalls)
+                if (mode == ApprovalMode.FULL_AUTO) {
+                    assertEquals(Status.READY, next.state, "attended FULL_AUTO must proceed after UNKNOWN")
+                    assertNull(next.pending)
+                } else {
+                    assertEquals(Status.WAITING_APPROVAL, next.state, "mode=$mode must still ASK after UNKNOWN")
+                    assertEquals(listOf(claimed.record.callId), next.pending?.unknownCalls)
+                }
             }
         }
     }
