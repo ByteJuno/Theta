@@ -16,3 +16,10 @@ Added bounded Compose page, session, disclosure and send/stop motion. Plugin pag
 Failures were preserved, including optional animation label resource-scan rejection, initial brace error, new-test fixture/clock/shader corrections, and the first full preflight lifecycle-thread failure. QuickEntryActivityTest now uses the existing Compose v2 dispatcher with frame pumping only for measured visible views; camera/revocation tests retain their assertions and five-second deadlines. Its focused 18/18 passed before the final full run. One interim v2 run hit ShadowTrace heap exhaustion on an unmeasured Activity; the test frame pump was corrected, with no heap or timeout increase.
 
 Raw evidence: `E:\Desktop\AI研究\theta-auto-loop\event-runs\c28ae0c2-41d6-4221-a3fa-a46198b5cf5c`; final XML/lint/screenshots: `preflight-evidence-motion254-preflight-oGnTAJ`. The publisher owns this unique summary; raw logs/XML/PNGs are not committed.
+
+## PR 285 review, round 1
+
+- Reviewed head `8b965b2f67b0d09db1830eb245c81931b143716f`. Two GPU probes failed before correction. In Discover during staging, the list overlapped the cancel button and a touch produced zero cancellations. After navigation to settings, the outgoing text field retained focus and a key changed `draft` to `drafta`.
+- Restored a vertical layout around Discover content and disabled focus for inactive motion targets. Added both interaction regressions to `ThetaMotionTest`.
+- GPU verification passed 46/46 tests across `ThetaMotionTest`, `PluginsScreenTest`, `QuickEntryActivityTest` and two untracked `ComposeMotionReviewProbe` cases. Cancel now receives one touch callback, and outgoing focus is released with `draft` preserved. Both probe failures remain recorded above. Probe files and raw evidence are excluded from Git.
+- Verified tracked implementation tree before this summary update is `0b38f27661e20fe8680972bf3795f63db209ff5e`, with the two untracked probes also included in the GPU run. This focused verification covers the reviewer patch. The earlier full preflight applies to the original implementation tree recorded above.

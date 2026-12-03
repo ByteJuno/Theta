@@ -7,6 +7,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
@@ -17,6 +19,8 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.chat.*
 import io.github.bytejuno.thetacore.provider.ModelSelectionState
+import io.github.bytejuno.thetacore.plugin.*
+import io.github.bytejuno.thetacore.ui.plugins.PluginsScreen
 import io.github.bytejuno.thetacore.settings.*
 import org.junit.Assert.*
 import org.junit.Rule
@@ -216,6 +220,70 @@ class ThetaMotionTest {
             rule.mainClock.advanceTimeBy(200)
             rule.onNodeWithText("Theta").assertDoesNotExist()
         }
+    }
+
+    @Test fun discoverDownloadKeepsCancelAboveList() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            activity.getSharedPreferences("market-source", 0).edit()
+                .putString("url", "https://example.invalid/index.json").apply()
+            val manager = PluginManager(activity)
+            var staging by mutableStateOf(false)
+            var cancelled = 0
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                MaterialTheme {
+                    PluginsScreen(manager, { _, _ -> }, emptyList(), emptyList(), emptyList(), emptyList(),
+                        PluginRestorePolicy(false, false, emptySet()), false, null, false, staging, false,
+                        HostEnvironmentStatus(), onBack = {}, onResume = {}, onRefreshEnvironment = {},
+                        onOpenAccessibility = {}, onTool = {}, onCancelReading = { cancelled++ },
+                        onRetryCleanup = {}, onOpen = {}, onPick = {}, onPickData = {}, onOpenData = {},
+                        onToggleData = {}, onUninstallData = {}, onToggle = {}, onUninstall = {},
+                        onRollback = {}, onRemoveRejected = {})
+                }
+            } })
+            rule.onNodeWithText(activity.getString(R.string.market_discover)).performClick()
+            rule.runOnIdle { staging = true }
+            rule.waitForIdle()
+            val cancel = rule.onNodeWithText(activity.getString(R.string.cancel))
+            val first = rule.onNodeWithText(activity.getString(R.string.market_invalid))
+            val cancelBounds = cancel.fetchSemanticsNode().boundsInRoot
+            val firstBounds = first.fetchSemanticsNode().boundsInRoot
+            cancel.performTouchInput { click() }
+            assertTrue("Download cancel must precede the discovery list", cancelBounds.bottom <= firstBounds.top)
+            assertEquals("Visible cancel must accept a touch", 1, cancelled)
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun outgoingSettingsPageStopsKeyboardInput() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val navigator = SettingsNavigator()
+            var text by mutableStateOf("")
+            var focused = false
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                MaterialTheme {
+                    SettingsRouteMotion(navigator.navigation) { destination ->
+                        if (destination == null) {
+                            Column(Modifier.fillMaxSize()) {
+                                TextField(text, { text = it }, Modifier.onFocusChanged { focused = it.isFocused })
+                                Button({ navigator.open(SettingsDestination.HOME) }) { Text("Open settings") }
+                            }
+                        } else SettingsPage("Settings", navigator::back) { Text("Settings body") }
+                    }
+                }
+            } })
+            rule.onNode(hasSetTextAction()).performTextInput("draft")
+            assertTrue(focused)
+            rule.mainClock.autoAdvance = false
+            rule.onNodeWithText("Open settings").performTouchInput { click() }
+            repeat(3) { rule.mainClock.advanceTimeByFrame() }
+            rule.waitForIdle()
+            rule.onRoot().performKeyInput { pressKey(Key.A) }
+            assertFalse("Outgoing page must release input focus", focused)
+            assertEquals("draft", text)
+        } finally { rule.mainClock.autoAdvance = true; controller.pause().stop().destroy() }
     }
 
     private fun snapshot() = ChatUiSnapshot(ChatState(loading = false, sessionId = "one",

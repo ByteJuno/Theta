@@ -7,6 +7,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -68,7 +69,8 @@ internal val LocalThetaPageActive = compositionLocalOf { true }
 internal fun ThetaMotionTarget(active: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val effective = active && LocalThetaPageActive.current
     CompositionLocalProvider(LocalThetaPageActive provides effective) {
-        Box(modifier.then(if (effective) Modifier else Modifier.clearAndSetSemantics {}.pointerInput(Unit) {
+        Box(modifier.then(if (effective) Modifier else Modifier.focusProperties { canFocus = false }
+            .clearAndSetSemantics {}.pointerInput(Unit) {
             awaitPointerEventScope {
                 while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
             }

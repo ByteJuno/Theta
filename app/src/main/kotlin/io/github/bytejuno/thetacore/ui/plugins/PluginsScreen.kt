@@ -91,8 +91,10 @@ internal fun PluginsScreen(
             }
             ThetaSelectionFade(discovering to filter, Modifier.weight(1f).fillMaxWidth()) {
                 if (discovering) {
-                    MarketDiscoverRoute(manager.market, inventory, notices, reenable, staging, dataRecoveryBlocked,
-                        error, onMarketStage, onCancelReading)
+                    Column(Modifier.fillMaxSize()) {
+                        MarketDiscoverRoute(manager.market, inventory, notices, reenable, staging, dataRecoveryBlocked,
+                            error, onMarketStage, onCancelReading)
+                    }
                 } else {
                     // Exactly one vertical scroll owner; filters wrap instead of creating a second scroll node.
                     Column(Modifier.fillMaxSize().verticalScroll(scrollState)
