@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.memory
 
+import io.github.bytejuno.thetacore.ui.theme.ThetaPageWindow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -261,7 +262,7 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit) {
         if ((page?.usage?.count ?: 0) > 0) TextButton(onClick = { clear = true }, enabled = !busy,
             modifier = Modifier.fillMaxWidth()) { Text(strings.get(R.string.memory_clear)) }
     }
-    if (clear || deleteId != null) AlertDialog(onDismissRequest = { if (!busy) { clear = false; deleteId = null } },
+    if (clear || deleteId != null) ThetaPageWindow { AlertDialog(onDismissRequest = { if (!busy) { clear = false; deleteId = null } },
         title = { Text(strings.get(if (clear) R.string.memory_clear else R.string.memory_delete)) },
         text = { Column { Text(strings.get(if (clear) R.string.memory_clear_confirm else R.string.memory_delete_confirm))
             error?.let { Text(strings.get(it), color = MaterialTheme.colorScheme.error) } } },
@@ -269,5 +270,5 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit) {
             val all = clear; val id = deleteId
             mutate(R.string.memory_deleted) { if (all) store.clear() else store.delete(requireNotNull(id)) }
         }) { Text(strings.get(R.string.memory_confirm)) } },
-        dismissButton = { TextButton(enabled = !busy, onClick = { clear = false; deleteId = null }) { Text(strings.get(R.string.memory_cancel)) } })
+        dismissButton = { TextButton(enabled = !busy, onClick = { clear = false; deleteId = null }) { Text(strings.get(R.string.memory_cancel)) } }) }
 }

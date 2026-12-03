@@ -1,5 +1,7 @@
 package io.github.bytejuno.thetacore
 
+import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
+import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.PowerManager
@@ -87,9 +89,9 @@ internal fun BackgroundDiagnosticsContent(exempt: Boolean?, settingsUnavailable:
             .semantics { stateDescription = description }) {
             Text(strings.get(R.string.system_settings_background_help), Modifier.weight(1f, fill = false))
             Spacer(Modifier.width(8.dp))
-            Icon(painterResource(R.drawable.ic_settings_chevron), null, Modifier.size(18.dp).rotate(if (expanded) 90f else 0f))
+            ThetaExpandChevron(expanded, Modifier.size(18.dp))
         }
-        if (expanded) SettingsHintText(strings.get(R.string.background_vendor_hint))
+        ThetaExpandable(expanded) { SettingsHintText(strings.get(R.string.background_vendor_hint)) }
         if (!notificationsGranted) {
             SettingsCard {
                 Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {

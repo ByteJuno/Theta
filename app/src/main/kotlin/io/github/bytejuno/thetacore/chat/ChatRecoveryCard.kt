@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.chat
 
+import io.github.bytejuno.thetacore.ui.theme.ThetaPageWindow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -109,7 +110,7 @@ internal fun ChatRecoveryCard(state: ChatState,
         }
     }
     val selected = confirm
-    if (selected != null && token != null && selected in actions) AlertDialog(
+    if (selected != null && token != null && selected in actions) ThetaPageWindow { AlertDialog(
         onDismissRequest = { confirm = null },
         title = { Text(strings.get(recoveryLabel(selected))) },
         text = {
@@ -129,5 +130,5 @@ internal fun ChatRecoveryCard(state: ChatState,
             recover(token, selected, window.toLongOrNull(), true)
         }) { Text(strings.get(R.string.checkpoint_confirm)) } },
         dismissButton = { TextButton(onClick = { confirm = null }) { Text(strings.get(R.string.checkpoint_cancel)) } },
-    )
+    ) }
 }

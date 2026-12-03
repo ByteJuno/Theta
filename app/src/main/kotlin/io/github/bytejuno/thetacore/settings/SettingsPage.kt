@@ -36,7 +36,7 @@ internal fun SettingsPage(
     val scroll = rememberScrollState()
     var titleHeight by remember { mutableIntStateOf(1) }
     val collapse = if (tokens.hyper) (scroll.value.toFloat() / titleHeight).coerceIn(0f, 1f) else 1f
-    BackHandler { if (canGoBack) onBack() }
+    BackHandler(enabled = io.github.bytejuno.thetacore.ui.theme.LocalThetaPageActive.current) { if (canGoBack) onBack() }
     Surface(Modifier.fillMaxSize(), color = canvas) {
         Column(Modifier.fillMaxSize().imePadding()) {
             Row(

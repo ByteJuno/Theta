@@ -6,7 +6,7 @@ import android.view.View
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.semantics.*
 import android.os.Looper
 import org.robolectric.Shadows.shadowOf
@@ -65,10 +65,12 @@ class PendingShareBinding : org.robolectric.shadows.ShadowContextImpl() {
 @Config(application = ThetaApplication::class, shadows = [QuickEntryTestApplication::class], sdk = [33],
     qualifiers = "en-w400dp-h800dp-mdpi")
 class QuickEntryActivityTest {
+    // Queue IO completions on the test UI dispatcher; v1 can recompose on an IO worker.
     @get:Rule val compose = createEmptyComposeRule()
     private var renderedView: View? = null
     private fun pump() {
         androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        if (renderedView != null) compose.mainClock.advanceTimeByFrame()
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(32))
         renderedView?.let { view ->
             view.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
@@ -539,6 +541,7 @@ class QuickEntryActivityTest {
             if (expanded) action = QuickEntryContract.ACTION_FULL_CHAT
         }
         val first = Robolectric.buildActivity(MainActivity::class.java, intent).setup().visible()
+        renderedView = first.get().window.decorView
         val saved = Bundle()
         val requestCode: Int
         try {
@@ -554,6 +557,7 @@ class QuickEntryActivityTest {
         } finally { first.pause().stop().destroy() }
         val restored = Robolectric.buildActivity(MainActivity::class.java, intent)
             .create(saved).start().restoreInstanceState(saved).resume().visible()
+        renderedView = restored.get().window.decorView
         try {
             compose.waitForIdle()
             val bitmap = android.graphics.Bitmap.createBitmap(2, 2, android.graphics.Bitmap.Config.ARGB_8888)
@@ -570,6 +574,7 @@ class QuickEntryActivityTest {
     @Test fun restoredExpansionDoesNotOverrideLaterPluginNavigation() {
         val intent = Intent(host, MainActivity::class.java).setAction(QuickEntryContract.ACTION_FULL_CHAT)
         val first = Robolectric.buildActivity(MainActivity::class.java, intent).setup().visible()
+        renderedView = first.get().window.decorView
         val saved = Bundle()
         try {
             compose.onNodeWithContentDescription(host.getString(R.string.chat_open_drawer)).performClick()
@@ -590,11 +595,15 @@ class QuickEntryActivityTest {
     @Test fun expandingClosesCodePageAndClearsItsJournal() = checkExpansion(false)
     @Test fun expandingClosesDataPageAndClearsItsJournal() = checkExpansion(true)
 
-    private fun checkExpansion(data: Boolean) {
+    @Test fun revokedCodePageDisposesWithoutWaitingForHostAnimation() = checkExpansion(false, revoke = true)
+    @Test fun revokedDataPageDisposesWithoutWaitingForHostAnimation() = checkExpansion(true, revoke = true)
+
+    private fun checkExpansion(data: Boolean, revoke: Boolean = false) {
         val restored = scope.launch { host.plugins.restore() }
         await { restored.isCompleted }
         owner.composerDrafts[session].edit("keep my draft")
         owner.composerDrafts.checkpoint()
+        var disposed = false
         val pageId = if (data) "test.entrydata" else "test.entrycode"
         if (data) {
             val bytes = ByteArrayOutputStream().also { output -> ZipOutputStream(output).use { zip ->
@@ -615,7 +624,10 @@ class QuickEntryActivityTest {
             context.register(object : SettingsPage {
                 override val id = "entry-page"
                 override val title = "Open code page"
-                @Composable override fun Content() { Text("Code page visible") }
+                @Composable override fun Content() {
+                    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { disposed = true } }
+                    Text("Code page visible")
+                }
             })
             context.activateExtensions()
             host.plugins.plugins.add(ManagedPlugin(PluginManifest(pageId, "Code page", "1", 1, 1, "test.Entry"), PluginState())
@@ -630,9 +642,21 @@ class QuickEntryActivityTest {
             compose.onNodeWithText(label).performScrollTo().performClick()
             if (data) compose.onNodeWithText(host.getString(R.string.data_plain_text_notice)).assertExists()
             else compose.onNodeWithText("Code page visible").assertExists()
-            controller.newIntent(Intent(host, MainActivity::class.java).setAction(QuickEntryContract.ACTION_FULL_CHAT))
-            repeat(10) { pump() }
-            compose.onNodeWithText("keep my draft").assertExists()
+            if (revoke) {
+                compose.mainClock.autoAdvance = false
+                compose.runOnIdle {
+                    if (data) host.plugins.dataPlugins.clear() else host.plugins.plugins.clear()
+                    androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+                }
+                compose.mainClock.advanceTimeByFrame()
+                compose.mainClock.advanceTimeByFrame()
+                compose.waitForIdle()
+                if (!data) assertTrue("Revoked code must dispose in the next composition", disposed)
+            } else {
+                controller.newIntent(Intent(host, MainActivity::class.java).setAction(QuickEntryContract.ACTION_FULL_CHAT))
+                repeat(10) { pump() }
+                compose.onNodeWithText("keep my draft").assertExists()
+            }
             if (data) compose.onNodeWithText(host.getString(R.string.data_plain_text_notice)).assertDoesNotExist()
             else compose.onNodeWithText("Code page visible").assertDoesNotExist()
             assertEquals(session, owner.state.value.sessionId)

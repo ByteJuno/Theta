@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.chat
 
+import io.github.bytejuno.thetacore.ui.theme.ThetaPageWindow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -57,7 +58,7 @@ internal fun ScheduledRecoveryCards(state: ChatState, resolve: (String, String, 
                 }
             }
         }
-        confirmation?.let { resolution -> AlertDialog(
+        confirmation?.let { resolution -> ThetaPageWindow { AlertDialog(
             onDismissRequest = { confirmation = null },
             title = { Text(strings.get(R.string.automation_review_effects)) },
             text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -70,6 +71,6 @@ internal fun ScheduledRecoveryCards(state: ChatState, resolve: (String, String, 
                 resolve(record.callId, item.request.id, resolution)
             }) { Text(strings.get(R.string.checkpoint_confirm)) } },
             dismissButton = { TextButton(onClick = { confirmation = null }) { Text(strings.get(R.string.cancel)) } },
-        ) }
+        ) } }
     } }
 }
