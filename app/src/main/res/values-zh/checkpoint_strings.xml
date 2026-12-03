@@ -10,6 +10,7 @@
     <string name="checkpoint_current_window">当前模型窗口：%1$d 个 token</string>
     <string name="checkpoint_selected_window">所选模型窗口：%1$d 个 token</string>
     <string name="checkpoint_window_help">请输入 1,024–1,000,000 个 token。更大窗口重试要求大于当前窗口；此设置不会扩大服务商的实际容量。</string>
+    <string name="checkpoint_window_unchanged">当前窗口和摘要配置未变化，请先调大上下文窗口或更改摘要设置后再试。</string>
     <string name="checkpoint_details">检查点技术详情</string>
     <string name="checkpoint_identifier">检查点：%1$s</string>
     <string name="checkpoint_run">暂停运行：%1$s</string>

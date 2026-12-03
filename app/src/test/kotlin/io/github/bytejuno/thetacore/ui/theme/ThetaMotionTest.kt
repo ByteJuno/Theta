@@ -137,6 +137,64 @@ class ThetaMotionTest {
         }
     }
 
+    @Test fun readingNavigationSurvivesSessionMotion() = readingNavigation(false, 1f)
+
+    @Test @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
+    fun readingNavigationSurvivesSessionMotionInChineseLargeText() = readingNavigation(true, 1.6f)
+
+    private fun readingNavigation(dark: Boolean, scale: Float) {
+        val messages = listOf(
+            message(Role.USER, textPart("First question")),
+            message(Role.ASSISTANT, textPart("First answer")),
+            message(Role.USER, textPart("Second question")),
+            message(Role.ASSISTANT, reasoningPart("Intermediate reasoning", null), textPart("Second answer")),
+        )
+        var snapshot by mutableStateOf(snapshot().copy(chat = ChatState(
+            loading = false, sessionId = "one", messages = messages, messageOffset = 4,
+        )))
+        screen(content = {
+            val colors = thetaBrandScheme(dark)
+            CompositionLocalProvider(LocalThetaThemeTokens provides thetaTokens(colors).copy(
+                uiStyle = if (dark) UiStyle.HYPER else UiStyle.MATERIAL3),
+                LocalDensity provides Density(1f, scale),
+                top.yukonga.miuix.kmp.squircle.LocalSquircleEnabled provides squircleShaderSupported) {
+                MaterialTheme(colorScheme = colors) {
+                    Surface { Column(Modifier.fillMaxSize()) { ChatReadingFlow(snapshot, actions()) } }
+                }
+            }
+        }) { activity ->
+            val original = rule.onNodeWithText("Second question").fetchSemanticsNode().id
+            rule.onNodeWithText(activity.getString(R.string.chat_nav_outline_count, 2)).performClick()
+            rule.onNodeWithText(activity.getString(R.string.chat_nav_qa_only)).performClick()
+            // Selecting a turn closes the outline and returns to the same animated timeline.
+            rule.onNode(hasText("Second question") and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().performClick()
+            rule.onNodeWithText(activity.getString(R.string.chat_nav_qa_only_banner)).assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.chat_show_reasoning)).assertDoesNotExist()
+            assertEquals(original, rule.onNodeWithText("Second question").fetchSemanticsNode().id)
+            System.getenv("THETA_MOTION_EVIDENCE")?.let { directory ->
+                File(directory, "reading-${if (dark) "zh-dark-large" else "en-light"}.png").outputStream().use {
+                    check(rule.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                }
+            }
+            rule.runOnIdle {
+                snapshot = snapshot.copy(chat = snapshot.chat.copy(
+                    messages = listOf(message(Role.USER, textPart("Earlier question")),
+                        message(Role.ASSISTANT, textPart("Earlier answer"))) + messages,
+                    messageOffset = 2,
+                ))
+            }
+            rule.onNodeWithText(activity.getString(R.string.chat_nav_qa_only_banner)).assertIsDisplayed()
+            assertEquals("Prepending history must retain the current composition", original,
+                rule.onNodeWithText("Second question").fetchSemanticsNode().id)
+            rule.runOnIdle { snapshot = snapshot.copy(chat = snapshot.chat.copy(sessionId = "two")) }
+            rule.onNodeWithText(activity.getString(R.string.chat_nav_qa_only_banner)).assertDoesNotExist()
+            rule.onAllNodesWithText("Second answer").assertCountEquals(1)
+            rule.onNodeWithText(activity.getString(R.string.chat_show_reasoning)).assertIsDisplayed()
+            assertNotEquals(original, rule.onNodeWithText("Second question").fetchSemanticsNode().id)
+        }
+    }
+
     @Test fun reasoningAndSendStopKeepOnlyCurrentActions() {
         var active by mutableStateOf(false)
         var sends = 0
