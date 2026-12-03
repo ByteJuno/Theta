@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="notification_access_title">Notification access</string>
-    <string name="notification_access_ready">Ready</string>
-    <string name="notification_access_off">Not enabled</string>
+    <string name="notification_access_ready">Granted</string>
+    <string name="notification_access_off">Not granted</string>
     <string name="notification_open_settings">Open notification access settings</string>
     <string name="notification_history_toggle">Notification history reading</string>
     <string name="notification_privacy">Off by default. Requires Android notification access and this switch. When both are enabled, the assistant can read new notifications in balanced and unattended modes unless restricted in Tool Rules. Recent notifications stay in memory (up to 100); read results may enter chat history and be sent to your chosen model. Sensitive notifications are filtered where detectable, but filtering cannot recognize every secret.</string>

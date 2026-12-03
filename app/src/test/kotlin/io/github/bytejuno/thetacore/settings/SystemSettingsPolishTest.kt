@@ -1,0 +1,260 @@
+package io.github.bytejuno.thetacore.settings
+
+import android.app.Application
+import android.app.LocaleManager
+import android.os.LocaleList
+import androidx.activity.ComponentActivity
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.unit.Density
+import io.github.bytejuno.thetacore.*
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.notification.*
+import io.github.bytejuno.thetacore.overlay.FloatingProgressSettingsContent
+import io.github.bytejuno.thetacore.root.RootPermissionState
+import io.github.bytejuno.thetacore.storage.AesGcmSecretCipher
+import io.github.bytejuno.thetacore.ui.theme.thetaBrandScheme
+import io.github.bytejuno.thetacore.voice.*
+import io.github.bytejuno.thetacore.web.*
+import kotlinx.coroutines.*
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.nio.file.Files
+import javax.crypto.KeyGenerator
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [33], qualifiers = "en-w360dp-h640dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class SystemSettingsPolishTest {
+    @get:Rule val rule = createEmptyComposeRule()
+
+    private fun screen(large: Boolean = false, content: @Composable () -> Unit, block: (ComponentActivity) -> Unit) {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            activity.setContentView(ComposeView(activity).apply {
+                setContent {
+                    CompositionLocalProvider(LocalDensity provides Density(1f, if (large) 1.6f else 1f)) {
+                        MaterialTheme(colorScheme = thetaBrandScheme(large)) { content() }
+                    }
+                }
+            })
+            rule.waitForIdle()
+            block(activity)
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    private fun capture(name: String) {
+        System.getenv("THETA_SYSTEM_UI_EVIDENCE")?.let { dir ->
+            File(dir, "$name.png").outputStream().use {
+                check(rule.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+            }
+        }
+    }
+
+    @Test fun followingSystemShowsResolvedEnglish() = language("English", false)
+    @Test @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
+    fun followingSystemShowsResolvedChineseAtLargeFont() = language("简体中文", true)
+    @Test @Config(qualifiers = "fr-w360dp-h640dp-mdpi")
+    fun unsupportedSystemLanguageReportsActualEnglishFallback() = language("English", false)
+
+    private fun language(expected: String, large: Boolean) {
+        screen(large, { SettingsPage(uiStrings().get(R.string.language_title), {}) { AppLanguageSetting(false) } }) { activity ->
+            val manager = activity.getSystemService(LocaleManager::class.java)
+            assertTrue(manager.applicationLocales.isEmpty)
+            rule.onNodeWithText(activity.getString(R.string.system_settings_active_language, expected)).assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.language_system)).assertIsSelected()
+            capture("language-${activity.resources.configuration.locales[0].language}")
+            rule.onNodeWithText(activity.getString(R.string.language_en)).performClick()
+            assertEquals("en", manager.applicationLocales[0].language)
+            manager.applicationLocales = LocaleList.getEmptyLocaleList()
+        }
+    }
+
+    private class Output : SpeechOutput {
+        var text = ""
+        var rate = 0f
+        var closes = 0
+        lateinit var finished: (Boolean) -> Unit
+        override fun speak(text: String, rate: Float, finished: (Boolean) -> Unit) {
+            this.text = text; this.rate = rate; this.finished = finished
+        }
+        override fun close() { closes++ }
+    }
+
+    @Test fun voiceRatePreviewStopsOnRateChangeDisableAndExit() {
+        var preference by mutableStateOf(VoicePreference())
+        var visible by mutableStateOf(true)
+        val engines = mutableListOf<Output>()
+        screen(content = {
+            if (visible) VoiceSettingsContent(preference, false, { preference = it(preference) }, {},
+                { Output().also(engines::add) })
+        }) { activity ->
+            fun node(id: Int) = rule.onNodeWithText(activity.getString(id))
+            rule.onNodeWithText("1.0×").assertIsDisplayed()
+            for (id in listOf(R.string.system_settings_voice_slow, R.string.system_settings_voice_standard, R.string.system_settings_voice_fast))
+                node(id).assertIsDisplayed()
+            node(R.string.system_settings_voice_preview).performClick()
+            assertEquals(1f, engines.last().rate, 0f)
+            assertEquals(activity.getString(R.string.system_settings_voice_sample), engines.last().text)
+            rule.onNode(hasProgressBarRangeInfo(androidx.compose.ui.semantics.ProgressBarRangeInfo(100f, 50f..200f, 5)))
+                .performSemanticsAction(SemanticsActions.SetProgress) { it(125f) }
+            rule.onNodeWithText("1.25×").assertIsDisplayed()
+            assertEquals(125, preference.ratePercent)
+            assertEquals(1, engines.first().closes)
+            node(R.string.system_settings_voice_preview).performClick()
+            assertEquals(1.25f, engines.last().rate, 0f)
+            node(R.string.voice_stop_read).performClick()
+            assertEquals(1, engines.last().closes)
+            node(R.string.system_settings_voice_preview).performClick()
+            node(R.string.voice_enable).performClick()
+            node(R.string.system_settings_voice_preview).assertIsNotEnabled()
+            assertEquals(1, engines.last().closes)
+            node(R.string.voice_enable).performClick()
+            node(R.string.system_settings_voice_preview).performClick()
+            rule.runOnIdle { visible = false }
+            rule.waitForIdle()
+            assertEquals(1, engines.last().closes)
+            rule.runOnIdle { engines.last().finished(false) }
+            node(R.string.system_settings_voice_unavailable).assertDoesNotExist()
+        }
+    }
+
+    @Test fun missingEngineAndInitializationFailureShowFriendlyFeedback() {
+        var missing = true
+        val engine = Output()
+        screen(content = { VoiceSettingsContent(VoicePreference(), false, {}, {}, {
+            if (missing) throw IllegalStateException("No TTS engine") else engine
+        }) }) { activity ->
+            val preview = rule.onNodeWithText(activity.getString(R.string.system_settings_voice_preview))
+            preview.performClick()
+            rule.onNodeWithText(activity.getString(R.string.system_settings_voice_unavailable)).assertIsDisplayed()
+            missing = false
+            preview.performClick()
+            rule.runOnIdle { engine.finished(false) }
+            rule.onNodeWithText(activity.getString(R.string.system_settings_voice_unavailable)).assertIsDisplayed()
+            assertEquals(1, engine.closes)
+            capture("voice-unavailable-en")
+        }
+    }
+
+    @Test @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
+    fun voiceControlsRemainReachableAtLargeFont() {
+        screen(true, { VoiceSettingsContent(VoicePreference(ratePercent = 125), false, {}, {}, { Output() }) }) { activity ->
+            rule.onNodeWithText("1.25×").assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.system_settings_voice_preview)).performScrollTo().assertIsDisplayed()
+            capture("voice-zh-dark-large")
+        }
+    }
+
+    @Test fun overlaySeparatesFeatureFromPermissionAndShowsThreeInstructions() = overlay(false)
+    @Test @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
+    fun overlayInstructionsRemainReachableAtLargeFont() = overlay(true)
+
+    private fun overlay(large: Boolean) {
+        var enabled by mutableStateOf(true)
+        var permission by mutableStateOf(false)
+        var opens = 0
+        screen(large, { FloatingProgressSettingsContent(enabled, permission, false, { enabled = it }, { opens++ }, {}) }) { activity ->
+            fun node(id: Int) = rule.onNodeWithText(activity.getString(id))
+            node(R.string.system_settings_overlay_feature).assertIsDisplayed()
+            node(R.string.system_settings_on).assertIsDisplayed()
+            node(R.string.system_settings_not_granted).assertIsDisplayed()
+            node(R.string.floating_progress_grant).performScrollTo().performClick()
+            assertEquals(1, opens)
+            capture("overlay-status-$large")
+            for (id in listOf(R.string.system_settings_overlay_when, R.string.system_settings_overlay_return, R.string.system_settings_overlay_stop))
+                node(id).performScrollTo().assertIsDisplayed()
+            capture("overlay-instructions-$large")
+            node(R.string.system_settings_overlay_feature).performScrollTo().performClick()
+            node(R.string.system_settings_off).assertIsDisplayed()
+            rule.runOnIdle { permission = true }
+            node(R.string.system_settings_granted).performScrollTo().assertIsDisplayed()
+            node(R.string.floating_progress_grant).assertDoesNotExist()
+            assertFalse(enabled)
+        }
+    }
+
+    @Test fun backgroundHelpStartsCollapsedAndFailureKeepsManualRoute() = background(false)
+    @Test @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
+    fun backgroundHelpExpandsAtLargeFont() = background(true)
+
+    private fun background(large: Boolean) {
+        var failed by mutableStateOf(false)
+        screen(large, { SettingsPage(uiStrings().get(R.string.background_title), {}) {
+            BackgroundDiagnosticsContent(true, failed, true, { failed = true }, {})
+        } }) { activity ->
+            fun node(id: Int) = rule.onNodeWithText(activity.getString(id))
+            node(R.string.system_settings_background_exempt).assertIsDisplayed()
+            node(R.string.background_vendor_hint).assertDoesNotExist()
+            val help = node(R.string.system_settings_background_help)
+            help.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, activity.getString(R.string.system_settings_collapsed)))
+            capture("background-collapsed-$large")
+            help.performClick()
+            node(R.string.background_vendor_hint).performScrollTo().assertIsDisplayed()
+            capture("background-expanded-$large")
+            help.performScrollTo().performClick()
+            node(R.string.background_vendor_hint).assertDoesNotExist()
+            node(R.string.background_open_settings).performScrollTo().performClick()
+            node(R.string.background_manual_path).performScrollTo().assertIsDisplayed()
+        }
+    }
+
+    @Test fun searxngKeepsLabelAndExampleWhenEditing() = runBlocking {
+        val directory = Files.createTempDirectory("system-settings-web").toFile()
+        val job = SupervisorJob()
+        val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val store = WebSearchSettingsStore(directory, AesGcmSecretCipher("fixture") { key }, CoroutineScope(job + Dispatchers.IO))
+        try {
+            screen(content = { WebSearchSettingsScreen(store) {} }) { activity ->
+                val searx = rule.onNodeWithText(activity.getString(R.string.web_searxng))
+                rule.waitUntil { rule.onAllNodes(hasText(activity.getString(R.string.web_searxng)) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+                searx.performClick()
+                rule.onNode(hasSetTextAction()).performScrollTo().performTextInput("https://search.example.org/search")
+                rule.onNodeWithText(activity.getString(R.string.web_endpoint)).assertIsDisplayed()
+                rule.onNodeWithText(activity.getString(R.string.system_settings_search_endpoint_example)).assertIsDisplayed()
+                capture("web-searxng-en")
+                rule.onNodeWithText(activity.getString(R.string.web_save)).performScrollTo().performClick()
+                rule.waitUntil { rule.onAllNodesWithText(activity.getString(R.string.web_saved)).fetchSemanticsNodes().isNotEmpty() }
+                assertEquals(SearchBackend.SEARXNG, runBlocking { store.read().value!!.backend })
+            }
+        } finally { job.cancelAndJoin(); directory.deleteRecursively() }
+    }
+
+    @Test @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
+    fun permissionCardsDistinguishLocalActionsFromExternalSettings() {
+        var root = 0; var external = 0
+        screen(true, { DevicePermissionsContent(DevicePermissionsStatus(false, true, false), RootPermissionState(), false,
+            {}, { root++ }, { external++ }, { external++ }, notificationContent = {
+                NotificationPermissionContent(NotificationAccessState(), false, null, { external++ }, {}, {})
+            }, accessibilityContent = {
+                AccessibilityEnhancementContent(false, false, false, false, null, "adb fixture", {}, {}, {})
+            }) }) { activity ->
+            fun node(id: Int) = rule.onNodeWithText(activity.getString(id))
+            node(R.string.device_root_check).performScrollTo().performClick()
+            assertEquals(1, root); assertEquals(0, external)
+            capture("permissions-root-zh-dark-large")
+            for (id in listOf(R.string.device_accessibility_open, R.string.device_overlay_open, R.string.notification_open_settings)) {
+                val button = node(id).performScrollTo()
+                button.assert(hasContentDescription(activity.getString(R.string.system_settings_external)))
+                button.performClick()
+            }
+            assertEquals(3, external)
+            capture("permissions-notifications-zh-dark-large")
+        }
+    }
+}

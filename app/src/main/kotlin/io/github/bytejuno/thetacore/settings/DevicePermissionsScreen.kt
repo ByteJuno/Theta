@@ -64,11 +64,14 @@ internal fun DevicePermissionsContent(status: DevicePermissionsStatus, checkStat
 ) {
     val strings = uiStrings()
     SettingsPage(strings.get(R.string.device_permissions_title), back) {
-        PermissionCard(R.string.device_control_title, status.control.label, status.control != DeviceControlReadiness.NOT_READY) {
+        PermissionCard(R.string.device_control_title,
+            if (status.control != DeviceControlReadiness.NOT_READY) R.string.system_settings_ready else R.string.system_settings_not_ready,
+            status.control != DeviceControlReadiness.NOT_READY) {
+            if (status.control != DeviceControlReadiness.NOT_READY) Text(strings.get(status.control.label), style = MaterialTheme.typography.bodySmall)
             Text(strings.get(R.string.device_permissions_advisory), style = MaterialTheme.typography.bodySmall)
         }
         PermissionCard(R.string.device_root_title,
-            if (status.root) R.string.device_root_confirmed else R.string.device_root_unconfirmed, status.root) {
+            if (status.root) R.string.system_settings_ready else R.string.system_settings_not_ready, status.root) {
             Text(strings.get(R.string.device_root_explicit), style = MaterialTheme.typography.bodySmall)
             val rootActionLabel = strings.get(when {
                 checkState.checking -> R.string.device_root_checking
@@ -99,13 +102,13 @@ internal fun DevicePermissionsContent(status: DevicePermissionsStatus, checkStat
             }
         }
         PermissionCard(R.string.device_accessibility_title,
-            if (status.accessibility) R.string.device_accessibility_ready else R.string.device_accessibility_not_ready, status.accessibility) {
-            OutlinedButton(onClick = openAccessibility) { Text(strings.get(R.string.device_accessibility_open)) }
+            if (status.accessibility) R.string.system_settings_ready else R.string.system_settings_not_ready, status.accessibility) {
+            SystemSettingsButton(strings.get(R.string.device_accessibility_open), openAccessibility)
             accessibilityContent()
         }
         PermissionCard(R.string.device_overlay_title, when (status.overlay) {
-            true -> R.string.settings_allowed
-            false -> R.string.settings_off
+            true -> R.string.system_settings_granted
+            false -> R.string.system_settings_not_granted
             null -> R.string.settings_status_unknown
         }, status.overlay == true) {
             Text(strings.get(when (status.overlay) {
@@ -113,7 +116,7 @@ internal fun DevicePermissionsContent(status: DevicePermissionsStatus, checkStat
                 false -> R.string.device_overlay_denied
                 null -> R.string.device_overlay_unknown
             }), style = MaterialTheme.typography.bodySmall)
-            OutlinedButton(onClick = openOverlay) { Text(strings.get(R.string.device_overlay_open)) }
+            SystemSettingsButton(strings.get(R.string.device_overlay_open), openOverlay)
         }
         notificationContent()
         if (settingsFailed) Text(strings.get(R.string.device_settings_failed), color = MaterialTheme.colorScheme.error)
@@ -129,27 +132,9 @@ internal val DeviceControlReadiness.label: Int get() = when (this) {
 @Composable
 internal fun PermissionCard(title: Int, state: Int, ready: Boolean, content: @Composable ColumnScope.() -> Unit) {
     val tokens = LocalThetaThemeTokens.current
-    val colors = MaterialTheme.colorScheme
     SettingsCard {
         Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            FlowRow(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(uiStrings().get(title), style = MaterialTheme.typography.titleMedium)
-                Surface(
-                    shape = androidx.compose.foundation.shape.CircleShape,
-                    color = if (ready) colors.primaryContainer else colors.surfaceContainerHigh,
-                    contentColor = if (ready) colors.onPrimaryContainer else colors.onSurfaceVariant,
-                ) {
-                    Text(
-                        uiStrings().get(state),
-                        Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                    )
-                }
-            }
+            PermissionStatusHeading(uiStrings().get(title), uiStrings().get(state), ready)
             content()
         }
     }

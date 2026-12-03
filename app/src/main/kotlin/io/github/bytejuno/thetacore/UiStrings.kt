@@ -5,9 +5,6 @@ import android.content.res.Configuration
 import android.content.res.Resources
 import android.os.LocaleList
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
@@ -74,6 +71,8 @@ internal fun AppLanguageSetting(showTitle: Boolean = true) {
     // No configChanges interception or manual restart: Android recreates the Activity.
     val selected = manager.applicationLocales.let { if (it.isEmpty) "" else it[0].language }
     val builtins = listOf("" to R.string.language_system, "zh" to R.string.language_zh, "en" to R.string.language_en)
+    // Read the resolved host resource, not the first requested locale (which may be unsupported).
+    val activeLanguage = stringResource(R.string.system_settings_language_name)
     Column {
         if (showTitle) SettingsSectionTitle(uiStrings().get(R.string.language_title))
         SettingsCard {
@@ -81,6 +80,8 @@ internal fun AppLanguageSetting(showTitle: Boolean = true) {
                 SettingsRadioRow(
                     label = stringResource(label),
                     selected = choices.selected == null && selected == tag,
+                    subtitle = if (tag.isEmpty() && choices.selected == null && selected.isEmpty())
+                        stringResource(R.string.system_settings_active_language, activeLanguage) else null,
                     onClick = {
                         choices.choose(null)
                         manager.applicationLocales = LocaleList.forLanguageTags(tag)
