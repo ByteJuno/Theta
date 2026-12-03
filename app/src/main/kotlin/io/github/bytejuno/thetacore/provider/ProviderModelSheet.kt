@@ -21,6 +21,10 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaChoiceIndicator
+import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
+import androidx.compose.ui.graphics.Color
+import top.yukonga.miuix.kmp.basic.Card as MiuixCard
+import top.yukonga.miuix.kmp.basic.CardDefaults as MiuixCardDefaults
 
 internal enum class ModelPurpose(val title: Int) {
     CHAT(R.string.providers_chat_binding), IMAGE(R.string.providers_image_binding);
@@ -87,7 +91,8 @@ internal fun ProviderModelSheet(
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = fieldBg,
                             unfocusedContainerColor = fieldBg,
-                            unfocusedBorderColor = colors.outlineVariant,
+                            focusedBorderColor = if (tokens.hyper) colors.primary else colors.primary,
+                            unfocusedBorderColor = if (tokens.hyper) Color.Transparent else colors.outlineVariant,
                         ),
                     )
                 }
@@ -109,13 +114,23 @@ internal fun ProviderModelSheet(
                 }
             }
             if (manage != null) {
-                FilledTonalButton(
-                    enabled = !busy,
-                    onClick = manage,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                ) {
-                    Text(strings.get(R.string.chat_profile_manage))
+                if (tokens.hyper) {
+                    ThetaTonalButton(
+                        enabled = !busy,
+                        onClick = manage,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                    ) {
+                        Text(strings.get(R.string.chat_profile_manage))
+                    }
+                } else {
+                    FilledTonalButton(
+                        enabled = !busy,
+                        onClick = manage,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                    ) {
+                        Text(strings.get(R.string.chat_profile_manage))
+                    }
                 }
             } else {
                 Spacer(Modifier.height(8.dp))
@@ -130,10 +145,46 @@ private fun ModelChoiceRow(label: String, provider: String?, selected: Boolean, 
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
     val unselectedBg = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest
+    if (tokens.hyper) {
+        MiuixCard(
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = tokens.cardCorner,
+            colors = MiuixCardDefaults.defaultColors(
+                color = unselectedBg,
+                contentColor = colors.onSurface,
+            ),
+        ) {
+            Row(
+                Modifier.fillMaxWidth()
+                    .selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = select)
+                    .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (selected) colors.primary else colors.onSurface,
+                    )
+                    provider?.let {
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                }
+                ThetaChoiceIndicator(selected, enabled)
+            }
+        }
+        return
+    }
     Surface(
-        shape = if (tokens.hyper) tokens.cardShape else RoundedCornerShape((14 * tokens.cornerScale).dp),
+        shape = RoundedCornerShape((14 * tokens.cornerScale).dp),
         color = if (selected) colors.primaryContainer else unselectedBg,
-        border = if (tokens.hyper) null else BorderStroke(
+        border = BorderStroke(
             width = if (selected) 1.2.dp else 0.7.dp,
             color = if (selected) colors.primary else colors.outlineVariant.copy(alpha = 0.7f),
         ),

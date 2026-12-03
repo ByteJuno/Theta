@@ -2,6 +2,7 @@ package io.github.bytejuno.thetacore.chat
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -11,6 +12,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role as SemanticsRole
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
@@ -18,6 +20,8 @@ import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.chat.markdown.MarkdownText
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 internal fun ContentPart.isVisibleReplyContent(): Boolean = when (this) {
     is ContentPart.Text -> text.isNotBlank()
@@ -53,13 +57,29 @@ internal fun ChatMessage(message: Message, snapshot: ChatUiSnapshot, actions: Ch
         horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Surface(
-            color = tokens.userBubbleContainer,
-            contentColor = tokens.onUserBubble,
-            shape = tokens.bubbleShape,
-            modifier = Modifier.widthIn(max = 520.dp).padding(start = 48.dp),
-        ) {
-            Box(Modifier.padding(horizontal = 15.dp, vertical = 10.dp)) { body() }
+        if (tokens.hyper) {
+            Box(
+                Modifier.widthIn(max = 520.dp).padding(start = 48.dp)
+                    .squircleSurface(
+                        color = tokens.userBubbleContainer,
+                        topStart = tokens.bubbleCorner,
+                        topEnd = tokens.bubbleCorner,
+                        bottomStart = tokens.bubbleCorner,
+                        bottomEnd = (8 * tokens.cornerScale).dp,
+                    )
+                    .padding(horizontal = 16.dp, vertical = 11.dp),
+            ) {
+                CompositionLocalProvider(LocalContentColor provides tokens.onUserBubble) { body() }
+            }
+        } else {
+            Surface(
+                color = tokens.userBubbleContainer,
+                contentColor = tokens.onUserBubble,
+                shape = tokens.bubbleShape,
+                modifier = Modifier.widthIn(max = 520.dp).padding(start = 48.dp),
+            ) {
+                Box(Modifier.padding(horizontal = 15.dp, vertical = 10.dp)) { body() }
+            }
         }
         if (showActions) ChatMessageActions(message, snapshot, actions)
     } else ChatAssistantBody {
@@ -77,12 +97,8 @@ internal fun ChatReasoning(summary: String) {
     val colors = MaterialTheme.colorScheme
     val tokens = LocalThetaThemeTokens.current
     var expanded by rememberSaveable { mutableStateOf(false) }
-    Surface(
-        onClick = { expanded = !expanded },
-        shape = tokens.capsule,
-        color = tokens.capsuleContainer,
-    ) {
-        Column(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+    val inner: @Composable () -> Unit = {
+        Column(Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
@@ -107,6 +123,21 @@ internal fun ChatReasoning(summary: String) {
             }
         }
     }
+    if (tokens.hyper) {
+        Box(
+            Modifier
+                .squircleSurface(color = tokens.capsuleContainer, cornerRadius = tokens.cardCorner)
+                .clickable(role = SemanticsRole.Button, onClick = { expanded = !expanded }),
+        ) {
+            CompositionLocalProvider(LocalContentColor provides tokens.onCapsule) { inner() }
+        }
+    } else {
+        Surface(
+            onClick = { expanded = !expanded },
+            shape = tokens.capsule,
+            color = tokens.capsuleContainer,
+        ) { inner() }
+    }
 }
 
 @Composable
@@ -123,10 +154,9 @@ internal fun ChatWelcome(needsProvider: Boolean, actions: ChatUiActions) {
             color = colors.onSurface, textAlign = TextAlign.Center)
         Text(strings.get(if (needsProvider) R.string.reading_welcome_setup else R.string.reading_welcome_detail),
             style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
-        if (needsProvider) Button(
+        if (needsProvider) ThetaPrimaryButton(
             onClick = actions.providers,
-            shape = RoundedCornerShape(14.dp),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+            cornerRadius = 16.dp,
         ) {
             Text(strings.get(R.string.providers_connect))
         }

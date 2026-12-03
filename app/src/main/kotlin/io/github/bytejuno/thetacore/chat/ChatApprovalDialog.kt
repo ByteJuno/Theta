@@ -13,6 +13,8 @@ import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SettingsLink
 import io.github.bytejuno.thetacore.settings.SettingsPage
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaChoiceIndicator
+import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
@@ -185,7 +187,7 @@ internal fun ChatApprovalDialog(host: ThetaApplication, onClose: () -> Unit, onT
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Switch(
+                        ThetaSwitch(
                             checked = saved.allowRootLongTerm,
                             onCheckedChange = ::applyRootLongTerm,
                             enabled = !busy,
@@ -223,19 +225,22 @@ private fun ApprovalModeOptionCard(
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val tokens = LocalThetaThemeTokens.current
     SettingsCard {
         Row(
             modifier = Modifier.fillMaxWidth().selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onClick).padding(14.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.Top,
+            verticalAlignment = if (tokens.hyper) Alignment.CenterVertically else Alignment.Top,
         ) {
-            RadioButton(selected = selected, onClick = null, enabled = enabled)
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(title, style = MaterialTheme.typography.titleSmall)
+            if (!tokens.hyper) ThetaChoiceIndicator(selected = selected, enabled = enabled)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall,
+                    color = if (tokens.hyper && selected) colors.primary else colors.onSurface)
                 if (recommended) SettingsStatusBadge(uiStrings().get(R.string.settings_recommended), positive = false)
                 Text(description, style = MaterialTheme.typography.bodySmall,
                     color = if (warning) colors.error else colors.onSurfaceVariant)
             }
+            if (tokens.hyper) ThetaChoiceIndicator(selected = selected, enabled = enabled)
         }
     }
 }

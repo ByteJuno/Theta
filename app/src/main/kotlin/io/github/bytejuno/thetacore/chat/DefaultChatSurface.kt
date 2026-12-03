@@ -27,6 +27,10 @@ import io.github.bytejuno.thetacore.agent.ledger.ApprovalMode
 import io.github.bytejuno.thetacore.sdk.ExternalSessionGroup
 import io.github.bytejuno.thetacore.sdk.ExternalSessionItem
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaConfirmDialog
+import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
+import top.yukonga.miuix.kmp.squircle.squircleSurface
+import top.yukonga.miuix.kmp.utils.overScrollVertical
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -102,7 +106,7 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
         BoxWithConstraints {
             ModalDrawerSheet(
                 modifier = Modifier.width(minOf(316.dp, maxWidth * .84f)).fillMaxHeight(),
-                drawerContainerColor = if (tokens.hyper) tokens.composerContainer else colors.surfaceContainerLow,
+                drawerContainerColor = if (tokens.hyper) tokens.canvas else colors.surfaceContainerLow,
                 drawerShape = RoundedCornerShape(topEnd = tokens.drawerCorner, bottomEnd = tokens.drawerCorner),
             ) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -114,20 +118,33 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
                         SessionGroupManager(state.groups, enabled, actions)
                     }
                     DrawerSearch(query, drawer.isOpen) { if (it.length <= 512) query = it }
-                    FilledTonalButton(
-                        onClick = { closeDrawer(actions.newSession) },
-                        enabled = enabled,
-                        shape = CircleShape,
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = colors.primaryContainer,
-                            contentColor = colors.onPrimaryContainer,
-                        ),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    ) {
-                        Icon(painterResource(R.drawable.ic_chat_new), null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(strings.get(R.string.chat_new), style = MaterialTheme.typography.labelLarge)
+                    if (tokens.hyper) {
+                        ThetaPrimaryButton(
+                            onClick = { closeDrawer(actions.newSession) },
+                            enabled = enabled,
+                            cornerRadius = 16.dp,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(painterResource(R.drawable.ic_chat_new), null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(strings.get(R.string.chat_new), style = MaterialTheme.typography.labelLarge)
+                        }
+                    } else {
+                        FilledTonalButton(
+                            onClick = { closeDrawer(actions.newSession) },
+                            enabled = enabled,
+                            shape = CircleShape,
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = colors.primaryContainer,
+                                contentColor = colors.onPrimaryContainer,
+                            ),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        ) {
+                            Icon(painterResource(R.drawable.ic_chat_new), null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(strings.get(R.string.chat_new), style = MaterialTheme.typography.labelLarge)
+                        }
                     }
                     SessionGroupFilters(state, enabled, actions.selectGroup)
                     if (!enabled) Text(
@@ -137,7 +154,7 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
                     )
                 }
                 LazyColumn(
-                    Modifier.weight(1f),
+                    Modifier.weight(1f).then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
@@ -358,17 +375,33 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
         }
     }
     if (modelSheet) ChatModelSheet(snapshot, actions) { modelSheet = false }
-    deleting?.let { id -> AlertDialog(onDismissRequest = { deleting = null },
-        title = { Text(strings.get(R.string.chat_delete_session)) },
-        text = { Text(strings.get(R.string.chat_delete_session_confirm)) },
-        confirmButton = { TextButton(enabled = enabled, onClick = { deleting = null; actions.deleteSession(id) }) {
-            Text(strings.get(R.string.chat_delete_session))
-        } }, dismissButton = { TextButton(onClick = { deleting = null }) { Text(strings.get(R.string.chat_close)) } }) }
+    deleting?.let { id ->
+        ThetaConfirmDialog(
+            title = strings.get(R.string.chat_delete_session),
+            message = strings.get(R.string.chat_delete_session_confirm),
+            confirmLabel = strings.get(R.string.chat_delete_session),
+            dismissLabel = strings.get(R.string.chat_close),
+            confirmEnabled = enabled,
+            destructive = true,
+            onConfirm = { deleting = null; actions.deleteSession(id) },
+            onDismiss = { deleting = null },
+        )
+    }
 }
 
 @Composable
 private fun DrawerFooterIcon(icon: Int) {
+    val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
+    if (tokens.hyper) {
+        Box(
+            Modifier.size(34.dp).squircleSurface(color = colors.primary.copy(alpha = 0.12f), cornerRadius = 11.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(icon), null, Modifier.size(18.dp), tint = colors.primary)
+        }
+        return
+    }
     Surface(
         shape = RoundedCornerShape(10.dp),
         color = colors.primaryContainer.copy(alpha = 0.55f),
@@ -383,8 +416,9 @@ private fun DrawerFooterIcon(icon: Int) {
 @Composable
 private fun DrawerSearch(query: String, open: Boolean, change: (String) -> Unit) {
     val label = uiStrings().get(R.string.chat_search_sessions)
+    val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
-    val fieldColor = colors.surfaceContainerHigh
+    val fieldColor = if (tokens.hyper) tokens.composerContainer else colors.surfaceContainerHigh
     var editing by remember(open) { mutableStateOf(false) }
     if (editing) {
         val requester = remember { FocusRequester() }

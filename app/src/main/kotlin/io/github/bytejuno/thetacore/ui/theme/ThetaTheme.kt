@@ -13,6 +13,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import top.yukonga.miuix.kmp.squircle.LocalSquircleEnabled
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** Internal semantic tokens; safety colors always come from Material's error scheme. */
 internal data class ThetaThemeTokens(
@@ -31,21 +33,25 @@ internal data class ThetaThemeTokens(
     val pageInset: Dp = 16.dp,
 ) {
     val hyper get() = uiStyle == UiStyle.HYPER
-    val contentGap get() = if (hyper) 16.dp else 12.dp
+    val contentGap get() = if (hyper) 14.dp else 12.dp
     val borderWidth get() = if (hyper) 0.dp else 0.7.dp
     fun cardBorder(color: Color) = if (hyper) null else androidx.compose.foundation.BorderStroke(borderWidth, color)
     val sheetCorner get() = if (hyper) 28.dp else 26.dp
     val sheetShape get() = RoundedCornerShape(topStart = sheetCorner, topEnd = sheetCorner)
     val drawerCorner get() = if (hyper) 26.dp else 24.dp
-    val capsule get() = RoundedCornerShape(((if (hyper) 26 else 24) * cornerScale).dp)
+    val capsuleCorner get() = ((if (hyper) 22 else 24) * cornerScale).dp
+    val capsule get() = RoundedCornerShape(capsuleCorner)
+    val bubbleCorner get() = (20 * cornerScale).dp
     val bubbleShape get() = RoundedCornerShape(
-        topStart = (20 * cornerScale).dp,
-        topEnd = (20 * cornerScale).dp,
-        bottomStart = (20 * cornerScale).dp,
+        topStart = bubbleCorner,
+        topEnd = bubbleCorner,
+        bottomStart = bubbleCorner,
         bottomEnd = (6 * cornerScale).dp,
     )
-    val cardShape get() = RoundedCornerShape(((if (hyper) 20 else 18) * cornerScale).dp)
-    val statusShape get() = RoundedCornerShape((12 * cornerScale).dp)
+    val cardCorner get() = ((if (hyper) 18 else 18) * cornerScale).dp
+    val cardShape get() = RoundedCornerShape(cardCorner)
+    val statusCorner get() = ((if (hyper) 16 else 12) * cornerScale).dp
+    val statusShape get() = RoundedCornerShape(statusCorner)
     val messageGap get() = if (messageStyle == MessageStyle.COMPACT) 6.dp else 18.dp
 }
 
@@ -62,6 +68,20 @@ private val ThetaTypography = Typography(
     labelLarge = TextStyle(fontWeight = FontWeight.Medium, fontSize = 13.5.sp, lineHeight = 18.sp),
     labelMedium = TextStyle(fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp),
     labelSmall = TextStyle(fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 14.sp),
+)
+
+private val HyperTypography = Typography(
+    headlineMedium = TextStyle(fontWeight = FontWeight.Normal, fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-0.3).sp),
+    headlineSmall = TextStyle(fontWeight = FontWeight.Medium, fontSize = 24.sp, lineHeight = 30.sp, letterSpacing = (-0.2).sp),
+    titleLarge = TextStyle(fontWeight = FontWeight.Medium, fontSize = 20.sp, lineHeight = 26.sp),
+    titleMedium = TextStyle(fontWeight = FontWeight.Medium, fontSize = 17.sp, lineHeight = 23.sp),
+    titleSmall = TextStyle(fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 21.sp),
+    bodyLarge = TextStyle(fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 24.sp),
+    bodyMedium = TextStyle(fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 21.sp),
+    bodySmall = TextStyle(fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 18.sp),
+    labelLarge = TextStyle(fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 19.sp),
+    labelMedium = TextStyle(fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 17.sp),
+    labelSmall = TextStyle(fontWeight = FontWeight.Medium, fontSize = 11.5.sp, lineHeight = 15.sp),
 )
 
 // Material effects springs are critically damped; use their matching speeds for spatial motion too.
@@ -92,12 +112,23 @@ internal fun ThetaTheme(systemDark: Boolean = isSystemInDarkTheme(), manager: io
     val colors = when {
         resolved != null -> resolved.colors
         preference.uiStyle == UiStyle.HYPER && !preference.dynamic && preference.themeKey == null -> hyperBrandScheme(dark)
+        preference.uiStyle == UiStyle.HYPER && preference.dynamic && preference.themeKey == null ->
+            hyperSurfaceOverlay(base(dark, true), dark)
         else -> base(dark, preference.themeKey == null && preference.dynamic)
     }
     val baseTokens = resolved?.tokens ?: thetaTokens(colors)
-    val tokens = baseTokens.copy(uiStyle = preference.uiStyle,
+    val (hyperBubbleBg, hyperBubbleFg) = if (resolved == null && preference.uiStyle == UiStyle.HYPER) {
+        hyperUserBubbleColors(colors, dark, preference.dynamic)
+    } else {
+        baseTokens.userBubbleContainer to baseTokens.onUserBubble
+    }
+    val tokens = baseTokens.copy(
+        uiStyle = preference.uiStyle,
+        userBubbleContainer = hyperBubbleBg,
+        onUserBubble = hyperBubbleFg,
         capsuleContainer = if (resolved == null && preference.uiStyle == UiStyle.HYPER) baseTokens.composerContainer
-            else baseTokens.capsuleContainer)
+            else baseTokens.capsuleContainer,
+    )
     val preferenceRevision = state.revision
     LaunchedEffect(state.preference, preferenceRevision, state.loading, state.saving, choices.loading, available) {
         val key = state.preference.themeKey
@@ -107,8 +138,21 @@ internal fun ThetaTheme(systemDark: Boolean = isSystemInDarkTheme(), manager: io
     CompositionLocalProvider(LocalThetaThemeTokens provides tokens,
         LocalThemePreferenceState provides state, LocalThemeChoices provides choices.copy(themes = available)) {
         // Compose's platform MotionDurationScale remains in charge (including system scale 0).
-        MaterialTheme(colorScheme = colors, typography = ThetaTypography, shapes = themeShapes(theme?.cornerScale ?: 1f),
-            motionScheme = if (tokens.hyper) HyperMotion else MotionScheme.expressive(), content = content)
+        MaterialTheme(
+            colorScheme = colors,
+            typography = if (tokens.hyper) HyperTypography else ThetaTypography,
+            shapes = themeShapes(theme?.cornerScale ?: 1f),
+            motionScheme = if (tokens.hyper) HyperMotion else MotionScheme.expressive(),
+        ) {
+            if (tokens.hyper) {
+                val miuixColors = remember(colors, dark) { miuixColorsFrom(colors, dark) }
+                CompositionLocalProvider(LocalSquircleEnabled provides squircleShaderSupported) {
+                    MiuixTheme(colors = miuixColors, content = content)
+                }
+            } else {
+                content()
+            }
+        }
     }
 }
 

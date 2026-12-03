@@ -1,18 +1,20 @@
 package io.github.bytejuno.thetacore.settings
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.runtime.remember
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -21,9 +23,26 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ui.theme.*
+import top.yukonga.miuix.kmp.basic.Card as MiuixCard
+import top.yukonga.miuix.kmp.basic.CardDefaults as MiuixCardDefaults
+import top.yukonga.miuix.kmp.basic.HorizontalDivider as MiuixHorizontalDivider
+import top.yukonga.miuix.kmp.basic.SmallTitle as MiuixSmallTitle
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.basic.ArrowRight
+import top.yukonga.miuix.kmp.squircle.LocalSquircleEnabled
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 @Composable
 internal fun SettingsSectionTitle(text: String) {
+    val tokens = LocalThetaThemeTokens.current
+    if (tokens.hyper) {
+        MiuixSmallTitle(
+            text = text,
+            textColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            insideMargin = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 0.dp),
+        )
+        return
+    }
     Text(
         text,
         modifier = Modifier.padding(start = 6.dp, top = 4.dp),
@@ -37,12 +56,30 @@ internal fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
-    val container = if (tokens.hyper && !isDark) colors.surfaceContainerLowest else colors.surfaceContainerLow
+    if (tokens.hyper) {
+        val container = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest
+        CompositionLocalProvider(LocalSquircleEnabled provides (LocalSquircleEnabled.current && squircleShaderSupported)) {
+            MiuixCard(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = tokens.cardCorner,
+                colors = MiuixCardDefaults.defaultColors(
+                    color = container,
+                    contentColor = colors.onSurface,
+                ),
+            ) {
+                CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
+                    content()
+                }
+            }
+        }
+        return
+    }
+    val container = colors.surfaceContainerLow
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = tokens.cardShape,
         color = container,
-        contentColor = if (tokens.hyper) colors.onSurface else contentColorFor(container),
+        contentColor = contentColorFor(container),
     ) {
         Column(content = content)
     }
@@ -75,13 +112,26 @@ internal fun SettingsItemGroup(size: Int, item: @Composable (Int) -> Unit) {
 
 @Composable
 internal fun SettingsHintText(text: String) {
-    Text(text, Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val tokens = LocalThetaThemeTokens.current
+    Text(
+        text,
+        Modifier.padding(horizontal = if (tokens.hyper) 14.dp else 6.dp, vertical = 2.dp),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable
 internal fun SettingsCardDivider(insetStart: Dp = LocalThetaThemeTokens.current.pageInset) {
     val tokens = LocalThetaThemeTokens.current
+    if (tokens.hyper) {
+        MiuixHorizontalDivider(
+            modifier = Modifier.padding(start = insetStart, end = tokens.pageInset),
+            thickness = 0.75.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+        )
+        return
+    }
     HorizontalDivider(
         Modifier.padding(start = insetStart, end = tokens.pageInset),
         thickness = .5.dp,
@@ -99,20 +149,39 @@ internal fun SettingsRadioRow(
 ) {
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
     Row(
         Modifier.fillMaxWidth()
-            .heightIn(min = 54.dp)
-            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = tokens.pageInset, vertical = 10.dp),
+            .heightIn(min = if (tokens.hyper) 56.dp else 54.dp)
+            .hyperPressScale(enabled, source)
+            .selectable(
+                selected = selected,
+                enabled = enabled,
+                role = Role.RadioButton,
+                interactionSource = source,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            )
+            .padding(horizontal = tokens.pageInset, vertical = if (tokens.hyper) 12.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        ThetaChoiceIndicator(selected, enabled)
+        if (!tokens.hyper) {
+            ThetaChoiceIndicator(selected, enabled)
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(label, style = MaterialTheme.typography.bodyLarge, fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal)
+            Text(
+                label,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (selected || tokens.hyper) FontWeight.Medium else FontWeight.Normal,
+                color = if (tokens.hyper && selected) colors.primary else colors.onSurface,
+            )
             if (subtitle != null) {
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
+        }
+        if (tokens.hyper) {
+            ThetaChoiceIndicator(selected, enabled)
         }
     }
 }
@@ -128,10 +197,19 @@ internal fun SettingsSwitchRow(
 ) {
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
     Row(
         Modifier.fillMaxWidth()
             .heightIn(min = 58.dp)
-            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
+            .hyperPressScale(enabled, source)
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Switch,
+                interactionSource = source,
+                indication = LocalIndication.current,
+                onValueChange = onCheckedChange,
+            )
             .padding(horizontal = tokens.pageInset, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -148,11 +226,23 @@ internal fun SettingsSwitchRow(
 
 @Composable
 internal fun SettingsStatusBadge(label: String, positive: Boolean) {
+    val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
+    val bg = if (positive) colors.primaryContainer.copy(alpha = if (tokens.hyper) 0.72f else 0.45f) else colors.surfaceContainerHigh
+    val fg = if (positive) colors.onPrimaryContainer else colors.onSurfaceVariant
+    if (tokens.hyper) {
+        Box(
+            Modifier.squircleSurface(color = bg, cornerRadius = 8.dp)
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+        ) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = fg)
+        }
+        return
+    }
     Surface(
         shape = RoundedCornerShape(6.dp),
-        color = if (positive) colors.primaryContainer.copy(alpha = .45f) else colors.surfaceContainerHigh,
-        contentColor = if (positive) colors.onPrimaryContainer else colors.onSurfaceVariant,
+        color = bg,
+        contentColor = fg,
     ) {
         Text(
             label,
@@ -171,6 +261,7 @@ internal fun SettingsEmptyStateCard(
     actionEnabled: Boolean = true,
     onAction: (() -> Unit)? = null,
 ) {
+    val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
     SettingsCard {
         Column(
@@ -178,13 +269,22 @@ internal fun SettingsEmptyStateCard(
             horizontalAlignment = Alignment.Start,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = colors.primaryContainer.copy(alpha = 0.55f),
-                modifier = Modifier.size(48.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
+            if (tokens.hyper) {
+                Box(
+                    Modifier.size(48.dp).squircleSurface(color = colors.primaryContainer.copy(alpha = 0.7f), cornerRadius = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Icon(painterResource(icon), null, Modifier.size(24.dp), tint = colors.primary)
+                }
+            } else {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = colors.primaryContainer.copy(alpha = 0.55f),
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(painterResource(icon), null, Modifier.size(24.dp), tint = colors.primary)
+                    }
                 }
             }
             Text(title, style = MaterialTheme.typography.titleMedium)
@@ -194,10 +294,9 @@ internal fun SettingsEmptyStateCard(
                 color = colors.onSurfaceVariant,
             )
             if (actionLabel != null && onAction != null) {
-                FilledTonalButton(
+                ThetaTonalButton(
                     onClick = onAction,
                     enabled = actionEnabled,
-                    shape = CircleShape,
                 ) {
                     Text(actionLabel)
                 }
@@ -219,21 +318,31 @@ internal fun SettingsLink(
     val source = remember { MutableInteractionSource() }
     Row(
         Modifier.fillMaxWidth().hyperPressScale(enabled, source).clickable(
-            interactionSource = source, indication = if (tokens.hyper) null else LocalIndication.current,
+            interactionSource = source, indication = LocalIndication.current,
             enabled = enabled, onClick = onClick,
         )
-            .heightIn(min = 58.dp).padding(horizontal = tokens.pageInset, vertical = 10.dp),
+            .heightIn(min = if (tokens.hyper) 60.dp else 58.dp)
+            .padding(horizontal = tokens.pageInset, vertical = if (tokens.hyper) 12.dp else 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            Surface(
-                shape = RoundedCornerShape(if (tokens.hyper) 12.dp else 10.dp),
-                color = colors.primaryContainer.copy(alpha = 0.32f),
-                modifier = Modifier.size(36.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(painterResource(icon), null, Modifier.size(19.dp), tint = colors.primary)
+            if (tokens.hyper) {
+                Box(
+                    Modifier.size(38.dp).squircleSurface(color = colors.primary.copy(alpha = 0.12f), cornerRadius = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(painterResource(icon), null, Modifier.size(20.dp), tint = colors.primary)
+                }
+            } else {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = colors.primaryContainer.copy(alpha = 0.32f),
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(painterResource(icon), null, Modifier.size(19.dp), tint = colors.primary)
+                    }
                 }
             }
         }
@@ -245,11 +354,22 @@ internal fun SettingsLink(
                 color = colors.onSurfaceVariant,
             )
         }
-        if (enabled) Icon(
-            painterResource(R.drawable.ic_settings_chevron),
-            null,
-            Modifier.size(16.dp),
-            tint = colors.onSurfaceVariant.copy(alpha = 0.7f),
-        )
+        if (enabled) {
+            if (tokens.hyper) {
+                Image(
+                    imageVector = MiuixIcons.Basic.ArrowRight,
+                    contentDescription = null,
+                    modifier = Modifier.size(width = 10.dp, height = 16.dp),
+                    colorFilter = ColorFilter.tint(colors.onSurfaceVariant.copy(alpha = 0.55f)),
+                )
+            } else {
+                Icon(
+                    painterResource(R.drawable.ic_settings_chevron),
+                    null,
+                    Modifier.size(16.dp),
+                    tint = colors.onSurfaceVariant.copy(alpha = 0.7f),
+                )
+            }
+        }
     }
 }
