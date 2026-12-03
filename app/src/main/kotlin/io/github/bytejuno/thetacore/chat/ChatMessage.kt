@@ -1,5 +1,8 @@
 package io.github.bytejuno.thetacore.chat
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import io.github.bytejuno.thetacore.ui.theme.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -121,7 +124,7 @@ internal fun ChatReasoning(summary: String) {
     val tokens = LocalThetaThemeTokens.current
     var expanded by rememberSaveable { mutableStateOf(false) }
     val inner: @Composable () -> Unit = {
-        Column(Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+        Column(Modifier.animateContentSize(tween(ThetaMotion.EXPAND)).heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
@@ -129,14 +132,9 @@ internal fun ChatReasoning(summary: String) {
                     style = MaterialTheme.typography.labelMedium,
                     color = tokens.onCapsule,
                 )
-                Icon(
-                    painterResource(if (expanded) R.drawable.ic_chat_chevron_down else R.drawable.ic_settings_chevron),
-                    null,
-                    Modifier.size(14.dp),
-                    tint = tokens.onCapsule,
-                )
+                ThetaExpandChevron(expanded, Modifier.size(14.dp))
             }
-            if (expanded) {
+            ThetaExpandable(expanded) {
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(Modifier.width(2.5.dp).fillMaxHeight().background(colors.primary.copy(alpha = 0.45f), RoundedCornerShape(2.dp)))
                     SelectionContainer {

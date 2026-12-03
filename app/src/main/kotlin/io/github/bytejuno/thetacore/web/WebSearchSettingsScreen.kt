@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.web
 
+import io.github.bytejuno.thetacore.ui.theme.ThetaPageWindow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -164,7 +165,7 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
             color = colors.onSurfaceVariant,
         )
     }
-    if (confirmReplace || confirmClear) AlertDialog(onDismissRequest = { confirmReplace = false; confirmClear = false },
+    if (confirmReplace || confirmClear) ThetaPageWindow { AlertDialog(onDismissRequest = { confirmReplace = false; confirmClear = false },
         title = { Text(strings.get(if (confirmClear) R.string.web_clear else R.string.web_replace)) },
         text = { Text(strings.get(R.string.web_replace_notice)) },
         confirmButton = { TextButton(onClick = {
@@ -172,5 +173,5 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
         }) { Text(strings.get(R.string.web_confirm)) } },
         dismissButton = { TextButton(onClick = { confirmReplace = false; confirmClear = false }) {
             Text(strings.get(R.string.web_cancel))
-        } })
+        } }) }
 }

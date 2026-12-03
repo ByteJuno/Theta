@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.provider
 
+import io.github.bytejuno.thetacore.ui.theme.ThetaPageWindow
 import io.github.bytejuno.thetacore.settings.SettingsLink
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.settings.SettingsItemGroup
@@ -296,10 +297,10 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
             }
         })
     }
-    if (consent) AlertDialog(onDismissRequest = { consent = false }, title = { Text(strings.get(R.string.chat_provider_reenter)) },
+    if (consent) ThetaPageWindow { AlertDialog(onDismissRequest = { consent = false }, title = { Text(strings.get(R.string.chat_provider_reenter)) },
         text = { Text(strings.get(R.string.providers_replace_warning)) },
         confirmButton = { TextButton(onClick = { consent = false; replacing = true; edit(null); error = null }) { Text(strings.get(R.string.providers_replace_confirm)) } },
-        dismissButton = { TextButton(onClick = { consent = false }) { Text(strings.get(R.string.chat_close)) } })
+        dismissButton = { TextButton(onClick = { consent = false }) { Text(strings.get(R.string.chat_close)) } }) }
 }
 
 @Composable

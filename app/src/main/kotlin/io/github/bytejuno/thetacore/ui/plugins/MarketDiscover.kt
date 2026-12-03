@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.ui.plugins
 
+import io.github.bytejuno.thetacore.ui.theme.ThetaPageWindow
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -179,7 +180,7 @@ internal fun MarketSourceDialog(source: MarketSource?, isCustomSource: Boolean, 
     var url by remember(source) { mutableStateOf(source?.url.orEmpty()) }
     var key by remember(source) { mutableStateOf(source?.key.orEmpty()) }
     val valid = remember(url, key) { MarketSource.parse(url, key) }
-    AlertDialog(onDismissRequest = dismiss, modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(0.92f),
+    ThetaPageWindow { AlertDialog(onDismissRequest = dismiss, modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(0.92f),
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
         title = { Text(stringResource(R.string.market_custom)) }, text = {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -192,5 +193,5 @@ internal fun MarketSourceDialog(source: MarketSource?, isCustomSource: Boolean, 
             }
         }
     }, confirmButton = { TextButton(enabled = valid != null, onClick = { valid?.let(save) }) { Text(stringResource(R.string.market_use)) } },
-        dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } })
+        dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } }) }
 }

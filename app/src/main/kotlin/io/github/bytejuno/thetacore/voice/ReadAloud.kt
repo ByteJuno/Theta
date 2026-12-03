@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.voice
 
+import io.github.bytejuno.thetacore.ui.theme.ThetaPageWindow
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -30,8 +31,8 @@ internal fun ChatVoicePlayback(state: ChatState, visible: Boolean,
     CompositionLocalProvider(LocalPlayback provides playback, content = content)
     if (playback?.reader?.failed == true) {
         val strings = uiStrings()
-        AlertDialog(onDismissRequest = playback.reader::close, text = { Text(strings.get(R.string.voice_read_failed)) },
-            confirmButton = { TextButton(onClick = playback.reader::close) { Text(strings.get(R.string.chat_close)) } })
+        ThetaPageWindow { AlertDialog(onDismissRequest = playback.reader::close, text = { Text(strings.get(R.string.voice_read_failed)) },
+            confirmButton = { TextButton(onClick = playback.reader::close) { Text(strings.get(R.string.chat_close)) } }) }
     }
 }
 

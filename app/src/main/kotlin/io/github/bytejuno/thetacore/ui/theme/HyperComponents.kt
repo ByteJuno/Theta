@@ -199,7 +199,7 @@ internal fun ThetaConfirmDialog(
     onDismiss: () -> Unit,
 ) {
     if (!LocalThetaThemeTokens.current.hyper) {
-        AlertDialog(
+        ThetaPageWindow { AlertDialog(
             onDismissRequest = onDismiss,
             title = { Text(title) },
             text = { Text(message) },
@@ -209,7 +209,7 @@ internal fun ThetaConfirmDialog(
             dismissButton = {
                 TextButton(enabled = dismissEnabled, onClick = onDismiss) { Text(dismissLabel) }
             },
-        )
+        ) }
         return
     }
     val colors = MaterialTheme.colorScheme
@@ -218,7 +218,7 @@ internal fun ThetaConfirmDialog(
     val secondaryBg = if (isDark) colors.surfaceContainerHighest else colors.surfaceContainerHigh
     val confirmBg = if (destructive) colors.error else colors.primary
     val confirmFg = if (destructive) colors.onError else colors.onPrimary
-    WindowDialog(
+    ThetaPageWindow { WindowDialog(
         show = true,
         title = title,
         titleColor = colors.onSurface,
@@ -256,5 +256,5 @@ internal fun ThetaConfirmDialog(
                 ),
             )
         }
-    }
+    } }
 }

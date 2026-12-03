@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.settings
 
+import io.github.bytejuno.thetacore.ui.theme.ThetaPageWindow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -24,13 +25,13 @@ internal fun ItemMenu(description: String, actions: List<ItemAction>) {
         IconButton(onClick = { expanded = true }) {
             Icon(painterResource(R.drawable.ic_session_more), description, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+        ThetaPageWindow { DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
             actions.forEach { action ->
                 DropdownMenuItem(text = { Text(strings.get(action.label)) }, enabled = action.enabled, onClick = {
                     expanded = false
                     action.run()
                 })
             }
-        }
+        } }
     }
 }

@@ -307,66 +307,70 @@ private fun ThetaCoreApp(
                 } else if (activeExternalSession != null) {
                     BackHandler { leavePage() }
                     activeExternalSession.first.SessionDetail(activeExternalSession.second) { leavePage() }
-                } else if (!showPlugins) {
-                    androidx.compose.runtime.key(fullChatRequest) {
-                        io.github.bytejuno.thetacore.chat.ChatScreen(
-                            host = application,
-                            drafts = drafts,
-                            resumed = resumed,
-                            onPlugins = { showPlugins = true },
-                            onOpenExternalSession = { group, sessionId ->
-                                val owner = manager.plugins.firstOrNull { it.externalSessionGroups.any { candidate -> candidate === group } }
-                                if (owner != null && pageLease.beforeRender(owner.manifest.id)) {
-                                    openExternalSession = group to sessionId
-                                } else {
-                                    error = uiText(R.string.page_journal_failed)
-                                }
-                            },
-                        )
-                    }
                 } else {
-                    BackHandler { showPlugins = false }
-                    io.github.bytejuno.thetacore.ui.plugins.PluginsScreen(
-                        manager = manager, onMarketStage = { id, version -> stage { manager.market.stage(id, version, it) } },
-                        plugins = manager.plugins,
-                        dataInventory = manager.dataInventory,
-                        failures = manager.failures,
-                        rejectedIds = manager.rejectedIds,
-                        restorePolicy = restorePolicy,
-                        resumeRequested = resumeRequested,
-                        onBack = { showPlugins = false },
-                        onResume = {
-                            if (crashRecovery.requestResumeNextColdStart()) resumeRequested = true
-                            else error = uiText(R.string.recovery_save_failed)
-                        },
-                        error = error,
-                        recovery = recovery,
-                        staging = staging,
-                        dataRecoveryBlocked = manager.dataRecoveryBlocked || restorePolicy.skipData,
-                        hostEnvironment = hostEnvironment,
-                        onRefreshEnvironment = { environmentRefreshSeq++ },
-                        onOpenAccessibility = launchAccessibilitySettings,
-                        onTool = { toolSelection = it },
-                        onCancelReading = ::cancelReading,
-                        onRetryCleanup = { operate { manager.retryImportCleanup() } },
-                        onOpen = { page ->
-                            val owner = manager.plugins.firstOrNull { it.pages.any { candidate -> candidate === page } }
-                            if (owner != null && pageLease.beforeRender(owner.manifest.id)) openPage = page
-                            else error = uiText(R.string.page_journal_failed)
-                        },
-                        onPick = { picker.launch(arrayOf("*/*")) },
-                        onPickData = { dataPicker.launch(arrayOf("*/*")) },
-                        onOpenData = { page ->
-                            if (pageLease.beforeRender(page.selection.manifest.id)) dataPage = page
-                            else error = uiText(R.string.page_journal_failed)
-                        },
-                        onToggleData = { plugin -> operate { manager.setDataEnabled(plugin.id, !plugin.state.enabled) } },
-                        onUninstallData = { dataUninstall = it.id },
-                        onToggle = { plugin -> operate { manager.setEnabled(plugin.manifest.id, !plugin.enabled) } },
-                        onUninstall = { plugin -> clearData = false; uninstalling = plugin },
-                        onRollback = { rollingBack = it },
-                        onRemoveRejected = { removingRejected = it },
-                    )
+                    BackHandler(enabled = showPlugins && activePage == null && activeDataPage == null && activeExternalSession == null) { showPlugins = false }
+                    io.github.bytejuno.thetacore.ui.theme.ThetaHostRoutes(showPlugins) { plugins ->
+                        if (!plugins) {
+                            androidx.compose.runtime.key(fullChatRequest) {
+                                io.github.bytejuno.thetacore.chat.ChatScreen(
+                                    host = application,
+                                    drafts = drafts,
+                                    resumed = resumed && !showPlugins,
+                                    onPlugins = { showPlugins = true },
+                                    onOpenExternalSession = { group, sessionId ->
+                                        val owner = manager.plugins.firstOrNull { it.externalSessionGroups.any { candidate -> candidate === group } }
+                                        if (owner != null && pageLease.beforeRender(owner.manifest.id)) {
+                                            openExternalSession = group to sessionId
+                                        } else {
+                                            error = uiText(R.string.page_journal_failed)
+                                        }
+                                    },
+                                )
+                            }
+                        } else {
+                            io.github.bytejuno.thetacore.ui.plugins.PluginsScreen(
+                                manager = manager, onMarketStage = { id, version -> stage { manager.market.stage(id, version, it) } },
+                                plugins = manager.plugins,
+                                dataInventory = manager.dataInventory,
+                                failures = manager.failures,
+                                rejectedIds = manager.rejectedIds,
+                                restorePolicy = restorePolicy,
+                                resumeRequested = resumeRequested,
+                                onBack = { showPlugins = false },
+                                onResume = {
+                                    if (crashRecovery.requestResumeNextColdStart()) resumeRequested = true
+                                    else error = uiText(R.string.recovery_save_failed)
+                                },
+                                error = error,
+                                recovery = recovery,
+                                staging = staging,
+                                dataRecoveryBlocked = manager.dataRecoveryBlocked || restorePolicy.skipData,
+                                hostEnvironment = hostEnvironment,
+                                onRefreshEnvironment = { environmentRefreshSeq++ },
+                                onOpenAccessibility = launchAccessibilitySettings,
+                                onTool = { toolSelection = it },
+                                onCancelReading = ::cancelReading,
+                                onRetryCleanup = { operate { manager.retryImportCleanup() } },
+                                onOpen = { page ->
+                                    val owner = manager.plugins.firstOrNull { it.pages.any { candidate -> candidate === page } }
+                                    if (owner != null && pageLease.beforeRender(owner.manifest.id)) openPage = page
+                                    else error = uiText(R.string.page_journal_failed)
+                                },
+                                onPick = { picker.launch(arrayOf("*/*")) },
+                                onPickData = { dataPicker.launch(arrayOf("*/*")) },
+                                onOpenData = { page ->
+                                    if (pageLease.beforeRender(page.selection.manifest.id)) dataPage = page
+                                    else error = uiText(R.string.page_journal_failed)
+                                },
+                                onToggleData = { plugin -> operate { manager.setDataEnabled(plugin.id, !plugin.state.enabled) } },
+                                onUninstallData = { dataUninstall = it.id },
+                                onToggle = { plugin -> operate { manager.setEnabled(plugin.manifest.id, !plugin.enabled) } },
+                                onUninstall = { plugin -> clearData = false; uninstalling = plugin },
+                                onRollback = { rollingBack = it },
+                                onRemoveRejected = { removingRejected = it },
+                            )
+                        }
+                    }
                 }
             }
             toolSelection?.let { selection ->

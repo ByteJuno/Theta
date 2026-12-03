@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.chat
 
+import io.github.bytejuno.thetacore.ui.theme.ThetaPageWindow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -83,7 +84,7 @@ internal fun ChatMessageActions(message: Message, snapshot: ChatUiSnapshot, acti
                 Icon(painterResource(R.drawable.ic_session_more), strings.get(R.string.chat_message_actions),
                     Modifier.size(18.dp), tint = subtleIconTint)
             }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = RoundedCornerShape(14.dp)) {
+            ThetaPageWindow { DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = RoundedCornerShape(14.dp)) {
                 if (message.role == Role.USER) DropdownMenuItem(text = { Text(copyLabel) }, enabled = text.isNotEmpty(),
                     onClick = { menu = false; copyText() })
                 DropdownMenuItem(enabled = enabled, text = {
@@ -92,7 +93,7 @@ internal fun ChatMessageActions(message: Message, snapshot: ChatUiSnapshot, acti
                     menu = false
                     if (message.role == Role.USER) { edited = text; editing = true } else actions.fork(requireNotNull(point), null)
                 })
-            }
+            } }
         }
     }
     if (snapshot.chat.forkBlocked || snapshot.chat.pending) Text(strings.get(R.string.chat_controls_recovery_required),

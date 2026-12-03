@@ -101,7 +101,7 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
         }
     }
     fun closeDrawer(action: () -> Unit) { scope.launch { drawer.close(); action() } }
-    BackHandler(drawer.isOpen) { scope.launch { drawer.close() } }
+    BackHandler(drawer.isOpen && io.github.bytejuno.thetacore.ui.theme.LocalThetaPageActive.current) { scope.launch { drawer.close() } }
     ModalNavigationDrawer(drawerState = drawer, drawerContent = {
         BoxWithConstraints {
             ModalDrawerSheet(

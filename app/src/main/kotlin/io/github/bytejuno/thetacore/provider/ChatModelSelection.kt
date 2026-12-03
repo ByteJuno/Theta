@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.provider
 
+import io.github.bytejuno.thetacore.ui.theme.ThetaPageWindow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -49,12 +50,12 @@ internal fun rememberChatModelSelection(store: OpenAiSettingsStore): ChatModelSe
 internal fun ChatModelPicker(selection: ChatModelSelection, enabled: Boolean, close: () -> Unit, manage: () -> Unit) {
     val state by selection.state.collectAsState()
     val strings = uiStrings()
-    AlertDialog(onDismissRequest = { if (!state.saving) close() }, title = { Text(strings.get(R.string.chat_profile_switch_title)) },
+    ThetaPageWindow { AlertDialog(onDismissRequest = { if (!state.saving) close() }, title = { Text(strings.get(R.string.chat_profile_switch_title)) },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (state.saving) { LinearProgressIndicator(Modifier.fillMaxWidth()); Text(strings.get(R.string.providers_switching)) }
             state.error?.let { Text(strings.get(it), color = MaterialTheme.colorScheme.error) }
             ProviderBindingChoices(state.catalog, enabled && !state.saving, false) { selection.select(requireNotNull(it)) }
         } },
         confirmButton = { TextButton(enabled = !state.saving, onClick = manage) { Text(strings.get(R.string.chat_profile_manage)) } },
-        dismissButton = { TextButton(enabled = !state.saving, onClick = close) { Text(strings.get(R.string.chat_close)) } })
+        dismissButton = { TextButton(enabled = !state.saving, onClick = close) { Text(strings.get(R.string.chat_close)) } }) }
 }
