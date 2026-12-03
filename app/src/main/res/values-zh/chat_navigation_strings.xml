@@ -1,0 +1,18 @@
+<resources>
+    <string name="chat_nav_outline">目录</string>
+    <string name="chat_nav_outline_count">目录 · %1$d</string>
+    <string name="chat_nav_outline_title">对话目录</string>
+    <string name="chat_nav_search_hint">搜索本会话消息…</string>
+    <string name="chat_nav_no_matches">没有找到匹配的消息</string>
+    <string name="chat_nav_jump_bottom">回到底部</string>
+    <string name="chat_nav_qa_only">仅看问答</string>
+    <string name="chat_nav_qa_only_banner">仅看问答 · 显示完整过程</string>
+    <string name="chat_nav_loading_older">正在加载更早消息…</string>
+    <string name="chat_nav_load_older_search">加载更早消息以搜索更多</string>
+    <string name="chat_nav_turn_tools">%1$d 步工具</string>
+    <string name="chat_nav_turn_images">图片</string>
+    <string name="chat_nav_expand_message">展开全文</string>
+    <string name="chat_nav_collapse_message">收起</string>
+    <string name="chat_nav_turn_number">#%1$d</string>
+    <string name="chat_nav_clear_search">清除</string>
+</resources>

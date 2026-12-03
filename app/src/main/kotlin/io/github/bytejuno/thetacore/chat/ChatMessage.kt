@@ -33,21 +33,44 @@ internal fun ContentPart.isVisibleReplyContent(): Boolean = when (this) {
 internal fun ContentPart.isTimelineContent(): Boolean = this is ContentPart.ToolCall || isVisibleReplyContent()
 
 @Composable
-internal fun ChatMessage(message: Message, snapshot: ChatUiSnapshot, actions: ChatUiActions, showAssistantLabel: Boolean = true) {
+internal fun ChatMessage(
+    message: Message,
+    snapshot: ChatUiSnapshot,
+    actions: ChatUiActions,
+    showAssistantLabel: Boolean = true,
+    hideIntermediateReasoning: Boolean = false,
+) {
     val tokens = LocalThetaThemeTokens.current
+    val strings = uiStrings()
     val state = snapshot.chat
+    val isLongUserText = remember(message) { isLongUserMessage(message) }
+    var userExpanded by rememberSaveable(state.sessionId, message.hashCode()) { mutableStateOf(false) }
+
     val body: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
             message.parts.forEach { part ->
                 if (!part.isTimelineContent()) return@forEach
                 when (part) {
-                    is ContentPart.Text -> if (message.role == Role.USER) SentDocumentText(part.text) else MarkdownText(part.text)
+                    is ContentPart.Text -> if (message.role == Role.USER) {
+                        val displayText = if (isLongUserText && !userExpanded) clipLongUserText(part.text) else part.text
+                        SentDocumentText(displayText)
+                    } else MarkdownText(part.text)
                     is ContentPart.Media -> UserChatImage(part.blob, state.sessionId, actions.userImage)
-                    is ContentPart.Reasoning -> part.summary?.let { ChatReasoning(it) }
+                    is ContentPart.Reasoning -> if (!hideIntermediateReasoning) part.summary?.let { ChatReasoning(it) }
                     is ContentPart.ToolCall -> ToolCard(part, state.records[part.binding.callId], state.toolProgress[part.binding.callId],
                         state.toolInputs[part.binding.callId], state.recoveries[part.binding.callId], snapshot.approval.allowRootLongTerm, actions)
                     is ContentPart.ToolResult -> Unit
                 }
+            }
+            if (isLongUserText) {
+                Text(
+                    strings.get(if (userExpanded) R.string.chat_nav_collapse_message else R.string.chat_nav_expand_message),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = LocalContentColor.current.copy(alpha = 0.85f),
+                    modifier = Modifier
+                        .clickable(role = SemanticsRole.Button) { userExpanded = !userExpanded }
+                        .padding(top = 2.dp),
+                )
             }
         }
     }
