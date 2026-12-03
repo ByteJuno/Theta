@@ -22,6 +22,21 @@ import java.util.Base64
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [33])
 class VirtualDisplayAndroidTest {
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun imageReaderPaddingAndMissingFinalPaddingPreserveRgbaPixels() {
+        val width = 64; val height = 64; val stride = width * 4 + 32
+        val bytes = java.nio.ByteBuffer.allocate((height - 1) * stride + width * 4)
+        for (y in 0 until height) for (x in 0 until width) {
+            val offset = y * stride + x * 4
+            bytes.put(offset, x.toByte()); bytes.put(offset + 1, y.toByte()); bytes.put(offset + 2, 127); bytes.put(offset + 3, 255.toByte())
+        }
+        val bitmap = copyVirtualDisplayFrame(bytes, width, height, stride, 4)
+        try { assertEquals(android.graphics.Color.argb(255, 63, 63, 127), bitmap.getPixel(63, 63)) }
+        finally { bitmap.recycle() }
+        bytes.limit(bytes.limit() - 1)
+        assertThrows(IllegalArgumentException::class.java) { copyVirtualDisplayFrame(bytes, width, height, stride, 4) }
+    }
+
     @Test fun secondaryTreeExcludesMainAndOtherDisplaysAndPasswordText() = runBlocking {
         val controller = Robolectric.buildService(ThetaAccessibilityService::class.java).create()
         fun window(id: Int, name: String, password: Boolean): AccessibilityWindowInfo {

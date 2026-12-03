@@ -157,22 +157,16 @@ private class DaemonDisplay : AutoCloseable {
         return frame.use {
             val plane = frame.planes.single()
             require(plane.pixelStride == 4)
-            val rowWidth = plane.rowStride / plane.pixelStride
-            require(rowWidth >= frame.width && rowWidth <= frame.width + 4096)
-            val padded = Bitmap.createBitmap(rowWidth, frame.height, Bitmap.Config.ARGB_8888)
+            val bitmap = copyVirtualDisplayFrame(plane.buffer, frame.width, frame.height, plane.rowStride, plane.pixelStride)
             try {
-                padded.copyPixelsFromBuffer(plane.buffer)
-                val bitmap = Bitmap.createBitmap(padded, 0, 0, frame.width, frame.height)
-                try {
-                    val result = encodeScreenCapture(bitmap)
-                    val jpeg = (result.content.single() as ToolContent.Media).bytes
-                    buildJsonObject {
-                        put("jpeg", Base64.getEncoder().encodeToString(jpeg))
-                        put("width", frame.width); put("height", frame.height)
-                        put("protectedDisplay", (result.structured as JsonObject)["protectedBlackScreen"]?.jsonPrimitive?.booleanOrNull == true)
-                    }
-                } finally { if (bitmap !== padded) bitmap.recycle() }
-            } finally { padded.recycle() }
+                val result = encodeScreenCapture(bitmap)
+                val jpeg = (result.content.single() as ToolContent.Media).bytes
+                buildJsonObject {
+                    put("jpeg", Base64.getEncoder().encodeToString(jpeg))
+                    put("width", frame.width); put("height", frame.height)
+                    put("protectedDisplay", (result.structured as JsonObject)["protectedBlackScreen"]?.jsonPrimitive?.booleanOrNull == true)
+                }
+            } finally { bitmap.recycle() }
         }
     }
     override fun close() {
@@ -181,4 +175,27 @@ private class DaemonDisplay : AutoCloseable {
             runCatching { reader?.close() }
         }
     }
+}
+
+/** ImageReader may omit padding after the final row. Copy only valid RGBA pixels. */
+internal fun copyVirtualDisplayFrame(buffer: java.nio.ByteBuffer, width: Int, height: Int, rowStride: Int, pixelStride: Int): Bitmap {
+    VirtualDisplaySize(width, height)
+    require(pixelStride == 4 && rowStride >= width * 4 && rowStride <= (width + 4096) * 4)
+    val source = buffer.duplicate()
+    val start = source.position()
+    require((height - 1L) * rowStride + width * 4L <= source.remaining())
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val row = IntArray(width)
+    try {
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                val offset = start + y * rowStride + x * 4
+                row[x] = ((source.get(offset + 3).toInt() and 255) shl 24) or
+                    ((source.get(offset).toInt() and 255) shl 16) or
+                    ((source.get(offset + 1).toInt() and 255) shl 8) or (source.get(offset + 2).toInt() and 255)
+            }
+            bitmap.setPixels(row, 0, width, 0, y, width, 1)
+        }
+        return bitmap
+    } catch (error: Throwable) { bitmap.recycle(); throw error }
 }
