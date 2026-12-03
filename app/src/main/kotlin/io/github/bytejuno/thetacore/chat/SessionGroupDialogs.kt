@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.chat
 
+import io.github.bytejuno.thetacore.ui.theme.ThetaPageWindow
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -58,7 +59,7 @@ internal fun SessionGroupManager(groups: List<SessionGroup>, enabled: Boolean, a
             creating = false
             editingId = null
         }
-        deleting != null -> AlertDialog(onDismissRequest = { deletingId = null },
+        deleting != null -> ThetaPageWindow { AlertDialog(onDismissRequest = { deletingId = null },
             title = { Text(strings.get(R.string.session_group_delete)) },
             text = { Text(strings.get(R.string.session_group_delete_message, deleting.name)) },
             confirmButton = { TextButton(enabled = enabled, onClick = {
@@ -66,8 +67,8 @@ internal fun SessionGroupManager(groups: List<SessionGroup>, enabled: Boolean, a
                 deletingId = null
                 managing = false
             }) { Text(strings.get(R.string.session_group_delete)) } },
-            dismissButton = { GroupClose { deletingId = null } })
-        else -> AlertDialog(onDismissRequest = { managing = false },
+            dismissButton = { GroupClose { deletingId = null } }) }
+        else -> ThetaPageWindow { AlertDialog(onDismissRequest = { managing = false },
             title = { Text(strings.get(R.string.session_group_manage)) },
             text = { Column(Modifier.verticalScroll(rememberScrollState())) {
                 groups.forEach { group ->
@@ -84,7 +85,7 @@ internal fun SessionGroupManager(groups: List<SessionGroup>, enabled: Boolean, a
             } },
             confirmButton = { TextButton(enabled = enabled && groups.size < SESSION_GROUP_LIMIT,
                 onClick = { creating = true }) { Text(strings.get(R.string.session_group_create)) } },
-            dismissButton = { GroupClose { managing = false } })
+            dismissButton = { GroupClose { managing = false } }) }
     }
 }
 
@@ -95,7 +96,7 @@ internal fun SessionGroupMove(entry: SessionPreview, groups: List<SessionGroup>,
     var creating by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf("") }
     val valid = validGroupName(name, groups, null)
-    AlertDialog(onDismissRequest = dismiss, modifier = Modifier.fillMaxWidth(.92f).widthIn(max = 560.dp),
+    ThetaPageWindow { AlertDialog(onDismissRequest = dismiss, modifier = Modifier.fillMaxWidth(.92f).widthIn(max = 560.dp),
         properties = DialogProperties(usePlatformDefaultWidth = false),
         title = { Text(strings.get(R.string.session_group_move)) },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -121,7 +122,7 @@ internal fun SessionGroupMove(entry: SessionPreview, groups: List<SessionGroup>,
                     dismiss()
                 } else creating = true
             }) { Text(strings.get(if (creating) R.string.session_save else R.string.session_group_create_move)) } },
-        dismissButton = { GroupClose(dismiss) })
+        dismissButton = { GroupClose(dismiss) }) }
 }
 
 @Composable
@@ -130,12 +131,12 @@ private fun GroupNameDialog(groups: List<SessionGroup>, editing: SessionGroup?, 
     val strings = uiStrings()
     var text by rememberSaveable(editing?.id) { mutableStateOf(editing?.name.orEmpty()) }
     val valid = validGroupName(text, groups, editing)
-    AlertDialog(onDismissRequest = dismiss, modifier = Modifier.fillMaxWidth(.92f).widthIn(max = 560.dp),
+    ThetaPageWindow { AlertDialog(onDismissRequest = dismiss, modifier = Modifier.fillMaxWidth(.92f).widthIn(max = 560.dp),
         properties = DialogProperties(usePlatformDefaultWidth = false), title = { Text(strings.get(title)) },
         text = { GroupNameField(text, valid) { text = it } },
         confirmButton = { TextButton(enabled = enabled && valid, onClick = { save(text) }) {
             Text(strings.get(R.string.session_save))
-        } }, dismissButton = { GroupClose(dismiss) })
+        } }, dismissButton = { GroupClose(dismiss) }) }
 }
 
 private fun validGroupName(text: String, groups: List<SessionGroup>, editing: SessionGroup?): Boolean {

@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.automation
 
+import io.github.bytejuno.thetacore.ui.theme.ThetaPageWindow
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -243,8 +244,8 @@ private fun AutomationChoice(label: String, selected: String, choices: List<Pair
         OutlinedButton(onClick = { expanded = true }, enabled = enabled && choices.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
             Text(choices.firstOrNull { it.first == selected }?.second ?: uiStrings().get(R.string.automation_select))
         }
-        DropdownMenu(expanded, { expanded = false }) { choices.forEach { (id, name) ->
+        ThetaPageWindow { DropdownMenu(expanded, { expanded = false }) { choices.forEach { (id, name) ->
             DropdownMenuItem(text = { Text(name) }, onClick = { select(id); expanded = false })
-        } }
+        } } }
     }
 }

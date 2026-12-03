@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.chat
 
+import io.github.bytejuno.thetacore.ui.theme.ThetaPageWindow
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -73,10 +74,10 @@ internal fun UserChatImage(blob: BlobRef, sessionId: String?, load: suspend (Str
         Image(image.asImageBitmap(), strings.get(R.string.chat_image_user_description),
             modifier = Modifier.sizeIn(maxWidth = 200.dp, maxHeight = 160.dp).aspectRatio(image.width.toFloat() / image.height)
                 .clickable(onClickLabel = strings.get(R.string.chat_preview_image)) { preview = true }, contentScale = ContentScale.Fit)
-        if (preview) AlertDialog(onDismissRequest = { preview = false },
+        if (preview) ThetaPageWindow { AlertDialog(onDismissRequest = { preview = false },
             text = { Image(image.asImageBitmap(), strings.get(R.string.chat_image_user_description),
                 Modifier.fillMaxWidth().heightIn(max = 480.dp), contentScale = ContentScale.Fit) },
-            confirmButton = { TextButton(onClick = { preview = false }) { Text(strings.get(R.string.chat_close)) } })
+            confirmButton = { TextButton(onClick = { preview = false }) { Text(strings.get(R.string.chat_close)) } }) }
     }
 }
 

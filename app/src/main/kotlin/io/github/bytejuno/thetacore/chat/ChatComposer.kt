@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.chat
 
+import io.github.bytejuno.thetacore.ui.theme.ThetaPageWindow
 import androidx.compose.animation.AnimatedContent
 import io.github.bytejuno.thetacore.ui.theme.*
 import androidx.compose.foundation.layout.*
@@ -71,7 +72,7 @@ internal fun ChatComposerSurface(compact: Boolean, snapshot: ChatUiSnapshot, act
                     Icon(painterResource(R.drawable.ic_chat_attach), strings.get(R.string.chat_add_attachment), Modifier.size(20.dp))
                 }
             }
-            DropdownMenu(
+            ThetaPageWindow { DropdownMenu(
                 expanded = attachments && attach,
                 onDismissRequest = { attachments = false },
                 offset = DpOffset(0.dp, (-8).dp),
@@ -95,7 +96,7 @@ internal fun ChatComposerSurface(compact: Boolean, snapshot: ChatUiSnapshot, act
                     enabled = draft.documents.size < io.github.bytejuno.thetacore.agent.ledger.DocumentLimits.PER_MESSAGE,
                     onClick = { attachments = false; actions.files() },
                 )
-            }
+            } }
         }
     }
 

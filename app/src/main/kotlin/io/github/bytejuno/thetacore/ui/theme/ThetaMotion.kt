@@ -65,6 +65,13 @@ internal fun thetaControlMorph() = ContentTransform(
 /** Outgoing host pages may draw, but must not own navigation or accept stale actions. */
 internal val LocalThetaPageActive = compositionLocalOf { true }
 
+/** Dialogs and popups have separate Android roots, outside the page's input/semantics shield.
+ * Remove the entire window immediately, including any library-owned exit animation. */
+@Composable
+internal fun ThetaPageWindow(content: @Composable () -> Unit) {
+    if (LocalThetaPageActive.current) content()
+}
+
 @Composable
 internal fun ThetaMotionTarget(active: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val effective = active && LocalThetaPageActive.current

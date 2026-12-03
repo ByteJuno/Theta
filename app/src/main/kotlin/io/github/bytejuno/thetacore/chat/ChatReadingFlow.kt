@@ -60,6 +60,7 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
     entryFeedback: (@Composable () -> Unit)?) {
     val strings = uiStrings()
     val state = snapshot.chat
+    val pageActive = LocalThetaPageActive.current
     val colors = MaterialTheme.colorScheme
     val tokens = io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens.current
     val scope = rememberCoroutineScope()
@@ -136,8 +137,8 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
     }
 
     // Automatically prepend earlier messages when the user scrolls to the top of the list.
-    LaunchedEffect(listState, state.sessionId, state.older, state.loadingOlder, state.loading, initialScrollDone) {
-        if (!initialScrollDone || state.older == null || state.loadingOlder || state.loading) return@LaunchedEffect
+    LaunchedEffect(listState, state.sessionId, state.older, state.loadingOlder, state.loading, initialScrollDone, pageActive) {
+        if (!pageActive || !initialScrollDone || state.older == null || state.loadingOlder || state.loading) return@LaunchedEffect
         snapshotFlow { listState.firstVisibleItemIndex }
             .distinctUntilChanged()
             .collect { firstIndex ->

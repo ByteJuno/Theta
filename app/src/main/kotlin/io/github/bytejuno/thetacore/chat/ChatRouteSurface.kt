@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.chat
 
+import io.github.bytejuno.thetacore.ui.theme.ThetaPageWindow
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -110,8 +111,8 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         }
     }
     val strings = uiStrings()
-    error?.let { AlertDialog(onDismissRequest = { error = null }, text = { Text(strings.get(it)) },
-        confirmButton = { TextButton(onClick = { error = null }) { Text(strings.get(R.string.chat_close)) } }) }
+    error?.let { ThetaPageWindow { AlertDialog(onDismissRequest = { error = null }, text = { Text(strings.get(it)) },
+        confirmButton = { TextButton(onClick = { error = null }) { Text(strings.get(R.string.chat_close)) } }) } }
 }
 
 internal fun backFromSettings(
