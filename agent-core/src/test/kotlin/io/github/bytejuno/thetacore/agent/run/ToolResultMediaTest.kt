@@ -4,6 +4,7 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import io.github.bytejuno.thetacore.agent.ledger.AgentDatabase
 import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.agent.provider.anthropic.*
+import io.github.bytejuno.thetacore.agent.provider.gemini.*
 import io.github.bytejuno.thetacore.agent.provider.openai.*
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.flow
@@ -42,13 +43,72 @@ class ToolResultMediaTest {
         assertEquals(listOf(Role.USER, Role.ASSISTANT, Role.TOOL), text.messages.map { it.role })
         assertSame(request.messages.first(), text.messages.first())
         assertTrue((text.messages.last().parts.single() as ContentPart.ToolResult).text.contains("Tool media unavailable"))
+
+        // OpenAI Chat Completions with image input enabled appends a transient user multimodal observation message.
         val chat = OpenAiChatCodec(OpenAiChatConfig("test", "https://example.invalid/v1"), reader)
         val chatWire = Json.parseToJsonElement(chat.encode(request)).jsonObject["messages"]!!.jsonArray
-        assertEquals(3, chatWire.size)
-        assertEquals("tool", chatWire.last().jsonObject["role"]!!.jsonPrimitive.content)
-        assertTrue(chatWire.last().jsonObject["content"]!!.jsonPrimitive.content.contains("Tool media unavailable"))
+        assertEquals(4, chatWire.size)
+        assertEquals("tool", chatWire[2].jsonObject["role"]!!.jsonPrimitive.content)
+        assertEquals("user", chatWire[3].jsonObject["role"]!!.jsonPrimitive.content)
+        assertEquals("image_url", chatWire[3].jsonObject["content"]!!.jsonArray.last().jsonObject["type"]!!.jsonPrimitive.content)
+        assertTrue(chat.estimateRequestBytes(request) > chat.estimateRequestBytes(text))
+
+        // OpenAI Chat Completions with image input disabled degrades tool media to text placeholders.
+        val textOnlyRequest = chatRequest("text-only") {
+            messages = listOf(
+                message(Role.USER, textPart("Look")),
+                request.messages[1],
+                request.messages[2],
+            )
+        }
+        val chatNoVision = OpenAiChatCodec(
+            OpenAiChatConfig("test", "https://example.invalid/v1", compat = OpenAiChatConfig.Compat(supportsImageInput = false)),
+            reader,
+        )
+        val chatNoVisionWire = Json.parseToJsonElement(chatNoVision.encode(textOnlyRequest)).jsonObject["messages"]!!.jsonArray
+        assertEquals(3, chatNoVisionWire.size)
+        assertEquals("tool", chatNoVisionWire.last().jsonObject["role"]!!.jsonPrimitive.content)
+        assertTrue(chatNoVisionWire.last().jsonObject["content"]!!.jsonPrimitive.content.contains("Tool media unavailable"))
+
+        // Gemini embeds tool images natively inside functionResponse.parts.
+        val gemini = GeminiCodec(GeminiConfig("test", "https://example.invalid/v1beta"), reader)
+        val geminiContents = Json.parseToJsonElement(gemini.encode(request)).jsonObject["contents"]!!.jsonArray
+        assertEquals(3, geminiContents.size)
+        val fnResp = geminiContents.last().jsonObject["parts"]!!.jsonArray.single().jsonObject["functionResponse"]!!.jsonObject
+        val inline = fnResp["parts"]!!.jsonArray.single().jsonObject["inlineData"]!!.jsonObject
+        assertEquals("image/jpeg", inline["mimeType"]!!.jsonPrimitive.content)
+        assertEquals("AQID", inline["data"]!!.jsonPrimitive.content)
+        assertTrue(gemini.estimateRequestBytes(request) > gemini.estimateRequestBytes(text))
+
         assertTrue(anthropic.estimateRequestBytes(request) > anthropic.estimateRequestBytes(text))
         assertTrue(responses.estimateRequestBytes(request) > responses.estimateRequestBytes(text))
+    }
+
+    @Test fun slidingWindowKeepsOnlyLatestToolScreenshotsWhilePreservingUserImagesAndHistory() {
+        val b1 = callBinding("test", "r1", "resp1", 0, "w1")
+        val b2 = callBinding("test", "r2", "resp2", 0, "w2")
+        val b3 = callBinding("test", "r3", "resp3", 0, "w3")
+        val source = chatRequest("vision") {
+            messages = listOf(
+                message(Role.USER, textPart("Go"), mediaPart(MediaKind.IMAGE, blobRef("user-img", "image/png", 3))),
+                message(Role.ASSISTANT, toolCallPart(b1, "screen_observe", "{}")),
+                message(Role.TOOL, toolResultPart(b1.callId, listOf(textPart("step 1"), mediaPart(MediaKind.IMAGE, blobRef("s1", "image/jpeg", 3))))),
+                message(Role.ASSISTANT, toolCallPart(b2, "screen_observe", "{}")),
+                message(Role.TOOL, toolResultPart(b2.callId, listOf(textPart("step 2"), mediaPart(MediaKind.IMAGE, blobRef("s2", "image/jpeg", 3))))),
+                message(Role.ASSISTANT, toolCallPart(b3, "screen_observe", "{}")),
+                message(Role.TOOL, toolResultPart(b3.callId, listOf(textPart("step 3"), mediaPart(MediaKind.IMAGE, blobRef("s3", "image/jpeg", 3))))),
+            )
+        }
+        val reader = MediaContentReader { byteArrayOf(1, 2, 3) }
+        val projected = availableToolMediaRequest(source, reader) { it.kind == MediaKind.IMAGE }
+        // User image is preserved, oldest tool image (s1) is omitted, latest two (s2, s3) remain active.
+        assertEquals(listOf("user-img"), projected.messages[0].mediaParts().map { it.blob.id })
+        assertTrue(projected.messages[2].mediaParts().isEmpty())
+        assertTrue((projected.messages[2].parts.single() as ContentPart.ToolResult).text.contains("omitted from active window"))
+        assertEquals(listOf("s2"), projected.messages[4].mediaParts().map { it.blob.id })
+        assertEquals(listOf("s3"), projected.messages[6].mediaParts().map { it.blob.id })
+        // Durable source history is never mutated.
+        assertEquals(listOf("s1"), source.messages[2].mediaParts().map { it.blob.id })
     }
 
     @Test fun combinedUserAndToolImagesPauseBeforeEncodingAndNormalRequestsComplete() = runBlocking {

@@ -77,15 +77,21 @@ class GeminiCodec(private val config: GeminiConfig, private val mediaReader: Med
             geminiCallIds(messages, config.providerId)
         }.isSuccess
 
+    fun prepareToolMedia(source: ChatRequest, checkAvailability: Boolean = true): ChatRequest =
+        availableToolMediaRequest(source, mediaReader, checkAvailability) {
+            it.kind == MediaKind.IMAGE && it.blob.mimeType in setOf("image/jpeg", "image/png", "image/webp") &&
+                it.blob.sizeBytes in 1L..ImageLimits.BYTES.toLong()
+        }
+
     fun encode(source: ChatRequest, diagnostics: (ToolSchemaPreparation) -> Unit = {}): String {
-        val request = toolMediaRequest(source) { false }
+        val request = prepareToolMedia(source)
         require(ImagePayloadBudget.admitsMessages(request.messages))
         return encodeInternal(request, true, diagnostics)
     }
     fun estimateRequestBytes(source: ChatRequest): Long {
-        val request = toolMediaRequest(source) { false }
+        val request = prepareToolMedia(source, checkAvailability = mediaReader != null)
         return encodeInternal(request, false).toByteArray(Charsets.UTF_8).size.toLong() +
-        request.messages.sumOf { m -> m.parts.filterIsInstance<ContentPart.Media>().sumOf {
+        request.messages.sumOf { m -> m.mediaParts().sumOf {
             OpenAiChatCodec.IMAGE_BUDGET_BASE_BYTES + it.blob.sizeBytes / OpenAiChatCodec.IMAGE_BUDGET_SIZE_DIVISOR
         } }
     }
@@ -125,8 +131,7 @@ class GeminiCodec(private val config: GeminiConfig, private val mediaReader: Med
         }.toString()
     }
 
-    private fun history(source: ChatRequest, readMedia: Boolean): JsonArray {
-        val request = toolMediaRequest(source) { false }
+    private fun history(request: ChatRequest, readMedia: Boolean): JsonArray {
         var pending = emptyList<ContentPart.ToolCall>()
         val used = mutableSetOf<String>()
         val ids = geminiCallIds(request.messages, config.providerId)
@@ -136,10 +141,12 @@ class GeminiCodec(private val config: GeminiConfig, private val mediaReader: Med
                 require(pending.isNotEmpty() && pending.size == m.parts.size) { "Incomplete tool result group" }
                 m.parts.zip(pending).map { (p, call) ->
                     require(p is ContentPart.ToolResult && p.callId == call.binding.callId) { "Out of order tool result" }
+                    val media = p.content.filterIsInstance<ContentPart.Media>()
                     buildJsonObject { putJsonObject("functionResponse") {
                         put("name", call.name)
                         ids[call.binding.callId]?.let { put("id", it) }
                         putJsonObject("response") { put(if (p.isError) "error" else "output", p.text) }
+                        if (media.isNotEmpty()) putJsonArray("parts") { media.forEach { add(image(it, readMedia)) } }
                     } }
                 }.also { pending = emptyList() }
             } else {

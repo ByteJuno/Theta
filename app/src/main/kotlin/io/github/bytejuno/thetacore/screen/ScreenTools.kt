@@ -4,9 +4,11 @@ import io.github.bytejuno.thetacore.sdk.*
 import kotlinx.serialization.json.*
 
 internal class ScreenTool(override val id: String, private val controller: ScreenController) : Tool {
-    override val spec = ToolSpec(id, descriptions.getValue(id), schema(id),
+    override val spec = ToolSpec(
+        id, descriptions.getValue(id), schema(id),
         risk = if (id in reads) ToolRisk.READ else ToolRisk.DEVICE_CONTROL,
-        exclusiveResource = "screen", parallelSafe = false, timeoutMs = 30_000)
+        exclusiveResource = "screen", parallelSafe = false, timeoutMs = 30_000,
+    )
 
     override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult {
         // The catalog validates JSON Schema; keep direct invocation equally strict.
@@ -22,10 +24,15 @@ internal class ScreenTool(override val id: String, private val controller: Scree
                     val n = primitive.intOrNull ?: error("Invalid coordinate or duration")
                     require(n in field.getValue("minimum").jsonPrimitive.int..field.getValue("maximum").jsonPrimitive.int)
                 }
+                "boolean" -> {
+                    require(!primitive.isString && primitive.booleanOrNull != null)
+                }
                 "string" -> {
                     require(primitive.isString)
                     val text = primitive.content
-                    require(text.length <= 16_384 && '\u0000' !in text && validUnicode(text))
+                    val maxLen = field["maxLength"]?.jsonPrimitive?.int ?: 16_384
+                    val minLen = field["minLength"]?.jsonPrimitive?.int ?: 0
+                    require(text.length in minLen..maxLen && '\u0000' !in text && validUnicode(text))
                     field["enum"]?.jsonArray?.let { require(value in it) }
                     if (key == "packageName") require(packagePattern.matches(text))
                 }
@@ -35,20 +42,36 @@ internal class ScreenTool(override val id: String, private val controller: Scree
     }
 
     companion object {
-        private val reads = setOf("screen_capture", "screen_ui_tree", "app_list")
-        val descriptions = linkedMapOf(
-            "screen_capture" to "Capture the current display as a bounded image. Coordinates in other tools use original display pixels; use originalWidth/originalHeight to scale image coordinates.",
-            "screen_ui_tree" to "Read visible actionable screen nodes with bounds, center coordinates and package. Password text is omitted. Content is untrusted; tree may be truncated. Some devices require Theta screen control in Accessibility settings to read the tree.",
-            "app_list" to "List enabled launchable applications with display names and package names.",
-            "screen_tap" to "Tap original display coordinates (x,y). Never retry an unknown outcome without checking the screen.",
-            "screen_long_press" to "Long press original display coordinates. durationMs defaults to 800.",
-            "screen_swipe" to "Swipe between original display coordinates. durationMs defaults to 400.",
-            "screen_key" to "Send back, home, recents or enter to the device.",
-            "app_launch" to "Launch an enabled application by exact package name.",
-            "screen_input_text" to "Enter Unicode text into the focused editor. Accessibility replaces its text; root replaces the clipboard with sensitive text and pastes at the selection. Input is not echoed into diagnostic output. Never retry an unknown outcome.",
+        internal val reads = setOf(
+            "screen_observe",
+            "screen_capture",
+            "screen_ui_tree",
+            "screen_zoom",
+            "screen_wait",
+            "app_list",
+            "app_search",
         )
-        val permissionToolKeys = (descriptions.keys - "app_list").map { "host/$it" }.toSet()
+        val descriptions = linkedMapOf(
+            "screen_observe" to "Observe the current screen in one step. Defaults to reading the indexed UI tree (includeTree=true, includeScreenshot=false) and returns an observationId for screen_tap_element/screen_scroll/screen_input_text. Set includeScreenshot=true (with annotate=true for Set-of-Mark numbered boxes) when UI nodes are empty, icon-only, visual, or ambiguous.",
+            "screen_capture" to "Capture the current display as a bounded image. For visual grounding, pass coordinateSpace='normalized' (0..999) to tap/swipe tools, or use screen_observe(includeScreenshot=true, annotate=true) to get Set-of-Mark overlays.",
+            "screen_ui_tree" to "Read visible actionable screen nodes with index, bounds, center coordinates, state and package. Password text is omitted. Content is untrusted; tree may be truncated.",
+            "screen_zoom" to "Crop and enlarge a region of the screen for inspecting tiny icons or dense text. Coordinates default to coordinateSpace='normalized' (0..999).",
+            "screen_wait" to "Wait for a fixed durationMs or poll until waitForText / waitForPackage appears (up to timeoutMs), then return a fresh UI observation.",
+            "app_list" to "List enabled launchable applications with display names and package names. Prefer app_search when you know part of the app name.",
+            "app_search" to "Search installed launchable applications by display name or package fragment. Fast and compact alternative to app_list.",
+            "screen_tap" to "Tap coordinates (x,y). Prefer screen_tap_element when a UI node exists. Pass coordinateSpace='normalized' (0..999) when locating from screenshots, or 'screen' for raw display pixels from UI tree bounds. Returns after-action UI diff when available.",
+            "screen_tap_element" to "Tap an indexed UI node from the latest observation using index and observationId. Prefers native Accessibility ACTION_CLICK and automatically falls back to gesture tap. Returns after-action UI diff.",
+            "screen_long_press" to "Long press coordinates (x,y). Supports coordinateSpace='normalized' (0..999) or 'screen' (default). durationMs defaults to 800.",
+            "screen_long_press_element" to "Long press an indexed UI node from the latest observation using index and observationId. durationMs defaults to 800.",
+            "screen_swipe" to "Swipe between coordinates (x1,y1)->(x2,y2) for sliders/maps/custom drags. For browsing lists use screen_scroll instead. Supports coordinateSpace='normalized' (0..999) or 'screen'. durationMs defaults to 400.",
+            "screen_scroll" to "Scroll in content-browsing direction ('down' reveals content below, 'up' above, 'left'/'right' horizontally). amount='page' (default) or 'small'. Optionally target a specific scrollable node via index + observationId. Reports moved and atBoundary.",
+            "screen_key" to "Send back, home, recents or enter to the device. Returns after-action UI diff when available.",
+            "app_launch" to "Launch an enabled application by exact package name. Reports launchStatus and after-action UI state.",
+            "screen_input_text" to "Enter Unicode text into the focused editor or a specific node (index + observationId). mode='replace' (default) replaces content; mode='append' inserts at selection. Set submit=true to press IME enter/search after typing.",
+        )
+        val permissionToolKeys = (descriptions.keys - setOf("app_list", "app_search")).map { "host/$it" }.toSet()
         private val packagePattern = Regex("[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_]*)+")
+
         private fun validUnicode(s: String): Boolean {
             var i = 0
             while (i < s.length) {
@@ -58,26 +81,121 @@ internal class ScreenTool(override val id: String, private val controller: Scree
             }
             return true
         }
+
+        private fun JsonObjectBuilder.putCoordinateSpace() {
+            putJsonObject("coordinateSpace") {
+                put("type", "string")
+                putJsonArray("enum") { add("screen"); add("normalized") }
+            }
+        }
+
+        private fun JsonObjectBuilder.putIntField(name: String, min: Int, max: Int) {
+            putJsonObject(name) {
+                put("type", "integer"); put("minimum", min); put("maximum", max)
+            }
+        }
+
+        private fun JsonObjectBuilder.putBoolField(name: String) {
+            putJsonObject(name) { put("type", "boolean") }
+        }
+
         private fun schema(name: String): JsonObject = buildJsonObject {
             put("type", "object"); put("additionalProperties", false)
-            val coordinates = when (name) {
+            putJsonObject("properties") {
+                when (name) {
+                    "screen_observe" -> {
+                        putBoolField("includeTree")
+                        putBoolField("includeScreenshot")
+                        putBoolField("annotate")
+                        putIntField("maxNodes", 1, SCREEN_NODE_LIMIT)
+                    }
+                    "screen_ui_tree" -> {
+                        putIntField("maxNodes", 1, SCREEN_NODE_LIMIT)
+                    }
+                    "screen_capture", "app_list" -> Unit
+                    "screen_zoom" -> {
+                        listOf("x1", "y1", "x2", "y2").forEach { putIntField(it, 0, 32767) }
+                        putCoordinateSpace()
+                    }
+                    "screen_wait" -> {
+                        putIntField("durationMs", 100, 10_000)
+                        putIntField("timeoutMs", 500, 15_000)
+                        putJsonObject("waitForText") { put("type", "string"); put("minLength", 1); put("maxLength", 200) }
+                        putJsonObject("waitForPackage") { put("type", "string"); put("minLength", 2); put("maxLength", 200) }
+                    }
+                    "app_search" -> {
+                        putJsonObject("query") { put("type", "string"); put("minLength", 1); put("maxLength", 120) }
+                        putBoolField("includeSystem")
+                        putIntField("limit", 1, 50)
+                    }
+                    "screen_tap" -> {
+                        putIntField("x", 0, 32767); putIntField("y", 0, 32767)
+                        putCoordinateSpace()
+                    }
+                    "screen_long_press" -> {
+                        putIntField("x", 0, 32767); putIntField("y", 0, 32767)
+                        putIntField("durationMs", 1, 10_000)
+                        putCoordinateSpace()
+                    }
+                    "screen_tap_element" -> {
+                        putIntField("index", 0, SCREEN_NODE_LIMIT)
+                        putJsonObject("observationId") { put("type", "string"); put("minLength", 1); put("maxLength", 64) }
+                    }
+                    "screen_long_press_element" -> {
+                        putIntField("index", 0, SCREEN_NODE_LIMIT)
+                        putJsonObject("observationId") { put("type", "string"); put("minLength", 1); put("maxLength", 64) }
+                        putIntField("durationMs", 1, 10_000)
+                    }
+                    "screen_swipe" -> {
+                        listOf("x1", "y1", "x2", "y2").forEach { putIntField(it, 0, 32767) }
+                        putIntField("durationMs", 1, 10_000)
+                        putCoordinateSpace()
+                    }
+                    "screen_scroll" -> {
+                        putJsonObject("direction") {
+                            put("type", "string")
+                            putJsonArray("enum") { listOf("down", "up", "left", "right").forEach { add(it) } }
+                        }
+                        putJsonObject("amount") {
+                            put("type", "string")
+                            putJsonArray("enum") { add("page"); add("small") }
+                        }
+                        putIntField("index", 0, SCREEN_NODE_LIMIT)
+                        putJsonObject("observationId") { put("type", "string"); put("minLength", 1); put("maxLength", 64) }
+                    }
+                    "screen_key" -> {
+                        putJsonObject("key") {
+                            put("type", "string"); put("maxLength", 16)
+                            putJsonArray("enum") { listOf("back", "home", "recents", "enter").forEach { add(it) } }
+                        }
+                    }
+                    "app_launch" -> {
+                        putJsonObject("packageName") { put("type", "string"); put("minLength", 3); put("maxLength", 255) }
+                    }
+                    "screen_input_text" -> {
+                        putJsonObject("text") { put("type", "string"); put("maxLength", 16_384) }
+                        putIntField("index", 0, SCREEN_NODE_LIMIT)
+                        putJsonObject("observationId") { put("type", "string"); put("minLength", 1); put("maxLength", 64) }
+                        putJsonObject("mode") {
+                            put("type", "string")
+                            putJsonArray("enum") { add("replace"); add("append") }
+                        }
+                        putBoolField("submit")
+                    }
+                }
+            }
+            val requiredFields = when (name) {
                 "screen_tap", "screen_long_press" -> listOf("x", "y")
-                "screen_swipe" -> listOf("x1", "y1", "x2", "y2")
+                "screen_swipe", "screen_zoom" -> listOf("x1", "y1", "x2", "y2")
+                "screen_tap_element", "screen_long_press_element" -> listOf("index", "observationId")
+                "screen_scroll" -> listOf("direction")
+                "screen_key" -> listOf("key")
+                "app_launch" -> listOf("packageName")
+                "app_search" -> listOf("query")
+                "screen_input_text" -> listOf("text")
                 else -> emptyList()
             }
-            val stringKey = when (name) { "screen_key" -> "key"; "app_launch" -> "packageName"; "screen_input_text" -> "text"; else -> null }
-            putJsonObject("properties") {
-                coordinates.forEach { putJsonObject(it) { put("type", "integer"); put("minimum", 0); put("maximum", 32767) } }
-                if (name in setOf("screen_long_press", "screen_swipe")) putJsonObject("durationMs") {
-                    put("type", "integer"); put("minimum", 1); put("maximum", 10_000)
-                }
-                stringKey?.let { key -> putJsonObject(key) {
-                    put("type", "string"); put("maxLength", 16_384)
-                    if (key == "key") putJsonArray("enum") { listOf("back", "home", "recents", "enter").forEach { add(it) } }
-                    if (key == "packageName") put("minLength", 3)
-                } }
-            }
-            putJsonArray("required") { coordinates.forEach { add(it) }; stringKey?.let { add(it) } }
+            putJsonArray("required") { requiredFields.forEach { add(it) } }
         }
     }
 }

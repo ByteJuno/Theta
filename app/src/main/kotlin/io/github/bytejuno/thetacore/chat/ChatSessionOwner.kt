@@ -822,7 +822,8 @@ internal class ChatSessionOwner(
         definitions: List<FrozenDefinition>, window: Long?): ChatRequest {
         val reader = definitions.firstOrNull { it.toolKey == "host/skill_read" }?.modelName
         val configured = config.request {
-            system = io.github.bytejuno.thetacore.memory.systemWithMemory(prompts, system, reader)
+            val baseSystem = io.github.bytejuno.thetacore.memory.systemWithMemory(prompts, system, reader)
+            system = io.github.bytejuno.thetacore.screen.ScreenPrompt.appendIfScreenToolsPresent(baseSystem, definitions)
             tools = definitions.map {
                 modelTool(it.modelName, it.description, Json.parseToJsonElement(it.inputSchema).jsonObject)
             }

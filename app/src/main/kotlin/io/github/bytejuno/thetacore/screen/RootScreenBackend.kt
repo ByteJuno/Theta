@@ -5,6 +5,8 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.root.*
 import io.github.bytejuno.thetacore.sdk.*
 import kotlinx.coroutines.*
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import java.io.File
 import java.nio.file.Files
 
@@ -27,11 +29,23 @@ internal class RootScreenBackend(
             val output = screenShellQuote(data.absolutePath)
             val command = when (action.name) {
                 // A 16 MiB per-file cap also bounds a malicious/broken producer before allocation.
-                "screen_capture" -> "ulimit -f 32768; screencap -p > $output"
+                "screen_capture", "screen_zoom" -> "ulimit -f 32768; screencap -p > $output"
                 "screen_ui_tree" -> "ulimit -f 2048; uiautomator dump --compressed $output >/dev/null"
-                "screen_tap" -> "input tap ${action.number("x")} ${action.number("y") }"
-                "screen_long_press" -> "input swipe ${action.number("x")} ${action.number("y")} ${action.number("x")} ${action.number("y")} ${action.number("durationMs", 800)}"
+                "screen_tap", "screen_tap_element" -> "input tap ${action.number("x")} ${action.number("y")}"
+                "screen_long_press", "screen_long_press_element" -> "input swipe ${action.number("x")} ${action.number("y")} ${action.number("x")} ${action.number("y")} ${action.number("durationMs", 800)}"
                 "screen_swipe" -> "input swipe ${action.number("x1")} ${action.number("y1")} ${action.number("x2")} ${action.number("y2")} ${action.number("durationMs", 400)}"
+                "screen_scroll" -> {
+                    val area = action.targetBounds ?: ScreenBounds(
+                        (action.displayWidth * 0.08f).toInt(),
+                        (action.displayHeight * 0.16f).toInt(),
+                        (action.displayWidth * 0.92f).toInt(),
+                        (action.displayHeight * 0.84f).toInt(),
+                    )
+                    val amount = action.optionalText("amount") ?: "page"
+                    val swipe = computeScrollSwipe(area, action.text("direction"), amount)
+                    val duration = if (amount == "small") 320 else 480
+                    "input swipe ${swipe.x1} ${swipe.y1} ${swipe.x2} ${swipe.y2} $duration"
+                }
                 "screen_key" -> "input keyevent " + mapOf("back" to 4, "home" to 3, "recents" to 187, "enter" to 66).getValue(action.text("key"))
                 "app_launch" -> {
                     val component = context.packageManager.getLaunchIntentForPackage(action.text("packageName"))?.component
@@ -41,8 +55,9 @@ internal class RootScreenBackend(
                 "screen_input_text" -> {
                     // Payload is private UTF-8 data, never a shell/argv value or diagnostic string.
                     data.writeText(action.text("text"), Charsets.UTF_8)
+                    val submitSuffix = if (action.boolean("submit", false)) " && input keyevent 66" else ""
                     "CLASSPATH=${screenShellQuote(context.applicationInfo.sourceDir)} app_process /system/bin " +
-                        "io.github.bytejuno.thetacore.screen.ScreenClipboardMain $output && input keyevent 279"
+                        "io.github.bytejuno.thetacore.screen.ScreenClipboardMain $output && input keyevent 279$submitSuffix"
                 }
                 else -> return@withContext unavailableScreenReply("Unsupported root screen action")
             }
@@ -60,8 +75,25 @@ internal class RootScreenBackend(
                     isError = true, effect = ToolEffect.UNKNOWN))
             }
             val value = when (action.name) {
-                "screen_capture" -> decodeScreenCapture(readBounded(data, 16 * 1024 * 1024))
-                "screen_ui_tree" -> ToolResult(structured = parseScreenXml(String(readBounded(data, 1024 * 1024), Charsets.UTF_8)), effect = ToolEffect.NONE)
+                "screen_capture" -> decodeScreenCapture(readBounded(data, 16 * 1024 * 1024), action.annotateNodes)
+                "screen_zoom" -> decodeAndCropScreenRegion(
+                    readBounded(data, 16 * 1024 * 1024),
+                    action.number("x1"), action.number("y1"), action.number("x2"), action.number("y2"),
+                )
+                "screen_ui_tree" -> ToolResult(
+                    structured = parseScreenXmlWithNodes(
+                        String(readBounded(data, 1024 * 1024), Charsets.UTF_8),
+                        action.number("maxNodes", SCREEN_NODE_LIMIT),
+                    ).json,
+                    effect = ToolEffect.NONE,
+                )
+                "screen_input_text" -> ToolResult(
+                    text = context.getString(R.string.screen_action_sent),
+                    structured = buildJsonObject {
+                        if (action.boolean("submit", false)) put("submitted", JsonPrimitive(true))
+                    }.takeIf { it.isNotEmpty() },
+                    effect = ToolEffect.APPLIED,
+                )
                 else -> ToolResult(context.getString(R.string.screen_action_sent), effect = ToolEffect.APPLIED)
             }
             ScreenReply(value)
