@@ -117,9 +117,11 @@ internal class VirtualDisplaySession(
         } finally { gate.unlock() }
     }
     fun stopFromUser(expected: VirtualDisplayState): Boolean {
-        if (state.value != expected || expected.runId == null) return false
+        val instance = current ?: return false
+        if (state.value != expected || expected.runId == null || instance.owner != expected.runId) return false
+        if (!instance.stopping.compareAndSet(false, true)) return false
         stoppedByUser = expected.runId to expected.executionId
-        requestStop(expected.runId)
+        requestStopInstance(instance)
         return true
     }
     fun launched(packageName: String) { mutable.value = mutable.value.copy(activePackageName = packageName) }
@@ -127,6 +129,9 @@ internal class VirtualDisplaySession(
     fun requestStop(runId: String? = null) {
         val expected = current ?: return
         if (runId != null && expected.owner != runId) return
+        requestStopInstance(expected)
+    }
+    private fun requestStopInstance(expected: Instance) {
         expected.stopping.set(true)
         expected.connection?.requestStop()
         scope.launch { gate.withLock { closeLocked(expected) } }

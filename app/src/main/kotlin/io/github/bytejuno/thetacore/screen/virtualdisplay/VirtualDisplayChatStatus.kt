@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun VirtualDisplayChatStatus(runId: String?) {
+    if (runId == null) return
     val context = LocalContext.current
     val runtime = remember { VirtualDisplayRuntime.get(context) }
     val state by runtime.session.state.collectAsState()

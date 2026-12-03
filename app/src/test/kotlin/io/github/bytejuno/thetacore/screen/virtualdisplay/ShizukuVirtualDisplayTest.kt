@@ -150,4 +150,51 @@ class ShizukuVirtualDisplayTest {
         try { session.use("new") { fail("A stopped execution reopened the display") }; fail() }
         catch (e: VirtualDisplayFailure) { assertEquals("SESSION_STOPPED", e.code) }
     }
+
+    @Test fun settingsCanStopDisplayOwnedByHostApiWithoutCancellingChat() = runTest {
+        val fake = Fake()
+        val session = VirtualDisplaySession(fake, scope = backgroundScope, executionId = { null })
+        session.use("host-api-run") { session.launched("test.target") }
+        val actions = VirtualDisplayTakeover(session, { "unrelated-chat" },
+            { fail("Stopped an unrelated chat") }, { fail("Stop launched an app"); false })
+        assertFalse(actions.act(session.state.value, true))
+        assertEquals(0, fake.stops)
+        assertTrue(actions.act(session.state.value, false))
+        assertNull(session.state.value.displayId)
+        assertEquals(1, fake.closes)
+    }
+
+    @Test fun replacedChatExecutionCannotCloseDisplayWhileItsStateIsStillPublished() = runTest {
+        val fake = Fake()
+        val session = VirtualDisplaySession(fake, scope = backgroundScope)
+        session.use("old") { session.launched("test.target") }
+        val actions = VirtualDisplayTakeover(session, { "new" },
+            { fail("Stopped the new chat") }, { fail("Started an obsolete target"); false })
+        assertFalse(actions.act(session.state.value, true))
+        assertEquals(0, fake.stops)
+        assertEquals(0, fake.closes)
+        session.stop()
+    }
+
+    @Test fun separateControlsAdmitOnlyOneTakeoverWhileOperationDrains() = runTest {
+        val fake = Fake()
+        val session = VirtualDisplaySession(fake, scope = backgroundScope)
+        val release = CompletableDeferred<Unit>()
+        val operation = async(start = CoroutineStart.UNDISPATCHED) {
+            session.use("run") { session.launched("test.target"); release.await() }
+        }
+        val expected = session.state.value
+        var cancellations = 0
+        var launches = 0
+        fun actions() = VirtualDisplayTakeover(session, { "run" }, { cancellations++ }, { launches++; true })
+        val chat = async(start = CoroutineStart.UNDISPATCHED) { actions().act(expected, true) }
+        val capsule = async(start = CoroutineStart.UNDISPATCHED) { actions().act(expected, true) }
+        release.complete(Unit)
+        operation.await()
+        assertTrue(chat.await())
+        assertFalse(capsule.await())
+        assertEquals(1, cancellations)
+        assertEquals(1, launches)
+        assertEquals(1, fake.closes)
+    }
 }

@@ -21,12 +21,14 @@ internal class VirtualDisplayTakeover(
         if (!gate.tryLock()) return false
         try {
             val run = expected.runId ?: return false
-            val execution = expected.executionId ?: return false
-            if (session.state.value != expected || currentRun() != execution || expected.closing) return false
+            val execution = expected.executionId
+            if (session.state.value != expected || expected.closing) return false
+            if (execution == null && takeover) return false
+            if (execution != null && currentRun() != execution) return false
             val target = expected.activePackageName
             return withContext(NonCancellable) {
                 if (!session.stopFromUser(expected)) return@withContext false
-                cancel(execution)
+                if (execution != null) cancel(execution)
                 session.stop(run)
                 if (!takeover) return@withContext true
                 if (target == null || (currentRun() != null && currentRun() != execution) || session.state.value.displayId != null) return@withContext false

@@ -84,7 +84,7 @@ internal class VirtualDisplayPreviewPanel(context: Context) : LinearLayout(conte
         super.onDetachedFromWindow()
     }
     private fun refresh() {
-        val active = state.displayId != null && state.executionId == runId && !state.closing
+        val active = runId != null && state.displayId != null && state.executionId == runId && !state.closing
         visibility = if (active && expanded) View.VISIBLE else View.GONE
         takeover.isEnabled = active && !busy && state.activePackageName != null
         preview?.update(state.generation.takeIf { active }, expanded, power?.isInteractive == true)
