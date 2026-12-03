@@ -4,7 +4,7 @@
 
 <img src="docs/theta-icon.svg" width="88" height="88" alt="Theta icon" align="right" />
 
-An Android AI assistant base where almost everything is a plugin: the core only owns the agent loop and safety, while everything else can be installed and removed at any time as plugins.
+An Android AI assistant base where extensibility comes first: the host owns the agent core, safety/approval, and shared foundational capabilities (Root bridge, screen control & virtual display, terminal & local Linux environment, shared workspace, and built-in browser), while providers, business tools, OEM integrations, and data extensions are installable and removable plugins.
 
 > **Status: project skeleton. Nothing is usable yet.**
 
@@ -41,4 +41,4 @@ See [docs/DESIGN.md](docs/DESIGN.md) for the architecture and [docs/PLUGIN_API.m
 
 ## License
 
-[MIT](LICENSE). Written from scratch; does not copy code from Eta.
+[MIT](LICENSE) (`sdk/` always remains MIT; per [docs/DESIGN.md](docs/DESIGN.md), the host may include GPL / LGPL open-source components with full compliance obligations, while AGPL and unlicensed code remain prohibited). Written from scratch; does not copy code from Eta.
