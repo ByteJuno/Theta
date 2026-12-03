@@ -82,6 +82,7 @@ internal class MarketHttp(
 internal class MarketDownloader(
     cacheDir: File, private val verifier: PluginSignatureVerifier,
     private val transfer: MarketTransfer = MarketHttp(), private val now: () -> Long = System::currentTimeMillis,
+    private val fileDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val cache = cacheDir.canonicalFile
     suspend fun <T> useVerified(index: VerifiedMarketIndex, id: String, versionCode: Long,
@@ -94,7 +95,7 @@ internal class MarketDownloader(
             index.requireFresh(now())
             var owned: File? = null
             try {
-                val file = withContext(NonCancellable + Dispatchers.IO) {
+                val file = withContext(NonCancellable + fileDispatcher) {
                     val directory = pluginPath(cache, "market-downloads")
                     Files.createDirectories(directory.toPath())
                     // Publish ownership before returning to the caller's cancellable dispatcher.
@@ -103,7 +104,7 @@ internal class MarketDownloader(
                 currentCoroutineContext().ensureActive()
                 try {
                     transfer.download(url, file, limit)
-                    withContext(Dispatchers.IO) {
+                    withContext(fileDispatcher) {
                         dataRequire(file.length() <= limit, "Market download too large")
                         val digest = MessageDigest.getInstance("SHA-256")
                         file.inputStream().use { input ->
@@ -126,7 +127,7 @@ internal class MarketDownloader(
                 index.requireFresh(now())
                 return consume(file, entry, version) // Consumer errors must not trigger another download/stage.
             } finally {
-                withContext(NonCancellable + Dispatchers.IO) { owned?.let { Files.deleteIfExists(it.toPath()) } }
+                withContext(NonCancellable + fileDispatcher) { owned?.let { Files.deleteIfExists(it.toPath()) } }
             }
         }
         throw PluginPackageException("All market mirrors failed", cause = last)

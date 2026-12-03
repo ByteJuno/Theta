@@ -9,8 +9,6 @@ import org.junit.rules.TemporaryFolder
 import java.io.IOException
 import io.github.bytejuno.thetacore.web.WebDns
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.LinkedBlockingQueue
-import java.util.concurrent.TimeUnit
 import kotlin.coroutines.CoroutineContext
 
 class MarketDownloadTest {
@@ -73,36 +71,39 @@ class MarketDownloadTest {
     }
 
     @Test fun cancellationAtFileCreationReturnDeletesOwnedFileBeforeCompleting() {
-        val dispatcher = PausedDispatcher()
-        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val caller = PausedDispatcher()
+        val files = PausedDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + caller)
         val index = f.verified()
         var transfers = 0
-        val download = MarketDownloader(temp.root, signer, MarketTransfer { _, _, _ -> transfers++ }, { f.now })
-        val work = scope.async {
-            download.useVerified(index, "test.market", 1) { _, _, _ -> fail("cancelled stage") }
+        var installs = 0
+        val download = MarketDownloader(temp.root, signer, MarketTransfer { _, _, _ -> transfers++ }, { f.now }, files)
+        val work = scope.launch {
+            download.useVerified(index, "test.market", 1) { _, _, _ -> installs++ }
         }
         try {
-            dispatcher.next().run()
-            // The IO block has created the real file; hold its return to the caller.
-            val returnFromCreation = dispatcher.next()
-            assertEquals(1, temp.root.resolve("market-downloads").listFiles().orEmpty().size)
+            caller.runNext()
+            files.runNext()
+            // Creation has finished, but the caller cannot resume until we run its queue.
+            val created = temp.root.resolve("market-downloads").listFiles()!!.single()
+            assertTrue(created.isFile)
             work.cancel()
-            returnFromCreation.run()
-            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-            while (!work.isCompleted && System.nanoTime() < deadline) {
-                dispatcher.tasks.poll(100, TimeUnit.MILLISECONDS)?.run()
-            }
+            caller.runNext()
+            assertFalse("download completed before cleanup", work.isCompleted)
+            files.runNext()
+            caller.runNext()
             assertTrue("cancelled download did not complete cleanup", work.isCompleted)
             assertTrue(work.isCancelled)
             assertEquals(0, transfers)
+            assertEquals(0, installs)
             clean()
         } finally { scope.cancel() }
     }
 
     private class PausedDispatcher : CoroutineDispatcher() {
-        val tasks = LinkedBlockingQueue<Runnable>()
-        override fun dispatch(context: CoroutineContext, block: Runnable) { tasks.add(block) }
-        fun next(): Runnable = checkNotNull(tasks.poll(5, TimeUnit.SECONDS)) { "No continuation dispatched" }
+        private val tasks = ArrayDeque<Runnable>()
+        override fun dispatch(context: CoroutineContext, block: Runnable) { tasks.addLast(block) }
+        fun runNext() = tasks.removeFirst().run()
     }
 
     @Test fun realHttpDnsDeadlineFallsBackWhileCallerRemainsActive() = runBlocking {
