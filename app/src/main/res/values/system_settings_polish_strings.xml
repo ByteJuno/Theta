@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="system_settings_external">Opens Android settings</string>
+    <string name="system_settings_ready">Ready</string>
+    <string name="system_settings_not_ready">Not ready</string>
+    <string name="system_settings_granted">Granted</string>
+    <string name="system_settings_not_granted">Not granted</string>
+    <string name="system_settings_on">On</string>
+    <string name="system_settings_off">Off</string>
+    <string name="system_settings_accessibility_enhancement">Accessibility enhancement</string>
+    <string name="system_settings_language_name">English</string>
+    <string name="system_settings_active_language">Active: %1$s</string>
+    <string name="system_settings_search_endpoint_help">Use a public HTTPS endpoint with JSON search enabled.</string>
+    <string name="system_settings_search_endpoint_example">Example: https://search.example.org/search</string>
+    <string name="system_settings_voice_rate">Reading speed</string>
+    <string name="system_settings_voice_multiplier">%1$s×</string>
+    <string name="system_settings_voice_slow">Slow</string>
+    <string name="system_settings_voice_standard">Standard</string>
+    <string name="system_settings_voice_fast">Fast</string>
+    <string name="system_settings_voice_preview">Preview voice</string>
+    <string name="system_settings_voice_sample">Hello, this is Theta reading at your selected speed.</string>
+    <string name="system_settings_voice_unavailable">Voice preview is unavailable. Check that a text-to-speech engine and voice are installed in Android settings, then try again.</string>
+    <string name="system_settings_overlay_feature">Progress overlay feature</string>
+    <string name="system_settings_overlay_permission">System overlay permission</string>
+    <string name="system_settings_overlay_when">When it appears</string>
+    <string name="system_settings_overlay_when_detail">Shows progress during screen control, background tasks, or when your input is needed. Hides during screenshots and automated gestures.</string>
+    <string name="system_settings_overlay_return">How to return</string>
+    <string name="system_settings_overlay_return_detail">Drag the text to move the capsule; tap it to return to Theta.</string>
+    <string name="system_settings_overlay_stop">How to stop</string>
+    <string name="system_settings_overlay_stop_detail">Tap Stop on the capsule or task notification. Cancellation is requested immediately; a running tool may take time to exit.</string>
+    <string name="system_settings_background_exempt">Exempt from battery optimization</string>
+    <string name="system_settings_background_restricted">Restricted by battery optimization</string>
+    <string name="system_settings_background_help">Interrupted in background?</string>
+    <string name="system_settings_expanded">Expanded</string>
+    <string name="system_settings_collapsed">Collapsed</string>
+</resources>

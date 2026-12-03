@@ -111,7 +111,12 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
                     label = { Text(strings.get(R.string.web_endpoint)) },
-                    supportingText = { Text(strings.get(R.string.web_endpoint_hint)) },
+                    supportingText = {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(strings.get(R.string.system_settings_search_endpoint_help))
+                            Text(strings.get(R.string.system_settings_search_endpoint_example))
+                        }
+                    },
                     singleLine = false,
                 )
                 else OutlinedTextField(
@@ -134,17 +139,17 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
                         color = if (it == R.string.web_save_error) colors.error else colors.primary,
                     )
                 }
-                FlowRow(
+                Column(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     Button(
+                        modifier = Modifier.fillMaxWidth(),
                         enabled = !busy && !loading,
                         onClick = { if (unreadable) confirmReplace = true else save() },
                         shape = RoundedCornerShape(14.dp),
                     ) { Text(strings.get(R.string.web_save)) }
-                    OutlinedButton(
+                    TextButton(
                         enabled = !busy && !loading && (original != null || unreadable),
                         onClick = { confirmClear = true },
                         shape = RoundedCornerShape(14.dp),
