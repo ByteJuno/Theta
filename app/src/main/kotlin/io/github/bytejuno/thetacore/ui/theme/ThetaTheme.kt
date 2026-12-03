@@ -135,6 +135,8 @@ internal fun ThetaTheme(systemDark: Boolean = isSystemInDarkTheme(), manager: io
         if (key != null && !state.loading && !state.saving && !state.failed && !choices.loading && available.none { it.key == key })
             state.clearUnavailableTheme(key, preferenceRevision)
     }
+    // Keep navigation, drafts and effects alive when the style changes their theme wrapper.
+    val themedContent = remember { movableContentOf<@Composable () -> Unit> { body -> body() } }
     CompositionLocalProvider(LocalThetaThemeTokens provides tokens,
         LocalThemePreferenceState provides state, LocalThemeChoices provides choices.copy(themes = available)) {
         // Compose's platform MotionDurationScale remains in charge (including system scale 0).
@@ -147,10 +149,10 @@ internal fun ThetaTheme(systemDark: Boolean = isSystemInDarkTheme(), manager: io
             if (tokens.hyper) {
                 val miuixColors = remember(colors, dark) { miuixColorsFrom(colors, dark) }
                 CompositionLocalProvider(LocalSquircleEnabled provides squircleShaderSupported) {
-                    MiuixTheme(colors = miuixColors, content = content)
+                    MiuixTheme(colors = miuixColors) { themedContent(content) }
                 }
             } else {
-                content()
+                themedContent(content)
             }
         }
     }
