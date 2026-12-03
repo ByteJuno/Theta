@@ -185,4 +185,32 @@ class FloatingProgressViewTest {
             View.MeasureSpec.makeMeasureSpec(app.dp(640), View.MeasureSpec.AT_MOST))
         assertTrue(view.status.measuredWidth >= app.dp(48))
     }
+
+    @Test fun expandedControlButtonsAlignOnExactSameHorizontalLineInZhAndEn() {
+        val app = RuntimeEnvironment.getApplication()
+        for (language in listOf("zh", "en")) {
+            val configuration = Configuration(app.resources.configuration).apply {
+                setLocales(LocaleList.forLanguageTags(language))
+                screenWidthDp = 400
+            }
+            val context = app.createConfigurationContext(configuration)
+            val view = FloatingProgressView(context, {}, {}, {})
+            view.bind(FloatingTask("run", TaskPhase.MODEL, null))
+            view.setExpanded(true)
+            view.measure(
+                View.MeasureSpec.makeMeasureSpec(context.dp(400), View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(context.dp(400), View.MeasureSpec.AT_MOST),
+            )
+            view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+            val buttons = listOf(view.supplementButton, view.openButton, view.stopButton)
+            buttons.forEach { btn ->
+                assertEquals(View.VISIBLE, btn.visibility)
+                assertTrue("Expected single-line button", btn.maxLines == 1)
+                assertEquals(buttons.first().top, btn.top)
+                assertEquals(buttons.first().bottom, btn.bottom)
+                assertTrue(btn.height >= context.dp(48))
+                assertTrue(btn.width >= context.dp(48))
+            }
+        }
+    }
 }
