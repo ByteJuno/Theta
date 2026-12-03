@@ -6,6 +6,7 @@ import android.os.LocaleList
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
@@ -13,6 +14,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import io.github.bytejuno.thetacore.*
 import io.github.bytejuno.thetacore.R
@@ -21,6 +23,7 @@ import io.github.bytejuno.thetacore.overlay.FloatingProgressSettingsContent
 import io.github.bytejuno.thetacore.root.RootPermissionState
 import io.github.bytejuno.thetacore.storage.AesGcmSecretCipher
 import io.github.bytejuno.thetacore.ui.theme.thetaBrandScheme
+import io.github.bytejuno.thetacore.ui.theme.ThetaTheme
 import io.github.bytejuno.thetacore.voice.*
 import io.github.bytejuno.thetacore.web.*
 import kotlinx.coroutines.*
@@ -158,6 +161,35 @@ class SystemSettingsPolishTest {
             rule.onNodeWithText("1.25×").assertIsDisplayed()
             rule.onNodeWithText(activity.getString(R.string.system_settings_voice_preview)).performScrollTo().assertIsDisplayed()
             capture("voice-zh-dark-large")
+        }
+    }
+
+    @Test @Config(qualifiers = "en-w320dp-h640dp-mdpi")
+    fun voiceSpeedLabelsDoNotOverlapAtMaximumFontSize() {
+        screen(content = {
+            CompositionLocalProvider(LocalDensity provides Density(1f, 2f)) {
+                ThetaTheme(systemDark = false) {
+                    VoiceSettingsContent(VoicePreference(), false, {}, {}, { Output() })
+                }
+            }
+        }) { activity ->
+            rule.onNodeWithText(activity.getString(R.string.system_settings_voice_preview)).performScrollTo()
+            val bounds = listOf(R.string.system_settings_voice_slow,
+                R.string.system_settings_voice_standard, R.string.system_settings_voice_fast).map { id ->
+                val node = rule.onNodeWithText(activity.getString(id), useUnmergedTree = true)
+                node.assertIsDisplayed()
+                val layouts = mutableListOf<TextLayoutResult>()
+                node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                val layout = layouts.single()
+                val origin = node.fetchSemanticsNode().positionInRoot
+                (0 until layout.lineCount).map { line ->
+                    Rect(origin.x + layout.getLineLeft(line), origin.y + layout.getLineTop(line),
+                        origin.x + layout.getLineRight(line), origin.y + layout.getLineBottom(line))
+                }
+            }
+            bounds.zipWithNext().forEach { (left, right) ->
+                assertFalse("Adjacent speed labels overlap", left.any { a -> right.any(a::overlaps) })
+            }
         }
     }
 

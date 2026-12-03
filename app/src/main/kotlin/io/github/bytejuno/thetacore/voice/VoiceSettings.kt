@@ -114,13 +114,14 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
                             update { it.copy(ratePercent = selected) }
                         },
                     )
-                    // 100% is one third of the linear 50–200% range, not its midpoint.
-                    Box(Modifier.fillMaxWidth()) {
-                        Text(strings.get(R.string.system_settings_voice_slow), style = MaterialTheme.typography.labelSmall)
-                        Text(strings.get(R.string.system_settings_voice_standard), Modifier.fillMaxWidth(2f / 3f),
-                            textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall)
-                        Text(strings.get(R.string.system_settings_voice_fast), Modifier.align(Alignment.TopEnd),
+                    // Separate wrapping areas keep 100% centered one third along the 50–200% range.
+                    Row(Modifier.fillMaxWidth()) {
+                        Text(strings.get(R.string.system_settings_voice_slow), Modifier.weight(1f),
                             style = MaterialTheme.typography.labelSmall)
+                        Text(strings.get(R.string.system_settings_voice_standard), Modifier.weight(2f),
+                            textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall)
+                        Text(strings.get(R.string.system_settings_voice_fast), Modifier.weight(3f),
+                            textAlign = TextAlign.End, style = MaterialTheme.typography.labelSmall)
                     }
                     val sample = strings.get(R.string.system_settings_voice_sample)
                     OutlinedButton(enabled = preference.enabled, onClick = {

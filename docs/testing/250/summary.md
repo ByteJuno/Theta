@@ -14,3 +14,7 @@
 
 严格配置缓存 preflight 用时 486.2 秒，已覆盖 storage-fixture 源码检查和 Kotlin 编译（编译复用缓存）。测试统计 {'app': {'tests': 1324, 'failures': 0, 'errors': 0, 'skipped': 0}, 'agent-core': {'tests': 788, 'failures': 0, 'errors': 0, 'skipped': 0}}，lint {'Warning': 163, 'Hint': 1}。
 API 33 Robolectric 组件渲染留下 16 张截图。恢复时抽查英文搜索设置和中文深色大字号语音设置。此前定向测试失败记录、修正后成功预检、截图和报告均保存在 E:\Desktop\AI研究\theta-auto-loop\event-runs\a3f9b3b9-44f7-41f2-8249-0822c2766d40。宿主 APK 未生成，真实试听声音、系统跳转及整机验收待测。
+
+首轮审核（此前退回 0 次）确认上述实现树与当前生产代码相符。GPU 临时探针在 API 33、英文、320dp 宽、200% 字号和生产主题下复现语速标签重叠，Slow 的横向边界为 32–80px，Standard 为 73–162px，重叠 7px，首轮探针 1 项失败。
+
+审核修复为三个标签分配独立换行区域，保留 Standard 在滑轨三分之一处的对齐，并加入覆盖所有文字行边界的回归断言。指定 GPU 入口运行 SystemSettingsLayoutProbe 与 SystemSettingsPolishTest，共 14 项通过、0 失败，GRADLE_EXIT=0。修复后探针确认三个标签无重叠、无文字溢出。临时探针未提交。本次证据限于 Robolectric 布局和交互，当前 APK 视觉及真机声音仍未验证。
