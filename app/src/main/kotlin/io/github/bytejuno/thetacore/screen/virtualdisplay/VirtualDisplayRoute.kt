@@ -113,7 +113,14 @@ internal class VirtualDisplayRoute(
                 if (lastGeneration != session.state.value.generation) {
                     controller.clearSnapshot(); lastGeneration = session.state.value.generation
                 }
-                controller.execute(action, env)
+                try {
+                    controller.execute(action, env)
+                } catch (error: Throwable) {
+                    // A failed command can leave this display alive after changing its UI.
+                    // Invalidate under the session gate, before another operation observes it.
+                    controller.clearSnapshot()
+                    throw error
+                }
             }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (error: VirtualDisplayFailure) { failure(error.code, action.writes && error.mayHaveExecuted, error.priorWriteApplied) }

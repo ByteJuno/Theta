@@ -313,4 +313,80 @@ class VirtualDisplayTest {
         }
         session.stop()
     }
+
+    @Test fun cancellationDuringAfterActionObservationWaitsForActualCleanup() = runTest {
+        val fake = Fake().apply { exit = CompletableDeferred() }
+        val session = VirtualDisplaySession(fake, scope = backgroundScope)
+        val collecting = CompletableDeferred<Unit>()
+        val route = VirtualDisplayRoute({ true }, session, { _, _ ->
+            collecting.complete(Unit)
+            awaitCancellation()
+        }, { null })
+        val task = launch {
+            route.execute(ScreenAction("screen_tap", buildJsonObject { put("x", 10); put("y", 20) }), null)
+        }
+        try {
+            collecting.await()
+            task.cancel()
+            runCurrent()
+            assertTrue(fake.stopped)
+            assertFalse(task.isCompleted)
+            assertTrue(session.state.value.closing)
+            fake.exit!!.complete(Unit)
+            task.join()
+            assertEquals(1, fake.closes)
+            assertNull(session.state.value.displayId)
+        } finally {
+            fake.exit!!.complete(Unit)
+            task.join()
+            session.stop()
+        }
+    }
+
+    @Test fun recoverableWriteFailuresInvalidateObservationAndAllowFreshTargets() = runTest {
+        for (focusApplied in listOf(false, true)) {
+            val fake = Fake()
+            val session = VirtualDisplaySession(fake, scope = backgroundScope)
+            val node = ScreenNode("test.app", "EditText", "Old screen", "", 10, 20, 100, 80, true, true, true, false)
+            val route = VirtualDisplayRoute({ true }, session,
+                { _, n -> compactScreenTreeWithNodes(listOf(node), false, n) }, { null })
+            try {
+                val observed = route.execute(ScreenAction("screen_observe", buildJsonObject {}), null)!!
+                val oldId = observed.structured!!.jsonObject.getValue("observationId")
+                val original = session.state.value
+                val rejection = VirtualDisplayFailure("INPUT_FAILED", mayHaveExecuted = !focusApplied, connectionUsable = true)
+                if (focusApplied) fake.afterCommand = { if (it.operation == "tap") fake.failure = rejection }
+                else fake.failure = rejection
+                val action = if (focusApplied) ScreenAction("screen_input_text", buildJsonObject {
+                    put("text", "new text"); put("index", 0); put("observationId", oldId)
+                }) else ScreenAction("screen_key", buildJsonObject { put("key", "back") })
+                val failed = route.execute(action, null)!!
+                assertTrue(failed.isError)
+                assertEquals(if (focusApplied) ToolEffect.APPLIED else ToolEffect.UNKNOWN, failed.effect)
+                assertEquals(original.displayId, session.state.value.displayId)
+                assertEquals(original.generation, session.state.value.generation)
+                assertEquals(0, fake.closes)
+
+                fake.failure = null
+                fake.afterCommand = {}
+                val before = fake.commands.size
+                val stale = route.execute(ScreenAction("screen_tap_element", buildJsonObject {
+                    put("observationId", oldId); put("index", 0)
+                }), null)!!
+                assertTrue(stale.isError)
+                assertEquals(ToolEffect.NONE, stale.effect)
+                assertEquals(before, fake.commands.size)
+
+                val fresh = route.execute(ScreenAction("screen_observe", buildJsonObject {}), null)!!
+                val freshId = fresh.structured!!.jsonObject.getValue("observationId")
+                assertNotEquals(oldId, freshId)
+                val next = route.execute(ScreenAction("screen_tap_element", buildJsonObject {
+                    put("observationId", freshId); put("index", 0)
+                }), null)!!
+                assertFalse(next.isError)
+                assertEquals(ToolEffect.APPLIED, next.effect)
+                assertEquals(1, fake.opens)
+            } finally { session.stop() }
+        }
+    }
 }

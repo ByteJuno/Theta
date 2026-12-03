@@ -55,7 +55,11 @@ internal class VirtualDisplaySession(
             requireNotNull(current).operationApplied = false
             if (current?.stopping?.get() == true) throw VirtualDisplayFailure("SESSION_STOPPED")
             mutable.value = mutable.value.copy(failure = null)
-            block(requireNotNull(state.value.displayId))
+            val result = block(requireNotNull(state.value.displayId))
+            // Optional observation can catch cancellation while collecting its tree. Join
+            // display cleanup before releasing this operation even if that callback returns.
+            currentCoroutineContext().ensureActive()
+            result
         } catch (error: Throwable) {
             val applied = current?.operationApplied == true
             val failure = error as? VirtualDisplayFailure ?: VirtualDisplayFailure("VIRTUAL_DISPLAY_FAILED")
