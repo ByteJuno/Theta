@@ -63,4 +63,9 @@ internal data class ChatUiActions(
     val devicePermissions: () -> Unit = {},
     val personas: () -> Unit = {},
     val openExternalSession: (ExternalSessionGroup, String) -> Unit = { _, _ -> },
+    val selectGroup: (SessionGroupFilter) -> Unit = {},
+    val createGroup: (String, String?) -> Unit = { _, _ -> },
+    val renameGroup: (String, String) -> Unit = { _, _ -> },
+    val deleteGroup: (String) -> Unit = {},
+    val assignSessionGroup: (String, String?) -> Unit = { _, _ -> },
 )

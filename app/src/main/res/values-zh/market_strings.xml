@@ -3,6 +3,8 @@
     <string name="market_installed">已安装</string>
     <string name="market_discover">发现扩展</string>
     <string name="market_custom">第三方索引</string>
+    <string name="market_official">官方索引（ByteJuno/theta-plugins）</string>
+    <string name="market_reset_official">恢复官方默认源</string>
     <string name="market_configure">配置第三方索引</string>
     <string name="market_empty_title">尚未配置官方索引</string>
     <string name="market_empty_detail">要浏览扩展，请添加你信任的维护者提供的索引和公钥。</string>

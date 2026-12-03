@@ -20,7 +20,7 @@ import java.nio.file.Files
 import java.util.concurrent.TimeUnit
 
 /** Real manager mutation gate, stores and data activation on an API 33 Robolectric runtime.
- * No APK signature/platform-device claim: Ed25519 runs on the desktop JCA provider. */
+ * Fixtures sign with desktop JCA and the catalog verifies with its production verifier. */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [33])
 class MarketManagerTest {
@@ -46,6 +46,62 @@ class MarketManagerTest {
         } finally { scope.cancel(); root.deleteRecursively() }
     }
 
+    @Test fun officialKeyAndDefaultSurviveCustomSourceRoundTripWithoutEagerDownloads() = exercise { context, f ->
+        val official = OFFICIAL_MARKET_SOURCE
+        assertEquals(MarketSource.parse(OFFICIAL_MARKET_INDEX_URL, OFFICIAL_MARKET_PUBLIC_KEY_BASE64), official)
+        val key = official.publicKey()
+        assertEquals(44, key.size)
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(key)
+        assertEquals("e2b88589c53c0197961fa913782ef65bd2317f1feb5717b9213d1dba0fe16284", digest.joinToString("") { "%02x".format(it) })
+        val manager = PluginManager(context)
+        val requests = mutableListOf<String>()
+        val raw = f.json(expires = f.now + 100_000).toByteArray()
+        val transfer = MarketTransfer { address, file, _ ->
+            requests += address
+            file.writeBytes(if (address.endsWith(".sig")) f.sign(raw) else raw)
+        }
+        val catalog = MarketCatalog(context, manager, transfer)
+        assertEquals(official, catalog.source)
+        assertFalse(catalog.isCustomSource)
+        val custom = checkNotNull(MarketSource.parse("https://example.org/index.json",
+            java.util.Base64.getEncoder().encodeToString(f.key.public.encoded)))
+        catalog.configure(custom)
+        val restored = MarketCatalog(context, manager, transfer)
+        assertTrue(restored.isCustomSource)
+        assertEquals(custom, restored.source)
+        assertTrue(requests.isEmpty())
+        restored.refresh(custom)
+        assertNotNull(restored.index)
+        restored.configure(null)
+        assertNull(restored.index)
+        assertEquals(official, restored.source)
+        assertFalse(restored.isCustomSource)
+        assertEquals(official, MarketCatalog(context, manager, transfer).source)
+        restored.refresh(official)
+        assertEquals(listOf(custom.url, custom.url + ".sig", official.url, official.url + ".sig"), requests)
+        assertNull(restored.index) // The previous maintainer's signature no longer verifies.
+        assertEquals(io.github.bytejuno.thetacore.R.string.market_load_failed, restored.failure)
+    }
+
+    @Test fun invalidPreferenceTypeBlocksDiscoveryUntilExplicitReset() = exercise { context, _ ->
+        val prefs = context.getSharedPreferences("market-source", Context.MODE_PRIVATE)
+        val manager = PluginManager(context)
+        for (field in listOf("url", "key")) {
+            prefs.edit().putString("url", OFFICIAL_MARKET_INDEX_URL)
+                .putString("key", OFFICIAL_MARKET_PUBLIC_KEY_BASE64).putInt(field, 1).apply()
+            val catalog = MarketCatalog(context, manager, MarketTransfer { _, _, _ -> fail("unexpected download") })
+            assertTrue(catalog.isCustomSource)
+            assertNull(catalog.source)
+            catalog.refresh(OFFICIAL_MARKET_SOURCE)
+            catalog.configure(null)
+            assertFalse(catalog.isCustomSource)
+            assertEquals(OFFICIAL_MARKET_SOURCE, catalog.source)
+            assertFalse(prefs.contains("url"))
+            assertFalse(prefs.contains("key"))
+            assertEquals(OFFICIAL_MARKET_SOURCE, MarketCatalog(context, manager).source)
+        }
+    }
+
     @Test fun customSourceRefreshRequiresExactSignatureAndCannotReuseFailedOrExpiredIndex() = exercise { context, f ->
         val url = "https://example.org/releases/index.json?channel=stable"
         val source = checkNotNull(MarketSource.parse(url, java.util.Base64.getEncoder().encodeToString(f.key.public.encoded)))
@@ -58,7 +114,7 @@ class MarketManagerTest {
             val expected = if (address == url) MARKET_INDEX_MAX_BYTES.toLong() else 64L
             assertEquals(expected, limit)
             file.writeBytes(if (address == url) bytes else signature)
-        })
+        }, defaultSource = null)
         assertNull(catalog.source)
         catalog.refresh(source)
         assertTrue(requests.isEmpty())
@@ -79,7 +135,7 @@ class MarketManagerTest {
         assertNull(catalog.index)
         assertEquals(io.github.bytejuno.thetacore.R.string.market_expired, catalog.failure)
         catalog.configure(null)
-        assertNull(MarketCatalog(context, manager).source)
+        assertNull(MarketCatalog(context, manager, defaultSource = null).source)
         assertTrue(context.cacheDir.listFiles().orEmpty().none { it.name.startsWith("market-index-") })
     }
 
@@ -111,7 +167,7 @@ class MarketManagerTest {
             try {
                 val edit = launch(start = CoroutineStart.UNDISPATCHED) { catalog.configure(null) }
                 assertTrue("source edit waited for download", edit.isCompleted)
-                assertNull(MarketCatalog(context, manager).source)
+                assertEquals(OFFICIAL_MARKET_SOURCE, MarketCatalog(context, manager).source)
                 assertFalse(catalog.loading)
             } finally {
                 release.complete(Unit)

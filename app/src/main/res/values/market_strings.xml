@@ -3,6 +3,8 @@
     <string name="market_installed">Installed</string>
     <string name="market_discover">Discover</string>
     <string name="market_custom">Third-party index</string>
+    <string name="market_official">Official index (ByteJuno/theta-plugins)</string>
+    <string name="market_reset_official">Reset to official index</string>
     <string name="market_configure">Configure a third-party index</string>
     <string name="market_empty_title">No official index configured</string>
     <string name="market_empty_detail">To discover extensions, add an index and its public key from a maintainer you trust.</string>

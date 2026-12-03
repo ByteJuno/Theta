@@ -164,11 +164,13 @@ class PluginsScreenTest {
         assertEquals(1, resume); assertEquals(1, rejected)
     }
 
-    @Test fun discoverStartsUnconfiguredAndInstalledStaysTheDefaultInRecovery() = withScreen(safe = true) {
+    @Test fun invalidSavedSourceFailsClosedAndInstalledStaysTheDefaultInRecovery() = withScreen(safe = true) {
         assertEquals(true, matches(text(R.string.market_installed), true).single().config.getOrNull(SemanticsProperties.Selected))
         assertEquals(true, matches(text(R.string.plugins_filter_all), true).single().config.getOrNull(SemanticsProperties.Selected))
+        view.context.getSharedPreferences("market-source", android.content.Context.MODE_PRIVATE)
+            .edit().putString("url", "https://example.org/index.json").apply()
         click(R.string.market_discover)
-        assertEquals(1, count(R.string.market_empty_title)); assertEquals(1, count(R.string.market_configure))
+        assertEquals(1, count(R.string.market_invalid)); assertEquals(1, count(R.string.market_configure))
         assertEquals(0, count(R.string.market_loading)); assertEquals(0, count(R.string.code_packages))
         click(R.string.market_installed)
         assertEquals(1, count(R.string.code_packages))

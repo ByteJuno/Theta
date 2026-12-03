@@ -14,10 +14,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.agent.run.SessionPreview
+import io.github.bytejuno.thetacore.agent.ledger.SessionGroup
 
 @Composable
 internal fun ChatSessionRow(entry: SessionPreview, title: String, selected: Boolean, enabled: Boolean,
-    actions: ChatUiActions, select: () -> Unit, delete: () -> Unit) {
+    actions: ChatUiActions, select: () -> Unit, delete: () -> Unit, groups: List<SessionGroup>, showGroupName: Boolean) {
     val colors = MaterialTheme.colorScheme
     Row(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
@@ -26,10 +27,16 @@ internal fun ChatSessionRow(entry: SessionPreview, title: String, selected: Bool
             .heightIn(min = 56.dp).padding(start = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+        Column(Modifier.weight(1f)) {
+            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant)
-        ChatSessionMenu(entry, enabled, actions, delete)
+            if (showGroupName) groups.find { it.id == entry.groupId }?.let {
+                Text(it.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            }
+        }
+        ChatSessionMenu(entry, enabled, actions, groups, delete)
     }
 }

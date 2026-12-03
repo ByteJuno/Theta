@@ -85,6 +85,11 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         fork = { point, edited -> if (!locked()) launchTask { owner.controls.fork(point, edited) } },
         files = { if (!draftLocked()) files() }, removeDocument = { id -> if (!draftLocked()) { composer.removeDocument(id) } },
         renameSession = { id, title -> operation { owner.sessions.rename(id, title).join() } },
+        selectGroup = { filter -> operation { owner.sessions.selectGroup(filter).join() } },
+        createGroup = { name, id -> operation { owner.sessions.createGroup(name, id).join() } },
+        renameGroup = { id, name -> operation { owner.sessions.renameGroup(id, name).join() } },
+        deleteGroup = { id -> operation { owner.sessions.deleteGroup(id).join() } },
+        assignSessionGroup = { id, group -> operation { owner.sessions.assignSessionGroup(id, group).join() } },
         pinSession = { id, pinned -> operation { owner.sessions.pin(id, pinned).join() } },
         exportSession = exportSession, searchSessions = { owner.sessions.search(it) },
         appendSpeech = { words ->

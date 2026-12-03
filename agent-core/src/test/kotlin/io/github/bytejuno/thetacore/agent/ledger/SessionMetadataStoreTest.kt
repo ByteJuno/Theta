@@ -25,6 +25,7 @@ class SessionMetadataStoreTest {
                 assertIs<Mutation.Applied>(ledger.recordInvocation(input)); records = store.records()
             }
             db.transaction {
+                removeGroupSchema(db)
                 db.connection.execute("DROP INDEX sessions_pinned_order")
                 db.connection.execute("ALTER TABLE sessions DROP COLUMN custom_title")
                 db.connection.execute("ALTER TABLE sessions DROP COLUMN pinned")
@@ -32,7 +33,7 @@ class SessionMetadataStoreTest {
             }
         }
         AgentDatabase.open(file,BundledSQLiteDriver()).use { db ->
-            assertEquals(11L,db.connection.longValue("PRAGMA user_version"))
+            assertEquals(12L,db.connection.longValue("PRAGMA user_version"))
             assertEquals("wal",db.connection.textValue("PRAGMA journal_mode"))
             assertEquals(2L,db.connection.longValue("PRAGMA synchronous"))
             SqliteInvocationStore.open(db).use { assertEquals(records,it.records()) }
@@ -49,6 +50,75 @@ class SessionMetadataStoreTest {
             assertEquals("original history",db.sessionPreview("legacy").title)
         }
     }
+    private fun removeGroupSchema(db: AgentDatabase) {
+        db.connection.execute("DROP INDEX sessions_group_order")
+        db.connection.execute("ALTER TABLE sessions DROP COLUMN group_id")
+        db.connection.execute("DROP TABLE session_groups")
+    }
+
+    @Test fun versionElevenMigrationAndGroupDeletionPreserveSessionsAndRevisions() {
+        val file = file()
+        AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            for (id in listOf("a", "b", "c")) SqliteRunHistory.create(db, id).use {
+                it.append(0, listOf(message(Role.USER, textPart("history $id"))))
+            }
+            SessionMetadataStore(db).apply { pin("a", true); rename("a", "old title") }
+            db.transaction {
+                removeGroupSchema(db)
+                db.connection.execute("PRAGMA user_version=11")
+            }
+        }
+        AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            val store = SessionMetadataStore(db)
+            assertEquals(12L, db.connection.longValue("PRAGMA user_version"))
+            assertEquals(SessionPreview("a", "history a", "old title", true), db.sessionPreview("a"))
+            val group = store.createGroup(" Work ", "a")
+            assertEquals("Work", group.name)
+            store.assignGroup("c", group.id)
+            val filter = SessionGroupFilter.Group(group.id)
+            val first = store.page(query = "HISTORY", limit = 1, groupFilter = filter)
+            assertEquals(listOf("a"), first.sessions.map { it.sessionId })
+            assertTrue(first.hasMore)
+            val next = store.page(first.cursor, "history", 1, filter)
+            assertEquals(listOf("c"), next.sessions.map { it.sessionId })
+            assertFalse(next.hasMore)
+            assertEquals("b", store.page(groupFilter = SessionGroupFilter.Ungrouped).sessions.single().sessionId)
+            store.renameGroup(group.id, "Archive")
+            assertEquals("Archive", store.listGroups().single().name)
+            store.deleteGroup(group.id)
+            assertTrue(store.listGroups().isEmpty())
+            assertEquals(3, store.page(groupFilter = SessionGroupFilter.Ungrouped).sessions.size)
+            for (id in listOf("a", "b", "c")) SqliteRunHistory.open(db, id).use {
+                assertEquals(1L, it.revision())
+                assertEquals("history $id", (it.recent().messages.single().parts.single() as ContentPart.Text).text)
+            }
+        }
+    }
+
+    @Test fun invalidGroupChangesLeaveTheStoreUsable() {
+        AgentDatabase.open(file(), BundledSQLiteDriver()).use { db ->
+            SqliteRunHistory.create(db,"live").close()
+            SqliteRunHistory.create(db,"deleted").close()
+            db.transaction { db.markSessionDeleted("deleted") }
+            val store = SessionMetadataStore(db)
+            val work = store.createGroup("Étude")
+            val other = store.createGroup("🐈".repeat(48))
+            for (bad in listOf(" ", "🐈".repeat(49), "A\u202eB", "A\nB", "\ud800", "étude")) {
+                assertFailsWith<IllegalArgumentException> { store.createGroup(bad) }
+            }
+            assertFailsWith<IllegalArgumentException> { store.renameGroup(other.id, "ÉTUDE") }
+            assertFailsWith<IllegalArgumentException> { store.assignGroup("live", "missing") }
+            assertFailsWith<IllegalArgumentException> { store.assignGroup("deleted", work.id) }
+            assertFailsWith<IllegalArgumentException> { store.createGroup("partial", "missing") }
+            repeat(SESSION_GROUP_LIMIT - 2) { store.createGroup("g$it") }
+            assertFailsWith<IllegalArgumentException> { store.createGroup("overflow") }
+            assertEquals(SESSION_GROUP_LIMIT, store.listGroups().size)
+            store.assignGroup("live", work.id)
+            store.assignGroup("live", null)
+            assertNull(db.sessionPreview("live").groupId)
+        }
+    }
+
     @Test fun pinnedPaginationAndSearchReachOlderSessionsWithoutDuplicates() {
         AgentDatabase.open(file(),BundledSQLiteDriver()).use { db ->
             repeat(125) { n -> SqliteRunHistory.create(db,n.toString().padStart(3,'0')).use {

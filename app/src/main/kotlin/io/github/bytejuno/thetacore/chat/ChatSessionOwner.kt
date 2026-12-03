@@ -66,6 +66,8 @@ internal data class ChatState(
     val personaUnavailable: Boolean = false,
     val personaRecovered: Boolean = false,
     val reasoningAdjustment: io.github.bytejuno.thetacore.agent.provider.openai.ReasoningLevelAdjustment? = null,
+    val groups: List<SessionGroup> = emptyList(),
+    val selectedGroup: SessionGroupFilter = SessionGroupFilter.All,
 )
 
 internal fun sharedTargetFactory(transport: ModelTransport): (OpenAiRunSnapshot) -> ModelTarget =
@@ -153,7 +155,7 @@ internal class ChatSessionOwner(
     }
     fun newSession() = launchOperation {
         check(active == null)
-        selectInternal(null, requireNotNull(tools!!.sessionStore).sessionPreviews())
+        selectInternal(null, requireNotNull(tools!!.sessionStore).sessionPreviews(), sessions::admitNewSession)
     }
     fun select(id: String) = launchOperation {
         check(active == null)
@@ -216,7 +218,8 @@ internal class ChatSessionOwner(
             prepareSelectedHistory(disk, host)
             val initial = ChatState(loading = false, acceptedDraft = mutable.value.acceptedDraft,
                 draftSync = mutable.value.draftSync,
-                sessions = (listOf(store.sessionPreview(key)) + sessions).distinctBy { it.sessionId },
+                groups = mutable.value.groups, selectedGroup = mutable.value.selectedGroup,
+                sessions = mutable.value.sessions,
                 moreSessionsAvailable = sessions.size == 50, sessionId = key)
             pageState(disk, null)(initial).also { admit(disk) }
         } catch (error: Throwable) {

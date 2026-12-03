@@ -21,6 +21,54 @@ import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
 
 class ChatSessionOwnerTest {
+    @Test fun ungroupedFilterResetsOnlyAfterTheLastGroupIsDeleted() = runBlocking {
+        val root = Files.createTempDirectory("session-group-filter").toFile()
+        val f = fixture(root, AtomicInteger(), provider(false))
+        try {
+            val owner = f.owner
+            owner.open().join()
+            val session = requireNotNull(owner.state.value.sessionId)
+            owner.sessions.createGroup("Work", session).join()
+            owner.sessions.createGroup("Home").join()
+            val (work, home) = owner.state.value.groups
+            owner.sessions.selectGroup(SessionGroupFilter.Ungrouped).join()
+            owner.sessions.deleteGroup(home.id).join()
+            assertEquals(SessionGroupFilter.Ungrouped, owner.state.value.selectedGroup)
+            assertTrue(owner.state.value.sessions.isEmpty())
+            owner.sessions.deleteGroup(work.id).join()
+            assertEquals(SessionGroupFilter.All, owner.state.value.selectedGroup)
+            assertEquals(session, owner.state.value.sessions.single().sessionId)
+            assertTrue(f.failures.toString(), f.failures.isEmpty())
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
+    @Test fun newSessionInheritsOnlyTheSelectedCustomGroup() = runBlocking {
+        val root = Files.createTempDirectory("session-group-owner").toFile()
+        val f = fixture(root, AtomicInteger(), provider(false))
+        try {
+            val owner = f.owner
+            owner.open().join()
+            val first = requireNotNull(owner.state.value.sessionId)
+            owner.sessions.createGroup("Work", first).join()
+            val group = owner.state.value.groups.single()
+            owner.sessions.selectGroup(SessionGroupFilter.Group(group.id)).join()
+            owner.newSession().join()
+            val second = requireNotNull(owner.state.value.sessionId)
+            assertNotEquals(first, second)
+            assertEquals(group.id, f.store.sessionPreview(second).groupId)
+            owner.sessions.assignSessionGroup(first, null).join()
+            assertEquals(second, owner.state.value.sessions.single().sessionId)
+            owner.sessions.selectGroup(SessionGroupFilter.Ungrouped).join()
+            assertEquals(first, owner.state.value.sessions.single().sessionId)
+            owner.newSession().join()
+            assertNull(f.store.sessionPreview(requireNotNull(owner.state.value.sessionId)).groupId)
+            owner.sessions.selectGroup(SessionGroupFilter.Group(group.id)).join()
+            owner.sessions.deleteGroup(group.id).join()
+            assertEquals(SessionGroupFilter.All, owner.state.value.selectedGroup)
+            assertEquals(3, owner.state.value.sessions.size)
+            assertTrue(f.failures.toString(), f.failures.isEmpty())
+        } finally { f.close(); root.deleteRecursively() }
+    }
     @Test fun sessionListRefreshPreservesOldSearchHitsAfterDeletingAndSelecting() = runBlocking {
         val root=Files.createTempDirectory("session-delete-search").toFile()
         val f=fixture(root,AtomicInteger(),provider(false))

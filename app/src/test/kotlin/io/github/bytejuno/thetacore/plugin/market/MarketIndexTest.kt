@@ -5,6 +5,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MarketIndexTest {
+    @Test fun sourceAndVerifierRequireACanonicalEd25519PublicKey() {
+        val f = MarketFixture()
+        val key = f.key.public.encoded
+        val message = f.json().toByteArray()
+        val signature = f.sign(message)
+        val wrongAlgorithm = key.copyOf().apply { this[8] = 0x6e } // id-X25519
+        val identityPoint = key.copyOf().apply { fill(0, 12); this[12] = 1 }
+        for (invalid in listOf(wrongAlgorithm, identityPoint, key + 0.toByte(), key.copyOf(43))) {
+            val base64 = java.util.Base64.getEncoder().encodeToString(invalid)
+            assertNull(MarketSource.parse(OFFICIAL_MARKET_INDEX_URL, base64))
+            assertFalse(verifiesMarketSignature(invalid, message, signature))
+        }
+    }
+
     @Test fun verifiesExactBytesWithPinnedKeyAndAcceptsExpiryBoundary() {
         val f = MarketFixture()
         val bytes = f.json().toByteArray()
