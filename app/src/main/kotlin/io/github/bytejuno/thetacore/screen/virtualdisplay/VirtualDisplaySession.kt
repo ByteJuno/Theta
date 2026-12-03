@@ -9,13 +9,14 @@ import kotlinx.serialization.json.*
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal data class VirtualDisplayState(val displayId: Int? = null, val activePackageName: String? = null,
-    val closing: Boolean = false, val failure: String? = null, val generation: Long = 0)
+    val closing: Boolean = false, val failure: String? = null, val generation: Long = 0, val runId: String? = null, val executionId: String? = null)
 
 internal class VirtualDisplaySession(
     private val transport: VirtualDisplayTransport,
     val size: VirtualDisplaySize = VirtualDisplaySize(),
     private val scope: CoroutineScope,
     private val idleMs: Long = 60_000,
+    private val executionId: (String) -> String? = { it },
 ) {
     private val gate = Mutex()
     private val mutable = MutableStateFlow(VirtualDisplayState())
@@ -30,17 +31,19 @@ internal class VirtualDisplaySession(
     @Volatile private var current: Instance? = null
     private var idle: Job? = null
     private var generation = 0L
+    @Volatile private var stoppedByUser: Pair<String, String?>? = null
     var onFrame: ((CaptureFrame) -> Unit)? = null
     val ready get() = transport.ready
 
     /** Holds one display for the full controller operation, including observation and after-action. */
     suspend fun <T> use(runId: String, block: suspend (Int) -> T): T = gate.withLock {
+        if (stoppedByUser == (runId to executionId(runId))) throw VirtualDisplayFailure("SESSION_STOPPED")
         idle?.cancel(); idle = null
         current?.operationApplied = false
         try {
             if (current?.owner != null && current?.owner != runId) closeLocked()
             if (current == null) {
-                if (!transport.ready) throw VirtualDisplayFailure("ROOT_NOT_CONFIRMED")
+                if (!transport.ready) throw VirtualDisplayFailure("CHANNEL_NOT_READY")
                 val opening = Instance(runId)
                 current = opening
                 opening.connection = transport.open()
@@ -50,7 +53,7 @@ internal class VirtualDisplaySession(
                 }))
                 val id = reply["displayId"]?.jsonPrimitive?.intOrNull?.takeIf { it > 0 }
                     ?: throw VirtualDisplayFailure("INVALID_DISPLAY")
-                mutable.value = VirtualDisplayState(displayId = id, generation = ++generation)
+                mutable.value = VirtualDisplayState(displayId = id, generation = ++generation, runId = runId, executionId = executionId(runId))
             }
             requireNotNull(current).operationApplied = false
             if (current?.stopping?.get() == true) throw VirtualDisplayFailure("SESSION_STOPPED")
@@ -100,6 +103,24 @@ internal class VirtualDisplaySession(
         }
         if (command.writes) instance.operationApplied = true
         return reply
+    }
+    /** Preview never opens a display, renews its idle lease, or interrupts a running action. */
+    suspend fun preview(expectedGeneration: Long): CaptureFrame? {
+        if (!gate.tryLock()) return null
+        try {
+            if (state.value.generation != expectedGeneration || state.value.displayId == null ||
+                state.value.closing || current?.stopping?.get() != false) return null
+            val reply = exchange(VirtualDisplayCommand("capture"))
+            return CaptureFrame(java.util.Base64.getDecoder().decode(reply.getValue("jpeg").jsonPrimitive.content),
+                reply.getValue("width").jsonPrimitive.int, reply.getValue("height").jsonPrimitive.int,
+                reply.getValue("protectedDisplay").jsonPrimitive.boolean)
+        } finally { gate.unlock() }
+    }
+    fun stopFromUser(expected: VirtualDisplayState): Boolean {
+        if (state.value != expected || expected.runId == null) return false
+        stoppedByUser = expected.runId to expected.executionId
+        requestStop(expected.runId)
+        return true
     }
     fun launched(packageName: String) { mutable.value = mutable.value.copy(activePackageName = packageName) }
     fun publish(frame: CaptureFrame) { runCatching { onFrame?.invoke(frame) } }

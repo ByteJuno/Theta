@@ -45,6 +45,10 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.ThetaCore"
         android:usesCleartextTraffic="true">
+        <provider android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku" android:multiprocess="false"
+            android:enabled="true" android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
         <provider android:name="io.github.libxposed.service.XposedProvider" tools:node="remove" />
         <provider android:name="androidx.startup.InitializationProvider"
             android:authorities="${applicationId}.androidx-startup" tools:node="merge">

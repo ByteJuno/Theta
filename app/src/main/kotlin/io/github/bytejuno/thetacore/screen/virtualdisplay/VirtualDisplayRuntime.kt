@@ -11,7 +11,19 @@ internal class VirtualDisplayRuntime private constructor(private val context: Co
     private val store = VirtualDisplayPreferences(context.noBackupFilesDir.toPath())
     private val enabled = MutableStateFlow(store.read())
     val preference = enabled.asStateFlow()
-    val session = VirtualDisplaySession(RootVirtualDisplayTransport(context), scope = scope)
+    private val channelStore = context.getSharedPreferences("virtual_display_channel", Context.MODE_PRIVATE)
+    private val selected = MutableStateFlow(runCatching {
+        VirtualDisplayChannel.valueOf(channelStore.getString("channel", "AUTO")!!)
+    }.getOrDefault(VirtualDisplayChannel.AUTO))
+    val channel = selected.asStateFlow()
+    val session = VirtualDisplaySession(SelectingVirtualDisplayTransport({ channel.value },
+        RootVirtualDisplayTransport(context), ShizukuVirtualDisplayTransport(context)), scope = scope,
+        executionId = { run -> chatExecution?.takeIf { it.first == run }?.second })
+    suspend fun setChannel(value: VirtualDisplayChannel) = withContext(Dispatchers.IO) {
+        if (!channelStore.edit().putString("channel", value.name).commit()) throw java.io.IOException("Channel save failed")
+        selected.value = value
+        session.requestStop(); session.stop()
+    }
     suspend fun setPreferred(value: Boolean) = withContext(Dispatchers.IO) {
         store.write(value)
         enabled.value = value
@@ -22,6 +34,8 @@ internal class VirtualDisplayRuntime private constructor(private val context: Co
         component = { context.packageManager.getLaunchIntentForPackage(it)?.component?.flattenToString() })
 
     companion object {
+        @Volatile private var chatExecution: Pair<String, String>? = null
+        fun bindExecution(runId: String, executionId: String) { chatExecution = runId to executionId }
         @Volatile private var instance: VirtualDisplayRuntime? = null
         fun get(context: Context) = instance ?: synchronized(this) {
             instance ?: VirtualDisplayRuntime(context.applicationContext).also { instance = it }

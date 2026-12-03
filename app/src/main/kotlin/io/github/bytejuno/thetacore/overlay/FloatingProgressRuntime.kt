@@ -130,6 +130,11 @@ internal class FloatingProgressRuntime(private val host: Application,
         scope.launch {
             ThetaAccessibilityService.readiness.collect { refreshPermission() }
         }
+        scope.launch {
+            io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime.get(host).session.state.collect {
+                state.virtualDisplay(it.executionId.takeIf { _ -> it.displayId != null && !it.closing })
+            }
+        }
         ScreenRuntime.captureVisibilityHook = this
         // Like AndroidX ProcessLifecycleOwner, count started activities rather than retaining
         // one Activity's resumed flag. No Activity or Compose lifetime owns an active task.
@@ -240,6 +245,8 @@ internal class FloatingProgressRuntime(private val host: Application,
     private fun stop(task: FloatingTask) {
         refreshTask(chat().state.value)
         if (task != state.task) return
+        val virtual = io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime.get(host).session
+        virtual.state.value.takeIf { it.executionId == task.taskId }?.let { virtual.stopFromUser(it) }
         stopFloatingTask(task, sessionId, chat().state.value) { execution, pendingSession, request ->
             chat().stop(execution, pendingSession, request)
         }

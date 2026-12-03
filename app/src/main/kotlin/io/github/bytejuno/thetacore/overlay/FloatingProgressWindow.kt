@@ -271,6 +271,7 @@ internal class FloatingProgressView(
     internal val sendSupplementButton = Button(context)
     internal val cancelSupplementButton = Button(context)
 
+    private var virtualPreview: VirtualDisplayPreviewPanel? = null
     private var task: FloatingTask? = null
     internal var expanded = false; private set
     internal var supplementMode = false; private set
@@ -509,6 +510,10 @@ internal class FloatingProgressView(
     }
 
     internal fun setExpanded(value: Boolean) {
+        if (expanded != value && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            android.transition.TransitionManager.beginDelayedTransition(this,
+                android.transition.AutoTransition().apply { duration = 160 })
+        }
         expanded = value
         if (!value && supplementMode) setSupplementMode(false)
         syncExpansionVisibility()
@@ -558,6 +563,7 @@ internal class FloatingProgressView(
         supplementPanel.visibility = if (supplementMode) VISIBLE else GONE
         chevron.visibility = if (needsAttention) GONE else VISIBLE
         chevron.setExpanded(expanded)
+        virtualPreview?.bind(task?.taskId, expanded && !supplementMode)
     }
 
     fun bind(value: FloatingTask) {
@@ -568,7 +574,13 @@ internal class FloatingProgressView(
             if (supplementMode) setSupplementMode(false)
         }
         task = value
-        val text = when (value.phase) {
+        if (value.virtualDisplay && virtualPreview == null) {
+            virtualPreview = VirtualDisplayPreviewPanel(context).also {
+                addView(it, 2, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+            }
+        }
+        virtualPreview?.bind(value.taskId.takeIf { value.virtualDisplay }, expanded && !supplementMode)
+        val text = if (value.virtualDisplay) context.getString(R.string.virtual_preview_label) else when (value.phase) {
             TaskPhase.TOOL -> localizedToolTitle(context, value.toolName, value.builtinToolKey)
                 .ifBlank { context.getString(R.string.floating_progress_model) }
             TaskPhase.APPROVAL -> context.getString(R.string.floating_progress_approval)

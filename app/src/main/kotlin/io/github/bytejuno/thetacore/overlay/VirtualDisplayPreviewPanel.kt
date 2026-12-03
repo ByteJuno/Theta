@@ -1,0 +1,114 @@
+package io.github.bytejuno.thetacore.overlay
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.os.PowerManager
+import android.view.View
+import android.widget.Button
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.screen.virtualdisplay.*
+import kotlinx.coroutines.*
+
+/** The window owns pixels and observation; the runtime owns the privileged display. */
+internal class VirtualDisplayPreviewPanel(context: Context) : LinearLayout(context) {
+    private val runtime = VirtualDisplayRuntime.get(context)
+    private val image = ImageView(context).apply {
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        contentDescription = context.getString(R.string.virtual_preview_label)
+    }
+    internal val notice = TextView(context).apply {
+        textSize = 13f
+        val dark = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        setTextColor(if (dark) android.graphics.Color.rgb(237, 237, 244) else android.graphics.Color.rgb(24, 27, 36))
+    }
+    internal val takeover = Button(context).apply {
+        text = context.getString(R.string.virtual_takeover); isAllCaps = false; minHeight = context.dp(48)
+    }
+    private var bitmap: Bitmap? = null
+    private var scope: CoroutineScope? = null
+    private var preview: VirtualDisplayPreview? = null
+    private var runId: String? = null
+    private var expanded = false
+    private var busy = false
+    private var state = VirtualDisplayState()
+    private val power = context.getSystemService(PowerManager::class.java)
+    private val screen = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) { refresh() }
+    }
+    init {
+        orientation = VERTICAL
+        setPadding(context.dp(12), context.dp(8), context.dp(12), context.dp(8))
+        addView(image, LayoutParams(LayoutParams.MATCH_PARENT, context.dp(180)))
+        addView(notice, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        addView(takeover, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        takeover.setOnClickListener {
+            val expected = state
+            if (!busy && expected.executionId == runId) {
+                busy = true; refresh()
+                scope?.launch {
+                    try {
+                        if (!virtualDisplayTakeover(context, runtime.session).act(expected, true)) {
+                            android.widget.Toast.makeText(context, R.string.virtual_takeover_failed, android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    } finally { busy = false; refresh() }
+                }
+            }
+        }
+    }
+    fun bind(taskId: String?, show: Boolean) { runId = taskId; expanded = show; refresh() }
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        val owner = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        scope = owner
+        preview = VirtualDisplayPreview(owner, { generation ->
+            withContext(NonCancellable + Dispatchers.IO) { runtime.session.preview(generation) }
+        }, ::showFrame, { notice.setText(R.string.virtual_preview_failed) })
+        context.registerReceiver(screen, IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF)
+        }, Context.RECEIVER_NOT_EXPORTED)
+        owner.launch { runtime.session.state.collect { state = it; refresh() } }
+    }
+    override fun onDetachedFromWindow() {
+        context.unregisterReceiver(screen)
+        preview?.close(); preview = null
+        scope?.cancel(); scope = null
+        showFrame(null)
+        super.onDetachedFromWindow()
+    }
+    private fun refresh() {
+        val active = state.displayId != null && state.executionId == runId && !state.closing
+        visibility = if (active && expanded) View.VISIBLE else View.GONE
+        takeover.isEnabled = active && !busy && state.activePackageName != null
+        preview?.update(state.generation.takeIf { active }, expanded, power?.isInteractive == true)
+    }
+    internal fun showFrame(frame: CaptureFrame?) {
+        val next = frame?.let {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(it.jpeg, 0, it.jpeg.size, bounds)
+            if (bounds.outWidth !in 1..1600 || bounds.outHeight !in 1..1600) return@let null
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = 1
+                while (maxOf(bounds.outWidth, bounds.outHeight) / inSampleSize > 480) inSampleSize *= 2
+            }
+            BitmapFactory.decodeByteArray(it.jpeg, 0, it.jpeg.size, options)
+        }
+        if (next == null) image.setImageDrawable(null) else image.setImageBitmap(next)
+        val previous = bitmap
+        bitmap = next
+        previous?.recycle()
+        notice.visibility = if (frame == null || next == null || frame.isLikelyProtectedBlackFrame) View.VISIBLE else View.GONE
+        notice.setText(when {
+            frame?.isLikelyProtectedBlackFrame == true -> R.string.virtual_preview_secure
+            frame != null && next == null -> R.string.virtual_preview_failed
+            else -> R.string.virtual_preview_loading
+        })
+    }
+}

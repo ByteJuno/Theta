@@ -25,6 +25,10 @@ internal object VirtualDisplayDaemon {
     @SuppressLint("PrivateApi", "SoonBlockedPrivateApi")
     fun main(args: Array<String>) {
         if (args.isNotEmpty()) exitProcess(78)
+        serve(System.`in`, System.out)
+    }
+
+    fun serve(input: java.io.InputStream, output: java.io.OutputStream) {
         val engine = DaemonDisplay()
         val lastCommand = java.util.concurrent.atomic.AtomicLong(SystemClock.elapsedRealtime())
         val finished = AtomicBoolean()
@@ -43,7 +47,7 @@ internal object VirtualDisplayDaemon {
         thread(name = "theta-virtual-stdin", isDaemon = true) {
             try {
                 while (!finished.get()) {
-                    val line = VirtualDisplayProtocol.readLine(System.`in`, VirtualDisplayProtocol.COMMAND_BYTES) ?: break
+                    val line = VirtualDisplayProtocol.readLine(input, VirtualDisplayProtocol.COMMAND_BYTES) ?: break
                     check(incoming.offer(line))
                 }
             } catch (_: Throwable) { }
@@ -74,7 +78,7 @@ internal object VirtualDisplayDaemon {
                 }
                 val bytes = (response.toString() + "\n").toByteArray()
                 check(bytes.size <= VirtualDisplayProtocol.RESPONSE_BYTES)
-                System.out.write(bytes); System.out.flush()
+                output.write(bytes); output.flush()
                 if (close) break
             }
         } catch (_: Throwable) { /* EOF/protocol damage terminates this connection without diagnostics. */ }
@@ -97,12 +101,13 @@ private class DaemonDisplay : AutoCloseable {
         val config = VirtualDisplaySize(args.getValue("width").jsonPrimitive.int,
             args.getValue("height").jsonPrimitive.int, args.getValue("dpi").jsonPrimitive.int)
         if (android.os.Build.VERSION.SDK_INT !in 33..36) throw VirtualDisplayFailure("UNSUPPORTED_ANDROID")
-        if (Looper.myLooper() == null) Looper.prepareMainLooper()
-        check(android.system.Os.getuid() == 0)
+        if (Looper.myLooper() == null) Looper.prepare()
+        check(android.system.Os.getuid() in setOf(0, 2000))
         // Package/UID ownership is checked by clipboard and display Binder services.
-        android.system.Os.setgid(2000); android.system.Os.setuid(2000)
+        if (android.system.Os.getuid() == 0) { android.system.Os.setgid(2000); android.system.Os.setuid(2000) }
         val activity = Class.forName("android.app.ActivityThread")
-        val thread = activity.getDeclaredMethod("systemMain").invoke(null)
+        val thread = activity.getDeclaredMethod("currentActivityThread").invoke(null)
+            ?: activity.getDeclaredMethod("systemMain").invoke(null)
         val system = activity.getDeclaredMethod("getSystemContext").invoke(thread) as Context
         val context = object : ContextWrapper(system) {
             override fun getPackageName() = "com.android.shell"
@@ -125,13 +130,15 @@ private class DaemonDisplay : AutoCloseable {
             Int::class.javaPrimitiveType, Int::class.javaPrimitiveType).newInstance("Theta background", config.width, config.height, config.dpi)
         // PUBLIC | OWN_CONTENT_ONLY | SUPPORTS_TOUCH | DESTROY_CONTENT_ON_REMOVAL | TRUSTED.
         // Destroy tasks rather than migrating background content onto the physical display.
-        builderType.getMethod("setFlags", Int::class.javaPrimitiveType).invoke(builder, 1 or 8 or 64 or 256 or 1024)
         builderType.getMethod("setSurface", android.view.Surface::class.java).invoke(builder, imageReader.surface)
-        val built = builderType.getMethod("build").invoke(builder)
-        val params = mutableListOf<Any?>(context, null, built, null, null)
-        if (expected.size == 6) params += null
-        val created = create.invoke(global.getMethod("getInstance").invoke(null), *params.toTypedArray()) as? VirtualDisplay
-            ?: throw VirtualDisplayFailure("DISPLAY_CREATE_REJECTED")
+        val created = createCompatibleVirtualDisplay { flags ->
+            builderType.getMethod("setFlags", Int::class.javaPrimitiveType).invoke(builder, flags)
+            val built = builderType.getMethod("build").invoke(builder)
+            val params = mutableListOf<Any?>(context, null, built, null, null)
+            if (expected.size == 6) params += null
+            create.invoke(global.getMethod("getInstance").invoke(null), *params.toTypedArray()) as? VirtualDisplay
+                ?: throw VirtualDisplayFailure("DISPLAY_CREATE_REJECTED")
+        }
         display = created
         if (closed.get()) { created.release(); throw VirtualDisplayFailure("SESSION_STOPPED") }
         require(created.display.displayId > 0)

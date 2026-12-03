@@ -139,6 +139,7 @@ internal fun ChatComposerSurface(compact: Boolean, snapshot: ChatUiSnapshot, act
 
     val composerBody: @Composable () -> Unit = {
         Column(Modifier.padding(horizontal = if (tokens.hyper) 10.dp else 8.dp, vertical = if (tokens.hyper) 6.dp else 4.dp)) {
+            io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayChatStatus(state.executionId)
             if (state.queued != null) Column(Modifier.weight(1f, fill = false).heightIn(max = if (compact) 120.dp else 240.dp)
                 .verticalScroll(rememberScrollState())) { ChatQueueStatus(snapshot, actions) }
             if (draft.images.isNotEmpty() || draft.documents.isNotEmpty() || draft.importing) {

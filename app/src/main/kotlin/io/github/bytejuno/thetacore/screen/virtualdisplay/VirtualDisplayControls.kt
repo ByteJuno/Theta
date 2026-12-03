@@ -22,15 +22,32 @@ internal fun VirtualDisplayControls() {
     val enabled by runtime.preference.collectAsState()
     val state by runtime.session.state.collectAsState()
     val root by RootRuntime.readiness.collectAsState()
+    val permission = remember { ShizukuAccess.get(context) }
+    val shizuku by permission.state.collectAsState()
+    val channel by runtime.channel.collectAsState()
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { permission.refresh() }
     val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
-    VirtualDisplayContent(enabled, state, root, saving, failed,
+    ShizukuControls(shizuku, channel, saving || state.displayId != null || state.closing,
+        request = permission::requestFromUser, select = { value -> scope.launch {
+            saving = true; failed = false
+            try { runtime.setChannel(value) } catch (_: Exception) { failed = true }
+            finally { saving = false }
+        } })
+    VirtualDisplayContent(enabled, state, when (channel) {
+        VirtualDisplayChannel.AUTO -> root || shizuku.ready
+        VirtualDisplayChannel.ROOT -> root
+        VirtualDisplayChannel.SHIZUKU -> shizuku.ready
+    }, saving, failed,
         change = { value -> scope.launch {
             saving = true; failed = false
             try { runtime.setPreferred(value) } catch (_: Exception) { failed = true }
             finally { saving = false }
-        } }, stop = { runtime.session.requestStop() })
+        } }, stop = {
+            val expected = runtime.session.state.value
+            scope.launch { virtualDisplayTakeover(context, runtime.session).act(expected, false) }
+        })
 }
 
 @Composable
@@ -53,7 +70,8 @@ internal fun VirtualDisplayContent(enabled: Boolean, state: VirtualDisplayState,
                 Switch(enabled, change, enabled = !saving && !state.closing,
                     modifier = Modifier.semantics { contentDescription = label })
             }
-            Text(strings.get(R.string.virtual_display_permission), style = MaterialTheme.typography.bodySmall)
+            if (state.failure == VIRTUAL_RESTRICTED_BY_OS) Text(strings.get(R.string.virtual_restricted), color = MaterialTheme.colorScheme.error)
+            Text(strings.get(R.string.virtual_shizuku_permission), style = MaterialTheme.typography.bodySmall)
             Text(strings.get(R.string.virtual_display_secure), style = MaterialTheme.typography.bodySmall)
             if (state.displayId != null) OutlinedButton(onClick = stop, enabled = !state.closing) {
                 Text(strings.get(R.string.virtual_display_stop))
