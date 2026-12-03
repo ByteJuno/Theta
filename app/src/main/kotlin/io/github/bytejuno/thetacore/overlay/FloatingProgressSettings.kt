@@ -3,20 +3,17 @@ package io.github.bytejuno.thetacore.overlay
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
 import io.github.bytejuno.thetacore.settings.SettingsCard
-import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsPage
-import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
+import io.github.bytejuno.thetacore.settings.SettingsSwitchRow
+import io.github.bytejuno.thetacore.settings.PermissionStatusHeading
+import io.github.bytejuno.thetacore.settings.SystemSettingsButton
+import io.github.bytejuno.thetacore.settings.SettingsHintText
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
-import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
 import io.github.bytejuno.thetacore.uiStrings
 
 @Composable
@@ -24,55 +21,38 @@ internal fun FloatingProgressSettings(host: ThetaApplication, back: () -> Unit) 
     val runtime = host.floatingProgress
     val enabled by runtime.enabled.collectAsState()
     val permission by runtime.permission.collectAsState()
+    var failed by remember { mutableStateOf(false) }
+    FloatingProgressSettingsContent(enabled, permission, failed, runtime::setEnabled,
+        { failed = !openFloatingPermissionSettings(host) }, back)
+}
+
+@Composable
+internal fun FloatingProgressSettingsContent(enabled: Boolean, permission: Boolean, failed: Boolean,
+    setEnabled: (Boolean) -> Unit, openPermission: () -> Unit, back: () -> Unit,
+) {
     val strings = uiStrings()
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
     val title = strings.get(R.string.floating_progress_title)
-    var failed by remember { mutableStateOf(false) }
     SettingsPage(title, back) {
         SettingsCard {
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = tokens.pageInset, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                ThetaSwitch(
-                    checked = enabled,
-                    onCheckedChange = runtime::setEnabled,
-                    modifier = Modifier.semantics { contentDescription = title },
-                )
-            }
-            SettingsCardDivider()
-            Text(
-                strings.get(R.string.floating_progress_description),
-                Modifier.fillMaxWidth().padding(tokens.pageInset),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant,
+            SettingsSwitchRow(
+                title = strings.get(R.string.system_settings_overlay_feature), checked = enabled,
+                onCheckedChange = setEnabled,
+                subtitle = strings.get(if (enabled) R.string.system_settings_on else R.string.system_settings_off),
             )
         }
         SettingsCard {
             Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(strings.get(R.string.device_overlay_title), style = MaterialTheme.typography.titleSmall)
-                    SettingsStatusBadge(
-                        strings.get(if (permission) R.string.settings_allowed else R.string.settings_off),
-                        positive = permission,
-                    )
-                }
+                PermissionStatusHeading(strings.get(R.string.system_settings_overlay_permission),
+                    strings.get(if (permission) R.string.system_settings_granted else R.string.system_settings_not_granted), permission)
                 Text(
                     strings.get(if (permission) R.string.floating_progress_granted else R.string.floating_progress_fallback),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
                 if (enabled && !permission) {
-                    OutlinedButton(onClick = {
-                        failed = !openFloatingPermissionSettings(host)
-                    }) { Text(strings.get(R.string.floating_progress_grant)) }
+                    SystemSettingsButton(strings.get(R.string.floating_progress_grant), openPermission)
                 }
                 if (failed) {
                     Text(
@@ -81,6 +61,16 @@ internal fun FloatingProgressSettings(host: ThetaApplication, back: () -> Unit) 
                         color = colors.error,
                     )
                 }
+            }
+        }
+        for ((heading, detail) in listOf(
+            R.string.system_settings_overlay_when to R.string.system_settings_overlay_when_detail,
+            R.string.system_settings_overlay_return to R.string.system_settings_overlay_return_detail,
+            R.string.system_settings_overlay_stop to R.string.system_settings_overlay_stop_detail,
+        )) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(strings.get(heading), Modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.titleSmall)
+                SettingsHintText(strings.get(detail))
             }
         }
     }

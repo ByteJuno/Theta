@@ -9,26 +9,29 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.bytejuno.thetacore.settings.SettingsCard
-import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
+import io.github.bytejuno.thetacore.settings.SystemSettingsButton
+import io.github.bytejuno.thetacore.settings.SettingsHintText
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 
 @Composable
 internal fun BackgroundDiagnostics() {
     val context = LocalContext.current
-    val strings = uiStrings()
-    val tokens = LocalThetaThemeTokens.current
-    val colors = MaterialTheme.colorScheme
     var exempt by remember(context) { mutableStateOf<Boolean?>(null) }
     var settingsUnavailable by remember { mutableStateOf(false) }
     var notificationsGranted by remember(context) { mutableStateOf(true) }
@@ -44,41 +47,32 @@ internal fun BackgroundDiagnostics() {
         }
         onPauseOrDispose {}
     }
+    BackgroundDiagnosticsContent(exempt, settingsUnavailable, notificationsGranted,
+        { settingsUnavailable = !context.openBackgroundSettings() },
+        { requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) })
+}
+
+@Composable
+internal fun BackgroundDiagnosticsContent(exempt: Boolean?, settingsUnavailable: Boolean, notificationsGranted: Boolean,
+    openSettings: () -> Unit, requestNotifications: () -> Unit,
+) {
+    val strings = uiStrings()
+    val tokens = LocalThetaThemeTokens.current
+    val colors = MaterialTheme.colorScheme
+    var expanded by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(tokens.contentGap)) {
         SettingsCard {
             Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        strings.get(when (exempt) {
-                            true -> R.string.background_exempt
-                            false -> R.string.background_optimized
-                            null -> R.string.background_unknown
-                        }),
-                        Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    SettingsStatusBadge(
-                        strings.get(when (exempt) {
-                            true -> R.string.settings_allowed
-                            false -> R.string.settings_off
-                            null -> R.string.settings_status_unknown
-                        }),
-                        positive = exempt == true,
-                    )
-                }
                 Text(
-                    strings.get(R.string.background_vendor_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
+                    strings.get(when (exempt) {
+                        true -> R.string.system_settings_background_exempt
+                        false -> R.string.system_settings_background_restricted
+                        null -> R.string.background_unknown
+                    }),
+                    Modifier.fillMaxWidth(),
+                    style = MaterialTheme.typography.titleSmall,
                 )
-                OutlinedButton(onClick = {
-                    settingsUnavailable = !context.openBackgroundSettings()
-                }) { Text(strings.get(R.string.background_open_settings)) }
+                SystemSettingsButton(strings.get(R.string.background_open_settings), openSettings)
                 if (settingsUnavailable) {
                     Text(
                         strings.get(R.string.background_manual_path),
@@ -88,6 +82,14 @@ internal fun BackgroundDiagnostics() {
                 }
             }
         }
+        val description = strings.get(if (expanded) R.string.system_settings_expanded else R.string.system_settings_collapsed)
+        TextButton(onClick = { expanded = !expanded }, modifier = Modifier.heightIn(min = 48.dp)
+            .semantics { stateDescription = description }) {
+            Text(strings.get(R.string.system_settings_background_help), Modifier.weight(1f, fill = false))
+            Spacer(Modifier.width(8.dp))
+            Icon(painterResource(R.drawable.ic_settings_chevron), null, Modifier.size(18.dp).rotate(if (expanded) 90f else 0f))
+        }
+        if (expanded) SettingsHintText(strings.get(R.string.background_vendor_hint))
         if (!notificationsGranted) {
             SettingsCard {
                 Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -96,7 +98,7 @@ internal fun BackgroundDiagnostics() {
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                     )
-                    OutlinedButton(onClick = { requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
+                    OutlinedButton(onClick = requestNotifications) {
                         Text(strings.get(R.string.background_enable_notifications))
                     }
                 }

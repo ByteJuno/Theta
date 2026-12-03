@@ -12,6 +12,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.settings.PermissionCard
+import io.github.bytejuno.thetacore.settings.SystemSettingsButton
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -52,7 +53,7 @@ internal fun NotificationPermissionContent(state: NotificationAccessState, busy:
         if (state.granted) R.string.notification_access_ready else R.string.notification_access_off, state.granted) {
         Text(strings.get(R.string.notification_privacy), style = MaterialTheme.typography.bodySmall)
         if (!state.disablePending) {
-            OutlinedButton(onClick = openSettings) { Text(strings.get(R.string.notification_open_settings)) }
+            SystemSettingsButton(strings.get(R.string.notification_open_settings), openSettings)
         }
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
             .toggleable(value = state.enabled, enabled = toggleAvailable, role = Role.Switch, onValueChange = setEnabled),
@@ -65,7 +66,7 @@ internal fun NotificationPermissionContent(state: NotificationAccessState, busy:
             Button(onClick = { setEnabled(false) }, enabled = !busy) {
                 Text(strings.get(R.string.notification_retry_disable))
             }
-            OutlinedButton(onClick = openSettings) { Text(strings.get(R.string.notification_revoke_access)) }
+            SystemSettingsButton(strings.get(R.string.notification_revoke_access), openSettings)
         } else {
             Text(strings.get(if (state.readable) R.string.notification_reading_enabled else R.string.notification_reading_disabled),
                 style = MaterialTheme.typography.bodySmall)

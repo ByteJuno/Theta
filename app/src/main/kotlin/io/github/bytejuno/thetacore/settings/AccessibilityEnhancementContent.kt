@@ -95,8 +95,8 @@ internal fun AccessibilityEnhancementContent(granted: Boolean, enabled: Boolean,
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
     val keepAliveLabel = strings.get(R.string.accessibility_enhancer_keep_alive)
-    Text(strings.get(if (granted) R.string.accessibility_enhancer_granted else R.string.accessibility_enhancer_not_granted),
-        style = MaterialTheme.typography.titleSmall)
+    PermissionStatusHeading(strings.get(R.string.system_settings_accessibility_enhancement),
+        strings.get(if (granted) R.string.system_settings_granted else R.string.system_settings_not_granted), granted)
     if (granted) {
         Button(onClick = restart, enabled = !busy) { Text(strings.get(R.string.accessibility_enhancer_restart)) }
     } else {

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="notification_access_title">通知使用权</string>
-    <string name="notification_access_ready">已就绪</string>
-    <string name="notification_access_off">未启用</string>
+    <string name="notification_access_ready">已授权</string>
+    <string name="notification_access_off">未授权</string>
     <string name="notification_open_settings">打开通知使用权设置</string>
     <string name="notification_history_toggle">通知历史读取</string>
     <string name="notification_privacy">默认关闭，需同时授予系统通知使用权并开启此开关。开启后，助手可在平衡或无人值守模式读取新通知，除非在工具规则中限制。近期通知仅缓存于内存（最多 100 条）；读取结果可能进入聊天记录并发送给所选模型。会过滤可识别的敏感通知，但无法识别所有秘密信息。</string>

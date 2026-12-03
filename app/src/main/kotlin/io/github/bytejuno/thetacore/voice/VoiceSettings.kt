@@ -4,7 +4,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.datastore.core.DataStore
@@ -37,7 +40,6 @@ internal fun voicePreference(store: DataStore<VoicePreference>): VoicePreference
 
 @Composable
 internal fun VoiceSettings(back: () -> Unit) {
-    val strings = uiStrings()
     val store = voiceStore()
     val preference = voicePreference(store)
     val scope = rememberCoroutineScope()
@@ -48,6 +50,21 @@ internal fun VoiceSettings(back: () -> Unit) {
             catch (_: IOException) { failed = true }
         }
     }
+    VoiceSettingsContent(preference, failed, ::update, back)
+}
+
+@Composable
+internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
+    update: ((VoicePreference) -> VoicePreference) -> Unit, back: () -> Unit,
+    createOutput: (() -> SpeechOutput)? = null,
+) {
+    val strings = uiStrings()
+    val context = LocalContext.current.applicationContext
+    val outputFactory by rememberUpdatedState(createOutput)
+    val reader = remember(context) { ReplyReader { outputFactory?.invoke() ?: AndroidSpeechOutput(context) } }
+    val previewKey = remember { Any() }
+    ReleaseVoiceOnExit(reader::close)
+    LaunchedEffect(preference?.enabled, preference?.ratePercent) { reader.close() }
     val tokens = LocalThetaThemeTokens.current
     SettingsPage(strings.get(R.string.voice_title), back) {
         if (preference == null || failed) {
@@ -73,15 +90,22 @@ internal fun VoiceSettings(back: () -> Unit) {
                     Modifier.fillMaxWidth().padding(horizontal = tokens.pageInset, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        strings.get(R.string.voice_rate, rate.roundToInt()),
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Medium,
-                        color = if (preference.enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    val locale = LocalConfiguration.current.locales[0]
+                    val multiplier = remember(rate, locale) {
+                        java.text.NumberFormat.getNumberInstance(locale).apply {
+                            minimumFractionDigits = 1; maximumFractionDigits = 2
+                        }.format(rate.roundToInt() / 100.0)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(strings.get(R.string.system_settings_voice_rate), Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                        Text(strings.get(R.string.system_settings_voice_multiplier, multiplier),
+                            style = MaterialTheme.typography.labelLarge)
+                    }
                     Slider(
                         value = rate,
-                        onValueChange = { rate = it },
+                        onValueChange = { reader.close(); rate = it },
                         valueRange = 50f..200f,
                         steps = 5,
                         enabled = preference.enabled,
@@ -90,6 +114,23 @@ internal fun VoiceSettings(back: () -> Unit) {
                             update { it.copy(ratePercent = selected) }
                         },
                     )
+                    // Separate wrapping areas keep 100% centered one third along the 50–200% range.
+                    Row(Modifier.fillMaxWidth()) {
+                        Text(strings.get(R.string.system_settings_voice_slow), Modifier.weight(1f),
+                            style = MaterialTheme.typography.labelSmall)
+                        Text(strings.get(R.string.system_settings_voice_standard), Modifier.weight(2f),
+                            textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall)
+                        Text(strings.get(R.string.system_settings_voice_fast), Modifier.weight(3f),
+                            textAlign = TextAlign.End, style = MaterialTheme.typography.labelSmall)
+                    }
+                    val sample = strings.get(R.string.system_settings_voice_sample)
+                    OutlinedButton(enabled = preference.enabled, onClick = {
+                        reader.toggle(previewKey, sample, rate.roundToInt() / 100f)
+                    }) {
+                        Text(strings.get(if (reader.current != null) R.string.voice_stop_read else R.string.system_settings_voice_preview))
+                    }
+                    if (reader.failed) Text(strings.get(R.string.system_settings_voice_unavailable),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
             }
         }

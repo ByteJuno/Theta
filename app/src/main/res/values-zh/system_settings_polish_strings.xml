@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="system_settings_external">前往 Android 系统设置</string>
+    <string name="system_settings_ready">已就绪</string>
+    <string name="system_settings_not_ready">未就绪</string>
+    <string name="system_settings_granted">已授权</string>
+    <string name="system_settings_not_granted">未授权</string>
+    <string name="system_settings_on">已开启</string>
+    <string name="system_settings_off">已关闭</string>
+    <string name="system_settings_accessibility_enhancement">无障碍增强</string>
+    <string name="system_settings_language_name">简体中文</string>
+    <string name="system_settings_active_language">当前生效：%1$s</string>
+    <string name="system_settings_search_endpoint_help">请使用已开启 JSON 搜索的公网 HTTPS 地址。</string>
+    <string name="system_settings_search_endpoint_example">示例：https://search.example.org/search</string>
+    <string name="system_settings_voice_rate">朗读语速</string>
+    <string name="system_settings_voice_multiplier">%1$s×</string>
+    <string name="system_settings_voice_slow">慢</string>
+    <string name="system_settings_voice_standard">标准</string>
+    <string name="system_settings_voice_fast">快</string>
+    <string name="system_settings_voice_preview">试听语速</string>
+    <string name="system_settings_voice_sample">你好，这是 Theta 按你选择的语速朗读的示例。</string>
+    <string name="system_settings_voice_unavailable">暂时无法试听。请在 Android 系统设置中确认已安装文字转语音引擎和语音数据，然后重试。</string>
+    <string name="system_settings_overlay_feature">悬浮进度条功能</string>
+    <string name="system_settings_overlay_permission">悬浮窗系统权限</string>
+    <string name="system_settings_overlay_when">何时显示</string>
+    <string name="system_settings_overlay_when_detail">控屏、后台任务运行或需要你操作时显示进度；截图和自动手势期间暂时隐藏。</string>
+    <string name="system_settings_overlay_return">如何返回</string>
+    <string name="system_settings_overlay_return_detail">拖动文字可移动悬浮条，点击即可返回 Theta。</string>
+    <string name="system_settings_overlay_stop">如何停止</string>
+    <string name="system_settings_overlay_stop_detail">点击悬浮条或任务通知中的“停止”，会立即请求取消；正在运行的工具可能需要一段时间才能退出。</string>
+    <string name="system_settings_background_exempt">已获电池优化豁免</string>
+    <string name="system_settings_background_restricted">受电池优化限制</string>
+    <string name="system_settings_background_help">后台中断怎么办？</string>
+    <string name="system_settings_expanded">已展开</string>
+    <string name="system_settings_collapsed">已收起</string>
+</resources>
