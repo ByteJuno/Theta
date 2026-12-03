@@ -36,6 +36,7 @@ internal class VirtualDisplaySession(
     /** Holds one display for the full controller operation, including observation and after-action. */
     suspend fun <T> use(runId: String, block: suspend (Int) -> T): T = gate.withLock {
         idle?.cancel(); idle = null
+        current?.operationApplied = false
         try {
             if (current?.owner != null && current?.owner != runId) closeLocked()
             if (current == null) {
@@ -53,14 +54,18 @@ internal class VirtualDisplaySession(
             }
             requireNotNull(current).operationApplied = false
             if (current?.stopping?.get() == true) throw VirtualDisplayFailure("SESSION_STOPPED")
+            mutable.value = mutable.value.copy(failure = null)
             block(requireNotNull(state.value.displayId))
         } catch (error: Throwable) {
             val applied = current?.operationApplied == true
-            withContext(NonCancellable) { closeLocked() }
-            if (error is CancellationException) throw error
             val failure = error as? VirtualDisplayFailure ?: VirtualDisplayFailure("VIRTUAL_DISPLAY_FAILED")
-            mutable.value = VirtualDisplayState(failure = failure.code)
-            throw VirtualDisplayFailure(failure.code, failure.mayHaveExecuted, applied || failure.priorWriteApplied)
+            // A rejected command is not a dead connection. Releasing this display would also
+            // destroy its app tasks, even when the rejected operation never reached Android.
+            val keep = failure.connectionUsable && state.value.displayId != null && current?.stopping?.get() == false
+            if (!keep) withContext(NonCancellable) { closeLocked() }
+            if (error is CancellationException) throw error
+            mutable.value = mutable.value.copy(failure = failure.code)
+            throw VirtualDisplayFailure(failure.code, failure.mayHaveExecuted, applied || failure.priorWriteApplied, keep)
         } finally {
             if (current != null) {
                 val expected = current
@@ -78,14 +83,16 @@ internal class VirtualDisplaySession(
         if (instance.stopping.get()) throw VirtualDisplayFailure("SESSION_STOPPED")
         // Complete payload validation before entering any transport, including multi-step input.
         try { VirtualDisplayProtocol.encode(command, size) }
-        catch (_: Exception) { throw VirtualDisplayFailure("INVALID_COMMAND") }
+        catch (_: Exception) { throw VirtualDisplayFailure("INVALID_COMMAND", connectionUsable = true) }
         val reply = try { requireNotNull(instance.connection).exchange(command, size) }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: VirtualDisplayFailure) { throw failure }
         catch (_: Exception) { throw VirtualDisplayFailure("CHANNEL_LOST", command.writes) }
         if (reply["ok"]?.jsonPrimitive?.booleanOrNull != true) {
             val code = reply["code"]?.jsonPrimitive?.contentOrNull?.takeIf { it.matches(Regex("[A-Z_]{1,64}")) } ?: "INVALID_REPLY"
-            throw VirtualDisplayFailure(code, command.writes && reply["started"]?.jsonPrimitive?.booleanOrNull != false)
+            val started = reply["started"]?.jsonPrimitive?.booleanOrNull
+            throw VirtualDisplayFailure(code, command.writes && started != false,
+                connectionUsable = started != null && code !in setOf("INVALID_REPLY", "SESSION_STOPPED", "CHANNEL_LOST"))
         }
         if (command.writes) instance.operationApplied = true
         return reply

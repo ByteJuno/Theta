@@ -15,4 +15,4 @@ internal interface VirtualDisplayConnection {
 }
 
 internal class VirtualDisplayFailure(val code: String, val mayHaveExecuted: Boolean = false,
-    val priorWriteApplied: Boolean = false) : Exception(code)
+    val priorWriteApplied: Boolean = false, val connectionUsable: Boolean = false) : Exception(code)

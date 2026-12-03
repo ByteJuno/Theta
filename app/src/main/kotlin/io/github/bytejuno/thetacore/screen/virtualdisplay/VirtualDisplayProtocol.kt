@@ -69,7 +69,7 @@ internal object VirtualDisplayProtocol {
             "input_text" -> {
                 fields("text", "submit", "mode")
                 val text = a.getValue("text").jsonPrimitive
-                require(text.isString && text.content.isNotEmpty() && text.content.toByteArray().size <= 65536 && '\u0000' !in text.content)
+                require(text.isString && text.content.toByteArray().size <= 65536 && '\u0000' !in text.content)
                 Charsets.UTF_8.newEncoder().encode(java.nio.CharBuffer.wrap(text.content))
                 require(a.getValue("mode").jsonPrimitive.content in setOf("replace", "append"))
                 require(a.getValue("submit").jsonPrimitive.booleanOrNull != null)

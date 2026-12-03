@@ -54,16 +54,7 @@ internal class VirtualDisplayInput {
             "long_press" -> swipe(n("x"), n("y"), n("x"), n("y"), n("durationMs", 800), displayId)
             "swipe" -> swipe(n("x1"), n("y1"), n("x2"), n("y2"), n("durationMs"), displayId)
             "key" -> key(n("keyCode"), displayId)
-            "input_text" -> {
-                val clip = ClipData.newPlainText("Theta", a.getValue("text").jsonPrimitive.content).apply {
-                    description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
-                }
-                val actual = clipboard.writeAndRead(clip)
-                check(actual?.itemCount == 1 && actual.getItemAt(0).text?.toString() == a.getValue("text").jsonPrimitive.content)
-                if (a.getValue("mode").jsonPrimitive.content == "replace") key(KeyEvent.KEYCODE_A, displayId, KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON)
-                key(KeyEvent.KEYCODE_PASTE, displayId)
-                if (a.getValue("submit").jsonPrimitive.boolean) key(KeyEvent.KEYCODE_ENTER, displayId)
-            }
+            "input_text" -> executeVirtualDisplayText(a, clipboard::writeAndRead) { code, meta -> key(code, displayId, meta) }
             "launch_app" -> {
                 val process = ProcessBuilder("/system/bin/am", "start", "-W", "--display", displayId.toString(), "-n",
                     a.getValue("component").jsonPrimitive.content).redirectErrorStream(true).start()
@@ -74,6 +65,24 @@ internal class VirtualDisplayInput {
             else -> throw VirtualDisplayFailure("UNSUPPORTED_OPERATION")
         }
     }
+}
+
+/** Shared with tests so empty input exercises the actual clipboard/key sequence. */
+internal fun executeVirtualDisplayText(args: JsonObject, clipboard: (ClipData) -> ClipData?, key: (Int, Int) -> Unit) {
+    val text = args.getValue("text").jsonPrimitive.content
+    val replace = args.getValue("mode").jsonPrimitive.content == "replace"
+    if (text.isNotEmpty()) {
+        val clip = ClipData.newPlainText("Theta", text).apply {
+            description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+        }
+        val actual = clipboard(clip)
+        check(actual?.itemCount == 1 && actual.getItemAt(0).text?.toString() == text)
+    }
+    if (replace) key(KeyEvent.KEYCODE_A, KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON)
+    // Android does not promise that pasting an empty ClipData deletes the selection.
+    if (text.isNotEmpty()) key(KeyEvent.KEYCODE_PASTE, 0)
+    else if (replace) key(KeyEvent.KEYCODE_DEL, 0)
+    if (args.getValue("submit").jsonPrimitive.boolean) key(KeyEvent.KEYCODE_ENTER, 0)
 }
 
 /** AOSP 13 has no attribution tag; 14–16 add attribution and device ID. Reject unknown ABIs. */

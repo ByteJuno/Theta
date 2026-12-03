@@ -90,6 +90,7 @@ private class DaemonDisplay : AutoCloseable {
     private var size: VirtualDisplaySize? = null
     private var input: VirtualDisplayInput? = null
     private val closed = AtomicBoolean()
+    private val frames = VirtualDisplayFrames()
 
     fun create(args: JsonObject): JsonObject {
         check(display == null && !closed.get())
@@ -148,33 +149,59 @@ private class DaemonDisplay : AutoCloseable {
     fun dimensions() = size
     private fun capture(): JsonObject {
         val source = requireNotNull(reader)
-        val deadline = SystemClock.uptimeMillis() + 4000
-        var image = source.acquireLatestImage()
-        while (image == null && SystemClock.uptimeMillis() < deadline && !closed.get()) {
-            Thread.sleep(16); image = source.acquireLatestImage()
-        }
-        val frame = image ?: throw VirtualDisplayFailure("FRAME_UNAVAILABLE")
-        return frame.use {
-            val plane = frame.planes.single()
-            require(plane.pixelStride == 4)
-            val bitmap = copyVirtualDisplayFrame(plane.buffer, frame.width, frame.height, plane.rowStride, plane.pixelStride)
-            try {
-                val result = encodeScreenCapture(bitmap)
-                val jpeg = (result.content.single() as ToolContent.Media).bytes
-                buildJsonObject {
-                    put("jpeg", Base64.getEncoder().encodeToString(jpeg))
-                    put("width", frame.width); put("height", frame.height)
-                    put("protectedDisplay", (result.structured as JsonObject)["protectedBlackScreen"]?.jsonPrimitive?.booleanOrNull == true)
-                }
-            } finally { bitmap.recycle() }
+        return frames.capture {
+            source.acquireLatestImage()?.use { frame ->
+                val plane = frame.planes.single()
+                require(plane.pixelStride == 4)
+                val bitmap = copyVirtualDisplayFrame(plane.buffer, frame.width, frame.height, plane.rowStride, plane.pixelStride)
+                try {
+                    val result = encodeScreenCapture(bitmap)
+                    CaptureFrame((result.content.single() as ToolContent.Media).bytes, frame.width, frame.height,
+                        (result.structured as JsonObject)["protectedBlackScreen"]?.jsonPrimitive?.booleanOrNull == true)
+                } finally { bitmap.recycle() }
+            }
+        }.let { frame ->
+            buildJsonObject {
+                put("jpeg", Base64.getEncoder().encodeToString(frame.jpeg))
+                put("width", frame.width); put("height", frame.height)
+                put("protectedDisplay", frame.isLikelyProtectedBlackFrame)
+            }
         }
     }
     override fun close() {
         if (closed.compareAndSet(false, true)) {
+            frames.close()
             runCatching { display?.release() }
             runCatching { reader?.close() }
         }
     }
+}
+
+/** One bounded encoded frame per display; never retain an ImageReader slot or a Bitmap. */
+internal class VirtualDisplayFrames(
+    private val now: () -> Long = SystemClock::uptimeMillis,
+    private val pause: () -> Unit = { Thread.sleep(16) },
+) : AutoCloseable {
+    private var latest: CaptureFrame? = null
+    private var closed = false
+
+    fun capture(acquire: () -> CaptureFrame?): CaptureFrame {
+        val deadline = now() + 4000
+        while (true) {
+            synchronized(this) { if (closed) throw VirtualDisplayFailure("SESSION_STOPPED") }
+            val fresh = acquire()
+            synchronized(this) {
+                // EOF can close the display while frame conversion is in progress.
+                if (closed) throw VirtualDisplayFailure("SESSION_STOPPED")
+                if (fresh != null) latest = fresh
+                latest?.let { return it }
+            }
+            if (now() >= deadline) throw VirtualDisplayFailure("FRAME_UNAVAILABLE")
+            pause()
+        }
+    }
+
+    @Synchronized override fun close() { closed = true; latest = null }
 }
 
 /** ImageReader may omit padding after the final row. Copy only valid RGBA pixels. */

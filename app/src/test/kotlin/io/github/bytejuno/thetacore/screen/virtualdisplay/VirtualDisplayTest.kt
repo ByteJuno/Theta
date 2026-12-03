@@ -38,7 +38,7 @@ class VirtualDisplayTest {
         assertEquals(text.args, VirtualDisplayProtocol.decode(VirtualDisplayProtocol.encode(text), size).args)
         assertThrows(IllegalArgumentException::class.java) { VirtualDisplayProtocol.encode(VirtualDisplayCommand("tap", buildJsonObject { put("x", -1); put("y", 0) }), size) }
         assertThrows(IllegalArgumentException::class.java) { VirtualDisplayProtocol.decode("{\"op\":\"tap\",\"args\":{\"x\":1080,\"y\":0}}", size) }
-        assertThrows(IllegalArgumentException::class.java) { VirtualDisplayProtocol.encode(VirtualDisplayCommand("input_text", buildJsonObject { put("text", ""); put("mode", "replace"); put("submit", false) })) }
+        assertThrows(IllegalArgumentException::class.java) { VirtualDisplayProtocol.encode(VirtualDisplayCommand("input_text", buildJsonObject { put("text", "bad\u0000text"); put("mode", "replace"); put("submit", false) })) }
         assertThrows(IllegalArgumentException::class.java) { CaptureFrame(ByteArray(SCREEN_IMAGE_BYTES + 1), 1080, 2400, false) }
         assertThrows(IllegalArgumentException::class.java) { VirtualDisplayProtocol.readLine("x".repeat(20).byteInputStream(), 10) }
         assertThrows(IllegalStateException::class.java) { VirtualDisplayProtocol.readLine("partial".byteInputStream(), 10) }
@@ -174,7 +174,7 @@ class VirtualDisplayTest {
                 }
             }
             val result = route.execute(ScreenAction("screen_input_text", buildJsonObject {
-                put("text", if (mode == "invalid") "" else "sensitive text")
+                put("text", if (mode == "invalid") "bad\u0000text" else "sensitive text")
                 put("index", 0); put("observationId", observation.structured!!.jsonObject.getValue("observationId"))
             }), null)!!
             assertTrue(result.isError)
@@ -219,6 +219,98 @@ class VirtualDisplayTest {
         assertEquals(ToolEffect.NONE, invalid.effect)
         assertEquals("INVALID_COMMAND", invalid.structured!!.jsonObject.getValue("code").jsonPrimitive.content)
         assertEquals(9, fake.commands.count { it in listOf("long_press", "swipe") })
+        session.stop()
+    }
+
+    @Test fun recoverableErrorsPreserveExistingTaskGenerationAndNextOperation() = runTest {
+        val fake = Fake(); val session = VirtualDisplaySession(fake, scope = backgroundScope)
+        val route = VirtualDisplayRoute({ true }, session, { _, _ -> null },
+            { if (it == "test.app") "test.app/.Main" else null })
+        assertEquals(ToolEffect.APPLIED, route.execute(ScreenAction("app_launch", buildJsonObject {
+            put("packageName", "test.app")
+        }), null)!!.effect)
+        val original = session.state.value
+        for (action in listOf(
+            ScreenAction("app_launch", buildJsonObject { put("packageName", "missing.app") }),
+            ScreenAction("screen_long_press", buildJsonObject { put("x", 5); put("y", 6); put("durationMs", 10_001) }),
+            ScreenAction("screen_input_text", buildJsonObject { put("text", "bad\u0000text") }),
+        )) {
+            val result = route.execute(action, null)!!
+            assertTrue(result.isError); assertEquals(ToolEffect.NONE, result.effect)
+            assertFalse(result.structured!!.jsonObject.getValue("priorWriteApplied").jsonPrimitive.boolean)
+            assertEquals(original.displayId, session.state.value.displayId)
+            assertEquals(original.activePackageName, session.state.value.activePackageName)
+            assertEquals(original.generation, session.state.value.generation)
+            assertEquals(0, fake.closes)
+            assertEquals(listOf("create", "launch_app"), fake.commands)
+        }
+        val next = route.execute(ScreenAction("screen_key", buildJsonObject { put("key", "back") }), null)!!
+        assertFalse(next.isError); assertEquals(1, fake.opens); assertNull(session.state.value.failure)
+        session.stop(); assertEquals(1, fake.closes)
+    }
+
+    @Test fun rejectedDaemonReplyKeepsConnectionAndEarlierFocusEffect() = runTest {
+        var closes = 0
+        val transport = object : VirtualDisplayTransport, VirtualDisplayConnection {
+            override val ready = true
+            override suspend fun open() = this
+            override suspend fun exchange(command: VirtualDisplayCommand, size: VirtualDisplaySize?) = buildJsonObject {
+                put("ok", command.operation != "input_text")
+                if (command.operation == "create") put("displayId", 7)
+                if (command.operation == "input_text") { put("code", "ROM_OR_PROTOCOL_REJECTED"); put("started", false) }
+            }
+            override fun requestStop() = Unit
+            override suspend fun close() { closes++ }
+        }
+        val session = VirtualDisplaySession(transport, scope = backgroundScope)
+        val node = ScreenNode("test.app", "EditText", "", "", 10, 20, 100, 80, true, true, true, false)
+        val route = VirtualDisplayRoute({ true }, session, { _, n -> compactScreenTreeWithNodes(listOf(node), false, n) }, { null })
+        val observation = route.execute(ScreenAction("screen_observe", buildJsonObject {}), null)!!
+        val result = route.execute(ScreenAction("screen_input_text", buildJsonObject {
+            put("text", "sensitive text"); put("index", 0)
+            put("observationId", observation.structured!!.jsonObject.getValue("observationId"))
+        }), null)!!
+        assertTrue(result.isError); assertEquals(ToolEffect.APPLIED, result.effect)
+        assertTrue(result.structured!!.jsonObject.getValue("priorWriteApplied").jsonPrimitive.boolean)
+        assertEquals(7, session.state.value.displayId); assertEquals(0, closes)
+        session.stop(); assertEquals(1, closes)
+    }
+
+    @Test fun lostConnectionWaitsForActualCleanupAndKeepsUnknownWrite() = runTest {
+        val fake = Fake().apply { exit = CompletableDeferred(); failure = VirtualDisplayFailure("CHANNEL_LOST", true) }
+        val session = VirtualDisplaySession(fake, scope = backgroundScope)
+        val route = VirtualDisplayRoute({ true }, session, { _, _ -> null }, { null })
+        val task = async { route.execute(ScreenAction("screen_key", buildJsonObject { put("key", "back") }), null)!! }
+        runCurrent()
+        assertTrue(fake.stopped); assertFalse(task.isCompleted); assertTrue(session.state.value.closing)
+        fake.exit!!.complete(Unit)
+        assertEquals(ToolEffect.UNKNOWN, task.await().effect)
+        assertEquals(1, fake.closes); assertNull(session.state.value.displayId)
+    }
+
+    @Test fun publicEmptyTextSupportsReplaceAppendAndSubmitWithoutUnintendedFocus() = runTest {
+        val fake = Fake(); val session = VirtualDisplaySession(fake, scope = backgroundScope)
+        val node = ScreenNode("test.app", "EditText", "", "", 10, 20, 100, 80, true, true, true, false)
+        val route = VirtualDisplayRoute({ true }, session, { _, n -> compactScreenTreeWithNodes(listOf(node), false, n) }, { null })
+        val main = object : ScreenControlBackend {
+            override val ready = true
+            override suspend fun execute(action: ScreenAction): ScreenReply = error("Must not use main display")
+        }
+        val controller = ScreenController(main, main, { "missing" }, preferredRoute = route)
+        val env = ToolEnv("run", "session", "call", false, { _, _ -> })
+        for (mode in listOf("replace", "append")) for (submit in listOf(false, true)) {
+            val observation = ScreenTool("screen_observe", controller).call(buildJsonObject {}, env)
+            val before = fake.commands.size
+            val result = ScreenTool("screen_input_text", controller).call(buildJsonObject {
+                put("text", ""); put("mode", mode); put("submit", submit); put("index", 0)
+                put("observationId", observation.structured!!.jsonObject.getValue("observationId"))
+            }, env)
+            val noop = mode == "append" && !submit
+            assertFalse(result.isError)
+            assertEquals(if (noop) ToolEffect.NONE else ToolEffect.APPLIED, result.effect)
+            assertEquals(if (noop) emptyList<String>() else listOf("tap", "input_text"), fake.commands.drop(before))
+            assertEquals(7, session.state.value.displayId); assertEquals(0, fake.closes)
+        }
         session.stop()
     }
 }

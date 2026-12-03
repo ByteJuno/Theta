@@ -78,12 +78,18 @@ internal class VirtualDisplayRoute(
                     "input_text" -> {
                         put("text", action.text("text")); put("mode", action.optionalText("mode") ?: "replace"); put("submit", action.boolean("submit"))
                     }
-                    "launch_app" -> put("component", component(action.text("packageName")) ?: throw VirtualDisplayFailure("APP_NOT_LAUNCHABLE"))
+                    "launch_app" -> put("component", component(action.text("packageName")) ?: throw VirtualDisplayFailure("APP_NOT_LAUNCHABLE", connectionUsable = true))
                 }
             }
             val command = VirtualDisplayCommand(op, args)
             try { VirtualDisplayProtocol.encode(command, session.size) }
-            catch (_: Exception) { throw VirtualDisplayFailure("INVALID_COMMAND") }
+            catch (_: Exception) { throw VirtualDisplayFailure("INVALID_COMMAND", connectionUsable = true) }
+            // Empty append without submit is a true no-op, including targeted input: do not
+            // change focus, selection or the clipboard merely to append zero characters.
+            if (op == "input_text" && args.getValue("text").jsonPrimitive.content.isEmpty() &&
+                args.getValue("mode").jsonPrimitive.content == "append" && !args.getValue("submit").jsonPrimitive.boolean) {
+                return ScreenReply(ToolResult(structured = buildJsonObject { put("displayId", id) }, effect = ToolEffect.NONE))
+            }
             if (op == "input_text" && action.targetBounds != null) {
                 session.exchange(VirtualDisplayCommand("tap", buildJsonObject {
                     put("x", action.targetBounds.centerX); put("y", action.targetBounds.centerY)
