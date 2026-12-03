@@ -668,6 +668,7 @@ internal class ChatSessionOwner(
         check(active == null)
         val running = requireNotNull(identity ?: pending?.identity)
         activeRunId = running.runId
+        io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime.bindExecution(running.runId, executionId)
         mutable.update { it.copy(active = true, error = null, notice = null, draft = "", executionId = executionId) }
         mutable.update { it.withReasoningAdjustment(snapshot) }
         active = scope.launch(runDispatcher, start = CoroutineStart.ATOMIC) {

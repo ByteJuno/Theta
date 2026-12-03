@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="virtual_shizuku_title">Shizuku connection</string>
+    <string name="virtual_shizuku_missing">Shizuku is not installed</string>
+    <string name="virtual_shizuku_stopped">Installed · start Shizuku first</string>
+    <string name="virtual_shizuku_unauthorized">Installed · authorization required</string>
+    <string name="virtual_shizuku_ready">Authorized and ready</string>
+    <string name="virtual_shizuku_help">Start Shizuku using wireless debugging, then connect here. Opening settings never requests permission.</string>
+    <string name="virtual_shizuku_connect">Connect and authorize Shizuku</string>
+    <string name="virtual_shizuku_waiting">Waiting for authorization…</string>
+    <string name="virtual_shizuku_failed">Authorization unavailable or denied. Check the Shizuku app and try again.</string>
+    <string name="virtual_channel_title">Virtual display channel</string>
+    <string name="virtual_channel_auto">Automatic · Root, then Shizuku</string>
+    <string name="virtual_channel_root">Root only</string>
+    <string name="virtual_channel_shizuku">Shizuku only</string>
+    <string name="virtual_shizuku_permission">Requires confirmed Root or authorized Shizuku. Change channel after stopping the current display.</string>
+    <string name="virtual_restricted">This system restricts shell virtual displays. Use Root or turn off background control to use the main screen.</string>
+    <string name="virtual_preview_label">Background display</string>
+    <string name="virtual_preview_loading">Waiting for a preview…</string>
+    <string name="virtual_preview_failed">Preview unavailable. Stop or take over on the main screen.</string>
+    <string name="virtual_preview_secure">This page is protected by the system. Take over on the main screen.</string>
+    <string name="virtual_takeover">Take over on main screen</string>
+    <string name="virtual_preview_stop">Stop</string>
+    <string name="virtual_takeover_failed">Background control stopped. Open the target app on the main screen to continue.</string>
+</resources>

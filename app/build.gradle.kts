@@ -116,6 +116,8 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach 
 }
 
 dependencies {
+    implementation(libs.shizuku.api) // MIT; explicit permission and non-daemon UserService.
+    implementation(libs.shizuku.provider)
     implementation(project(":sdk"))
     implementation(project(":agent-core"))
     implementation(libs.androidx.sqlite.framework)

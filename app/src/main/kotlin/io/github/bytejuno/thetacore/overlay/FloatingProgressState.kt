@@ -10,6 +10,7 @@ internal data class FloatingTask(
     val toolName: String?,
     val builtinToolKey: String? = null,
     val subtitle: String = "",
+    val virtualDisplay: Boolean = false,
 ) {
     val needsAttention get() = phase == TaskPhase.APPROVAL || phase == TaskPhase.RECOVERY
 }
@@ -27,6 +28,7 @@ internal class FloatingProgressState(private val render: (FloatingTask?) -> Bool
     private var toolTask = false
     private var captures = 0
     private var subtitle = ""
+    private var virtualRun: String? = null
 
     fun present(progress: TaskProgress?) {
         if (task?.taskId != progress?.taskId) {
@@ -34,10 +36,15 @@ internal class FloatingProgressState(private val render: (FloatingTask?) -> Bool
             subtitle = ""
         }
         task = progress?.takeUnless { it.phase == TaskPhase.COMPLETED }
-            ?.let { FloatingTask(it.taskId, it.phase, it.toolName, (it as? OutputTaskProgress)?.builtinToolKey, subtitle) }
+            ?.let { FloatingTask(it.taskId, it.phase, it.toolName, (it as? OutputTaskProgress)?.builtinToolKey, subtitle, virtualRun == it.taskId) }
         // Frozen model names may be namespaced or hashed. Keep every tool chain visible,
         // including screen tools, rather than guessing a tool identity from its alias.
         if (task?.phase == TaskPhase.TOOL) toolTask = true
+        refresh()
+    }
+    fun virtualDisplay(runId: String?) {
+        virtualRun = runId
+        task = task?.let { it.copy(virtualDisplay = it.taskId == runId) }
         refresh()
     }
     fun subtitle(value: String) {

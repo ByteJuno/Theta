@@ -129,6 +129,7 @@ internal class VirtualDisplayRoute(
     private fun failure(code: String, unknown: Boolean = false, priorWriteApplied: Boolean = false) = ToolResult(
         text = if (unknown) "Background screen action may have executed. Do not replay it; inspect the display or ask for manual takeover."
             else if (priorWriteApplied) "Background screen action stopped after an earlier step was applied ($code). Inspect the display before continuing; do not replay the whole action."
+            else if (code == "RESTRICTED_BY_OS") "This OS restricts shell virtual displays. Use Root or explicitly switch to main-screen control."
             else "Background display is unavailable ($code). Check device permissions or explicitly disable background control to use the main screen.",
         structured = buildJsonObject { put("code", code); put("route", "virtualDisplay"); put("priorWriteApplied", priorWriteApplied) }, isError = true,
         effect = if (unknown) ToolEffect.UNKNOWN else if (priorWriteApplied) ToolEffect.APPLIED else ToolEffect.NONE)

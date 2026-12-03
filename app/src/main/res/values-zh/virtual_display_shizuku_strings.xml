@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="virtual_shizuku_title">Shizuku 连接</string>
+    <string name="virtual_shizuku_missing">未安装 Shizuku</string>
+    <string name="virtual_shizuku_stopped">已安装 · 请先启动 Shizuku</string>
+    <string name="virtual_shizuku_unauthorized">已安装 · 尚未授权</string>
+    <string name="virtual_shizuku_ready">已授权就绪</string>
+    <string name="virtual_shizuku_help">通过无线调试启动 Shizuku，再在此连接。进入设置不会请求授权。</string>
+    <string name="virtual_shizuku_connect">连接并授权 Shizuku</string>
+    <string name="virtual_shizuku_waiting">等待授权…</string>
+    <string name="virtual_shizuku_failed">授权不可用或已拒绝，请检查 Shizuku 后重试。</string>
+    <string name="virtual_channel_title">虚拟屏通道</string>
+    <string name="virtual_channel_auto">自动 · 优先 Root，其次 Shizuku</string>
+    <string name="virtual_channel_root">仅 Root</string>
+    <string name="virtual_channel_shizuku">仅 Shizuku</string>
+    <string name="virtual_shizuku_permission">需要已确认的 Root 或已授权的 Shizuku。请停止当前虚拟屏后切换通道。</string>
+    <string name="virtual_restricted">此系统限制免 Root shell 虚拟屏。建议改用 Root，或关闭后台控屏后使用主屏模式。</string>
+    <string name="virtual_preview_label">后台虚拟屏</string>
+    <string name="virtual_preview_loading">正在等待预览…</string>
+    <string name="virtual_preview_failed">预览暂不可用，可停止或切回主屏接管。</string>
+    <string name="virtual_preview_secure">当前页面受系统安全保护，建议切回主屏手动操作。</string>
+    <string name="virtual_takeover">切回主屏接管</string>
+    <string name="virtual_preview_stop">停止</string>
+    <string name="virtual_takeover_failed">后台控屏已停止，请在主屏打开目标应用继续操作。</string>
+</resources>

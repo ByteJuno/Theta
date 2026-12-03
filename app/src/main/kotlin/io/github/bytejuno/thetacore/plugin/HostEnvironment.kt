@@ -170,7 +170,7 @@ internal class AndroidHostEnvironmentDetector(
             accessibilityManagerEnabled = accessibility.first,
             enabledAccessibilityPackages = accessibility.second,
             shizukuManagerInstalled = shizukuInstalled,
-            shizukuServiceConfirmed = false,
+            shizukuServiceConfirmed = io.github.bytejuno.thetacore.screen.virtualdisplay.ShizukuAccess.confirmed(),
             suBinaryDetected = suDetected,
             rootGrantConfirmed = io.github.bytejuno.thetacore.root.RootRuntime.rootReady,
             lsposedConnected = lsposed,
