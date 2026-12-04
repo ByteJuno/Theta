@@ -29,7 +29,12 @@ internal fun AppearanceSettingsScreen(back: () -> Unit) {
         }
         SettingsSectionTitle(strings.get(R.string.ui_style_title))
         SettingsCard {
-            SettingsRadioRow(strings.get(R.string.ui_style_material), state.preference.uiStyle == UiStyle.MATERIAL3, enabled) {
+            SettingsRadioRow(
+                label = strings.get(R.string.ui_style_material),
+                selected = state.preference.uiStyle == UiStyle.MATERIAL3,
+                enabled = enabled,
+                subtitle = strings.get(R.string.ui_style_material_detail),
+            ) {
                 state.setUiStyle(UiStyle.MATERIAL3)
             }
             SettingsCardDivider()
@@ -116,6 +121,11 @@ internal fun ThemeChatPreview() {
     val colors = MaterialTheme.colorScheme
     Surface(color = tokens.canvas, shape = tokens.cardShape) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                strings.get(R.string.settings_preview_badge),
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.onSurfaceVariant,
+            )
             Surface(Modifier.align(androidx.compose.ui.Alignment.End), shape = tokens.bubbleShape,
                 color = tokens.userBubbleContainer, contentColor = tokens.onUserBubble) {
                 Text(strings.get(R.string.settings_preview_user), Modifier.padding(horizontal = 12.dp, vertical = 6.dp))

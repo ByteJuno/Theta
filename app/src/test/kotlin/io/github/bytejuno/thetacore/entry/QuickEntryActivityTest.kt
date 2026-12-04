@@ -553,19 +553,22 @@ class QuickEntryActivityTest {
         val first = Robolectric.buildActivity(MainActivity::class.java, intent).setup().visible()
         renderedView = first.get().window.decorView
         val saved = Bundle()
+        // The closed chat drawer retains a clickable entry with the same label.
+        // Track the plugin page title so route restoration is checked independently.
+        val pluginTitle = hasText(host.getString(R.string.plugins_title)) and !hasClickAction()
         try {
             compose.onNodeWithContentDescription(host.getString(R.string.chat_open_drawer)).performClick()
             compose.onNodeWithText(host.getString(R.string.chat_plugins)).performClick()
-            compose.onNodeWithText(host.getString(R.string.plugins_title)).assertExists()
+            compose.onNode(pluginTitle).assertExists()
             first.saveInstanceState(saved)
         } finally { first.pause().stop().destroy() }
         val restored = Robolectric.buildActivity(MainActivity::class.java, intent)
             .create(saved).start().restoreInstanceState(saved).resume().visible()
         try {
-            compose.onNodeWithText(host.getString(R.string.plugins_title)).assertExists()
+            compose.onNode(pluginTitle).assertExists()
             restored.newIntent(Intent(host, MainActivity::class.java).setAction(QuickEntryContract.ACTION_FULL_CHAT))
             compose.onNodeWithContentDescription(host.getString(R.string.chat_add_attachment)).assertExists()
-            compose.onNodeWithText(host.getString(R.string.plugins_title)).assertDoesNotExist()
+            compose.onNode(pluginTitle).assertDoesNotExist()
         } finally { restored.pause().stop().destroy() }
     }
 

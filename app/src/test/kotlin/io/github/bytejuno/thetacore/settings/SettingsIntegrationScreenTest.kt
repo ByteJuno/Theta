@@ -74,7 +74,7 @@ class SettingsIntegrationScreenTest {
             PersonaSettingsContent(ChatPersonaState(busy = false), PluginPromptData(), false, false, enabled,
                 back = {}, onPlugins = { opened = true }, reload = {}, select = {})
         }) { activity ->
-            rule.onNodeWithText(activity.getString(R.string.settings_persona_busy)).assertExists()
+            rule.onNodeWithText(activity.getString(R.string.settings_persona_busy)).assertDoesNotExist()
             rule.onNodeWithText(activity.getString(R.string.settings_open_extensions)).performScrollTo().performClick()
             assertTrue(opened)
             rule.runOnIdle { enabled = true }
@@ -93,16 +93,17 @@ class SettingsIntegrationScreenTest {
                     { key, risk -> settings = settings.copy(riskOverrides = mapOf(key to requireNotNull(risk))) })
             }
         }) { activity ->
+            val displayName = activity.getString(R.string.chat_builtin_clock)
             rule.onNodeWithText(activity.getString(R.string.tool_rules_revoke_all)).assertDoesNotExist()
             val detail = rule.onNodeWithText(activity.getString(R.string.tool_rules_minimum_risk))
             detail.assertDoesNotExist()
-            rule.onNodeWithText(tool.name).performScrollTo().performClick()
+            rule.onNodeWithText(displayName).performScrollTo().performClick()
             detail.performScrollTo().assertIsDisplayed()
             rule.onNodeWithText(activity.getString(R.string.tool_rules_risk_write)).performScrollTo().performClick()
             assertEquals(Risk.WRITE, settings.riskOverrides[tool.toolKey])
-            rule.onNodeWithText(tool.name).performScrollTo().performClick()
+            rule.onNodeWithText(displayName).performScrollTo().performClick()
             detail.assertDoesNotExist()
-            rule.onNode(hasText(tool.name) and hasText(activity.getString(R.string.tool_rules_risk_write))).assertExists()
+            rule.onNode(hasText(displayName) and hasText(activity.getString(R.string.tool_rules_risk_write))).assertExists()
         }
     }
 
@@ -313,10 +314,10 @@ class SettingsIntegrationScreenTest {
                 rule.onNodeWithText(activity.getString(R.string.web_save)).performScrollTo().performClick()
                 rule.waitUntil { rule.onAllNodesWithText(activity.getString(R.string.web_saved)).fetchSemanticsNodes().isNotEmpty() }
                 assertEquals("test-only-credential", runBlocking { store.read().value!!.key })
-                rule.onNodeWithText(activity.getString(R.string.web_clear)).performScrollTo().performClick()
+                rule.onNodeWithText(activity.getString(R.string.web_restore_default)).performScrollTo().performClick()
                 rule.onNodeWithText(activity.getString(R.string.web_cancel)).performClick()
                 assertNotNull(runBlocking { store.read().value })
-                rule.onNodeWithText(activity.getString(R.string.web_clear)).performClick()
+                rule.onNodeWithText(activity.getString(R.string.web_restore_default)).performClick()
                 rule.onNodeWithText(activity.getString(R.string.web_confirm)).performClick()
                 rule.waitUntil { rule.onAllNodesWithText(activity.getString(R.string.web_cleared)).fetchSemanticsNodes().isNotEmpty() }
                 assertNull(runBlocking { store.read().value })
@@ -346,7 +347,7 @@ class SettingsIntegrationScreenTest {
                 node(R.string.web_replace).assertIsDisplayed()
                 node(R.string.web_cancel).performClick()
                 assertArrayEquals(damaged, record.readBytes())
-                node(R.string.web_clear).performScrollTo().performClick()
+                node(R.string.web_restore_default).performScrollTo().performClick()
                 node(R.string.web_cancel).performClick()
                 assertArrayEquals(damaged, record.readBytes())
                 node(R.string.web_save).performScrollTo().performClick()
@@ -386,7 +387,7 @@ class SettingsIntegrationScreenTest {
                     assertNull(runBlocking { store.read().value })
                     assertEquals("THETA-WEB-CLEARED-1", directory.resolve("web-search.bin").readText())
                 } else {
-                    node(R.string.web_clear).assertIsNotEnabled()
+                    node(R.string.web_restore_default).assertIsNotEnabled()
                     default.performScrollTo().assertIsDisplayed()
                 }
                 System.getenv("THETA_WEB_UI_EVIDENCE")?.let { dir ->

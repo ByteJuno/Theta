@@ -74,6 +74,14 @@ internal fun BackgroundDiagnosticsContent(exempt: Boolean?, settingsUnavailable:
                     Modifier.fillMaxWidth(),
                     style = MaterialTheme.typography.titleSmall,
                 )
+                if (exempt == true) {
+                    Text(
+                        strings.get(R.string.background_oem_caveat),
+                        Modifier.fillMaxWidth(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
                 SystemSettingsButton(strings.get(R.string.background_open_settings), openSettings)
                 if (settingsUnavailable) {
                     Text(

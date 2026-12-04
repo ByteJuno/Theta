@@ -3,7 +3,7 @@
     <string name="settings_device_group">Device and diagnostics</string>
     <string name="settings_default_models">Default models</string>
     <string name="settings_personas_empty_title">No personas or skills yet</string>
-    <string name="settings_personas_empty_hint">Extensions can provide personas and skills for your next chat.</string>
+    <string name="settings_personas_empty_hint">Open Extensions &amp; Plugins to browse or install persona and skill data packages.</string>
     <string name="settings_open_extensions">Open Extensions &amp; Plugins</string>
     <string name="settings_memory_empty_title">No memories yet</string>
     <string name="settings_memory_empty_hint">Add a fact you want Theta to remember.</string>

@@ -26,6 +26,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
     onOpenExternalSession: (io.github.bytejuno.thetacore.sdk.ExternalSessionGroup, String) -> Unit = { _, _ -> },
     wakeupRequest: io.github.bytejuno.thetacore.entry.WakeupRequest? = null,
     onWakeupConsumed: () -> Unit = {},
+    onPluginsData: (() -> Unit)? = null,
     gallery: () -> Unit, camera: () -> Unit, files: () -> Unit) {
     val owner = host.chat
     val requestNotifications = rememberChatNotificationRequest()
@@ -204,7 +205,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
                     leavePluginPage = host.crashRecovery::leavePluginPage,
                 )
                 else if (page == null) DefaultChatSurface(snapshot, actions, autoStartVoiceToken)
-                else SettingsScreen(host, page, settings::open, ::backSettings, !locked(), onPlugins)
+                else SettingsScreen(host, page, settings::open, ::backSettings, !locked(), onPluginsData ?: onPlugins)
             }
         }
     }

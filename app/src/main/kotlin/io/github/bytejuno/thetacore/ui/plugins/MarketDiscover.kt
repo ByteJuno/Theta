@@ -96,7 +96,27 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
                 LinearProgressIndicator(Modifier.fillMaxWidth())
             }
         }
-        if (failure != null || expired) item { Text(stringResource(failure ?: R.string.market_expired), color = MaterialTheme.colorScheme.error) }
+        if (failure != null || expired) item {
+            val resolvedFailure = when {
+                expired && failure == null -> R.string.market_expired
+                !isCustomSource && failure == R.string.market_signature_failed -> R.string.market_official_signature_failed
+                !isCustomSource && failure == R.string.market_load_failed -> R.string.market_official_load_failed
+                else -> failure ?: R.string.market_expired
+            }
+            PluginCard {
+                Text(
+                    stringResource(if (isCustomSource) R.string.market_error_custom_title else R.string.market_error_official_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                Text(stringResource(resolvedFailure), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
+                    FilledTonalButton(onClick = refresh, enabled = !loading && !staging) {
+                        Text(stringResource(R.string.market_retry_action))
+                    }
+                }
+            }
+        }
         if (blocked) item { Text(stringResource(R.string.market_recovery)) }
         if (error != null) item { Text(strings.get(error), color = MaterialTheme.colorScheme.error) }
         if (index != null) {

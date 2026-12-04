@@ -76,7 +76,12 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
     LaunchedEffect(drawer.targetValue) {
         if (drawer.targetValue == DrawerValue.Open) focus.clearFocus()
     }
+    LaunchedEffect(state.error) {
+        if (state.error != null && drawer.isOpen) drawer.close()
+    }
     var query by rememberSaveable { mutableStateOf("") }
+    var searching by remember(drawer.isOpen) { mutableStateOf(false) }
+    val searchActive = searching || query.isNotEmpty()
     var modelSheet by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     var externalStates by remember { mutableStateOf<Map<ExternalGroupKey, ExternalGroupState>>(emptyMap()) }
@@ -110,48 +115,66 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
                 drawerShape = RoundedCornerShape(topEnd = tokens.drawerCorner, bottomEnd = tokens.drawerCorner),
             ) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Icon(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(34.dp), tint = Color.Unspecified)
-                        Text(strings.get(R.string.app_name), style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        SessionGroupManager(state.groups, enabled, actions)
-                    }
-                    DrawerSearch(query, drawer.isOpen) { if (it.length <= 512) query = it }
-                    if (tokens.hyper) {
-                        ThetaPrimaryButton(
-                            onClick = { closeDrawer(actions.newSession) },
-                            enabled = enabled,
-                            cornerRadius = 16.dp,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Icon(painterResource(R.drawable.ic_chat_new), null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(strings.get(R.string.chat_new), style = MaterialTheme.typography.labelLarge)
-                        }
-                    } else {
-                        FilledTonalButton(
-                            onClick = { closeDrawer(actions.newSession) },
-                            enabled = enabled,
-                            shape = CircleShape,
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = colors.primaryContainer,
-                                contentColor = colors.onPrimaryContainer,
-                            ),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        ) {
-                            Icon(painterResource(R.drawable.ic_chat_new), null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(strings.get(R.string.chat_new), style = MaterialTheme.typography.labelLarge)
+                    if (!searchActive) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Icon(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(34.dp), tint = Color.Unspecified)
+                            Text(strings.get(R.string.app_name), style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            SessionGroupManager(state.groups, enabled, actions)
                         }
                     }
-                    SessionGroupFilters(state, enabled, actions.selectGroup)
-                    if (!enabled) Text(
-                        strings.get(if (state.active || state.pending) R.string.chat_new_wait_for_run else R.string.chat_new_wait_for_ready),
-                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp),
+                    DrawerSearch(
+                        query = query,
+                        open = drawer.isOpen,
+                        editing = searching,
+                        onEditingChange = { searching = it },
+                        onChange = { if (it.length <= 512) query = it },
+                        onCancel = {
+                            query = ""
+                            searching = false
+                            focus.clearFocus()
+                        },
                     )
+                    if (!searchActive) {
+                        if (tokens.hyper) {
+                            ThetaPrimaryButton(
+                                onClick = { closeDrawer(actions.newSession) },
+                                enabled = enabled,
+                                cornerRadius = 16.dp,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Icon(painterResource(R.drawable.ic_chat_new), null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(strings.get(R.string.chat_new), style = MaterialTheme.typography.labelLarge)
+                            }
+                        } else {
+                            FilledTonalButton(
+                                onClick = { closeDrawer(actions.newSession) },
+                                enabled = enabled,
+                                shape = CircleShape,
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = colors.primaryContainer,
+                                    contentColor = colors.onPrimaryContainer,
+                                ),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                            ) {
+                                Icon(painterResource(R.drawable.ic_chat_new), null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(strings.get(R.string.chat_new), style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                        SessionGroupFilters(state, enabled, actions.selectGroup)
+                        if (!enabled) Text(
+                            strings.get(if (state.active || state.pending) R.string.chat_new_wait_for_run else R.string.chat_new_wait_for_ready),
+                            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
+                }
+                val titleCounts = remember(state.sessions) {
+                    state.sessions.groupingBy { it.title.orEmpty() }.eachCount()
                 }
                 LazyColumn(
                     Modifier.weight(1f).then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier),
@@ -304,14 +327,17 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
                             )
                         }
                         items(sessions, key = { it.sessionId }) { entry ->
+                            val resolvedTitle = entry.title ?: strings.get(R.string.chat_session_number, state.sessions.indexOf(entry) + 1)
+                            val duplicateTitle = entry.title != null && (titleCounts[entry.title.orEmpty()] ?: 0) > 1
                             ChatSessionRow(
                                 entry = entry,
-                                title = entry.title ?: strings.get(R.string.chat_session_number, state.sessions.indexOf(entry) + 1),
+                                title = resolvedTitle,
                                 selected = entry.sessionId == state.sessionId, enabled = enabled, actions = actions,
                                 select = { closeDrawer { actions.selectSession(entry.sessionId) } },
                                 delete = { deleting = entry.sessionId },
                                 groups = state.groups,
                                 showGroupName = state.selectedGroup == io.github.bytejuno.thetacore.agent.ledger.SessionGroupFilter.All,
+                                duplicateTitle = duplicateTitle,
                             )
                         }
                     }
@@ -321,34 +347,36 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
                         }
                     }
                 }
-                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant.copy(alpha = 0.7f))
-                Column(
-                    Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    NavigationDrawerItem(
-                        selected = false,
-                        onClick = { closeDrawer(actions.plugins) },
-                        shape = RoundedCornerShape(14.dp),
-                        icon = { DrawerFooterIcon(R.drawable.ic_drawer_plugins) },
-                        label = { Text(strings.get(R.string.chat_plugins)) },
-                        badge = {
-                            if (snapshot.enabledPlugins > 0) {
-                                Surface(shape = CircleShape, color = colors.secondaryContainer) {
-                                    Text(snapshot.enabledPlugins.toString(),
-                                        Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                        style = MaterialTheme.typography.labelSmall, color = colors.onSecondaryContainer)
+                if (!searchActive) {
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant.copy(alpha = 0.7f))
+                    Column(
+                        Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        NavigationDrawerItem(
+                            selected = false,
+                            onClick = { closeDrawer(actions.plugins) },
+                            shape = RoundedCornerShape(14.dp),
+                            icon = { DrawerFooterIcon(R.drawable.ic_drawer_plugins) },
+                            label = { Text(strings.get(R.string.chat_plugins)) },
+                            badge = {
+                                if (snapshot.enabledPlugins > 0) {
+                                    Surface(shape = CircleShape, color = colors.secondaryContainer) {
+                                        Text(snapshot.enabledPlugins.toString(),
+                                            Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                            style = MaterialTheme.typography.labelSmall, color = colors.onSecondaryContainer)
+                                    }
                                 }
-                            }
-                        },
-                    )
-                    NavigationDrawerItem(
-                        selected = false,
-                        onClick = { closeDrawer(actions.settings) },
-                        shape = RoundedCornerShape(14.dp),
-                        icon = { DrawerFooterIcon(R.drawable.ic_drawer_settings) },
-                        label = { Text(strings.get(R.string.chat_settings)) },
-                    )
+                            },
+                        )
+                        NavigationDrawerItem(
+                            selected = false,
+                            onClick = { closeDrawer(actions.settings) },
+                            shape = RoundedCornerShape(14.dp),
+                            icon = { DrawerFooterIcon(R.drawable.ic_drawer_settings) },
+                            label = { Text(strings.get(R.string.chat_settings)) },
+                        )
+                    }
                 }
             }
         }
@@ -414,33 +442,56 @@ private fun DrawerFooterIcon(icon: Int) {
 }
 
 @Composable
-private fun DrawerSearch(query: String, open: Boolean, change: (String) -> Unit) {
-    val label = uiStrings().get(R.string.chat_search_sessions)
+private fun DrawerSearch(
+    query: String,
+    open: Boolean,
+    editing: Boolean,
+    onEditingChange: (Boolean) -> Unit,
+    onChange: (String) -> Unit,
+    onCancel: () -> Unit,
+) {
+    val strings = uiStrings()
+    val label = strings.get(R.string.chat_search_sessions)
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
     val fieldColor = if (tokens.hyper) tokens.composerContainer else colors.surfaceContainerHigh
-    var editing by remember(open) { mutableStateOf(false) }
-    if (editing) {
+    if (editing || query.isNotEmpty()) {
         val requester = remember { FocusRequester() }
-        OutlinedTextField(
-            value = query,
-            onValueChange = change,
-            modifier = Modifier.fillMaxWidth().focusRequester(requester),
-            placeholder = { Text(label) },
-            leadingIcon = { Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp)) },
-            shape = CircleShape,
-            singleLine = true,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = fieldColor,
-                unfocusedContainerColor = fieldColor,
-                focusedBorderColor = Color.Transparent,
-                unfocusedBorderColor = Color.Transparent,
-            ),
-        )
-        LaunchedEffect(requester) { requester.requestFocus() }
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = onChange,
+                modifier = Modifier.weight(1f).focusRequester(requester),
+                placeholder = { Text(label) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp)) },
+                trailingIcon = if (query.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { onChange("") }) {
+                            Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.chat_search_clear), Modifier.size(18.dp))
+                        }
+                    }
+                } else null,
+                shape = CircleShape,
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = fieldColor,
+                    unfocusedContainerColor = fieldColor,
+                    focusedBorderColor = Color.Transparent,
+                    unfocusedBorderColor = Color.Transparent,
+                ),
+            )
+            TextButton(onClick = onCancel) {
+                Text(strings.get(R.string.cancel))
+            }
+        }
+        LaunchedEffect(requester, editing) { if (editing) requester.requestFocus() }
     } else {
         Surface(
-            onClick = { editing = true },
+            onClick = { onEditingChange(true) },
             enabled = open,
             shape = CircleShape,
             color = fieldColor,

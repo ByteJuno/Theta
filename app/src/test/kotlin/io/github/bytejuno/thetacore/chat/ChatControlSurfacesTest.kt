@@ -86,6 +86,7 @@ class ChatControlSurfacesTest {
                 label(R.string.chat_search_sessions).performClick()
                 val editor = rule.onNode(isFocused() and hasSetTextAction())
                 editor.performTextInput("First")
+                label(R.string.cancel).performClick()
                 label(R.string.chat_settings).performClick()
                 rule.runOnIdle {
                     assertEquals(1, settingsVisits)
@@ -204,10 +205,14 @@ class ChatControlSurfacesTest {
             val menus = rule.onAllNodesWithContentDescription(activity.getString(R.string.chat_message_actions))
             menus.assertCountEquals(2)
             rule.onNodeWithText("Check the time").assertIsDisplayed()
-            rule.onAllNodesWithText(activity.getString(R.string.chat_builtin_clock)).assertCountEquals(1)
-            rule.onNodeWithText(activity.getString(R.string.chat_tool_pending)).assertIsDisplayed()
+            val pendingPill = rule.onNodeWithText(
+                activity.getString(R.string.chat_tool_capsule, activity.getString(R.string.chat_builtin_clock), activity.getString(R.string.chat_tool_pending)),
+            )
+            pendingPill.assertIsDisplayed()
+            rule.onNodeWithText("host_clock").assertDoesNotExist()
+            pendingPill.performClick()
             rule.onNodeWithText("host_clock").assertIsDisplayed()
-            rule.onNodeWithText(activity.getString(R.string.chat_collapse)).assertDoesNotExist()
+            rule.onNodeWithText(activity.getString(R.string.chat_collapse)).assertIsDisplayed()
             rule.onNodeWithText("12:00").assertDoesNotExist()
             val replyNode = rule.onNodeWithText("It is noon.").assertIsDisplayed()
             val replyTop = replyNode.fetchSemanticsNode().boundsInRoot.top

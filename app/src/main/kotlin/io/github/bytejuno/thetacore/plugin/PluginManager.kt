@@ -105,6 +105,9 @@ internal class ManagedPlugin(val manifest: PluginManifest, state: PluginState) {
     val chatSurfaces: List<ChatSurface>
         get() = runtime?.takeIf { it.active && !it.context.faults.hasFault() }
             ?.context?.extensions?.filterIsInstance<ChatSurface>().orEmpty()
+    val registeredTools: List<Pair<String, Tool>>
+        get() = runtime?.takeIf { it.active && !it.context.faults.hasFault() }
+            ?.context?.registeredTools.orEmpty()
 
     internal fun state(state: PluginState) {
         enabled = state.enabled
@@ -1293,6 +1296,9 @@ internal class HostPluginContext(
     // Extension identity, not plugin-defined equals(), determines registration ownership.
     var extensions by pluginExtensionState()
         private set
+    var registeredTools by mutableStateOf<List<Pair<String, Tool>>>(emptyList())
+        private set
+    @Volatile private var latestRegisteredTools: List<Pair<String, Tool>> = emptyList()
 
     private val publication: PluginPublication<Extension> = PluginPublication<Extension> {
         // Always enqueue, even on Main: never acquire the registry lock in reverse
@@ -1300,6 +1306,7 @@ internal class HostPluginContext(
         try {
             host.launch(Dispatchers.Main) {
                 extensions = publicationSnapshot()
+                registeredTools = latestRegisteredTools
                 synchronizeExtensions()
             }
         } catch (error: Throwable) { logHostFailure(error) }
@@ -1307,6 +1314,9 @@ internal class HostPluginContext(
     private fun publicationSnapshot(): List<Extension> = publication.current()
     val outputBinding = outputRouter?.binding(pluginId) { error -> faults.report(error) }
     private val registrations = PluginRegistrations.tracked<Extension>(publication::update) { entries, closed ->
+        latestRegisteredTools = if (closed) emptyList() else entries.mapNotNull { entry ->
+            (entry.value as? Tool)?.let { tool -> entry.id to tool }
+        }
         outputBinding?.update(entries, closed)
         toolBridge?.onRegistrationsChanged(pluginId, this, entries, closed)
         subagentBridge?.onRegistrationsChanged(pluginId, this, entries, closed)
@@ -1320,6 +1330,7 @@ internal class HostPluginContext(
         extensionsActive = true
         outputBinding?.activate()
         extensions = publicationSnapshot()
+        registeredTools = latestRegisteredTools
         synchronizeExtensions()
         toolBridge?.activatePlugin(pluginId, this)
         subagentBridge?.activatePlugin(pluginId, this)

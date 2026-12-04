@@ -52,13 +52,14 @@ internal fun PluginsScreen(
     onRemoveRejected: (String) -> Unit,
     onReenableHook: (String) -> Unit = {},
     scrollState: ScrollState = rememberScrollState(),
+    initialFilter: PluginFilter = PluginFilter.ALL,
 ) {
     val strings = uiStrings()
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
-    // A new route always starts on All, including skip_plugins cold-start recovery.
+    // A new route starts on the caller's requested filter (All by default, Data from Persona & Skills).
     var discovering by rememberSaveable { mutableStateOf(false) }
-    var filter by rememberSaveable { mutableStateOf(PluginFilter.ALL) }
+    var filter by rememberSaveable(initialFilter) { mutableStateOf(initialFilter) }
     var environmentExpanded by rememberSaveable { mutableStateOf(false) }
     var hookExpanded by rememberSaveable { mutableStateOf(false) }
     var importing by rememberSaveable { mutableStateOf(false) }
@@ -152,9 +153,16 @@ internal fun PluginsScreen(
                                 }
                             }
                         }
-                        if (filter.data) DataPackages(dataInventory, dataRecoveryBlocked, onToggleData, onUninstallData, onOpenData)
-                        if (filter.code) CodePackages(plugins, hostEnvironment, onOpenAccessibility, onToggle, onUninstall,
-                            onRollback, onTool, onOpen)
+                        val codeFirst = filter == PluginFilter.ALL && plugins.isNotEmpty() && dataInventory.isEmpty()
+                        if (codeFirst) {
+                            if (filter.code) CodePackages(plugins, hostEnvironment, onOpenAccessibility, onToggle, onUninstall,
+                                onRollback, onTool, onOpen)
+                            if (filter.data) DataPackages(dataInventory, dataRecoveryBlocked, onToggleData, onUninstallData, onOpenData)
+                        } else {
+                            if (filter.data) DataPackages(dataInventory, dataRecoveryBlocked, onToggleData, onUninstallData, onOpenData)
+                            if (filter.code) CodePackages(plugins, hostEnvironment, onOpenAccessibility, onToggle, onUninstall,
+                                onRollback, onTool, onOpen)
+                        }
                         if (filter.environment) {
                             EnvironmentCard(hostEnvironment, environmentExpanded, { environmentExpanded = !environmentExpanded },
                                 onRefreshEnvironment, onOpenAccessibility)

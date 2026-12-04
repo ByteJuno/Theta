@@ -186,13 +186,11 @@ internal class ChatSessionOwner(
     }
     fun deleteCurrentSession(expectedSessionId: String? = null) = launchOperation {
         check(expectedSessionId == null || mutable.value.sessionId == expectedSessionId)
-        check(active == null && !mutable.value.pending)
+        check(active == null)
         val id = requireNotNull(mutable.value.sessionId)
         val host = requireNotNull(tools)
         val disk = requireNotNull(history)
-        if (host.ledger.sessionDeletionBlocked(id) || disk.hasPendingIntent() ||
-            disk.retryReconciliation() != null || recoveryToken(disk) != null ||
-            disk.checkpointInfo()?.kind?.let { it !in setOf("VIEW", "COMPLETE") } == true) {
+        if (mutable.value.pending || host.ledger.sessionDeletionBlocked(id) || disk.hasPendingIntent()) {
             mutable.update { it.copy(error = R.string.chat_delete_recovery_required) }
             return@launchOperation
         }
@@ -216,6 +214,7 @@ internal class ChatSessionOwner(
         val store = requireNotNull(host.sessionStore)
         val previous = history
         if (id != null && previous?.sessionId == id) {
+            if (mutable.value.error != null) mutable.update { it.copy(error = null) }
             admit(previous)
             return
         }

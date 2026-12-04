@@ -40,14 +40,15 @@ internal fun ChatQueueStatus(snapshot: ChatUiSnapshot, actions: ChatUiActions) {
 @Composable
 internal fun ChatRunningSendActions(snapshot: ChatUiSnapshot, actions: ChatUiActions, editable: Boolean) {
     if (!snapshot.chat.active || snapshot.chat.queued != null) return
-    val strings = uiStrings()
     val draft = snapshot.draft
-    val ready = editable && (draft.text.isNotBlank() || draft.images.isNotEmpty() || draft.documents.isNotEmpty())
+    val hasDraft = draft.text.isNotBlank() || draft.images.isNotEmpty() || draft.documents.isNotEmpty()
+    if (!hasDraft) return
+    val strings = uiStrings()
     FlowRow(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilledTonalButton(onClick = { actions.queue(false) }, enabled = ready, shape = RoundedCornerShape(12.dp)) {
+        FilledTonalButton(onClick = { actions.queue(false) }, enabled = editable, shape = RoundedCornerShape(12.dp)) {
             Text(strings.get(R.string.chat_controls_queue))
         }
-        TextButton(onClick = { actions.queue(true) }, enabled = ready) { Text(strings.get(R.string.chat_controls_interrupt)) }
+        TextButton(onClick = { actions.queue(true) }, enabled = editable) { Text(strings.get(R.string.chat_controls_interrupt)) }
     }
 }
 
@@ -88,7 +89,16 @@ internal fun ChatMessageActions(message: Message, snapshot: ChatUiSnapshot, acti
                 if (message.role == Role.USER) DropdownMenuItem(text = { Text(copyLabel) }, enabled = text.isNotEmpty(),
                     onClick = { menu = false; copyText() })
                 DropdownMenuItem(enabled = enabled, text = {
-                    Text(strings.get(if (message.role == Role.USER) R.string.chat_controls_edit_resend else R.string.chat_controls_regenerate))
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(strings.get(if (message.role == Role.USER) R.string.chat_controls_edit_resend else R.string.chat_controls_regenerate))
+                        if (!enabled && (snapshot.chat.active || snapshot.chat.forkBlocked || snapshot.chat.pending)) {
+                            Text(
+                                strings.get(if (snapshot.chat.active) R.string.chat_controls_wait_for_run else R.string.chat_controls_recovery_required),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }, onClick = {
                     menu = false
                     if (message.role == Role.USER) { edited = text; editing = true } else actions.fork(requireNotNull(point), null)
@@ -96,8 +106,6 @@ internal fun ChatMessageActions(message: Message, snapshot: ChatUiSnapshot, acti
             } }
         }
     }
-    if (snapshot.chat.forkBlocked || snapshot.chat.pending) Text(strings.get(R.string.chat_controls_recovery_required),
-        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
     if (editing) Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(strings.get(R.string.chat_controls_fork_hint), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         OutlinedTextField(edited, { if (it.length <= 32_000) edited = it }, Modifier.fillMaxWidth(),

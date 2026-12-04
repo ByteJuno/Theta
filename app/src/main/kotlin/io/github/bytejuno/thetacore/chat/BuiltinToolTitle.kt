@@ -17,7 +17,7 @@ internal fun builtinToolTitle(name: String, record: InvocationRecord?): Int? {
 internal fun localizedToolTitle(context: Context, name: String?, builtinToolKey: String?): String =
     builtinToolKey?.let(::builtinTitleForKey)?.let { context.getString(it) } ?: name.orEmpty().trim().take(80)
 
-private fun builtinTitleForKey(key: String): Int? = when (key) {
+internal fun builtinTitleForKey(key: String): Int? = when (key) {
     "host/screen_observe" -> R.string.chat_builtin_screen_observe
     "host/screen_capture" -> R.string.chat_builtin_screen_capture
     "host/screen_ui_tree" -> R.string.chat_builtin_screen_ui_tree

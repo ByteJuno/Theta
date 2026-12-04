@@ -6,8 +6,7 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.*
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
@@ -247,18 +246,21 @@ class PluginsScreenTest {
         }
     }
     @Test fun codeActionsKeepExactLabelsAndDispatchOnce() = withScreen(populated = true) {
-        for (label in listOf("Disable Fixture", "Uninstall Fixture", "Roll back Fixture")) {
-            assertEquals(1, matches(label).size)
-            click(label)
-        }
+        assertEquals(1, matches("Disable Fixture").size)
+        click("Disable Fixture")
+        val moreLabel = view.context.getString(R.string.plugin_more_actions, "Fixture")
+        rule.onNodeWithContentDescription(moreLabel).performScrollTo().performClick()
+        rule.onNodeWithText("Roll back Fixture").assertIsDisplayed().performClick()
+        rule.onNodeWithContentDescription(moreLabel).performScrollTo().performClick()
+        rule.onNodeWithText("Uninstall Fixture").assertIsDisplayed().performClick()
         assertEquals(1, toggles); assertEquals(1, removals); assertEquals(1, rollbacks)
         assertEquals(1, count(R.string.plugin_env_advisory_notice))
     }
 
     @Test fun busyCodeKeepsMutationControlsDisabled() = withScreen(populated = true, busy = true) {
-        for (label in listOf("Disable Fixture", "Uninstall Fixture", "Roll back Fixture")) {
-            assertTrue(matches(label, true).single().config.contains(SemanticsProperties.Disabled))
-        }
+        assertTrue(matches("Disable Fixture", true).single().config.contains(SemanticsProperties.Disabled))
+        val moreLabel = view.context.getString(R.string.plugin_more_actions, "Fixture")
+        rule.onNodeWithContentDescription(moreLabel).assertIsNotEnabled()
     }
 
     @Test fun pendingDataDeletionKeepsRetryVisibleAndEnableDisabled() = withScreen(data = ManagedDataRecord(
