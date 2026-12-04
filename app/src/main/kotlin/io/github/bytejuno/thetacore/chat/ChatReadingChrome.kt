@@ -110,7 +110,7 @@ internal fun ChatComposerMode(mode: ApprovalMode, open: () -> Unit, modifier: Mo
     }
     TextButton(onClick = open, modifier = modifier.heightIn(min = 48.dp),
         contentPadding = PaddingValues(horizontal = 4.dp),
-        colors = ButtonDefaults.textButtonColors(contentColor = if (mode == ApprovalMode.FULL_AUTO) colors.error else colors.onSurfaceVariant)) {
+        colors = ButtonDefaults.textButtonColors(contentColor = colors.onSurfaceVariant)) {
         Text(strings.get(label), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

@@ -68,7 +68,7 @@ class ProtocolConformanceTest {
         }
     }
 
-    @Test fun interruptedServerToolStreamPausesBeforeAnyRecoveryOrSecondSubmission() = runTest {
+    @Test fun interruptedServerToolStreamUsesRegularRecoveryWithoutLockingSession() = runTest {
         for (timeout in listOf(false, true)) {
             val fixture = RunFixture()
             var submissions = 0
@@ -84,12 +84,12 @@ class ProtocolConformanceTest {
             }
             val original = fixture.history.snapshot()
             val result = fixture.loop(model, RecoveryStrategy { _, _, _, _ -> recoveries++; null }).run()
-            assertEquals(RunState.PAUSED, result.state)
-            assertTrue(result.serverExecutionUnknown)
-            assertEquals(1, submissions)
-            assertEquals(0, recoveries)
+            assertEquals(RunState.FAILED, result.state)
+            assertFalse(result.serverExecutionUnknown)
+            assertEquals(if (timeout) 4 else 2, submissions)
+            assertEquals(if (timeout) 1 else 0, recoveries)
             assertEquals(original, fixture.history.snapshot())
-            val attempt = fixture.journal.attempts().single()
+            val attempt = fixture.journal.attempts().first()
             assertEquals("partial", assertIs<ContentPart.Text>(attempt.partial.parts.single()).text)
             assertIs<ModelEvent.Failed>(attempt.terminal)
         }

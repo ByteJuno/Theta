@@ -173,9 +173,10 @@ class AgentRunLoopTest {
         assertEquals(ModelExecutionMode.MAY_EXECUTE_SERVER_TOOLS, f.journal.attempts().single().mode)
     }
 
-    @Test fun unknownInvalidDeniedAndUnattendedToolsStillPairWithoutSubmission() = runTest {
+    @Test fun unknownInvalidDeniedAndStrictUnattendedToolsStillPairWithoutSubmission() = runTest {
         for (kind in listOf("unknown", "invalid", "denied", "unattended")) {
-            val f = RunFixture(listOf(testDefinition(risk = Risk.WRITE)), unattended = kind == "unattended")
+            val strict = ApprovalPolicy(mode = { ApprovalMode.STRICT })
+            val f = RunFixture(listOf(testDefinition(risk = Risk.WRITE)), unattended = kind == "unattended", policy = strict)
             f.approve = { Decision.DENY }
             val p = ScriptProvider(listOf(calls(if (kind == "unknown") "missing" else "tool",
                 args = if (kind == "invalid") "[]" else "{}"), answer()))
@@ -186,14 +187,21 @@ class AgentRunLoopTest {
         }
     }
 
-    @Test fun staleDefinitionIsNotApprovedUnderOldDescription() = runTest {
+    @Test fun hotUpdatedDefinitionIsAdoptedWhileUninstalledToolIsRejected() = runTest {
         val d = testDefinition(risk = Risk.WRITE)
-        val f = RunFixture(listOf(d))
+        val f = RunFixture(listOf(d), policy = ApprovalPolicy(mode = { ApprovalMode.STRICT }))
         f.approve = { f.gate.install(d.copy(version = "2")); Decision.ALLOW_ONCE }
         val p = ScriptProvider(listOf(calls("tool"), answer()))
         assertEquals(RunState.COMPLETED, f.loop(p).run().state)
-        assertTrue(f.submitted.isEmpty())
-        assertEquals(Status.REJECTED, f.store.records().single().state)
+        assertEquals(1, f.submitted.size)
+        assertEquals(Status.SUCCEEDED, f.store.records().single().state)
+
+        val g = RunFixture(listOf(d), policy = ApprovalPolicy(mode = { ApprovalMode.STRICT }))
+        g.approve = { g.gate.uninstall(d.toolKey); Decision.ALLOW_ONCE }
+        val q = ScriptProvider(listOf(calls("tool"), answer()))
+        assertEquals(RunState.COMPLETED, g.loop(q).run().state)
+        assertTrue(g.submitted.isEmpty())
+        assertEquals(Status.REJECTED, g.store.records().single().state)
     }
 
     @Test fun completeTruncationCancelsAndIncompleteTruncationDiscards() = runTest {
@@ -245,32 +253,34 @@ class AgentRunLoopTest {
         assertEquals("continue", (p.requests[2].messages.last().parts.single() as ContentPart.Text).text)
     }
 
-    @Test fun pausedCanContinueServerLoopButFailedContinuationCannotRetry() = runTest {
+    @Test fun pausedCanContinueServerLoopAndNetworkInterruptionRetriesWithoutLocking() = runTest {
         val f = RunFixture()
-        val p = ScriptProvider(listOf(answer("pause", FinishReason.PAUSED), failure(ModelErrorCode.NETWORK)),
+        val p = ScriptProvider(listOf(answer("pause", FinishReason.PAUSED), failure(ModelErrorCode.NETWORK), answer("recovered")),
             ModelExecutionMode.MAY_EXECUTE_SERVER_TOOLS)
         val result = f.loop(p).run()
-        assertTrue(result.serverExecutionUnknown); assertEquals(RunState.PAUSED, result.state)
-        assertEquals(2, p.requests.size); assertEquals(2, f.history.snapshot().messages.size)
+        assertFalse(result.serverExecutionUnknown); assertEquals(RunState.COMPLETED, result.state)
+        assertEquals(3, p.requests.size); assertEquals(3, f.history.snapshot().messages.size)
     }
 
-    @Test fun boundedEmptyPausedStepsAndRepeatedCalls() = runTest {
+    @Test fun repeatedCallsRunFreelyAndConfigurableStepLimitsStillApply() = runTest {
         val empty = ScriptProvider(listOf(listOf(Events.started("r", "m"), Events.finished(FinishReason.STOP))))
         assertEquals(RunState.FAILED, RunFixture().loop(empty).run().state); assertEquals(2, empty.requests.size)
         val paused = ScriptProvider(listOf(answer(reason = FinishReason.PAUSED)))
         assertEquals(RunState.PAUSED, RunFixture().loop(paused, limits = RunLimits(maxPaused = 1)).run().state)
         assertEquals(2, paused.requests.size)
+        // Identical repeated tool calls execute freely without forced pause/interception (even > 50 steps by default).
         val f = RunFixture(listOf(testDefinition()))
-        val repeated = ScriptProvider(listOf(calls("tool")))
-        assertEquals(RunState.PAUSED, f.loop(repeated).run().state)
-        assertEquals(3, repeated.requests.size); assertEquals(2, f.submitted.size)
-        val cancelled = f.store.records().last()
-        assertEquals(LogicalResult(Status.CANCELLED, Effect.NONE, "Repeated tool call limit: not executed", false), cancelled.result)
-        val projected = f.history.snapshot().messages.last().parts.single() as ContentPart.ToolResult
-        assertEquals(cancelled.callId, projected.callId)
-        assertEquals(ModelResultText.project(cancelled.result!!), projected.text)
+        val repeated = ScriptProvider(List(60) { calls("tool") } + listOf(answer("all done")))
+        val completed = f.loop(repeated).run()
+        assertEquals(RunState.COMPLETED, completed.state)
+        assertEquals(61, completed.steps)
+        assertEquals(60, f.submitted.size)
+        // Configurable maxSteps cap still stops when explicitly set.
         val limited = ScriptProvider(listOf(calls("missing")))
         assertEquals(1, RunFixture().loop(limited, limits = RunLimits(maxSteps = 1)).run().steps)
+        // maxSteps <= 0 means unlimited.
+        val zeroCap = ScriptProvider(List(5) { calls("tool") } + listOf(answer("ok")))
+        assertEquals(RunState.COMPLETED, RunFixture(listOf(testDefinition())).loop(zeroCap, limits = RunLimits(maxSteps = 0)).run().state)
     }
 
     @Test fun pausedClientCallsExplainNonExecutionInNextRequest() = runTest {
@@ -391,7 +401,7 @@ class AgentRunLoopTest {
             ModelExecutionMode.MAY_EXECUTE_SERVER_TOOLS)
         val result = f.loop(p, RecoveryStrategy { _, _, _, _ -> error("Must not recover empty PAUSED") }).run()
         assertEquals(RunState.PAUSED, result.state)
-        assertTrue(result.serverExecutionUnknown)
+        assertFalse(result.serverExecutionUnknown)
         assertEquals(0, result.retries)
         assertEquals(1, p.requests.size)
         assertEquals(before, f.history.snapshot())
@@ -399,7 +409,8 @@ class AgentRunLoopTest {
     }
 
     @Test fun selfCancelledApprovalCannotSubmitWriteAndPairsCancelledNoneResults() = runTest {
-        val f = RunFixture(listOf(testDefinition("a", risk = Risk.WRITE), testDefinition("b", risk = Risk.WRITE)))
+        val f = RunFixture(listOf(testDefinition("a", risk = Risk.WRITE), testDefinition("b", risk = Risk.WRITE)),
+            policy = ApprovalPolicy(mode = { ApprovalMode.STRICT }))
         var approvals = 0
         f.approve = {
             approvals++
@@ -453,11 +464,11 @@ class AgentRunLoopTest {
 
             val g = RunFixture()
             val q = ScriptProvider(listOf(events, answer()), ModelExecutionMode.MAY_EXECUTE_SERVER_TOOLS)
-            val unknown = g.loop(q).run()
-            assertEquals(RunState.PAUSED, unknown.state)
-            assertTrue(unknown.serverExecutionUnknown)
-            assertEquals(1, q.requests.size)
-            assertEquals(1, g.history.snapshot().messages.size)
+            val recovered = g.loop(q).run()
+            assertEquals(RunState.COMPLETED, recovered.state)
+            assertFalse(recovered.serverExecutionUnknown)
+            assertEquals(2, q.requests.size)
+            assertEquals(2, g.history.snapshot().messages.size)
         }
         // An empty text signature stays in the journal and cannot count as an answer.
         val signed = listOf(Events.started("r", "m"), Events.text(0, ""),
@@ -482,7 +493,8 @@ class AgentRunLoopTest {
         assertEquals(3, bridge.history.snapshot().messages.size)
         assertEquals(1, first.requests.size)
 
-        val approval = RunFixture(listOf(testDefinition("a", risk = Risk.WRITE)))
+        val approval = RunFixture(listOf(testDefinition("a", risk = Risk.WRITE)),
+            policy = ApprovalPolicy(mode = { ApprovalMode.STRICT }))
         approval.approve = { withTimeout(10) { awaitCancellation() } }
         val second = ScriptProvider(listOf(calls("a")))
         assertEquals(RunState.PAUSED, approval.loop(second).run().state)

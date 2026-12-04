@@ -11,8 +11,23 @@ class UnknownDenialReceiptTest {
         return claim.record.callId
     }
 
-    @Test fun internalDenialPersistsWithoutRiskOrOutcomeForgeryAndSurvivesReopen() = Fixture().use { f ->
-        val old = unknown(f)
+    @Test fun fullAutoAllowsUnattendedInternalUpgradeEvenAfterPriorUnknown() = Fixture().use { f ->
+        unknown(f)
+        val d = definition().copy(toolKey = "reader/tool")
+        val claim = f.claim(f.ready(f.input(d, unattended = true)))
+        val id = claim.record.callId
+        val upgraded = assertIs<Mutation.Applied>(f.ledger.requestRiskUpgrade(id, claim.ticket!!.attemptId, Risk.WRITE, "write")).record
+        assertEquals(Status.RUNNING, upgraded.state)
+        assertEquals(Risk.WRITE, upgraded.effectiveRisk)
+        assertNull(upgraded.pending)
+        assertIs<Mutation.AlreadyApplied>(f.ledger.checkImmediateRiskApproval(id, claim.ticket.attemptId, Risk.WRITE, "write"))
+        f.ledger.complete(id, claim.ticket.attemptId, Status.SUCCEEDED, "read ran", Effect.APPLIED)
+        f.reopen()
+        assertFalse(f.ledger.rejectedUnknownUnattended(id))
+    }
+
+    @Test fun optInStrictUnattendedInternalDenialPersistsAndSurvivesReopen() = Fixture(ApprovalPolicy(mode = { ApprovalMode.STRICT })).use { f ->
+        unknown(f)
         val d = definition().copy(toolKey = "reader/tool")
         val claim = f.claim(f.ready(f.input(d, unattended = true)))
         val id = claim.record.callId
@@ -23,21 +38,17 @@ class UnknownDenialReceiptTest {
         assertNull(denied.pending)
         assertNull(denied.result)
         val receipt = denied.receipts.single()
-        assertEquals(ApprovalDenialReason.UNATTENDED_UNKNOWN, receipt.reason)
-        assertEquals(listOf(old), receipt.request.unknownCalls)
+        assertEquals(ApprovalDenialReason.UNATTENDED_APPROVAL, receipt.reason)
         assertTrue(receipt.request.internal)
         assertEquals(denied, f.store.records().single { it.callId == id })
         f.ledger.complete(id, claim.ticket.attemptId, Status.SUCCEEDED, "read ran", Effect.NONE)
         f.reopen()
-        assertTrue(f.ledger.rejectedUnknownUnattended(id))
         assertEquals(receipt, f.ledger.get(id)!!.receipts.single())
         assertEquals(Effect.NONE, f.ledger.get(id)!!.result!!.effect)
         assertEquals(InstanceState.EXIT_CONFIRMED, f.ledger.get(id)!!.instance!!.state)
-        f.ledger.resolveRecovery(old, RecoveryResolution.VERIFIED_CLEAR)
-        assertTrue(f.ledger.rejectedUnknownUnattended(id)) // Historical cause is not rewritten.
     }
 
-    @Test fun refusalWriteFailureCannotMasqueradeAsApproval() = Fixture().use { f ->
+    @Test fun refusalWriteFailureCannotMasqueradeAsApproval() = Fixture(ApprovalPolicy(mode = { ApprovalMode.STRICT })).use { f ->
         unknown(f)
         val claim = f.claim(f.ready(f.input(definition().copy(toolKey = "reader/tool"), unattended = true)))
         f.stage = SqliteWriteStage.AFTER_BEGIN
@@ -45,7 +56,7 @@ class UnknownDenialReceiptTest {
         assertEquals(claim.record, f.ledger.get(claim.record.callId))
     }
 
-    @Test fun codecKeepsReasonAndEvidenceWhileLegacyReceiptDefaultsToNull() = Fixture().use { f ->
+    @Test fun codecKeepsReasonAndEvidenceWhileLegacyReceiptDefaultsToNull() = Fixture(ApprovalPolicy(mode = { ApprovalMode.STRICT })).use { f ->
         unknown(f)
         val denied = f.prepare(f.input(definition(Risk.WRITE), args = "{\"new\":true}", unattended = true))
         val json = Json { encodeDefaults = true; explicitNulls = true }

@@ -24,9 +24,9 @@ class BridgeBoundaryTest {
             val recovered = f.ledger.get(ready.callId)!!
             assertEquals(Status.TIMED_OUT, recovered.state)
             assertEquals(InstanceState.EXIT_CONFIRMED, recovered.instance!!.state)
-            assertTrue(recovered.recoveryPending)
+            assertFalse(recovered.recoveryPending)
             assertTrue(recovered.evidence.any { it.outcome?.effect == Effect.UNKNOWN })
-            assertIs<Mutation.Blocked>(f.ledger.claimExecution(next.callId, next.revision))
+            assertIs<Mutation.Applied>(f.ledger.claimExecution(next.callId, next.revision))
         }
     }
     @Test fun completeAfterIdenticalReturnEvidenceStillConfirmsExit() {

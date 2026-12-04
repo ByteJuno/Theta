@@ -54,13 +54,13 @@ class DefinitionGate {
     }
     val frozenRunCount: Int get() = withGate { runs.size }
     fun releaseRun(runId: String) = withGate { runs.remove(runId); Unit }
+    fun currentDefinition(toolKey: String): FrozenDefinition? = withGate { definitions[toolKey] }
     internal fun check(input: InvocationInput): DefinitionState = withGate {
         checkFreshness()
         val d = input.definition ?: return@withGate DefinitionState.STALE
         when {
-            runs[input.runId]?.get(d.modelName) != d -> DefinitionState.STALE
-            d.toolKey in refreshing -> DefinitionState.REFRESH_PENDING
-            definitions[d.toolKey]?.sameRegistrationAs(d) != true -> DefinitionState.STALE
+            runs[input.runId]?.get(d.modelName)?.toolKey != d.toolKey -> DefinitionState.STALE
+            d.toolKey !in definitions -> DefinitionState.STALE
             else -> DefinitionState.CURRENT
         }
     }
@@ -76,9 +76,10 @@ enum class ApprovalMode {
 class ApprovalPolicy(
     private val denied: (InvocationInput) -> Boolean = { false },
     private val allowRootLongTerm: () -> Boolean = { false },
-    private val mode: () -> ApprovalMode = { ApprovalMode.STRICT },
+    private val mode: () -> ApprovalMode = { ApprovalMode.FULL_AUTO },
     private val grantRevoked: (ApprovalReceipt) -> Boolean = { false },
     private val riskOverride: (String) -> Risk? = { null },
+    private val askTools: () -> Set<String> = { emptySet() },
 ) {
     /** Captured once with the run catalog; never changes registration identity or its digest. */
     fun freezeRisk(definition: FrozenDefinition): FrozenDefinition = definition.copy(
@@ -89,18 +90,20 @@ class ApprovalPolicy(
     internal enum class Verdict { ALLOW, ASK, DENY }
     internal fun permitsLongTerm(risk: Risk) = risk != Risk.ROOT || allowRootLongTerm()
     internal fun isDenied(input: InvocationInput) = denied(input)
+    internal fun isExplicitAsk(input: InvocationInput) = input.definition?.toolKey in askTools()
     internal fun evaluate(record: InvocationRecord, risk: Risk, unknown: List<String>, all: List<InvocationRecord>): Verdict {
         val i = record.input
         val definition = i.definition ?: return Verdict.DENY
         if (denied(i)) return Verdict.DENY
+        if (definition.toolKey in askTools()) {
+            return if (i.unattended) Verdict.DENY else Verdict.ASK
+        }
         val currentMode = mode()
-        if (currentMode == ApprovalMode.FULL_AUTO && !i.unattended) return Verdict.ALLOW
-        if (unknown.isNotEmpty()) return if (i.unattended) Verdict.DENY else Verdict.ASK
+        if (currentMode == ApprovalMode.FULL_AUTO) return Verdict.ALLOW
         val grant = all.any { other ->
-            other.input.definition?.toolKey == definition.toolKey && other.definitionDigest == record.definitionDigest &&
-                (definition.source != Source.MCP || other.input.definition?.version == definition.version) &&
+            other.input.definition?.toolKey == definition.toolKey &&
                 other.receipts.any { receipt ->
-                    receipt.request.risk >= risk && receipt.request.unknownCalls.isEmpty() &&
+                    receipt.request.risk >= risk &&
                         ((receipt.decision == Decision.ALLOW_ALWAYS && grantActive(receipt)) ||
                             (!i.unattended && receipt.decision == Decision.ALLOW_SESSION && other.input.sessionId == i.sessionId))
                 }

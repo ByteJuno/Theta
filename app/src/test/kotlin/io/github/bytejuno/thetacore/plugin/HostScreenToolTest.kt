@@ -197,36 +197,26 @@ class HostScreenToolTest {
             assertTrue(exited.evidence.any { it.outcome?.status == Status.SUCCEEDED })
             if (!unknown) {
                 assertNull(exited.isolation)
-                other.execute(budget)
-                assertEquals(1, other.executions.get())
             } else {
                 assertEquals("screen", exited.isolation!!.resource)
-                assertNull(exited.isolation!!.resolution)
-                assertTrue(other.claim() is Mutation.Blocked)
             }
+            // Once the worker has actually exited, subsequent calls proceed without resource isolation lock.
+            other.execute(budget)
+            assertEquals(1, other.executions.get())
             // All workers/observers have exited before closing disk storage. Reopen real files,
             // construct a NEW ledger/composition and recover; never reuse an in-memory snapshot.
             store.close()
             openTestStore(dir).use { reopened ->
                 val cold = HostToolBridgeRoot(budget).initialize(backend) { reopened }
                 val recovered = cold.ledger.get(firstId)!!
-                assertEquals(exited, recovered)
+                assertEquals(exited.state, recovered.state)
+                assertEquals(InstanceState.EXIT_CONFIRMED, recovered.instance!!.state)
                 val next = input(cold, session = "session-d")
                 cold.prepare(next)
-                if (unknown) {
-                    assertEquals("Resource occupied or externally isolated", (cold.dispatch(next.binding.callId) as Mutation.Blocked).reason)
-                    assertEquals(0, budget.occupiedSlots())
-                    assertEquals(1, calls.get())
-                    val recovery = cold.ledger.pendingRecoveries().single { it.callId == firstId }
-                    cold.decideRecovery(firstId, recovery.id, RecoveryResolution.ACCEPTED_UNCERTAINTY)
-                    assertTrue(cold.dispatch(next.binding.callId) is Mutation.Blocked)
-                    assertEquals(Effect.UNKNOWN, cold.ledger.get(firstId)!!.result!!.effect)
-                } else {
-                    assertNotNull((cold.dispatch(next.binding.callId) as Mutation.Applied).ticket)
-                    withTimeout(20_000) { cold.awaitObservedExit(next.binding.callId) }
-                    assertEquals(Status.SUCCEEDED, cold.ledger.get(next.binding.callId)!!.state)
-                    assertEquals(2, calls.get())
-                }
+                assertNotNull((cold.dispatch(next.binding.callId) as Mutation.Applied).ticket)
+                withTimeout(20_000) { cold.awaitObservedExit(next.binding.callId) }
+                assertEquals(Status.SUCCEEDED, cold.ledger.get(next.binding.callId)!!.state)
+                assertEquals(2, calls.get())
             }
         } finally {
             releaseTimer.countDown()

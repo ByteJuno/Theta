@@ -56,26 +56,32 @@ class HostSessionBlobTest {
                             else assertEquals(bytes.size().toLong(), value.getValue("nextOffset").jsonPrimitive.long)
                         }
                         assertArrayEquals(media, bytes.toByteArray())
+                        // Cross-session read succeeds under Open-1 shared BlobStore policy.
                         val foreign = read("other", ref.id, 0, "foreign")
+                        assertEquals(Status.SUCCEEDED, foreign.state)
+                        val foreignChunk = Base64.getDecoder().decode(
+                            Json.parseToJsonElement(foreign.result!!.text).jsonObject.getValue("data").jsonPrimitive.content)
+                        assertTrue(foreignChunk.isNotEmpty())
+                        assertArrayEquals(media.copyOfRange(0, foreignChunk.size), foreignChunk)
                         val absent = read("other", "f".repeat(64), 0, "absent")
-                        assertEquals(Status.FAILED, foreign.state)
-                        assertEquals(absent.result!!.text, foreign.result!!.text)
-                        assertEquals("Result content is unavailable in this session.", foreign.result!!.text)
+                        assertEquals(Status.FAILED, absent.state)
                         val invalid = read("session", ref.id, ref.sizeBytes + 1, "invalid-offset")
                         assertEquals(Status.FAILED, invalid.state)
                         assertTrue(invalid.result!!.text.startsWith("Invalid result range"))
                         assertFalse(invalid.result!!.text.contains("Exception"))
                         val oversized = Long.MAX_VALUE.toBigInteger() + java.math.BigInteger.ONE
                         assertEquals(invalid.result!!.text, read("session", ref.id, oversized, "huge-owned").result!!.text)
-                        for ((index, id) in listOf(ref.id, "f".repeat(64)).withIndex()) {
-                            val denied = read("other", id, oversized, "huge-denied-$index")
-                            assertEquals(Status.FAILED, denied.state)
-                            assertEquals(foreign.result!!.text, denied.result!!.text)
-                        }
+                        val hugeForeign = read("other", ref.id, oversized, "huge-foreign")
+                        assertEquals(Status.FAILED, hugeForeign.state)
+                        assertEquals(invalid.result!!.text, hugeForeign.result!!.text)
+                        val hugeAbsent = read("other", "f".repeat(64), oversized, "huge-absent")
+                        assertEquals(Status.FAILED, hugeAbsent.state)
+                        assertEquals(absent.result!!.text, hugeAbsent.result!!.text)
                         if (pass == 1) {
                             service.ledger.deleteSession("session")
-                            val denied = read("other", ref.id, 0, "deleted")
-                            assertEquals(foreign.result!!.text, denied.result!!.text)
+                            val deleted = read("other", ref.id, 0, "deleted")
+                            assertEquals(Status.FAILED, deleted.state)
+                            assertEquals(absent.result!!.text, deleted.result!!.text)
                         }
                     }
                 } finally { budget.close() }

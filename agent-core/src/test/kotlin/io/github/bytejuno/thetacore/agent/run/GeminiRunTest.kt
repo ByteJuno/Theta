@@ -39,12 +39,11 @@ class GeminiRunTest {
                 val result = f.loop(provider, history = history, request = request).run()
                 assertEquals(when (outcome) {
                     "answer" -> RunState.COMPLETED
-                    "empty" -> RunState.FAILED
-                    else -> RunState.PAUSED
+                    else -> RunState.FAILED
                 }, result.state)
-                assertEquals(if (outcome == "server") 1 else 2, sends)
-                assertEquals(if (outcome == "server") 0 else 1, result.retries)
-                assertEquals(outcome == "server", result.serverExecutionUnknown)
+                assertEquals(2, sends)
+                assertEquals(1, result.retries)
+                assertFalse(result.serverExecutionUnknown)
                 assertEquals(HistoryDisposition.DISCARD, f.journal.attempts().first().disposition)
                 assertTrue(f.journal.attempts().first().partial.parts.last().replay!!.payload.contains("c2ln"))
                 assertTrue(f.submitted.isEmpty())

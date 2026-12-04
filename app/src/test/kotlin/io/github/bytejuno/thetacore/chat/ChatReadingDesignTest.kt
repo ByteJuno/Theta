@@ -232,7 +232,7 @@ class ChatReadingDesignTest {
             send.assertIsEnabled().performClick()
             rule.runOnIdle { assertEquals(1, sent) }
             if (!compactChatWindow(activity.resources.configuration.screenHeightDp.toFloat(), scale)) {
-                rule.onNodeWithText(activity.getString(R.string.reading_balanced_mode)).performClick()
+                rule.onNodeWithText(activity.getString(R.string.reading_auto_mode)).performClick()
                 rule.runOnIdle { assertEquals(1, approvals) }
             }
             rule.runOnIdle { state = state.copy(active = true) }

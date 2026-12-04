@@ -1,0 +1,7 @@
+<resources>
+    <string name="open_autonomy_mode_intro">Full Auto is enabled by default for chat, automations, quick entry, and plugins. Switch modes or configure individual tools below if you prefer manual confirmation.</string>
+    <string name="open_autonomy_mode_full_auto_desc">Default mode. Runs all tool calls automatically across interactive chat, automations, and plugins unless a tool is explicitly set to ask or deny.</string>
+    <string name="open_autonomy_mode_invariants">Per-tool Deny and Ask-before-run rules always take effect even in Full Auto mode.</string>
+    <string name="open_autonomy_tool_ask">Ask before run</string>
+    <string name="open_autonomy_tool_ask_summary">Ask before run</string>
+</resources>

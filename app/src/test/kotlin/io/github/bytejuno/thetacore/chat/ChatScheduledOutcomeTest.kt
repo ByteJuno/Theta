@@ -35,7 +35,11 @@ class ChatScheduledOutcomeTest {
             if (unknown) ToolEffect.UNKNOWN else ToolEffect.NONE)
         val host = HostToolBridgeRoot(budget, first).initialize(
             webTools = listOf(fixture("read", ToolRisk.READ, ToolEffect.NONE)),
-            policy = ApprovalPolicy(mode = { ApprovalMode.FULL_AUTO })) { store }
+            policy = ApprovalPolicy(
+                mode = { ApprovalMode.FULL_AUTO },
+                denied = { !unknown && it.definition?.toolKey == "host/clock" },
+            )
+        ) { store }
         val turns = AtomicInteger()
         val model = object : ModelProvider {
             override fun executionMode(request: ChatRequest) = ModelExecutionMode.GENERATION_ONLY
@@ -71,7 +75,6 @@ class ChatScheduledOutcomeTest {
             assertEquals(1, store.records().count(::unsafe))
             assertEquals(0, owner.state.value.records.values.count(::unsafe))
             assertNotNull(owner.state.value.older)
-            if (unknown) assertEquals(1, owner.state.value.scheduledRecoveries.size)
             assertEquals(ScheduledStatus.ATTENTION, outcome.status)
             assertEquals("Done", outcome.summary)
             val finished = tasks.finish(task.id, token, outcome)!!

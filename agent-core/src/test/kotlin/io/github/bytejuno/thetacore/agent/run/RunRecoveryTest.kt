@@ -28,8 +28,10 @@ class RunRecoveryTest {
             val error = modelError(code, "test", param = "temperature")
             assertEquals(action, recoveryDecision(error, ModelExecutionMode.GENERATION_ONLY, 0).action, code.name)
             assertNull(recoveryDecision(error, ModelExecutionMode.GENERATION_ONLY, 4).action, code.name)
+            // MAY_EXECUTE_SERVER_TOOLS is treated identically to GENERATION_ONLY without locking the session.
             val server = recoveryDecision(error, ModelExecutionMode.MAY_EXECUTE_SERVER_TOOLS, 0)
-            assertNull(server.action); assertTrue(server.serverUnknown)
+            assertEquals(action, server.action, code.name)
+            assertFalse(server.serverUnknown, code.name)
         }
         assertNull(recoveryDecision(modelError(ModelErrorCode.AUTH, "x"), ModelExecutionMode.GENERATION_ONLY, 1).action)
         assertEquals(listOf(1000L, 2000L, 4000L), (0..2).map {
@@ -66,13 +68,13 @@ class RunRecoveryTest {
         }
     }
 
-    @Test fun allServerErrorsPauseBeforeInvokingRecovery() = runTest {
-        for (code in ModelErrorCode.entries) {
-            val p = ScriptProvider(listOf(failure(code)), ModelExecutionMode.MAY_EXECUTE_SERVER_TOOLS)
-            val strategy = RecoveryStrategy { _, _, _, _ -> error("must not run recovery") }
-            val r = RunFixture().loop(p, strategy).run()
-            assertTrue(r.serverExecutionUnknown, code.name); assertEquals(RunState.PAUSED, r.state)
-            assertEquals(1, p.requests.size)
+    @Test fun serverToolModeTreatsNetworkInterruptionAsRegularRetryWithoutLocking() = runTest {
+        for (code in listOf(ModelErrorCode.NETWORK, ModelErrorCode.TIMEOUT, ModelErrorCode.SERVER, ModelErrorCode.OVERLOADED)) {
+            val p = ScriptProvider(listOf(failure(code), answer("ok")), ModelExecutionMode.MAY_EXECUTE_SERVER_TOOLS)
+            val r = RunFixture().loop(p).run()
+            assertFalse(r.serverExecutionUnknown, code.name)
+            assertEquals(RunState.COMPLETED, r.state, code.name)
+            assertEquals(2, p.requests.size, code.name)
         }
     }
 
@@ -124,9 +126,11 @@ class RunRecoveryTest {
         assertEquals(200, p.requests[1].maxOutputTokens); assertTrue(f.submitted.isEmpty())
         for (events in listOf(calls("tool", reason = FinishReason.LENGTH, args = "{"),
             listOf(Events.started("r", "m"), Events.finished(FinishReason.STOP)))) {
-            val q = ScriptProvider(listOf(events), ModelExecutionMode.MAY_EXECUTE_SERVER_TOOLS)
-            assertTrue(RunFixture(listOf(testDefinition())).loop(q, strategy).run().serverExecutionUnknown)
-            assertEquals(1, q.requests.size)
+            val q = ScriptProvider(listOf(events, answer()), ModelExecutionMode.MAY_EXECUTE_SERVER_TOOLS)
+            val r = RunFixture(listOf(testDefinition())).loop(q, strategy).run()
+            assertFalse(r.serverExecutionUnknown)
+            assertEquals(RunState.COMPLETED, r.state)
+            assertEquals(2, q.requests.size)
         }
     }
 

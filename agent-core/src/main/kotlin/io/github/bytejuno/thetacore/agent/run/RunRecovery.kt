@@ -14,10 +14,8 @@ fun interface RecoveryStrategy {
 data class RecoveryDecision(val action: RecoveryAction?, val delayMs: Long = 0, val serverUnknown: Boolean = false)
 
 /** Pure protocol 2.8 table. ordinal is the number of previous recoveries for THIS cause in a step.
- * The server-effect gate is intentionally conservative even for an early HTTP error: the present
- * protocol has no trusted 'definitely not submitted' evidence field. */
+ * Server-tool stream interruptions are treated as regular network/provider interruptions without locking the session. */
 fun recoveryDecision(error: ModelError, mode: ModelExecutionMode, ordinal: Int): RecoveryDecision {
-    if (mode != ModelExecutionMode.GENERATION_ONLY) return RecoveryDecision(null, serverUnknown = true)
     require(ordinal >= 0)
     return when (error.code) {
         ModelErrorCode.AUTH -> RecoveryDecision(if (ordinal == 0) RecoveryAction.REFRESH_CREDENTIALS else null)

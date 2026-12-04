@@ -66,19 +66,16 @@ class ReasoningOnlyResponseTest {
         assertEquals(1, fixture.history.snapshot().messages.size)
     }
 
-    @Test fun possibleServerExecutionPausesWithoutRecoveryOrHistoryAppend() = runTest {
+    @Test fun possibleServerExecutionRetriesEmptyReasoningNormallyWithoutLocking() = runTest {
         for (signed in listOf(false, true)) {
             val fixture = RunFixture(unattended = true)
-            val before = fixture.history.snapshot()
             val provider = ScriptProvider(listOf(reasoning(signed), answer()), ModelExecutionMode.MAY_EXECUTE_SERVER_TOOLS)
-            val result = fixture.loop(provider, RecoveryStrategy { _, _, _, _ -> error("Must not retry or fall back") }).run()
-            assertEquals(RunState.PAUSED, result.state)
-            assertEquals("Server execution state unknown", result.reason)
-            assertTrue(result.serverExecutionUnknown)
-            assertEquals(0, result.retries)
-            assertEquals(1, provider.requests.size)
-            assertEquals(before, fixture.history.snapshot())
-            assertIs<ContentPart.Reasoning>(fixture.journal.attempts().single().partial.parts.single())
+            val result = fixture.loop(provider).run()
+            assertEquals(RunState.COMPLETED, result.state)
+            assertFalse(result.serverExecutionUnknown)
+            assertEquals(1, result.retries)
+            assertEquals(2, provider.requests.size)
+            assertIs<ContentPart.Reasoning>(fixture.journal.attempts().first().partial.parts.single())
         }
     }
 
@@ -120,7 +117,7 @@ class ReasoningOnlyResponseTest {
             val fixture = RunFixture()
             val provider = ScriptProvider(listOf(reasoning(true)), mode)
             val observed = mutableListOf<ModelEvent>()
-            val attempts = if (mode == ModelExecutionMode.GENERATION_ONLY) 2 else 1
+            val attempts = 2
             TestRunHistory.create(root, "session", Durability.PROCESS_CRASH_ONLY).use { disk ->
                 disk.append(0, listOf(message(Role.USER, textPart("goal"))))
                 val result = AgentRunLoop(RunIdentity("chain", "session", "run"),
@@ -128,12 +125,12 @@ class ReasoningOnlyResponseTest {
                     LedgerToolExecutor(fixture.ledger, fixture.gate, fixture.definitions, fixture.bridge,
                         RunApprovals { Decision.ALLOW_ONCE }), StoredRunJournal(disk),
                     onEvent = { _, event -> observed += event }).run()
-                assertEquals(if (mode == ModelExecutionMode.GENERATION_ONLY) RunState.FAILED else RunState.PAUSED, result.state)
+                assertEquals(RunState.FAILED, result.state)
                 assertEquals(attempts, disk.journalPage().replies.size)
             }
             TestRunHistory.open(root, Durability.PROCESS_CRASH_ONLY).use { disk ->
                 assertEquals(listOf(Role.USER), disk.snapshot().messages.map { it.role })
-                assertEquals(mode != ModelExecutionMode.GENERATION_ONLY, disk.loadBarrier() != null)
+                assertNull(disk.loadBarrier())
                 val replies = disk.journalPage().replies
                 assertEquals(attempts, replies.size)
                 replies.forEach { reply ->

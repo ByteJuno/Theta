@@ -10,7 +10,7 @@ class LedgerRegressionTest {
     @Test fun rootLongTermSwitchIsRecheckedForOwnReceipt(): Unit {
         for (decision in listOf(Decision.ALLOW_ALWAYS, Decision.ALLOW_SESSION)) {
             var enabled = true
-            Fixture(ApprovalPolicy(allowRootLongTerm = { enabled })).use { f ->
+            Fixture(ApprovalPolicy(allowRootLongTerm = { enabled }, mode = { ApprovalMode.STRICT })).use { f ->
                 val ready = f.approve(f.prepare(f.input(definition(Risk.ROOT))), decision)
                 enabled = false
                 val result = assertIs<Mutation.Applied>(f.ledger.claimExecution(ready.callId, ready.revision))
@@ -21,7 +21,7 @@ class LedgerRegressionTest {
         }
     }
 
-    @Test fun exitedInstanceCannotAcceptPendingInternalApproval(): Unit = Fixture().use { f ->
+    @Test fun exitedInstanceCannotAcceptPendingInternalApproval(): Unit = Fixture(ApprovalPolicy(mode = { ApprovalMode.STRICT })).use { f ->
         val active = f.claim(f.ready())
         val pending = assertIs<Mutation.Applied>(f.ledger.requestRiskUpgrade(active.record.callId, active.ticket!!.attemptId, Risk.WRITE)).record
         f.ledger.recordActualExit(pending.callId, active.ticket.attemptId, "worker exited")
@@ -30,7 +30,7 @@ class LedgerRegressionTest {
         assertTrue(f.ledger.get(pending.callId)!!.receipts.isEmpty())
     }
 
-    @Test fun newUnknownEvidenceInvalidatesEarlierResourceClearance(): Unit = Fixture().use { f ->
+    @Test fun newUnknownEvidenceRecordsForensicIsolationWithoutLockingSubsequentCalls(): Unit = Fixture().use { f ->
         val d = definition(Risk.WRITE, resource = "screen")
         val active = f.claim(f.ready(f.input(d)))
         f.ledger.timeout(active.record.callId)
@@ -39,66 +39,56 @@ class LedgerRegressionTest {
         val late = assertIs<Mutation.Applied>(f.ledger.complete(active.record.callId, active.ticket.attemptId,
             Status.FAILED, "new external uncertainty", Effect.UNKNOWN)).record
         assertNull(late.isolation!!.resolution)
+        // Late UNKNOWN evidence does not lock subsequent calls once actual exit is confirmed.
         val queued = f.ready(f.input(d, chain = "other"))
-        assertIs<Mutation.Blocked>(f.ledger.claimExecution(queued.callId, queued.revision))
-        f.ledger.resolveRecovery(active.record.callId, RecoveryResolution.VERIFIED_CLEAR)
-        assertIs<Mutation.AlreadyApplied>(f.ledger.complete(active.record.callId, active.ticket.attemptId,
-            Status.FAILED, "new external uncertainty", Effect.UNKNOWN))
         assertNotNull(f.claim(queued).ticket)
     }
 
-    @Test fun renewedEarlierApprovalBlocksLaterApproval(): Unit = Fixture().use { f ->
+    @Test fun earlierApprovalInStepBlocksLaterApprovalUntilResolved(): Unit = Fixture(ApprovalPolicy(mode = { ApprovalMode.STRICT })).use { f ->
         val d = definition(Risk.WRITE)
-        val old = f.claim(f.ready(f.input(d)))
         val a = f.input(d)
-        val first = f.ready(a)
-        val second = f.prepare(f.input(d, run = a.runId, order = 1))
-        f.ledger.timeout(old.record.callId)
-        assertIs<Mutation.Blocked>(f.ledger.claimExecution(first.callId, first.revision))
-        f.ledger.recordActualExit(old.record.callId, old.ticket!!.attemptId, "worker exited")
-        val renewed = assertIs<Mutation.Applied>(f.ledger.claimExecution(first.callId, first.revision)).record
-        assertEquals(Status.WAITING_APPROVAL, renewed.state)
-        assertIs<Mutation.Blocked>(f.ledger.resolveApproval(second.callId, second.pending!!, Decision.ALLOW_ONCE))
-        assertEquals(second, f.ledger.get(second.callId))
+        val first = f.prepare(a)
+        assertEquals(Status.WAITING_APPROVAL, first.state)
+        val b = f.input(d, run = a.runId, order = 1)
+        f.record(b)
+        assertIs<Mutation.Blocked>(f.ledger.validateAndPrepare(b.binding.callId))
+        f.approve(first)
+        val second = assertIs<Mutation.Applied>(f.ledger.validateAndPrepare(b.binding.callId)).record
+        assertEquals(Status.WAITING_APPROVAL, second.state)
+        f.approve(second)
     }
 
-    @Test fun coldRecoveryRequiresDecisionBeforeNewTaskChainClaims(): Unit {
+    @Test fun coldRecoveryAutoFillsLostAndImmediatelyAllowsNextTaskChainClaims(): Unit {
         for (terminal in listOf<Status?>(null, Status.CANCELLED, Status.TIMED_OUT)) Fixture().use { f ->
-            val active = f.claim(f.ready()) // READ with no resource still pauses on host loss.
+            val active = f.claim(f.ready())
             if (terminal == Status.CANCELLED) f.ledger.cancel(active.record.callId)
             if (terminal == Status.TIMED_OUT) f.ledger.timeout(active.record.callId)
             val ready = f.ready()
             f.reopen()
-            assertIs<Mutation.Blocked>(f.ledger.claimExecution(ready.callId, ready.revision))
-            assertNotNull(f.claim(f.ready(f.input(chain = "unrelated"))).ticket)
-            assertIs<Mutation.Applied>(f.ledger.resolveRecovery(active.record.callId, RecoveryResolution.ACCEPTED_UNCERTAINTY))
+            val recovered = f.ledger.get(active.record.callId)!!
+            assertEquals(terminal ?: Status.LOST, recovered.state)
+            assertFalse(recovered.recoveryPending)
+            assertTrue(f.ledger.pendingRecoveries().isEmpty())
             assertNotNull(f.claim(ready).ticket)
+            assertNotNull(f.claim(f.ready(f.input(chain = "unrelated"))).ticket)
         }
     }
 
     @Test fun recoveryDecisionSurvivesReopenAndFailedWrite(): Unit = Fixture().use { f ->
-        val active = f.claim(f.ready())
-        val ready = f.ready()
-        f.reopen()
+        val active = f.claim(f.ready(f.input(definition(Risk.WRITE))))
+        val id = active.record.callId
+        f.ledger.timeout(id)
+        f.ledger.recordActualExit(id, active.ticket!!.attemptId, "exited")
         f.stage = SqliteWriteStage.BEFORE_COMMIT
-        // Reopened fixture has no injector; reopen explicitly with the failing writer.
-        f.store.close()
-        f.store = TestInvocationStore.open(f.directory) {
-            if (it == f.stage) error("injected recovery failure")
-        }
-        f.ledger = InvocationLedger(f.store, f.gate, ArgumentsValidator { _, _ -> true })
-        f.ledger.recoverColdStart("epoch-3")
-        assertIs<Mutation.StorageFailure>(f.ledger.resolveRecovery(active.record.callId, RecoveryResolution.ACCEPTED_UNCERTAINTY))
-        assertTrue(f.ledger.get(active.record.callId)!!.recoveryPending)
-        assertIs<Mutation.Blocked>(f.ledger.claimExecution(ready.callId, ready.revision))
+        assertIs<Mutation.StorageFailure>(f.ledger.resolveRecovery(id, RecoveryResolution.VERIFIED_CLEAR))
+        assertNull(f.ledger.get(id)!!.isolation!!.resolution)
         f.stage = null
-        f.ledger.resolveRecovery(active.record.callId, RecoveryResolution.ACCEPTED_UNCERTAINTY)
+        assertIs<Mutation.Applied>(f.ledger.resolveRecovery(id, RecoveryResolution.VERIFIED_CLEAR))
         f.reopen("epoch-4")
-        assertFalse(f.ledger.get(active.record.callId)!!.recoveryPending)
-        assertNotNull(f.claim(ready).ticket)
+        assertEquals(RecoveryResolution.VERIFIED_CLEAR, f.ledger.get(id)!!.isolation!!.resolution)
     }
 
-    @Test fun automaticInternalGrantPersistsBeforeReturning(): Unit = Fixture().use { f ->
+    @Test fun automaticInternalGrantPersistsBeforeReturning(): Unit = Fixture(ApprovalPolicy(mode = { ApprovalMode.STRICT })).use { f ->
         val d = definition()
         val grantSource = f.claim(f.ready(f.input(d)))
         val asked = assertIs<Mutation.Applied>(f.ledger.requestRiskUpgrade(grantSource.record.callId,
@@ -136,7 +126,7 @@ class LedgerRegressionTest {
     }
 
     private fun rejectsCorruption(transform: (InvocationRecord) -> InvocationRecord, running: Boolean = false) {
-        Fixture().use { f ->
+        Fixture(ApprovalPolicy(mode = { ApprovalMode.STRICT })).use { f ->
             val ready = f.ready(f.input(definition(Risk.WRITE, resource = "screen"), args = "{\"value\":1}"))
             val record = if (running) {
                 val active = f.claim(ready)

@@ -62,59 +62,23 @@ class ChatScheduledRecoveryTest {
             assertEquals(ScheduledStatus.ATTENTION, f.run().status)
             val original = f.store.records().single()
             val session = original.input.sessionId
-            val firstRequest = f.host.ledger.pendingRecoveries().single()
             assertTrue(original.input.unattended)
             assertEquals(InstanceState.EXIT_CONFIRMED, original.instance!!.state)
-            assertNull(original.isolation!!.resolution)
-            assertTrue(runCatching { requireToolRecovery(original, session, active = true) }.isFailure)
-            assertTrue(runCatching { requireToolRecovery(original.copy(instance = original.instance!!.copy(
-                state = InstanceState.UNCONFIRMED)), session, active = false) }.isFailure)
+            assertEquals(Effect.UNKNOWN, original.result!!.effect)
+            // Under Open-1, exited UNKNOWN effects do not lock subsequent scheduled runs or require manual recovery.
+            assertTrue(f.host.ledger.pendingRecoveries().isEmpty())
             if (cold) {
                 f.close(); f = Fixture(root); f.owner.open().join(); f.owner.select(session).join()
-                assertEquals(firstRequest, f.host.ledger.pendingRecoveries().single())
+                assertTrue(f.host.ledger.pendingRecoveries().isEmpty())
                 assertEquals(1, calls.get()) // opening the app never replays it
             }
-            assertEquals(firstRequest, f.owner.state.value.scheduledRecoveries.single().request)
-            assertTrue(recoveryActions(f.owner.state.value).isEmpty())
-            // An independent occurrence still cannot acquire the unknown exclusive resource.
-            assertEquals(ScheduledStatus.ATTENTION, f.run().status)
-            assertEquals(1, calls.get())
-            assertTrue(f.owner.state.value.pendingUnattended)
-            if (f.owner.state.value.pending) f.owner.stop().join()
-            assertFalse(f.owner.state.value.pendingUnattended)
-            val blockedSession = f.owner.state.value.sessionId!!
-            f.owner.recover(original.callId, firstRequest.id, RecoveryResolution.VERIFIED_CLEAR).join()
-            assertNull(f.host.ledger.get(original.callId)!!.isolation!!.resolution) // wrong selected session
-            f.owner.select(session).join()
-            f.owner.recover(original.callId, "stale-request", RecoveryResolution.VERIFIED_CLEAR).join()
-            assertNull(f.host.ledger.get(original.callId)!!.isolation!!.resolution)
-            val before = requests.get()
-            f.owner.recover(original.callId, firstRequest.id, RecoveryResolution.ACCEPTED_UNCERTAINTY).join()
-            assertEquals(RecoveryResolution.ACCEPTED_UNCERTAINTY, f.host.ledger.get(original.callId)!!.isolation!!.resolution)
-            assertEquals(before, requests.get()); assertEquals(1, calls.get())
-            assertEquals(ScheduledStatus.ATTENTION, f.run().status)
-            assertEquals(1, calls.get()) // accepting uncertainty did not release exclusive resources
-            if (f.owner.state.value.pending) f.owner.stop().join()
-            f.owner.select(session).join()
-            val afterBlocked = requests.get()
-            val current = f.owner.state.value.scheduledRecoveries.single().request
-            assertNotEquals(firstRequest.id, current.id)
-            f.owner.recover(original.callId, firstRequest.id, RecoveryResolution.VERIFIED_CLEAR).join()
-            assertEquals(RecoveryResolution.ACCEPTED_UNCERTAINTY, f.host.ledger.get(original.callId)!!.isolation!!.resolution)
-            f.owner.recover(original.callId, current.id, RecoveryResolution.VERIFIED_CLEAR).join()
-            val cleared = f.host.ledger.get(original.callId)!!
-            assertEquals(RecoveryResolution.VERIFIED_CLEAR, cleared.isolation!!.resolution)
-            assertEquals(original.result, cleared.result); assertEquals(original.input, cleared.input)
-            assertEquals(original.instance, cleared.instance)
-            assertEquals(afterBlocked, requests.get()); assertTrue(f.owner.state.value.scheduledRecoveries.isEmpty())
-            f.close(); f = Fixture(root); f.owner.open().join(); f.owner.select(session).join()
             assertTrue(f.owner.state.value.scheduledRecoveries.isEmpty())
-            assertEquals(RecoveryResolution.VERIFIED_CLEAR, f.host.ledger.get(original.callId)!!.isolation!!.resolution)
-            assertEquals(Effect.UNKNOWN, f.host.ledger.get(original.callId)!!.result!!.effect)
-            // A new explicit request is admitted after verified-clear; no automatic retry was made.
+            assertTrue(recoveryActions(f.owner.state.value).isEmpty())
+            // A subsequent occurrence runs normally without manual recovery lock.
             assertEquals(ScheduledStatus.COMPLETE, f.run().status)
             assertEquals(2, calls.get())
-            assertTrue(f.store.records().filter { it.input.sessionId != blockedSession }.all { it.input.unattended })
+            assertEquals(Effect.UNKNOWN, f.host.ledger.get(original.callId)!!.result!!.effect)
+            assertTrue(f.store.records().all { it.input.unattended })
         } finally { f.close() }
     }
 }

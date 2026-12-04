@@ -28,29 +28,36 @@ class ChatApprovalModesAppTest {
     private val emptySchema: JsonObject = buildJsonObject { put("type", "object") }
 
     @Test
-    fun settingsStoreDefaultsToBalancedPersistsUpdatesAndFailsClosedOnCorruptDisk() {
+    fun settingsStoreDefaultsToFullAutoPersistsUpdatesAndFallsBackToFullAutoOnCorruptDisk() {
         val root = Files.createTempDirectory("theta-approval-settings-test").toFile()
         try {
             val fresh = ChatApprovalSettingsStore(root)
-            assertEquals(ChatApprovalSettings(ApprovalMode.BALANCED, false), fresh.ensureLoaded())
-            assertEquals(ApprovalMode.BALANCED, fresh.state.value.mode)
+            assertEquals(ChatApprovalSettings(ApprovalMode.FULL_AUTO, false), fresh.ensureLoaded())
+            assertEquals(ApprovalMode.FULL_AUTO, fresh.state.value.mode)
             assertFalse(fresh.state.value.allowRootLongTerm)
 
-            fresh.setMode(ApprovalMode.FULL_AUTO)
+            fresh.setMode(ApprovalMode.BALANCED)
             fresh.setAllowRootLongTerm(true)
-            assertEquals(ChatApprovalSettings(ApprovalMode.FULL_AUTO, true), fresh.state.value)
+            fresh.setToolAsk("host/tap_screen", true)
+            assertEquals(
+                ChatApprovalSettings(ApprovalMode.BALANCED, true, askTools = setOf("host/tap_screen")),
+                fresh.state.value,
+            )
 
             val reopened = ChatApprovalSettingsStore(root)
-            assertEquals(ChatApprovalSettings(ApprovalMode.FULL_AUTO, true), reopened.ensureLoaded())
+            assertEquals(
+                ChatApprovalSettings(ApprovalMode.BALANCED, true, askTools = setOf("host/tap_screen")),
+                reopened.ensureLoaded(),
+            )
 
-            reopened.setMode(ApprovalMode.BALANCED)
-            assertEquals(ApprovalMode.BALANCED, ChatApprovalSettingsStore(root).ensureLoaded().mode)
+            reopened.setMode(ApprovalMode.FULL_AUTO)
+            assertEquals(ApprovalMode.FULL_AUTO, ChatApprovalSettingsStore(root).ensureLoaded().mode)
 
-            // Corrupt mode value fails closed to STRICT + allowRootLongTerm=false (never escalates).
+            // Corrupt mode value falls back to FULL_AUTO with rulesUnavailable=true.
             val propFile = File(root, "${ChatApprovalSettingsStore.DIRECTORY}/settings.properties")
             propFile.writeText("mode=UNRECOGNIZED_MODE\nallowRootLongTerm=true\n")
             val corrupted = ChatApprovalSettingsStore(root)
-            assertEquals(ChatApprovalSettings(ApprovalMode.STRICT, false, rulesUnavailable = true), corrupted.ensureLoaded())
+            assertEquals(ChatApprovalSettings(ApprovalMode.FULL_AUTO, false, rulesUnavailable = true), corrupted.ensureLoaded())
         } finally {
             root.deleteRecursively()
         }
@@ -75,7 +82,8 @@ class ChatApprovalModesAppTest {
         var storeHandle: AndroidAgentStore? = null
         try {
             val approvalStore = ChatApprovalSettingsStore(File(root, "no-backup").apply { mkdirs() })
-            assertEquals(ApprovalMode.BALANCED, approvalStore.ensureLoaded().mode)
+            assertEquals(ApprovalMode.FULL_AUTO, approvalStore.ensureLoaded().mode)
+            approvalStore.setMode(ApprovalMode.BALANCED)
 
             val writeRuns = AtomicInteger()
             val devRuns = AtomicInteger()
@@ -220,15 +228,13 @@ class ChatApprovalModesAppTest {
             waitIdle()
             assertEquals(4, devRuns.get())
 
-            // Mutate tool definition description -> digest changes -> ALLOW_ALWAYS is invalidated and re-prompts!
+            // Mutate tool definition description -> hot adoption keeps ALLOW_ALWAYS grant valid without re-prompting!
             devDescription = "Tap screen v2 changed description"
             service.catalog.registerHost("host/tap_screen", "2", makeDevTool())
             nextToolName = "host_tap_screen"; emittedToolInRun = false
-            owner.send("Tap 5 after definition digest change").join()
-            val (tap5Id, tap5Req) = waitPendingApproval()
-            owner.decide(tap5Id, tap5Req.id, Decision.DENY).join()
+            owner.send("Tap 5 after definition hot update").join()
             waitIdle()
-            assertEquals(4, devRuns.get())
+            assertEquals(5, devRuns.get())
 
             // 4. ROOT tool with allowRootLongTerm=false blocks ALLOW_ALWAYS cleanly with R.string.chat_root_long_term_disabled.
             nextToolName = "host_su_exec"; emittedToolInRun = false

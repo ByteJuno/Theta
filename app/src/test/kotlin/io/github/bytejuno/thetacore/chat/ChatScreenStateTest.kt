@@ -456,7 +456,8 @@ class ChatScreenStateTest {
         val gate = DefinitionGate()
         gate.install(imageDefinition)
         gate.freezeRun("run-1", listOf(imageDefinition))
-        val ledger = InvocationLedger(store, gate, ArgumentsValidator { _, _ -> true })
+        val ledger = InvocationLedger(store, gate, ArgumentsValidator { _, _ -> true },
+            policy = ApprovalPolicy(mode = { ApprovalMode.STRICT }))
         assertTrue(ledger.recoverColdStart("epoch-1") !is Mutation.StorageFailure)
         return ledger
     }

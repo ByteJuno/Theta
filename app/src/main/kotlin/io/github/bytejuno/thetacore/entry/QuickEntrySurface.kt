@@ -30,8 +30,6 @@ internal fun QuickEntrySurface(
             chatComposerAvailability(snapshot.chat, snapshot.models.saving || snapshot.persona.busy, snapshot.draft).edit &&
             snapshot.draft.images.size < MAX_USER_IMAGES_PER_MESSAGE,
             label = { Text(strings.get(if (controls.capturing) R.string.quick_capturing else R.string.quick_capture)) })
-        if (snapshot.approval.mode == io.github.bytejuno.thetacore.agent.ledger.ApprovalMode.FULL_AUTO)
-            ChatFullAutoBanner(actions.approvalSettings, actions.balanced)
         // Feedback belongs in the scrollable reading area, leaving the composer usable with IME/large text.
         ChatReadingFlow(if (controls.message != null) snapshot.copy(chat = snapshot.chat.copy(notice = controls.message)) else snapshot, actions,
             entryFeedback = controls.retry?.let { retry -> { FlowRow {

@@ -36,6 +36,7 @@ internal class HostToolBridgeRoot(
         memoryTools: (InvocationStore) -> List<Tool> = { emptyList() },
         utilityTools: List<Tool> = emptyList(),
         notificationTool: Tool? = null,
+        totalTimeoutMillis: () -> Long? = { DEFAULT_TOOL_TOTAL_TIMEOUT_MILLIS },
         openStore: () -> InvocationStore,
     ): HostToolExecutionService = withContext(Dispatchers.IO) {
         mutex.withLock {
@@ -73,6 +74,7 @@ internal class HostToolBridgeRoot(
                     sessionStore = store as? AndroidAgentStore, invocationClock = invocationClock,
                     runSkills = runSkills,
                     runModels = (images as? io.github.bytejuno.thetacore.plugin.tools.HostImageGenerationTool)?.configurations,
+                    totalTimeoutMillis = totalTimeoutMillis,
                 ).also { service = it }
             } catch (error: Throwable) {
                 owner.cancel()

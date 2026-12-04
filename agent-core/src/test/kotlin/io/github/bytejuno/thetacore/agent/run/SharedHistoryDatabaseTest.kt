@@ -117,7 +117,8 @@ class SharedHistoryDatabaseTest {
                     SqliteRunHistory.create(db, "small").use { small ->
                         repeat(120) { large.append(it.toLong(), listOf(message(Role.USER, textPart("x".repeat(16_384))))) }
                         val gate = DefinitionGate()
-                        val ledger = InvocationLedger(store, gate, ArgumentsValidator { _, _ -> true })
+                        val ledger = InvocationLedger(store, gate, ArgumentsValidator { _, _ -> true },
+                        policy = ApprovalPolicy(mode = { ApprovalMode.STRICT }))
                         ledger.recoverColdStart("mixed")
                         val pool = Executors.newFixedThreadPool(3)
                         try {
@@ -197,7 +198,8 @@ class SharedHistoryDatabaseTest {
                 SqliteInvocationStore.open(db).use { store ->
                     val d = testDefinition(risk = Risk.WRITE)
                     val gate = DefinitionGate().apply { install(d); freezeRun("run", listOf(d)) }
-                    val ledger = InvocationLedger(store, gate, ArgumentsValidator { _, _ -> true })
+                    val ledger = InvocationLedger(store, gate, ArgumentsValidator { _, _ -> true },
+                        policy = ApprovalPolicy(mode = { ApprovalMode.STRICT }))
                     ledger.recoverColdStart("epoch")
                     val input = InvocationInput(BindingValue.copyOf(callBinding("p", "r", null, 0, "w")),
                         "chain", "session", "run", "step", 0, "{}", d, false, Risk.WRITE, false, "tool")

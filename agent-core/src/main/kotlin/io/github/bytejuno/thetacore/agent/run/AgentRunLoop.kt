@@ -15,9 +15,18 @@ import kotlinx.serialization.Serializable
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 
-data class RunLimits(val maxSteps: Int = 50, val maxRetries: Int = 12, val maxPaused: Int = 3,
-                     val repeatedCalls: Int = 3, val maxRetryWaitMs: Long = 120_000) {
-    init { require(maxSteps > 0 && maxRetries >= 0 && maxPaused >= 0 && repeatedCalls > 0 && maxRetryWaitMs >= 0) }
+data class RunLimits(
+    /** Maximum model/tool steps per run; `null` or `<= 0` means unlimited (default). */
+    val maxSteps: Int? = null,
+    val maxRetries: Int = 12,
+    val maxPaused: Int = 3,
+    /** Deprecated repeat-call cap; `null` or `<= 0` means disabled (default). */
+    val repeatedCalls: Int? = null,
+    val maxRetryWaitMs: Long = 120_000,
+) {
+    init { require(maxRetries >= 0 && maxPaused >= 0 && maxRetryWaitMs >= 0) }
+    internal val hasStepLimit: Boolean get() = maxSteps != null && maxSteps > 0
+    internal fun stepLimitReached(steps: Int): Boolean = hasStepLimit && steps >= maxSteps!!
 }
 enum class RunState { COMPLETED, PAUSED, FAILED }
 @Serializable
@@ -61,8 +70,6 @@ class AgentRunLoop(
     private var steps = initialSteps
     private var retries = initialRetries
     private var paused = 0
-    private var lastCall: String? = null
-    private var repeated = 0
     private var checkpointRequired = false
     private var contextView: ContextCheckpoint? = null
     private var serverLoopOpen = false
@@ -288,7 +295,7 @@ class AgentRunLoop(
         val model = contextPolicy?.summaryModel ?: return null
         val disk = history as? SqliteRunHistory ?: return null
         return ContextSummarizer(model, journal, timeouts, disk::createSummarySpool) {
-            if (steps >= limits.maxSteps || retries >= limits.maxRetries) false
+            if (limits.stepLimitReached(steps) || retries >= limits.maxRetries) false
             else {
                 beforeModelSubmit()
                 currentCoroutineContext().ensureActive()
@@ -423,14 +430,14 @@ class AgentRunLoop(
     private suspend fun pauseContext(source: HistorySnapshot, reason: String): RunResult {
         val disk = history as? SqliteRunHistory
         if (contextPolicy == null || disk == null) return result(RunState.PAUSED, reason, serverUnknown)
-        val remoteBlocked = serverUnknown || serverLoopOpen
+        val remoteBlocked = serverUnknown
         val records = tools.checkpointRecords(source.messages)
         val localBlocked = tools.checkpointBlocked(records)
         val blocked = remoteBlocked || localBlocked
         // Commit a resumable *record*, not a continuation, before any billable summary call.
         disk.saveCheckpoint(checkpoint(source, source.messages.size, null, "PAUSED", reason, remoteBlocked, records)
             .copy(pauseClass = if (localBlocked && !remoteBlocked) "LOCAL_WAIT" else "REVIEW"))
-        val summary = if (blocked || summaryFailed || irreducible(source)) null
+        val summary = if (blocked || serverLoopOpen || summaryFailed || irreducible(source)) null
             else summarize(source, source.messages, records, "${identity.sessionId}@${source.revision}")
         val budgetPause = !blocked && (reason.contains("budget", ignoreCase = true) || reason.contains("CONTEXT_TOO_LONG") ||
             reason.contains("Truncated response"))
@@ -471,7 +478,7 @@ class AgentRunLoop(
         kind = "PAUSED", summary = null, serverUnresolved = false)
 
     private fun result(state: RunState, reason: String, unknown: Boolean = false): RunResult {
-        val unresolved = unknown || serverUnknown || serverLoopOpen
+        val unresolved = unknown || serverUnknown
         if (unresolved) persistServerBarrier(reason)
         // Admission state is not accounting. Retire only a resolved admission/local wait;
         // summary reservations, budget pauses and continuations must survive every exit.
@@ -546,7 +553,7 @@ class AgentRunLoop(
         // Credentials are deliberately excluded: rotating a key must not reset this budget.
         val transientCauses = mutableMapOf<Pair<String, String>, Int>()
         var lastProactiveCompactSize = -1
-        while (steps < limits.maxSteps) {
+        while (!limits.stepLimitReached(steps)) {
             currentCoroutineContext().ensureActive()
             if (tools.continuationBlocked(identity))
                 return result(RunState.PAUSED, "Tool execution or resource recovery unresolved")
@@ -594,7 +601,6 @@ class AgentRunLoop(
                 disk.saveCheckpoint(reserved.copy(pauseClass = "ADMITTED",
                     reason = "Admitted request awaiting durable response"))
             }
-            if (mode != ModelExecutionMode.GENERATION_ONLY) persistServerBarrier("Server request submitted; result not yet durable")
             journal.submitted(request.requestId, target.id, mode)
             var cancelled = false
             confirmedGenerationResponse = false
@@ -616,9 +622,8 @@ class AgentRunLoop(
                     reducer.terminal, reducer.usage, cancelled, reducer.historyDisposition()))
             }
             val terminal = reducer.terminal!!
-            confirmedGenerationResponse = mode == ModelExecutionMode.GENERATION_ONLY && evidence.confirms(terminal)
-            if (admissionPending && !confirmedGenerationResponse && terminal is ModelEvent.Failed &&
-                mode == ModelExecutionMode.GENERATION_ONLY)
+            confirmedGenerationResponse = evidence.confirms(terminal)
+            if (admissionPending && !confirmedGenerationResponse && terminal is ModelEvent.Failed)
                 return result(RunState.PAUSED, "Admitted response uncertain; host reconciliation required")
             if (terminal is ModelEvent.Failed) {
                 val transient = terminal.error.code in setOf(ModelErrorCode.OVERLOADED, ModelErrorCode.SERVER,
@@ -667,10 +672,6 @@ class AgentRunLoop(
             val disposition = reducer.historyDisposition()
             if (finish.reason == FinishReason.REFUSAL || finish.reason == FinishReason.CONTENT_FILTER) {
                 val n = causes.getOrDefault("refusal", 0)
-                if (mode != ModelExecutionMode.GENERATION_ONLY) {
-                    serverUnknown = true
-                    return pauseContext(view, "Server execution state unknown")
-                }
                 if (n == 0 && recover(RecoveryDecision(RecoveryAction.FALLBACK), null, request)) {
                     causes["refusal"] = 1; continue
                 }
@@ -678,10 +679,6 @@ class AgentRunLoop(
                 return result(RunState.FAILED, "Model refused response")
             }
             if (finish.reason in setOf(FinishReason.STOP, FinishReason.OTHER, FinishReason.TOOL_CALLS) && disposition == HistoryDisposition.DISCARD) {
-                if (mode != ModelExecutionMode.GENERATION_ONLY) {
-                    serverUnknown = true
-                    return pauseContext(view, "Server execution state unknown")
-                }
                 val n = causes.getOrDefault("empty", 0)
                 if (n == 0 && recover(RecoveryDecision(RecoveryAction.RETRY), null, request)) {
                     causes["empty"] = 1; continue
@@ -689,13 +686,8 @@ class AgentRunLoop(
                 return result(RunState.FAILED, "Empty model response")
             }
             val truncated = finish.reason in setOf(FinishReason.LENGTH, FinishReason.CONTEXT_EXCEEDED)
-            if (truncated && mode != ModelExecutionMode.GENERATION_ONLY) serverUnknown = true
             if (truncated && disposition == HistoryDisposition.DISCARD) {
                 val n = causes.getOrDefault("length", 0)
-                if (mode != ModelExecutionMode.GENERATION_ONLY) {
-                    serverUnknown = true
-                    return pauseContext(view, "Server execution state unknown")
-                }
                 if (finish.reason == FinishReason.LENGTH && n == 0 &&
                     recover(RecoveryDecision(RecoveryAction.INCREASE_OUTPUT), null, request)) {
                     causes["length"] = 1; continue
@@ -716,13 +708,7 @@ class AgentRunLoop(
             val finalAnswer = chatDisk != null && calls.isEmpty() && !truncated && !serverUnknown &&
                 finish.reason != FinishReason.PAUSED && disposition != HistoryDisposition.DISCARD
             if (!finalAnswer) persistAccounting()
-            val duplicate = calls.any { call ->
-                val args = runCatching { canonical(Json.parseToJsonElement(call.argsJson)) }.getOrDefault(call.argsJson)
-                val key = call.name + "\u0000" + args
-                repeated = if (key == lastCall) repeated + 1 else 1
-                lastCall = key
-                repeated >= limits.repeatedCalls
-            }
+            val duplicate = false
             val execute = !truncated && !duplicate && reducer.toolCandidates().isNotEmpty()
             val step = request.requestId
             var executionFailure: Exception? = null
@@ -730,7 +716,6 @@ class AgentRunLoop(
                 // Validate the whole batch before intent or registration, including with memory
                 // history. Do not replace code units, partially register siblings or fabricate results.
                 if (!HistoryCodec.toolInputsAreUtf8(HistoryCodec.encodeMessage(assistant))) {
-                    serverUnknown = serverUnknown || mode != ModelExecutionMode.GENERATION_ONLY
                     return result(RunState.PAUSED,
                         "Tool step contains an unpaired Unicode surrogate in arguments, name or binding; no local tools registered")
                 }
@@ -742,7 +727,6 @@ class AgentRunLoop(
                 try {
                     val reason = when {
                         truncated -> null // Protocol 2.7 requires truncation results even at the repeat limit.
-                        duplicate -> NonExecutionReason.REPEATED_CALL_LIMIT
                         finish.reason == FinishReason.PAUSED -> NonExecutionReason.MODEL_PAUSED
                         else -> null
                     }
@@ -751,8 +735,7 @@ class AgentRunLoop(
                     if (execute) tools.execute(calls)
                     currentCoroutineContext().ensureActive()
                 } catch (e: Exception) {
-                    if (e is ToolStepPaused && chatDisk != null &&
-                        mode == ModelExecutionMode.GENERATION_ONLY && currentCoroutineContext().isActive) {
+                    if (e is ToolStepPaused && chatDisk != null && currentCoroutineContext().isActive) {
                         // The full response/step is durable. Do not cancel queued calls or append
                         // synthetic results. The host resumes these bindings without regenerating
                         // the model turn, and still rechecks approval, isolation and actual exit.
@@ -782,10 +765,9 @@ class AgentRunLoop(
                 executionFailure?.let { e.addSuppressed(it) }
                 throw e
             }
-            // Update before *any* terminal path (duplicate/tool error/limits included).
+            // Update before *any* terminal path (tool error/limits included).
             serverLoopOpen = finish.reason == FinishReason.PAUSED
-            if (serverLoopOpen) persistServerBarrier("Server loop paused; continuation incomplete")
-            else if (!truncated && disposition != HistoryDisposition.DISCARD)
+            if (!serverLoopOpen && !truncated && disposition != HistoryDisposition.DISCARD)
                 (history as? SqliteRunHistory)?.completeServerExecution(identity)
             val localBlocked = calls.isNotEmpty() && tools.localExecutionBlocked(tools.checkpointRecords(view.messages))
             if (localBlocked && !serverUnknown && !serverLoopOpen && contextPolicy != null) {
@@ -799,9 +781,7 @@ class AgentRunLoop(
             }
             if (localBlocked)
                 return pauseContext(view, "Tool execution or effect unresolved")
-            if (duplicate) return result(RunState.PAUSED, "Repeated tool call limit")
             if (truncated) {
-                serverUnknown = mode != ModelExecutionMode.GENERATION_ONLY
                 if (finish.reason == FinishReason.CONTEXT_EXCEEDED) {
                     if (contextPolicy?.autoCompactActiveRun == true && causes.getOrDefault("context_exceeded", 0) == 0 &&
                         !irreducible(view) && compactForBudget(view)) {
@@ -810,13 +790,12 @@ class AgentRunLoop(
                     }
                     return pauseContext(view, "Truncated response; checkpoint required")
                 }
-                return result(RunState.PAUSED, "Truncated response; checkpoint or user decision required", serverUnknown)
+                return result(RunState.PAUSED, "Truncated response; checkpoint or user decision required", false)
             }
             serverLoopOpen = finish.reason == FinishReason.PAUSED
             if (finish.reason == FinishReason.PAUSED) {
                 if (disposition == HistoryDisposition.DISCARD)
-                    return result(RunState.PAUSED, "Missing server continuation history",
-                        mode != ModelExecutionMode.GENERATION_ONLY)
+                    return result(RunState.PAUSED, "Missing server continuation history", false)
                 if (++paused > limits.maxPaused) return result(RunState.PAUSED, "Server continuation limit")
             } else {
                 if (calls.isEmpty()) return result(RunState.COMPLETED, finish.rawReason ?: finish.reason.name)

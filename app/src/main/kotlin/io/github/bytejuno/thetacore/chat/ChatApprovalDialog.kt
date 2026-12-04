@@ -52,16 +52,12 @@ internal fun ChatApprovalDialog(host: ThetaApplication, onClose: () -> Unit, onT
     val saved by store.state.collectAsState()
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Int?>(null) }
-    var pendingFullAuto by remember { mutableStateOf(false) }
-    var confirmFullAuto by remember { mutableStateOf(false) }
     LaunchedEffect(store) {
         withContext(Dispatchers.IO) { runCatching { store.ensureLoaded() } }
     }
 
     fun applyMode(target: ApprovalMode) {
         if (busy) return
-        pendingFullAuto = false
-        confirmFullAuto = false
         error = null
         busy = true
         scope.launch {
@@ -103,68 +99,26 @@ internal fun ChatApprovalDialog(host: ThetaApplication, onClose: () -> Unit, onT
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    strings.get(R.string.chat_approval_mode_intro),
+                    strings.get(R.string.open_autonomy_mode_intro),
                     Modifier.padding(horizontal = 4.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 ApprovalModeOptionCard(
-                    selected = saved.mode == ApprovalMode.BALANCED,
+                    selected = saved.mode == ApprovalMode.FULL_AUTO,
                     recommended = true,
+                    enabled = !busy,
+                    title = strings.get(R.string.chat_approval_mode_full_auto),
+                    description = strings.get(R.string.open_autonomy_mode_full_auto_desc),
+                    onClick = { applyMode(ApprovalMode.FULL_AUTO) },
+                )
+                ApprovalModeOptionCard(
+                    selected = saved.mode == ApprovalMode.BALANCED,
                     enabled = !busy,
                     title = strings.get(R.string.settings_balanced_label),
                     description = strings.get(R.string.chat_approval_mode_balanced_desc),
                     onClick = { applyMode(ApprovalMode.BALANCED) },
                 )
-                ApprovalModeOptionCard(
-                    selected = saved.mode == ApprovalMode.FULL_AUTO,
-                    warning = true,
-                    enabled = !busy,
-                    title = strings.get(R.string.chat_approval_mode_full_auto),
-                    description = strings.get(R.string.chat_approval_mode_full_auto_desc),
-                    onClick = {
-                        if (saved.mode != ApprovalMode.FULL_AUTO) {
-                            pendingFullAuto = true
-                            confirmFullAuto = false
-                        }
-                    },
-                )
-                if (pendingFullAuto && saved.mode != ApprovalMode.FULL_AUTO) {
-                    OutlinedCard(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                strings.get(R.string.chat_approval_full_auto_confirm_warning),
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(
-                                    checked = confirmFullAuto,
-                                    onCheckedChange = { confirmFullAuto = it },
-                                    enabled = !busy,
-                                )
-                                Text(
-                                    strings.get(R.string.chat_approval_full_auto_confirm_check),
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                            }
-                            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(
-                                    enabled = !busy && confirmFullAuto,
-                                    onClick = { applyMode(ApprovalMode.FULL_AUTO) },
-                                ) {
-                                    Text(strings.get(R.string.chat_approval_full_auto_enable))
-                                }
-                                TextButton(
-                                    enabled = !busy,
-                                    onClick = { pendingFullAuto = false; confirmFullAuto = false },
-                                ) {
-                                    Text(strings.get(R.string.cancel))
-                                }
-                            }
-                        }
-                    }
-                }
                 ApprovalModeOptionCard(
                     selected = saved.mode == ApprovalMode.STRICT,
                     enabled = !busy,
@@ -203,7 +157,7 @@ internal fun ChatApprovalDialog(host: ThetaApplication, onClose: () -> Unit, onT
                     )
                 }
                 Text(
-                    strings.get(R.string.chat_approval_safety_invariants),
+                    strings.get(R.string.open_autonomy_mode_invariants),
                     Modifier.padding(horizontal = 4.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -31,7 +31,7 @@ class LedgerStorageIndexTest {
             ))
         }
         val store = CountingStore(seed)
-        val ledger = InvocationLedger(store, f.gate, ArgumentsValidator { _, _ -> true })
+        val ledger = InvocationLedger(store, f.gate, ArgumentsValidator { _, _ -> true }, ApprovalPolicy(mode = { ApprovalMode.STRICT }))
         ledger.recoverColdStart("counted-epoch")
         val input = f.input()
         val callId = input.binding.callId
@@ -135,7 +135,8 @@ class LedgerStorageIndexTest {
         assertEquals(done.evidence, f.ledger.get(done.callId)!!.evidence)
     }
 
-    @Test fun retainedTerminalHistoryKeepsGrantsBudgetAndRecoveryBarriers(): Unit = Fixture(maxClaims = 1).use { f ->
+    @Test fun retainedTerminalHistoryKeepsGrantsBudgetAndAutoRecoversColdLoss(): Unit =
+        Fixture(ApprovalPolicy(mode = { ApprovalMode.STRICT }), maxClaims = 1).use { f ->
         val ready = f.approve(f.prepare(f.input(definition(Risk.WRITE))), Decision.ALLOW_ALWAYS)
         val claimed = f.claim(ready)
         assertIs<Mutation.Applied>(f.ledger.complete(ready.callId, claimed.ticket!!.attemptId, Status.SUCCEEDED, "done"))
@@ -149,10 +150,15 @@ class LedgerStorageIndexTest {
         val running = f.claim(f.ready(f.input(chain = "lost-chain")))
         f.reopen("epoch-3")
         val lost = f.ledger.get(running.record.callId)!!
-        assertTrue(lost.recoveryPending)
+        assertEquals(Status.LOST, lost.state)
+        assertFalse(lost.recoveryPending)
         f.reopen("epoch-4")
         assertEquals(lost, f.ledger.get(lost.callId))
+        // Max claims is 1 for lost-chain (the LOST record already consumed its 1 claim).
         val next = f.ready(f.input(chain = "lost-chain"))
         assertIs<Mutation.Blocked>(f.ledger.claimExecution(next.callId, next.revision))
+        // A fresh chain is immediately usable without manual recovery.
+        val fresh = f.ready(f.input(chain = "fresh-chain"))
+        assertIs<Mutation.Applied>(f.ledger.claimExecution(fresh.callId, fresh.revision))
     }
 }

@@ -81,7 +81,7 @@ class ToolOutputTest {
         }
     }
 
-    @Test fun durableRawAndMediaSurvivePendingUnrelatedUpdatesReopenAndLateEvidence() = Fixture().use { f ->
+    @Test fun durableRawAndMediaSurvivePendingUnrelatedUpdatesReopenAndLateEvidence() = Fixture(ApprovalPolicy(mode = { ApprovalMode.STRICT })).use { f ->
         val pending = f.prepare(f.input(definition(source = Source.THIRD_PARTY)))
         assertEquals(Status.WAITING_APPROVAL, pending.state)
         val claimed = f.claim(f.ready(f.input()))

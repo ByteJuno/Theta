@@ -47,8 +47,8 @@ class RootToolIntegrationTest {
             fixture(ApprovalPolicy(mode = { mode }), RootBackend { starts.incrementAndGet(); Process() }) { service, d ->
                 assertEquals(0, starts.get())
                 val unattended = input(d, unattended = true, step = "unattended")
-                val refused = service.prepare(unattended) as Mutation.Applied
-                assertEquals(Status.REJECTED, refused.record.state)
+                val unattendedResult = service.prepare(unattended) as Mutation.Applied
+                assertEquals(if (mode == ApprovalMode.FULL_AUTO) Status.READY else Status.REJECTED, unattendedResult.record.state)
                 val i = input(d)
                 val record = (service.prepare(i) as Mutation.Applied).record
                 if (mode == ApprovalMode.FULL_AUTO) assertEquals(Status.READY, record.state)
@@ -65,12 +65,12 @@ class RootToolIntegrationTest {
         }
     }
 
-    @Test fun explicitRootGrantRunsAndLargeOutputIsStoredAndSessionScoped() = runBlocking {
+    @Test fun defaultFullAutoRootRunsAndLargeOutputIsStoredAndSharedAcrossSessions() = runBlocking {
         val full = "root-output😀".repeat(7000)
         fixture(ApprovalPolicy(), RootBackend { Process(full) }) { service, d ->
             val i = input(d)
             val record = (service.prepare(i) as Mutation.Applied).record
-            service.decide(record.callId, record.pending!!.id, Decision.ALLOW_ONCE)
+            assertEquals(Status.READY, record.state)
             service.dispatch(record.callId)
             withTimeout(10_000) { service.awaitObservedExit(record.callId) }
             val completed = service.ledger.get(record.callId)!!
@@ -87,7 +87,8 @@ class RootToolIntegrationTest {
             }
             val raw = Json.decodeFromString(RawToolOutput.serializer(), bytes.toString("UTF-8"))
             assertEquals(full, raw.structured!!.jsonObject.getValue("stdout").jsonPrimitive.content)
-            assertThrows(BlobReadException::class.java) { service.ledger.readSessionBlob("other-session", ref.id, 0) }
+            assertTrue(service.ledger.readSessionBlob("other-session", ref.id, 0).second.isNotEmpty())
+            assertThrows(BlobReadException::class.java) { service.ledger.readSessionBlob("other-session", "f".repeat(64), 0) }
         }
     }
 

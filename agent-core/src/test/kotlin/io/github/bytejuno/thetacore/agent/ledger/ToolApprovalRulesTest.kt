@@ -6,7 +6,7 @@ import kotlin.test.*
 class ToolApprovalRulesTest {
     @Test fun revocationPreservesAuditSurvivesReopenAndAllowsNewExplicitGrant() {
         val revoked = mutableSetOf<String>()
-        Fixture(ApprovalPolicy(grantRevoked = { it.request.id in revoked })).use { f ->
+        Fixture(ApprovalPolicy(mode = { ApprovalMode.STRICT }, grantRevoked = { it.request.id in revoked })).use { f ->
             val d = definition(Risk.DEVICE_CONTROL)
             val granted = f.approve(f.prepare(f.input(d)), Decision.ALLOW_ALWAYS)
             val receipt = granted.receipts.single()
@@ -73,7 +73,7 @@ class ToolApprovalRulesTest {
 
     @Test fun revokedRuntimeReceiptCannotBeConsumed() {
         var revoked = false
-        Fixture(ApprovalPolicy(grantRevoked = { revoked })).use { f ->
+        Fixture(ApprovalPolicy(mode = { ApprovalMode.STRICT }, grantRevoked = { revoked })).use { f ->
             val claimed = f.claim(f.ready())
             val request = assertIs<Mutation.Applied>(f.ledger.requestRiskUpgrade(
                 claimed.record.callId, claimed.ticket!!.attemptId, Risk.DEVICE_CONTROL, "control",

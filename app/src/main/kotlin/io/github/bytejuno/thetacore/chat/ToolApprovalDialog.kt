@@ -85,6 +85,8 @@ internal fun ToolApprovalDialog(host: ThetaApplication, onClose: () -> Unit) {
                         update { store.setToolRule(key, denied, store.current().riskOverrides[key]) }
                     }, setRisk = { key, risk ->
                         update { store.setToolRule(key, key in store.current().deniedTools, risk) }
+                    }, ask = { key, askBeforeRun ->
+                        update { store.setToolAsk(key, askBeforeRun) }
                     })
                 }
             }
@@ -94,7 +96,8 @@ internal fun ToolApprovalDialog(host: ThetaApplication, onClose: () -> Unit) {
 
 @Composable
 internal fun ToolRulesContent(data: ToolApprovalSnapshot, saved: ChatApprovalSettings, busy: Boolean,
-    revoke: (Pair<String, String>?) -> Unit, deny: (String, Boolean) -> Unit, setRisk: (String, Risk?) -> Unit) {
+    revoke: (Pair<String, String>?) -> Unit, deny: (String, Boolean) -> Unit, setRisk: (String, Risk?) -> Unit,
+    ask: (String, Boolean) -> Unit = { _, _ -> }) {
     val strings = uiStrings()
     var expandedTool by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmRevokeAll by remember(data.grants) { mutableStateOf(false) }
@@ -129,14 +132,18 @@ internal fun ToolRulesContent(data: ToolApprovalSnapshot, saved: ChatApprovalSet
     data.tools.forEach { tool ->
         SettingsCard {
             val denied = tool.toolKey in saved.deniedTools
+            val askBeforeRun = tool.toolKey in saved.askTools
             val risk = saved.riskOverrides[tool.toolKey]
             Row(Modifier.fillMaxWidth().clickable { expandedTool = if (expandedTool == tool.toolKey) null else tool.toolKey }
                 .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text(tool.name, style = MaterialTheme.typography.titleSmall)
-                    Text(strings.get(if (denied) R.string.tool_rules_deny else risk?.let(::riskLabel) ?: R.string.tool_rules_default),
-                        style = MaterialTheme.typography.bodySmall)
+                    Text(strings.get(when {
+                        denied -> R.string.tool_rules_deny
+                        askBeforeRun -> R.string.open_autonomy_tool_ask_summary
+                        else -> risk?.let(::riskLabel) ?: R.string.tool_rules_default
+                    }), style = MaterialTheme.typography.bodySmall)
                 }
                 SettingsStatusBadge(strings.get(riskLabel(tool.declaredRisk)), positive = false)
                 ThetaExpandChevron(expandedTool == tool.toolKey)
@@ -148,6 +155,11 @@ internal fun ToolRulesContent(data: ToolApprovalSnapshot, saved: ChatApprovalSet
                     Text(strings.get(R.string.tool_rules_deny), Modifier.weight(1f))
                     ThetaSwitch(checked = tool.toolKey in saved.deniedTools, enabled = !busy && !saved.rulesUnavailable,
                         onCheckedChange = { deny(tool.toolKey, it) })
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(strings.get(R.string.open_autonomy_tool_ask), Modifier.weight(1f))
+                    ThetaSwitch(checked = askBeforeRun, enabled = !busy && !saved.rulesUnavailable,
+                        onCheckedChange = { ask(tool.toolKey, it) })
                 }
                 Text(strings.get(R.string.tool_rules_minimum_risk), style = MaterialTheme.typography.labelLarge)
                 val choices = listOf<Risk?>(null) + Risk.entries.filter { it >= tool.declaredRisk }

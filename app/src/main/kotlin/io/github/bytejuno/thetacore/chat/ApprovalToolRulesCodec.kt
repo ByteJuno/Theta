@@ -12,6 +12,7 @@ internal object ApprovalToolRulesCodec {
             put("version", 1)
             put("revoked", JsonArray(settings.revokedReceipts.sorted().map(::JsonPrimitive)))
             put("denied", JsonArray(settings.deniedTools.sorted().map(::JsonPrimitive)))
+            put("ask", JsonArray(settings.askTools.sorted().map(::JsonPrimitive)))
             put("risks", buildJsonObject { settings.riskOverrides.toSortedMap().forEach { (key, risk) -> put(key, risk.name) } })
         }
         // The byte-stream overload escapes UTF-16 code units, including unpaired surrogates
@@ -38,6 +39,7 @@ internal object ApprovalToolRulesCodec {
         return base.copy(
             revokedReceipts = strings("revoked"),
             deniedTools = strings("denied").also { require(it.all { key -> '/' in key }) },
+            askTools = if ("ask" in rules) strings("ask").also { require(it.all { key -> '/' in key }) } else emptySet(),
             riskOverrides = rules.getValue("risks").jsonObject.mapValues { (key, value) ->
                 require('/' in key && key.length <= 4096)
                 Risk.valueOf(value.jsonPrimitive.content)

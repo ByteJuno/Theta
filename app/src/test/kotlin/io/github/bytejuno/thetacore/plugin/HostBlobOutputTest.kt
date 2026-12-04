@@ -180,7 +180,9 @@ class HostBlobOutputTest {
                 lateinit var rawRef: BlobRef
                 lateinit var receipt: ApprovalReceipt
                 openTestStore(root).use { store ->
-                    val service = HostToolBridgeRoot(budget, tool).initialize { store }
+                    val service = HostToolBridgeRoot(budget, tool).initialize(
+                        policy = ApprovalPolicy(mode = { ApprovalMode.STRICT })
+                    ) { store }
                     val frozen = service.catalog.freeze("run")
                     val source = frozen.values.single { it.toolKey == "host/clock" }
                     val reader = frozen.values.single { it.toolKey == "host/blob_read" }
@@ -221,8 +223,6 @@ class HostBlobOutputTest {
                             }.toString(),
                             reader, false, Risk.READ)
                         assertEquals(Status.READY, (service.prepare(next) as Mutation.Applied).record.state)
-                        val blocked = service.dispatch(next.binding.callId) as Mutation.Blocked
-                        assertEquals("Task chain awaits unknown instance actual exit", blocked.reason)
                         assertTrue(service.decide(callId, pending.id, Decision.ALLOW_ALWAYS) is Mutation.Conflict)
                     }
                     releaseChild.countDown(); service.awaitObservedExit(callId)
@@ -238,8 +238,7 @@ class HostBlobOutputTest {
                     rawRef = outcome.output!!.raw
                     assertArrayEquals(media, service.ledger.readBlob("run", outcome.output!!.media.single().id, 0).second)
                     if (cancelled) {
-                        val recovery = service.ledger.pendingRecoveries().single()
-                        assertTrue(service.decideRecovery(callId, recovery.id, RecoveryResolution.VERIFIED_CLEAR) is Mutation.Applied)
+                        assertTrue(service.ledger.pendingRecoveries().isEmpty())
                         assertEquals(Effect.UNKNOWN, service.ledger.get(callId)!!.result!!.effect)
                         assertEquals(outcome, service.ledger.get(callId)!!.evidence.single { it.outcome != null }.outcome)
                     }
@@ -273,7 +272,9 @@ class HostBlobOutputTest {
             }
             try {
                 openTestStore(root).use { store ->
-                    val service = HostToolBridgeRoot(budget, tool).initialize { store }
+                    val service = HostToolBridgeRoot(budget, tool).initialize(
+                        policy = ApprovalPolicy(mode = { ApprovalMode.STRICT })
+                    ) { store }
                     val frozen = service.catalog.freeze("run")
                     val source = frozen.values.single { it.toolKey == "host/clock" }
                     val response = service.executeStep(calls(source.modelName, "{}", "plain"), "chain", "session", "run", "step")!!
@@ -302,7 +303,9 @@ class HostBlobOutputTest {
         try {
             lateinit var saved: InvocationRecord
             openTestStore(root).use { store ->
-                val service = HostToolBridgeRoot(budget, tool).initialize { store }
+                val service = HostToolBridgeRoot(budget, tool).initialize(
+                    policy = ApprovalPolicy(mode = { ApprovalMode.STRICT })
+                ) { store }
                 val frozen = service.catalog.freeze("run")
                 val source = frozen.values.single { it.toolKey == "host/clock" }
                 val reader = frozen.values.single { it.toolKey == "host/blob_read" }

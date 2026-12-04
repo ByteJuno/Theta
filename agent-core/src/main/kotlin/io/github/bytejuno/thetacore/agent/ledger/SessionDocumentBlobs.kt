@@ -74,6 +74,24 @@ class SessionDocumentBlobs(private val database: AgentDatabase) {
         checkedContent(ref) { ref to readRange(ref, offset, limit) }
     }
 
+    fun readAny(id: String, offset: Long, limit: Int = 8192): Pair<BlobRef, ByteArray>? = database.access {
+        val ref = db.prepare("SELECT session_id,hash,mime,size,chunks_hash FROM document_blobs WHERE id=? ORDER BY session_id").use {
+            it.bindText(1, id)
+            var found: BlobRef? = null
+            while (it.step()) {
+                if (!database.isSessionDeleted(it.getText(0))) {
+                    found = BlobRef(id, it.getText(2), it.getLong(3), it.getText(1), it.getText(4).takeIf(String::isNotEmpty))
+                    break
+                }
+            }
+            found ?: return@access null
+        }
+        if (offset !in 0..ref.sizeBytes || limit !in 1..8192)
+            throw BlobReadException("Invalid result range: offset must be within the content and limit must be 1..8192 bytes.")
+        rejectQuarantined(ref)
+        checkedContent(ref) { ref to readRange(ref, offset, limit) }
+    }
+
     private fun rejectQuarantined(ref: BlobRef) {
         if (db.prepare("SELECT 1 FROM quarantined_contents WHERE hash=?").use {
             it.bindText(1, ref.contentHash); it.step()

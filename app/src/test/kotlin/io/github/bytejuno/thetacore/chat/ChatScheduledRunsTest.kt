@@ -17,7 +17,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ChatScheduledRunsTest {
-    @Test fun scheduledKernelRejectsWriteControlAndRootEvenInFullAuto() = runBlocking {
+    @Test fun scheduledKernelAllowsAllRisksInFullAutoAndRejectsOptInAskOrDeny() = runBlocking {
         for (risk in listOf(ToolRisk.READ, ToolRisk.WRITE, ToolRisk.DEVICE_CONTROL, ToolRisk.ROOT)) {
             val root = Files.createTempDirectory("scheduled-kernel").toFile()
             val store = AndroidAgentStore.open(root, BundledSQLiteDriver())
@@ -54,13 +54,49 @@ class ChatScheduledRunsTest {
                     ChatPromptSnapshot(persona = DataPersona("bound", "Bound", "Bound persona")), ChatTaskPresence.None), { true }, { session = it }) }
                 assertNotNull(session)
                 assertTrue(owner.state.value.records.values.all { it.input.unattended })
-                assertEquals(if (risk == ToolRisk.READ) 1 else 0, calls.get())
-                assertEquals(if (risk == ToolRisk.READ) ScheduledStatus.COMPLETE else ScheduledStatus.ATTENTION, outcome.status)
+                assertEquals(1, calls.get())
+                assertEquals(ScheduledStatus.COMPLETE, outcome.status)
                 assertFalse(owner.state.value.active)
                 owner.newSession().join() // Release the owner's history lease before reopening it.
                 assertTrue(store.records().filter { it.input.sessionId == session }.all { it.input.unattended })
                 store.openHistory(session!!).use { disk -> assertTrue(disk.page(null, 20).messages.isNotEmpty()) }
             } finally { scope.coroutineContext[Job]!!.cancelAndJoin(); budget.close(); store.close() }
         }
+        // Opt-in askTools still rejects in unattended scheduled runs.
+        val root = Files.createTempDirectory("scheduled-ask-optin").toFile()
+        val store = AndroidAgentStore.open(root, BundledSQLiteDriver())
+        val budget = PluginExecutionBudget()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val calls = AtomicInteger()
+        val tool = object : Tool {
+            override val id = "clock"
+            override val spec = ToolSpec(id, "Task fixture", buildJsonObject { put("type", "object") }, risk = ToolRisk.WRITE)
+            override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult { calls.incrementAndGet(); return ToolResult("ok", effect = ToolEffect.NONE) }
+        }
+        val host = HostToolBridgeRoot(budget, tool).initialize(
+            policy = ApprovalPolicy(mode = { ApprovalMode.FULL_AUTO }, askTools = { setOf("host/clock") })
+        ) { store }
+        val turns = AtomicInteger()
+        val model = object : ModelProvider {
+            override fun executionMode(request: ChatRequest) = ModelExecutionMode.GENERATION_ONLY
+            override fun chat(request: ChatRequest, auth: Credentials) = flow {
+                emit(Events.started("task", request.model))
+                if (turns.incrementAndGet() == 1) {
+                    emit(Events.toolStart(0, "wire", "host_clock")); emit(Events.toolDelta(0, "{}")); emit(Events.end(0))
+                    emit(Events.finished(FinishReason.TOOL_CALLS))
+                } else {
+                    emit(Events.text(0, "Done")); emit(Events.end(0)); emit(Events.finished(FinishReason.STOP))
+                }
+            }
+        }
+        val snapshot = OpenAiRunSnapshot(OpenAiProviderSettings("test", "https://example.invalid/v1", "scheduled"), ApiKeyCredentials("test"))
+        val owner = ChatSessionOwner(scope, { host }, { error("Interactive model must not be used") },
+            targetForRun = { ModelTarget("test", model, Credentials { "test" }) })
+        try {
+            val outcome = withTimeout(10_000) { owner.scheduledRuns.run("Write", ScheduledChatContext(snapshot,
+                ChatPromptSnapshot(), ChatTaskPresence.None), { true }, {}) }
+            assertEquals(0, calls.get())
+            assertEquals(ScheduledStatus.ATTENTION, outcome.status)
+        } finally { scope.coroutineContext[Job]!!.cancelAndJoin(); budget.close(); store.close() }
     }
 }

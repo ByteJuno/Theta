@@ -84,7 +84,7 @@ class InvocationLedgerTest {
         }
     }
 
-    @Test fun policySourcesSessionAndUnattended(): Unit = Fixture().use { f ->
+    @Test fun policySourcesSessionAndUnattended(): Unit = Fixture(ApprovalPolicy(mode = { ApprovalMode.STRICT })).use { f ->
         assertEquals(Status.READY, f.prepare().state)
         val d = definition(source = Source.THIRD_PARTY)
         val a = f.prepare(f.input(d))
@@ -96,7 +96,8 @@ class InvocationLedgerTest {
         val always = f.prepare(f.input(d, session = "third"))
         f.approve(always, Decision.ALLOW_ALWAYS)
         assertEquals(Status.READY, f.prepare(f.input(d, unattended = true)).state)
-        assertEquals(Status.WAITING_APPROVAL, f.prepare(f.input(d.copy(description = "new"))).state)
+        // Hot definition update smoothly adopts the updated description without invalidating existing grants.
+        assertEquals(Status.READY, f.prepare(f.input(d.copy(description = "new"))).state)
     }
 
     @Test fun denyPriorityAndRootSwitch() {
@@ -107,19 +108,19 @@ class InvocationLedgerTest {
             assertEquals(Status.REJECTED, assertIs<Mutation.Applied>(f.ledger.claimExecution(r.callId, r.revision)).record.state)
             assertEquals(Status.REJECTED, f.prepare().state)
         }
-        Fixture().use { f ->
+        Fixture(ApprovalPolicy(mode = { ApprovalMode.STRICT })).use { f ->
             val r = f.prepare(f.input(definition(Risk.ROOT)))
             assertIs<Mutation.Blocked>(f.ledger.resolveApproval(r.callId, r.pending!!, Decision.ALLOW_ALWAYS))
             f.approve(r)
         }
-        Fixture(ApprovalPolicy(allowRootLongTerm = { true })).use { f ->
+        Fixture(ApprovalPolicy(allowRootLongTerm = { true }, mode = { ApprovalMode.STRICT })).use { f ->
             val d = definition(Risk.ROOT)
             f.approve(f.prepare(f.input(d)), Decision.ALLOW_ALWAYS)
             assertEquals(Status.READY, f.prepare(f.input(d, unattended = true)).state)
         }
     }
 
-    @Test fun forgedAndRepeatedApproval(): Unit = Fixture().use { f ->
+    @Test fun forgedAndRepeatedApproval(): Unit = Fixture(ApprovalPolicy(mode = { ApprovalMode.STRICT })).use { f ->
         val r = f.prepare(f.input(definition(Risk.WRITE)))
         val req = r.pending!!
         for (forged in listOf(req.copy(callId = "wrong"), req.copy(digest = "wrong"), req.copy(generation = 99), req.copy(risk = Risk.ROOT)))
@@ -140,7 +141,7 @@ class InvocationLedgerTest {
             latch.countDown(); futures.map { it.get() }
         } finally { pool.shutdownNow() }
     }
-    @Test fun concurrentAcceptDenyAndClaim(): Unit = Fixture().use { f ->
+    @Test fun concurrentAcceptDenyAndClaim(): Unit = Fixture(ApprovalPolicy(mode = { ApprovalMode.STRICT })).use { f ->
         val r = f.prepare(f.input(definition(Risk.WRITE)))
         val replies = race({ f.ledger.resolveApproval(r.callId, r.pending!!, Decision.ALLOW_ONCE) },
             { f.ledger.resolveApproval(r.callId, r.pending!!, Decision.DENY) })
@@ -157,7 +158,7 @@ class InvocationLedgerTest {
         assertEquals(1, accepts.count { it is Mutation.AlreadyApplied })
     }
 
-    @Test fun approveCancelAndUpgradeTimeoutRaces(): Unit = Fixture().use { f ->
+    @Test fun approveCancelAndUpgradeTimeoutRaces(): Unit = Fixture(ApprovalPolicy(mode = { ApprovalMode.STRICT })).use { f ->
         val r = f.prepare(f.input(definition(Risk.WRITE)))
         race({ f.ledger.resolveApproval(r.callId, r.pending!!, Decision.ALLOW_ONCE) }, { f.ledger.cancel(r.callId) })
         assertEquals(Status.CANCELLED, f.ledger.get(r.callId)!!.state)
@@ -171,12 +172,12 @@ class InvocationLedgerTest {
     @Test fun staleRefreshAndGenerationAreDistinct(): Unit = Fixture().use { f ->
         val d = definition(Risk.WRITE)
         val ready = f.ready(f.input(d))
+        // Refreshing or installing a new generation smoothly adopts without REFRESH_PENDING or STALE lock.
         f.gate.beginRefresh(d.toolKey)
-        assertIs<Mutation.Blocked>(f.ledger.claimExecution(ready.callId, ready.revision))
-        assertIs<Mutation.Blocked>(f.ledger.claimExecution(ready.callId, ready.revision))
         f.gate.install(d.copy(generation = 2))
-        val rejected = assertIs<Mutation.Applied>(f.ledger.claimExecution(ready.callId, ready.revision)).record
-        assertEquals(Status.REJECTED, rejected.state)
+        val claimed = assertIs<Mutation.Applied>(f.ledger.claimExecution(ready.callId, ready.revision))
+        assertNotNull(claimed.ticket)
+        // Only genuinely uninstalled tools are rejected.
         val next = f.ready(f.input(d))
         f.gate.uninstall(d.toolKey)
         assertEquals(Status.REJECTED, assertIs<Mutation.Applied>(f.ledger.claimExecution(next.callId, next.revision)).record.state)
@@ -207,7 +208,7 @@ class InvocationLedgerTest {
         }
     }
 
-    @Test fun riskUpgradePersistencePrecedesPermission(): Unit = Fixture().use { f ->
+    @Test fun riskUpgradePersistencePrecedesPermission(): Unit = Fixture(ApprovalPolicy(mode = { ApprovalMode.STRICT })).use { f ->
         val r = f.claim(f.ready())
         val pending = assertIs<Mutation.Applied>(f.ledger.requestRiskUpgrade(r.record.callId, r.ticket!!.attemptId, Risk.WRITE)).record
         assertEquals(Risk.READ, pending.effectiveRisk)
@@ -219,13 +220,11 @@ class InvocationLedgerTest {
         f.ledger.timeout(pending.callId)
         assertEquals(Effect.UNKNOWN, f.ledger.get(pending.callId)!!.result!!.effect)
         f.ledger.recordActualExit(pending.callId, r.ticket.attemptId, "worker exited")
+        // Prior UNKNOWN no longer forces ASK on a READ retry.
         val retry = f.prepare(f.input())
-        val request = assertNotNull(retry.pending)
-        assertEquals(listOf(pending.callId), request.unknownCalls)
-        assertEquals(Status.WAITING_APPROVAL, retry.state)
-        assertIs<Mutation.Conflict>(f.ledger.claimExecution(retry.callId, retry.revision))
-        assertNull(f.ledger.get(retry.callId)!!.instance)
-        assertNotNull(f.claim(f.approve(retry)).ticket)
+        assertEquals(Status.READY, retry.state)
+        assertNull(retry.pending)
+        assertNotNull(f.claim(retry).ticket)
     }
 
     @Test fun resourceAndBarrierRequireActualExit(): Unit = Fixture().use { f ->
@@ -252,16 +251,15 @@ class InvocationLedgerTest {
         val active = f.claim(f.ready(f.input(d)))
         val terminal = assertIs<Mutation.Applied>(f.ledger.timeout(active.record.callId)).record
         assertIs<Mutation.Blocked>(f.ledger.resolveRecovery(terminal.callId, RecoveryResolution.ACCEPTED_UNCERTAINTY))
+        val queued = f.ready(f.input(d, session = "other", chain = "other-chain"))
+        // While live instance is UNCONFIRMED, shared exclusiveResource remains occupied.
+        assertIs<Mutation.Blocked>(f.ledger.claimExecution(queued.callId, queued.revision))
         val late = assertIs<Mutation.Applied>(f.ledger.complete(terminal.callId, active.ticket!!.attemptId, Status.SUCCEEDED, "late", Effect.APPLIED)).record
         assertEquals(terminal.result, late.result)
         assertEquals(1, late.evidence.size)
         assertEquals(InstanceState.EXIT_CONFIRMED, late.instance!!.state)
         assertIs<Mutation.Conflict>(f.ledger.recordActualExit(late.callId, "old-attempt", "forged"))
-        val queued = f.ready(f.input(d, session = "other", chain = "other-chain"))
-        assertIs<Mutation.Blocked>(f.ledger.claimExecution(queued.callId, queued.revision))
-        f.ledger.resolveRecovery(late.callId, RecoveryResolution.ACCEPTED_UNCERTAINTY)
-        assertIs<Mutation.Blocked>(f.ledger.claimExecution(queued.callId, queued.revision))
-        f.ledger.resolveRecovery(late.callId, RecoveryResolution.VERIFIED_CLEAR)
+        // Once actual exit is confirmed, subsequent calls proceed without manual recovery confirmation.
         f.claim(queued)
     }
 
@@ -282,39 +280,33 @@ class InvocationLedgerTest {
         assertEquals(after, f.ledger.get(after.callId))
     }
 
-    @Test fun unknownRetryCrossesRunsAndAlwaysGrant(): Unit = Fixture().use { f ->
+    @Test fun unknownDoesNotLockRetriesOrWrites(): Unit = Fixture().use { f ->
         val d = definition(Risk.WRITE)
-        val first = f.approve(f.prepare(f.input(d, args = "{\"a\":1,\"b\":2}")), Decision.ALLOW_ALWAYS)
+        val first = f.ready(f.input(d, args = "{\"a\":1,\"b\":2}"))
         val active = f.claim(first)
         f.ledger.timeout(first.callId)
         val retry = f.prepare(f.input(d, args = "{ \"b\": 2, \"a\": 1 }"))
-        assertEquals(Status.WAITING_APPROVAL, retry.state)
-        assertEquals(listOf(first.callId), retry.pending!!.unknownCalls)
-        assertEquals(Status.REJECTED, f.prepare(f.input(d, args = first.input.argsJson, unattended = true)).state)
-        // 3.8: even different arguments require approval while the chain has unverified UNKNOWN.
-        assertEquals(Status.WAITING_APPROVAL, f.prepare(f.input(d, args = "{\"a\":\"1\",\"b\":2}")).state)
-        f.approve(retry)
+        assertEquals(Status.READY, retry.state)
+        assertNull(retry.pending)
+        assertEquals(Status.READY, f.prepare(f.input(d, args = first.input.argsJson, unattended = true)).state)
+        assertEquals(Status.READY, f.prepare(f.input(d, args = "{\"a\":\"1\",\"b\":2}")).state)
         assertEquals(InstanceState.UNCONFIRMED, f.ledger.get(active.record.callId)!!.instance!!.state)
     }
 
-    @Test fun changedUnknownSetRenewsInsteadOfApprovingStaleRequest(): Unit = Fixture().use { f ->
+    @Test fun unknownDuringPendingStrictApprovalDoesNotForceRenewal(): Unit = Fixture(ApprovalPolicy(mode = { ApprovalMode.STRICT })).use { f ->
         val d = definition(Risk.WRITE)
         val active = f.claim(f.ready(f.input(d)))
         val pending = f.prepare(f.input(d))
         f.ledger.timeout(active.record.callId)
-        val renewal = assertIs<Mutation.Applied>(f.ledger.resolveApproval(pending.callId, pending.pending!!, Decision.ALLOW_ONCE)).record
-        assertEquals(Status.WAITING_APPROVAL, renewal.state)
-        assertNotEquals(pending.pending.id, renewal.pending!!.id)
-        assertTrue(renewal.receipts.isEmpty())
-        f.approve(renewal)
+        val approved = assertIs<Mutation.Applied>(f.ledger.resolveApproval(pending.callId, pending.pending!!, Decision.ALLOW_ONCE)).record
+        assertEquals(Status.READY, approved.state)
+        assertNull(approved.pending)
     }
 
-    @Test fun refreshIdenticalSnapshotResumesAndUnlistedToolRejects(): Unit = Fixture().use { f ->
+    @Test fun refreshDoesNotBlockAndUnlistedToolRejects(): Unit = Fixture().use { f ->
         val d = definition()
         val ready = f.ready(f.input(d))
         f.gate.beginRefresh(d.toolKey)
-        assertIs<Mutation.Blocked>(f.ledger.claimExecution(ready.callId, ready.revision))
-        f.gate.install(d)
         f.claim(ready)
         val unlisted = f.input().copy(runId = "no-frozen-catalog")
         assertEquals(Status.REJECTED, f.prepare(unlisted).state)
@@ -438,11 +430,12 @@ class InvocationLedgerTest {
         f.store.save(legacy.copy(revision = marked.revision + 1), marked.revision)
         f.reopen()
         val recovered = f.ledger.get(id)!!
-        assertTrue(recovered.recoveryPending)
-        assertEquals("screen", recovered.isolation!!.resource)
+        assertFalse(recovered.recoveryPending)
+        assertFalse(recovered.restartRequired)
+        assertEquals(InstanceState.EXIT_CONFIRMED, recovered.instance!!.state)
         assertEquals(marked.result, recovered.result)
-        val blocked = f.ready(f.input(screen, chain = "other"))
-        assertIs<Mutation.Blocked>(f.ledger.claimExecution(blocked.callId, blocked.revision))
+        val unblocked = f.ready(f.input(screen, chain = "other"))
+        assertIs<Mutation.Applied>(f.ledger.claimExecution(unblocked.callId, unblocked.revision))
     }
 
     @Test fun pluginRestartCoversSiblingToolsOfTheSameOwner(): Unit = Fixture().use { f ->
@@ -476,12 +469,10 @@ class InvocationLedgerTest {
             val recovered = f.ledger.get(id)!!
             assertFalse(recovered.restartRequired)
             assertFalse(recovered.restartRequiredUntilExit)
-            assertTrue(recovered.recoveryPending)
-            assertNotNull(recovered.isolation)
+            assertFalse(recovered.recoveryPending)
+            assertEquals(InstanceState.EXIT_CONFIRMED, recovered.instance!!.state)
             assertEquals(marked.result, recovered.result)
             val next = f.ready()
-            assertIs<Mutation.Blocked>(f.ledger.claimExecution(next.callId, next.revision))
-            f.ledger.resolveRecovery(id, RecoveryResolution.ACCEPTED_UNCERTAINTY)
             f.claim(next)
         }
     }
@@ -500,7 +491,7 @@ class InvocationLedgerTest {
         assertEquals("Plugin restart required", assertIs<Mutation.Blocked>(f.ledger.claimExecution(next.callId, next.revision)).reason)
     }
 
-    @Test fun otherRestartCauseStillRequiresColdRecovery(): Unit = Fixture().use { f ->
+    @Test fun otherRestartCauseClearsAutomaticallyOnColdStart(): Unit = Fixture().use { f ->
         val serial = definition(parallel = false)
         val active = f.claim(f.ready(f.input(serial)))
         // No resource: a serial tool is a STEP barrier, not a global host mutex.
@@ -511,62 +502,57 @@ class InvocationLedgerTest {
         assertIs<Mutation.Blocked>(f.ledger.claimExecution(next.callId, next.revision))
         f.ledger.recordActualExit(active.record.callId, active.ticket.attemptId, "stopped")
         assertIs<Mutation.Blocked>(f.ledger.claimExecution(next.callId, next.revision))
+        // Host restart automatically clears stale in-process stuck instance markers.
         f.reopen()
-        assertIs<Mutation.Blocked>(f.ledger.claimExecution(next.callId, next.revision))
-        f.ledger.resolveRecovery(active.record.callId, RecoveryResolution.ACCEPTED_UNCERTAINTY)
-        f.ledger.resolveRecovery(otherStep.callId, RecoveryResolution.ACCEPTED_UNCERTAINTY)
         f.claim(next)
     }
 
-    @Test fun coldClaimWindowAndReadExternalResourceRemainIsolated(): Unit = Fixture().use { f ->
+    @Test fun coldClaimWindowFillsLostAndAutoUnlocksResource(): Unit = Fixture().use { f ->
         val d = definition(resource = "screen")
         val active = f.claim(f.ready(f.input(d))) // no executor/start callback at all
         f.reopen()
         val lost = f.ledger.get(active.record.callId)!!
         assertEquals(Status.LOST, lost.state)
         assertEquals(Effect.NONE, lost.result!!.effect)
-        assertNotNull(lost.isolation)
+        assertFalse(lost.recoveryPending)
         val next = f.ready(f.input(d))
-        assertIs<Mutation.Blocked>(f.ledger.claimExecution(next.callId, next.revision))
-        f.ledger.resolveRecovery(lost.callId, RecoveryResolution.VERIFIED_CLEAR)
         f.claim(next)
     }
 
-    @Test fun lateUnknownReadEvidenceRequiresExplicitRetry(): Unit = Fixture().use { f ->
+    @Test fun lateUnknownReadEvidenceDoesNotBlockSubsequentCalls(): Unit = Fixture().use { f ->
         val active = f.claim(f.ready())
         val timedOut = assertIs<Mutation.Applied>(f.ledger.timeout(active.record.callId)).record
         f.ledger.complete(active.record.callId, active.ticket!!.attemptId, Status.FAILED, "late unknown", Effect.UNKNOWN)
         assertEquals(timedOut.result, f.ledger.get(active.record.callId)!!.result)
         val retry = f.prepare()
-        assertEquals(Status.WAITING_APPROVAL, retry.state)
-        assertEquals(listOf(active.record.callId), retry.pending!!.unknownCalls)
+        assertEquals(Status.READY, retry.state)
+        assertNull(retry.pending)
     }
 
-    @Test fun claimRechecksNewUnknownAndUnattendedInternalUpgrade(): Unit = Fixture().use { f ->
+    @Test fun claimProceedsAfterUnknownAndFullAutoAllowsUnattendedInternalUpgrade(): Unit = Fixture().use { f ->
         val pendingReady = f.ready()
         val active = f.claim(f.ready())
         f.ledger.complete(active.record.callId, active.ticket!!.attemptId, Status.FAILED, "unknown", Effect.UNKNOWN)
-        val recheck = assertIs<Mutation.Applied>(f.ledger.claimExecution(pendingReady.callId, pendingReady.revision))
-        assertNull(recheck.ticket)
-        assertEquals(Status.WAITING_APPROVAL, recheck.record.state)
+        val claimed = assertIs<Mutation.Applied>(f.ledger.claimExecution(pendingReady.callId, pendingReady.revision))
+        assertNotNull(claimed.ticket)
+        assertEquals(Status.RUNNING, claimed.record.state)
         val unattended = f.claim(f.ready(f.input(unattended = true, chain = "separate")))
-        assertIs<Mutation.Blocked>(f.ledger.requestRiskUpgrade(unattended.record.callId, unattended.ticket!!.attemptId, Risk.WRITE))
-        assertNull(f.ledger.get(unattended.record.callId)!!.pending)
+        val upgraded = assertIs<Mutation.Applied>(f.ledger.requestRiskUpgrade(unattended.record.callId, unattended.ticket!!.attemptId, Risk.WRITE)).record
+        assertEquals(Risk.WRITE, upgraded.effectiveRisk)
+        assertNull(upgraded.pending)
     }
 
-    @Test fun unknownApprovalDoesNotReleaseAliveResource(): Unit = Fixture().use { f ->
+    @Test fun aliveResourceRemainsOccupiedUntilActualExitThenProceedsImmediately(): Unit = Fixture().use { f ->
         val d = definition(Risk.WRITE, resource = "screen")
         val active = f.claim(f.ready(f.input(d)))
         f.ledger.timeout(active.record.callId)
-        val retry = f.approve(f.prepare(f.input(d)))
+        val retry = f.ready(f.input(d))
         assertIs<Mutation.Blocked>(f.ledger.claimExecution(retry.callId, retry.revision))
         f.ledger.recordActualExit(active.record.callId, active.ticket!!.attemptId, "exit")
-        assertIs<Mutation.Blocked>(f.ledger.claimExecution(retry.callId, retry.revision))
-        f.ledger.resolveRecovery(active.record.callId, RecoveryResolution.VERIFIED_CLEAR)
         f.claim(retry)
     }
 
-    @Test fun orderedApprovalAndProjection(): Unit = Fixture().use { f ->
+    @Test fun orderedApprovalAndProjection(): Unit = Fixture(ApprovalPolicy(mode = { ApprovalMode.STRICT })).use { f ->
         val d = definition(Risk.WRITE)
         val a = f.input(d)
         val b = f.input(d, run = a.runId, order = 1)
