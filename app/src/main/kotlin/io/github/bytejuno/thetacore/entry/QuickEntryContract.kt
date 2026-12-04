@@ -6,6 +6,9 @@ import android.content.Intent
 /** Version 1 is a UI-only wakeup contract; it never carries a tool command or session ID. */
 object QuickEntryContract {
     const val ACTION_QUICK_ASK = "io.github.bytejuno.thetacore.action.QUICK_ASK"
+    const val EXTRA_INITIAL_TEXT = "io.github.bytejuno.thetacore.extra.INITIAL_TEXT"
+    const val EXTRA_AUTO_SEND = "io.github.bytejuno.thetacore.extra.AUTO_SEND"
+    const val EXTRA_AUTO_START_VOICE = "io.github.bytejuno.thetacore.extra.AUTO_START_VOICE"
     internal const val ACTION_INTERNAL = "io.github.bytejuno.thetacore.action.INTERNAL_QUICK_ASK"
     internal const val ACTION_FULL_CHAT = "io.github.bytejuno.thetacore.action.FULL_CHAT"
     internal const val SAVED_FULL_CHAT_REQUEST = "full_chat_request"
@@ -14,6 +17,25 @@ object QuickEntryContract {
     internal const val CAPTURE_TOOL = "host/screen_capture"
 
     internal fun internalIntent(context: Context) = Intent(context, QuickAskActivity::class.java).setAction(ACTION_INTERNAL)
+
+    internal fun extractWakeupRequest(
+        intent: Intent?,
+        requestId: Int,
+        defaultAutoStartVoice: Boolean = false,
+    ): WakeupRequest? {
+        if (intent == null) return null
+        val initialText = intent.getStringExtra(EXTRA_INITIAL_TEXT)?.takeIf { it.isNotEmpty() }
+            ?: if (intent.action == Intent.ACTION_ASSIST) intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotEmpty() } else null
+        val autoSend = intent.getBooleanExtra(EXTRA_AUTO_SEND, false)
+        val autoStartVoice = intent.getBooleanExtra(EXTRA_AUTO_START_VOICE, false) || defaultAutoStartVoice
+        if (initialText == null && !autoStartVoice) return null
+        return WakeupRequest(
+            id = requestId,
+            initialText = initialText,
+            autoSend = autoSend,
+            autoStartVoice = autoStartVoice,
+        )
+    }
 
     internal fun accepts(context: Context, action: String?, caller: String?): Boolean = when (action) {
         Intent.ACTION_ASSIST, Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> true

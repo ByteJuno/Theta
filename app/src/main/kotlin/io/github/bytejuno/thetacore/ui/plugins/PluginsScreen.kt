@@ -50,6 +50,7 @@ internal fun PluginsScreen(
     onUninstallData: (ManagedDataRecord) -> Unit, onToggle: (ManagedPlugin) -> Unit,
     onUninstall: (ManagedPlugin) -> Unit, onRollback: (ManagedPlugin) -> Unit,
     onRemoveRejected: (String) -> Unit,
+    onReenableHook: (String) -> Unit = {},
     scrollState: ScrollState = rememberScrollState(),
 ) {
     val strings = uiStrings()
@@ -82,12 +83,24 @@ internal fun PluginsScreen(
                         text = { Text(strings.get(label), fontWeight = if (discovering == (position == 1)) FontWeight.Bold else FontWeight.Normal) })
                 }
             }
-            val inventory = marketInventory(plugins, dataInventory, dataRecoveryBlocked)
+            val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
+            val publishedHooks by io.github.bytejuno.thetacore.hook.HookHost.publishedHooks.collectAsState()
+            LaunchedEffect(context) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    io.github.bytejuno.thetacore.hook.HookHost.loadRegistry(context)
+                }
+            }
+            val inventory = marketInventory(plugins, dataInventory, dataRecoveryBlocked, publishedHooks)
             val notices = marketNotices(manager, inventory)
             val reenable: (MarketInventoryItem) -> Unit = { item ->
-                if (item.type == io.github.bytejuno.thetacore.plugin.market.MarketPluginType.CODE)
-                    plugins.find { it.manifest.id == item.id && !it.enabled }?.let(onToggle)
-                else dataInventory.find { it.id == item.id && !it.state.enabled }?.let(onToggleData)
+                when (item.type) {
+                    io.github.bytejuno.thetacore.plugin.market.MarketPluginType.CODE ->
+                        plugins.find { it.manifest.id == item.id && !it.enabled }?.let(onToggle)
+                    io.github.bytejuno.thetacore.plugin.market.MarketPluginType.DATA ->
+                        dataInventory.find { it.id == item.id && !it.state.enabled }?.let(onToggleData)
+                    io.github.bytejuno.thetacore.plugin.market.MarketPluginType.HOOK ->
+                        onReenableHook(item.id)
+                }
             }
             ThetaSelectionFade(discovering to filter, Modifier.weight(1f).fillMaxWidth()) {
                 if (discovering) {

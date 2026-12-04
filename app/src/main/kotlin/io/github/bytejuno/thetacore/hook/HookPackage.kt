@@ -2,8 +2,10 @@ package io.github.bytejuno.thetacore.hook
 
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ApplicationInfo
-import android.telecom.TelecomManager
+import android.content.SharedPreferences
+import android.net.Uri
+import android.provider.Settings
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.InputStream
 import java.security.MessageDigest
@@ -12,25 +14,139 @@ import java.util.zip.ZipInputStream
 internal const val HOOK_TARGET = "io.github.bytejuno.thetacore.sample.hooktarget"
 internal const val HOOK_GROUP = "theta-hook-s1"
 internal const val HOOK_LIMIT = 8 * 1024 * 1024
+internal const val HOOK_TARGET_MAX_LENGTH = 200
+internal const val HOOK_SLOTS_KEY = "slot.targets"
 
-/** Deliberately one explicit ordinary-app allowlist entry for this S1 slice. */
+internal fun hookSlotSelectionKey(target: String): String = "slot.selection.$target"
+internal fun hookSlotEnabledKey(target: String): String = "slot.enabled.$target"
+
+/**
+ * Open Hook target policy (docs/DESIGN.md §9): no hardcoded package blacklists and no FLAG_SYSTEM
+ * rejection. Scope control belongs strictly to the user in LSPosed Manager. Only basic syntactic
+ * and bounds validation is applied to prevent malformed keys or path traversal.
+ */
 internal object HookTargetPolicy {
+    private val SAFE_TARGET_PATTERN = Regex("[A-Za-z][A-Za-z0-9_.:-]{0,199}")
+
     fun check(context: Context, target: String) {
-        require(target == HOOK_TARGET) { "S1 only admits the dedicated Hook target" }
-        val pm = context.packageManager
-        val info = pm.getApplicationInfo(target, 0)
-        require(info.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0) {
-            "System applications are not Hook targets"
-        }
-        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-        val homes = pm.queryIntentActivities(home, 0).map { it.activityInfo.packageName }
-        val dialer = context.getSystemService(TelecomManager::class.java)?.defaultDialerPackage
-        require(target !in homes && target != dialer && target != context.packageName.takeIf { it != HOOK_TARGET }) {
-            "Recovery-critical target rejected"
-        }
-        // The exact ordinary sample allowlist excludes self, system_server, settings,
-        // SystemUI, phone and every framework manager without guessing manager packages.
+        // Context retained for call-site compatibility; no PackageManager or FLAG_SYSTEM filtering.
+        checkTarget(target)
     }
+
+    fun checkTarget(target: String) {
+        require(target.isNotEmpty() && target.isNotBlank()) { "Hook target must not be blank" }
+        require(target.length <= HOOK_TARGET_MAX_LENGTH) { "Hook target exceeds maximum length" }
+        require(target.none { it.code < 0x20 || it.code == 0x7F }) { "Hook target contains control characters" }
+        require('/' !in target && '\\' !in target && !target.contains("..")) {
+            "Hook target contains path separators or traversal"
+        }
+        require(!target.endsWith('.') && !target.endsWith(':') && !target.contains("::")) {
+            "Hook target has invalid punctuation"
+        }
+        require(SAFE_TARGET_PATTERN.matches(target)) { "Hook target syntax is invalid" }
+    }
+}
+
+internal data class PublishedHook(
+    val id: String,
+    val version: Long,
+    val target: String,
+    val file: String,
+    val sha256: String,
+    val signers: String,
+    val enabled: Boolean,
+)
+
+internal fun readHookTargets(prefs: SharedPreferences): Set<String> {
+    val result = linkedSetOf<String>()
+    val rawList = prefs.getString(HOOK_SLOTS_KEY, null)
+    if (!rawList.isNullOrBlank() && rawList.length <= 65_536) {
+        runCatching {
+            val array = JSONArray(rawList)
+            for (i in 0 until array.length()) {
+                val item = array.optString(i, "")
+                if (runCatching { HookTargetPolicy.checkTarget(item) }.isSuccess) result += item
+            }
+        }
+    }
+    val legacy = prefs.getString("selection", null)
+    if (!legacy.isNullOrBlank() && legacy.length <= 16_384) {
+        runCatching {
+            val target = JSONObject(legacy).optString("target", "")
+            if (runCatching { HookTargetPolicy.checkTarget(target) }.isSuccess) result += target
+        }
+    }
+    return result
+}
+
+internal fun encodeHookTargets(targets: Collection<String>): String {
+    val array = JSONArray()
+    targets.distinct().sorted().forEach { array.put(it) }
+    return array.toString()
+}
+
+internal fun parsePublishedHook(raw: String, enabled: Boolean): PublishedHook? = runCatching {
+    require(raw.length <= 16_384)
+    val json = JSONObject(raw)
+    val id = json.getString("id")
+    val version = json.getLong("version")
+    val target = json.getString("target")
+    val file = json.getString("file")
+    val sha256 = json.getString("sha256")
+    val signers = json.optString("signers", "")
+    require(validHookId(id) && version > 0 && validHookRemoteName(file))
+    HookTargetPolicy.checkTarget(target)
+    PublishedHook(id = id, version = version, target = target, file = file, sha256 = sha256, signers = signers, enabled = enabled)
+}.getOrNull()
+
+internal fun readHookSlotRaw(prefs: SharedPreferences, target: String): Pair<String, Boolean>? {
+    val slotRaw = prefs.getString(hookSlotSelectionKey(target), null)
+    if (slotRaw != null) {
+        return slotRaw to prefs.getBoolean(hookSlotEnabledKey(target), false)
+    }
+    if (target == HOOK_TARGET) {
+        val legacyRaw = prefs.getString("selection", null) ?: return null
+        return legacyRaw to prefs.getBoolean("enabled", false)
+    }
+    return null
+}
+
+internal fun readPublishedHooksFromPrefs(prefs: SharedPreferences): List<PublishedHook> {
+    return readHookTargets(prefs).sorted().mapNotNull { target ->
+        val (raw, enabled) = readHookSlotRaw(prefs, target) ?: return@mapNotNull null
+        parsePublishedHook(raw, enabled)
+    }
+}
+
+internal fun readSelectedRemoteFiles(prefs: SharedPreferences): Set<String> {
+    val files = linkedSetOf<String>()
+    val legacy = prefs.getString("selection", null)
+    if (legacy != null) {
+        require(legacy.length <= 16_384) { "Existing selection too large" }
+        files += JSONObject(legacy).getString("file")
+    }
+    val rawList = prefs.getString(HOOK_SLOTS_KEY, null)
+    if (rawList != null) {
+        require(rawList.length <= 65_536) { "Existing slot targets too large" }
+        val array = JSONArray(rawList)
+        for (i in 0 until array.length()) {
+            val target = array.getString(i)
+            HookTargetPolicy.checkTarget(target)
+            val slot = prefs.getString(hookSlotSelectionKey(target), null) ?: continue
+            require(slot.length <= 16_384) { "Existing slot selection too large" }
+            files += JSONObject(slot).getString("file")
+        }
+    }
+    return files
+}
+
+internal fun openTargetAppSettings(context: Context, target: String): Boolean {
+    return runCatching {
+        context.packageManager.getApplicationInfo(target, 0)
+        val uri = Uri.fromParts("package", target, null)
+        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+    }.getOrDefault(false)
 }
 
 internal fun InputStream.bounded(limit: Int): ByteArray {
@@ -71,7 +187,8 @@ internal data class HookDescriptor(val id: String, val version: Long, val target
                 json.getString("target"), json.getString("entry"))
             require(validHookId(value.id))
             require(value.entry.matches(Regex("[A-Za-z][A-Za-z0-9_.$]{0,199}")))
-            require(value.version > 0 && value.target == HOOK_TARGET)
+            require(value.version > 0)
+            HookTargetPolicy.checkTarget(value.target)
             return value
         }
     }

@@ -65,7 +65,7 @@ private data class ExternalGroupState(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions) {
+internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions, autoStartVoiceToken: Int = 0) {
     val state = snapshot.chat
     val strings = uiStrings()
     val tokens = LocalThetaThemeTokens.current
@@ -368,7 +368,7 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
                 ) {
                     ChatReadingFlow(snapshot, actions)
                     Box(Modifier.padding(bottom = if (compact) 4.dp else 8.dp)) {
-                        ChatComposerSurface(compact, snapshot, actions)
+                        ChatComposerSurface(compact, snapshot, actions, autoStartVoiceToken = autoStartVoiceToken)
                     }
                 }
             }

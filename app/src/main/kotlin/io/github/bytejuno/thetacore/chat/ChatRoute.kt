@@ -16,7 +16,9 @@ import kotlinx.coroutines.withContext
 internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resumed: Boolean = true,
     quick: io.github.bytejuno.thetacore.entry.QuickEntryControls? = null,
     onPlugins: () -> Unit,
-    onOpenExternalSession: (io.github.bytejuno.thetacore.sdk.ExternalSessionGroup, String) -> Unit = { _, _ -> }) {
+    onOpenExternalSession: (io.github.bytejuno.thetacore.sdk.ExternalSessionGroup, String) -> Unit = { _, _ -> },
+    wakeupRequest: io.github.bytejuno.thetacore.entry.WakeupRequest? = null,
+    onWakeupConsumed: () -> Unit = {}) {
     val context = LocalContext.current
     val owner = remember(host) { host.chat }
     val launchTask = rememberChatTaskLauncher(host)
@@ -99,6 +101,7 @@ internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resum
     val files = rememberDocumentPicker(drafts, state.sessionId, owner)
     ChatRouteSurface(host, drafts, state, composer, stream, modelSelection, modelState, approvalSettings,
         launchTask, onPlugins, quick, onOpenExternalSession = onOpenExternalSession,
+        wakeupRequest = wakeupRequest, onWakeupConsumed = onWakeupConsumed,
         gallery = { composer.error = null; pickerSession = state.sessionId
             photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
         camera = { composer.error = null; pickerSession = state.sessionId; cameraLauncher.launch(null) }, files = files)

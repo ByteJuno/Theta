@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hook_open_title">Modern Hook 运行时（全目标开放）</string>
+    <string name="hook_published_title">已发布的 Hook 插件</string>
+    <string name="hook_published_empty">暂未发布 Hook 插件。</string>
+    <string name="hook_item_metadata">%1$s · v%2$d\n目标进程：%3$s</string>
+    <string name="hook_state_enabled">已启用</string>
+    <string name="hook_state_disabled">已停用</string>
+    <string name="hook_disable_one">停用</string>
+    <string name="hook_enable_one">启用</string>
+    <string name="hook_open_target_settings">目标应用设置</string>
+    <string name="hook_signer_unsigned">未签名</string>
+    <string name="status_hook_target_disabled">已停用目标 %1$s 的 Hook。原方法会立即放行；重启目标进程以彻底退出代码。</string>
+    <string name="status_hook_target_enabled">已启用目标 %1$s 的 Hook。</string>
+    <string name="hook_target_settings_unavailable">无法打开 %1$s 的应用信息页（可能为系统进程或未安装）。</string>
+    <string name="market_hook_confirm_title">安装 Hook 插件 %1$s？</string>
+    <string name="market_hook_confirm_metadata">插件 ID：%1$s\n版本：%2$s（版本号 %3$d）\n目标进程：%4$s\n来源：%5$s\n签名 SHA-256：%6$s</string>
+    <string name="market_hook_confirm_notice">确认后会向 LSPosed 申请该目标进程的作用域并发布此 Hook 包。最终生效作用域仍由你在 LSPosed 管理器中自由决定。</string>
+    <string name="market_hook_install_action">申请作用域并安装</string>
+    <string name="market_hook_framework_required">未连接到 LSPosed 框架。请先在 LSPosed 管理器中启用 Theta 模块后再试。</string>
+    <string name="wakeup_settings_section">助手唤醒</string>
+    <string name="wakeup_destination_title">唤醒后打开界面</string>
+    <string name="wakeup_destination_quick_ask">底部快捷提问弹窗</string>
+    <string name="wakeup_destination_quick_ask_desc">在当前应用上方弹出轻量级底部输入框。</string>
+    <string name="wakeup_destination_full_chat">完整聊天页面</string>
+    <string name="wakeup_destination_full_chat_desc">直接打开 Theta 主聊天界面。</string>
+    <string name="wakeup_auto_voice_title">唤醒后自动开始语音听写</string>
+    <string name="wakeup_auto_voice_desc">通过 ACTION_ASSIST 唤醒且已授予麦克风权限时自动开始语音输入；未授权则静默回退到文字输入。</string>
+</resources>

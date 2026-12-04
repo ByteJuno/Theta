@@ -19,6 +19,8 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
     approval: ChatApprovalSettings, launchTask: (() -> Unit) -> Unit, onPlugins: () -> Unit,
     quick: io.github.bytejuno.thetacore.entry.QuickEntryControls? = null,
     onOpenExternalSession: (io.github.bytejuno.thetacore.sdk.ExternalSessionGroup, String) -> Unit = { _, _ -> },
+    wakeupRequest: io.github.bytejuno.thetacore.entry.WakeupRequest? = null,
+    onWakeupConsumed: () -> Unit = {},
     gallery: () -> Unit, camera: () -> Unit, files: () -> Unit) {
     val owner = host.chat
     val requestNotifications = rememberChatNotificationRequest()
@@ -98,14 +100,38 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
                 if (result.length <= 32_000) composer.edit(result) else composer.error = R.string.voice_draft_full
             }
         })
+    var autoStartVoiceToken by remember { mutableIntStateOf(0) }
+    val latestOnWakeupConsumed by rememberUpdatedState(onWakeupConsumed)
+    LaunchedEffect(wakeupRequest?.id, state.sessionId, state.loading) {
+        val request = wakeupRequest ?: return@LaunchedEffect
+        val id = state.sessionId ?: return@LaunchedEffect
+        if (state.loading) return@LaunchedEffect
+        val initialText = request.initialText
+        var sent = false
+        if (!initialText.isNullOrBlank()) {
+            if (request.autoSend && !locked()) {
+                val receipt = drafts.receipt(id)
+                composer.error = null
+                launchTask { owner.send(initialText, emptyList(), receipt, emptyList()) }
+                requestNotifications()
+                sent = true
+            } else if (!draftLocked()) {
+                composer.edit(initialText)
+            }
+        }
+        if (request.autoStartVoice && !sent) {
+            autoStartVoiceToken = request.id
+        }
+        latestOnWakeupConsumed()
+    }
     val destination = settings.navigation.current
     val chatVisible = destination == null && io.github.bytejuno.thetacore.ui.theme.LocalThetaPageActive.current
     ChatSessionNavigation(owner, state.sessionId, chatVisible)
     CompositionLocalProvider(LocalToolInputDrafts provides toolInputDrafts) {
         io.github.bytejuno.thetacore.voice.ChatVoicePlayback(state, chatVisible) {
             SettingsRouteMotion(settings.navigation) { page ->
-                if (page == null && quick != null) io.github.bytejuno.thetacore.entry.QuickEntrySurface(snapshot, actions, quick)
-                else if (page == null) DefaultChatSurface(snapshot, actions)
+                if (page == null && quick != null) io.github.bytejuno.thetacore.entry.QuickEntrySurface(snapshot, actions, quick, autoStartVoiceToken)
+                else if (page == null) DefaultChatSurface(snapshot, actions, autoStartVoiceToken)
                 else SettingsScreen(host, page, settings::open, ::backSettings, !locked(), onPlugins)
             }
         }

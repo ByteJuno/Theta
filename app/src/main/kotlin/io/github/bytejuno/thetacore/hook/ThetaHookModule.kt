@@ -8,59 +8,109 @@ import android.os.Looper
 import android.os.ParcelFileDescriptor
 import dalvik.system.InMemoryDexClassLoader
 import io.github.bytejuno.thetacore.sdk.HookEnvironment
+import io.github.bytejuno.thetacore.sdk.HookMethodCallback
 import io.github.bytejuno.thetacore.sdk.HookPlugin
 import io.github.bytejuno.thetacore.sdk.HookStringCallback
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
 import io.github.libxposed.api.XposedModuleInterface
 import org.json.JSONObject
+import java.io.File
 import java.nio.ByteBuffer
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipInputStream
 
 /** Static bridge: dynamically loaded plugins never invoke libxposed API themselves. */
 class ThetaHookModule : XposedModule() {
-    private val attempted = AtomicBoolean()
-    private val allowed = AtomicBoolean(false)
-    private val faults = AtomicInteger()
-    private var preferences: SharedPreferences? = null
-    private var listener: SharedPreferences.OnSharedPreferenceChangeListener? = null
-    private var selectionText: String? = null
-    private var processName = ""
+    private class TargetSlotState {
+        val attempted = AtomicBoolean(false)
+        val allowed = AtomicBoolean(false)
+        @Volatile var preferences: SharedPreferences? = null
+        @Volatile var listener: SharedPreferences.OnSharedPreferenceChangeListener? = null
+        @Volatile var selectionText: String? = null
+    }
+
+    private val attachHooked = AtomicBoolean(false)
+    private val slots = ConcurrentHashMap<String, TargetSlotState>()
+    @Volatile private var isSystemServer = false
+    @Volatile private var processName = ""
 
     override fun onModuleLoaded(param: XposedModuleInterface.ModuleLoadedParam) {
-        processName = if (param.isSystemServer) "" else param.processName
+        isSystemServer = param.isSystemServer
+        processName = param.processName
+    }
+
+    override fun onSystemServerStarting(param: XposedModuleInterface.SystemServerStartingParam) {
+        if (apiVersion < 102 || frameworkProperties and XposedInterface.PROP_CAP_REMOTE == 0L) return
+        val prefs = runCatching { getRemotePreferences(HOOK_GROUP) }.getOrNull() ?: return
+        for (target in listOf("system_server", "android")) {
+            val slotRaw = readHookSlotRaw(prefs, target) ?: continue
+            if (!slotRaw.second) continue
+            val state = slots.computeIfAbsent(target) { TargetSlotState() }
+            if (state.attempted.compareAndSet(false, true)) {
+                try {
+                    load(context = null, targetLoader = param.classLoader, target = target, state = state)
+                } catch (_: Throwable) {
+                    state.allowed.set(false)
+                }
+            }
+        }
     }
 
     override fun onPackageReady(param: XposedModuleInterface.PackageReadyParam) {
-        // Exact package AND main process; system/multipackage/secondary processes are out of scope.
-        if (param.packageName != HOOK_TARGET || processName != HOOK_TARGET) return
         if (apiVersion < 102 || frameworkProperties and XposedInterface.PROP_CAP_REMOTE == 0L) return
+        val candidates = if (param.packageName == HOOK_TARGET) {
+            // Preserve exact S1 main-process semantics for the dedicated S1 fixture target.
+            if (processName != HOOK_TARGET) return
+            listOf(HOOK_TARGET)
+        } else {
+            listOf(param.packageName, processName)
+                .filter { it.isNotBlank() && runCatching { HookTargetPolicy.checkTarget(it) }.isSuccess }
+                .distinct()
+        }
+        if (candidates.isEmpty()) return
+        val prefs = runCatching { getRemotePreferences(HOOK_GROUP) }.getOrNull() ?: return
+        val configured = candidates.filter { target -> readHookSlotRaw(prefs, target)?.second == true }
+        if (configured.isEmpty()) return
+        if (!attachHooked.compareAndSet(false, true)) return
         val attach = Application::class.java.getDeclaredMethod("attach", Context::class.java)
         hook(attach).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
             val result = chain.proceed() // Never swallow/retry an original exception.
             val context = chain.getArg(0) as? Context
-            if (context != null && context.packageName == HOOK_TARGET && attempted.compareAndSet(false, true)) {
-                try { load(context, param.classLoader) } catch (_: Throwable) { allowed.set(false) }
+            if (context != null) {
+                for (target in configured) {
+                    if (target == HOOK_TARGET && context.packageName != HOOK_TARGET) continue
+                    val state = slots.computeIfAbsent(target) { TargetSlotState() }
+                    if (state.attempted.compareAndSet(false, true)) {
+                        try {
+                            load(context = context, targetLoader = param.classLoader, target = target, state = state)
+                        } catch (_: Throwable) {
+                            state.allowed.set(false)
+                        }
+                    }
+                }
             }
             result
         }
     }
 
-    private fun enabled(): Boolean = try {
-        allowed.get() && preferences?.getBoolean("enabled", false) == true &&
-            preferences?.getString("selection", null) == selectionText
-    } catch (_: Throwable) { false }
+    private fun isSlotEnabled(state: TargetSlotState, target: String): Boolean = try {
+        val prefs = state.preferences ?: return false
+        val current = readHookSlotRaw(prefs, target) ?: return false
+        state.allowed.get() && current.second && current.first == state.selectionText
+    } catch (_: Throwable) {
+        false
+    }
 
-    private fun load(context: Context, targetLoader: ClassLoader) {
-        HookTargetPolicy.check(context, HOOK_TARGET)
+    private fun load(context: Context?, targetLoader: ClassLoader, target: String, state: TargetSlotState) {
+        HookTargetPolicy.checkTarget(target)
         val prefs = getRemotePreferences(HOOK_GROUP)
-        if (!prefs.getBoolean("enabled", false)) return
-        val text = checkNotNull(prefs.getString("selection", null))
+        val (text, initialEnabled) = readHookSlotRaw(prefs, target) ?: return
+        if (!initialEnabled) return
         require(text.length <= 16384)
         val selected = JSONObject(text)
-        require(selected.getString("target") == HOOK_TARGET)
+        require(selected.getString("target") == target)
         val name = selected.getString("file")
         require(name.matches(Regex("[A-Za-z0-9_.-]{1,240}\\.apk")) && !name.contains(".."))
         val expected = selected.getString("sha256")
@@ -70,34 +120,51 @@ class ThetaHookModule : XposedModule() {
         val bytes = ParcelFileDescriptor.AutoCloseInputStream(openRemoteFile(name)).use { it.bounded(HOOK_LIMIT) }
         require(bytes.size == size && digest(bytes) == expected)
         val descriptor = HookDescriptor.read(bytes)
-        require(descriptor.id == selected.getString("id") && descriptor.version == selected.getLong("version"))
-        val version = context.packageManager.getPackageInfo(HOOK_TARGET, 0).longVersionCode
-        val de = context.createDeviceProtectedStorageContext()
-        val journal = HookStartupJournal(java.io.File(de.filesDir, "theta-hook-s1"),
-            digest("${descriptor.id}:${descriptor.version}:$version".toByteArray()))
-        if (!journal.begin()) return
-        val startup = HookStartupLifecycle(journal)
+        require(
+            descriptor.id == selected.getString("id") &&
+                descriptor.version == selected.getLong("version") &&
+                descriptor.target == target,
+        )
+        val version = if (context != null) {
+            runCatching { context.packageManager.getPackageInfo(target, 0).longVersionCode }.getOrDefault(0L)
+        } else 0L
+        val journalKeyInput = if (target == HOOK_TARGET) {
+            "${descriptor.id}:${descriptor.version}:$version"
+        } else {
+            "${descriptor.id}:${descriptor.version}:${descriptor.target}:$version"
+        }
+        val journalDir = resolveJournalDir(context)
+        val startup = if (journalDir != null) {
+            val journal = HookStartupJournal(journalDir, digest(journalKeyInput.toByteArray()))
+            if (!journal.begin()) return
+            HookStartupLifecycle(journal)
+        } else null
         val handles = mutableListOf<XposedInterface.HookHandle>()
         val installing = AtomicBoolean(true)
         fun observeSelection() {
             try {
                 // A changed selection never loads a replacement in this process.
-                if (prefs.getString("selection", null) != text || !prefs.getBoolean("enabled", false)) {
-                    allowed.set(false)
-                    startup.disable()
+                val current = readHookSlotRaw(prefs, target)
+                if (current == null || current.first != text || !current.second) {
+                    state.allowed.set(false)
+                    startup?.disable()
                 }
             } catch (_: Throwable) {
-                allowed.set(false)
-                runCatching { startup.failure() }
+                state.allowed.set(false)
+                runCatching { startup?.failure() }
             }
         }
+        val breaker = HookCircuitBreaker(HOOK_CIRCUIT_BREAKER_THRESHOLD) {
+            state.allowed.set(false)
+            runCatching { startup?.failure() }
+        }
         try {
-            preferences = prefs
-            selectionText = text
+            state.preferences = prefs
+            state.selectionText = text
             // Publish before registering: a concurrent disable must never be undone
             // by the install path setting allowed back to true.
-            allowed.set(true)
-            listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            state.allowed.set(true)
+            state.listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
                 observeSelection()
             }.also { prefs.registerOnSharedPreferenceChangeListener(it) }
             observeSelection()
@@ -123,37 +190,99 @@ class ThetaHookModule : XposedModule() {
             val plugin = loader.loadClass(descriptor.entry).getDeclaredConstructor().newInstance() as HookPlugin
             plugin.install(object : HookEnvironment {
                 override fun afterString(className: String, methodName: String, callback: HookStringCallback) {
-                    check(installing.get() && handles.size < 8)
-                    // S1 bridge only hooks the sample's own class namespace, never framework classes.
-                    require(className.startsWith("$HOOK_TARGET."))
-                    val method = targetLoader.loadClass(className).getDeclaredMethod(methodName)
+                    check(installing.get() && handles.size < MAX_HOOK_HANDLES)
+                    val method = resolveHookMethod(targetLoader, className, methodName, emptyList())
                     require(method.returnType == String::class.java)
                     handles += hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
-                        val original = chain.proceed()
-                        if (!enabled() || original !is String) original
-                        else try { callback.transform(original) } catch (_: Throwable) {
-                            if (faults.incrementAndGet() >= 3) {
-                                allowed.set(false)
-                                runCatching { startup.failure() }
-                            }
-                            original
-                        }
+                        HookMethodInterceptors.invokeAfterString(
+                            isEnabled = { isSlotEnabled(state, target) },
+                            breaker = breaker,
+                            callback = callback,
+                            proceed = { chain.proceed() },
+                        )
                     }
                 }
+
+                override fun beforeMethod(
+                    className: String,
+                    methodName: String,
+                    parameterTypes: List<String>,
+                    callback: HookMethodCallback,
+                ) {
+                    check(installing.get() && handles.size < MAX_HOOK_HANDLES)
+                    val method = resolveHookMethod(targetLoader, className, methodName, parameterTypes)
+                    handles += hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
+                        val originalArgs = chain.args.toTypedArray()
+                        HookMethodInterceptors.invokeBeforeMethod(
+                            isEnabled = { isSlotEnabled(state, target) },
+                            breaker = breaker,
+                            callback = callback,
+                            thisObject = chain.thisObject,
+                            originalArgs = originalArgs,
+                            proceed = { updatedArgs -> chain.proceed(updatedArgs) },
+                        )
+                    }
+                }
+
+                override fun afterMethod(
+                    className: String,
+                    methodName: String,
+                    parameterTypes: List<String>,
+                    callback: HookMethodCallback,
+                ) {
+                    check(installing.get() && handles.size < MAX_HOOK_HANDLES)
+                    val method = resolveHookMethod(targetLoader, className, methodName, parameterTypes)
+                    handles += hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
+                        val originalArgs = chain.args.toTypedArray()
+                        HookMethodInterceptors.invokeAfterMethod(
+                            isEnabled = { isSlotEnabled(state, target) },
+                            breaker = breaker,
+                            callback = callback,
+                            thisObject = chain.thisObject,
+                            originalArgs = originalArgs,
+                            proceed = { chain.proceed() },
+                        )
+                    }
+                }
+
+                override fun launchThetaWakeup(
+                    context: Any,
+                    initialText: String?,
+                    autoSend: Boolean,
+                ): Boolean = launchThetaWakeupFromContext(context, initialText, autoSend)
             })
             check(handles.isNotEmpty())
-            startup.installed()
+            startup?.installed()
             observeSelection()
         } catch (error: Throwable) {
-            allowed.set(false)
-            runCatching { startup.failure() }
+            state.allowed.set(false)
+            runCatching { startup?.failure() }
             handles.forEach { runCatching { it.unhook() } }
             throw error
-        } finally { installing.set(false) }
+        } finally {
+            installing.set(false)
+        }
         // A successful deliberate disable acknowledges immediately. Otherwise, an
         // abnormal exit before this timer still counts conservatively as incomplete.
-        Handler(Looper.getMainLooper()).postDelayed({
-            runCatching { startup.stable() }.onFailure { allowed.set(false) }
-        }, 30_000)
+        if (startup != null) {
+            val looper = Looper.getMainLooper()
+            if (looper != null) {
+                Handler(looper).postDelayed({
+                    runCatching { startup.stable() }.onFailure { state.allowed.set(false) }
+                }, 30_000)
+            }
+        }
+    }
+
+    private fun resolveJournalDir(context: Context?): File? {
+        if (context != null) {
+            return File(context.createDeviceProtectedStorageContext().filesDir, "theta-hook-s1")
+        }
+        val systemDir = File("/data/system/theta-hook-s1")
+        return if ((systemDir.isDirectory && systemDir.canWrite()) || systemDir.mkdirs()) systemDir else null
+    }
+
+    private companion object {
+        const val MAX_HOOK_HANDLES = 64
     }
 }

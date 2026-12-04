@@ -12,6 +12,7 @@ import java.io.File
 internal suspend fun recoverMarketBeforeAdmission(
     revocations: MarketRevocations, files: File, states: PluginStateStore,
     data: PluginDataCatalog, revokeDataPreferences: suspend (String) -> Unit,
+    disableHook: suspend (String) -> Unit = {},
 ) = withContext(Dispatchers.IO) {
     revocations.recover { plugin ->
         when (plugin.type) {
@@ -29,7 +30,7 @@ internal suspend fun recoverMarketBeforeAdmission(
                 if (!state.pendingDelete) states.write(plugin.id,
                     state.copy(enabled = false, resumeAfterRollback = false))
             }
-            MarketPluginType.HOOK -> throw PluginPackageException("Unsupported market revocation type")
+            MarketPluginType.HOOK -> disableHook(plugin.id)
         }
     }
 }

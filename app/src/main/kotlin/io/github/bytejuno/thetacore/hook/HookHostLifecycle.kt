@@ -28,6 +28,8 @@ internal interface HookPayloadDirectory {
     fun list(): List<String>
     /** Must throw if selection cannot be read/parsed. Null means no selection, not read failure. */
     fun selected(): String?
+    /** All currently selected payload filenames across all target slots. */
+    fun selectedFiles(): Set<String> = setOfNotNull(selected())
     fun delete(name: String)
 }
 
@@ -50,10 +52,10 @@ internal class HookPayloadRetention(
 ) {
     fun clean() {
         fence.requireCertain()
-        val selected = directory.selected()
-        check(selected == null || validHookRemoteName(selected)) { "Invalid existing selection; inspect remote storage" }
-        directory.list().filter { ownedHookPayload(it) && it != selected }.forEach { directory.delete(it) }
-        check(directory.list().none { ownedHookPayload(it) && it != selected }) {
+        val selected = directory.selectedFiles()
+        selected.forEach { check(validHookRemoteName(it)) { "Invalid existing selection; inspect remote storage" } }
+        directory.list().filter { ownedHookPayload(it) && it !in selected }.forEach { directory.delete(it) }
+        check(directory.list().none { ownedHookPayload(it) && it !in selected }) {
             "Remote payload cleanup incomplete; no new payload allocated"
         }
     }

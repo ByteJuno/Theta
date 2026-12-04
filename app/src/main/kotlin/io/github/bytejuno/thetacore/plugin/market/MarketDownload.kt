@@ -1,6 +1,7 @@
 package io.github.bytejuno.thetacore.plugin.market
 
 import io.github.bytejuno.thetacore.agent.transport.SharedHttpClient
+import io.github.bytejuno.thetacore.hook.HOOK_LIMIT
 import io.github.bytejuno.thetacore.plugin.*
 import io.github.bytejuno.thetacore.web.*
 import kotlinx.coroutines.*
@@ -88,7 +89,11 @@ internal class MarketDownloader(
     suspend fun <T> useVerified(index: VerifiedMarketIndex, id: String, versionCode: Long,
         consume: suspend (File, MarketPluginEntry, MarketVersionEntry) -> T): T {
         val (entry, version) = index.selection(id, versionCode, now())
-        val limit = if (entry.type == MarketPluginType.DATA) PluginDataLimits().compressedBytes.toLong() else PACKAGE_MAX_BYTES
+        val limit = when (entry.type) {
+            MarketPluginType.DATA -> PluginDataLimits().compressedBytes.toLong()
+            MarketPluginType.HOOK -> HOOK_LIMIT.toLong()
+            MarketPluginType.CODE -> PACKAGE_MAX_BYTES
+        }
         var last: Exception? = null
         for (url in version.mirrors) {
             currentCoroutineContext().ensureActive()
@@ -113,8 +118,13 @@ internal class MarketDownloader(
                         }
                         val actual = digest.digest().joinToString("") { "%02x".format(it) }
                         dataRequire(actual == version.sha256, "Market digest mismatch", PluginFailureReason.PACKAGE_DIGEST_MISMATCH)
-                        if (entry.type != MarketPluginType.DATA) dataRequire(
-                            verifier.verify(file).sha256 == listOf(version.signerFingerprint), "Market signer mismatch", PluginFailureReason.SIGNER_MISMATCH)
+                        if (entry.type == MarketPluginType.CODE || (entry.type == MarketPluginType.HOOK && !version.signerFingerprint.isNullOrBlank())) {
+                            dataRequire(
+                                verifier.verify(file).sha256 == listOf(version.signerFingerprint),
+                                "Market signer mismatch",
+                                PluginFailureReason.SIGNER_MISMATCH,
+                            )
+                        }
                     }
                 } catch (timeout: TimeoutCancellationException) {
                     // A transfer's own deadline does not cancel this caller. A caller deadline
