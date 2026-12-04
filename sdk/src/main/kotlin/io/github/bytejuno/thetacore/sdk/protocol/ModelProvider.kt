@@ -223,14 +223,43 @@ fun modelError(
     param: String? = null,
 ): ModelError = ModelErrorImpl(code, message, httpStatus, retryAfterMs, param)
 
+/** Original provider identity. callId stays an independent kernel UUID across durable replay. */
+interface CallBinding {
+    val provider: String
+    val requestId: String
+    val responseId: String?
+    val index: Int
+    val wireId: String?
+    val callId: String
+}
+
+fun callBinding(provider: String, requestId: String, responseId: String?, index: Int,
+    wireId: String?, callId: String): CallBinding =
+    CallBindingImpl(provider, requestId, responseId, index, wireId, callId)
+
+private class CallBindingImpl(
+    override val provider: String,
+    override val requestId: String,
+    override val responseId: String?,
+    override val index: Int,
+    override val wireId: String?,
+    override val callId: String,
+) : CallBinding
+
 sealed interface ContentPart {
     val replay: ReplayData?
 
     interface Text : ContentPart { val text: String }
     interface Media : ContentPart { val kind: MediaKind; val blob: BlobRef }
     interface Reasoning : ContentPart { val summary: String? }
-    interface ToolCall : ContentPart { val callId: String; val name: String; val argsJson: String }
+    interface ToolCall : ContentPart {
+        val callId: String
+        val name: String
+        val argsJson: String
+        val binding: CallBinding? get() = null
+    }
     interface ToolResult : ContentPart {
+        val binding: CallBinding? get() = null
         val callId: String
         val name: String
         val content: List<ContentPart>
@@ -250,6 +279,13 @@ fun reasoningPart(summary: String?, replay: ReplayData? = null): ContentPart.Rea
 
 fun toolCallPart(callId: String, name: String, argsJson: String, replay: ReplayData? = null): ContentPart.ToolCall =
     ToolCallPartImpl(callId, name, argsJson, replay)
+
+fun toolCallPart(binding: CallBinding, name: String, argsJson: String, replay: ReplayData? = null): ContentPart.ToolCall =
+    ToolCallPartImpl(binding.callId, name, argsJson, replay, binding)
+
+fun toolResultPart(binding: CallBinding, name: String, content: List<ContentPart>,
+    isError: Boolean = false, replay: ReplayData? = null): ContentPart.ToolResult =
+    ToolResultPartImpl(binding.callId, name, immutableCopy(content), isError, replay, binding)
 
 fun toolResultPart(
     callId: String,
@@ -506,13 +542,14 @@ private class ModelErrorImpl(
 private class TextPartImpl(override val text: String, override val replay: ReplayData?) : ContentPart.Text
 private class MediaPartImpl(override val kind: MediaKind, override val blob: BlobRef, override val replay: ReplayData?) : ContentPart.Media
 private class ReasoningPartImpl(override val summary: String?, override val replay: ReplayData?) : ContentPart.Reasoning
-private class ToolCallPartImpl(override val callId: String, override val name: String, override val argsJson: String, override val replay: ReplayData?) : ContentPart.ToolCall
+private class ToolCallPartImpl(override val callId: String, override val name: String, override val argsJson: String, override val replay: ReplayData?, override val binding: CallBinding? = null) : ContentPart.ToolCall
 private class ToolResultPartImpl(
     override val callId: String,
     override val name: String,
     override val content: List<ContentPart>,
     override val isError: Boolean,
     override val replay: ReplayData?,
+    override val binding: CallBinding? = null,
 ) : ContentPart.ToolResult
 private class OpaquePartImpl(override val replay: ReplayData?) : ContentPart.Opaque
 

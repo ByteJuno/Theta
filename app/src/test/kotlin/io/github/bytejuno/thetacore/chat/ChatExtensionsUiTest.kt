@@ -61,7 +61,7 @@ class ChatExtensionsUiTest {
         draftText: String = "",
         slashCommands: List<SlashCommand> = emptyList(),
         renderers: List<MessagePartRenderer> = emptyList(),
-        composerActions: List<ComposerAction> = emptyList(),
+        composerActions: List<io.github.bytejuno.thetacore.plugin.BoundComposerAction> = emptyList(),
         recoveryMode: Boolean = false,
         pluginNotice: String? = null,
     ): ChatUiSnapshot = ChatUiSnapshot(
@@ -121,6 +121,28 @@ class ChatExtensionsUiTest {
         sendDirectText = onSendDirect,
     )
 
+    @Test fun sameActionIdAcrossPluginsRendersAndKeepsCorrectCallbacks() {
+        val clicked = mutableListOf<String>()
+        fun action(label: String) = object : ComposerAction {
+            override val id = "quick_action"
+            override val label = label
+            override fun onClick(ctx: ComposerActionContext) { clicked += label }
+        }
+        val first = io.github.bytejuno.thetacore.plugin.BoundComposerAction("io.example.first", action("First"))
+        val second = io.github.bytejuno.thetacore.plugin.BoundComposerAction("io.example.second", action("Second"))
+        var entries by mutableStateOf(listOf(first, second))
+        withHostedCompose(content = {
+            ChatComposerSurface(false, baseSnapshot(composerActions = entries), baseActions())
+        }) {
+            rule.onNodeWithText("First").assertIsDisplayed().performClick()
+            rule.onNodeWithText("Second").assertIsDisplayed().performClick()
+            rule.runOnIdle { entries = listOf(second, first) }
+            rule.onNodeWithText("First").performClick()
+            assertEquals(listOf("First", "Second", "First"), clicked)
+            assertEquals(first.key, first.copy(action = action("Replacement")).key)
+        }
+    }
+
     @Test
     fun slashCommandAutocompleteAndComposerActionWorkInComposer() {
         val summarizeCmd = object : SlashCommand {
@@ -157,7 +179,7 @@ class ChatExtensionsUiTest {
                     snapshot = baseSnapshot(
                         draftText = editedDraft,
                         slashCommands = listOf(summarizeCmd, translateCmd),
-                        composerActions = listOf(quickAction),
+                        composerActions = listOf(io.github.bytejuno.thetacore.plugin.BoundComposerAction("io.example.quick", quickAction)),
                     ),
                     actions = baseActions(
                         onEdit = { editedDraft = it },

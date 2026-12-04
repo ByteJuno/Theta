@@ -121,6 +121,12 @@ class SdkV2IntegrationTest {
                         partEnd(1)
                         finished(FinishReason.TOOL_CALLS)
                     } else {
+                        val call = request.messages.flatMap { it.parts }.filterIsInstance<ContentPart.ToolCall>().single()
+                        val result = request.messages.flatMap { it.parts }.filterIsInstance<ContentPart.ToolResult>().single()
+                        assertEquals("call-1", call.binding!!.wireId)
+                        assertEquals("call-1", result.binding!!.wireId)
+                        assertEquals(call.callId, result.callId)
+                        assertTrue(call.callId != "call-1")
                         val toolOut = request.messages
                             .filter { it.role == Role.TOOL }
                             .flatMap { it.parts.filterIsInstance<ContentPart.ToolResult>() }

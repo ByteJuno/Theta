@@ -16,6 +16,8 @@ interface ToolExecutionBridge {
     /** True when the host bridge already runs beforeToolCall/afterToolCall hooks around tool execution. */
     val handlesToolHooks: Boolean get() = false
     suspend fun beforeSubmit(callId: String) = Unit
+    /** Wait for a host slot without claiming execution; false retains the explicit pause. */
+    suspend fun awaitCapacity(callId: String): Boolean = false
     /** Optional host reservation + durable claim + scheduling, all under the shared gate.
      * Null delegates to the default ledger claim path; a non-null result owns submission. */
     fun claimAndSubmit(callId: String, expectedRevision: Long): Mutation? = null
@@ -44,6 +46,7 @@ class LedgerToolExecutor(
     private val hooks: AgentRunHooks = AgentRunHooks.NONE,
     private val waitForResources: Boolean = false,
 ) {
+    private class CapacityWait : RuntimeException()
     private class ResourceWait(val owners: List<String>) : RuntimeException()
 
     val definitions: List<FrozenDefinition> = frozen(definitions.toList())
@@ -245,6 +248,7 @@ class LedgerToolExecutor(
                     if (waitForResources && mutation.reason == "Resource occupied or externally isolated") {
                         ledger.resourceOwnersToAwait(r.callId)?.let { throw ResourceWait(it) }
                     }
+                    if (waitForResources && mutation.reason == "Execution capacity unavailable") throw CapacityWait()
                     throw ToolStepPaused(mutation.reason)
                 }
                 return record(mutation)
@@ -285,6 +289,11 @@ class LedgerToolExecutor(
                         next
                     }
                 }
+                } catch (_: CapacityWait) {
+                    if (!bridge.awaitCapacity(r.callId)) throw ToolStepPaused("Execution capacity unavailable")
+                    context.ensureActive()
+                    r = requireNotNull(ledger.get(r.callId))
+                    continue
                 } catch (wait: ResourceWait) {
                     for (owner in wait.owners) bridge.awaitTerminal(owner)
                     context.ensureActive()

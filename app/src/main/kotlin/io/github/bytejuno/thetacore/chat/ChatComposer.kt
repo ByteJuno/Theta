@@ -266,7 +266,8 @@ internal fun ChatComposerSurface(
                         .semantics { contentDescription = strings.get(R.string.sdk_v2_composer_actions_cd) },
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    items(visiblePluginActions, key = { it.id }) { pluginAction ->
+                    items(visiblePluginActions, key = { it.key }) { bound ->
+                        val pluginAction = bound.action
                         AssistChip(
                             onClick = { runCatching { pluginAction.onClick(actionContext) } },
                             label = { Text(pluginAction.label) },

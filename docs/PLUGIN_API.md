@@ -189,6 +189,8 @@ interface ModelProvider : Extension {
 
 配套公开接口与工厂函数包括 `modelInfo { ... }`、`toolSupport { ... }`、`chatRequest(model) { ... }`、`ModelEvents` 与 `modelEventFlow { ... }`，支持文本增量、推理增量、工具调用、媒体输出（`MediaPart`）、回放载荷（`ReplayData`）、用量（`TokenUsage`）及终态/错误事件。
 
+调用回放时，`ContentPart.ToolCall.binding` 和请求中配对的 `ToolResult.binding` 暴露完整的 `CallBinding`：`provider`、`requestId`、`responseId`、`index`、`wireId` 和内部 `callId`。绑定随历史持久化，重开会话后仍可读取。`callId` 是内核独立生成的 UUID，工具结果用同一个内部 ID 配对；提供商按 PROTOCOL §3.5 使用完整绑定还原原协议调用/结果标识，不能把 `wireId` 当作全局幂等键。旧的 `toolCallPart(callId, ...)` 工厂及缺省 `binding = null` 继续兼容；带绑定的重载保留原始身份，回放载荷保持独立。
+
 #### 2. 全链路读写钩子（`AgentHook`）
 
 按 `priority` 从高到低链式执行（同优先级按 `pluginId` 与扩展 `id` 确定性排序），所有方法均有默认透传实现；单个钩子抛异常时自动隔离跳过，不阻断主循环：
@@ -234,7 +236,7 @@ interface SubagentTemplate : Extension {
 
 - `SlashCommand : Extension`：在输入框输入 `/命令` 时展示自动补全建议，支持直接处理（`Handled`）、提示词展开/自动发送（`ExpandPrompt`）或提示反馈（`Message`）。
 - `MessagePartRenderer : Extension`：按优先级匹配消息片段或工具卡片，提供自定义 `@Composable` 渲染。
-- `ComposerAction : Extension`：在聊天输入框操作栏挂载自定义快捷按钮。
+- `ComposerAction : Extension`：在聊天输入框操作栏挂载自定义快捷按钮。按钮身份由插件 ID 与扩展 ID 共同确定；不同插件可使用相同扩展 ID。直接发送文字不会消费未提交的输入框草稿、图片或文档。
 - `ChatSurface : Extension`：按优先级整页替换默认聊天界面，接收实时 `StateFlow<ChatSurfaceState>` 与完整回调（发送、停止、新建/切换会话、切换模型、打开设置与插件管理）。
 - **故障恢复兜底（DESIGN.md §7.1）**：进入故障恢复模式（跳过代码插件）时，宿主自动停用所有自定义 `AgentHook` 与自定义 `ChatSurface` 并强制回退至内置 `DefaultChatSurface`，确保写崩的自定义界面永远不会锁死设置页与插件管理入口。
 

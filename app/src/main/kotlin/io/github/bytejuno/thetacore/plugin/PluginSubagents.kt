@@ -19,6 +19,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -295,6 +299,7 @@ internal class PluginSubagentBridge(
         var closed: Boolean = false,
         var templates: List<RegisteredExtension<SubagentTemplate>> = emptyList(),
         val registeredIds: MutableMap<String, Long> = linkedMapOf(),
+        val jobs: MutableMap<Long, Job> = linkedMapOf(),
     )
 
     private val lock = Any()
@@ -367,6 +372,8 @@ internal class PluginSubagentBridge(
         binding.active = false
         val target = catalog
         binding.registeredIds.keys.forEach { id -> target?.revokeSubagent(id) }
+        binding.jobs.values.toList().forEach { it.cancel() }
+        binding.jobs.clear()
         binding.registeredIds.clear()
         binding.templates = emptyList()
     }
@@ -376,7 +383,7 @@ internal class PluginSubagentBridge(
         val desired = binding.templates.associateBy { it.id }
         val removed = binding.registeredIds.filter { (id, registration) -> desired[id]?.registrationId != registration }.keys
         removed.forEach { id ->
-            binding.registeredIds.remove(id)
+            binding.registeredIds.remove(id)?.let { binding.jobs.remove(it)?.cancel() }
             target.revokeSubagent(id)
         }
         desired.forEach { (templateId, entry) ->
@@ -387,33 +394,47 @@ internal class PluginSubagentBridge(
             if (templateId !in binding.registeredIds) {
                 binding.registeredIds[templateId] = entry.registrationId
                 val tool = SubagentTemplateTool(entry.value, bridgeProvider)
-                scope.launch {
-                    if (!synchronized(lock) { plugins[binding.pluginId] === binding && binding.active && !binding.closed &&
-                            catalog === target && binding.registeredIds[templateId] == entry.registrationId }) return@launch
-                    try {
-                        target.registerSubagent(templateId, binding.pluginId, binding.version, tool,
-                            begin = { reserve -> synchronized(lock) {
-                                if (plugins[binding.pluginId] !== binding || binding.closed || !binding.active ||
-                                    catalog !== target || binding.registeredIds[templateId] != entry.registrationId) null
-                                else reserve()
-                            } },
-                        ) { install ->
-                            synchronized(lock) {
-                                if (plugins[binding.pluginId] !== binding || binding.closed || !binding.active ||
-                                    catalog !== target || binding.registeredIds[templateId] != entry.registrationId ||
-                                    binding.templates.none { it.id == templateId && it.registrationId == entry.registrationId }) null
-                                else install()
+                val job = scope.launch(start = CoroutineStart.LAZY) {
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        if (!synchronized(lock) { plugins[binding.pluginId] === binding && binding.active && !binding.closed &&
+                                catalog === target && binding.registeredIds[templateId] == entry.registrationId }) return@launch
+                        try {
+                            target.registerSubagent(templateId, binding.pluginId, binding.version, tool,
+                                begin = { reserve -> synchronized(lock) {
+                                    if (plugins[binding.pluginId] !== binding || binding.closed || !binding.active ||
+                                        catalog !== target || binding.registeredIds[templateId] != entry.registrationId) null
+                                    else reserve()
+                                } },
+                            ) { install ->
+                                synchronized(lock) {
+                                    if (plugins[binding.pluginId] !== binding || binding.closed || !binding.active ||
+                                        catalog !== target || binding.registeredIds[templateId] != entry.registrationId ||
+                                        binding.templates.none { it.id == templateId && it.registrationId == entry.registrationId }) null
+                                    else install()
+                                }
                             }
+                            return@launch
+                        } catch (capacity: MetadataCapacityUnavailableException) {
+                            if (target.isBudgetClosed()) return@launch
+                            capacity.nextRelease.await()
+                            // Retry reservation and publication only while this registration is current.
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Throwable) {
+                            synchronized(lock) {
+                                if (binding.registeredIds[templateId] == entry.registrationId) binding.registeredIds.remove(templateId)
+                            }
+                            onRegistrationError(binding.pluginId, templateId, error)
+                            return@launch
                         }
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (error: Throwable) {
-                        synchronized(lock) {
-                            if (binding.registeredIds[templateId] == entry.registrationId) binding.registeredIds.remove(templateId)
-                        }
-                        onRegistrationError(binding.pluginId, templateId, error)
                     }
                 }
+                binding.jobs[entry.registrationId] = job
+                job.invokeOnCompletion { synchronized(lock) {
+                    if (binding.jobs[entry.registrationId] === job) binding.jobs.remove(entry.registrationId)
+                } }
+                job.start()
             }
         }
     }

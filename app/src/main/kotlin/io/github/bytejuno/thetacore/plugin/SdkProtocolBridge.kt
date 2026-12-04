@@ -76,7 +76,12 @@ internal object SdkProtocolBridge {
     fun toProtoBlob(blob: SdkBlobRef): ProtoBlobRef =
         protoBlobRef(blob.id, blob.mimeType, blob.sizeBytes)
 
-    fun toSdkContentPart(part: ProtoContentPart, toolNameLookup: Map<String, String> = emptyMap()): SdkContentPart =
+    private fun toSdkBinding(binding: io.github.bytejuno.thetacore.agent.protocol.CallBinding) =
+        io.github.bytejuno.thetacore.sdk.protocol.callBinding(binding.provider, binding.requestId,
+            binding.responseId, binding.index, binding.wireId, binding.callId)
+
+    fun toSdkContentPart(part: ProtoContentPart, toolNameLookup: Map<String, String> = emptyMap(),
+        bindings: Map<String, io.github.bytejuno.thetacore.agent.protocol.CallBinding> = emptyMap()): SdkContentPart =
         when (part) {
             is ProtoContentPart.Opaque -> io.github.bytejuno.thetacore.sdk.protocol.opaquePart(toSdkReplay(part.replay))
             is ProtoContentPart.Text -> sdkTextPart(part.text, toSdkReplay(part.replay))
@@ -87,18 +92,19 @@ internal object SdkProtocolBridge {
             )
             is ProtoContentPart.Reasoning -> sdkReasoningPart(part.summary, toSdkReplay(part.replay))
             is ProtoContentPart.ToolCall -> sdkToolCallPart(
-                callId = part.binding.callId,
+                binding = toSdkBinding(part.binding),
                 name = part.name,
                 argsJson = part.argsJson,
                 replay = toSdkReplay(part.replay),
             )
-            is ProtoContentPart.ToolResult -> sdkToolResultPart(
-                callId = part.callId,
-                name = toolNameLookup[part.callId].orEmpty(),
-                content = part.content.map { toSdkContentPart(it, toolNameLookup) },
-                isError = part.isError,
-                replay = toSdkReplay(part.replay),
-            )
+            is ProtoContentPart.ToolResult -> {
+                val content = part.content.map { toSdkContentPart(it, toolNameLookup, bindings) }
+                val binding = bindings[part.callId]
+                if (binding != null) sdkToolResultPart(toSdkBinding(binding), toolNameLookup[part.callId].orEmpty(),
+                    content, part.isError, toSdkReplay(part.replay))
+                else sdkToolResultPart(part.callId, toolNameLookup[part.callId].orEmpty(),
+                    content, part.isError, toSdkReplay(part.replay))
+            }
         }
 
     fun toProtoContentPart(
@@ -115,7 +121,10 @@ internal object SdkProtocolBridge {
         is SdkContentPart.ToolCall -> {
             val binding = existingBindings[part.callId] ?: run {
                 val safeCallId = UUID.fromString(part.callId).toString()
-                protoCallBinding("hook", "hook", null, 0, null, safeCallId)
+                part.binding?.let {
+                    require(it.callId == safeCallId) { "Call binding identity mismatch" }
+                    protoCallBinding(it.provider, it.requestId, it.responseId, it.index, it.wireId, safeCallId)
+                } ?: protoCallBinding("hook", "hook", null, 0, null, safeCallId)
             }
             protoToolCallPart(binding, part.name, part.argsJson, toProtoReplay(part.replay))
         }
@@ -135,10 +144,11 @@ internal object SdkProtocolBridge {
         is SdkContentPart.Opaque -> io.github.bytejuno.thetacore.agent.protocol.opaquePart(toProtoReplay(part.replay))
     }
 
-    fun toSdkMessage(message: ProtoMessage, toolNameLookup: Map<String, String> = emptyMap()): SdkMessage =
+    fun toSdkMessage(message: ProtoMessage, toolNameLookup: Map<String, String> = emptyMap(),
+        bindings: Map<String, io.github.bytejuno.thetacore.agent.protocol.CallBinding> = emptyMap()): SdkMessage =
         sdkMessage(
             role = SdkRole.valueOf(message.role.name),
-            parts = message.parts.map { toSdkContentPart(it, toolNameLookup) },
+            parts = message.parts.map { toSdkContentPart(it, toolNameLookup, bindings) },
             cacheBreakpoint = message.cacheBreakpoint,
         )
 
@@ -159,10 +169,12 @@ internal object SdkProtocolBridge {
                 }
             }
         }
+        val bindings = request.messages.flatMap { it.parts }.filterIsInstance<ProtoContentPart.ToolCall>()
+            .associate { it.binding.callId to it.binding }
         return sdkChatRequest(request.model) {
             requestId = request.requestId
             system = request.system
-            messages = request.messages.map { toSdkMessage(it, toolNames) }
+            messages = request.messages.map { toSdkMessage(it, toolNames, bindings) }
             tools = request.tools.map { sdkModelTool(it.name, it.description, it.inputSchema) }
             toolChoice = when (val choice = request.toolChoice) {
                 ProtoToolChoice.Auto -> SdkToolChoice.Auto

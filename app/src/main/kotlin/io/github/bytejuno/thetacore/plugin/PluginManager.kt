@@ -161,9 +161,10 @@ internal class PluginManager(context: Context,
         if (isSafeMode) emptyList()
         else plugins.flatMap { it.messagePartRenderers }.sortedByDescending { it.priority }
 
-    internal fun activeComposerActions(): List<ComposerAction> =
+    internal fun activeComposerActions(): List<BoundComposerAction> =
         if (isSafeMode) emptyList()
-        else plugins.flatMap { it.composerActions }.sortedByDescending { it.priority }
+        else plugins.flatMap { plugin -> plugin.composerActions.map { BoundComposerAction(plugin.manifest.id, it) } }
+            .sortedByDescending { it.action.priority }
 
     internal fun activeChatSurfaces(): List<Pair<String, ChatSurface>> =
         if (isSafeMode) emptyList()

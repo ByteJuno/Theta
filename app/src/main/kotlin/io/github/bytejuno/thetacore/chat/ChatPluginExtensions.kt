@@ -11,7 +11,7 @@ import io.github.bytejuno.thetacore.sdk.ChatSurface
 import io.github.bytejuno.thetacore.sdk.ChatSurfaceCallbacks
 import io.github.bytejuno.thetacore.sdk.ChatSurfaceModelOption
 import io.github.bytejuno.thetacore.sdk.ChatSurfaceState
-import io.github.bytejuno.thetacore.sdk.ComposerAction
+import io.github.bytejuno.thetacore.plugin.BoundComposerAction
 import io.github.bytejuno.thetacore.sdk.ComposerActionContext
 import io.github.bytejuno.thetacore.sdk.MessagePartRenderer
 import io.github.bytejuno.thetacore.sdk.protocol.Role as SdkRole
@@ -117,12 +117,12 @@ internal fun buildComposerActionContext(
 }
 
 internal fun visibleComposerActions(
-    composerActions: List<ComposerAction>,
+    composerActions: List<BoundComposerAction>,
     ctx: ComposerActionContext,
-): List<ComposerAction> =
+): List<BoundComposerAction> =
     composerActions
-        .sortedByDescending { it.priority }
-        .filter { action -> runCatching { action.isVisible(ctx) }.getOrDefault(false) }
+        .sortedByDescending { it.action.priority }
+        .filter { bound -> runCatching { bound.action.isVisible(ctx) }.getOrDefault(false) }
 
 /**
  * Selects the highest-priority custom [ChatSurface], or returns `null` (falling back to

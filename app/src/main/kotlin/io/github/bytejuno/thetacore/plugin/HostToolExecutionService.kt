@@ -306,6 +306,7 @@ internal class HostToolExecutionService(
             override val handlesToolHooks: Boolean get() = agentHooks != null
             override fun claimAndSubmit(callId: String, expectedRevision: Long): Mutation =
                 dispatchLocked(callId, expectedRevision, beforeResume)
+            override suspend fun awaitCapacity(callId: String) = awaitToolCapacity(callId, ledger, budget, owner)
             override fun submit(ticket: ExecutionTicket) { error("Host bridge reserves before claim") }
             override suspend fun awaitTerminal(callId: String) {
                 val completion = gate.withGate { logicalResults[callId] }

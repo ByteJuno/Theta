@@ -66,9 +66,8 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         pluginNotice = pluginNotice)
     fun sendDirectText(rawText: String) {
         if (!locked() && state.sessionId != null && rawText.isNotBlank()) {
-            val receipt = drafts.receipt(state.sessionId)
             composer.error = null
-            launchTask { owner.send(rawText, emptyList(), receipt, emptyList()) }
+            launchTask { owner.sendPluginText(rawText) }
             requestNotifications()
         }
     }

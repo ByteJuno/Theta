@@ -42,7 +42,8 @@ class WebToolsTest {
         val client: OkHttpClient
         init {
             server.useHttps(tls.sslSocketFactory()); server.start()
-            client = OkHttpClient.Builder().sslSocketFactory(trust.sslSocketFactory(), trust.trustManager)
+            client = OkHttpClient.Builder().proxy(Proxy.NO_PROXY)
+                .sslSocketFactory(trust.sslSocketFactory(), trust.trustManager)
                 .socketFactory(object : SocketFactory() {
                     override fun createSocket(): Socket = object : Socket() {
                         override fun connect(endpoint: SocketAddress, timeout: Int) {
@@ -55,6 +56,8 @@ class WebToolsTest {
                     override fun createSocket(h: InetAddress, p: Int, l: InetAddress, lp: Int): Socket = error("unused")
                 }).build()
         }
+        fun proxiedClient(proxy: Proxy): OkHttpClient =
+            OkHttpClient.Builder().proxy(proxy).sslSocketFactory(trust.sslSocketFactory(), trust.trustManager).build()
         fun http(dns: Dns = Dns { listOf(InetAddress.getByName("93.184.215.14")) }) = WebHttp(client,
             WebDns { host, completed -> completed(runCatching { dns.lookup(host) }); {} })
         fun enqueue(body: String, type: String = "text/html") {
@@ -75,13 +78,14 @@ class WebToolsTest {
         val denied = listOf("0.0.0.0", "127.0.0.1", "127.1", "2130706433", "10.1.2.3", "172.31.0.1",
             "192.168.1.1", "169.254.169.254", "100.64.0.1", "100.127.255.254", "224.0.0.1", "255.255.255.255",
             "192.0.0.9", "192.0.0.255", "192.0.2.1", "192.0.2.255", "192.88.99.1", "192.88.99.255",
-            "198.18.0.1", "198.19.255.255", "198.51.100.1", "203.0.113.1", "::", "::1", "fe80::1", "fd7a:115c:a1e0::1",
+            "198.51.100.1", "203.0.113.1", "::", "::1", "fe80::1", "fd7a:115c:a1e0::1", "fc00:4000::1",
             "::ffff:127.0.0.1", "64:ff9b::7f00:1", "2002:7f00:1::", "2001:db8::1")
         denied.forEach { assertFalse(it, publicWebAddress(InetAddress.getByName(it))) }
         listOf("1.1.1.1", "8.8.8.8", "192.0.78.24", "192.0.80.1", "192.2.1.1", "192.0.1.255",
             "192.0.3.0", "192.88.98.255", "192.88.100.0", "100.63.255.255", "100.128.0.0",
-            "198.17.255.255", "198.20.0.0", "198.51.99.255", "198.51.101.0", "203.0.112.255",
-            "203.0.114.0", "2606:4700:4700::1111").forEach { assertTrue(it, publicWebAddress(InetAddress.getByName(it))) }
+            "198.17.255.255", "198.18.0.1", "198.19.255.255", "198.20.0.0", "198.51.99.255",
+            "198.51.101.0", "203.0.112.255", "203.0.114.0", "fc00::1", "fc00:3fff:ffff:ffff:ffff:ffff:ffff:ffff",
+            "2606:4700:4700::1111").forEach { assertTrue(it, publicWebAddress(InetAddress.getByName(it))) }
         for (url in listOf("http://example.org", "file:///tmp/secret", "data:text/plain,secret", "ftp://example.org", "https://a:b@example.org")) {
             failure(WebError.ADDRESS) { webUrl(url) }
         }
@@ -89,6 +93,55 @@ class WebToolsTest {
             failure(WebError.ADDRESS) { local.http(Dns { listOf(InetAddress.getLoopbackAddress()) }).get("https://web.test") }
             failure(WebError.ADDRESS) { local.http(Dns { listOf(InetAddress.getByName("8.8.8.8"), InetAddress.getLoopbackAddress()) }).get("https://web.test") }
             assertEquals(0, local.server.requestCount)
+            for (fakeIp in listOf("198.18.0.42", "fc00::42")) {
+                local.enqueue("ok-$fakeIp", "text/plain")
+                assertEquals("ok-$fakeIp", local.http(Dns { listOf(InetAddress.getByName(fakeIp)) }).get("https://web.test").bytes.decodeToString())
+            }
+            val listener = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
+            val worker = Thread {
+                while (!listener.isClosed) {
+                    val client = try { listener.accept() } catch (_: java.io.IOException) { break }
+                    Thread {
+                        client.use { downstream ->
+                            val input = downstream.getInputStream()
+                            var state = 0
+                            while (state < 4) {
+                                val b = input.read()
+                                if (b < 0) return@use
+                                state = when {
+                                    state == 0 && b == '\r'.code -> 1
+                                    state == 1 && b == '\n'.code -> 2
+                                    state == 2 && b == '\r'.code -> 3
+                                    state == 3 && b == '\n'.code -> 4
+                                    else -> 0
+                                }
+                            }
+                            Socket("127.0.0.1", local.server.port).use { upstream ->
+                                downstream.getOutputStream().apply {
+                                    write("HTTP/1.1 200 Connection Established\r\n\r\n".toByteArray(Charsets.ISO_8859_1))
+                                    flush()
+                                }
+                                val pump = Thread { runCatching { input.copyTo(upstream.getOutputStream()); upstream.shutdownOutput() } }
+                                    .apply { isDaemon = true; start() }
+                                runCatching { upstream.getInputStream().copyTo(downstream.getOutputStream()); downstream.shutdownOutput() }
+                                pump.join(2_000)
+                            }
+                        }
+                    }.apply { isDaemon = true }.start()
+                }
+            }.apply { isDaemon = true; start() }
+            val proxied = local.proxiedClient(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", listener.localPort)))
+            try {
+                val brokenDns = WebDns { _, done -> done(Result.failure(java.io.IOException("poisoned"))); {} }
+                local.enqueue("proxied-web-ok", "text/plain")
+                assertEquals("proxied-web-ok", WebHttp(proxied, brokenDns).get("https://web.test").bytes.decodeToString())
+                failure(WebError.ADDRESS) { WebHttp(proxied, brokenDns).get("https://127.0.0.1") }
+            } finally {
+                runCatching { listener.close() }
+                worker.join(1_000)
+                proxied.connectionPool.evictAll()
+                proxied.dispatcher.executorService.shutdown()
+            }
         }
     }
 

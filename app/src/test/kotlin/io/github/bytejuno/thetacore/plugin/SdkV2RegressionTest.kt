@@ -19,6 +19,58 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SdkV2RegressionTest {
+    @Test fun providerBindingsSurviveRepeatedWireIdsAndSqliteReopen(): Unit = runBlocking {
+        val root = Files.createTempDirectory("sdk-bindings").toFile()
+        val calls = (0..1).map { turn ->
+            ModelEventReducer("plugin-provider", "request-$turn").apply {
+                listOf(ModelEvents.started("response-$turn", "m"),
+                    ModelEvents.textDelta(0, "thinking"), ModelEvents.partEnd(0),
+                    ModelEvents.reasoningDelta(1, "reason"), ModelEvents.partEnd(1),
+                    ModelEvents.toolCallStart(2, "server-call", "tool"),
+                    ModelEvents.toolCallDelta(2, "{}"), ModelEvents.partEnd(2),
+                    ModelEvents.finished(FinishReason.TOOL_CALLS))
+                    .forEach { accept(requireNotNull(SdkProtocolBridge.toProtoEvent(it))) }
+            }.assistantMessage()
+        }
+        val messages = calls.flatMap { call ->
+            val id = call.parts.filterIsInstance<io.github.bytejuno.thetacore.agent.protocol.ContentPart.ToolCall>().single().binding.callId
+            listOf(call, io.github.bytejuno.thetacore.agent.protocol.message(
+                io.github.bytejuno.thetacore.agent.protocol.Role.TOOL,
+                io.github.bytejuno.thetacore.agent.protocol.toolResultPart(id, "ok")))
+        }
+        try {
+            AndroidAgentStore.open(root, BundledSQLiteDriver()).use { store ->
+                store.createHistory("s").use { it.append(0, messages) }
+            }
+            AndroidAgentStore.open(root, BundledSQLiteDriver()).use { store -> store.openHistory("s").use { history ->
+                val request = SdkProtocolBridge.toSdkChatRequest(io.github.bytejuno.thetacore.agent.protocol.chatRequest("m") {
+                    this.messages = history.snapshot().messages
+                })
+                val ids = mutableSetOf<String>()
+                request.messages.chunked(2).forEachIndexed { turn, pair ->
+                    val call = pair[0].parts.filterIsInstance<ContentPart.ToolCall>().single()
+                    val result = pair[1].parts.single() as ContentPart.ToolResult
+                    val binding = requireNotNull(call.binding)
+                    assertTrue(ids.add(call.callId))
+                    UUID.fromString(call.callId)
+                    assertNotEquals("server-call", call.callId)
+                    assertEquals(call.callId, result.callId)
+                    assertEquals("plugin-provider", binding.provider)
+                    assertEquals("request-$turn", binding.requestId)
+                    assertEquals("response-$turn", binding.responseId)
+                    assertEquals(2, binding.index)
+                    assertEquals("server-call", binding.wireId)
+                    assertEquals(binding.callId, result.binding!!.callId)
+                    assertEquals(binding.wireId, result.binding!!.wireId)
+                    assertEquals(binding.requestId, result.binding!!.requestId)
+                    val roundTrip = SdkProtocolBridge.toProtoContentPart(call) as io.github.bytejuno.thetacore.agent.protocol.ContentPart.ToolCall
+                    assertEquals(binding.wireId, roundTrip.binding.wireId)
+                    assertEquals(binding.callId, roundTrip.binding.callId)
+                }
+            } }
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun incompleteCallNeverReachesToolExecution(): Unit = runBlocking {
         withService { service ->
             val definition = service.catalog.freezeSubset("run", setOf("host/clock")).values.first { it.toolKey == "host/clock" }

@@ -21,6 +21,31 @@ import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
 
 class ChatSessionOwnerTest {
+    @Test fun pluginTextPreservesUnsentComposerAcrossReopen() = runBlocking {
+        val root = Files.createTempDirectory("chat-plugin-draft").toFile()
+        val f = fixture(root, AtomicInteger(), provider(false))
+        try {
+            f.owner.open().join()
+            val id = requireNotNull(f.owner.state.value.sessionId)
+            val drafts = ChatComposerDrafts { f.store.composerDrafts }
+            val draft = drafts[id]
+            draft.edit("unsent draft")
+            draft.images = listOf(PendingUserImage("keep-image", "image/png", byteArrayOf(1, 2)))
+            draft.documents = listOf(ComposerDocument("keep-doc", "notes.txt", "text/plain", 5, "notes"))
+            drafts.checkpoint()
+            f.owner.sendPluginText("plugin message").join()
+            await { !f.owner.state.value.active }
+            val sent = f.owner.state.value.messages.single { it.role == Role.USER }
+            assertEquals("plugin message", (sent.parts.single() as ContentPart.Text).text)
+            val reopened = ChatComposerDrafts { f.store.composerDrafts }[id]
+            assertEquals("unsent draft", reopened.input)
+            assertEquals(listOf("keep-image"), reopened.images.map { it.localId })
+            assertEquals(listOf("keep-doc"), reopened.documents.map { it.id })
+            assertEquals("unsent draft", draft.input)
+            assertTrue(f.failures.toString(), f.failures.isEmpty())
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
     @Test fun sdkBridgeSendsToDisplayedIdleSessionAndQueuesDuringRun() = runBlocking {
         val root = Files.createTempDirectory("sdk-chat-owner").toFile()
         val release = CompletableDeferred<Unit>()
