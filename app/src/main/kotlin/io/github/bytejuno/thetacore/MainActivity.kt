@@ -416,83 +416,81 @@ private fun ThetaCoreApp(
                 HostToolDialog(manager, selection, onClose = { toolSelection = null })
             }
             importKindUri?.let { uri ->
-                AlertDialog(
-                    onDismissRequest = { importKindUri = null },
-                    title = { Text(strings.get(R.string.import_kind_title)) },
-                    text = { Text(strings.get(R.string.import_kind_notice)) },
-                    confirmButton = { TextButton(enabled = !staging && !manager.dataRecoveryBlocked && !restorePolicy.skipData, onClick = { importKindUri = null; stageUri(uri, data = true) }) { Text(strings.get(R.string.data_zip)) } },
-                    dismissButton = { TextButton(enabled = !staging, onClick = { importKindUri = null; stageUri(uri) }) { Text(strings.get(R.string.code_apk)) } },
+                io.github.bytejuno.thetacore.ui.theme.ThetaConfirmDialog(
+                    title = strings.get(R.string.import_kind_title),
+                    message = strings.get(R.string.import_kind_notice),
+                    confirmLabel = strings.get(R.string.data_zip),
+                    dismissLabel = strings.get(R.string.code_apk),
+                    confirmEnabled = !staging && !manager.dataRecoveryBlocked && !restorePolicy.skipData,
+                    dismissEnabled = !staging,
+                    onConfirm = { importKindUri = null; stageUri(uri, data = true) },
+                    onDismiss = { importKindUri = null; stageUri(uri) },
                 )
             }
             stagedHook?.let { hookStage ->
                 val importSession = checkNotNull(requests.current).session
                 var authority by remember(hookStage) { mutableStateOf(false) }
                 val signerLabel = hookStage.hook.signers.ifBlank { strings.get(R.string.hook_signer_unsigned) }
-                AlertDialog(
+                io.github.bytejuno.thetacore.ui.theme.ThetaDialog(
+                    title = strings.get(R.string.market_hook_confirm_title, hookStage.entry.name),
                     onDismissRequest = { stagedHook = null; operate { manager.discardImport(importSession) } },
-                    title = { Text(strings.get(R.string.market_hook_confirm_title, hookStage.entry.name)) },
-                    text = {
-                        Column(Modifier.verticalScroll(rememberScrollState())) {
-                            Text(
-                                strings.get(
-                                    R.string.market_hook_confirm_metadata,
-                                    hookStage.hook.descriptor.id,
-                                    hookStage.version.version,
-                                    hookStage.hook.descriptor.version,
-                                    hookStage.hook.descriptor.target,
-                                    hookStage.version.repositoryUrl,
-                                    signerLabel,
-                                ),
-                            )
-                            Text(strings.get(R.string.market_hook_confirm_notice))
-                            if (!HookHost.isConnected) {
-                                Text(strings.get(R.string.market_hook_framework_required), color = MaterialTheme.colorScheme.error)
-                            }
-                            MarketAuthorityConsent(importSession, authority) { authority = it }
+                    confirmLabel = strings.get(R.string.market_hook_install_action),
+                    onConfirm = {
+                        stagedHook = null
+                        operate { manager.installMarketHook(hookStage, importSession, marketAuthorityAcknowledged = authority) }
+                    },
+                    confirmEnabled = importSession.marketConfirmation == null || authority,
+                    dismissLabel = strings.get(R.string.cancel),
+                    onDismiss = { stagedHook = null; operate { manager.discardImport(importSession) } },
+                ) {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        Text(
+                            strings.get(
+                                R.string.market_hook_confirm_metadata,
+                                hookStage.hook.descriptor.id,
+                                hookStage.version.version,
+                                hookStage.hook.descriptor.version,
+                                hookStage.hook.descriptor.target,
+                                hookStage.version.repositoryUrl,
+                                signerLabel,
+                            ),
+                        )
+                        Text(strings.get(R.string.market_hook_confirm_notice))
+                        if (!HookHost.isConnected) {
+                            Text(strings.get(R.string.market_hook_framework_required), color = MaterialTheme.colorScheme.error)
                         }
-                    },
-                    confirmButton = {
-                        TextButton(
-                            enabled = (importSession.marketConfirmation == null || authority),
-                            onClick = {
-                                stagedHook = null
-                                operate { manager.installMarketHook(hookStage, importSession, marketAuthorityAcknowledged = authority) }
-                            },
-                        ) { Text(strings.get(R.string.market_hook_install_action)) }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { stagedHook = null; operate { manager.discardImport(importSession) } }) {
-                            Text(strings.get(R.string.cancel))
-                        }
-                    },
-                )
+                        MarketAuthorityConsent(importSession, authority) { authority = it }
+                    }
+                }
             }
             stagedData?.let { plugin ->
                 val importSession = checkNotNull(requests.current).session
                 var authority by remember(plugin) { mutableStateOf(false) }
                 var acknowledged by remember(plugin) { mutableStateOf(false) }
-                AlertDialog(
+                io.github.bytejuno.thetacore.ui.theme.ThetaDialog(
+                    title = strings.get(R.string.data_confirm_title),
                     onDismissRequest = { stagedData = null; operate { manager.discardImport(importSession) } },
-                    title = { Text(strings.get(R.string.data_confirm_title)) },
-                    text = {
-                        DataInstallDetails(plugin, acknowledged, extraDetails = { MarketAuthorityConsent(importSession, authority) { authority = it } }) { acknowledged = it }
+                    confirmLabel = strings.get(R.string.confirm_zip),
+                    onConfirm = {
+                        stagedData = null
+                        operate { manager.installData(importSession, plugin, plugin.sha256, acknowledged, marketAuthorityAcknowledged = authority) }
                     },
-                    confirmButton = {
-                        TextButton(enabled = acknowledged && (importSession.marketConfirmation == null || authority) && !manager.dataRecoveryBlocked && !restorePolicy.skipData, onClick = {
-                            stagedData = null
-                            operate { manager.installData(importSession, plugin, plugin.sha256, acknowledged, marketAuthorityAcknowledged = authority) }
-                        }) { Text(strings.get(R.string.confirm_zip)) }
-                    },
-                    dismissButton = { TextButton(onClick = { stagedData = null; operate { manager.discardImport(importSession) } }) { Text(strings.get(R.string.cancel)) } },
-                )
+                    confirmEnabled = acknowledged && (importSession.marketConfirmation == null || authority) && !manager.dataRecoveryBlocked && !restorePolicy.skipData,
+                    dismissLabel = strings.get(R.string.cancel),
+                    onDismiss = { stagedData = null; operate { manager.discardImport(importSession) } },
+                ) {
+                    DataInstallDetails(plugin, acknowledged, extraDetails = { MarketAuthorityConsent(importSession, authority) { authority = it } }) { acknowledged = it }
+                }
             }
             dataUninstall?.let { id ->
-                AlertDialog(
-                    onDismissRequest = { dataUninstall = null },
-                    title = { Text(strings.get(R.string.uninstall_data_title, id)) },
-                    text = { Text(strings.get(R.string.uninstall_data_notice)) },
-                    confirmButton = { TextButton(onClick = { dataUninstall = null; operate { manager.uninstallData(id) } }) { Text(strings.get(R.string.uninstall_data)) } },
-                    dismissButton = { TextButton(onClick = { dataUninstall = null }) { Text(strings.get(R.string.cancel)) } },
+                io.github.bytejuno.thetacore.ui.theme.ThetaConfirmDialog(
+                    title = strings.get(R.string.uninstall_data_title, id),
+                    message = strings.get(R.string.uninstall_data_notice),
+                    confirmLabel = strings.get(R.string.uninstall_data),
+                    dismissLabel = strings.get(R.string.cancel),
+                    destructive = true,
+                    onConfirm = { dataUninstall = null; operate { manager.uninstallData(id) } },
+                    onDismiss = { dataUninstall = null },
                 )
             }
             staged?.let { plugin ->
@@ -523,71 +521,61 @@ private fun ThetaCoreApp(
                 )
             }
             removingRejected?.let { id ->
-                AlertDialog(
-                    onDismissRequest = { removingRejected = null },
-                    title = { Text(strings.get(R.string.rejected_uninstall_title, id)) },
-                    text = { Text(strings.get(R.string.rejected_uninstall_notice)) },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            removingRejected = null
-                            operate { manager.uninstallRejected(id) }
-                        }) { Text(strings.get(R.string.delete_package_data)) }
+                io.github.bytejuno.thetacore.ui.theme.ThetaConfirmDialog(
+                    title = strings.get(R.string.rejected_uninstall_title, id),
+                    message = strings.get(R.string.rejected_uninstall_notice),
+                    confirmLabel = strings.get(R.string.delete_package_data),
+                    dismissLabel = stringResource(R.string.cancel),
+                    destructive = true,
+                    onConfirm = {
+                        removingRejected = null
+                        operate { manager.uninstallRejected(id) }
                     },
-                    dismissButton = {
-                        TextButton(onClick = { removingRejected = null }) { Text(stringResource(R.string.cancel)) }
-                    },
+                    onDismiss = { removingRejected = null },
                 )
             }
             rollingBack?.let { plugin ->
-                AlertDialog(
+                io.github.bytejuno.thetacore.ui.theme.ThetaDialog(
+                    title = strings.get(R.string.rollback_title, plugin.manifest.name),
                     onDismissRequest = { rollingBack = null },
-                    title = { Text(strings.get(R.string.rollback_title, plugin.manifest.name)) },
-                    text = {
-                        Column {
-                            val observation = plugin.updateObservation
-                            Text(when (observation?.dataRestorable) {
-                                false -> strings.get(R.string.rollback_code_only_detail)
-                                true -> strings.get(R.string.rollback_normal_detail)
-                                null -> strings.get(R.string.rollback_unavailable)
-                            })
-                            observation?.let { Text(strings.get(R.string.rollback_versions, it.to, it.from)) }
-                        }
+                    confirmLabel = strings.get(R.string.confirm_rollback),
+                    onConfirm = {
+                        rollingBack = null
+                        operate { manager.rollback(plugin.manifest.id) }
                     },
-                    confirmButton = {
-                        TextButton(enabled = plugin.canRollback && plugin.updateObservation != null && !plugin.busy && !plugin.pendingDelete, onClick = {
-                            rollingBack = null
-                            operate { manager.rollback(plugin.manifest.id) }
-                        }) { Text(strings.get(R.string.confirm_rollback)) }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { rollingBack = null }) { Text(stringResource(R.string.cancel)) }
-                    },
-                )
+                    confirmEnabled = plugin.canRollback && plugin.updateObservation != null && !plugin.busy && !plugin.pendingDelete,
+                    dismissLabel = stringResource(R.string.cancel),
+                    onDismiss = { rollingBack = null },
+                ) {
+                    val observation = plugin.updateObservation
+                    Text(when (observation?.dataRestorable) {
+                        false -> strings.get(R.string.rollback_code_only_detail)
+                        true -> strings.get(R.string.rollback_normal_detail)
+                        null -> strings.get(R.string.rollback_unavailable)
+                    })
+                    observation?.let { Text(strings.get(R.string.rollback_versions, it.to, it.from)) }
+                }
             }
             uninstalling?.let { plugin ->
-                AlertDialog(
+                io.github.bytejuno.thetacore.ui.theme.ThetaDialog(
+                    title = strings.get(R.string.uninstall_title, plugin.manifest.name),
                     onDismissRequest = { uninstalling = null },
-                    title = { Text(strings.get(R.string.uninstall_title, plugin.manifest.name)) },
-                    text = {
-                        Column {
-                            Text(strings.get(R.string.uninstall_notice))
-                            Row {
-                                Checkbox(checked = clearData, onCheckedChange = { clearData = it })
-                                Text(strings.get(R.string.delete_plugin_data))
-                            }
-                        }
+                    confirmLabel = strings.get(R.string.confirm_uninstall),
+                    onConfirm = {
+                        val deleteData = clearData
+                        uninstalling = null
+                        operate { manager.uninstall(plugin.manifest.id, deleteData) }
                     },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            val deleteData = clearData
-                            uninstalling = null
-                            operate { manager.uninstall(plugin.manifest.id, deleteData) }
-                        }) { Text(strings.get(R.string.confirm_uninstall)) }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { uninstalling = null }) { Text(stringResource(R.string.cancel)) }
-                    },
-                )
+                    dismissLabel = stringResource(R.string.cancel),
+                    onDismiss = { uninstalling = null },
+                    destructive = true,
+                ) {
+                    Text(strings.get(R.string.uninstall_notice))
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        io.github.bytejuno.thetacore.ui.theme.ThetaCheckbox(checked = clearData, onCheckedChange = { clearData = it })
+                        Text(strings.get(R.string.delete_plugin_data))
+                    }
+                }
             }
         }
     }

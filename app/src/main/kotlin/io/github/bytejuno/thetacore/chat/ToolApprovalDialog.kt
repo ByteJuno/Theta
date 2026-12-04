@@ -19,8 +19,13 @@ import io.github.bytejuno.thetacore.agent.ledger.ApprovalMode
 import io.github.bytejuno.thetacore.agent.ledger.Risk
 import io.github.bytejuno.thetacore.agent.ledger.Source
 import io.github.bytejuno.thetacore.plugin.HostToolExecutionService
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaChoiceIndicator
+import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
+import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
+import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -71,7 +76,7 @@ internal fun ToolApprovalDialog(host: ThetaApplication, onClose: () -> Unit) {
         content = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(strings.get(R.string.tool_rules_explanation), style = MaterialTheme.typography.bodySmall)
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (busy) ThetaLinearProgress(Modifier.fillMaxWidth())
                 if (error || saved.rulesUnavailable) Text(strings.get(R.string.tool_rules_failed), color = MaterialTheme.colorScheme.error)
                 if (completed) Text(strings.get(R.string.tool_rules_saved))
                 TextButton(onClick = { update() }, enabled = !busy) { Text(strings.get(R.string.tool_rules_refresh)) }
@@ -116,19 +121,19 @@ internal fun ToolRulesContent(data: ToolApprovalSnapshot, saved: ChatApprovalSet
     val grantMaxRiskByKey = remember(data.grants) {
         data.grants.groupBy { it.definition.toolKey }.mapValues { (_, list) -> list.maxOf { it.risk } }
     }
-    OutlinedTextField(
+    ThetaTextField(
         value = search,
         onValueChange = { if (it.length <= 128) search = it },
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,
         label = { Text(strings.get(R.string.tool_rules_search)) },
     )
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ToolRuleFilter.entries.forEach { option ->
-            FilterChip(
+            ThetaFilterChip(
                 selected = filter == option,
                 onClick = { filter = option },
-                label = { Text(strings.get(option.label)) },
+                label = strings.get(option.label),
             )
         }
     }
@@ -145,8 +150,8 @@ internal fun ToolRulesContent(data: ToolApprovalSnapshot, saved: ChatApprovalSet
         if (filteredGrants.isEmpty()) Text(strings.get(R.string.tool_rules_no_grants))
         for ((key, grants) in filteredGrants) {
             val readableName = builtinTitleForKey(key.first)?.let { strings.get(it) } ?: grants.first().definition.name
-            OutlinedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            SettingsCard {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(readableName, style = MaterialTheme.typography.titleSmall)
                     Text(key.first, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     Text(strings.get(R.string.tool_rules_grant_detail,
@@ -237,13 +242,24 @@ internal fun ToolRulesContent(data: ToolApprovalSnapshot, saved: ChatApprovalSet
                 }
                 Text(strings.get(R.string.tool_rules_minimum_risk), style = MaterialTheme.typography.labelLarge)
                 val choices = listOf<Risk?>(null) + Risk.entries.filter { it >= tool.declaredRisk }
+                val hyper = LocalThetaThemeTokens.current.hyper
                 choices.forEach { risk ->
                     val selected = saved.riskOverrides[tool.toolKey] == risk
-                    OutlinedButton(modifier = Modifier.fillMaxWidth(), enabled = !busy && !saved.rulesUnavailable,
+                    ThetaSecondaryButton(modifier = Modifier.fillMaxWidth(), enabled = !busy && !saved.rulesUnavailable,
                         onClick = { setRisk(tool.toolKey, risk) }) {
-                        ThetaChoiceIndicator(selected = selected, enabled = !busy && !saved.rulesUnavailable)
-                        Spacer(Modifier.width(8.dp))
-                        Text(strings.get(risk?.let(::riskLabel) ?: R.string.tool_rules_default), Modifier.weight(1f))
+                        if (!hyper) {
+                            ThetaChoiceIndicator(selected = selected, enabled = !busy && !saved.rulesUnavailable)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(
+                            strings.get(risk?.let(::riskLabel) ?: R.string.tool_rules_default),
+                            Modifier.weight(1f),
+                            color = if (hyper && selected) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                        )
+                        if (hyper) {
+                            Spacer(Modifier.width(8.dp))
+                            ThetaChoiceIndicator(selected = selected, enabled = !busy && !saved.rulesUnavailable)
+                        }
                     }
                 }
             } }

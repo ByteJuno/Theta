@@ -1,6 +1,9 @@
 package io.github.bytejuno.thetacore.chat
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -12,10 +15,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role as SemanticsRole
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -26,9 +32,15 @@ import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.agent.ledger.ApprovalMode
 import io.github.bytejuno.thetacore.sdk.ExternalSessionGroup
 import io.github.bytejuno.thetacore.sdk.ExternalSessionItem
+import io.github.bytejuno.thetacore.settings.SettingsCard
+import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaConfirmDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
+import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
+import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.basic.ArrowRight
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import kotlinx.coroutines.Dispatchers
@@ -248,55 +260,111 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
                             }
                         } else {
                             items(visibleItems, key = { externalItemKey(groupKey, it.id) }) { entry ->
-                                NavigationDrawerItem(
-                                    selected = false,
-                                    onClick = { closeDrawer { actions.openExternalSession(group, entry.id) } },
-                                    shape = RoundedCornerShape(14.dp),
-                                    colors = NavigationDrawerItemDefaults.colors(
-                                        unselectedContainerColor = Color.Transparent,
-                                    ),
-                                    label = {
-                                        Column {
-                                            Text(
-                                                entry.title,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                            )
-                                            if (entry.subtitle.isNotBlank()) {
+                                val badgeBg = when {
+                                    entry.attention -> colors.errorContainer
+                                    entry.active -> colors.primaryContainer
+                                    else -> colors.surfaceVariant
+                                }
+                                val badgeFg = when {
+                                    entry.attention -> colors.onErrorContainer
+                                    entry.active -> colors.onPrimaryContainer
+                                    else -> colors.onSurfaceVariant
+                                }
+                                if (tokens.hyper) {
+                                    val isDark = colors.surface.luminance() < 0.5f
+                                    val source = remember { MutableInteractionSource() }
+                                    WithSafeSquircle {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .hyperPressScale(true, source)
+                                                .squircleSurface(
+                                                    color = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest,
+                                                    cornerRadius = 14.dp,
+                                                )
+                                                .clickable(
+                                                    role = SemanticsRole.Button,
+                                                    interactionSource = source,
+                                                    indication = null,
+                                                    onClick = { closeDrawer { actions.openExternalSession(group, entry.id) } },
+                                                )
+                                                .heightIn(min = 52.dp)
+                                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                 Text(
-                                                    entry.subtitle,
+                                                    entry.title,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = colors.onSurfaceVariant,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = colors.onSurface,
                                                 )
+                                                if (entry.subtitle.isNotBlank()) {
+                                                    Text(
+                                                        entry.subtitle,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = colors.onSurfaceVariant,
+                                                    )
+                                                }
+                                            }
+                                            if (entry.badge.isNotBlank()) {
+                                                Box(Modifier.squircleSurface(color = badgeBg, cornerRadius = 8.dp)) {
+                                                    Text(
+                                                        entry.badge,
+                                                        Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = badgeFg,
+                                                    )
+                                                }
                                             }
                                         }
-                                    },
-                                    badge = {
-                                        if (entry.badge.isNotBlank()) {
-                                            val badgeBg = when {
-                                                entry.attention -> colors.errorContainer
-                                                entry.active -> colors.primaryContainer
-                                                else -> colors.surfaceVariant
-                                            }
-                                            val badgeFg = when {
-                                                entry.attention -> colors.onErrorContainer
-                                                entry.active -> colors.onPrimaryContainer
-                                                else -> colors.onSurfaceVariant
-                                            }
-                                            Surface(shape = CircleShape, color = badgeBg) {
+                                    }
+                                } else {
+                                    NavigationDrawerItem(
+                                        selected = false,
+                                        onClick = { closeDrawer { actions.openExternalSession(group, entry.id) } },
+                                        shape = RoundedCornerShape(14.dp),
+                                        colors = NavigationDrawerItemDefaults.colors(
+                                            unselectedContainerColor = Color.Transparent,
+                                        ),
+                                        label = {
+                                            Column {
                                                 Text(
-                                                    entry.badge,
-                                                    Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = badgeFg,
+                                                    entry.title,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    style = MaterialTheme.typography.bodyMedium,
                                                 )
+                                                if (entry.subtitle.isNotBlank()) {
+                                                    Text(
+                                                        entry.subtitle,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = colors.onSurfaceVariant,
+                                                    )
+                                                }
                                             }
-                                        }
-                                    },
-                                )
+                                        },
+                                        badge = {
+                                            if (entry.badge.isNotBlank()) {
+                                                Surface(shape = CircleShape, color = badgeBg) {
+                                                    Text(
+                                                        entry.badge,
+                                                        Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = badgeFg,
+                                                    )
+                                                }
+                                            }
+                                        },
+                                    )
+                                }
                             }
                         }
                         item(key = externalRowKey(groupKey, ExternalRowKind.DIVIDER)) {
@@ -348,34 +416,54 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
                     }
                 }
                 if (!searchActive) {
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant.copy(alpha = 0.7f))
-                    Column(
-                        Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        NavigationDrawerItem(
-                            selected = false,
-                            onClick = { closeDrawer(actions.plugins) },
-                            shape = RoundedCornerShape(14.dp),
-                            icon = { DrawerFooterIcon(R.drawable.ic_drawer_plugins) },
-                            label = { Text(strings.get(R.string.chat_plugins)) },
-                            badge = {
-                                if (snapshot.enabledPlugins > 0) {
-                                    Surface(shape = CircleShape, color = colors.secondaryContainer) {
-                                        Text(snapshot.enabledPlugins.toString(),
-                                            Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                            style = MaterialTheme.typography.labelSmall, color = colors.onSecondaryContainer)
+                    if (tokens.hyper) {
+                        Box(Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp)) {
+                            SettingsCard {
+                                HyperDrawerFooterRow(
+                                    icon = R.drawable.ic_drawer_plugins,
+                                    label = strings.get(R.string.chat_plugins),
+                                    badge = snapshot.enabledPlugins.takeIf { it > 0 }?.toString(),
+                                    onClick = { closeDrawer(actions.plugins) },
+                                )
+                                SettingsCardDivider(insetStart = 60.dp)
+                                HyperDrawerFooterRow(
+                                    icon = R.drawable.ic_drawer_settings,
+                                    label = strings.get(R.string.chat_settings),
+                                    badge = null,
+                                    onClick = { closeDrawer(actions.settings) },
+                                )
+                            }
+                        }
+                    } else {
+                        HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant.copy(alpha = 0.7f))
+                        Column(
+                            Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            NavigationDrawerItem(
+                                selected = false,
+                                onClick = { closeDrawer(actions.plugins) },
+                                shape = RoundedCornerShape(14.dp),
+                                icon = { DrawerFooterIcon(R.drawable.ic_drawer_plugins) },
+                                label = { Text(strings.get(R.string.chat_plugins)) },
+                                badge = {
+                                    if (snapshot.enabledPlugins > 0) {
+                                        Surface(shape = CircleShape, color = colors.secondaryContainer) {
+                                            Text(snapshot.enabledPlugins.toString(),
+                                                Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                                style = MaterialTheme.typography.labelSmall, color = colors.onSecondaryContainer)
+                                        }
                                     }
-                                }
-                            },
-                        )
-                        NavigationDrawerItem(
-                            selected = false,
-                            onClick = { closeDrawer(actions.settings) },
-                            shape = RoundedCornerShape(14.dp),
-                            icon = { DrawerFooterIcon(R.drawable.ic_drawer_settings) },
-                            label = { Text(strings.get(R.string.chat_settings)) },
-                        )
+                                },
+                            )
+                            NavigationDrawerItem(
+                                selected = false,
+                                onClick = { closeDrawer(actions.settings) },
+                                shape = RoundedCornerShape(14.dp),
+                                icon = { DrawerFooterIcon(R.drawable.ic_drawer_settings) },
+                                label = { Text(strings.get(R.string.chat_settings)) },
+                            )
+                        }
                     }
                 }
             }
@@ -418,15 +506,50 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
 }
 
 @Composable
+private fun HyperDrawerFooterRow(icon: Int, label: String, badge: String?, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .hyperPressScale(true, source)
+            .clickable(role = SemanticsRole.Button, interactionSource = source, indication = null, onClick = onClick)
+            .heightIn(min = 54.dp)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        DrawerFooterIcon(icon)
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = colors.onSurface)
+        if (badge != null) {
+            WithSafeSquircle {
+                Box(Modifier.squircleSurface(color = colors.primary.copy(alpha = 0.14f), cornerRadius = 8.dp)) {
+                    Text(badge, Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = colors.primary)
+                }
+            }
+        }
+        Image(
+            imageVector = MiuixIcons.Basic.ArrowRight,
+            contentDescription = null,
+            colorFilter = ColorFilter.tint(colors.onSurfaceVariant.copy(alpha = 0.6f)),
+            modifier = Modifier.size(16.dp),
+        )
+    }
+}
+
+@Composable
 private fun DrawerFooterIcon(icon: Int) {
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
     if (tokens.hyper) {
-        Box(
-            Modifier.size(34.dp).squircleSurface(color = colors.primary.copy(alpha = 0.12f), cornerRadius = 11.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(painterResource(icon), null, Modifier.size(18.dp), tint = colors.primary)
+        WithSafeSquircle {
+            Box(
+                Modifier.size(34.dp).squircleSurface(color = colors.primary.copy(alpha = 0.12f), cornerRadius = 11.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(icon), null, Modifier.size(18.dp), tint = colors.primary)
+            }
         }
         return
     }
@@ -475,12 +598,12 @@ private fun DrawerSearch(
                         }
                     }
                 } else null,
-                shape = CircleShape,
+                shape = if (tokens.hyper) RoundedCornerShape(16.dp) else CircleShape,
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = fieldColor,
                     unfocusedContainerColor = fieldColor,
-                    focusedBorderColor = Color.Transparent,
+                    focusedBorderColor = if (tokens.hyper) colors.primary else Color.Transparent,
                     unfocusedBorderColor = Color.Transparent,
                 ),
             )
@@ -489,6 +612,29 @@ private fun DrawerSearch(
             }
         }
         LaunchedEffect(requester, editing) { if (editing) requester.requestFocus() }
+    } else if (tokens.hyper) {
+        WithSafeSquircle {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .squircleSurface(color = fieldColor, cornerRadius = 16.dp)
+                    .clickable(enabled = open, role = SemanticsRole.Button, onClick = { onEditingChange(true) })
+                    .semantics { if (query.isNotEmpty()) contentDescription = label }
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+                Text(
+                    query.ifEmpty { label },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (query.isEmpty()) colors.onSurfaceVariant else colors.onSurface,
+                )
+            }
+        }
     } else {
         Surface(
             onClick = { onEditingChange(true) },

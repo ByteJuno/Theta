@@ -4,11 +4,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -93,52 +92,14 @@ internal fun HostToolDialog(manager: PluginManager, selection: HostToolSelection
         call?.cancel()
         onClose()
     }
-    AlertDialog(
-        onDismissRequest = ::dismiss,
-        title = { Text(strings.get(R.string.tool_diagnostics_title, selection.index + 1)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(selection.pluginId)
-                Text(strings.get(R.string.tool_diagnostics_notice))
-                if (!registered) Text(strings.get(R.string.tool_unregistered))
-                OutlinedTextField(
-                    value = argsText,
-                    onValueChange = {
-                        if (it.length <= MAX_TOOL_JSON_CHARS) { argsText = it; error = null }
-                        else error = uiText(R.string.arguments_too_long, MAX_TOOL_JSON_CHARS)
-                    },
-                    enabled = call == null && !submitting,
-                    label = { Text(strings.get(R.string.arguments_label)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    minLines = 3,
-                    maxLines = 8,
-                )
-                Text(strings.get(R.string.arguments_limits, MAX_TOOL_JSON_CHARS, MAX_TOOL_JSON_DEPTH))
-                error?.let { Text(strings.get(it), color = MaterialTheme.colorScheme.error) }
-                if (submitting) Text(strings.get(R.string.tool_admitting))
-                if (call == null) Text(strings.get(R.string.tool_metadata_notice))
-                else {
-                    HostInvocationMetadata(call)
-                    Text(strings.get(R.string.invocation_identifiers, call.request.runId, call.request.sessionId, call.request.callId))
-                    Text(strings.get(R.string.invocation_terminal, terminal?.status?.let(strings::label) ?: strings.get(R.string.running)))
-                    terminal?.message?.let { message ->
-                        LaunchedEffect(message) { logUiDiagnostic(message) }
-                        Text(strings.get(R.string.invocation_diagnostic_notice))
-                    }
-                    terminal?.result?.let { result ->
-                        Text(strings.get(R.string.invocation_effect, strings.label(result.isError), result.effect?.let(strings::label) ?: strings.get(R.string.unspecified)))
-                        Text(result.text.take(4096))
-                        if (result.text.length > 4096) Text(strings.get(R.string.result_truncated))
-                    }
-                    HostStructuredResult(terminal)
-                    Text(if (actuallyExited) strings.get(R.string.execution_exited)
-                        else strings.get(R.string.execution_not_exited))
-                    if (!actuallyExited) Text(strings.get(R.string.close_invocation_notice))
-                }
-            }
-        },
-        confirmButton = {
-            if (call == null) TextButton(enabled = registered && !submitting && error == null, onClick = {
+    val confirmLabel = when {
+        call == null -> strings.get(R.string.invoke_once)
+        !actuallyExited -> if (terminal == null) strings.get(R.string.cancel_invocation) else strings.get(R.string.awaiting_exit)
+        else -> null
+    }
+    val confirmAction: (() -> Unit)? = when {
+        call == null -> {
+            {
                 submitting = true
                 error = null
                 val submittedText = argsText
@@ -159,13 +120,65 @@ internal fun HostToolDialog(manager: PluginManager, selection: HostToolSelection
                     catch (failure: Exception) { error = if (failure is IllegalArgumentException) uiText(R.string.invalid_arguments) else uiFailure(failure) }
                     finally { if (!published) admitted?.cancel(); submitting = false }
                 }
-            }) { Text(strings.get(R.string.invoke_once)) }
-            else if (!actuallyExited) TextButton(enabled = terminal == null, onClick = { call.cancel() }) {
-                Text(if (terminal == null) strings.get(R.string.cancel_invocation) else strings.get(R.string.awaiting_exit))
             }
-        },
-        dismissButton = { TextButton(enabled = !submitting, onClick = ::dismiss) { Text(strings.get(R.string.close)) } },
-    )
+        }
+        !actuallyExited -> { { call.cancel() } }
+        else -> null
+    }
+    val confirmEnabled = when {
+        call == null -> registered && !submitting && error == null
+        else -> terminal == null
+    }
+    ThetaDialog(
+        title = strings.get(R.string.tool_diagnostics_title, selection.index + 1),
+        onDismissRequest = ::dismiss,
+        confirmLabel = confirmLabel,
+        onConfirm = confirmAction,
+        confirmEnabled = confirmEnabled,
+        dismissLabel = strings.get(R.string.close),
+        onDismiss = ::dismiss,
+        dismissEnabled = !submitting,
+    ) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Text(selection.pluginId)
+            Text(strings.get(R.string.tool_diagnostics_notice))
+            if (!registered) Text(strings.get(R.string.tool_unregistered))
+            ThetaTextField(
+                value = argsText,
+                onValueChange = {
+                    if (it.length <= MAX_TOOL_JSON_CHARS) { argsText = it; error = null }
+                    else error = uiText(R.string.arguments_too_long, MAX_TOOL_JSON_CHARS)
+                },
+                enabled = call == null && !submitting,
+                label = { Text(strings.get(R.string.arguments_label)) },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 3,
+                maxLines = 8,
+            )
+            Text(strings.get(R.string.arguments_limits, MAX_TOOL_JSON_CHARS, MAX_TOOL_JSON_DEPTH))
+            error?.let { Text(strings.get(it), color = MaterialTheme.colorScheme.error) }
+            if (submitting) Text(strings.get(R.string.tool_admitting))
+            if (call == null) Text(strings.get(R.string.tool_metadata_notice))
+            else {
+                HostInvocationMetadata(call)
+                Text(strings.get(R.string.invocation_identifiers, call.request.runId, call.request.sessionId, call.request.callId))
+                Text(strings.get(R.string.invocation_terminal, terminal?.status?.let(strings::label) ?: strings.get(R.string.running)))
+                terminal?.message?.let { message ->
+                    LaunchedEffect(message) { logUiDiagnostic(message) }
+                    Text(strings.get(R.string.invocation_diagnostic_notice))
+                }
+                terminal?.result?.let { result ->
+                    Text(strings.get(R.string.invocation_effect, strings.label(result.isError), result.effect?.let(strings::label) ?: strings.get(R.string.unspecified)))
+                    Text(result.text.take(4096))
+                    if (result.text.length > 4096) Text(strings.get(R.string.result_truncated))
+                }
+                HostStructuredResult(terminal)
+                Text(if (actuallyExited) strings.get(R.string.execution_exited)
+                    else strings.get(R.string.execution_not_exited))
+                if (!actuallyExited) Text(strings.get(R.string.close_invocation_notice))
+            }
+        }
+    }
 }
 
 @Composable

@@ -8,11 +8,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.uiStrings
 
 @Composable
 internal fun SystemSettingsButton(label: String, onClick: () -> Unit) {
-    OutlinedButton(onClick = onClick) {
+    ThetaSecondaryButton(onClick = onClick) {
         Text(label, Modifier.weight(1f, fill = false))
         Spacer(Modifier.width(8.dp))
         Icon(painterResource(R.drawable.ic_settings_open_external),

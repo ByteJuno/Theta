@@ -1,6 +1,5 @@
 package io.github.bytejuno.thetacore.chat
 
-import io.github.bytejuno.thetacore.ui.theme.ThetaPageWindow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -14,6 +13,12 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.settings.SettingsCard
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
+import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.uiStrings
 
 internal fun recoveryLabel(action: ChatRecoveryAction): Int = when (action) {
@@ -38,13 +43,9 @@ internal fun ChatRecoveryCard(state: ChatState,
     val hasWindow = ChatRecoveryAction.SUMMARIZE in actions && (requiresWindow || outcome != R.string.chat_pause_step_limit)
     var showSettings by rememberSaveable(state.sessionId, token) { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
+    val tokens = LocalThetaThemeTokens.current
     val isDark = colors.surface.luminance() < 0.5f
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-        color = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest,
-        border = androidx.compose.foundation.BorderStroke(0.9.dp, colors.outlineVariant.copy(alpha = 0.8f)),
-    ) {
+    val cardContent: @Composable () -> Unit = {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val reason = when (outcome) {
                 R.string.chat_model_failed -> R.string.chat_request_failed_short
@@ -63,7 +64,7 @@ internal fun ChatRecoveryCard(state: ChatState,
                 if (ChatRecoveryAction.CONTINUE_SUMMARY in actions)
                     Text(strings.get(R.string.checkpoint_summary_warning))
                 actions.filter { it != ChatRecoveryAction.READMIT && it != ChatRecoveryAction.SUMMARIZE }.forEach { action ->
-                    Button(onClick = {
+                    ThetaPrimaryButton(onClick = {
                         if (action == ChatRecoveryAction.CONTINUE) recover(token, action, null, false)
                         else confirm = action
                     }) { Text(strings.get(recoveryLabel(action))) }
@@ -75,15 +76,15 @@ internal fun ChatRecoveryCard(state: ChatState,
                 }
                 if (hasWindow && (requiresWindow || showSettings)) {
                     state.contextWindowTokens?.let { Text(strings.get(R.string.checkpoint_current_window, it)) }
-                    OutlinedTextField(window, { window = it.filter(Char::isDigit).take(7) },
+                    ThetaTextField(window, { window = it.filter(Char::isDigit).take(7) },
                         label = { Text(strings.get(R.string.chat_summary_window)) },
                         supportingText = { Text(strings.get(R.string.chat_summary_window_hint)) },
                         isError = window.isNotEmpty() && !validRecoveryWindow(ChatRecoveryAction.SUMMARIZE, window.toLongOrNull(), null),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true,
                         modifier = Modifier.fillMaxWidth())
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         actions.filter { it == ChatRecoveryAction.READMIT || it == ChatRecoveryAction.SUMMARIZE }.forEach { action ->
-                            OutlinedButton(onClick = { confirm = action },
+                            ThetaSecondaryButton(onClick = { confirm = action },
                                 enabled = validRecoveryWindow(action, window.toLongOrNull(), state.contextWindowTokens,
                                     state.summaryWindowTokens, needsBudgetReadmission(state.checkpoint))) {
                                 Text(strings.get(recoveryLabel(action)))
@@ -109,26 +110,37 @@ internal fun ChatRecoveryCard(state: ChatState,
             }
         }
     }
+    if (tokens.hyper) {
+        SettingsCard { cardContent() }
+    } else {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            color = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest,
+            border = androidx.compose.foundation.BorderStroke(0.9.dp, colors.outlineVariant.copy(alpha = 0.8f)),
+        ) { cardContent() }
+    }
     val selected = confirm
-    if (selected != null && token != null && selected in actions) ThetaPageWindow { AlertDialog(
+    if (selected != null && token != null && selected in actions) ThetaDialog(
+        title = strings.get(recoveryLabel(selected)),
         onDismissRequest = { confirm = null },
-        title = { Text(strings.get(recoveryLabel(selected))) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (selected == ChatRecoveryAction.SUMMARIZE) Text(strings.get(R.string.chat_summary_cost))
-                Text(strings.get(when (selected) {
-                    ChatRecoveryAction.RETRY -> R.string.chat_retry_warning
-                    ChatRecoveryAction.READMIT -> R.string.checkpoint_readmit_warning
-                    else -> R.string.checkpoint_summary_warning
-                }))
-                if (selected in setOf(ChatRecoveryAction.READMIT, ChatRecoveryAction.SUMMARIZE))
-                    Text(strings.get(R.string.checkpoint_selected_window, requireNotNull(window.toLongOrNull())))
-            }
-        },
-        confirmButton = { TextButton(onClick = {
+        confirmLabel = strings.get(R.string.checkpoint_confirm),
+        onConfirm = {
             confirm = null
             recover(token, selected, window.toLongOrNull(), true)
-        }) { Text(strings.get(R.string.checkpoint_confirm)) } },
-        dismissButton = { TextButton(onClick = { confirm = null }) { Text(strings.get(R.string.checkpoint_cancel)) } },
-    ) }
+        },
+        dismissLabel = strings.get(R.string.checkpoint_cancel),
+        onDismiss = { confirm = null },
+    ) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (selected == ChatRecoveryAction.SUMMARIZE) Text(strings.get(R.string.chat_summary_cost))
+            Text(strings.get(when (selected) {
+                ChatRecoveryAction.RETRY -> R.string.chat_retry_warning
+                ChatRecoveryAction.READMIT -> R.string.checkpoint_readmit_warning
+                else -> R.string.checkpoint_summary_warning
+            }))
+            if (selected in setOf(ChatRecoveryAction.READMIT, ChatRecoveryAction.SUMMARIZE))
+                Text(strings.get(R.string.checkpoint_selected_window, requireNotNull(window.toLongOrNull())))
+        }
+    }
 }

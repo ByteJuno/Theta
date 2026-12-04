@@ -13,11 +13,11 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -72,11 +72,11 @@ fun HookDiagnosticsPanel() {
         Text(strings.get(R.string.hook_open_title), style = MaterialTheme.typography.titleSmall)
         Text(strings.get(status), style = MaterialTheme.typography.bodySmall)
         Text(strings.get(R.string.hook_trust_notice), style = MaterialTheme.typography.bodySmall)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(enabled = !busy, onClick = { picker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) }) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ThetaPrimaryButton(enabled = !busy, onClick = { picker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) }) {
                 Text(strings.get(R.string.inspect_hook_apk))
             }
-            OutlinedButton(enabled = !busy, onClick = {
+            ThetaSecondaryButton(enabled = !busy, onClick = {
                 try { systemPicker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) }
                 catch (error: Exception) { HookHost.fail(error) }
             }) { Text(strings.get(R.string.system_document_picker)) }
@@ -85,7 +85,7 @@ fun HookDiagnosticsPanel() {
             val signerLabel = value.signers.ifBlank { strings.get(R.string.hook_signer_unsigned) }
             Text(strings.get(R.string.hook_package_metadata, value.descriptor.id, value.descriptor.version, value.descriptor.target, signerLabel))
             Text(strings.get(R.string.hook_publish_notice))
-            Button(enabled = !busy, onClick = {
+            ThetaPrimaryButton(enabled = !busy, onClick = {
                 busy = true
                 val action = HookHost.beginAction()
                 // Enter try/finally before a disposed UI scope can skip the coroutine body.
@@ -121,16 +121,16 @@ fun HookDiagnosticsPanel() {
                             positive = item.enabled,
                         )
                     }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (item.enabled) {
-                            OutlinedButton(onClick = {
+                            ThetaSecondaryButton(onClick = {
                                 val action = HookHost.beginAction()
                                 scope.launch(start = CoroutineStart.UNDISPATCHED) {
                                     HookHost.runAction(action) { HookHost.disableTarget(context, item.target, action) }
                                 }
                             }) { Text(strings.get(R.string.hook_disable_one)) }
                         } else {
-                            OutlinedButton(onClick = {
+                            ThetaSecondaryButton(onClick = {
                                 val action = HookHost.beginAction()
                                 scope.launch(start = CoroutineStart.UNDISPATCHED) {
                                     HookHost.runAction(action) { HookHost.enableTarget(context, item.target, action) }
@@ -149,7 +149,7 @@ fun HookDiagnosticsPanel() {
         }
         // Disable remains available during scope wait/publication. Capture intent on Main
         // without taking the remote-IO lock; an older approval cannot re-enable afterward.
-        OutlinedButton(onClick = {
+        ThetaSecondaryButton(onClick = {
             val action = HookHost.beginAction()
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 HookHost.runAction(action) { HookHost.disable(action) }

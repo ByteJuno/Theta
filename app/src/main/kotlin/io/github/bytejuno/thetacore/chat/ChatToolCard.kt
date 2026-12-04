@@ -15,6 +15,13 @@ import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.agent.mcp.MCP_PROGRESS_RUNNING
 import io.github.bytejuno.thetacore.plugin.PluginToolProgress
 import io.github.bytejuno.thetacore.plugin.ToolInputRequest
+import io.github.bytejuno.thetacore.settings.SettingsCard
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
+import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
+import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 internal fun toolState(record: InvocationRecord?): Int = when {
     record == null -> R.string.chat_tool_pending
@@ -84,7 +91,7 @@ internal fun ToolCard(
                         strings.get(R.string.mcp_running) else progress.text, style = MaterialTheme.typography.bodySmall)
                 }
                 progress.fraction?.let { fraction ->
-                    LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+                    ThetaLinearProgress(progress = { fraction }, modifier = Modifier.fillMaxWidth())
                 }
             }
             if (record?.state == Status.RUNNING && inputRequest != null) {
@@ -109,15 +116,15 @@ internal fun ToolCard(
                 if (approval.risk == Risk.ROOT && !allowRootLongTerm) {
                     Text(strings.get(R.string.chat_root_long_term_hint), style = MaterialTheme.typography.bodySmall)
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { actions.decide(record.callId, approval.id, Decision.ALLOW_ONCE) }) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThetaPrimaryButton(onClick = { actions.decide(record.callId, approval.id, Decision.ALLOW_ONCE) }) {
                         Text(strings.get(R.string.chat_allow))
                     }
                     if (canGrantMultiCall) {
-                        OutlinedButton(onClick = { actions.decide(record.callId, approval.id, Decision.ALLOW_SESSION) }) {
+                        ThetaSecondaryButton(onClick = { actions.decide(record.callId, approval.id, Decision.ALLOW_SESSION) }) {
                             Text(strings.get(R.string.chat_allow_session))
                         }
-                        OutlinedButton(onClick = { actions.decide(record.callId, approval.id, Decision.ALLOW_ALWAYS) }) {
+                        ThetaSecondaryButton(onClick = { actions.decide(record.callId, approval.id, Decision.ALLOW_ALWAYS) }) {
                             Text(strings.get(R.string.chat_allow_always))
                         }
                     }
@@ -151,15 +158,26 @@ internal fun ToolCard(
     val attention = record?.let { it.pending != null || it.result?.effect == Effect.UNKNOWN || it.recoveryPending ||
         it.state in setOf(Status.FAILED, Status.TIMED_OUT, Status.LOST, Status.REJECTED) } == true ||
         inputRequest != null || recovery != null
-    if (attention) OutlinedCard(modifier = Modifier.fillMaxWidth(),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.errorContainer,
-            contentColor = MaterialTheme.colorScheme.onErrorContainer)) { details() }
-    else Surface(
+    val tokens = LocalThetaThemeTokens.current
+    val colors = MaterialTheme.colorScheme
+    if (attention && tokens.hyper) {
+        WithSafeSquircle {
+            Box(Modifier.fillMaxWidth().squircleSurface(color = colors.errorContainer, cornerRadius = tokens.cardCorner)) {
+                CompositionLocalProvider(LocalContentColor provides colors.onErrorContainer) { details() }
+            }
+        }
+    } else if (attention) {
+        OutlinedCard(modifier = Modifier.fillMaxWidth(),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            colors = CardDefaults.outlinedCardColors(containerColor = colors.errorContainer,
+                contentColor = colors.onErrorContainer)) { details() }
+    } else if (tokens.hyper) {
+        SettingsCard { details() }
+    } else Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f)
-            MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
+        color = if (colors.surface.luminance() < 0.5f)
+            colors.surfaceContainer else colors.surfaceContainerLowest,
         shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-        border = androidx.compose.foundation.BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)),
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.outlineVariant.copy(alpha = 0.75f)),
     ) { details() }
 }
