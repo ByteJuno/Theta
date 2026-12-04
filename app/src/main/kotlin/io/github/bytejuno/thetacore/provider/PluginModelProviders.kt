@@ -25,8 +25,14 @@ import kotlinx.coroutines.withContext
 internal data class BoundModelProvider(
     val pluginId: String,
     val provider: SdkModelProvider,
+    val registrationOwner: Any = provider,
+    val registrationId: Long = 0L,
+    val extensionId: String = provider.id,
 ) {
-    val providerId: String = pluginModelProviderId(pluginId, provider.id)
+    val providerId: String = pluginModelProviderId(pluginId, extensionId)
+    fun sameRegistration(other: BoundModelProvider): Boolean =
+        pluginId == other.pluginId && extensionId == other.extensionId && provider === other.provider &&
+            registrationOwner === other.registrationOwner && registrationId == other.registrationId
 }
 
 internal data class ResolvedPluginProvider(
@@ -146,14 +152,33 @@ internal class PluginModelProviderRegistry(
     val revision: StateFlow<Long> = mutableRevision.asStateFlow()
 
     fun refreshAsync() {
-        val generation = synchronized(lock) { ++refreshGeneration }
-        scope.launch { refresh(generation) }
+        val (generation, active) = beginRefresh()
+        scope.launch { refresh(generation, active) }
     }
 
-    suspend fun refresh() = refresh(synchronized(lock) { ++refreshGeneration })
+    suspend fun refresh() {
+        val (generation, active) = beginRefresh()
+        refresh(generation, active)
+    }
 
-    private suspend fun refresh(generation: Long) {
+    private fun beginRefresh(): Pair<Long, List<BoundModelProvider>> = synchronized(lock) {
         val active = source()
+        // Revocation is synchronous. Loading another provider's metadata must not keep
+        // a disabled/replaced registration available to the picker or a new run.
+        pruneLocked(active)
+        ++refreshGeneration to active
+    }
+
+    private fun pruneLocked(active: List<BoundModelProvider> = source()) {
+        val removed = resolved.entries.removeAll { (_, value) -> active.none { it.sameRegistration(value.bound) } }
+        if (removed) {
+            val retained = resolved.keys
+            mutableProviders.value = mutableProviders.value.filter { it.connection.providerId in retained }
+            mutableRevision.value++
+        }
+    }
+
+    private suspend fun refresh(generation: Long, active: List<BoundModelProvider>) {
         val loaded = linkedMapOf<String, ResolvedPluginProvider>()
         for (bound in active) {
             val models = try {
@@ -174,7 +199,7 @@ internal class PluginModelProviderRegistry(
             if (generation != refreshGeneration) return
             val current = source()
             val admitted = loaded.filterValues { value ->
-                current.any { it.pluginId == value.bound.pluginId && it.provider === value.bound.provider }
+                current.any { it.sameRegistration(value.bound) }
             }
             resolved.clear()
             resolved.putAll(admitted)
@@ -184,12 +209,14 @@ internal class PluginModelProviderRegistry(
     }
 
     fun isPluginProvider(providerId: String): Boolean = synchronized(lock) {
+        pruneLocked()
         providerId in resolved
     }
 
     fun selectPluginModel(ref: ModelRef?) {
         if (ref != null) {
             val exists = synchronized(lock) {
+                pruneLocked()
                 resolved[ref.providerId]?.models?.any { it.id == ref.modelId } == true
             }
             if (!exists) throw ProviderSettingsException(ProviderSettingsException.Failure.NOT_CONFIGURED)
@@ -200,7 +227,7 @@ internal class PluginModelProviderRegistry(
     }
 
     fun mergeCatalog(base: ProviderCatalog): ProviderCatalog {
-        val pluginConfigured = mutableProviders.value
+        val pluginConfigured = synchronized(lock) { pruneLocked(); mutableProviders.value }
         if (pluginConfigured.isEmpty()) return base
         val mergedProviders = base.providers + pluginConfigured
         val activePlugin = mutableSelection.value?.takeIf { ref ->
@@ -216,6 +243,7 @@ internal class PluginModelProviderRegistry(
     }
 
     fun snapshotForModel(ref: ModelRef): OpenAiRunSnapshot? = synchronized(lock) {
+        pruneLocked()
         resolved[ref.providerId]?.takeIf { p -> p.models.any { it.id == ref.modelId } }?.snapshot(ref.modelId)
     }
 

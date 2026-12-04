@@ -10,5 +10,5 @@ internal fun createSdkSessionBridge(app: ThetaApplication) = HostSessionBridge(
     targetForSnapshot = sharedTargetWithMediaFactory(app.modelTransport),
     hooksProvider = { app.plugins.agentHooks },
     sendToSession = { session, text, blobs -> app.chat.sdkSessions.send(session, text, blobs) },
-    templateLookup = { id -> app.plugins.activeSubagentTemplates().firstOrNull { it.template.id == id }?.template },
+    templateLookup = { id -> app.plugins.activeSubagentTemplates().singleOrNull { it.id == id }?.template },
 )

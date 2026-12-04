@@ -40,8 +40,9 @@ import kotlinx.serialization.json.putJsonObject
 internal data class BoundSubagentTemplate(
     val pluginId: String,
     val template: SubagentTemplate,
+    val id: String = template.id,
 ) {
-    val toolKey: String get() = "subagent/${template.id}"
+    val toolKey: String get() = "subagent/$id"
 }
 
 internal fun validSubagentTemplateId(id: String): Boolean =
@@ -307,6 +308,7 @@ internal class PluginSubagentBridge(
         var closed: Boolean = false,
         var templates: List<RegisteredExtension<SubagentTemplate>> = emptyList(),
         val registeredIds: MutableMap<String, Long> = linkedMapOf(),
+        val registrations: MutableMap<String, Any> = linkedMapOf(),
         val jobs: MutableMap<Long, Job> = linkedMapOf(),
     )
 
@@ -372,17 +374,23 @@ internal class PluginSubagentBridge(
     fun activeTemplates(): List<BoundSubagentTemplate> = synchronized(lock) {
         plugins.values
             .filter { it.active && !it.closed }
-            .flatMap { binding -> binding.templates.map { BoundSubagentTemplate(binding.pluginId, it.value) } }
+            .flatMap { binding -> binding.templates.mapNotNull { entry ->
+                val registration = binding.registrations[entry.id] ?: return@mapNotNull null
+                if (binding.registeredIds[entry.id] == entry.registrationId &&
+                    catalog?.ownsSubagent(entry.id, binding.pluginId, registration) == true)
+                    BoundSubagentTemplate(binding.pluginId, entry.value, entry.id) else null
+            } }
     }
 
     private fun closeLocked(binding: Binding) {
         binding.closed = true
         binding.active = false
         val target = catalog
-        binding.registeredIds.keys.forEach { id -> target?.revokeSubagent(id) }
+        binding.registrations.forEach { (id, registration) -> target?.revokeSubagent(id, binding.pluginId, registration) }
         binding.jobs.values.toList().forEach { it.cancel() }
         binding.jobs.clear()
         binding.registeredIds.clear()
+        binding.registrations.clear()
         binding.templates = emptyList()
     }
 
@@ -392,7 +400,7 @@ internal class PluginSubagentBridge(
         val removed = binding.registeredIds.filter { (id, registration) -> desired[id]?.registrationId != registration }.keys
         removed.forEach { id ->
             binding.registeredIds.remove(id)?.let { binding.jobs.remove(it)?.cancel() }
-            target.revokeSubagent(id)
+            binding.registrations.remove(id)?.let { target.revokeSubagent(id, binding.pluginId, it) }
         }
         desired.forEach { (templateId, entry) ->
             if (!validSubagentTemplateId(templateId)) {
@@ -401,6 +409,8 @@ internal class PluginSubagentBridge(
             }
             if (templateId !in binding.registeredIds) {
                 binding.registeredIds[templateId] = entry.registrationId
+                val registration = Any()
+                binding.registrations[templateId] = registration
                 val tool = SubagentTemplateTool(entry.value, bridgeProvider)
                 val job = scope.launch(start = CoroutineStart.LAZY) {
                     while (true) {
@@ -409,6 +419,7 @@ internal class PluginSubagentBridge(
                                 catalog === target && binding.registeredIds[templateId] == entry.registrationId }) return@launch
                         try {
                             target.registerSubagent(templateId, binding.pluginId, binding.version, tool,
+                                registration = registration,
                                 begin = { reserve -> synchronized(lock) {
                                     if (plugins[binding.pluginId] !== binding || binding.closed || !binding.active ||
                                         catalog !== target || binding.registeredIds[templateId] != entry.registrationId) null
@@ -431,7 +442,10 @@ internal class PluginSubagentBridge(
                             throw cancelled
                         } catch (error: Throwable) {
                             synchronized(lock) {
-                                if (binding.registeredIds[templateId] == entry.registrationId) binding.registeredIds.remove(templateId)
+                                if (binding.registeredIds[templateId] == entry.registrationId) {
+                                    binding.registeredIds.remove(templateId)
+                                    binding.registrations.remove(templateId)
+                                }
                             }
                             onRegistrationError(binding.pluginId, templateId, error)
                             return@launch

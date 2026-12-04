@@ -181,7 +181,7 @@ internal class ChatSessionOwner(
     suspend fun userImage(sessionId: String, blobId: String): ByteArray? = withContext(Dispatchers.IO) {
         gate.withLock {
             check(sessionId == mutable.value.sessionId)
-            requireNotNull(tools!!.sessionStore).privateImages.readUserImage(sessionId, blobId)
+            readChatMedia(requireNotNull(tools), sessionId, blobId)
         }
     }
     fun deleteCurrentSession(expectedSessionId: String? = null) = launchOperation {

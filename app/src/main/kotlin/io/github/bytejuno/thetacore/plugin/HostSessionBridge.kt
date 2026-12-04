@@ -97,7 +97,7 @@ internal class HostSessionBridge(
     }
 
     private fun SubagentTaskRequest.toSpec(): SubagentRequestSpec {
-        val template = templateId?.let(templateLookup)
+        val template = templateId?.let { requireNotNull(templateLookup(it)) { "Subagent template unavailable: $it" } }
         return SubagentRequestSpec(
             prompt = prompt,
             systemPrompt = systemPrompt ?: template?.systemPrompt,

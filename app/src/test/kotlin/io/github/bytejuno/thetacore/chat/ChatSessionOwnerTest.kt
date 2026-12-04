@@ -21,6 +21,45 @@ import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
 
 class ChatSessionOwnerTest {
+    @Test fun sdkGeneratedImageUsesDefaultChatLoaderAfterReopen() = runBlocking {
+        val root = Files.createTempDirectory("chat-sdk-image").toFile()
+        val bytes = java.util.Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aMsYAAAAASUVORK5CYII=")
+        lateinit var blob: io.github.bytejuno.thetacore.sdk.protocol.BlobRef
+        val sdkProvider = object : io.github.bytejuno.thetacore.sdk.protocol.ModelProvider {
+            override val id = "image"; override val displayName = "Image"
+            override suspend fun listModels(auth: io.github.bytejuno.thetacore.sdk.protocol.Credentials) =
+                listOf(io.github.bytejuno.thetacore.sdk.protocol.modelInfo("model"))
+            override fun chat(request: io.github.bytejuno.thetacore.sdk.protocol.ChatRequest,
+                auth: io.github.bytejuno.thetacore.sdk.protocol.Credentials) = io.github.bytejuno.thetacore.sdk.protocol.modelEventFlow {
+                started("image-response", "model")
+                mediaPart(0, io.github.bytejuno.thetacore.sdk.protocol.MediaKind.IMAGE, blob)
+                partEnd(0); finished(io.github.bytejuno.thetacore.sdk.protocol.FinishReason.STOP)
+            }
+        }
+        val model = SdkModelProviderBridge("io.example.image", sdkProvider,
+            mapOf("model" to io.github.bytejuno.thetacore.sdk.protocol.modelInfo("model")))
+        var session: String? = null
+        try { repeat(2) { pass ->
+            val f = fixture(root, AtomicInteger(), model)
+            try {
+                if (pass == 0) blob = HostBlobStore({ f.host }).putBytes("image/png", bytes)
+                f.owner.open().join()
+                if (pass == 0) {
+                    session = requireNotNull(f.owner.state.value.sessionId)
+                    f.owner.send("make an image").join(); await { !f.owner.state.value.active }
+                    assertEquals(R.string.chat_complete, f.owner.state.value.notice)
+                }
+                assertEquals(session, f.owner.state.value.sessionId)
+                val part = f.owner.state.value.messages.single { it.role == Role.ASSISTANT }
+                    .parts.filterIsInstance<ContentPart.Media>().single()
+                assertEquals(blob.id, part.blob.id)
+                assertArrayEquals(bytes, f.owner.userImage(requireNotNull(session), part.blob.id))
+                assertNull(f.owner.userImage(requireNotNull(session), "missing"))
+                assertTrue(f.failures.toString(), f.failures.isEmpty())
+            } finally { f.close() }
+        } } finally { root.deleteRecursively() }
+    }
+
     @Test fun pluginTextPreservesUnsentComposerAcrossReopen() = runBlocking {
         val root = Files.createTempDirectory("chat-plugin-draft").toFile()
         val f = fixture(root, AtomicInteger(), provider(false))

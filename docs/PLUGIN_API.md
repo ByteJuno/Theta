@@ -225,6 +225,7 @@ interface SubagentTemplate : Extension {
 ```
 
 - 每个已注册的 `SubagentTemplate` 自动作为委派工具 `subagent/<templateId>` 暴露到工具目录。
+- 模板 ID 在当前宿主目录中全局唯一：先取得登记的插件保留该 ID，其他插件的同名登记被拒绝并记录错误，不覆盖已有模板。插件须撤销自己的旧登记后再替换；撤销按插件及登记身份核对。被拒绝的插件可在 ID 释放后重新登记；不可用的 `templateId` 不会静默降级为无模板运行。
 - 宿主同时内置通用工具 `host/subagent_run`，支持主 Agent 单任务或 `tasks` 数组并发扇出派生多个子任务并指定提示词、模型与允许工具子集。
 - `PluginContext.sessions`（`SessionBridge`）允许插件创建/列出会话、发送消息、派生并等待单个或并发多个子 Agent 运行，并通过共享 `PluginContext.blobs`（`BlobStore` / `BlobRef`）在父子运行间无缝传递大对象结果。
 - SDK Blob 使用宿主现有 AndroidX SQLite 分块存储，与工具结果共用校验、隔离及 `host/blob_read` 读取路径；父子运行保留原始 Blob ID，不复制到另一个文件仓库。API 2 首次部署不迁移开发期的独立 Blob 文件。

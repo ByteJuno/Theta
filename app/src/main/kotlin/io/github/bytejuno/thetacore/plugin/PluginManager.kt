@@ -149,12 +149,11 @@ internal class PluginManager(context: Context,
     internal fun activeModelProviders(): List<io.github.bytejuno.thetacore.provider.BoundModelProvider> =
         if (isSafeMode) emptyList()
         else plugins.flatMap { plugin ->
-            plugin.modelProviders.map { io.github.bytejuno.thetacore.provider.BoundModelProvider(plugin.manifest.id, it) }
+            plugin.runtime?.takeIf { it.active && !it.context.faults.hasFault() }?.context?.activeModelProviders.orEmpty()
         }
 
     internal fun activeSubagentTemplates(): List<BoundSubagentTemplate> =
-        if (isSafeMode) emptyList()
-        else plugins.flatMap { plugin -> plugin.subagentTemplates.map { BoundSubagentTemplate(plugin.manifest.id, it) } }
+        if (isSafeMode) emptyList() else subagentBridge.activeTemplates()
 
     internal fun activeSlashCommands(): List<SlashCommand> =
         if (isSafeMode) emptyList()
@@ -1285,7 +1284,9 @@ internal class HostPluginContext(
     override val hostApiLevel = THETA_API_LEVEL
     override val prefs: PluginPrefs get() = settings.prefs
     override val secrets: PluginSecrets get() = settings.secrets
-    private var extensionsActive = false
+    @Volatile private var extensionsActive = false
+    @Volatile private var registeredModelProviders = emptyList<io.github.bytejuno.thetacore.provider.BoundModelProvider>()
+    internal val activeModelProviders get() = if (extensionsActive) registeredModelProviders else emptyList()
     private val entryAttempts = IdentityHashMap<EntryAdapter, PluginEntryRuntime>()
     private val calls = IdentityHashMap<PluginInvocation, Tool>()
     private val countedCalls = java.util.Collections.newSetFromMap(IdentityHashMap<PluginInvocation, Boolean>())
@@ -1314,6 +1315,12 @@ internal class HostPluginContext(
     private fun publicationSnapshot(): List<Extension> = publication.current()
     val outputBinding = outputRouter?.binding(pluginId) { error -> faults.report(error) }
     private val registrations = PluginRegistrations.tracked<Extension>(publication::update) { entries, closed ->
+        registeredModelProviders = if (closed) emptyList() else entries.mapNotNull { entry ->
+            (entry.value as? SdkModelProvider)?.let {
+                io.github.bytejuno.thetacore.provider.BoundModelProvider(pluginId, it, this, entry.registrationId, entry.id)
+            }
+        }
+        if (extensionsActive) onExtensionsUpdated()
         latestRegisteredTools = if (closed) emptyList() else entries.mapNotNull { entry ->
             (entry.value as? Tool)?.let { tool -> entry.id to tool }
         }
