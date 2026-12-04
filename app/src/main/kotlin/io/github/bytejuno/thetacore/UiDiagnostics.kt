@@ -3,12 +3,16 @@ package io.github.bytejuno.thetacore
 import android.util.Log
 import io.github.bytejuno.thetacore.plugin.PluginFailureReason
 import io.github.bytejuno.thetacore.plugin.PluginPackageException
+import io.github.bytejuno.thetacore.plugin.market.MarketNetworkException
 
 /** Keep technical details in logs; retain only semantic resources in UI state.
  * No exception text matching, locale caching, or untrusted exception text in UI.
  */
 internal fun uiFailure(error: Throwable): UiText {
     runCatching { Log.w("ThetaUi", "Host operation failed", error) }
+    if (error is PluginPackageException && error.cause is MarketNetworkException) {
+        return uiText(R.string.market_package_network_failed)
+    }
     return failureText((error as? PluginPackageException)?.reason ?: PluginFailureReason.UNKNOWN)
 }
 

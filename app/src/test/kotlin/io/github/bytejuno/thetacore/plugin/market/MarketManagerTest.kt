@@ -80,7 +80,7 @@ class MarketManagerTest {
         restored.refresh(official)
         assertEquals(listOf(custom.url, custom.url + ".sig", official.url, official.url + ".sig"), requests)
         assertNull(restored.index) // The previous maintainer's signature no longer verifies.
-        assertEquals(io.github.bytejuno.thetacore.R.string.market_load_failed, restored.failure)
+        assertEquals(io.github.bytejuno.thetacore.R.string.market_signature_failed, restored.failure)
     }
 
     @Test fun invalidPreferenceTypeBlocksDiscoveryUntilExplicitReset() = exercise { context, _ ->
@@ -126,9 +126,24 @@ class MarketManagerTest {
         signature[0] = signature[0].inc()
         catalog.refresh(source)
         assertNull(catalog.index)
-        assertEquals(io.github.bytejuno.thetacore.R.string.market_load_failed, catalog.failure)
+        assertEquals(io.github.bytejuno.thetacore.R.string.market_signature_failed, catalog.failure)
         try { catalog.stage("test.market", 1, PluginImportSession()); fail("invalid source staged") }
         catch (_: PluginPackageException) { }
+        var offline = true
+        val statefulCatalog = MarketCatalog(context, manager, MarketTransfer { address, file, _ ->
+            if (offline) throw IOException("proxy unreachable")
+            file.writeBytes(if (address == url) bytes else signature)
+        }, defaultSource = null)
+        statefulCatalog.configure(source)
+        statefulCatalog.refresh(source)
+        assertNull(statefulCatalog.index)
+        assertEquals(io.github.bytejuno.thetacore.R.string.market_network_failed, statefulCatalog.failure)
+        offline = false
+        bytes = "{not-valid-json".toByteArray()
+        signature = f.sign(bytes)
+        statefulCatalog.refresh(source)
+        assertNull(statefulCatalog.index)
+        assertEquals(io.github.bytejuno.thetacore.R.string.market_load_failed, statefulCatalog.failure)
         bytes = f.json(expires = f.now - 1).toByteArray()
         signature = f.sign(bytes)
         catalog.refresh(source)
@@ -146,6 +161,34 @@ class MarketManagerTest {
         assertNotNull(MarketSource.parse(limit, key))
         assertNull(MarketSource.parse(limit + "a", key))
         assertNull(MarketSource.parse(prefix + "\u6587/".repeat(210) + "index.json", key))
+    }
+
+    @Test fun realHttpSizeLimitsDistinguishSignatureAndIndexContentErrors() = exercise { context, f ->
+        MarketHttpTest.Https().use { h ->
+            val source = checkNotNull(MarketSource.parse("https://market.test/index.json",
+                java.util.Base64.getEncoder().encodeToString(f.key.public.encoded)))
+            val catalog = MarketCatalog(context, PluginManager(context), h.http(), defaultSource = null)
+            catalog.configure(source)
+            for (chunked in listOf(false, true)) {
+                for (size in listOf(63, 65, 128)) {
+                    h.server.enqueue(mockwebserver3.MockResponse.Builder().body(f.json(expires = f.now + 100_000)).build())
+                    h.server.enqueue(mockwebserver3.MockResponse.Builder().apply {
+                        if (chunked) chunkedBody("x".repeat(size), 16) else body("x".repeat(size))
+                    }.build())
+                    catalog.refresh(source)
+                    assertNull(catalog.index)
+                    assertEquals(io.github.bytejuno.thetacore.R.string.market_signature_failed, catalog.failure)
+                }
+                h.server.enqueue(mockwebserver3.MockResponse.Builder().apply {
+                    val content = "x".repeat(MARKET_INDEX_MAX_BYTES + 1)
+                    if (chunked) chunkedBody(content, 8192) else body(content)
+                }.build())
+                catalog.refresh(source)
+                assertNull(catalog.index)
+                assertEquals(io.github.bytejuno.thetacore.R.string.market_load_failed, catalog.failure)
+            }
+            assertTrue(context.cacheDir.listFiles().orEmpty().none { it.name.startsWith("market-index-") })
+        }
     }
 
     @Test fun removingSourceDuringDownloadPersistsAndDiscardsTheLateIndex() = exercise { context, f ->

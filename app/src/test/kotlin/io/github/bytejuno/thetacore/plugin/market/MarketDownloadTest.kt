@@ -41,7 +41,16 @@ class MarketDownloadTest {
             assertEquals(PACKAGE_MAX_BYTES, limit); file.writeBytes(bytes)
         }, { f.now })
         try { download.useVerified(index, "test.market", 1) { _, _, _ -> fail("staged bad signer") }; fail("accepted") }
-        catch (error: PluginPackageException) { assertEquals(PluginFailureReason.SIGNER_MISMATCH, (error.cause as PluginPackageException).reason) }
+        catch (error: PluginPackageException) {
+            assertEquals(PluginFailureReason.SIGNER_MISMATCH, error.reason)
+            assertEquals(PluginFailureReason.SIGNER_MISMATCH, (error.cause as PluginPackageException).reason)
+        }
+        val offlineDownload = MarketDownloader(temp.root, signer, MarketTransfer { _, _, _ -> throw IOException("proxy connection failed") }, { f.now })
+        try { offlineDownload.useVerified(index, "test.market", 1) { _, _, _ -> fail("staged offline") }; fail("accepted") }
+        catch (error: PluginPackageException) {
+            assertTrue(error.cause is MarketNetworkException)
+            assertEquals(io.github.bytejuno.thetacore.R.string.market_package_network_failed, io.github.bytejuno.thetacore.uiFailure(error).key)
+        }
         clean()
     }
 
@@ -59,6 +68,30 @@ class MarketDownloadTest {
         try { next.useVerified(index, "test.market", 1) { _, _, _ -> throw IOException("stage failure") }; fail("accepted") }
         catch (_: IOException) { }
         assertEquals(1, attempts); clean()
+    }
+
+    @Test fun mixedMirrorFailuresKeepIntegrityReasonRegardlessOfOrder() = runBlocking {
+        for (signerMismatch in listOf(false, true)) {
+            val bytes = f.bundle(code = signerMismatch)
+            val index = f.verified(f.json(type = if (signerMismatch) "code" else "data",
+                digest = marketDigest(bytes), signer = "c".repeat(64)))
+            for (networkLast in listOf(false, true)) {
+                var attempts = 0
+                val download = MarketDownloader(temp.root, signer, MarketTransfer { _, file, _ ->
+                    attempts++
+                    if ((attempts == 2) == networkLast) throw IOException("offline mirror")
+                    if (signerMismatch) file.writeBytes(bytes) else file.writeText("corrupt package")
+                }, { f.now })
+                try { download.useVerified(index, "test.market", 1) { _, _, _ -> fail("staged invalid package") }; fail("accepted") }
+                catch (error: PluginPackageException) {
+                    val expected = if (signerMismatch) PluginFailureReason.SIGNER_MISMATCH else PluginFailureReason.PACKAGE_DIGEST_MISMATCH
+                    assertEquals(expected, error.reason)
+                    assertEquals(io.github.bytejuno.thetacore.failureText(expected).key, io.github.bytejuno.thetacore.uiFailure(error).key)
+                }
+                assertEquals(2, attempts)
+                clean()
+            }
+        }
     }
 
     @Test fun cancellationWaitsForTransferAndDeletesPartialFile() = runBlocking {

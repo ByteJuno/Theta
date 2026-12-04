@@ -130,6 +130,7 @@ class MarketDiscoverTest {
         }) { activity ->
             fun node(key: Int) = rule.onNodeWithText(activity.getString(key))
             node(R.string.market_official).assertIsDisplayed()
+            node(R.string.market_network_failed).assertIsDisplayed()
             screenshot("en-official.png")
             node(R.string.market_configure).performClick()
             node(R.string.market_reset_official).assertDoesNotExist()

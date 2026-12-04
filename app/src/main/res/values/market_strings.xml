@@ -11,7 +11,10 @@
     <string name="market_refresh">Refresh index</string>
     <string name="market_loading">Verifying index…</string>
     <string name="market_downloading">Downloading and verifying package…</string>
-    <string name="market_load_failed">Could not verify the index. Check the address, public key and connection, then refresh.</string>
+    <string name="market_network_failed">Network connection failed while downloading the index. Check your network or proxy settings, then refresh.</string>
+    <string name="market_signature_failed">Index signature verification failed. Check that the index URL and Ed25519 public key match, then refresh.</string>
+    <string name="market_package_network_failed">Network connection failed while downloading the package. Check your network or proxy settings and try again.</string>
+    <string name="market_load_failed">The index content is invalid or out of order. Check the index source, then refresh.</string>
     <string name="market_expired">This index is outside its validity period. Refresh to install or update.</string>
     <string name="market_recovery">Package installation is unavailable during recovery.</string>
     <string name="market_search">Search extensions</string>

@@ -11,6 +11,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.HttpUrl
 import java.io.File
+import java.io.IOException
 import java.util.Base64
 
 internal const val OFFICIAL_MARKET_INDEX_URL = "https://bytejuno.github.io/theta-plugins/v1/index.json"
@@ -42,14 +43,16 @@ internal suspend fun readMarketIndex(source: MarketSource, cache: File, transpor
     withContext(Dispatchers.IO) {
         val url = marketUrl(source.url)
         val signatureUrl = url.signatureUrl()
-        suspend fun read(address: String, limit: Int): ByteArray {
+        suspend fun read(address: String, limit: Int, sizeFailure: PluginFailureReason = PluginFailureReason.UNKNOWN): ByteArray {
             val file = File.createTempFile("market-index-", ".tmp", cache)
             try {
                 transport.download(address, file, limit.toLong())
                 return file.readBytes()
+            } catch (tooLarge: MarketDownloadSizeException) {
+                throw PluginPackageException("Market index response too large", sizeFailure, tooLarge)
             } finally { java.nio.file.Files.delete(file.toPath()) }
         }
-        read(source.url, MARKET_INDEX_MAX_BYTES) to read(signatureUrl.toString(), 64)
+        read(source.url, MARKET_INDEX_MAX_BYTES) to read(signatureUrl.toString(), 64, PluginFailureReason.SIGNATURE_INVALID)
     }
 
 /** One source and engine per manager, shared by all plugin screens. The generation also
@@ -118,11 +121,16 @@ internal class MarketCatalog(context: Context, private val manager: PluginManage
             }
         } catch (deadline: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
-            if (engine === active) failure = R.string.market_load_failed
+            if (engine === active) failure = R.string.market_network_failed
         } catch (cancelled: CancellationException) { throw cancelled }
-        catch (e: Exception) {
-            if (engine === active) failure = if ((e as? PluginPackageException)?.reason == PluginFailureReason.CONFIRMATION_EXPIRED)
-                R.string.market_expired else R.string.market_load_failed
+        catch (e: IOException) {
+            if (engine === active) failure = R.string.market_network_failed
+        } catch (e: Exception) {
+            if (engine === active) failure = when ((e as? PluginPackageException)?.reason) {
+                PluginFailureReason.SIGNATURE_INVALID -> R.string.market_signature_failed
+                PluginFailureReason.CONFIRMATION_EXPIRED -> R.string.market_expired
+                else -> R.string.market_load_failed
+            }
         } finally {
             if (engine === active) loading = false
             revision++
