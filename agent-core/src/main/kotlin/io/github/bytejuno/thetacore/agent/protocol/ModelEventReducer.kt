@@ -25,6 +25,7 @@ fun eventSizeBytes(event: ModelEvent): Int {
         is ModelEvent.ReasoningDelta -> listOf(event.text)
         is ModelEvent.ToolCallStart -> listOf(event.wireId, event.name)
         is ModelEvent.ToolCallDelta -> listOf(event.argsFragment)
+        is ModelEvent.MediaPart -> listOf(event.blob.id, event.blob.mimeType)
         is ModelEvent.PartEnd -> listOf(event.replay?.protocol, event.replay?.model, event.replay?.payload)
         is ModelEvent.Finished -> listOf(event.rawReason)
         is ModelEvent.Failed -> listOf(event.error.message, event.error.param)
@@ -63,8 +64,14 @@ enum class HistoryDisposition { DISCARD, KEEP, NEEDS_CANCELLED_NONE_RESULTS }
 
 /** A per-request state machine. The host must persist bindings and perform Schema/approval gates. */
 class ModelEventReducer(private val provider: String, private val requestId: String) {
-    private enum class Kind { TEXT, REASONING, TOOL }
-    private class Part(val kind: Kind, val binding: CallBinding? = null, val name: String = "") {
+    private enum class Kind { TEXT, REASONING, TOOL, MEDIA }
+    private class Part(
+        val kind: Kind,
+        val binding: CallBinding? = null,
+        val name: String = "",
+        val mediaKind: MediaKind? = null,
+        val blob: BlobRef? = null,
+    ) {
         val content = StringBuilder()
         var ended = false
         var complete = true
@@ -107,6 +114,9 @@ class ModelEventReducer(private val provider: String, private val requestId: Str
                 val part = parts[event.index]
                 protocol(part != null && part.kind == Kind.TOOL && !part.ended, "Delta without open tool")
                 part!!.content.append(event.argsFragment)
+            }
+            is ModelEvent.MediaPart -> {
+                add(event.index, Part(Kind.MEDIA, mediaKind = event.kind, blob = blobRef(event.blob.id, event.blob.mimeType, event.blob.sizeBytes)))
             }
             is ModelEvent.PartEnd -> {
                 val part = parts[event.index]
@@ -154,6 +164,7 @@ class ModelEventReducer(private val provider: String, private val requestId: Str
             Kind.TEXT -> textPart(part.content.toString(), part.replay)
             Kind.REASONING -> reasoningPart(part.content.toString(), part.replay)
             Kind.TOOL -> toolCallPart(part.binding!!, part.name, part.content.toString(), part.replay)
+            Kind.MEDIA -> mediaPart(part.mediaKind!!, part.blob!!, part.replay)
         }
     }.toTypedArray())
     fun historyDisposition(): HistoryDisposition {

@@ -49,7 +49,9 @@ internal fun validateHistorySequence(messages: List<Message>, checkDuplicates: B
             require(m.role != Role.TOOL && m.parts.none { it is ContentPart.ToolResult })
             val calls = m.parts.filterIsInstance<ContentPart.ToolCall>()
             require(calls.isEmpty() || m.role == Role.ASSISTANT)
-            require(m.parts.none { it is ContentPart.Media } || m.role == Role.USER) { "Media parts are only valid on USER messages" }
+            require(m.parts.none { it is ContentPart.Media } || m.role == Role.USER || m.role == Role.ASSISTANT) {
+                "Media parts are only valid on USER or ASSISTANT messages"
+            }
             pending = calls.map { it.binding.callId }
             require(!checkDuplicates || pending.all { seen.add(it) }) { "Duplicate call identity" }
         }

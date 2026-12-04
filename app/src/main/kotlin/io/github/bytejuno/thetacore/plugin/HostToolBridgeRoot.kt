@@ -36,6 +36,8 @@ internal class HostToolBridgeRoot(
         memoryTools: (InvocationStore) -> List<Tool> = { emptyList() },
         utilityTools: List<Tool> = emptyList(),
         notificationTool: Tool? = null,
+        subagentTool: Tool? = null,
+        agentHooks: HostAgentHookRegistry? = null,
         totalTimeoutMillis: () -> Long? = { DEFAULT_TOOL_TOTAL_TIMEOUT_MILLIS },
         openStore: () -> InvocationStore,
     ): HostToolExecutionService = withContext(Dispatchers.IO) {
@@ -69,12 +71,14 @@ internal class HostToolBridgeRoot(
                 runSkills?.let { catalog.registerHost("host/skill_read", "1", io.github.bytejuno.thetacore.plugin.tools.HostSkillReadTool(it::read)) }
                 val images = imageTool?.invoke(store)
                 images?.let { catalog.registerHost("host/generate_image", "1", it) }
+                subagentTool?.let { catalog.registerHost("host/subagent_run", "1", it) }
                 HostToolExecutionService(
                     budget, owner, catalog, ledger, validator,
                     sessionStore = store as? AndroidAgentStore, invocationClock = invocationClock,
                     runSkills = runSkills,
                     runModels = (images as? io.github.bytejuno.thetacore.plugin.tools.HostImageGenerationTool)?.configurations,
                     totalTimeoutMillis = totalTimeoutMillis,
+                    agentHooks = agentHooks,
                 ).also { service = it }
             } catch (error: Throwable) {
                 owner.cancel()

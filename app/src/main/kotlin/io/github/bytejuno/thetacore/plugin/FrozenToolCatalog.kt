@@ -105,6 +105,35 @@ internal class FrozenToolCatalog(
         )
     }
 
+    suspend fun registerSubagent(
+        templateId: String,
+        ownerId: String,
+        version: String,
+        tool: Tool,
+    ): FrozenDefinition {
+        require(validSubagentTemplateId(templateId)) { "Invalid subagent template id" }
+        validateVersion(version)
+        val key = "subagent/$templateId"
+        return requireNotNull(
+            registerKnownKey(
+                key = key,
+                budgetDomain = ownerId,
+                source = Source.THIRD_PARTY,
+                ownerId = ownerId,
+                version = version,
+                tool = tool,
+                pluginEpoch = null,
+                failureWindow = null,
+                commit = { it() },
+            ),
+        )
+    }
+
+    fun revokeSubagent(templateId: String) {
+        if (!validSubagentTemplateId(templateId)) return
+        revoke("subagent/$templateId")
+    }
+
     suspend fun registerPlugin(
         pluginId: String,
         version: String,
@@ -402,7 +431,9 @@ internal class FrozenToolCatalog(
             .filter { it.definition.source == Source.THIRD_PARTY && it.definition.owner == pluginId }
             .mapTo(linkedSetOf()) { it.definition.toolKey }
     }
-    fun freeze(runId: String): Map<String, FrozenDefinition> = gate.withGate {
+    fun freeze(runId: String): Map<String, FrozenDefinition> = freezeSubset(runId, null)
+
+    fun freezeSubset(runId: String, allowedToolKeys: Set<String>?): Map<String, FrozenDefinition> = gate.withGate {
         gate.checkFreshness()
         runs[runId]?.let { return@withGate LinkedHashMap(it) }
         // Existing persisted runs MUST reuse their original frozen mapping across restarts,
@@ -410,11 +441,16 @@ internal class FrozenToolCatalog(
         store?.loadRunCatalog(runId)?.let { persisted ->
             return@withGate restoreLocked(runId, persisted)
         }
-        val names = ModelToolNames.allocate(entries.keys)
-        val snapshot = entries.values.map { entry ->
+        val selected = if (allowedToolKeys == null) {
+            entries
+        } else {
+            entries.filterKeys { it in allowedToolKeys }
+        }
+        val names = ModelToolNames.allocate(selected.keys)
+        val snapshot = selected.values.map { entry ->
             approvalPolicy.freezeRisk(entry.definition.copy(modelName = names.getValue(entry.definition.toolKey)))
         }.sortedBy { it.modelName }.associateBy { it.modelName }
-        check(snapshot.size == entries.size) { "Model tool names must be unique" }
+        check(snapshot.size == selected.size) { "Model tool names must be unique" }
         store?.saveRunCatalog(runId, snapshot.values.toList())
         gate.freezeRun(runId, snapshot.values)
         runs[runId] = snapshot

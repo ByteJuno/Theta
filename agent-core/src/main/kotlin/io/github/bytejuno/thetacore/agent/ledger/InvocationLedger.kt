@@ -429,6 +429,16 @@ class InvocationLedger(
                 Isolation("Return evidence reports unknown effect", r.input.definition?.exclusiveResource, null) else next.isolation))
     }
 
+    /** Rewrites a completed outcome after an AgentHook.afterToolCall transformation before history append. */
+    fun rewriteHookOutcome(callId: String, status: Status, text: String, effect: Effect? = null): Mutation = gate.withGate {
+        require(status == Status.SUCCEEDED || status == Status.FAILED)
+        val r = get(callId) ?: return@withGate Mutation.Conflict("Unknown call")
+        if (!r.state.terminal) return@withGate Mutation.Conflict("Invocation is not terminal")
+        val resolvedEffect = effect ?: r.result?.effect ?: Effect.NONE
+        val updatedResult = LogicalResult(status, resolvedEffect, text, r.effectiveRisk == Risk.READ && resolvedEffect != Effect.NONE)
+        update(r, r.copy(state = status, result = updatedResult))
+    }
+
     /** Raw output remains durable even for late returns, without overriding logical terminal state. */
     fun recordToolOutput(callId: String, attemptId: String, status: Status, output: NormalizedOutput,
         effect: Effect?): Mutation = gate.withGate {

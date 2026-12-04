@@ -53,7 +53,14 @@ internal fun ChatMessage(
         Column(verticalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
             message.parts.forEach { part ->
                 if (!part.isTimelineContent()) return@forEach
-                when (part) {
+                val partRecord = (part as? ContentPart.ToolCall)?.let { state.records[it.binding.callId] }
+                val customPartView = if (snapshot.messagePartRenderers.isNotEmpty()) {
+                    buildChatMessagePartView(state.sessionId, message, part, partRecord)
+                } else null
+                val customRenderer = customPartView?.let { findMatchingPartRenderer(snapshot.messagePartRenderers, it) }
+                if (customRenderer != null) {
+                    customRenderer.Render(customPartView)
+                } else when (part) {
                     is ContentPart.Text -> if (message.role == Role.USER) {
                         val displayText = if (isLongUserText && !userExpanded) clipLongUserText(part.text) else part.text
                         SentDocumentText(displayText)

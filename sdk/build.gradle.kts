@@ -36,7 +36,7 @@ publishing {
             artifactId = "theta-sdk"
             pom {
                 name.set("Theta Plugin SDK")
-                description.set("Public API for trusted in-process Theta plugins. API level 1.")
+                description.set("Public API for trusted in-process Theta plugins. API level 2.")
                 url.set("https://github.com/ByteJuno/Theta")
                 licenses {
                     license {

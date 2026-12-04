@@ -1,6 +1,6 @@
 # Theta 插件 API
 
-草案 v0.3，对应 API 等级 1，2026-11-06。S1 可行性验证通过之前，这里的接口都可能改。背景和取舍见 [DESIGN.md](DESIGN.md)，模型和工具调用的完整约定见 [PROTOCOL.md](PROTOCOL.md)。
+v0.4，支持 API 等级 1 与 API 等级 2（宿主兼容范围 `THETA_MIN_API_LEVEL = 1` .. `THETA_API_LEVEL = 2`），2026-12-04。背景和取舍见 [DESIGN.md](DESIGN.md)，模型和工具调用的完整约定见 [PROTOCOL.md](PROTOCOL.md)。
 
 ## 1. 约定
 
@@ -63,7 +63,8 @@ interface PluginContext {
     val prefs: PluginPrefs        // 普通设置
     val secrets: PluginSecrets    // 密钥，存在内核的加密存储里
     val strings: PluginStrings    // 随语言切换的文字
-    val blobs: BlobStore          // 图片、音频等大内容
+    val blobs: BlobStore          // 图片、音频等大内容（API 等级 2，带默认桩实现）
+    val sessions: SessionBridge   // 会话与多子 Agent 编排桥（API 等级 2，带默认桩实现）
     val log: PluginLog
 
     fun register(extension: Extension): Registration
@@ -167,9 +168,71 @@ interface SettingsPage : Extension {
 }
 ```
 
-### 第二批预留
+### API 等级 2 扩展点（Open-3）
 
-记忆、语音识别和朗读、外部 Agent 和运行环境、定时和事件触发、消息渲染器。这些接口等第一批稳定后再定，等级 1 不包含。
+在严格保持 API 等级 1 二进制兼容的前提下（不删除或修改既有方法签名、新增 `PluginContext` 成员均带默认实现、新增公开类型均采用接口 + 构建器/工厂函数而非 `data class`、且 `sdk/` 保持零新增 Maven 依赖与 MIT 许可），API 等级 2 正式开放以下全链路扩展点：
+
+#### 1. 第三方模型提供商（`io.github.bytejuno.thetacore.sdk.protocol.ModelProvider`）
+
+模型协议与流式事件类型统一放在 `io.github.bytejuno.thetacore.sdk.protocol` 子包（与 `io.github.bytejuno.thetacore.sdk.*` 共享宿主类加载器及 ProGuard 公开 API 保留规则）。插件通过 `ctx.register(MyModelProvider())` 注册自定义模型协议、私有网关或本地端侧引擎（如 GGUF/ONNX）。宿主自动聚合所有已启用插件的 `ModelProvider` 及其 `listModels` 列表到模型选择器，并直接桥接进 `agent-core` 的流式推理与工具调用循环：
+
+```kotlin
+interface ModelProvider : Extension {
+    val displayName: String
+    val authMethods: List<AuthMethod> get() = listOf(AuthMethod.None)
+    suspend fun listModels(auth: Credentials): List<ModelInfo>
+    fun executionMode(request: ChatRequest): ModelExecutionMode = ModelExecutionMode.MAY_EXECUTE_SERVER_TOOLS
+    fun canReplay(data: ReplayData, targetModel: String): Boolean = false
+    fun chat(request: ChatRequest, auth: Credentials): Flow<ModelEvent>
+}
+```
+
+配套公开接口与工厂函数包括 `modelInfo { ... }`、`toolSupport { ... }`、`chatRequest(model) { ... }`、`ModelEvents` 与 `modelEventFlow { ... }`，支持文本增量、推理增量、工具调用、媒体输出（`MediaPart`）、回放载荷（`ReplayData`）、用量（`TokenUsage`）及终态/错误事件。
+
+#### 2. 全链路读写钩子（`AgentHook`）
+
+按 `priority` 从高到低链式执行（同优先级按 `pluginId` 与扩展 `id` 确定性排序），所有方法均有默认透传实现；单个钩子抛异常时自动隔离跳过，不阻断主循环：
+
+```kotlin
+interface AgentHook : Extension {
+    val priority: Int get() = 0
+    suspend fun beforeModelRequest(ctx: ModelRequestHookContext): ModelRequestPatch? = null
+    suspend fun beforeToolCall(ctx: ToolCallHookContext): ToolCallDecision = ToolCallDecision.Proceed
+    suspend fun afterToolCall(ctx: ToolResultHookContext): ToolResult? = null
+    suspend fun onCompactContext(ctx: ContextCompactionHookContext): String? = null
+}
+```
+
+- `beforeModelRequest`：读取、注入或改写系统提示词、上下文消息列表、工具目录、思考档位、采样参数及 `extraBody`。
+- `beforeToolCall` / `afterToolCall`：透传（`Proceed`）、改写工具参数（`ToolCallDecision.rewriteArgs`）、短路直接返回自定义 `ToolResult`（`ToolCallDecision.shortCircuit`），或在执行后改写 `ToolResult`。
+- `onCompactContext`：接管长对话上下文压缩与摘要；返回 `null` 时按优先级继续回退，最终回退至内核默认分块压缩。
+
+#### 3. 多子 Agent 模板与并发编排（`SubagentTemplate` & `SessionBridge`）
+
+```kotlin
+interface SubagentTemplate : Extension {
+    val displayName: String
+    val description: String
+    val systemPrompt: String
+    val preferredProviderId: String? get() = null
+    val preferredModelId: String? get() = null
+    val allowedTools: Set<String>? get() = null
+    val reasoningLevel: String? get() = null
+    val maxSteps: Int? get() = null
+}
+```
+
+- 每个已注册的 `SubagentTemplate` 自动作为委派工具 `subagent/<templateId>` 暴露到工具目录。
+- 宿主同时内置通用工具 `host/subagent_run`，支持主 Agent 单任务或 `tasks` 数组并发扇出派生多个子任务并指定提示词、模型与允许工具子集。
+- `PluginContext.sessions`（`SessionBridge`）允许插件创建/列出会话、发送消息、派生并等待单个或并发多个子 Agent 运行，并通过共享 `PluginContext.blobs`（`BlobStore` / `BlobRef`）在父子运行间无缝传递大对象结果。
+
+#### 4. 聊天界面扩展点与故障恢复兜底
+
+- `SlashCommand : Extension`：在输入框输入 `/命令` 时展示自动补全建议，支持直接处理（`Handled`）、提示词展开/自动发送（`ExpandPrompt`）或提示反馈（`Message`）。
+- `MessagePartRenderer : Extension`：按优先级匹配消息片段或工具卡片，提供自定义 `@Composable` 渲染。
+- `ComposerAction : Extension`：在聊天输入框操作栏挂载自定义快捷按钮。
+- `ChatSurface : Extension`：按优先级整页替换默认聊天界面，接收实时 `StateFlow<ChatSurfaceState>` 与完整回调（发送、停止、新建/切换会话、切换模型、打开设置与插件管理）。
+- **故障恢复兜底（DESIGN.md §7.1）**：进入故障恢复模式（跳过代码插件）时，宿主自动停用所有自定义 `AgentHook` 与自定义 `ChatSurface` 并强制回退至内置 `DefaultChatSurface`，确保写崩的自定义界面永远不会锁死设置页与插件管理入口。
 
 ## 5. Hook 插件
 

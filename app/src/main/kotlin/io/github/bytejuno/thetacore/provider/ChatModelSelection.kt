@@ -34,14 +34,36 @@ internal class ChatModelSelection(private val scope: CoroutineScope, private val
 }
 
 @Composable
-internal fun rememberChatModelSelection(store: OpenAiSettingsStore): ChatModelSelection {
+internal fun rememberChatModelSelection(
+    store: OpenAiSettingsStore,
+    pluginProviders: PluginModelProviderRegistry? = null,
+): ChatModelSelection {
     val scope = rememberCoroutineScope()
-    val selection = remember(store, scope) { ChatModelSelection(scope) { withContext(Dispatchers.IO) { store.selectChatModel(it) } } }
+    val selection = remember(store, pluginProviders, scope) {
+        ChatModelSelection(scope) { ref ->
+            withContext(Dispatchers.IO) {
+                if (pluginProviders != null && pluginProviders.isPluginProvider(ref.providerId)) {
+                    pluginProviders.selectPluginModel(ref)
+                    pluginProviders.mergeCatalog(store.readProviderCatalog())
+                } else {
+                    pluginProviders?.selectPluginModel(null)
+                    val base = store.selectChatModel(ref)
+                    pluginProviders?.mergeCatalog(base) ?: base
+                }
+            }
+        }
+    }
     val revision by store.revision.collectAsState()
-    LaunchedEffect(store, revision) {
-        try { selection.loaded(withContext(Dispatchers.IO) { store.readProviderCatalog() }) }
+    val pluginRevision = pluginProviders?.revision?.collectAsState()?.value ?: 0L
+    LaunchedEffect(store, pluginProviders, revision, pluginRevision) {
+        try {
+            val base = withContext(Dispatchers.IO) { store.readProviderCatalog() }
+            selection.loaded(pluginProviders?.mergeCatalog(base) ?: base)
+        }
         catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { /* The settings screen provides the explicit recovery flow. */ }
+        catch (_: Exception) {
+            pluginProviders?.let { selection.loaded(it.mergeCatalog(ProviderCatalog())) }
+        }
     }
     return selection
 }

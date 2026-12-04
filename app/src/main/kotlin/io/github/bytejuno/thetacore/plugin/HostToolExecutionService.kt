@@ -28,6 +28,7 @@ internal class HostToolExecutionService(
     private val runModels: io.github.bytejuno.thetacore.provider.RunModelSnapshots? = null,
     /** Total per-tool duration ceiling in ms; return `null` or `<= 0` to disable the hard ceiling. */
     private val totalTimeoutMillis: () -> Long? = { DEFAULT_TOOL_TOTAL_TIMEOUT_MILLIS },
+    internal val agentHooks: HostAgentHookRegistry? = null,
 ) {
     fun bindModels(runId: String, snapshot: io.github.bytejuno.thetacore.agent.provider.openai.OpenAiRunSnapshot) { runModels?.bind(runId, snapshot) }
     fun bindSkills(runId: String, data: PluginPromptData) { runSkills?.bind(runId, data) }
@@ -272,7 +273,8 @@ internal class HostToolExecutionService(
         entry: FrozenToolCatalog.Entry, reservation: PluginExecutionBudget.Lease,
         beforeResume: suspend (String) -> Unit): PluginInvocation {
         val executionDomain = entry.definition.builtinToolKey ?: entry.definition.owner
-        val invocation = PluginInvocation(budget, executionDomain, owner, entry.tool,
+        val executableTool = agentHooks?.wrapTool(entry.tool, entry.definition.toolKey, entry.definition.modelName) ?: entry.tool
+        val invocation = PluginInvocation(budget, executionDomain, owner, executableTool,
             Json.parseToJsonElement(ticket.argsJson).jsonObject,
             ToolInvocationRequest(record.input.runId, record.input.sessionId, ticket.callId, record.input.unattended),
             requestApproval = { summary, risk -> requestRuntimeApproval(ticket, summary, Risk.valueOf(risk.name), beforeResume) },
@@ -301,6 +303,7 @@ internal class HostToolExecutionService(
     /** AgentRunLoop delegates atomic reservation, claim and submission to this host. */
     fun runBridge(beforeResume: suspend (String) -> Unit = {}): io.github.bytejuno.thetacore.agent.run.ToolExecutionBridge =
         object : io.github.bytejuno.thetacore.agent.run.ToolExecutionBridge {
+            override val handlesToolHooks: Boolean get() = agentHooks != null
             override fun claimAndSubmit(callId: String, expectedRevision: Long): Mutation =
                 dispatchLocked(callId, expectedRevision, beforeResume)
             override fun submit(ticket: ExecutionTicket) { error("Host bridge reserves before claim") }
@@ -451,7 +454,7 @@ internal class HostToolExecutionService(
      * independent restart causes still pause. AgentRunLoop uses runBridge with durable history.
      */
     suspend fun executeStep(reducer: ModelEventReducer, taskChain: String, session: String, run: String,
-        step: String, unattended: Boolean = false): Message? = withContext(Dispatchers.IO) {
+        step: String, unattended: Boolean = false): io.github.bytejuno.thetacore.agent.protocol.Message? = withContext(Dispatchers.IO) {
         reducer.endOfInput()
         val disposition = reducer.historyDisposition()
         if (disposition == HistoryDisposition.DISCARD) return@withContext null

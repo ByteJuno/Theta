@@ -1,0 +1,403 @@
+package io.github.bytejuno.thetacore.plugin
+
+import io.github.bytejuno.thetacore.sdk.Extension
+import io.github.bytejuno.thetacore.sdk.SessionBridge
+import io.github.bytejuno.thetacore.sdk.SubagentRunResult
+import io.github.bytejuno.thetacore.sdk.SubagentStatus
+import io.github.bytejuno.thetacore.sdk.SubagentTemplate
+import io.github.bytejuno.thetacore.sdk.Tool
+import io.github.bytejuno.thetacore.sdk.ToolEffect
+import io.github.bytejuno.thetacore.sdk.ToolEnv
+import io.github.bytejuno.thetacore.sdk.ToolResult
+import io.github.bytejuno.thetacore.sdk.ToolRisk
+import io.github.bytejuno.thetacore.sdk.ToolSpec
+import io.github.bytejuno.thetacore.sdk.protocol.BlobRef
+import io.github.bytejuno.thetacore.sdk.protocol.blobRef
+import io.github.bytejuno.thetacore.sdk.subagentTask
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+
+internal data class BoundSubagentTemplate(
+    val pluginId: String,
+    val template: SubagentTemplate,
+) {
+    val toolKey: String get() = "subagent/${template.id}"
+}
+
+internal fun validSubagentTemplateId(id: String): Boolean =
+    id.isNotBlank() && id.length <= 96 && id.matches(Regex("[A-Za-z0-9._-]+"))
+
+/**
+ * Built-in general-purpose `host/subagent_run` tool that lets the main agent spawn one or
+ * multiple concurrent subagent tasks with custom prompts, templates, models, and tool subsets.
+ */
+internal class HostSubagentRunTool(
+    private val bridgeProvider: () -> SessionBridge,
+) : Tool {
+    override val id: String = "subagent_run"
+
+    override val spec: ToolSpec = ToolSpec(
+        name = "subagent_run",
+        description = "Spawn one or multiple concurrent subagent tasks with custom prompts, optional template, model, and allowed tool subset.",
+        inputSchema = buildJsonObject {
+            put("type", "object")
+            putJsonObject("properties") {
+                putJsonObject("prompt") {
+                    put("type", "string")
+                    put("description", "Prompt for a single subagent task (omit when supplying tasks array).")
+                }
+                putJsonObject("template_id") {
+                    put("type", "string")
+                    put("description", "Optional registered SubagentTemplate ID.")
+                }
+                putJsonObject("system_prompt") {
+                    put("type", "string")
+                    put("description", "Optional custom system prompt for the subagent.")
+                }
+                putJsonObject("provider_id") {
+                    put("type", "string")
+                    put("description", "Optional provider ID override.")
+                }
+                putJsonObject("model_id") {
+                    put("type", "string")
+                    put("description", "Optional model ID override.")
+                }
+                putJsonObject("allowed_tools") {
+                    put("type", "array")
+                    putJsonObject("items") { put("type", "string") }
+                    put("description", "Optional subset of tool keys allowed for the subagent.")
+                }
+                putJsonObject("reasoning_level") {
+                    put("type", "string")
+                }
+                putJsonObject("max_steps") {
+                    put("type", "integer")
+                    put("minimum", 1)
+                }
+                putJsonObject("input_blobs") {
+                    put("type", "array")
+                    putJsonObject("items") {
+                        put("type", "object")
+                        putJsonObject("properties") {
+                            putJsonObject("id") { put("type", "string") }
+                            putJsonObject("mimeType") { put("type", "string") }
+                            putJsonObject("sizeBytes") { put("type", "integer") }
+                        }
+                        putJsonArray("required") { add(JsonPrimitive("id")); add(JsonPrimitive("mimeType")); add(JsonPrimitive("sizeBytes")) }
+                    }
+                }
+                putJsonObject("tasks") {
+                    put("type", "array")
+                    put("description", "Multiple subagent tasks to execute concurrently.")
+                    putJsonObject("items") {
+                        put("type", "object")
+                        putJsonObject("properties") {
+                            putJsonObject("prompt") { put("type", "string") }
+                            putJsonObject("template_id") { put("type", "string") }
+                            putJsonObject("system_prompt") { put("type", "string") }
+                            putJsonObject("provider_id") { put("type", "string") }
+                            putJsonObject("model_id") { put("type", "string") }
+                            putJsonObject("allowed_tools") {
+                                put("type", "array")
+                                putJsonObject("items") { put("type", "string") }
+                            }
+                            putJsonObject("reasoning_level") { put("type", "string") }
+                            putJsonObject("max_steps") { put("type", "integer"); put("minimum", 1) }
+                        }
+                        putJsonArray("required") { add(JsonPrimitive("prompt")) }
+                    }
+                }
+            }
+        },
+        risk = ToolRisk.WRITE,
+        parallelSafe = true,
+    )
+
+    override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult {
+        val bridge = bridgeProvider()
+        val tasksArray = args["tasks"] as? JsonArray
+        val requests = if (tasksArray != null && tasksArray.isNotEmpty()) {
+            tasksArray.map { element -> parseTaskObject(element.jsonObject, env.sessionId) }
+        } else {
+            val prompt = args["prompt"]?.jsonPrimitive?.contentOrNull?.trim()
+            if (prompt.isNullOrEmpty()) {
+                return ToolResult(text = "Either 'prompt' or non-empty 'tasks' must be provided.", isError = true, effect = ToolEffect.NONE)
+            }
+            listOf(parseTaskObject(args, env.sessionId))
+        }
+        val outcomes = if (requests.size == 1) {
+            listOf(bridge.runSubagent(requests.single()))
+        } else {
+            bridge.runSubagents(requests)
+        }
+        return formatSubagentOutcomes(outcomes)
+    }
+
+    private fun parseTaskObject(obj: JsonObject, parentSessionId: String): io.github.bytejuno.thetacore.sdk.SubagentTaskRequest {
+        val prompt = obj["prompt"]?.jsonPrimitive?.contentOrNull?.trim()
+            ?: throw IllegalArgumentException("Subagent task requires a prompt")
+        val allowed = (obj["allowed_tools"] as? JsonArray)
+            ?.mapNotNull { it.jsonPrimitive.contentOrNull?.trim()?.takeIf(String::isNotEmpty) }
+            ?.toSet()
+        val blobs = parseBlobs(obj["input_blobs"] as? JsonArray)
+        return subagentTask(prompt) {
+            templateId = obj["template_id"]?.jsonPrimitive?.contentOrNull
+            systemPrompt = obj["system_prompt"]?.jsonPrimitive?.contentOrNull
+            providerId = obj["provider_id"]?.jsonPrimitive?.contentOrNull
+            modelId = obj["model_id"]?.jsonPrimitive?.contentOrNull
+            allowedTools = allowed
+            reasoningLevel = obj["reasoning_level"]?.jsonPrimitive?.contentOrNull
+            maxSteps = obj["max_steps"]?.jsonPrimitive?.intOrNull
+            this.parentSessionId = parentSessionId
+            inputBlobs = blobs
+        }
+    }
+}
+
+/** Delegation tool auto-registered as `subagent/<template.id>` for a plugin's [SubagentTemplate]. */
+internal class SubagentTemplateTool(
+    private val template: SubagentTemplate,
+    private val bridgeProvider: () -> SessionBridge,
+) : Tool {
+    override val id: String = template.id
+
+    override val spec: ToolSpec = ToolSpec(
+        name = "subagent_${template.id}",
+        description = "${template.displayName}: ${template.description}",
+        inputSchema = buildJsonObject {
+            put("type", "object")
+            putJsonObject("properties") {
+                putJsonObject("prompt") {
+                    put("type", "string")
+                    put("description", "Task instructions for subagent ${template.displayName}.")
+                }
+                putJsonObject("max_steps") {
+                    put("type", "integer")
+                    put("minimum", 1)
+                }
+                putJsonObject("input_blobs") {
+                    put("type", "array")
+                    putJsonObject("items") {
+                        put("type", "object")
+                        putJsonObject("properties") {
+                            putJsonObject("id") { put("type", "string") }
+                            putJsonObject("mimeType") { put("type", "string") }
+                            putJsonObject("sizeBytes") { put("type", "integer") }
+                        }
+                        putJsonArray("required") { add(JsonPrimitive("id")); add(JsonPrimitive("mimeType")); add(JsonPrimitive("sizeBytes")) }
+                    }
+                }
+            }
+            putJsonArray("required") { add(JsonPrimitive("prompt")) }
+        },
+        risk = ToolRisk.WRITE,
+        parallelSafe = true,
+    )
+
+    override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult {
+        val prompt = args["prompt"]?.jsonPrimitive?.contentOrNull?.trim()
+        if (prompt.isNullOrEmpty()) {
+            return ToolResult(text = "Prompt is required.", isError = true, effect = ToolEffect.NONE)
+        }
+        val req = subagentTask(prompt) {
+            templateId = template.id
+            systemPrompt = template.systemPrompt
+            providerId = template.preferredProviderId
+            modelId = template.preferredModelId
+            allowedTools = template.allowedTools
+            reasoningLevel = template.reasoningLevel
+            maxSteps = args["max_steps"]?.jsonPrimitive?.intOrNull ?: template.maxSteps
+            parentSessionId = env.sessionId
+            inputBlobs = parseBlobs(args["input_blobs"] as? JsonArray)
+        }
+        val outcome = bridgeProvider().runSubagent(req)
+        return formatSubagentOutcomes(listOf(outcome))
+    }
+}
+
+private fun parseBlobs(array: JsonArray?): List<BlobRef> =
+    array?.mapNotNull { element ->
+        val obj = element as? JsonObject ?: return@mapNotNull null
+        val id = obj["id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+        val mime = obj["mimeType"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+        val size = obj["sizeBytes"]?.jsonPrimitive?.longOrNull ?: return@mapNotNull null
+        runCatching { blobRef(id, mime, size) }.getOrNull()
+    }.orEmpty()
+
+private fun formatSubagentOutcomes(outcomes: List<SubagentRunResult>): ToolResult {
+    val structured = buildJsonObject {
+        putJsonArray("results") {
+            outcomes.forEach { r ->
+                add(buildJsonObject {
+                    put("sessionId", r.sessionId)
+                    put("runId", r.runId)
+                    put("status", r.status.name)
+                    put("output", r.outputText)
+                    put("reason", r.reason)
+                    put("steps", r.steps)
+                    putJsonArray("blobs") {
+                        r.blobs.forEach { blob ->
+                            add(buildJsonObject {
+                                put("id", blob.id)
+                                put("mimeType", blob.mimeType)
+                                put("sizeBytes", blob.sizeBytes)
+                            })
+                        }
+                    }
+                })
+            }
+        }
+    }
+    val summary = outcomes.mapIndexed { idx, r ->
+        val blobNote = if (r.blobs.isEmpty()) "" else "\nBlobs: " + r.blobs.joinToString(", ") { "${it.id} (${it.mimeType}, ${it.sizeBytes}B)" }
+        val prefix = if (outcomes.size > 1) "[Subagent #${idx + 1} ${r.status.name} session=${r.sessionId}]\n" else "[Subagent ${r.status.name} session=${r.sessionId}]\n"
+        prefix + r.outputText.ifBlank { r.reason } + blobNote
+    }.joinToString("\n\n")
+    val anyFailed = outcomes.any { it.status == SubagentStatus.FAILED }
+    return ToolResult(
+        text = summary,
+        structured = structured,
+        isError = anyFailed,
+        effect = ToolEffect.APPLIED,
+    )
+}
+
+/**
+ * Bridges active plugins' [SubagentTemplate] registrations into [FrozenToolCatalog] under
+ * `subagent/<templateId>`. Mirrors [PluginToolBridge]'s immediate revocation guarantees.
+ */
+internal class PluginSubagentBridge(
+    private val bridgeProvider: () -> SessionBridge,
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val onRegistrationError: (pluginId: String, templateId: String, error: Throwable) -> Unit = { _, _, _ -> },
+) {
+    private class Binding(
+        val pluginId: String,
+        val version: String,
+        val token: Any,
+        var active: Boolean = false,
+        var closed: Boolean = false,
+        var templates: List<RegisteredExtension<SubagentTemplate>> = emptyList(),
+        val registeredIds: MutableSet<String> = linkedSetOf(),
+    )
+
+    private val lock = Any()
+    private var catalog: FrozenToolCatalog? = null
+    private val plugins = linkedMapOf<String, Binding>()
+
+    fun attachPlugin(pluginId: String, version: String, token: Any) {
+        synchronized(lock) {
+            plugins.remove(pluginId)?.let(::closeLocked)
+            plugins[pluginId] = Binding(pluginId, version, token)
+        }
+    }
+
+    fun onRegistrationsChanged(
+        pluginId: String,
+        token: Any,
+        entries: List<RegisteredExtension<Extension>>,
+        closed: Boolean,
+    ) {
+        synchronized(lock) {
+            val binding = plugins[pluginId] ?: return
+            if (binding.token !== token) return
+            if (closed) {
+                closeLocked(binding)
+                plugins.remove(pluginId)
+                return
+            }
+            if (binding.closed) return
+            binding.templates = entries.mapNotNull { entry ->
+                val template = entry.value as? SubagentTemplate ?: return@mapNotNull null
+                RegisteredExtension(entry.id, template, entry.registrationId)
+            }
+            if (binding.active) reconcileLocked(binding)
+        }
+    }
+
+    fun activatePlugin(pluginId: String, token: Any) {
+        synchronized(lock) {
+            val binding = plugins[pluginId] ?: return
+            if (binding.token !== token || binding.closed) return
+            binding.active = true
+            reconcileLocked(binding)
+        }
+    }
+
+    fun deactivatePlugin(pluginId: String, token: Any) {
+        synchronized(lock) {
+            val binding = plugins[pluginId] ?: return
+            if (binding.token !== token) return
+            closeLocked(binding)
+            plugins.remove(pluginId)
+        }
+    }
+
+    fun attachCatalog(target: FrozenToolCatalog) {
+        synchronized(lock) {
+            catalog = target
+            plugins.values.filter { it.active && !it.closed }.forEach(::reconcileLocked)
+        }
+    }
+
+    fun activeTemplates(): List<BoundSubagentTemplate> = synchronized(lock) {
+        plugins.values
+            .filter { it.active && !it.closed }
+            .flatMap { binding -> binding.templates.map { BoundSubagentTemplate(binding.pluginId, it.value) } }
+    }
+
+    private fun closeLocked(binding: Binding) {
+        binding.closed = true
+        binding.active = false
+        val target = catalog
+        binding.registeredIds.forEach { id -> target?.revokeSubagent(id) }
+        binding.registeredIds.clear()
+        binding.templates = emptyList()
+    }
+
+    private fun reconcileLocked(binding: Binding) {
+        val target = catalog ?: return
+        val desired = binding.templates.associateBy { it.id }
+        val removed = binding.registeredIds.filter { it !in desired }
+        removed.forEach { id ->
+            binding.registeredIds.remove(id)
+            target.revokeSubagent(id)
+        }
+        desired.forEach { (templateId, entry) ->
+            if (!validSubagentTemplateId(templateId)) {
+                onRegistrationError(binding.pluginId, templateId, IllegalArgumentException("Invalid subagent template id"))
+                return@forEach
+            }
+            if (templateId !in binding.registeredIds) {
+                binding.registeredIds += templateId
+                val tool = SubagentTemplateTool(entry.value, bridgeProvider)
+                scope.launch {
+                    try {
+                        target.registerSubagent(templateId, binding.pluginId, binding.version, tool)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Throwable) {
+                        synchronized(lock) { binding.registeredIds.remove(templateId) }
+                        onRegistrationError(binding.pluginId, templateId, error)
+                    }
+                }
+            }
+        }
+    }
+}

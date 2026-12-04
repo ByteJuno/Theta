@@ -92,6 +92,8 @@ class OpenAiRunSnapshot(
     val protocol: String = "openai-chat",
     val imageSnapshot: OpenAiRunSnapshot? = null,
     private val onReasoningUnsupported: () -> Unit = {},
+    private val customProvider: ((MediaContentReader?) -> ModelProvider)? = null,
+    private val customByteEstimator: ((ChatRequest) -> Long)? = null,
 ) {
     private val requestedSettings = settings
     val settings: OpenAiProviderSettings = settings.resolveReasoning()
@@ -100,16 +102,25 @@ class OpenAiRunSnapshot(
         ?.let { ReasoningLevelAdjustment(it, this.settings.parameters.reasoningLevel) }
     constructor(settings: OpenAiProviderSettings, credentials: ApiKeyCredentials) : this(settings, credentials as Credentials)
 
-    init { require(protocol in setOf("openai-chat", "openai-responses", "anthropic", "gemini")) { "Protocol is not enabled" } }
+    init {
+        require(protocol in setOf("openai-chat", "openai-responses", "anthropic", "gemini") ||
+            (protocol == "plugin" && customProvider != null)) { "Protocol is not enabled" }
+    }
 
-    fun withImageSnapshot(image: OpenAiRunSnapshot?) = OpenAiRunSnapshot(requestedSettings, credentials, protocol, image, onReasoningUnsupported)
-    fun withReasoningCapabilityRecorder(record: () -> Unit) = OpenAiRunSnapshot(requestedSettings, credentials, protocol, imageSnapshot, record)
+    fun withImageSnapshot(image: OpenAiRunSnapshot?) = OpenAiRunSnapshot(
+        requestedSettings, credentials, protocol, image, onReasoningUnsupported, customProvider, customByteEstimator,
+    )
+    fun withReasoningCapabilityRecorder(record: () -> Unit) = OpenAiRunSnapshot(
+        requestedSettings, credentials, protocol, imageSnapshot, record, customProvider, customByteEstimator,
+    )
     fun recordUnsupportedReasoning() = onReasoningUnsupported()
 
     fun target(
         transport: ModelTransport = OkHttpModelTransport(if (protocol == "anthropic") ModelAuthentication.ANTHROPIC else ModelAuthentication.BEARER),
         mediaReader: MediaContentReader? = null,
-    ): ModelTarget = when (protocol) {
+    ): ModelTarget = customProvider?.let { factory ->
+        ModelTarget(settings.providerId, factory(mediaReader), credentials)
+    } ?: when (protocol) {
         "openai-chat" -> ModelTarget(settings.providerId, OpenAiChatProvider(settings.adapterConfig(), transport, mediaReader), credentials)
         "openai-responses" -> ModelTarget(settings.providerId, OpenAiResponsesProvider(responsesConfig(), transport, mediaReader), credentials)
         "anthropic" -> ModelTarget(settings.providerId, AnthropicProvider(anthropicConfig(), transport, mediaReader), credentials)
@@ -122,11 +133,12 @@ class OpenAiRunSnapshot(
     private fun anthropicConfig() = AnthropicConfig(settings.providerId, settings.baseUrl, setOf(settings.model))
 
     /** Use the same wire representation for admission and submission, including opaque replay. */
-    fun requestByteEstimator(mediaReader: MediaContentReader? = null): (ChatRequest) -> Long = when (protocol) {
+    fun requestByteEstimator(mediaReader: MediaContentReader? = null): (ChatRequest) -> Long = customByteEstimator ?: when (protocol) {
         "openai-chat" -> OpenAiChatCodec(settings.adapterConfig(), mediaReader)::estimateRequestBytes
         "openai-responses" -> OpenAiResponsesCodec(responsesConfig(), mediaReader)::estimateRequestBytes
         "anthropic" -> AnthropicCodec(anthropicConfig(), mediaReader)::estimateRequestBytes
         "gemini" -> GeminiCodec(geminiConfig(), mediaReader)::estimateRequestBytes
+        "plugin" -> ::estimatePluginRequestBytes
         else -> error("Protocol is not enabled")
     }
 
@@ -136,4 +148,23 @@ class OpenAiRunSnapshot(
         settings.parameters.applyTo(this)
     }
     override fun toString() = "OpenAiRunSnapshot([configuration], [REDACTED])"
+}
+
+private fun estimatePluginRequestBytes(request: ChatRequest): Long {
+    var total = 256L + request.model.length + (request.system?.length ?: 0)
+    request.tools.forEach { t -> total += 64L + t.name.length + t.description.length + t.inputSchema.toString().length }
+    request.messages.forEach { m ->
+        total += 32L
+        m.parts.forEach { part ->
+            total += when (part) {
+                is ContentPart.Text -> part.text.length.toLong()
+                is ContentPart.Reasoning -> (part.summary?.length ?: 0).toLong()
+                is ContentPart.ToolCall -> part.name.length.toLong() + part.argsJson.length.toLong() + 64L
+                is ContentPart.ToolResult -> part.text.length.toLong() + 64L
+                is ContentPart.Media -> part.blob.sizeBytes
+            }
+            part.replay?.let { total += it.payload.length.toLong() }
+        }
+    }
+    return total
 }

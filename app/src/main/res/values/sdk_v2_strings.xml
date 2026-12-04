@@ -1,0 +1,9 @@
+<resources>
+    <string name="sdk_v2_slash_suggestions_title">Slash commands</string>
+    <string name="sdk_v2_slash_command_failed">Slash command failed</string>
+    <string name="sdk_v2_slash_command_prefix">/%1$s</string>
+    <string name="sdk_v2_slash_command_usage">/%1$s %2$s</string>
+    <string name="sdk_v2_composer_actions_cd">Plugin quick actions</string>
+    <string name="sdk_v2_custom_surface_recovery_notice">Recovery mode active: custom chat surface and hooks disabled.</string>
+    <string name="sdk_v2_subagent_tool_title">Subagent runner</string>
+</resources>

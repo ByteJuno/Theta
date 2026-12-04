@@ -320,8 +320,8 @@ internal object HistoryCodec {
             "media" -> {
                 val mediaKind = requireNotNull(p.mediaKind)
                 val blob = requireNotNull(p.mediaBlob)
-                require(mediaKind == ProtocolMediaKind.IMAGE) { "Unsupported history media kind: $mediaKind" }
-                require(blob.sizeBytes in 1L..ImageLimits.BYTES.toLong()) { "Invalid history media size" }
+                val maxBytes = if (mediaKind == ProtocolMediaKind.IMAGE) ImageLimits.BYTES.toLong() else 16L * 1024 * 1024
+                require(blob.sizeBytes in 1L..maxBytes) { "Invalid history media size" }
                 mediaPart(mediaKind, blobRef(blob.id, blob.mimeType, blob.sizeBytes), replay)
             }
             "reasoning" -> reasoningPart(p.text, replay)

@@ -98,6 +98,7 @@ internal class ChatSessionOwner(
     private val runDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val attendedStepBudget: Int? = null,
     private val autoCompactByDefault: Boolean = false,
+    private val hooks: AgentRunHooks = AgentRunHooks.NONE,
 ) {
     init { require(attendedStepBudget == null || attendedStepBudget >= 0) }
     private val mutable = MutableStateFlow(ChatState())
@@ -653,7 +654,7 @@ internal class ChatSessionOwner(
                 runOverrides.presence(presence).update(requireNotNull(mutable.value.executionId), ChatTaskProgress.Model)
             }
         }
-        return LedgerToolExecutor(host.ledger, host.catalog.gate, definitions, bridge, RunApprovals(::approval))
+        return LedgerToolExecutor(host.ledger, host.catalog.gate, definitions, bridge, RunApprovals(::approval), hooks)
     }
 
     private suspend fun withStatusUpdates(action: suspend () -> Int): Int = coroutineScope {
@@ -849,6 +850,7 @@ internal class ChatSessionOwner(
                     currentCoroutineContext().ensureActive()
                     runOverrides.presence(presence).update(requireNotNull(mutable.value.executionId), ChatTaskProgress.Model)
                 } },
+                hooks = hooks,
                 onEvent = { requestId, event ->
                     entrySessions.modelEvent(disk.sessionId, event)
                     val updatedThought = synchronized(previewLock) {
