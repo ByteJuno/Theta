@@ -220,10 +220,10 @@ internal fun transferImportFailure(
 }
 
 internal fun PluginImportSession.detachStages(): PluginImportSession? {
-    if (code == null && data == null) return null
+    if (code == null && data == null && hook == null) return null
     return PluginImportSession().also {
-        it.code = code; it.data = data
-        code = null; data = null
+        it.code = code; it.data = data; it.hook = hook
+        code = null; data = null; hook = null
     }
 }
 
@@ -233,5 +233,6 @@ internal class PluginImportSession {
     internal var source: PluginImportCopy? = null
     internal var code: StagedPlugin? = null
     internal var data: StagedPluginData? = null
+    internal var hook: io.github.bytejuno.thetacore.plugin.market.StagedHookPlugin? = null
     internal var marketConfirmation: io.github.bytejuno.thetacore.plugin.market.MarketConfirmation? = null
 }

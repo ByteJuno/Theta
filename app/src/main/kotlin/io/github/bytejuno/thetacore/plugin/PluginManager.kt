@@ -182,10 +182,19 @@ internal class PluginManager(context: Context,
         val interrupted = mutableSetOf<String>()
         val messages = mutableListOf<String>()
         val rejected = mutableSetOf<String>()
-        recoverMarketBeforeAdmission(marketRevocations, app.filesDir, states, dataCatalog) {
-            localePreference.revoke(it)
-            themeLifecycle.revoke(it)
-        }
+        recoverMarketBeforeAdmission(
+            marketRevocations,
+            app.filesDir,
+            states,
+            dataCatalog,
+            revokeDataPreferences = {
+                localePreference.revoke(it)
+                themeLifecycle.revoke(it)
+            },
+            disableHook = { id ->
+                io.github.bytejuno.thetacore.hook.HookHost.disableById(app, id)
+            },
+        )
         val restoredData = themeLifecycle.restore(dataCatalog, messages::add, crashSuspects, skipDataLoading, dataRecoveryBlocked)
         restoredData.forEach { replaceDataInventory(dataInventory, dataPlugins, it, skipDataLoading) }
         val installed = withContext(Dispatchers.IO) {
@@ -280,6 +289,7 @@ internal class PluginManager(context: Context,
         } finally {
             session.code = null
             session.data = null
+            session.hook = null
             session.marketConfirmation = null
         }
     }
@@ -296,6 +306,11 @@ internal class PluginManager(context: Context,
     suspend fun applyMarketRevocations(index: VerifiedMarketIndex) = operation {
         restoreInternal()
         index.requireFresh(System.currentTimeMillis())
+        val installedHooks = withContext(Dispatchers.IO) {
+            io.github.bytejuno.thetacore.hook.HookHost.installedHooks(app).map {
+                MarketInstalled(it.id, it.version, MarketPluginType.HOOK)
+            }
+        }
         val installed = plugins.filter { !it.pendingDelete }.flatMap { plugin ->
             // An update publishes the next-start manifest while retaining the old runtime.
             // Both versions remain subject to revocation, even after ordinary disable.
@@ -304,7 +319,7 @@ internal class PluginManager(context: Context,
             }
         } + dataInventory.filter { !it.state.pendingDelete && it.state.version > 0 }.map {
             MarketInstalled(it.id, it.state.version, MarketPluginType.DATA)
-        }
+        } + installedHooks
         marketRevocations.apply(index, installed, ::disableMarketPlugin)
     }
 
@@ -316,7 +331,42 @@ internal class PluginManager(context: Context,
             MarketPluginType.CODE -> if (plugins.any { it.manifest.id == plugin.id && !it.pendingDelete }) {
                 setEnabledInternal(plugin.id, false)
             }
-            MarketPluginType.HOOK -> throw PluginPackageException("Unsupported market revocation type")
+            MarketPluginType.HOOK -> withContext(Dispatchers.IO) {
+                io.github.bytejuno.thetacore.hook.HookHost.disableById(app, plugin.id)
+            }
+        }
+    }
+
+    suspend fun installMarketHook(
+        staged: StagedHookPlugin,
+        session: PluginImportSession,
+        marketAuthorityAcknowledged: Boolean = false,
+    ) = operation {
+        dataRequire(!session.closed && session.hook === staged, "Hook import confirmation expired", PluginFailureReason.CONFIRMATION_EXPIRED)
+        session.marketConfirmation?.confirm(marketAuthorityAcknowledged)
+        val hookHost = io.github.bytejuno.thetacore.hook.HookHost
+        val action = hookHost.beginAction()
+        try {
+            withContext(Dispatchers.IO) {
+                val grant = hookHost.requestScope(staged.hook.descriptor.target, action)
+                hookHost.publish(app, staged.hook, grant)
+            }
+            session.hook = null
+            session.marketConfirmation = null
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: PluginPackageException) {
+            throw error
+        } catch (error: Exception) {
+            throw PluginPackageException(error.message ?: "Hook installation failed", cause = error)
+        }
+    }
+
+    suspend fun reenableMarketHook(id: String) = operation {
+        withContext(Dispatchers.IO) {
+            marketRevocations.recover(id, ::disableMarketPlugin)
+            val action = io.github.bytejuno.thetacore.hook.HookHost.beginAction()
+            io.github.bytejuno.thetacore.hook.HookHost.enableById(app, id, action)
         }
     }
 
@@ -327,14 +377,31 @@ internal class PluginManager(context: Context,
             dataRequire(!session.closed && session.source == null, "Market import session unavailable")
             dataRequire(!dataRecoveryBlocked, "Plugin recovery blocks market staging", PluginFailureReason.DATA_RECOVERY)
             discardImportInternal(session)
-            val staged = withContext(Dispatchers.IO) { stageMarketPackage(file, confirmation, store, dataCatalog) }
+            val staged = withContext(Dispatchers.IO) {
+                stageMarketPackage(
+                    file = file,
+                    confirmation = confirmation,
+                    code = store,
+                    data = dataCatalog,
+                    hookSignatureVerifier = PlatformPluginSignatureVerifier(app.packageManager),
+                    hookTargetCheck = { target -> io.github.bytejuno.thetacore.hook.HookTargetPolicy.check(app, target) },
+                )
+            }
             if (session.closed) {
                 withContext(Dispatchers.IO) {
-                    when (staged) { is MarketStage.Code -> store.discard(staged.staged); is MarketStage.Data -> dataCatalog.discard(staged.staged) }
+                    when (staged) {
+                        is MarketStage.Code -> store.discard(staged.staged)
+                        is MarketStage.Data -> dataCatalog.discard(staged.staged)
+                        is MarketStage.Hook -> Unit
+                    }
                 }
                 throw CancellationException("Market import closed")
             }
-            when (staged) { is MarketStage.Code -> session.code = staged.staged; is MarketStage.Data -> session.data = staged.staged }
+            when (staged) {
+                is MarketStage.Code -> session.code = staged.staged
+                is MarketStage.Data -> session.data = staged.staged
+                is MarketStage.Hook -> session.hook = staged.staged
+            }
             session.marketConfirmation = confirmation
             owned = staged
             staged
@@ -345,7 +412,8 @@ internal class PluginManager(context: Context,
             // exact confirmation, never a replacement import that acquired the gate later.
             withContext(NonCancellable) { operation {
                 if ((stage is MarketStage.Code && session.code === stage.staged) ||
-                    (stage is MarketStage.Data && session.data === stage.staged)) discardImportInternal(session)
+                    (stage is MarketStage.Data && session.data === stage.staged) ||
+                    (stage is MarketStage.Hook && session.hook === stage.staged)) discardImportInternal(session)
             } }
             throw error
         }

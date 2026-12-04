@@ -137,7 +137,7 @@ private fun MarketListing(entry: MarketPluginEntry, model: MarketReviewModel, in
     val withdrawal = if (entry.revocation.revoked) entry.revocation else version?.revocation?.takeIf { it.revoked }
     val action = when {
         withdrawal != null -> R.string.market_revoked
-        version == null || entry.type == MarketPluginType.HOOK || (installed != null && installed.type != entry.type) -> R.string.market_incompatible
+        version == null || (installed != null && installed.type != entry.type) -> R.string.market_incompatible
         installed == null -> R.string.install
         installed.version >= version.versionCode -> R.string.market_installed
         else -> R.string.market_update

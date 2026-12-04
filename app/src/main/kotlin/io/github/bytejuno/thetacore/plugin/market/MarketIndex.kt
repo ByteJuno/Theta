@@ -96,9 +96,16 @@ internal fun parseMarketIndex(bytes: ByteArray): MarketIndex {
             val code = dataInteger(version, "versionCode")
             val api = dataInteger(version, "apiLevel")
             dataRequire(code > 0 && api in 1..Int.MAX_VALUE.toLong(), "Invalid market version or API level")
-            val signer = if (version["signerFingerprint"] == null || version["signerFingerprint"] == JsonNull) null
-                else hash(version, "signerFingerprint")
-            dataRequire(type == MarketPluginType.DATA || signer != null, "Code and hook packages need a signer")
+            val rawSigner = version["signerFingerprint"]
+            val signer = when {
+                rawSigner == null || rawSigner == JsonNull -> null
+                rawSigner is JsonPrimitive && rawSigner.isString && rawSigner.content.isBlank() -> {
+                    dataRequire(type == MarketPluginType.HOOK, "Invalid signerFingerprint")
+                    null
+                }
+                else -> hash(version, "signerFingerprint")
+            }
+            dataRequire(type != MarketPluginType.CODE || signer != null, "Code packages need a signer")
             dataRequire(type != MarketPluginType.DATA || signer == null, "Data packages have no APK signer")
             val mirrors = version["mirrors"] as? JsonArray ?: throw PluginPackageException("mirrors must be an array")
             dataRequire(mirrors.size in 1..8, "Invalid mirror count")

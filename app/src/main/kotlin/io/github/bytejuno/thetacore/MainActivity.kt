@@ -1,6 +1,7 @@
 package io.github.bytejuno.thetacore
 
 import io.github.bytejuno.thetacore.plugin.market.MarketStage
+import io.github.bytejuno.thetacore.plugin.market.StagedHookPlugin
 import io.github.bytejuno.thetacore.ui.plugins.MarketAuthorityConsent
 import android.content.Intent
 import android.net.Uri
@@ -65,6 +66,8 @@ class MainActivity : ComponentActivity() {
     private var incoming by mutableStateOf<Uri?>(null)
     private var resumed by mutableStateOf(false)
     private var fullChatRequest by mutableIntStateOf(0)
+    private var pendingWakeup by mutableStateOf<io.github.bytejuno.thetacore.entry.WakeupRequest?>(null)
+    private var wakeupSeq = 0
     private lateinit var pageLease: HostPageLease
 
     private companion object {
@@ -99,7 +102,18 @@ class MainActivity : ComponentActivity() {
         pageLease = HostPageLease(pageAttribution, host.crashRecovery::enterPluginPage, host.crashRecovery::leavePluginPage)
         setContent {
             ProvideLocalePacks(manager) {
-                ThetaCoreApp(manager, incoming, recovery, host.crashRecovery, pageLease, resumed, fullChatRequest, onIncomingTaken = { incoming = null })
+                ThetaCoreApp(
+                    manager = manager,
+                    incoming = incoming,
+                    recovery = recovery,
+                    crashRecovery = host.crashRecovery,
+                    pageLease = pageLease,
+                    resumed = resumed,
+                    fullChatRequest = fullChatRequest,
+                    wakeupRequest = pendingWakeup,
+                    onWakeupConsumed = { pendingWakeup = null },
+                    onIncomingTaken = { incoming = null },
+                )
             }
         }
     }
@@ -118,7 +132,13 @@ class MainActivity : ComponentActivity() {
 
     private fun receive(intent: Intent) {
         if (intent.action == Intent.ACTION_VIEW) incoming = intent.data
-        if (intent.action == io.github.bytejuno.thetacore.entry.QuickEntryContract.ACTION_FULL_CHAT) fullChatRequest++
+        if (intent.action == io.github.bytejuno.thetacore.entry.QuickEntryContract.ACTION_FULL_CHAT) {
+            fullChatRequest++
+            io.github.bytejuno.thetacore.entry.QuickEntryContract.extractWakeupRequest(
+                intent = intent,
+                requestId = ++wakeupSeq,
+            )?.let { pendingWakeup = it }
+        }
     }
 }
 
@@ -131,6 +151,8 @@ private fun ThetaCoreApp(
     pageLease: HostPageLease,
     resumed: Boolean,
     fullChatRequest: Int,
+    wakeupRequest: io.github.bytejuno.thetacore.entry.WakeupRequest?,
+    onWakeupConsumed: () -> Unit,
     onIncomingTaken: () -> Unit,
 ) {
     var showPlugins by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(recovery || incoming != null) }
@@ -147,6 +169,7 @@ private fun ThetaCoreApp(
     DisposableEffect(requests) { onDispose { requests.cancel() } }
     var dataPage by remember { mutableStateOf<ManagedPluginData?>(null) }
     var stagedData by remember { mutableStateOf<StagedPluginData?>(null) }
+    var stagedHook by remember { mutableStateOf<StagedHookPlugin?>(null) }
     var importKindUri by remember { mutableStateOf<Uri?>(null) }
     var dataUninstall by remember { mutableStateOf<String?>(null) }
     var staged by remember { mutableStateOf<StagedPlugin?>(null) }
@@ -211,6 +234,7 @@ private fun ThetaCoreApp(
         staging = false
         staged = null
         stagedData = null
+        stagedHook = null
     }
 
     fun stage(data: Boolean = false, read: suspend (io.github.bytejuno.thetacore.plugin.PluginImportSession) -> MarketStage?) {
@@ -223,6 +247,7 @@ private fun ThetaCoreApp(
         staging = true
         staged = null
         stagedData = null
+        stagedHook = null
         error = null
         request.job = scope.launch(start = CoroutineStart.LAZY) {
             try {
@@ -230,6 +255,7 @@ private fun ThetaCoreApp(
                 if (requests.owns(request)) when (value) {
                     is MarketStage.Code -> staged = value.staged
                     is MarketStage.Data -> stagedData = value.staged
+                    is MarketStage.Hook -> stagedHook = value.staged
                     null -> Unit
                 }
             } catch (e: CancellationException) { throw e }
@@ -316,6 +342,8 @@ private fun ThetaCoreApp(
                                     host = application,
                                     drafts = drafts,
                                     resumed = resumed && !showPlugins,
+                                    wakeupRequest = wakeupRequest,
+                                    onWakeupConsumed = onWakeupConsumed,
                                     onPlugins = { showPlugins = true },
                                     onOpenExternalSession = { group, sessionId ->
                                         val owner = manager.plugins.firstOrNull { it.externalSessionGroups.any { candidate -> candidate === group } }
@@ -368,6 +396,7 @@ private fun ThetaCoreApp(
                                 onUninstall = { plugin -> clearData = false; uninstalling = plugin },
                                 onRollback = { rollingBack = it },
                                 onRemoveRejected = { removingRejected = it },
+                                onReenableHook = { id -> operate { manager.reenableMarketHook(id) } },
                             )
                         }
                     }
@@ -383,6 +412,49 @@ private fun ThetaCoreApp(
                     text = { Text(strings.get(R.string.import_kind_notice)) },
                     confirmButton = { TextButton(enabled = !staging && !manager.dataRecoveryBlocked && !restorePolicy.skipData, onClick = { importKindUri = null; stageUri(uri, data = true) }) { Text(strings.get(R.string.data_zip)) } },
                     dismissButton = { TextButton(enabled = !staging, onClick = { importKindUri = null; stageUri(uri) }) { Text(strings.get(R.string.code_apk)) } },
+                )
+            }
+            stagedHook?.let { hookStage ->
+                val importSession = checkNotNull(requests.current).session
+                var authority by remember(hookStage) { mutableStateOf(false) }
+                val signerLabel = hookStage.hook.signers.ifBlank { strings.get(R.string.hook_signer_unsigned) }
+                AlertDialog(
+                    onDismissRequest = { stagedHook = null; operate { manager.discardImport(importSession) } },
+                    title = { Text(strings.get(R.string.market_hook_confirm_title, hookStage.entry.name)) },
+                    text = {
+                        Column(Modifier.verticalScroll(rememberScrollState())) {
+                            Text(
+                                strings.get(
+                                    R.string.market_hook_confirm_metadata,
+                                    hookStage.hook.descriptor.id,
+                                    hookStage.version.version,
+                                    hookStage.hook.descriptor.version,
+                                    hookStage.hook.descriptor.target,
+                                    hookStage.version.repositoryUrl,
+                                    signerLabel,
+                                ),
+                            )
+                            Text(strings.get(R.string.market_hook_confirm_notice))
+                            if (!HookHost.isConnected) {
+                                Text(strings.get(R.string.market_hook_framework_required), color = MaterialTheme.colorScheme.error)
+                            }
+                            MarketAuthorityConsent(importSession, authority) { authority = it }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(
+                            enabled = (importSession.marketConfirmation == null || authority),
+                            onClick = {
+                                stagedHook = null
+                                operate { manager.installMarketHook(hookStage, importSession, marketAuthorityAcknowledged = authority) }
+                            },
+                        ) { Text(strings.get(R.string.market_hook_install_action)) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { stagedHook = null; operate { manager.discardImport(importSession) } }) {
+                            Text(strings.get(R.string.cancel))
+                        }
+                    },
                 )
             }
             stagedData?.let { plugin ->

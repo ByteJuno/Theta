@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hook_open_title">Modern Hook runtime (all targets)</string>
+    <string name="hook_published_title">Published Hooks</string>
+    <string name="hook_published_empty">No Hooks published yet.</string>
+    <string name="hook_item_metadata">%1$s · v%2$d\nTarget: %3$s</string>
+    <string name="hook_state_enabled">Enabled</string>
+    <string name="hook_state_disabled">Disabled</string>
+    <string name="hook_disable_one">Disable</string>
+    <string name="hook_enable_one">Enable</string>
+    <string name="hook_open_target_settings">Target settings</string>
+    <string name="hook_signer_unsigned">Unsigned</string>
+    <string name="status_hook_target_disabled">Disabled Hook for %1$s. Original methods run immediately; restart target to unload code.</string>
+    <string name="status_hook_target_enabled">Enabled Hook for %1$s.</string>
+    <string name="hook_target_settings_unavailable">Cannot open app settings for %1$s (system process or not installed).</string>
+    <string name="market_hook_confirm_title">Install Hook plugin %1$s?</string>
+    <string name="market_hook_confirm_metadata">ID: %1$s\nVersion: %2$s (code %3$d)\nTarget process: %4$s\nSource: %5$s\nSigner SHA-256: %6$s</string>
+    <string name="market_hook_confirm_notice">Confirming requests LSPosed scope for the target process and publishes this Hook payload. Final scope control stays in LSPosed Manager.</string>
+    <string name="market_hook_install_action">Request scope &amp; install</string>
+    <string name="market_hook_framework_required">LSPosed framework is not connected. Enable Theta in LSPosed Manager, then try again.</string>
+    <string name="wakeup_settings_section">Assistant wakeup</string>
+    <string name="wakeup_destination_title">Wakeup interface</string>
+    <string name="wakeup_destination_quick_ask">Quick Ask sheet</string>
+    <string name="wakeup_destination_quick_ask_desc">Open the compact bottom dialog over the current app.</string>
+    <string name="wakeup_destination_full_chat">Full chat screen</string>
+    <string name="wakeup_destination_full_chat_desc">Open the main Theta chat window directly.</string>
+    <string name="wakeup_auto_voice_title">Auto-start voice dictation on wakeup</string>
+    <string name="wakeup_auto_voice_desc">Start speech input automatically when woken via ACTION_ASSIST if microphone permission is granted; otherwise fall back to text input.</string>
+</resources>

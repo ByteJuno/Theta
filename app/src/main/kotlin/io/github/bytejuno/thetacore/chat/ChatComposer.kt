@@ -39,7 +39,12 @@ internal fun chatComposerAvailability(state: ChatState, savingModel: Boolean, dr
 }
 
 @Composable
-internal fun ChatComposerSurface(compact: Boolean, snapshot: ChatUiSnapshot, actions: ChatUiActions) {
+internal fun ChatComposerSurface(
+    compact: Boolean,
+    snapshot: ChatUiSnapshot,
+    actions: ChatUiActions,
+    autoStartVoiceToken: Int = 0,
+) {
     val strings = uiStrings()
     val tokens = io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
@@ -169,6 +174,18 @@ internal fun ChatComposerSurface(compact: Boolean, snapshot: ChatUiSnapshot, act
             ChatRunningSendActions(snapshot, actions, available.edit)
             val dictation = key(state.sessionId, edit, state.acceptedMessages) {
                 io.github.bytejuno.thetacore.voice.rememberDictation(actions.appendSpeech)
+            }
+            var consumedAutoVoiceToken by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
+            val composerContext = androidx.compose.ui.platform.LocalContext.current
+            LaunchedEffect(autoStartVoiceToken, dictation, edit, state.sessionId) {
+                if (autoStartVoiceToken > consumedAutoVoiceToken && edit && state.sessionId != null) {
+                    consumedAutoVoiceToken = autoStartVoiceToken
+                    if (composerContext.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+                        android.content.pm.PackageManager.PERMISSION_GRANTED && !dictation.listening
+                    ) {
+                        dictation.start(true)
+                    }
+                }
             }
             io.github.bytejuno.thetacore.voice.DictationFeedback(dictation)
             // IME insets can switch layout while editing. Keep the field and controls mounted.

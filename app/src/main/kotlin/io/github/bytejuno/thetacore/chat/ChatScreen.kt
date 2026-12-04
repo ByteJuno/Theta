@@ -9,5 +9,15 @@ internal fun ChatScreen(
     drafts: ChatComposerDrafts,
     resumed: Boolean = true,
     onOpenExternalSession: (io.github.bytejuno.thetacore.sdk.ExternalSessionGroup, String) -> Unit = { _, _ -> },
+    wakeupRequest: io.github.bytejuno.thetacore.entry.WakeupRequest? = null,
+    onWakeupConsumed: () -> Unit = {},
     onPlugins: () -> Unit,
-) = ChatRoute(host, drafts, resumed, onOpenExternalSession = onOpenExternalSession, onPlugins = onPlugins)
+) = ChatRoute(
+    host,
+    drafts,
+    resumed,
+    onOpenExternalSession = onOpenExternalSession,
+    wakeupRequest = wakeupRequest,
+    onWakeupConsumed = onWakeupConsumed,
+    onPlugins = onPlugins,
+)

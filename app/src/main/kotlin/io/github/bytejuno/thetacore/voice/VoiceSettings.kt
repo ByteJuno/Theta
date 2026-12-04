@@ -12,17 +12,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.datastore.core.DataStore
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.entry.WakeupDestination
+import io.github.bytejuno.thetacore.entry.WakeupPreference
+import io.github.bytejuno.thetacore.entry.WakeupPreferences
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsPage
+import io.github.bytejuno.thetacore.settings.SettingsRadioRow
+import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.settings.SettingsSwitchRow
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.uiStrings
 import java.io.IOException
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun voiceStore(): DataStore<VoicePreference> {
@@ -40,8 +47,11 @@ internal fun voicePreference(store: DataStore<VoicePreference>): VoicePreference
 
 @Composable
 internal fun VoiceSettings(back: () -> Unit) {
+    val context = LocalContext.current.applicationContext
     val store = voiceStore()
     val preference = voicePreference(store)
+    val wakeupStore = remember(context) { WakeupPreferences.inDirectory(context.noBackupFilesDir) }
+    val wakeupPreference by wakeupStore.state.collectAsState()
     val scope = rememberCoroutineScope()
     var failed by remember { mutableStateOf(false) }
     fun update(change: (VoicePreference) -> VoicePreference) {
@@ -50,13 +60,32 @@ internal fun VoiceSettings(back: () -> Unit) {
             catch (_: IOException) { failed = true }
         }
     }
-    VoiceSettingsContent(preference, failed, ::update, back)
+    fun updateWakeup(next: WakeupPreference) {
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { wakeupStore.save(next) }
+                failed = false
+            } catch (_: IOException) {
+                failed = true
+            }
+        }
+    }
+    VoiceSettingsContent(
+        preference = preference,
+        failed = failed,
+        update = ::update,
+        back = back,
+        wakeupPreference = wakeupPreference,
+        onWakeupChange = ::updateWakeup,
+    )
 }
 
 @Composable
 internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
     update: ((VoicePreference) -> VoicePreference) -> Unit, back: () -> Unit,
     createOutput: (() -> SpeechOutput)? = null,
+    wakeupPreference: WakeupPreference? = null,
+    onWakeupChange: ((WakeupPreference) -> Unit)? = null,
 ) {
     val strings = uiStrings()
     val context = LocalContext.current.applicationContext
@@ -132,6 +161,31 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
                     if (reader.failed) Text(strings.get(R.string.system_settings_voice_unavailable),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
+            }
+        }
+        if (wakeupPreference != null && onWakeupChange != null) {
+            SettingsSectionTitle(strings.get(R.string.wakeup_settings_section))
+            SettingsCard {
+                SettingsRadioRow(
+                    label = strings.get(R.string.wakeup_destination_quick_ask),
+                    subtitle = strings.get(R.string.wakeup_destination_quick_ask_desc),
+                    selected = wakeupPreference.destination == WakeupDestination.QUICK_ASK,
+                    onClick = { onWakeupChange(wakeupPreference.copy(destination = WakeupDestination.QUICK_ASK)) },
+                )
+                SettingsCardDivider()
+                SettingsRadioRow(
+                    label = strings.get(R.string.wakeup_destination_full_chat),
+                    subtitle = strings.get(R.string.wakeup_destination_full_chat_desc),
+                    selected = wakeupPreference.destination == WakeupDestination.FULL_CHAT,
+                    onClick = { onWakeupChange(wakeupPreference.copy(destination = WakeupDestination.FULL_CHAT)) },
+                )
+                SettingsCardDivider()
+                SettingsSwitchRow(
+                    title = strings.get(R.string.wakeup_auto_voice_title),
+                    subtitle = strings.get(R.string.wakeup_auto_voice_desc),
+                    checked = wakeupPreference.autoStartVoice,
+                    onCheckedChange = { on -> onWakeupChange(wakeupPreference.copy(autoStartVoice = on)) },
+                )
             }
         }
     }

@@ -34,6 +34,7 @@ class QuickAskActivity : ComponentActivity() {
     private var captureJob: Job? = null
     private var entrySession by mutableStateOf<String?>(null)
     private var shareRequestId = restoredShareRequestId(null)
+    private var pendingWakeup by mutableStateOf<WakeupRequest?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,6 +42,28 @@ class QuickAskActivity : ComponentActivity() {
         // ACTION_INTERNAL is only valid when Android resolved the private implementation component.
         if (intent.action == QuickEntryContract.ACTION_INTERNAL && intent.component?.className != javaClass.name) {
             finish(); return
+        }
+        if (intent.action == Intent.ACTION_ASSIST && savedInstanceState == null) {
+            val wakeupPrefs = WakeupPreferences.inDirectory(noBackupFilesDir).read()
+            val wakeup = QuickEntryContract.extractWakeupRequest(
+                intent = intent,
+                requestId = 1,
+                defaultAutoStartVoice = wakeupPrefs.autoStartVoice,
+            )
+            if (wakeupPrefs.destination == WakeupDestination.FULL_CHAT) {
+                startActivity(
+                    fullChatIntent(
+                        activity = this,
+                        pendingShare = false,
+                        initialText = wakeup?.initialText,
+                        autoSend = wakeup?.autoSend == true,
+                        autoStartVoice = wakeup?.autoStartVoice == true,
+                    ),
+                )
+                finish()
+                return
+            }
+            pendingWakeup = wakeup
         }
         window.setGravity(Gravity.BOTTOM)
         window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, (resources.displayMetrics.heightPixels * .58f).toInt())
@@ -62,9 +85,17 @@ class QuickAskActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize()) {
                     val current by host.chat.state.collectAsState()
                     val misplaced = message == R.string.quick_share_ready && entrySession != current.sessionId
-                    ChatRoute(host, drafts, resumed, QuickEntryControls(::expand, ::finish, ::capture, capturing,
-                        if (misplaced) R.string.quick_share_session_unavailable else message,
-                        if ((retryShare || misplaced) && !receiving) ::receiveShare else null, receiving), ::expand)
+                    ChatRoute(
+                        host,
+                        drafts,
+                        resumed,
+                        QuickEntryControls(::expand, ::finish, ::capture, capturing,
+                            if (misplaced) R.string.quick_share_session_unavailable else message,
+                            if ((retryShare || misplaced) && !receiving) ::receiveShare else null, receiving),
+                        ::expand,
+                        wakeupRequest = pendingWakeup,
+                        onWakeupConsumed = { pendingWakeup = null },
+                    )
                 }
             }
         }

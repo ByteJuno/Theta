@@ -14,7 +14,12 @@ internal data class QuickEntryControls(val expand: () -> Unit, val close: () -> 
     val retry: (() -> Unit)? = null, val receiving: Boolean = false)
 
 @Composable
-internal fun QuickEntrySurface(snapshot: ChatUiSnapshot, actions: ChatUiActions, controls: QuickEntryControls) {
+internal fun QuickEntrySurface(
+    snapshot: ChatUiSnapshot,
+    actions: ChatUiActions,
+    controls: QuickEntryControls,
+    autoStartVoiceToken: Int = 0,
+) {
     val strings = uiStrings()
     Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -33,6 +38,6 @@ internal fun QuickEntrySurface(snapshot: ChatUiSnapshot, actions: ChatUiActions,
                 TextButton(onClick = retry) { Text(strings.get(R.string.quick_share_retry)) }
                 TextButton(onClick = controls.close) { Text(strings.get(R.string.quick_share_dismiss)) }
             } } })
-        ChatComposerSurface(true, snapshot, actions)
+        ChatComposerSurface(true, snapshot, actions, autoStartVoiceToken = autoStartVoiceToken)
     }
 }

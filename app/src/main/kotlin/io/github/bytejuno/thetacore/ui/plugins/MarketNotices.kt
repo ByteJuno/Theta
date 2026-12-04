@@ -18,7 +18,12 @@ import kotlinx.coroutines.CancellationException
 internal data class MarketInventoryItem(val id: String, val name: String, val type: MarketPluginType,
     val version: Long, val previousVersion: Long?, val enabled: Boolean, val canEnable: Boolean)
 
-internal fun marketInventory(code: List<ManagedPlugin>, data: List<ManagedDataRecord>, blocked: Boolean) =
+internal fun marketInventory(
+    code: List<ManagedPlugin>,
+    data: List<ManagedDataRecord>,
+    blocked: Boolean,
+    hooks: List<io.github.bytejuno.thetacore.hook.PublishedHook> = emptyList(),
+) =
     code.map { plugin ->
         // Before first activation of an update, the old runtime may have been withdrawn.
         // The update record survives a restart that clears the in-memory runtime.
@@ -27,7 +32,10 @@ internal fun marketInventory(code: List<ManagedPlugin>, data: List<ManagedDataRe
             plugin.runtime?.version ?: pending?.from, plugin.enabled, !plugin.pendingDelete && !plugin.busy)
     } +
     data.map { MarketInventoryItem(it.id, it.record.selection?.manifest?.name ?: it.id, MarketPluginType.DATA,
-        it.state.version, null, it.state.enabled, !blocked && it.canEnable) }
+        it.state.version, null, it.state.enabled, !blocked && it.canEnable) } +
+    hooks.map { hook ->
+        MarketInventoryItem(hook.id, hook.id, MarketPluginType.HOOK, hook.version, null, hook.enabled, true)
+    }
 
 internal data class DisabledMarketPlugin(val installed: MarketInventoryItem, val reason: String)
 
