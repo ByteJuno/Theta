@@ -41,7 +41,16 @@ class MarketDownloadTest {
             assertEquals(PACKAGE_MAX_BYTES, limit); file.writeBytes(bytes)
         }, { f.now })
         try { download.useVerified(index, "test.market", 1) { _, _, _ -> fail("staged bad signer") }; fail("accepted") }
-        catch (error: PluginPackageException) { assertEquals(PluginFailureReason.SIGNER_MISMATCH, (error.cause as PluginPackageException).reason) }
+        catch (error: PluginPackageException) {
+            assertEquals(PluginFailureReason.SIGNER_MISMATCH, error.reason)
+            assertEquals(PluginFailureReason.SIGNER_MISMATCH, (error.cause as PluginPackageException).reason)
+        }
+        val offlineDownload = MarketDownloader(temp.root, signer, MarketTransfer { _, _, _ -> throw IOException("proxy connection failed") }, { f.now })
+        try { offlineDownload.useVerified(index, "test.market", 1) { _, _, _ -> fail("staged offline") }; fail("accepted") }
+        catch (error: PluginPackageException) {
+            assertTrue(error.cause is MarketNetworkException)
+            assertEquals(io.github.bytejuno.thetacore.R.string.market_package_network_failed, io.github.bytejuno.thetacore.uiFailure(error).key)
+        }
         clean()
     }
 

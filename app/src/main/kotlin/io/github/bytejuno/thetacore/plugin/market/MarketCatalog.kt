@@ -11,6 +11,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.HttpUrl
 import java.io.File
+import java.io.IOException
 import java.util.Base64
 
 internal const val OFFICIAL_MARKET_INDEX_URL = "https://bytejuno.github.io/theta-plugins/v1/index.json"
@@ -118,11 +119,16 @@ internal class MarketCatalog(context: Context, private val manager: PluginManage
             }
         } catch (deadline: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
-            if (engine === active) failure = R.string.market_load_failed
+            if (engine === active) failure = R.string.market_network_failed
         } catch (cancelled: CancellationException) { throw cancelled }
-        catch (e: Exception) {
-            if (engine === active) failure = if ((e as? PluginPackageException)?.reason == PluginFailureReason.CONFIRMATION_EXPIRED)
-                R.string.market_expired else R.string.market_load_failed
+        catch (e: IOException) {
+            if (engine === active) failure = R.string.market_network_failed
+        } catch (e: Exception) {
+            if (engine === active) failure = when ((e as? PluginPackageException)?.reason) {
+                PluginFailureReason.SIGNATURE_INVALID -> R.string.market_signature_failed
+                PluginFailureReason.CONFIRMATION_EXPIRED -> R.string.market_expired
+                else -> R.string.market_load_failed
+            }
         } finally {
             if (engine === active) loading = false
             revision++

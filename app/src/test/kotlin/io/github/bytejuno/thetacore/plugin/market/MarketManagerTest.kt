@@ -80,7 +80,7 @@ class MarketManagerTest {
         restored.refresh(official)
         assertEquals(listOf(custom.url, custom.url + ".sig", official.url, official.url + ".sig"), requests)
         assertNull(restored.index) // The previous maintainer's signature no longer verifies.
-        assertEquals(io.github.bytejuno.thetacore.R.string.market_load_failed, restored.failure)
+        assertEquals(io.github.bytejuno.thetacore.R.string.market_signature_failed, restored.failure)
     }
 
     @Test fun invalidPreferenceTypeBlocksDiscoveryUntilExplicitReset() = exercise { context, _ ->
@@ -126,9 +126,24 @@ class MarketManagerTest {
         signature[0] = signature[0].inc()
         catalog.refresh(source)
         assertNull(catalog.index)
-        assertEquals(io.github.bytejuno.thetacore.R.string.market_load_failed, catalog.failure)
+        assertEquals(io.github.bytejuno.thetacore.R.string.market_signature_failed, catalog.failure)
         try { catalog.stage("test.market", 1, PluginImportSession()); fail("invalid source staged") }
         catch (_: PluginPackageException) { }
+        var offline = true
+        val statefulCatalog = MarketCatalog(context, manager, MarketTransfer { address, file, _ ->
+            if (offline) throw IOException("proxy unreachable")
+            file.writeBytes(if (address == url) bytes else signature)
+        }, defaultSource = null)
+        statefulCatalog.configure(source)
+        statefulCatalog.refresh(source)
+        assertNull(statefulCatalog.index)
+        assertEquals(io.github.bytejuno.thetacore.R.string.market_network_failed, statefulCatalog.failure)
+        offline = false
+        bytes = "{not-valid-json".toByteArray()
+        signature = f.sign(bytes)
+        statefulCatalog.refresh(source)
+        assertNull(statefulCatalog.index)
+        assertEquals(io.github.bytejuno.thetacore.R.string.market_load_failed, statefulCatalog.failure)
         bytes = f.json(expires = f.now - 1).toByteArray()
         signature = f.sign(bytes)
         catalog.refresh(source)

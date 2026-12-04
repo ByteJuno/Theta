@@ -18,9 +18,11 @@ internal fun interface MarketTransfer {
     suspend fun download(url: String, target: File, maxBytes: Long)
 }
 
-/** One bounded attempt, including DNS and redirects. Public addresses are validated on every
- * hop and pinned to socket DNS; pooled peers are rechecked, credentials/proxies are not inherited.
- * Blocking file/socket IO completes before cancellation returns, so cleanup cannot race a writer. */
+internal class MarketNetworkException(cause: Throwable? = null) : IOException("Market network failure", cause)
+
+/** One bounded attempt, including DNS and redirects. Direct connections (including TUN Fake-IP)
+ * validate and pin socket DNS per hop; configured system/client proxies tunnel HTTPS directly without
+ * inheriting origin credentials/cookies. Blocking file/socket IO completes before cancellation returns. */
 internal class MarketHttp(
     private val client: OkHttpClient = SharedHttpClient.instance,
     private val dns: WebDns = AndroidWebDns,
@@ -29,21 +31,46 @@ internal class MarketHttp(
         withTimeout(60_000) {
             var current = marketUrl(url)
             repeat(6) { hop ->
-                val addresses = dns.resolve(current.host)
-                if (addresses.isEmpty() || addresses.any { !publicWebAddress(it) }) throw IOException("Market address rejected")
                 val destination = current
+                if (!checkLiteralHostAllowed(destination)) throw IOException("Market address rejected")
+                val proxies = configuredProxies(client, destination)
+                val addresses = if (proxies.isEmpty()) {
+                    dns.resolve(destination.host).also { resolved ->
+                        if (resolved.isEmpty() || resolved.any { !publicWebAddress(it) }) {
+                            throw IOException("Market address rejected")
+                        }
+                    }
+                } else {
+                    emptyList()
+                }
                 val attempted = AtomicBoolean()
-                val safe = client.newBuilder().proxy(Proxy.NO_PROXY).cache(null)
-                    .dns { host -> if (host == destination.host) addresses else throw IOException("Unexpected market DNS") }
-                    .cookieJar(CookieJar.NO_COOKIES).authenticator(Authenticator.NONE).proxyAuthenticator(Authenticator.NONE)
+                val safe = client.newBuilder().cache(null)
+                    .apply {
+                        if (proxies.isEmpty()) {
+                            proxy(Proxy.NO_PROXY)
+                            dns { host -> if (host == destination.host) addresses else throw IOException("Unexpected market DNS") }
+                            proxyAuthenticator(Authenticator.NONE)
+                        } else if (client.proxy == null) {
+                            proxySelector(pinnedProxySelector(listOf(proxies.first()), client.proxySelector))
+                        }
+                    }
+                    .cookieJar(CookieJar.NO_COOKIES).authenticator(Authenticator.NONE)
                     .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
                     .protocols(listOf(Protocol.HTTP_1_1))
                     .connectTimeout(10, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).callTimeout(15, TimeUnit.SECONDS)
                     .apply { interceptors().clear(); networkInterceptors().clear() }
                     .addNetworkInterceptor { chain ->
-                        val peer = chain.connection()?.route()?.socketAddress?.address
-                        if (!attempted.compareAndSet(false, true) || peer !in addresses || peer == null || !publicWebAddress(peer))
-                            throw IOException("Market socket address rejected")
+                        if (!attempted.compareAndSet(false, true)) throw IOException("Market socket address rejected")
+                        val route = chain.connection()?.route()
+                        if (proxies.isEmpty()) {
+                            val peer = route?.socketAddress?.address
+                            if (peer == null || peer !in addresses || !publicWebAddress(peer)) {
+                                throw IOException("Market socket address rejected")
+                            }
+                        } else {
+                            val viaProxy = route?.proxy?.type()?.let { it != Proxy.Type.DIRECT } == true
+                            if (!viaProxy) throw IOException("Market socket address rejected")
+                        }
                         chain.proceed(chain.request())
                     }.build()
                 val redirect = runInterruptible(Dispatchers.IO) {
@@ -140,6 +167,13 @@ internal class MarketDownloader(
                 withContext(NonCancellable + fileDispatcher) { owned?.let { Files.deleteIfExists(it.toPath()) } }
             }
         }
-        throw PluginPackageException("All market mirrors failed", cause = last)
+        when (last) {
+            is PluginPackageException ->
+                throw PluginPackageException("All market mirrors failed", reason = last.reason, cause = last)
+            is IOException, is TimeoutCancellationException ->
+                throw PluginPackageException("All market mirrors failed", cause = MarketNetworkException(last))
+            else ->
+                throw PluginPackageException("All market mirrors failed", cause = last)
+        }
     }
 }

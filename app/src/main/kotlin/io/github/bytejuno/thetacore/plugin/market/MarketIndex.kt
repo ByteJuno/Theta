@@ -46,12 +46,13 @@ internal class VerifiedMarketIndex private constructor(val index: MarketIndex, v
 
     companion object {
         fun verify(raw: ByteArray, signature: ByteArray, trustedKeys: List<ByteArray>, now: Long): VerifiedMarketIndex {
-            dataRequire(raw.size <= MARKET_INDEX_MAX_BYTES && signature.size == 64, "Invalid signed index size")
+            dataRequire(raw.size <= MARKET_INDEX_MAX_BYTES, "Market index exceeds 2 MiB")
+            dataRequire(signature.size == 64, "Invalid signed index size", PluginFailureReason.SIGNATURE_INVALID)
             dataRequire(trustedKeys.isNotEmpty() && trustedKeys.size <= 16, "No bounded market trust configuration")
             val bytes = raw.copyOf()
             val signer = trustedKeys.firstOrNull { encoded ->
                 verifiesMarketSignature(encoded, bytes, signature)
-            } ?: throw PluginPackageException("Market index signature rejected")
+            } ?: throw PluginPackageException("Market index signature rejected", PluginFailureReason.SIGNATURE_INVALID)
             return VerifiedMarketIndex(parseMarketIndex(bytes), marketDigest(signer)).also { it.requireFresh(now) }
         }
     }
