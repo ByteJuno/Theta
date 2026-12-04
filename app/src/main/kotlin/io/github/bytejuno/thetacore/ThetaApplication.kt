@@ -45,25 +45,7 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
     }
     internal val floatingProgress by lazy { io.github.bytejuno.thetacore.overlay.FloatingProgressRuntime(this) }
     internal val chatTaskPresence by lazy { io.github.bytejuno.thetacore.overlay.floatingTaskPresence(this) }
-    internal val sessionBridge: io.github.bytejuno.thetacore.plugin.HostSessionBridge by lazy {
-        io.github.bytejuno.thetacore.plugin.HostSessionBridge(
-            serviceProvider = ::hostTools,
-            blobStore = plugins.blobStore,
-            resolveSnapshot = { providerId, modelId ->
-                io.github.bytejuno.thetacore.plugin.resolveModelSnapshot(
-                    providerId = providerId,
-                    modelId = modelId,
-                    pluginProviders = plugins.modelProviders,
-                    settingsStore = providerSettings,
-                )
-            },
-            targetForSnapshot = io.github.bytejuno.thetacore.chat.sharedTargetWithMediaFactory(modelTransport),
-            hooksProvider = { plugins.agentHooks },
-            templateLookup = { templateId ->
-                plugins.activeSubagentTemplates().firstOrNull { it.template.id == templateId }?.template
-            },
-        )
-    }
+    internal val sessionBridge by lazy { io.github.bytejuno.thetacore.plugin.createSdkSessionBridge(this) }
 
     internal val chat by lazy {
         io.github.bytejuno.thetacore.chat.ChatSessionOwner(hostToolsOwner, ::hostTools,

@@ -78,6 +78,7 @@ internal object SdkProtocolBridge {
 
     fun toSdkContentPart(part: ProtoContentPart, toolNameLookup: Map<String, String> = emptyMap()): SdkContentPart =
         when (part) {
+            is ProtoContentPart.Opaque -> io.github.bytejuno.thetacore.sdk.protocol.opaquePart(toSdkReplay(part.replay))
             is ProtoContentPart.Text -> sdkTextPart(part.text, toSdkReplay(part.replay))
             is ProtoContentPart.Media -> sdkMediaPart(
                 SdkMediaKind.valueOf(part.kind.name),
@@ -113,23 +114,25 @@ internal object SdkProtocolBridge {
         is SdkContentPart.Reasoning -> protoReasoningPart(part.summary, toProtoReplay(part.replay))
         is SdkContentPart.ToolCall -> {
             val binding = existingBindings[part.callId] ?: run {
-                val safeCallId = runCatching { UUID.fromString(part.callId).toString() }.getOrElse { UUID.randomUUID().toString() }
+                val safeCallId = UUID.fromString(part.callId).toString()
                 protoCallBinding("hook", "hook", null, 0, null, safeCallId)
             }
             protoToolCallPart(binding, part.name, part.argsJson, toProtoReplay(part.replay))
         }
         is SdkContentPart.ToolResult -> {
-            val converted = part.content.mapNotNull { nested ->
-                when (nested) {
-                    is SdkContentPart.Text -> protoTextPart(nested.text)
-                    is SdkContentPart.Media -> protoMediaPart(ProtoMediaKind.valueOf(nested.kind.name), toProtoBlob(nested.blob))
-                    else -> null
-                }
+            val converted = part.content.map { nested ->
+                require(nested is SdkContentPart.Text || nested is SdkContentPart.Media) { "Invalid tool result content" }
+                requireNotNull(toProtoContentPart(nested, existingBindings))
             }
-            if (converted.isEmpty()) protoToolResultPart(part.callId, "", part.isError)
-            else protoToolResultPart(part.callId, converted, part.isError)
+            object : ProtoContentPart.ToolResult {
+                override val callId = part.callId
+                override val text = converted.filterIsInstance<ProtoContentPart.Text>().joinToString("\n") { it.text }
+                override val isError = part.isError
+                override val content = converted
+                override val replay = toProtoReplay(part.replay)
+            }
         }
-        is SdkContentPart.Opaque -> null
+        is SdkContentPart.Opaque -> io.github.bytejuno.thetacore.agent.protocol.opaquePart(toProtoReplay(part.replay))
     }
 
     fun toSdkMessage(message: ProtoMessage, toolNameLookup: Map<String, String> = emptyMap()): SdkMessage =
@@ -207,7 +210,7 @@ internal object SdkProtocolBridge {
             stopSequences = patch.stopSequences ?: base.stopSequences
             responseSchema = base.responseSchema
             extraBody = patch.extraBody ?: base.extraBody
-        }
+        }.also { io.github.bytejuno.thetacore.agent.run.validateHistory(it.messages) }
     }
 
     fun toProtoEvent(event: SdkModelEvent): ProtoModelEvent? = when (event) {
@@ -221,8 +224,8 @@ internal object SdkProtocolBridge {
             ProtoMediaKind.valueOf(event.kind.name),
             toProtoBlob(event.blob),
         )
-        is SdkModelEvent.OpaquePart -> null
-        is SdkModelEvent.PartEnd -> ProtoEvents.end(event.index, toProtoReplay(event.replay))
+        is SdkModelEvent.OpaquePart -> ProtoEvents.opaque(event.index)
+        is SdkModelEvent.PartEnd -> ProtoEvents.end(event.index, toProtoReplay(event.replay), event.complete)
         is SdkModelEvent.Usage -> ProtoEvents.usage(
             protoTokenUsage(
                 inputTokens = event.usage.inputTokens,

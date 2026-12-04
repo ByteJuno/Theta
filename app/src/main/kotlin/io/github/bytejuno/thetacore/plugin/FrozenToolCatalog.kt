@@ -110,22 +110,15 @@ internal class FrozenToolCatalog(
         ownerId: String,
         version: String,
         tool: Tool,
-    ): FrozenDefinition {
+        begin: (reserve: () -> Long) -> Long? = { it() },
+        commit: (install: () -> FrozenDefinition) -> FrozenDefinition? = { it() },
+    ): FrozenDefinition? {
         require(validSubagentTemplateId(templateId)) { "Invalid subagent template id" }
         validateVersion(version)
-        val key = "subagent/$templateId"
-        return requireNotNull(
-            registerKnownKey(
-                key = key,
-                budgetDomain = ownerId,
-                source = Source.THIRD_PARTY,
-                ownerId = ownerId,
-                version = version,
-                tool = tool,
-                pluginEpoch = null,
-                failureWindow = null,
-                commit = { it() },
-            ),
+        return registerKnownKey(
+            key = "subagent/$templateId", budgetDomain = ownerId, source = Source.THIRD_PARTY,
+            ownerId = ownerId, version = version, tool = tool, pluginEpoch = null,
+            failureWindow = null, commit = commit, begin = begin,
         )
     }
 
@@ -267,8 +260,9 @@ internal class FrozenToolCatalog(
         pluginEpoch: Long?,
         failureWindow: PluginToolFailureWindow?,
         commit: (install: () -> FrozenDefinition) -> FrozenDefinition?,
+        begin: (reserve: () -> Long) -> Long? = { it() },
     ): FrozenDefinition? {
-        val generation = gate.withGate {
+        val generation = begin { gate.withGate {
             if (pluginEpoch != null) {
                 check((pluginEpochs[ownerId] ?: 0L) == pluginEpoch) { "Plugin revoked before metadata capture" }
             }
@@ -276,7 +270,7 @@ internal class FrozenToolCatalog(
             generations[key] = next
             gate.beginRefresh(key)
             next
-        }
+        } } ?: return null
         try {
             val captured = CompletableDeferred<ToolSpec>()
             if (isBudgetClosed()) throw IllegalStateException("Metadata budget closed")

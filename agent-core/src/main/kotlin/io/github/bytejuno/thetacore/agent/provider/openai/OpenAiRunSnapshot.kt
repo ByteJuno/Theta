@@ -158,6 +158,7 @@ private fun estimatePluginRequestBytes(request: ChatRequest): Long {
         m.parts.forEach { part ->
             total += when (part) {
                 is ContentPart.Text -> part.text.length.toLong()
+                is ContentPart.Opaque -> 0L
                 is ContentPart.Reasoning -> (part.summary?.length ?: 0).toLong()
                 is ContentPart.ToolCall -> part.name.length.toLong() + part.argsJson.length.toLong() + 64L
                 is ContentPart.ToolResult -> part.text.length.toLong() + 64L

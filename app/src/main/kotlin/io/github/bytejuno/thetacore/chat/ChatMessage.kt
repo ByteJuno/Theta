@@ -30,7 +30,7 @@ internal fun ContentPart.isVisibleReplyContent(): Boolean = when (this) {
     is ContentPart.Text -> text.isNotBlank()
     is ContentPart.Media -> true
     is ContentPart.Reasoning -> !summary.isNullOrBlank()
-    is ContentPart.ToolCall, is ContentPart.ToolResult -> false
+    is ContentPart.ToolCall, is ContentPart.ToolResult, is ContentPart.Opaque -> false
 }
 
 internal fun ContentPart.isTimelineContent(): Boolean = this is ContentPart.ToolCall || isVisibleReplyContent()
@@ -69,7 +69,7 @@ internal fun ChatMessage(
                     is ContentPart.Reasoning -> if (!hideIntermediateReasoning) part.summary?.let { ChatReasoning(it) }
                     is ContentPart.ToolCall -> ToolCard(part, state.records[part.binding.callId], state.toolProgress[part.binding.callId],
                         state.toolInputs[part.binding.callId], state.recoveries[part.binding.callId], snapshot.approval.allowRootLongTerm, actions)
-                    is ContentPart.ToolResult -> Unit
+                    is ContentPart.ToolResult, is ContentPart.Opaque -> Unit
                 }
             }
             if (isLongUserText) {

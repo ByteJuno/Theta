@@ -225,6 +225,10 @@ interface SubagentTemplate : Extension {
 - 每个已注册的 `SubagentTemplate` 自动作为委派工具 `subagent/<templateId>` 暴露到工具目录。
 - 宿主同时内置通用工具 `host/subagent_run`，支持主 Agent 单任务或 `tasks` 数组并发扇出派生多个子任务并指定提示词、模型与允许工具子集。
 - `PluginContext.sessions`（`SessionBridge`）允许插件创建/列出会话、发送消息、派生并等待单个或并发多个子 Agent 运行，并通过共享 `PluginContext.blobs`（`BlobStore` / `BlobRef`）在父子运行间无缝传递大对象结果。
+- SDK Blob 使用宿主现有 AndroidX SQLite 分块存储，与工具结果共用校验、隔离及 `host/blob_read` 读取路径；父子运行保留原始 Blob ID，不复制到另一个文件仓库。API 2 首次部署不迁移开发期的独立 Blob 文件。
+- `sendMessage` 借用聊天会话所有者：可向当前展示的空闲会话发送，运行中的同一会话使用现有单条发送队列；审批、失败或恢复会使队列保留并返回 `PAUSED`，须在 Theta 明确处理后继续。取消等待会移除尚未提交的消息，已接纳的运行继续由宿主拥有。其他会话运行中不切换会话，不绕过无人值守审批策略。
+- 子运行争用正常占用的独占资源时可取消地等待；超时、取消或未知副作用且尚未实际退出的实例仍保留租约并暂停后续接纳。
+
 
 #### 4. 聊天界面扩展点与故障恢复兜底
 

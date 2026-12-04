@@ -18,7 +18,8 @@ import io.github.bytejuno.thetacore.sdk.ToolEnv
 import io.github.bytejuno.thetacore.sdk.ToolResult
 import io.github.bytejuno.thetacore.sdk.ToolResultHookContext
 import io.github.bytejuno.thetacore.sdk.ToolSpec
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -69,9 +70,8 @@ internal class HostAgentHookRegistry(
             }
             val patch = try {
                 hook.beforeModelRequest(ctx)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
             } catch (error: Throwable) {
+                currentCoroutineContext().ensureActive()
                 onHookError(pluginId, hook.id, error)
                 null
             }
@@ -79,6 +79,7 @@ internal class HostAgentHookRegistry(
                 current = try {
                     SdkProtocolBridge.applyPatch(current, patch)
                 } catch (error: Throwable) {
+                    currentCoroutineContext().ensureActive()
                     onHookError(pluginId, hook.id, error)
                     current
                 }
@@ -111,9 +112,8 @@ internal class HostAgentHookRegistry(
             }
             val decision = try {
                 hook.beforeToolCall(ctx)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
             } catch (error: Throwable) {
+                currentCoroutineContext().ensureActive()
                 onHookError(pluginId, hook.id, error)
                 ToolCallDecision.Proceed
             }
@@ -168,9 +168,8 @@ internal class HostAgentHookRegistry(
             }
             val updated = try {
                 hook.afterToolCall(ctx)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
             } catch (error: Throwable) {
+                currentCoroutineContext().ensureActive()
                 onHookError(pluginId, hook.id, error)
                 null
             }
@@ -214,9 +213,8 @@ internal class HostAgentHookRegistry(
             }
             val summary = try {
                 hook.onCompactContext(ctx)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
             } catch (error: Throwable) {
+                currentCoroutineContext().ensureActive()
                 onHookError(pluginId, hook.id, error)
                 null
             }
@@ -253,9 +251,8 @@ internal class HostAgentHookRegistry(
                 }
                 val decision = try {
                     hook.beforeToolCall(ctx)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
                 } catch (error: Throwable) {
+                    currentCoroutineContext().ensureActive()
                     onHookError(pluginId, hook.id, error)
                     ToolCallDecision.Proceed
                 }
@@ -278,9 +275,8 @@ internal class HostAgentHookRegistry(
                 }
                 val rewritten = try {
                     hook.afterToolCall(ctx)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
                 } catch (error: Throwable) {
+                    currentCoroutineContext().ensureActive()
                     onHookError(pluginId, hook.id, error)
                     null
                 }

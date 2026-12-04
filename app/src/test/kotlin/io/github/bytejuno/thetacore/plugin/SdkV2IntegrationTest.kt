@@ -368,10 +368,11 @@ class SdkV2IntegrationTest {
         val budget = PluginExecutionBudget()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {
-            val blobStore = HostBlobStore(blobDir)
-            val inputBlob = blobStore.putBytes("text/plain", "shared-context-data".toByteArray())
-            val outBlobA = blobStore.putBytes("text/plain", "result-from-subagent-A".toByteArray())
-            val outBlobB = blobStore.putBytes("text/plain", "result-from-subagent-B".toByteArray())
+            lateinit var service: HostToolExecutionService
+            val blobStore = HostBlobStore({ service })
+            lateinit var inputBlob: BlobRef
+            lateinit var outBlobA: BlobRef
+            lateinit var outBlobB: BlobRef
 
             val startedA = CompletableDeferred<Unit>()
             val startedB = CompletableDeferred<Unit>()
@@ -421,11 +422,14 @@ class SdkV2IntegrationTest {
 
             lateinit var sessionBridge: HostSessionBridge
             val subagentBridge = PluginSubagentBridge(bridgeProvider = { sessionBridge }, scope = scope)
-            val service = HostToolBridgeRoot(budget).initialize(
+            service = HostToolBridgeRoot(budget).initialize(
                 policy = ApprovalPolicy(mode = { ApprovalMode.FULL_AUTO }),
                 subagentTool = HostSubagentRunTool { sessionBridge },
             ) { AndroidAgentStore.open(dir, BundledSQLiteDriver()) }
 
+            inputBlob = blobStore.putBytes("text/plain", "shared-context-data".toByteArray())
+            outBlobA = blobStore.putBytes("text/plain", "result-from-subagent-A".toByteArray())
+            outBlobB = blobStore.putBytes("text/plain", "result-from-subagent-B".toByteArray())
             sessionBridge = HostSessionBridge(
                 serviceProvider = { service },
                 blobStore = blobStore,

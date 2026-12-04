@@ -109,6 +109,7 @@ class AnthropicCodec(private val config: AnthropicConfig, private val mediaReade
                 m.parts.map { p -> when (p) {
                     is ContentPart.Text -> buildJsonObject { put("type", "text"); put("text", p.text) }
                     is ContentPart.Media -> { require(m.role == Role.USER); image(p, readMedia) }
+                    is ContentPart.Opaque -> error("Unsupported opaque part; checkpoint required")
                     is ContentPart.Reasoning -> {
                         require(m.role == Role.ASSISTANT && p.replay != null)
                         Json.parseToJsonElement(p.replay!!.payload).jsonObject.getValue("block").jsonObject

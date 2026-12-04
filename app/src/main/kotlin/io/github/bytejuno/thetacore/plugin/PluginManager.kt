@@ -130,7 +130,7 @@ internal class PluginManager(context: Context,
     private val localePreference by lazy { LocalePackPreference(app) }
     val selectedLocalePackKey get() = localePreference.selected
     val outputSurfaces = PluginOutputSurfaces.android(executionBudget)
-    val blobStore = HostBlobStore(File(app.filesDir, "shared-blobs"))
+    val blobStore = HostBlobStore({ (app as io.github.bytejuno.thetacore.ThetaApplication).hostTools() })
     internal var sessionBridgeProvider: (() -> SessionBridge)? = null
     internal fun activeSessionBridge(): SessionBridge =
         sessionBridgeProvider?.invoke()
@@ -1260,7 +1260,7 @@ internal class HostPluginContext(
     private val version: String = "1",
     private val toolBridge: PluginToolBridge? = null,
     private val subagentBridge: PluginSubagentBridge? = null,
-    override val blobs: BlobStore = HostBlobStore(File(dataDir, "blobs")),
+    override val blobs: BlobStore = HostBlobStore({ error("Shared host storage unavailable") }),
     override val sessions: SessionBridge = object : SessionBridge {
         override suspend fun createSession(title: String?): String = throw UnsupportedOperationException("SessionBridge unavailable")
         override suspend fun listSessions(limit: Int) = throw UnsupportedOperationException("SessionBridge unavailable")

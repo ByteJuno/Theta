@@ -21,6 +21,105 @@ import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
 
 class ChatSessionOwnerTest {
+    @Test fun sdkBridgeSendsToDisplayedIdleSessionAndQueuesDuringRun() = runBlocking {
+        val root = Files.createTempDirectory("sdk-chat-owner").toFile()
+        val release = CompletableDeferred<Unit>()
+        val model = provider(false, release)
+        val f = fixture(root, AtomicInteger(), model)
+        try {
+            f.owner.open().join()
+            val session = requireNotNull(f.owner.state.value.sessionId)
+            val blobs = HostBlobStore({ f.host })
+            val bridge = HostSessionBridge({ f.host }, blobs,
+                { _, _ -> error("send must use chat configuration") }, { _, _ -> error("send must use chat model") },
+                sendToSession = f.owner.sdkSessions::send)
+            val first = async { bridge.sendMessage(session, "sdk first") }
+            await { model.requests == 1 }
+            val queued = async { bridge.sendMessage(session, "sdk second") }
+            await { f.owner.state.value.queued != null }
+            assertEquals(1, model.requests)
+            assertEquals(1, f.owner.state.value.messages.count { it.role == Role.USER })
+            release.complete(Unit)
+            assertEquals(SubagentStatus.COMPLETED, withTimeout(10000) { first.await() }.status)
+            assertEquals(SubagentStatus.COMPLETED, withTimeout(10000) { queued.await() }.status)
+            await { !f.owner.state.value.active }
+            assertEquals(2, model.requests)
+            assertEquals(listOf("sdk first", "sdk second"), f.owner.state.value.messages.filter { it.role == Role.USER }
+                .map { (it.parts.single() as ContentPart.Text).text })
+            assertNull(f.owner.state.value.queued)
+            assertTrue(f.failures.toString(), f.failures.isEmpty())
+        } finally { release.complete(Unit); f.close(); root.deleteRecursively() }
+    }
+
+    @Test fun sdkSessionResultReturnsOriginalReadableToolOutputBlobs() = runBlocking {
+        val root = Files.createTempDirectory("sdk-chat-output").toFile()
+        val count = AtomicInteger()
+        val readableTool = object : Tool {
+            override val id = "write"
+            override val spec = ToolSpec("write", "test read", schema, risk = ToolRisk.READ)
+            override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult {
+                count.incrementAndGet()
+                return ToolResult("original tool output".repeat(4000), effect = ToolEffect.NONE)
+            }
+        }
+        val f = fixture(root, count, provider(), readableTool)
+        try {
+            f.owner.open().join()
+            val session = requireNotNull(f.owner.state.value.sessionId)
+            val result = withTimeout(10000) { f.owner.sdkSessions.send(session, "read", emptyList()) }
+            assertEquals(SubagentStatus.COMPLETED, result.status)
+            assertEquals(1, count.get())
+            val original = requireNotNull(f.store.records().single().result?.output).raw
+            val returned = result.blobs.single { it.id == original.id }
+            assertEquals(original.mimeType, returned.mimeType)
+            assertEquals(original.sizeBytes, returned.sizeBytes)
+            val raw = HostBlobStore({ f.host }).readBytes(returned).decodeToString()
+            assertEquals("original tool output".repeat(4000), Json.decodeFromString(RawToolOutput.serializer(), raw).content.single().text)
+            assertTrue(f.failures.toString(), f.failures.isEmpty())
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
+    @Test fun sdkQueuedMessageCancellationDoesNotCancelActiveRun() = runBlocking {
+        val root = Files.createTempDirectory("sdk-chat-cancel").toFile()
+        val release = CompletableDeferred<Unit>(); val model = provider(false, release)
+        val f = fixture(root, AtomicInteger(), model)
+        try {
+            f.owner.open().join(); val session = requireNotNull(f.owner.state.value.sessionId)
+            f.owner.send("ui first").join(); await { model.requests == 1 }
+            val queued = async { f.owner.sdkSessions.send(session, "cancel me", emptyList()) }
+            await { f.owner.state.value.queued != null }
+            queued.cancelAndJoin()
+            assertNull(f.owner.state.value.queued); assertTrue(f.owner.state.value.active)
+            release.complete(Unit); await { !f.owner.state.value.active }
+            assertEquals(1, model.requests)
+            assertEquals(1, f.owner.state.value.messages.count { it.role == Role.USER })
+        } finally { release.complete(Unit); f.close(); root.deleteRecursively() }
+    }
+
+    @Test fun sdkQueuedMessageIsHeldAfterPausedRunUntilExplicitAdmission() = runBlocking {
+        val root = Files.createTempDirectory("sdk-chat-hold").toFile()
+        val release = CompletableDeferred<Unit>()
+        val model = object : ModelProvider {
+            var requests = 0
+            override fun executionMode(request: ChatRequest) = ModelExecutionMode.GENERATION_ONLY
+            override fun chat(request: ChatRequest, auth: Credentials): Flow<ModelEvent> = flow {
+                requests++; emit(Events.started("r", "m")); emit(Events.text(0, "partial")); release.await()
+                emit(Events.end(0)); emit(Events.failed(modelError(ModelErrorCode.AUTH, "authentication required")))
+            }
+        }
+        val f = fixture(root, AtomicInteger(), model)
+        try {
+            f.owner.open().join(); val session = requireNotNull(f.owner.state.value.sessionId)
+            f.owner.send("ui first").join(); await { model.requests == 1 }
+            val queued = async { f.owner.sdkSessions.send(session, "held", emptyList()) }
+            await { f.owner.state.value.queued != null }; release.complete(Unit)
+            assertEquals(SubagentStatus.PAUSED, withTimeout(10000) { queued.await() }.status)
+            assertTrue(requireNotNull(f.owner.state.value.queued).held)
+            assertEquals(1, model.requests)
+            assertEquals(1, f.owner.state.value.messages.count { it.role == Role.USER })
+        } finally { release.complete(Unit); f.close(); root.deleteRecursively() }
+    }
+
     @Test fun ungroupedFilterResetsOnlyAfterTheLastGroupIsDeleted() = runBlocking {
         val root = Files.createTempDirectory("session-group-filter").toFile()
         val f = fixture(root, AtomicInteger(), provider(false))

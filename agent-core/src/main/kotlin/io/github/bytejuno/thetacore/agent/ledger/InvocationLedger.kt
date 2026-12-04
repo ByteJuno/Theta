@@ -250,6 +250,17 @@ class InvocationLedger(
             effectiveRisk = maxOf(r.effectiveRisk, approval.risk)))
     }
 
+    /** Ordinary live owners may be awaited. Timed out/cancelled/unknown instances still pause
+     * admission until independent actual-exit evidence, never merely logical completion. */
+    fun resourceOwnersToAwait(callId: String): List<String>? = gate.withGate {
+        val resource = get(callId)?.input?.definition?.exclusiveResource ?: return@withGate null
+        val owners = all().filter { it.callId != callId && it.input.definition?.exclusiveResource == resource &&
+            it.instance?.state == InstanceState.UNCONFIRMED }
+        if (owners.isEmpty() || owners.any { it.state !in setOf(Status.RUNNING, Status.SUCCEEDED, Status.FAILED) ||
+                it.result?.effect == Effect.UNKNOWN || it.recoveryPending || it.restartRequired }) null
+        else owners.map { it.callId }
+    }
+
     fun claimExecution(callId: String, expectedRevision: Long): Mutation = claimExecution(callId, expectedRevision, null)
 
     fun claimExecution(callId: String, expectedRevision: Long, cancellationTimedOut: (() -> Boolean)?): Mutation = gate.withGate {

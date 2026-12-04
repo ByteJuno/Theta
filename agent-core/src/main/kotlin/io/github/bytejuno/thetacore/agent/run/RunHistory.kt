@@ -65,6 +65,7 @@ internal fun freezeMessages(messages: List<Message>): List<Message> = frozen(mes
         when (p) {
             is ContentPart.Text -> textPart(p.text, replay)
             is ContentPart.Media -> mediaPart(p.kind, blobRef(p.blob.id, p.blob.mimeType, p.blob.sizeBytes), replay)
+            is ContentPart.Opaque -> opaquePart(replay)
             is ContentPart.Reasoning -> reasoningPart(p.summary, replay)
             is ContentPart.ToolCall -> with(p.binding) {
                 toolCallPart(callBinding(provider, requestId, responseId, index, wireId, callId), p.name, p.argsJson, replay)

@@ -47,6 +47,7 @@ internal class HostSessionBridge(
     private val resolveSnapshot: (providerId: String?, modelId: String?) -> OpenAiRunSnapshot,
     private val targetForSnapshot: (OpenAiRunSnapshot, MediaContentReader) -> ModelTarget,
     private val hooksProvider: () -> AgentRunHooks = { AgentRunHooks.NONE },
+    private val sendToSession: suspend (String, String, List<BlobRef>) -> SubagentRunResult = { _, _, _ -> error("Chat session owner unavailable") },
     private val templateLookup: (String) -> SubagentTemplate? = { null },
 ) : SessionBridge {
 
@@ -83,70 +84,7 @@ internal class HostSessionBridge(
         sessionId: String,
         text: String,
         blobs: List<BlobRef>,
-    ): SubagentRunResult = withContext(Dispatchers.IO) {
-        val service = serviceProvider()
-        val store = requireNotNull(service.sessionStore) { "Session store unavailable" }
-        val snapshot = resolveSnapshot(null, null)
-        val history = store.openHistory(sessionId)
-        val runId = UUID.randomUUID().toString()
-        try {
-            val parts = buildList<ProtoContentPart> {
-                add(protoTextPart(text))
-                blobs.forEach { blob ->
-                    add(protoMediaPart(mediaKindForMime(blob.mimeType), SdkProtocolBridge.toProtoBlob(blob)))
-                }
-            }
-            history.append(history.revision(), listOf(protoMessage(ProtoRole.USER, *parts.toTypedArray())))
-            val identity = RunIdentity(
-                taskChainId = "bridge:$runId",
-                sessionId = sessionId,
-                runId = runId,
-                unattended = true,
-            )
-            val definitions = service.catalog.freeze(runId).values.toList()
-            val request = SubagentOrchestrator.buildChildRequest(
-                model = snapshot.settings.model,
-                systemPrompt = snapshot.settings.systemPrompt,
-                definitions = definitions,
-                reasoningLevel = snapshot.settings.parameters.reasoningLevel,
-            )
-            val reader = combinedMediaReader(store, sessionId)
-            val target = targetForSnapshot(snapshot, reader)
-            val hooks = hooksProvider()
-            val executor = LedgerToolExecutor(
-                ledger = service.ledger,
-                gate = service.catalog.gate,
-                definitions = definitions,
-                bridge = service.runBridge(),
-                approvals = RunApprovals { Decision.ALLOW_ONCE },
-                hooks = hooks,
-            )
-            val result = AgentRunLoop(
-                identity = identity,
-                target = target,
-                request = request,
-                history = history,
-                tools = executor,
-                limits = RunLimits(),
-                hooks = hooks,
-            ).run()
-            val messages = history.runSnapshot().messages
-            val output = SubagentOrchestrator.extractSubagentOutput(messages)
-            val resultBlobs = collectBlobsFromRun(service, sessionId, runId, messages)
-            subagentRunResult(
-                sessionId = sessionId,
-                runId = runId,
-                status = result.state.toSubagentStatus(),
-                outputText = output,
-                reason = result.reason,
-                steps = result.steps,
-                blobs = resultBlobs,
-            )
-        } finally {
-            service.finishChatRun(runId)
-            history.close()
-        }
-    }
+    ): SubagentRunResult = sendToSession(sessionId, text, blobs)
 
     override suspend fun runSubagent(request: SubagentTaskRequest): SubagentRunResult {
         val outcome = orchestrator.runOne(request.toSpec())
@@ -208,7 +146,7 @@ internal class HostSessionBridge(
                 definitions = definitions,
                 reasoningLevel = spec.reasoningLevel ?: snapshot.settings.parameters.reasoningLevel,
             )
-            val reader = combinedMediaReader(store, sessionId)
+            val reader = combinedMediaReader(service, store, sessionId)
             val target = targetForSnapshot(snapshot, reader)
             val hooks = hooksProvider()
             val executor = LedgerToolExecutor(
@@ -218,6 +156,7 @@ internal class HostSessionBridge(
                 bridge = service.runBridge(),
                 approvals = RunApprovals { Decision.ALLOW_ONCE },
                 hooks = hooks,
+                waitForResources = true,
             )
             SubagentRunContext(
                 sessionId = sessionId,
@@ -270,39 +209,17 @@ internal class HostSessionBridge(
                     }
                 }
             }
-        // Also collect any ledger-stored tool output blobs from this subagent run and mirror them
-        // into the shared HostBlobStore so the parent run can read them directly via BlobRef.
-        val store = service.sessionStore
-        if (store != null) {
-            val matching = store.records()
-                .filter { it.input.sessionId == sessionId && it.input.runId == runId }
-            for (record in matching) {
-                val refs = record.result?.output?.references().orEmpty()
-                for (ref in refs) {
-                    val rawBytes = runCatching {
-                        val out = java.io.ByteArrayOutputStream()
-                        var offset = 0L
-                        while (offset < ref.sizeBytes) {
-                            val chunk = service.ledger.readBlob(sessionId, ref.id, offset, 8192).second
-                            if (chunk.isEmpty()) break
-                            out.write(chunk)
-                            offset += chunk.size
-                        }
-                        out.toByteArray()
-                    }.getOrNull()
-                    if (rawBytes != null && rawBytes.isNotEmpty()) {
-                        val shared = blobStore.putBytes(ref.mimeType, rawBytes)
-                        collected[shared.id] = shared
-                    }
-                }
-            }
-        }
+        // Return the original SQLite references; copying would change identity and ownership.
+        service.sessionStore?.records()
+            ?.filter { it.input.sessionId == sessionId && it.input.runId == runId }
+            ?.flatMap { it.result?.output?.references().orEmpty() }
+            ?.forEach { ref -> collected[ref.id] = io.github.bytejuno.thetacore.sdk.protocol.blobRef(ref.id, ref.mimeType, ref.sizeBytes) }
         return collected.values.toList()
     }
 
-    private fun combinedMediaReader(store: AndroidAgentStore, sessionId: String): MediaContentReader =
+    private fun combinedMediaReader(service: HostToolExecutionService, store: AndroidAgentStore, sessionId: String): MediaContentReader =
         MediaContentReader { blob ->
-            blobStore.readBytesSync(blob.id)
+            sharedBlobBytes(service, blob.id)
                 ?: store.privateImages.readUserImage(sessionId, blob.id)
         }
 

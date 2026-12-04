@@ -294,7 +294,7 @@ internal class PluginSubagentBridge(
         var active: Boolean = false,
         var closed: Boolean = false,
         var templates: List<RegisteredExtension<SubagentTemplate>> = emptyList(),
-        val registeredIds: MutableSet<String> = linkedSetOf(),
+        val registeredIds: MutableMap<String, Long> = linkedMapOf(),
     )
 
     private val lock = Any()
@@ -366,7 +366,7 @@ internal class PluginSubagentBridge(
         binding.closed = true
         binding.active = false
         val target = catalog
-        binding.registeredIds.forEach { id -> target?.revokeSubagent(id) }
+        binding.registeredIds.keys.forEach { id -> target?.revokeSubagent(id) }
         binding.registeredIds.clear()
         binding.templates = emptyList()
     }
@@ -374,7 +374,7 @@ internal class PluginSubagentBridge(
     private fun reconcileLocked(binding: Binding) {
         val target = catalog ?: return
         val desired = binding.templates.associateBy { it.id }
-        val removed = binding.registeredIds.filter { it !in desired }
+        val removed = binding.registeredIds.filter { (id, registration) -> desired[id]?.registrationId != registration }.keys
         removed.forEach { id ->
             binding.registeredIds.remove(id)
             target.revokeSubagent(id)
@@ -385,15 +385,32 @@ internal class PluginSubagentBridge(
                 return@forEach
             }
             if (templateId !in binding.registeredIds) {
-                binding.registeredIds += templateId
+                binding.registeredIds[templateId] = entry.registrationId
                 val tool = SubagentTemplateTool(entry.value, bridgeProvider)
                 scope.launch {
+                    if (!synchronized(lock) { plugins[binding.pluginId] === binding && binding.active && !binding.closed &&
+                            catalog === target && binding.registeredIds[templateId] == entry.registrationId }) return@launch
                     try {
-                        target.registerSubagent(templateId, binding.pluginId, binding.version, tool)
+                        target.registerSubagent(templateId, binding.pluginId, binding.version, tool,
+                            begin = { reserve -> synchronized(lock) {
+                                if (plugins[binding.pluginId] !== binding || binding.closed || !binding.active ||
+                                    catalog !== target || binding.registeredIds[templateId] != entry.registrationId) null
+                                else reserve()
+                            } },
+                        ) { install ->
+                            synchronized(lock) {
+                                if (plugins[binding.pluginId] !== binding || binding.closed || !binding.active ||
+                                    catalog !== target || binding.registeredIds[templateId] != entry.registrationId ||
+                                    binding.templates.none { it.id == templateId && it.registrationId == entry.registrationId }) null
+                                else install()
+                            }
+                        }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Throwable) {
-                        synchronized(lock) { binding.registeredIds.remove(templateId) }
+                        synchronized(lock) {
+                            if (binding.registeredIds[templateId] == entry.registrationId) binding.registeredIds.remove(templateId)
+                        }
                         onRegistrationError(binding.pluginId, templateId, error)
                     }
                 }

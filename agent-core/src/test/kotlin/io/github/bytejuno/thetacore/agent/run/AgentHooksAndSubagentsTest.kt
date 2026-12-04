@@ -6,6 +6,9 @@ import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.agent.protocol.MediaKind as ProtocolMediaKind
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.*
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -18,6 +21,65 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentHooksAndSubagentsTest {
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun childRunsWaitForOrdinaryResourceOwnerAndCancellationDoesNotReleaseLease() = runTest {
+        val gate = DefinitionGate()
+        val ledger = InvocationLedger(TestStore(), gate, Schema202012Validator(),
+            policy = ApprovalPolicy(mode = { ApprovalMode.FULL_AUTO }))
+        ledger.recoverColdStart("boot")
+        val definition = FrozenDefinition("test/shared", "test_shared", "Shared", "Shared", "{\"type\":\"object\"}",
+            Risk.READ, Source.THIRD_PARTY, "test", "1", 1, true, "shared-device", false, null)
+        gate.install(definition)
+        val tickets = mutableListOf<ExecutionTicket>()
+        val completions = mutableMapOf<String, CompletableDeferred<Unit>>()
+        val waiting = CompletableDeferred<Unit>()
+        val bridge = object : ToolExecutionBridge {
+            override fun submit(ticket: ExecutionTicket) {
+                tickets += ticket; completions[ticket.callId] = CompletableDeferred()
+                if (tickets.size > 1) {
+                    ledger.recordOutcome(ticket.callId, ticket.attemptId, Status.SUCCEEDED, "done", Effect.NONE)
+                    ledger.recordActualExit(ticket.callId, ticket.attemptId, "worker exited")
+                    completions.getValue(ticket.callId).complete(Unit)
+                }
+            }
+            override suspend fun awaitTerminal(callId: String) { waiting.complete(Unit); completions.getValue(callId).await() }
+            override fun requestCancel(callId: String) = Unit
+        }
+        fun child(): SubagentOrchestrator = SubagentOrchestrator { spec ->
+            val run = UUID.randomUUID().toString()
+            val provider = object : ModelProvider {
+                var turn = 0
+                override fun executionMode(request: ChatRequest) = ModelExecutionMode.GENERATION_ONLY
+                override fun chat(request: ChatRequest, auth: Credentials): Flow<ModelEvent> = flow {
+                    emit(Events.started("r", "m"))
+                    if (turn++ == 0) {
+                        emit(Events.toolStart(0, "wire", definition.modelName)); emit(Events.toolDelta(0, "{}"))
+                        emit(Events.end(0)); emit(Events.finished(FinishReason.TOOL_CALLS))
+                    } else { emit(Events.text(0, "done")); emit(Events.end(0)); emit(Events.finished(FinishReason.STOP)) }
+                }
+            }
+            SubagentRunContext(run, run, ModelTarget("p", provider, Credentials { "" }), chatRequest("m") {
+                tools = listOf(modelTool(definition.modelName, definition.description, Json.parseToJsonElement(definition.inputSchema).jsonObject))
+            }, MemoryRunHistory(listOf(message(Role.USER, textPart(spec.prompt)))),
+                LedgerToolExecutor(ledger, gate, listOf(definition), bridge, waitForResources = true))
+        }
+        val first = async { child().runOne(SubagentRequestSpec("first")) }; runCurrent()
+        val cancelled = async { child().runOne(SubagentRequestSpec("cancelled")) }; runCurrent()
+        assertEquals(1, tickets.size); assertTrue(!cancelled.isCompleted)
+        cancelled.cancelAndJoin()
+        assertEquals(InstanceState.UNCONFIRMED, ledger.get(tickets.single().callId)!!.instance!!.state)
+        val second = async { child().runOne(SubagentRequestSpec("second")) }; runCurrent()
+        assertTrue(!second.isCompleted); assertEquals(1, tickets.size)
+        val ticket = tickets.single()
+        ledger.recordOutcome(ticket.callId, ticket.attemptId, Status.SUCCEEDED, "done", Effect.NONE)
+        ledger.recordActualExit(ticket.callId, ticket.attemptId, "worker exited")
+        completions.getValue(ticket.callId).complete(Unit)
+        advanceUntilIdle()
+        assertEquals(RunState.COMPLETED, first.await().state)
+        assertEquals(RunState.COMPLETED, second.await().state)
+        assertEquals(2, tickets.size)
+    }
 
     @Test
     fun beforeModelRequestAndToolHooksRewriteShortCircuitAndTransformResults() = runTest {

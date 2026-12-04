@@ -42,7 +42,10 @@ class LedgerToolExecutor(
     private val bridge: ToolExecutionBridge,
     private val approvals: RunApprovals = RunApprovals { Decision.DENY },
     private val hooks: AgentRunHooks = AgentRunHooks.NONE,
+    private val waitForResources: Boolean = false,
 ) {
+    private class ResourceWait(val owners: List<String>) : RuntimeException()
+
     val definitions: List<FrozenDefinition> = frozen(definitions.toList())
     private val byName = this.definitions.associateBy { it.modelName }
     init { require(byName.size == definitions.size) }
@@ -237,17 +240,25 @@ class LedgerToolExecutor(
             // A serial invocation is awaited immediately. The ledger still enforces actual-exit
             // barriers, shared resources, definition versions, unknown effects and cold recovery.
             val context = currentCoroutineContext()
+            fun admitted(mutation: Mutation): InvocationRecord {
+                if (mutation is Mutation.Blocked && mutation.reason in resumableAdmissionReasons) {
+                    if (waitForResources && mutation.reason == "Resource occupied or externally isolated") {
+                        ledger.resourceOwnersToAwait(r.callId)?.let { throw ResourceWait(it) }
+                    }
+                    throw ToolStepPaused(mutation.reason)
+                }
+                return record(mutation)
+            }
             var claimed: InvocationRecord
             while (true) {
                 bridge.beforeSubmit(r.callId)
-                claimed = gate.withGate {
+                claimed = try { gate.withGate {
                     // Approval/barrier callbacks may cancel and still return normally. Check inside
                     // the scheduling gate, before a durable claim can make this an executed call.
                     context.ensureActive()
                     if (shortCircuitResult != null) {
                         val mutation = ledger.claimExecution(r.callId, r.revision)
-                        val next = if (mutation is Mutation.Blocked && mutation.reason in resumableAdmissionReasons)
-                            throw ToolStepPaused(mutation.reason) else record(mutation)
+                        val next = admitted(mutation)
                         val ticket = (mutation as? Mutation.Applied)?.ticket
                         if (ticket != null) {
                             val res = shortCircuitResult
@@ -264,8 +275,7 @@ class LedgerToolExecutor(
                     } else {
                         val hosted = bridge.claimAndSubmit(r.callId, r.revision)
                         val mutation = hosted ?: ledger.claimExecution(r.callId, r.revision)
-                        val next = if (mutation is Mutation.Blocked && mutation.reason in resumableAdmissionReasons)
-                            throw ToolStepPaused(mutation.reason) else record(mutation)
+                        val next = admitted(mutation)
                         if (hosted == null) {
                             (mutation as? Mutation.Applied)?.ticket?.let { ticket ->
                                 val dispatched = if (rewrittenArgsJson != null) ticket.copy(argsJson = rewrittenArgsJson) else ticket
@@ -274,6 +284,16 @@ class LedgerToolExecutor(
                         }
                         next
                     }
+                }
+                } catch (wait: ResourceWait) {
+                    for (owner in wait.owners) bridge.awaitTerminal(owner)
+                    context.ensureActive()
+                    // A bridge may report logical completion without actual exit. Do not spin,
+                    // release its lease, or cancel a worker owned by another run.
+                    if (wait.owners.any { ledger.get(it)?.instance?.state == InstanceState.UNCONFIRMED })
+                        throw ToolStepPaused("Resource occupied or externally isolated")
+                    r = requireNotNull(ledger.get(r.callId))
+                    continue
                 }
                 if (claimed.state != Status.WAITING_APPROVAL) break
                 r = claimed

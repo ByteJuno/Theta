@@ -115,8 +115,8 @@ class SqliteInvocationStore private constructor(
 
     private fun collectUnownedContent(hash: String) {
         for (table in listOf("content_chunks", "content_manifests", "contents", "quarantined_contents")) {
-            db.prepare("DELETE FROM $table WHERE hash=? AND NOT EXISTS(SELECT 1 FROM invocation_contents WHERE hash=?) AND NOT EXISTS(SELECT 1 FROM document_blobs WHERE hash=?)").use {
-                it.bindText(1, hash); it.bindText(2, hash); it.bindText(3, hash); it.step()
+            db.prepare("DELETE FROM $table WHERE hash=? AND NOT EXISTS(SELECT 1 FROM invocation_contents WHERE hash=?) AND NOT EXISTS(SELECT 1 FROM document_blobs WHERE hash=?) AND NOT EXISTS(SELECT 1 FROM sdk_blobs WHERE hash=?)").use {
+                it.bindText(1, hash); it.bindText(2, hash); it.bindText(3, hash); it.bindText(4, hash); it.step()
             }
         }
     }

@@ -122,6 +122,7 @@ sealed interface ContentPart {
     val replay: ReplayData?
     interface Text : ContentPart { val text: String }
     interface Media : ContentPart { val kind: MediaKind; val blob: BlobRef }
+    interface Opaque : ContentPart
     interface Reasoning : ContentPart { val summary: String? }
     interface ToolCall : ContentPart { val binding: CallBinding; val name: String; val argsJson: String }
     interface ToolResult : ContentPart {
@@ -132,14 +133,16 @@ sealed interface ContentPart {
 fun textPart(text: String, replay: ReplayData? = null): ContentPart.Text = TextValue(text, replay)
 fun mediaPart(kind: MediaKind, blob: BlobRef, replay: ReplayData? = null): ContentPart.Media =
     MediaValue(kind, blobRef(blob.id, blob.mimeType, blob.sizeBytes), replay)
+fun opaquePart(replay: ReplayData? = null): ContentPart.Opaque = OpaqueValue(replay)
+private data class OpaqueValue(override val replay: ReplayData?) : ContentPart.Opaque
 fun reasoningPart(summary: String?, replay: ReplayData?): ContentPart.Reasoning = ReasoningValue(summary, replay)
 fun toolCallPart(binding: CallBinding, name: String, argsJson: String, replay: ReplayData? = null): ContentPart.ToolCall = CallValue(binding, name, argsJson, replay)
 fun toolResultPart(callId: String, text: String, isError: Boolean = false): ContentPart.ToolResult = ResultValue(callId, text, isError)
 fun toolResultPart(callId: String, content: List<ContentPart>, isError: Boolean = false): ContentPart.ToolResult {
     require(content.all { it is ContentPart.Text || it is ContentPart.Media })
     val copy = frozen(content.map { when (it) {
-        is ContentPart.Text -> textPart(it.text)
-        is ContentPart.Media -> mediaPart(it.kind, it.blob)
+        is ContentPart.Text -> textPart(it.text, it.replay)
+        is ContentPart.Media -> mediaPart(it.kind, it.blob, it.replay)
         else -> error("Unsupported tool result content")
     } })
     return ResultValue(callId, copy.filterIsInstance<ContentPart.Text>().joinToString("\n") { it.text }, isError, content = copy)
@@ -223,6 +226,7 @@ sealed interface ModelEvent {
     interface ToolCallStart : ModelEvent { val index: Int; val wireId: String?; val name: String }
     interface ToolCallDelta : ModelEvent { val index: Int; val argsFragment: String }
     interface MediaPart : ModelEvent { val index: Int; val kind: MediaKind; val blob: BlobRef }
+    interface OpaquePart : ModelEvent { val index: Int }
     interface PartEnd : ModelEvent {
         val index: Int
         val replay: ReplayData?
@@ -242,7 +246,9 @@ object Events {
     fun toolDelta(index: Int, fragment: String): ModelEvent = ToolDelta(index, fragment)
     fun media(index: Int, kind: MediaKind, blob: BlobRef): ModelEvent =
         Media(index, kind, blobRef(blob.id, blob.mimeType, blob.sizeBytes))
-    fun end(index: Int, replay: ReplayData? = null): ModelEvent = End(index, replay)
+    fun opaque(index: Int): ModelEvent = Opaque(index)
+    private data class Opaque(override val index: Int) : ModelEvent.OpaquePart
+    fun end(index: Int, replay: ReplayData? = null, complete: Boolean = true): ModelEvent = End(index, replay, complete)
     internal fun toolEnd(index: Int, complete: Boolean): ModelEvent = End(index, null, complete)
     fun usage(usage: TokenUsage): ModelEvent = Usage(usage)
     fun keepAlive(): ModelEvent = Heartbeat

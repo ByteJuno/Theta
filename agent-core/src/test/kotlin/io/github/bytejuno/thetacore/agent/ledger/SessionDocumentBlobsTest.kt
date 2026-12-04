@@ -8,6 +8,41 @@ import java.nio.file.Files
 import kotlin.test.*
 
 class SessionDocumentBlobsTest {
+    @Test fun versionTwelveUpgradePreservesDocumentsAndSharedRootsSurviveSessionDeletion() {
+        val root = Files.createTempDirectory("sdk-blob-migration")
+        val file = root.resolve("agent.db")
+        val text = "unchanged shared bytes"
+        var id = ""
+        try {
+            AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+                SqliteRunHistory.create(db, "legacy").close()
+                id = SessionDocumentBlobs(db).put("legacy", text).id
+                db.transaction {
+                    db.connection.execute("DROP TABLE sdk_blobs")
+                    db.connection.execute("PRAGMA user_version=12")
+                }
+            }
+            AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+                assertEquals(13L, db.connection.longValue("PRAGMA user_version"))
+                val blobs = SessionDocumentBlobs(db)
+                assertEquals(text, blobs.read("legacy", id, 0)!!.second.decodeToString())
+                val shared = blobs.putShared(text.toByteArray(), "text/plain; charset=utf-8")
+                assertEquals(id, shared.id)
+                SqliteInvocationStore.open(db).use { store -> requireNotNull(store.bindCoordinator())("legacy") }
+                assertEquals(text, blobs.readAny(id, 0)!!.second.decodeToString())
+                assertEquals(0L, db.connection.longValue("SELECT count(*) FROM document_blobs"))
+                db.connection.prepare("UPDATE content_chunks SET bytes=? WHERE hash=?").use {
+                    it.bindBlob(1, "corrupt".toByteArray()); it.bindText(2, shared.contentHash); it.step()
+                }
+                assertFailsWith<StoreException> { blobs.readAny(id, 0) }
+                assertFailsWith<StoreException> { blobs.putShared(text.toByteArray(), shared.mimeType) }
+            }
+            AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+                assertFailsWith<StoreException> { SessionDocumentBlobs(db).readAny(id, 0) }
+            }
+        } finally { root.toFile().deleteRecursively() }
+    }
+
     @Test fun atomicallyStoresFullTextAndChecksOwnershipRangesRestartAndDeletion() {
         val root = Files.createTempDirectory("document-store")
         val file = root.resolve("agent.db")
@@ -201,7 +236,7 @@ class SessionDocumentBlobsTest {
                 SessionComposerStore(db).save("session", ComposerSnapshot("v", "draft", emptyList()), emptyList())
                 db.connection.execute("DROP TABLE document_blobs")
                 db.connection.execute("DROP TABLE shared_import_receipts")
-                db.connection.execute("DROP TABLE memories"); db.connection.execute("DROP TABLE memory_settings"); db.connection.execute("PRAGMA user_version=7")
+                db.connection.execute("DROP TABLE memories"); db.connection.execute("DROP TABLE memory_settings"); db.connection.execute("DROP TABLE sdk_blobs"); db.connection.execute("PRAGMA user_version=7")
             }
             AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
                 assertEquals("draft", SessionComposerStore(db).read("session").text)

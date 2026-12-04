@@ -22,6 +22,7 @@ data class RequestViewLimit(val maxMessages: Int = 4096, val maxChars: Long = 2L
                 remaining -= when (p) {
                     is ContentPart.Text -> p.text.length.toLong()
                     is ContentPart.Media -> p.blob.id.length.toLong() + p.blob.mimeType.length
+                    is ContentPart.Opaque -> 0L
                     is ContentPart.Reasoning -> (p.summary?.length ?: 0).toLong()
                     is ContentPart.ToolResult -> p.callId.length.toLong() + p.content.sumOf { child ->
                         64L + when (child) {

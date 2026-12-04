@@ -139,6 +139,7 @@ internal class PluginModelProviderRegistry(
     private val onProviderError: (pluginId: String, extensionId: String, error: Throwable) -> Unit = { _, _, _ -> },
 ) {
     private val lock = Any()
+    private var refreshGeneration = 0L
     private val resolved = linkedMapOf<String, ResolvedPluginProvider>()
     private val mutableProviders = MutableStateFlow<List<ConfiguredProvider>>(emptyList())
     val providers: StateFlow<List<ConfiguredProvider>> = mutableProviders.asStateFlow()
@@ -150,10 +151,13 @@ internal class PluginModelProviderRegistry(
     val revision: StateFlow<Long> = mutableRevision.asStateFlow()
 
     fun refreshAsync() {
-        scope.launch { refresh() }
+        val generation = synchronized(lock) { ++refreshGeneration }
+        scope.launch { refresh(generation) }
     }
 
-    suspend fun refresh() {
+    suspend fun refresh() = refresh(synchronized(lock) { ++refreshGeneration })
+
+    private suspend fun refresh(generation: Long) {
         val active = source()
         val loaded = linkedMapOf<String, ResolvedPluginProvider>()
         for (bound in active) {
@@ -172,11 +176,16 @@ internal class PluginModelProviderRegistry(
             }
         }
         synchronized(lock) {
+            if (generation != refreshGeneration) return
+            val current = source()
+            val admitted = loaded.filterValues { value ->
+                current.any { it.pluginId == value.bound.pluginId && it.provider === value.bound.provider }
+            }
             resolved.clear()
-            resolved.putAll(loaded)
+            resolved.putAll(admitted)
+            mutableProviders.value = admitted.values.map { it.configuredProvider() }
+            mutableRevision.value++
         }
-        mutableProviders.value = loaded.values.map { it.configuredProvider() }
-        mutableRevision.value++
     }
 
     fun isPluginProvider(providerId: String): Boolean = synchronized(lock) {

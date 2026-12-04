@@ -268,6 +268,7 @@ internal object HistoryCodec {
                 mediaKind = p.kind,
                 mediaBlob = StoredMediaBlob(p.blob.id, p.blob.mimeType, p.blob.sizeBytes),
             )
+            is ContentPart.Opaque -> StoredPart("opaque", replay = replay)
             is ContentPart.Reasoning -> StoredPart("reasoning", text = p.summary, replay = replay)
             is ContentPart.ToolCall -> StoredPart("call", name = p.name, args = p.argsJson, replay = replay,
                 binding = with(p.binding) { StoredBinding(provider, requestId, responseId, index, wireId, callId) })
@@ -324,6 +325,7 @@ internal object HistoryCodec {
                 require(blob.sizeBytes in 1L..maxBytes) { "Invalid history media size" }
                 mediaPart(mediaKind, blobRef(blob.id, blob.mimeType, blob.sizeBytes), replay)
             }
+            "opaque" -> opaquePart(replay)
             "reasoning" -> reasoningPart(p.text, replay)
             "call" -> with(requireNotNull(p.binding)) {
                 toolCallPart(callBinding(provider, requestId, responseId, index, wireId, callId),
@@ -335,7 +337,7 @@ internal object HistoryCodec {
                 override val isError = requireNotNull(p.error)
                 override val replay = replay
                 override val content = p.content?.let {
-                    require(it.all { child -> child.kind in setOf("text", "media") && child.replay == null })
+                    require(it.all { child -> child.kind in setOf("text", "media") })
                     decodeMessage(StoredMessage(Role.USER, it)).parts
                 } ?: listOf(textPart(text))
             }
