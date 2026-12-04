@@ -2,6 +2,7 @@ package io.github.bytejuno.thetacore.plugin
 
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.SynchronousQueue
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.RejectedExecutionException
@@ -11,15 +12,17 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlin.coroutines.CoroutineContext
 
 /**
- * Process-shared admission, independent of PluginWorker. No execution queue and no unbounded
+ * Process-shared admission, independent of PluginWorker. No admission queue and no unbounded
  * cancellation threads. Timeout is a logical outcome, not a sandbox or a thread kill.
  * Only trusted, short host state transitions may be supplied as callbacks/timer actions.
  */
@@ -36,8 +39,13 @@ internal class PluginExecutionBudget(
     private fun factory(kind: String) = java.util.concurrent.ThreadFactory { action ->
         Thread(action, "theta-$kind-${sequence.incrementAndGet()}").apply { isDaemon = true }
     }
-    private val workers = ThreadPoolExecutor(0, processSlots, 30, TimeUnit.SECONDS,
-        SynchronousQueue(), factory("execution"), ThreadPoolExecutor.AbortPolicy())
+    // Queue coroutine continuations of already admitted leases, never new invocations. A
+    // suspended SDK bridge must free its thread as well as its execution permit for children.
+    private val workers = ThreadPoolExecutor(processSlots, processSlots, 30, TimeUnit.SECONDS,
+        LinkedBlockingQueue(), factory("execution"), ThreadPoolExecutor.AbortPolicy()).apply {
+        allowCoreThreadTimeOut(true)
+    }
+    private val dispatcher = workers.asCoroutineDispatcher()
     private val cancels = ThreadPoolExecutor(0, cancellationThreads, 30, TimeUnit.SECONDS,
         SynchronousQueue(), factory("cancellation"), ThreadPoolExecutor.AbortPolicy())
     private val clock = ScheduledThreadPoolExecutor(1, factory("deadline")).apply {
@@ -47,8 +55,8 @@ internal class PluginExecutionBudget(
     private val active = mutableSetOf<Lease>()
     private var closed = false
     private var slotReleaseSignal = CompletableDeferred<Unit>()
-    // Event-driven: only a rejected handoff (threads still busy/unwinding) arms a retry.
-    // Pending handoffs retain their reserved slots; this is not an admission queue.
+    private var resumeSignal = CompletableDeferred<Unit>()
+    // Event-driven retry for cancellation handoffs while cancellation threads unwind.
     private var retryArmed = false
 
     internal inner class Lease(
@@ -64,6 +72,34 @@ internal class PluginExecutionBudget(
         internal var submitted = false
         internal var pendingAction: (suspend CoroutineScope.() -> Unit)? = null
         internal var executionExited = false
+        internal var delegating = false
+        suspend fun <T> withChildren(action: suspend () -> T): T {
+            synchronized(lock) {
+                check(this in active && !executionExited && !delegating)
+                // Bound retained ancestors too. Exhaustion fails explicitly instead of
+                // waiting for a descendant which needs its ancestor to return.
+                check(active.count { it.delegating } < processSlots * 8) { "Subagent nesting capacity unavailable" }
+                delegating = true
+                signalCapacity()
+            }
+            try {
+                return action()
+            } finally {
+                // Even cancellation/finally may execute arbitrary plugin code. Reacquire
+                // before returning to it; keep the original lease and actual-exit barrier.
+                withContext(NonCancellable) {
+                    while (true) {
+                        val signal = synchronized(lock) {
+                            if (hostOrchestration || hasCapacity(pluginId)) {
+                                delegating = false
+                                null
+                            } else resumeSignal
+                        } ?: break
+                        signal.await()
+                    }
+                }
+            }
+        }
         /** Release a reservation that never entered the executor. */
         fun abandon() = synchronized(lock) {
             check(!submitted)
@@ -163,29 +199,40 @@ internal class PluginExecutionBudget(
                 }
                 return@forEach
             }
-            try {
-                workers.execute {
-                    try {
-                        runBlocking(lease.execution) {
-                            if (synchronized(lock) { !lease.cancelRequested }) action()
-                        }
-                    } catch (_: Throwable) {
-                        // Actions own sanitized logical outcomes; cancellation can escape runBlocking.
-                    } finally {
-                        // Completion handlers are plugin code too; keep them on this worker.
-                        val completeNormally = synchronized(lock) { !lease.cancelRequested }
-                        if (completeNormally) try { lease.execution.complete() } catch (_: Throwable) { }
-                        synchronized(lock) {
-                            lease.executionExited = true
-                            releaseIfFinished(lease)
-                        }
-                    }
+            lease.pendingAction = null
+            // Job completion can become observable before all invokeOnCompletion handlers
+            // return. Track dispatched segments as well as structured Job completion.
+            var segments = 0
+            var completed = false
+            fun finishSegment() = synchronized(lock) {
+                if (completed && segments == 0) {
+                    lease.executionExited = true
+                    releaseIfFinished(lease)
                 }
-                lease.pendingAction = null
-            } catch (_: RejectedExecutionException) {
-                // A released worker may not have returned to SynchronousQueue yet. Keep this
-                // admitted action and its durable claim; retry only the unsubmitted handoff.
-                armRetry()
+            }
+            val trackedDispatcher = object : CoroutineDispatcher() {
+                override fun dispatch(context: CoroutineContext, block: Runnable) {
+                    synchronized(lock) { segments++ }
+                    dispatcher.dispatch(context, Runnable {
+                        try { block.run() }
+                        finally {
+                            synchronized(lock) { segments--; finishSegment() }
+                        }
+                    })
+                }
+            }
+            val task = CoroutineScope(lease.execution + trackedDispatcher + SubagentCapacity(lease)).launch {
+                if (synchronized(lock) { !lease.cancelRequested }) action()
+            }
+            task.invokeOnCompletion {
+                // Completion handlers are plugin code too; actual exit is recorded only
+                // after structured children and the execution completion handlers return.
+                val completeNormally = synchronized(lock) { !lease.cancelRequested }
+                if (completeNormally) try { lease.execution.complete() } catch (_: Throwable) { }
+                synchronized(lock) {
+                    completed = true
+                    finishSegment()
+                }
             }
         }
     }
@@ -201,8 +248,8 @@ internal class PluginExecutionBudget(
     fun isClosed(): Boolean = synchronized(lock) { closed }
 
     private fun hasCapacity(pluginId: String) =
-        active.count { !it.hostOrchestration } < processSlots &&
-            active.count { !it.hostOrchestration && it.pluginId == pluginId } < perPluginSlots
+        active.count { !it.hostOrchestration && !it.delegating } < processSlots &&
+            active.count { !it.hostOrchestration && !it.delegating && it.pluginId == pluginId } < perPluginSlots
 
     /** Observe admission without reserving a slot or missing a concurrent release. */
     suspend fun awaitCapacity(pluginId: String): Boolean {
@@ -270,14 +317,12 @@ internal class PluginExecutionBudget(
         if (!lease.executionExited || lease.cancelRunning ||
             (lease.cancelRequested && !lease.cancelDelivered)) return
         if (!active.remove(lease)) return
-        val releasedSignal = slotReleaseSignal
-        slotReleaseSignal = CompletableDeferred()
         // Do not complete/cancel execution here: Job callbacks can be arbitrary plugin code,
         // and must never execute while the host admission gate is held.
         lease.ownerChild.complete()
         lease.onExit()
         lease.actualExited.complete(Unit)
-        releasedSignal.complete(Unit)
+        signalCapacity()
         finishShutdownIfEmpty()
     }
 
@@ -288,12 +333,21 @@ internal class PluginExecutionBudget(
         slotReleaseSignal.complete(Unit)
         active.toList().forEach { it.cancel() }
         pumpExecution()
-        workers.shutdown() // Never shutdownNow: interruption is not proof of actual exit.
         finishShutdownIfEmpty()
+    }
+
+    private fun signalCapacity() {
+        val released = slotReleaseSignal
+        slotReleaseSignal = CompletableDeferred()
+        val resumed = resumeSignal
+        resumeSignal = CompletableDeferred()
+        released.complete(Unit)
+        resumed.complete(Unit)
     }
 
     private fun finishShutdownIfEmpty() {
         if (closed && active.isEmpty()) {
+            workers.shutdown() // Cancellation cleanup must retain its dispatcher until actual exit.
             cancels.shutdown()
             clock.shutdown()
         }

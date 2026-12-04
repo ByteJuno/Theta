@@ -21,6 +21,7 @@ import io.github.bytejuno.thetacore.agent.run.RunState
 import io.github.bytejuno.thetacore.agent.run.SubagentOrchestrator
 import io.github.bytejuno.thetacore.agent.run.SubagentRequestSpec
 import io.github.bytejuno.thetacore.agent.run.SubagentRunContext
+import io.github.bytejuno.thetacore.agent.run.StoredRunJournal
 import io.github.bytejuno.thetacore.provider.ModelRef
 import io.github.bytejuno.thetacore.sdk.protocol.BlobRef
 import io.github.bytejuno.thetacore.sdk.SessionBridge
@@ -86,14 +87,12 @@ internal class HostSessionBridge(
         blobs: List<BlobRef>,
     ): SubagentRunResult = sendToSession(sessionId, text, blobs)
 
-    override suspend fun runSubagent(request: SubagentTaskRequest): SubagentRunResult {
-        val outcome = orchestrator.runOne(request.toSpec())
-        return outcome.toSdkResult()
+    override suspend fun runSubagent(request: SubagentTaskRequest): SubagentRunResult = withSubagentCapacity {
+        orchestrator.runOne(request.toSpec()).toSdkResult()
     }
 
-    override suspend fun runSubagents(requests: List<SubagentTaskRequest>): List<SubagentRunResult> {
-        if (requests.isEmpty()) return emptyList()
-        return orchestrator.runAll(requests.map { it.toSpec() }).map { it.toSdkResult() }
+    override suspend fun runSubagents(requests: List<SubagentTaskRequest>): List<SubagentRunResult> = withSubagentCapacity {
+        orchestrator.runAll(requests.map { it.toSpec() }).map { it.toSdkResult() }
     }
 
     private fun SubagentTaskRequest.toSpec(): SubagentRequestSpec {
@@ -119,6 +118,7 @@ internal class HostSessionBridge(
         val runId = UUID.randomUUID().toString()
         val history = store.createHistory(sessionId)
         try {
+            service.bindModels(runId, snapshot)
             val mediaParts = spec.inputBlobs.map { blob ->
                 protoMediaPart(mediaKindForMime(blob.mimeType), blob)
             }
@@ -144,7 +144,8 @@ internal class HostSessionBridge(
                 model = snapshot.settings.model,
                 systemPrompt = system,
                 definitions = definitions,
-                reasoningLevel = spec.reasoningLevel ?: snapshot.settings.parameters.reasoningLevel,
+                reasoningLevel = spec.reasoningLevel,
+                baseRequest = snapshot.request(),
             )
             val reader = combinedMediaReader(service, store, sessionId)
             val target = targetForSnapshot(snapshot, reader)
@@ -174,6 +175,9 @@ internal class HostSessionBridge(
                     service.finishChatRun(runId)
                     history.close()
                 },
+                journal = StoredRunJournal(history),
+                onResult = history::saveChatResult,
+                onInterrupted = history::saveChatInterruption,
             )
         } catch (error: Throwable) {
             service.finishChatRun(runId)

@@ -47,6 +47,9 @@ class SubagentRunContext(
     val timeouts: EventTimeouts = EventTimeouts(),
     val collectBlobs: suspend (sessionId: String, runId: String, messages: List<Message>) -> List<BlobRef> = { _, _, _ -> emptyList() },
     val onClose: () -> Unit = {},
+    val journal: RunJournal = MemoryRunJournal(),
+    val onResult: (RunResult) -> Unit = {},
+    val onInterrupted: () -> Unit = {},
 )
 
 /**
@@ -76,7 +79,9 @@ class SubagentOrchestrator(
                 limits = spec.maxSteps?.let { ctx.limits.copy(maxSteps = it) } ?: ctx.limits,
                 timeouts = ctx.timeouts,
                 hooks = ctx.hooks,
+                journal = ctx.journal,
             ).run()
+            ctx.onResult(result)
             val messages = ctx.history.runSnapshot().messages
             val outputText = extractSubagentOutput(messages)
             val blobs = collectSubagentBlobs(ctx, messages)
@@ -90,7 +95,11 @@ class SubagentOrchestrator(
                 blobs = blobs,
             )
         } catch (cancelled: CancellationException) {
+            ctx.onInterrupted()
             throw cancelled
+        } catch (error: Exception) {
+            ctx.onInterrupted()
+            throw error
         } finally {
             ctx.onClose()
         }
@@ -142,11 +151,13 @@ class SubagentOrchestrator(
             systemPrompt: String?,
             definitions: List<FrozenDefinition>,
             reasoningLevel: String? = null,
-        ): ChatRequest = chatRequest(model) {
-            requestId = UUID.randomUUID().toString()
-            system = systemPrompt?.trim()?.takeIf { it.isNotEmpty() }
-            this.reasoningLevel = reasoningLevel
-            tools = definitions.map {
+            baseRequest: ChatRequest = chatRequest(model),
+        ): ChatRequest = object : ChatRequest by baseRequest {
+            override val requestId = UUID.randomUUID().toString()
+            override val model = model
+            override val system = systemPrompt?.trim()?.takeIf { it.isNotEmpty() }
+            override val reasoningLevel = reasoningLevel ?: baseRequest.reasoningLevel
+            override val tools = definitions.map {
                 modelTool(it.modelName, it.description, Json.parseToJsonElement(it.inputSchema).jsonObject)
             }
         }
