@@ -155,6 +155,9 @@ private fun ThetaCoreApp(
     onIncomingTaken: () -> Unit,
 ) {
     var showPlugins by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(recovery || incoming != null) }
+    var pluginsInitialFilter by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableStateOf(io.github.bytejuno.thetacore.ui.plugins.PluginFilter.ALL)
+    }
     LaunchedEffect(incoming) { if (incoming != null) showPlugins = true }
     val strings = uiStrings()
     val context = LocalContext.current
@@ -343,7 +346,14 @@ private fun ThetaCoreApp(
                                     resumed = resumed && !showPlugins,
                                     wakeupRequest = wakeupRequest,
                                     onWakeupConsumed = onWakeupConsumed,
-                                    onPlugins = { showPlugins = true },
+                                    onPlugins = {
+                                        pluginsInitialFilter = io.github.bytejuno.thetacore.ui.plugins.PluginFilter.ALL
+                                        showPlugins = true
+                                    },
+                                    onPluginsData = {
+                                        pluginsInitialFilter = io.github.bytejuno.thetacore.ui.plugins.PluginFilter.DATA
+                                        showPlugins = true
+                                    },
                                     onOpenExternalSession = { group, sessionId ->
                                         val owner = manager.plugins.firstOrNull { it.externalSessionGroups.any { candidate -> candidate === group } }
                                         if (owner != null && pageLease.beforeRender(owner.manifest.id)) {
@@ -364,6 +374,7 @@ private fun ThetaCoreApp(
                                 restorePolicy = restorePolicy,
                                 resumeRequested = resumeRequested,
                                 onBack = { showPlugins = false },
+                                initialFilter = pluginsInitialFilter,
                                 onResume = {
                                     if (crashRecovery.requestResumeNextColdStart()) resumeRequested = true
                                     else error = uiText(R.string.recovery_save_failed)

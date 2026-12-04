@@ -1012,6 +1012,65 @@ class ChatSessionOwnerTest {
             cold.close()
         } finally { root.deleteRecursively() }
     }
+
+    @Test fun deletionAllowsRemovingPausedStoppedAndCheckpointedSessions() = runBlocking {
+        val root = Files.createTempDirectory("chat-delete-paused").toFile()
+        val requests = AtomicInteger()
+        val model = object : ModelProvider {
+            override fun executionMode(request: ChatRequest) = ModelExecutionMode.GENERATION_ONLY
+            override fun chat(request: ChatRequest, auth: Credentials): Flow<ModelEvent> = flow {
+                val count = requests.incrementAndGet()
+                emit(Events.started("paused-$count", "model")); emit(Events.text(0, "partial")); emit(Events.end(0))
+                emit(Events.finished(FinishReason.CONTEXT_EXCEEDED))
+            }
+        }
+        try {
+            val f = fixture(root, AtomicInteger(), model)
+            f.owner.open().join()
+            f.owner.send("unfinished goal").join()
+            await { !f.owner.state.value.active }
+            val pausedSession = requireNotNull(f.owner.state.value.sessionId)
+            assertNotNull(f.owner.state.value.recovery)
+            f.owner.newSession().join()
+            val otherSession = requireNotNull(f.owner.state.value.sessionId)
+            assertTrue(pausedSession != otherSession)
+            f.owner.select(pausedSession).join()
+            f.owner.deleteCurrentSession(pausedSession).join()
+            assertFalse(pausedSession in f.store.sessionIds())
+            assertEquals(otherSession, f.owner.state.value.sessionId)
+            assertNull(f.owner.state.value.error)
+            f.close()
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test fun deletionStillBlocksSessionWithPendingApprovalAndReportsRecoveryRequired() = runBlocking {
+        val root = Files.createTempDirectory("chat-delete-pending-approval").toFile()
+        val executions = AtomicInteger()
+        try {
+            val seed = fixture(root, executions, provider(false), tool(executions))
+            val d = seed.host.catalog.freeze("old-run").getValue("host_clock")
+            val binding = callBinding("test", "request", "response", 0, "wire")
+            seed.store.createHistory("blocked-session").use { history ->
+                val chain = history.chatTaskChainId()
+                history.append(history.revision(), listOf(message(Role.USER, textPart("goal"))))
+                history.prepareStep(history.revision(), RunIdentity(chain, "blocked-session", "old-run"), "step",
+                    message(Role.ASSISTANT, toolCallPart(binding, d.modelName, "{}")))
+                val input = InvocationInput(BindingValue.copyOf(binding), chain, "blocked-session", "old-run", "step", 0,
+                    "{}", d, false, Risk.WRITE)
+                assertTrue(seed.host.prepare(input) is Mutation.Applied)
+            }
+            seed.close()
+            val cold = fixture(root, executions, provider(false), tool(executions))
+            cold.owner.open().join()
+            assertEquals("blocked-session", cold.owner.state.value.sessionId)
+            assertFalse(cold.owner.state.value.active)
+            assertTrue(cold.owner.state.value.pending)
+            cold.owner.deleteCurrentSession("blocked-session").join()
+            assertTrue("blocked-session" in cold.store.sessionIds())
+            assertEquals(R.string.chat_delete_recovery_required, cold.owner.state.value.error)
+            cold.close()
+        } finally { root.deleteRecursively() }
+    }
     @Test fun imageToolUsesNormalApprovalStoresPrivatelyAndColdOpenDoesNotGenerate() = runBlocking {
         val root = Files.createTempDirectory("chat-images").toFile()
         val executions = AtomicInteger()
@@ -2387,12 +2446,6 @@ class ChatSessionOwnerTest {
             assertEquals(count, requests.get())
             assertEquals(checkpoint.id, cold.owner.state.value.checkpoint!!.id)
             val selection = requireNotNull(cold.owner.state.value.recovery)
-            val retainedSession = cold.owner.state.value.sessionId!!
-            cold.owner.deleteCurrentSession().join()
-            assertTrue(cold.store.sessionIds().contains(retainedSession))
-            assertEquals(selection, cold.owner.state.value.recovery)
-            assertEquals(R.string.chat_delete_recovery_required, cold.owner.state.value.error)
-            assertEquals(count, requests.get())
             cold.owner.recover(selection, ChatRecoveryAction.CONTINUE_SUMMARY, confirmed = false).join()
             assertEquals(count, requests.get())
             cold.owner.recover(selection, ChatRecoveryAction.CONTINUE_SUMMARY, confirmed = true).join()

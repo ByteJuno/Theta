@@ -9,7 +9,7 @@
     <string name="automation_sunday">星期日</string>
     <string name="automation_model_label">%1$s / %2$s</string>
     <string name="automation_title">定时任务</string>
-    <string name="automation_explanation">按计划使用固定模型和人设执行提示词。无人值守仅放行第一方只读工具或有效的长期授权；被拒绝的操作和未知副作用需要手动核对。</string>
+    <string name="automation_explanation">按计划使用固定模型和人设执行提示词，工具权限遵循下方显示的当前审批策略；被拒绝的操作和未知副作用需要手动核对。</string>
     <string name="automation_notification_off">通知未开启。结果仍可在此查看；开启通知后可接收提醒。</string>
     <string name="automation_notifications">开启通知</string>
     <string name="automation_ready">就绪</string>

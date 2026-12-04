@@ -58,7 +58,7 @@ class LanguageInstrumentation : Instrumentation() {
             shot("01-follow-system-en")
             click("English")
             await { localeManager.applicationLocales.toLanguageTags() == "en" }
-            click("中文")
+            click("简体中文")
             awaitText("应用语言")
             await { localeManager.applicationLocales.toLanguageTags() == "zh" && created >= 2 && destroyed >= 1 }
             shot("02-immediate-zh")
@@ -100,7 +100,7 @@ class LanguageInstrumentation : Instrumentation() {
             shot("07-plugin-runtime-en")
             sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
             top()
-            click("中文")
+            click("简体中文")
             awaitText("应用语言")
             click("Fixture page", scroll = true)
             awaitText("Counter 1")
@@ -139,7 +139,7 @@ class LanguageInstrumentation : Instrumentation() {
             awaitText("Synthetic offline result", scroll = true)
             awaitText("Actual execution exited; worker capacity has been released.", scroll = true)
             shot("08e-tool-result-en"); click("Close")
-            top(); click("中文"); awaitText("应用语言")
+            top(); click("简体中文"); awaitText("应用语言")
             awaitText("就绪", scroll = true); shot("08f-entry-zh")
             steps += "Synthetic Tool and Entry registered through actual plugin context: both localized dialogs, successful invocation/actual exit and ready listener labels"
 
@@ -170,7 +170,7 @@ class LanguageInstrumentation : Instrumentation() {
             awaitText("S1 Modern Hook — dedicated ordinary target only", scroll = true)
             awaitText("Framework unavailable; open LSPosed and enable the module", scroll = true)
             shot("12-hook-en")
-            top(); click("中文"); awaitText("应用语言")
+            top(); click("简体中文"); awaitText("应用语言")
             awaitText("S1 Modern Hook — 仅限专用普通目标", scroll = true)
             awaitText("框架不可用；请打开 LSPosed 并启用模块", scroll = true)
             shot("13-hook-zh")

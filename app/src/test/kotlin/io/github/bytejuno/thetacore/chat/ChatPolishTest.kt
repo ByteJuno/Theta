@@ -95,7 +95,10 @@ class ChatPolishTest {
             capture("running")
             rule.runOnIdle { state = state.copy(messages = listOf(message(Role.ASSISTANT, call)), records = mapOf(binding.callId to record)) }
             rule.onNodeWithText(text(R.string.chat_running)).assertDoesNotExist()
-            rule.onAllNodesWithText(text(R.string.chat_tool_running)).assertCountEquals(1)
+            val runningPill = rule.onNodeWithText(activity.getString(R.string.chat_tool_capsule, call.name, text(R.string.chat_tool_running)))
+            runningPill.assertIsDisplayed()
+            rule.onNodeWithText(call.argsJson).assertDoesNotExist()
+            runningPill.performClick()
             rule.onNodeWithText(call.argsJson).assertIsDisplayed()
             val pending = record.copy(state = Status.WAITING_APPROVAL,
                 pending = ApprovalRequest("approval", binding.callId, "digest", "version", 1, Risk.WRITE, emptyList(), false))
@@ -123,6 +126,7 @@ class ChatPolishTest {
             rule.onNode(hasSetTextAction() and hasText(text(R.string.chat_search_sessions))).performTextInput("searchable")
             rule.onNodeWithText("A long session title with details that remain searchable").assertIsDisplayed()
             capture("drawer-search")
+            rule.onNodeWithText(text(R.string.cancel)).performClick()
             rule.onNodeWithText(text(R.string.chat_new)).assertIsEnabled().performClick()
             rule.runOnIdle { assertEquals(1, created) }
         } finally { controller.pause().stop().destroy() }

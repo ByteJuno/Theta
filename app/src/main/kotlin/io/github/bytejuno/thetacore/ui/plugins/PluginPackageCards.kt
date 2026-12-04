@@ -3,9 +3,12 @@ package io.github.bytejuno.thetacore.ui.plugins
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.*
 import io.github.bytejuno.thetacore.R
@@ -15,6 +18,7 @@ import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SettingsEmptyStateCard
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaPageWindow
 import io.github.bytejuno.thetacore.ui.theme.disabledContentColor
 
 @Composable
@@ -28,7 +32,7 @@ internal fun DataPackages(
     SettingsSectionTitle(strings.get(R.string.data_packages))
     if (dataInventory.isEmpty()) {
         SettingsEmptyStateCard(R.drawable.ic_drawer_plugins, strings.get(R.string.no_data_packages),
-            strings.get(R.string.data_ownership_notice))
+            strings.get(R.string.plugin_empty_data_hint))
     } else {
         Text(strings.get(R.string.data_ownership_notice), Modifier.padding(horizontal = 6.dp),
             style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
@@ -90,36 +94,69 @@ internal fun CodePackages(
                 showAdvisoryNotice = false,
             )
             PluginBadge(strings.get(plugin.status))
-            FlowRow {
+            var moreMenu by remember(plugin.manifest.id) { mutableStateOf(false) }
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
                 TextButton(
                     onClick = { onToggle(plugin) },
                     colors = actionColors,
                     enabled = !plugin.busy && !plugin.pendingDelete,
                 ) { Text(strings.get(R.string.toggle_plugin, if (plugin.enabled) strings.get(R.string.disable) else strings.get(R.string.enable), plugin.manifest.name)) }
-                TextButton(
-                    onClick = { onUninstall(plugin) },
-                    colors = actionColors,
-                    enabled = !plugin.busy && !plugin.pendingDelete,
-                ) { Text(strings.get(R.string.uninstall_plugin_named, plugin.manifest.name)) }
-            }
-            if (plugin.canRollback) {
-                TextButton(
-                    onClick = { onRollback(plugin) },
-                    colors = actionColors,
-                    enabled = !plugin.busy && !plugin.pendingDelete,
-                ) { Text(strings.get(R.string.rollback_plugin_named, plugin.manifest.name)) }
+                Box {
+                    IconButton(
+                        onClick = { moreMenu = true },
+                        enabled = !plugin.busy && !plugin.pendingDelete,
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_session_more),
+                            strings.get(R.string.plugin_more_actions, plugin.manifest.name),
+                        )
+                    }
+                    ThetaPageWindow {
+                        DropdownMenu(
+                            expanded = moreMenu,
+                            onDismissRequest = { moreMenu = false },
+                            shape = RoundedCornerShape(14.dp),
+                        ) {
+                            if (plugin.canRollback) {
+                                DropdownMenuItem(
+                                    text = { Text(strings.get(R.string.rollback_plugin_named, plugin.manifest.name)) },
+                                    onClick = { moreMenu = false; onRollback(plugin) },
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        strings.get(R.string.uninstall_plugin_named, plugin.manifest.name),
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                },
+                                onClick = { moreMenu = false; onUninstall(plugin) },
+                            )
+                        }
+                    }
+                }
             }
             plugin.updateObservation?.let { HostUpdateObservation(it) }
             if (plugin.entryCapacityExceeded) Text(strings.get(R.string.entry_capacity_notice))
             val entries = plugin.entries
             if (entries.isNotEmpty()) Text(strings.get(R.string.entry_backend_notice))
             entries.forEachIndexed { index, entry -> HostEntryState(entry, index) }
-            plugin.tools.forEachIndexed { index, tool ->
-                TextButton(enabled = !plugin.busy && !plugin.pendingDelete,
-                    colors = actionColors,
-                    onClick = { onTool(HostToolSelection(plugin.manifest.id, index, tool)) }) {
-                    // No Tool.id/spec (or other plugin getter) on Main.
-                    Text(strings.get(R.string.invoke_tool, index + 1))
+            val registered = plugin.registeredTools
+            val toolPairs = if (registered.size == plugin.tools.size) registered else plugin.tools.map { "" to it }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                toolPairs.forEachIndexed { index, (toolId, tool) ->
+                    // Never call Tool.id/spec (or any plugin getter) on Main; toolId is captured by the host during registration.
+                    val label = toolId.takeIf { it.isNotBlank() } ?: strings.get(R.string.invoke_tool, index + 1)
+                    OutlinedButton(
+                        enabled = !plugin.busy && !plugin.pendingDelete,
+                        onClick = { onTool(HostToolSelection(plugin.manifest.id, index, tool)) },
+                    ) {
+                        Text(label)
+                    }
                 }
             }
             plugin.pages.forEach { page ->

@@ -6,6 +6,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.focusProperties
@@ -103,8 +104,13 @@ internal fun ThetaMotionTarget(active: Boolean, modifier: Modifier = Modifier, c
 @Composable
 internal fun ThetaHostRoutes(showPlugins: Boolean, content: @Composable (Boolean) -> Unit) {
     val style = LocalThetaThemeTokens.current.uiStyle
+    val stateHolder = rememberSaveableStateHolder()
     AnimatedContent(showPlugins, transitionSpec = { thetaPageTransition(targetState, style) }) { plugins ->
-        ThetaMotionTarget(plugins == showPlugins) { content(plugins) }
+        ThetaMotionTarget(plugins == showPlugins) {
+            stateHolder.SaveableStateProvider(plugins) {
+                content(plugins)
+            }
+        }
     }
 }
 

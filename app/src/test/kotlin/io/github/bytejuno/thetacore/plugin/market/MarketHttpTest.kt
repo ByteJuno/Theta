@@ -104,7 +104,7 @@ class MarketHttpTest {
 
     @Test fun allowsTunFakeIpAddressesAndConfiguredHttpProxyWithoutLocalDns() = runBlocking {
         Https().use { h ->
-            for (fakeIp in listOf("198.18.0.1", "198.19.255.255", "fc00::1")) {
+            for (fakeIp in listOf("198.18.0.1", "198.19.255.255", "fc00::1", "fdfe:dcba:9876::6ef")) {
                 h.server.enqueue(MockResponse.Builder().body("fakeip-$fakeIp").build())
                 val file = temp.newFile()
                 h.http { listOf(fakeIp) }.download("https://market.test/file", file, 1024)

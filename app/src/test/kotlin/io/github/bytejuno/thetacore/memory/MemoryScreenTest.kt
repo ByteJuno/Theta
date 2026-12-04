@@ -44,7 +44,7 @@ class MemoryScreenTest {
         rule.onNodeWithText(activity.getString(resource)).performScrollTo().performClick()
     }
     private fun menuAction(activity: ComponentActivity, resource: Int) {
-        rule.onNodeWithContentDescription(activity.getString(R.string.item_actions, MemoryUiKeys.GENERAL)).performScrollTo().performClick()
+        rule.onNodeWithContentDescription(activity.getString(R.string.item_actions, activity.getString(R.string.memory_category_general))).performScrollTo().performClick()
         rule.onNodeWithText(activity.getString(resource)).performClick()
     }
     private fun saved() {

@@ -18,8 +18,11 @@ import io.github.bytejuno.thetacore.agent.ledger.SessionGroup
 
 @Composable
 internal fun ChatSessionRow(entry: SessionPreview, title: String, selected: Boolean, enabled: Boolean,
-    actions: ChatUiActions, select: () -> Unit, delete: () -> Unit, groups: List<SessionGroup>, showGroupName: Boolean) {
+    actions: ChatUiActions, select: () -> Unit, delete: () -> Unit, groups: List<SessionGroup>,
+    showGroupName: Boolean, duplicateTitle: Boolean = false) {
     val colors = MaterialTheme.colorScheme
+    val groupName = if (showGroupName) groups.find { it.id == entry.groupId }?.name else null
+    val subtitle = sessionDisambiguationSubtitle(entry, title, groupName, duplicateTitle)
     Row(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
             .background(if (selected) colors.secondaryContainer else Color.Transparent)
@@ -32,8 +35,8 @@ internal fun ChatSessionRow(entry: SessionPreview, title: String, selected: Bool
             style = MaterialTheme.typography.labelLarge,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant)
-            if (showGroupName) groups.find { it.id == entry.groupId }?.let {
-                Text(it.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            if (subtitle != null) {
+                Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             }
         }

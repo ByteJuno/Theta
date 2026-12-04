@@ -9,6 +9,8 @@ import io.github.bytejuno.thetacore.root.RootRuntime
 import io.github.bytejuno.thetacore.screen.ThetaAccessibilityService
 import io.github.bytejuno.thetacore.voice.voicePreference
 import io.github.bytejuno.thetacore.voice.voiceStore
+import io.github.bytejuno.thetacore.web.SearchBackend
+import io.github.bytejuno.thetacore.web.WebRuntime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
@@ -41,6 +43,20 @@ internal fun settingsSummaries(host: ThetaApplication): Map<SettingsDestination,
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { value = uiText(R.string.memory_storage_error) }
     }
+    val webSearch by produceState<Int?>(null, host) {
+        value = try {
+            withContext(Dispatchers.IO) {
+                when (WebRuntime.settings(host).read().value?.backend ?: SearchBackend.DUCKDUCKGO) {
+                    SearchBackend.DUCKDUCKGO -> R.string.settings_web_default_short
+                    SearchBackend.SEARXNG -> R.string.settings_web_searxng_short
+                    SearchBackend.BRAVE -> R.string.settings_web_brave_short
+                    SearchBackend.TAVILY -> R.string.settings_web_tavily_short
+                }
+            }
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { null }
+    }
+    val automationBook by host.automation.tasks.store.data.collectAsState(initial = null)
     val connections by host.mcp.connections.collectAsState()
     val failed by host.mcp.loadFailed.collectAsState()
     val root by RootRuntime.readiness.collectAsState()
@@ -51,10 +67,25 @@ internal fun settingsSummaries(host: ThetaApplication): Map<SettingsDestination,
     return buildMap {
         providers?.let { put(SettingsDestination.PROVIDERS, strings.get(it)) }
         memory?.let { put(SettingsDestination.MEMORY, strings.get(it)) }
+        webSearch?.let { put(SettingsDestination.WEB_SEARCH, strings.get(it)) }
+        automationBook?.let { book ->
+            val enabledCount = book.tasks.count { it.enabled }
+            put(
+                SettingsDestination.AUTOMATION,
+                if (enabledCount > 0) strings.get(R.string.settings_automation_summary_enabled, enabledCount)
+                else strings.get(R.string.settings_automation_summary_none),
+            )
+        }
         if (!failed) put(SettingsDestination.MCP, strings.get(R.string.settings_mcp_ready, connections.count { it.ready }))
         put(SettingsDestination.DEVICE_PERMISSIONS, strings.get(DevicePermissionsStatus(root, accessibility, null).control.label))
-        put(SettingsDestination.LANGUAGE, pack?.locale?.getDisplayName(pack.locale) ?: if (locales.isEmpty)
-            strings.get(R.string.language_system) else locales[0].getDisplayName(locales[0]))
-        voice?.let { put(SettingsDestination.VOICE, strings.get(if (it.enabled) R.string.settings_on else R.string.settings_off)) }
+        val languageSummary = pack?.locale?.getDisplayName(pack.locale) ?: if (locales.isEmpty) {
+            strings.get(R.string.settings_language_follow_resolved, strings.get(R.string.system_settings_language_name))
+        } else {
+            val chosen = locales[0]
+            if (chosen.language == java.util.Locale.CHINESE.language) strings.get(R.string.language_zh)
+            else chosen.getDisplayName(chosen)
+        }
+        put(SettingsDestination.LANGUAGE, languageSummary)
+        voice?.let { put(SettingsDestination.VOICE, strings.get(if (it.enabled) R.string.settings_voice_read_on else R.string.settings_voice_read_off)) }
     }
 }

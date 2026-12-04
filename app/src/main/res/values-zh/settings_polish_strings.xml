@@ -3,7 +3,7 @@
     <string name="settings_device_group">设备与诊断</string>
     <string name="settings_default_models">默认模型</string>
     <string name="settings_personas_empty_title">暂无可用人设或技能</string>
-    <string name="settings_personas_empty_hint">前往扩展页，查看可用于对话的人设与技能。</string>
+    <string name="settings_personas_empty_hint">前往「扩展与插件」，查看或安装可用于对话的人设与技能数据包。</string>
     <string name="settings_open_extensions">前往扩展与插件</string>
     <string name="settings_memory_empty_title">暂无记忆</string>
     <string name="settings_memory_empty_hint">添加一条希望 Theta 记住的信息。</string>
