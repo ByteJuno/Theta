@@ -43,14 +43,16 @@ internal suspend fun readMarketIndex(source: MarketSource, cache: File, transpor
     withContext(Dispatchers.IO) {
         val url = marketUrl(source.url)
         val signatureUrl = url.signatureUrl()
-        suspend fun read(address: String, limit: Int): ByteArray {
+        suspend fun read(address: String, limit: Int, sizeFailure: PluginFailureReason = PluginFailureReason.UNKNOWN): ByteArray {
             val file = File.createTempFile("market-index-", ".tmp", cache)
             try {
                 transport.download(address, file, limit.toLong())
                 return file.readBytes()
+            } catch (tooLarge: MarketDownloadSizeException) {
+                throw PluginPackageException("Market index response too large", sizeFailure, tooLarge)
             } finally { java.nio.file.Files.delete(file.toPath()) }
         }
-        read(source.url, MARKET_INDEX_MAX_BYTES) to read(signatureUrl.toString(), 64)
+        read(source.url, MARKET_INDEX_MAX_BYTES) to read(signatureUrl.toString(), 64, PluginFailureReason.SIGNATURE_INVALID)
     }
 
 /** One source and engine per manager, shared by all plugin screens. The generation also

@@ -19,6 +19,7 @@ internal fun interface MarketTransfer {
 }
 
 internal class MarketNetworkException(cause: Throwable? = null) : IOException("Market network failure", cause)
+internal class MarketDownloadSizeException : IOException("Market download too large")
 
 /** One bounded attempt, including DNS and redirects. Direct connections (including TUN Fake-IP)
  * validate and pin socket DNS per hop; configured system/client proxies tunnel HTTPS directly without
@@ -81,7 +82,7 @@ internal class MarketHttp(
                                 ?: throw IOException("Invalid market redirect")
                         } else {
                             if (!response.isSuccessful) throw IOException("Market HTTP ${response.code}")
-                            if (response.body.contentLength() > maxBytes) throw IOException("Market download too large")
+                            if (response.body.contentLength() > maxBytes) throw MarketDownloadSizeException()
                             response.body.byteStream().use { input -> target.outputStream().use { output ->
                                 val buffer = ByteArray(8192)
                                 var count = 0L
@@ -90,7 +91,7 @@ internal class MarketHttp(
                                     val read = input.read(buffer)
                                     if (read < 0) break
                                     count += read
-                                    if (count > maxBytes) throw IOException("Market download too large")
+                                    if (count > maxBytes) throw MarketDownloadSizeException()
                                     output.write(buffer, 0, read)
                                 }
                             } }
@@ -122,6 +123,7 @@ internal class MarketDownloader(
             MarketPluginType.CODE -> PACKAGE_MAX_BYTES
         }
         var last: Exception? = null
+        var lastContentFailure: Exception? = null
         for (url in version.mirrors) {
             currentCoroutineContext().ensureActive()
             index.requireFresh(now())
@@ -160,20 +162,27 @@ internal class MarketDownloader(
                     last = timeout
                     continue
                 } catch (cancelled: CancellationException) { throw cancelled }
-                catch (failure: Exception) { last = failure; continue }
+                catch (failure: Exception) {
+                    last = failure
+                    if (failure !is IOException || failure is MarketDownloadSizeException) lastContentFailure = failure
+                    continue
+                }
                 index.requireFresh(now())
                 return consume(file, entry, version) // Consumer errors must not trigger another download/stage.
             } finally {
                 withContext(NonCancellable + fileDispatcher) { owned?.let { Files.deleteIfExists(it.toPath()) } }
             }
         }
-        when (last) {
+        // A later offline mirror must not hide a downloaded package's validation failure.
+        when (val failure = lastContentFailure ?: last) {
             is PluginPackageException ->
-                throw PluginPackageException("All market mirrors failed", reason = last.reason, cause = last)
+                throw PluginPackageException("All market mirrors failed", reason = failure.reason, cause = failure)
+            is MarketDownloadSizeException ->
+                throw PluginPackageException("All market mirrors failed", cause = failure)
             is IOException, is TimeoutCancellationException ->
-                throw PluginPackageException("All market mirrors failed", cause = MarketNetworkException(last))
+                throw PluginPackageException("All market mirrors failed", cause = MarketNetworkException(failure))
             else ->
-                throw PluginPackageException("All market mirrors failed", cause = last)
+                throw PluginPackageException("All market mirrors failed", cause = failure)
         }
     }
 }

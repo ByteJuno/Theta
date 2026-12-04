@@ -1,6 +1,7 @@
 package io.github.bytejuno.thetacore.plugin.market
 
 import io.github.bytejuno.thetacore.web.WebDns
+import io.github.bytejuno.thetacore.web.WebHttp
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -17,7 +18,7 @@ import javax.net.SocketFactory
 
 class MarketHttpTest {
     @get:Rule val temp = TemporaryFolder()
-    private class Https : AutoCloseable {
+    internal class Https : AutoCloseable {
         val server = MockWebServer()
         private val cert = HeldCertificate.Builder().commonName("market.test").addSubjectAlternativeName("market.test")
             .addSubjectAlternativeName("other.test").build()
@@ -143,6 +144,27 @@ class MarketHttpTest {
                 }
                 assertEquals(listOf("market.test:443", "other.test:443", "market.test:443"), tunnel.targets)
             }
+        }
+    }
+
+    @Test fun preferredDirectRouteRemainsUsableWithAnOfflineFallbackProxy() = runBlocking {
+        Https().use { h ->
+            val client = h.client.newBuilder().proxy(null).proxySelector(object : ProxySelector() {
+                override fun select(uri: URI?): List<Proxy> = listOf(Proxy.NO_PROXY,
+                    Proxy(Proxy.Type.HTTP, InetSocketAddress.createUnresolved("offline.invalid", 8080)))
+                override fun connectFailed(uri: URI?, sa: SocketAddress?, ioe: java.io.IOException?) = Unit
+            }).dns { host ->
+                if (host != "market.test") throw UnknownHostException("offline proxy fixture")
+                listOf(InetAddress.getByName("8.8.8.8"))
+            }.build()
+            val dns = WebDns { _, done -> done(Result.success(listOf(InetAddress.getByName("8.8.8.8")))); {} }
+            h.server.enqueue(MockResponse.Builder().body("market-direct").build())
+            val file = temp.newFile()
+            MarketHttp(client, dns).download("https://market.test/file", file, 1024)
+            assertEquals("market-direct", file.readText())
+            h.server.enqueue(MockResponse.Builder().body("web-direct").build())
+            assertEquals("web-direct", WebHttp(client, dns).get("https://market.test/page").bytes.decodeToString())
+            assertEquals(2, h.server.requestCount)
         }
     }
 

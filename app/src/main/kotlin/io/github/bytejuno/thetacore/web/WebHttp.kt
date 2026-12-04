@@ -58,7 +58,8 @@ internal fun checkLiteralHostAllowed(url: HttpUrl): Boolean {
 internal fun configuredProxies(client: OkHttpClient, url: HttpUrl): List<Proxy> {
     client.proxy?.let { return if (it.type() == Proxy.Type.DIRECT) emptyList() else listOf(it) }
     val selected = runCatching { client.proxySelector.select(url.toUri()) }.getOrNull().orEmpty()
-    return selected.filter { it.type() != Proxy.Type.DIRECT }
+    // ProxySelector orders routes by preference; DIRECT can be the preferred route.
+    return selected.take(1).filter { it.type() != Proxy.Type.DIRECT }
 }
 
 internal fun pinnedProxySelector(proxies: List<Proxy>, fallback: ProxySelector): ProxySelector = object : ProxySelector() {

@@ -70,6 +70,30 @@ class MarketDownloadTest {
         assertEquals(1, attempts); clean()
     }
 
+    @Test fun mixedMirrorFailuresKeepIntegrityReasonRegardlessOfOrder() = runBlocking {
+        for (signerMismatch in listOf(false, true)) {
+            val bytes = f.bundle(code = signerMismatch)
+            val index = f.verified(f.json(type = if (signerMismatch) "code" else "data",
+                digest = marketDigest(bytes), signer = "c".repeat(64)))
+            for (networkLast in listOf(false, true)) {
+                var attempts = 0
+                val download = MarketDownloader(temp.root, signer, MarketTransfer { _, file, _ ->
+                    attempts++
+                    if ((attempts == 2) == networkLast) throw IOException("offline mirror")
+                    if (signerMismatch) file.writeBytes(bytes) else file.writeText("corrupt package")
+                }, { f.now })
+                try { download.useVerified(index, "test.market", 1) { _, _, _ -> fail("staged invalid package") }; fail("accepted") }
+                catch (error: PluginPackageException) {
+                    val expected = if (signerMismatch) PluginFailureReason.SIGNER_MISMATCH else PluginFailureReason.PACKAGE_DIGEST_MISMATCH
+                    assertEquals(expected, error.reason)
+                    assertEquals(io.github.bytejuno.thetacore.failureText(expected).key, io.github.bytejuno.thetacore.uiFailure(error).key)
+                }
+                assertEquals(2, attempts)
+                clean()
+            }
+        }
+    }
+
     @Test fun cancellationWaitsForTransferAndDeletesPartialFile() = runBlocking {
         val started = CompletableDeferred<Unit>()
         val download = MarketDownloader(temp.root, signer, MarketTransfer { _, file, _ ->

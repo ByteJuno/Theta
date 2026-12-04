@@ -163,6 +163,34 @@ class MarketManagerTest {
         assertNull(MarketSource.parse(prefix + "\u6587/".repeat(210) + "index.json", key))
     }
 
+    @Test fun realHttpSizeLimitsDistinguishSignatureAndIndexContentErrors() = exercise { context, f ->
+        MarketHttpTest.Https().use { h ->
+            val source = checkNotNull(MarketSource.parse("https://market.test/index.json",
+                java.util.Base64.getEncoder().encodeToString(f.key.public.encoded)))
+            val catalog = MarketCatalog(context, PluginManager(context), h.http(), defaultSource = null)
+            catalog.configure(source)
+            for (chunked in listOf(false, true)) {
+                for (size in listOf(63, 65, 128)) {
+                    h.server.enqueue(mockwebserver3.MockResponse.Builder().body(f.json(expires = f.now + 100_000)).build())
+                    h.server.enqueue(mockwebserver3.MockResponse.Builder().apply {
+                        if (chunked) chunkedBody("x".repeat(size), 16) else body("x".repeat(size))
+                    }.build())
+                    catalog.refresh(source)
+                    assertNull(catalog.index)
+                    assertEquals(io.github.bytejuno.thetacore.R.string.market_signature_failed, catalog.failure)
+                }
+                h.server.enqueue(mockwebserver3.MockResponse.Builder().apply {
+                    val content = "x".repeat(MARKET_INDEX_MAX_BYTES + 1)
+                    if (chunked) chunkedBody(content, 8192) else body(content)
+                }.build())
+                catalog.refresh(source)
+                assertNull(catalog.index)
+                assertEquals(io.github.bytejuno.thetacore.R.string.market_load_failed, catalog.failure)
+            }
+            assertTrue(context.cacheDir.listFiles().orEmpty().none { it.name.startsWith("market-index-") })
+        }
+    }
+
     @Test fun removingSourceDuringDownloadPersistsAndDiscardsTheLateIndex() = exercise { context, f ->
         val url = "https://example.org/index.json"
         val source = checkNotNull(MarketSource.parse(url, java.util.Base64.getEncoder().encodeToString(f.key.public.encoded)))
