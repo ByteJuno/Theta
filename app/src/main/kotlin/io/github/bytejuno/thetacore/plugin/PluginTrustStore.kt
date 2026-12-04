@@ -5,9 +5,14 @@ import java.io.FileOutputStream
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.util.UUID
 
-/** Immutable per-ID trust, independent of enabled state and retained plugin data. */
+/**
+ * Per-ID recorded signer metadata and code-publication ownership marker.
+ * Open model (docs/DESIGN.md §3, §4): does not pin signers across updates or block unsigned APKs;
+ * records the active version's signer set (empty when unsigned) and refreshes it on update/rollback.
+ */
 internal class PluginTrustStore(private val filesDir: File) {
     private val root get() = pluginPath(filesDir.canonicalFile, "plugin-trust")
 
@@ -27,41 +32,32 @@ internal class PluginTrustStore(private val filesDir: File) {
             throw PluginPackageException("Corrupt signer binding for $id")
         }
         val lines = file.readLines(Charsets.US_ASCII)
-        if (lines.size < 2 || lines.first() != "theta-signers-v1") {
+        if (lines.isEmpty() || lines.first() != "theta-signers-v1") {
             throw PluginPackageException("Corrupt signer binding for $id")
         }
-        val signers = PluginSigners(lines.drop(1))
-        if (lines.drop(1) != signers.sha256) throw PluginPackageException("Corrupt signer binding for $id")
+        val fingerprints = lines.drop(1)
+        val signers = PluginSigners(fingerprints)
+        if (fingerprints != signers.sha256) throw PluginPackageException("Corrupt signer binding for $id")
         return signers
     }
 
-    fun requireMatch(id: String, signers: PluginSigners) {
-        val bound = read(id) ?: throw PluginPackageException("Missing signer binding for $id; clear-data uninstall required", PluginFailureReason.SIGNER_BINDING_MISSING)
-        if (bound != signers) throw PluginPackageException("APK signer does not match trusted signer set for $id", PluginFailureReason.SIGNER_MISMATCH)
-    }
-
-    /** Called only by the confirmed publication path; never by staging or loading. */
+    /** Records or refreshes the signer set for a confirmed installation, update, or rollback. */
     fun bindConfirmed(id: String, signers: PluginSigners) {
         checkId(id)
-        if (read(id) != null) {
-            requireMatch(id, signers)
-            return
-        }
         Files.createDirectories(root.toPath())
         val target = pluginPath(root, "$id.signers")
         val temp = pluginPath(root, "${UUID.randomUUID()}.tmp")
+        val payload = if (signers.sha256.isEmpty()) {
+            "theta-signers-v1\n"
+        } else {
+            "theta-signers-v1\n" + signers.sha256.joinToString("\n") + "\n"
+        }
         withPluginCleanup(cleanup = { Files.deleteIfExists(temp.toPath()); Unit }) {
             FileOutputStream(temp).use { out ->
-                out.write(("theta-signers-v1\n" + signers.sha256.joinToString("\n") + "\n").toByteArray(Charsets.US_ASCII))
+                out.write(payload.toByteArray(Charsets.US_ASCII))
                 out.fd.sync()
             }
-            // PluginManager serializes all operations, including recovery and uninstall.
-            // Do not replace or repair an existing binding.
-            if (Files.exists(target.toPath(), NOFOLLOW_LINKS)) {
-                requireMatch(id, signers)
-            } else {
-                Files.move(temp.toPath(), target.toPath(), ATOMIC_MOVE)
-            }
+            Files.move(temp.toPath(), target.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
         }
     }
 

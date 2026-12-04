@@ -134,17 +134,25 @@ class Acceptance:
         data = self.report["verified_artifacts"][name]
         version = data["manifest"]["version"]
         self.lc.text(f"Install Fixture {version}?")
-        # Each required field is searched independently across bounded dialog-body
-        # sweeps; verify the exact digest from independent apksigner, not just label.
-        for required in (data["manifest"]["id"],
-                         "Integrity verified; author identity not authenticated.",
-                         "Current signer certificate SHA-256:",
-                         "This signer set is pinned until an explicit clear-data uninstall."):
-            self.lc.matching(required, lambda t, value=required: value in t)
         digest = data["signer_sha256"]
-        node = self.lc.matching("exact displayed certificate SHA-256", lambda t: re.sub(r"\s+", "", t).lower() == digest)
-        self.observations.append({"case": self.current, "artifact": name, "expected_fingerprint": digest,
-                                  "displayed_text": node.get("text")})
+        if digest:
+            # Each required field is searched independently across bounded dialog-body
+            # sweeps; verify the exact digest from independent apksigner, not just label.
+            for required in (data["manifest"]["id"],
+                             "Integrity verified; author identity not authenticated.",
+                             "Current signer certificate SHA-256:",
+                             "Future updates can use a different signer or be unsigned without clearing plugin data."):
+                self.lc.matching(required, lambda t, value=required: value in t)
+            node = self.lc.matching("exact displayed certificate SHA-256", lambda t: re.sub(r"\s+", "", t).lower() == digest)
+            self.observations.append({"case": self.current, "artifact": name, "expected_fingerprint": digest,
+                                      "displayed_text": node.get("text")})
+        else:
+            for required in (data["manifest"]["id"],
+                             "Signature status: Unsigned",
+                             "This APK has no signature."):
+                self.lc.matching(required, lambda t, value=required: value in t)
+            self.observations.append({"case": self.current, "artifact": name, "expected_fingerprint": None,
+                                      "unsigned_status": "Signature status: Unsigned"})
         self.snapshot("fingerprint-" + name)
 
     def install(self, name):
@@ -156,13 +164,13 @@ class Acceptance:
         self.lc.page(flavor, count)
         self.lc.back()
 
-    def reject(self, name, trust=False):
+    def reject(self, name):
         self.lc.clear_logs()
         self.lc.stage(self.path(name))
         # The host renders typed failures through en/zh resources, not exception
-        # messages. Match ONLY the requested reason; generic import failure or a
-        # different signature reason must not turn a rejected case green.
-        key = "failure_signer_mismatch" if trust else "failure_signature_invalid"
+        # messages. Match ONLY failure_signature_invalid; generic import failure or a
+        # different reason must not turn a rejected case green.
+        key = "failure_signature_invalid"
         resources = Path(__file__).resolve().parents[1] / "app/src/main/res"
         expected = set()
         for locale in ("values", "values-zh"):
@@ -175,7 +183,7 @@ class Acceptance:
             nodes = self.screen()
             texts = [n.get("text", "") for n in nodes]
             art.require(not any(t.startswith("Install Fixture ") and t.endswith("?") for t in texts),
-                        "Rejected APK reached confirmation; platform/trust gate bypass")
+                        "Rejected APK reached confirmation; platform integrity gate bypass")
             for text in texts:
                 if text in expected:
                     return text
@@ -183,7 +191,7 @@ class Acceptance:
             attempts += 1
             return False
 
-        actual = self.lc.wait("explicit signature/trust rejection for " + name, observation)
+        actual = self.lc.wait("explicit signature rejection for " + name, observation)
         self.observations.append({"case": self.current, "artifact": name, "rejection": actual})
         # Successful ADB delivery + explicit host diagnostic, not mere unchanged UI.
         self.lc.absent("Install Fixture 2.0?")
@@ -210,13 +218,41 @@ class Acceptance:
         self.lc.restart()
         self.counter("normalV2", 1)
 
-    def invalid(self, name, trust=False):
+    def unsigned_install(self):
+        self.clean()
+        self.install("unsigned")
+        self.lc.page("normalV2", 0)
+        self.lc.increment(1)
+        self.lc.back()
+        self.lc.restart()
+        self.counter("normalV2", 1)
+
+    def different_signer_upgrade(self):
         self.clean()
         self.install("baseline-v1")
         self.lc.page("normalV1", 0)
         self.lc.increment(1)
         self.lc.back()
-        self.reject(name, trust=trust)
+        self.lc.clear_logs()
+        self.install("other-v2")
+        self.lc.text("Fixture · 2.0")
+        self.lc.text("Update installed; restart required")
+        art.require(not self.lc.events("normalV2"), "v2 executed before process restart")
+        art.require(not self.lc.events("normalV1"), "Update recreated or closed old instance")
+        self.counter("normalV1", 1)
+        self.lc.restart()
+        self.counter("normalV2", 1)
+        self.lc.event("normalV2", "enable:return")
+        self.lc.restart()
+        self.counter("normalV2", 1)
+
+    def invalid(self, name):
+        self.clean()
+        self.install("baseline-v1")
+        self.lc.page("normalV1", 0)
+        self.lc.increment(1)
+        self.lc.back()
+        self.reject(name)
         self.lc.text("Fixture · 1.0")
         self.counter("normalV1", 1)
         self.lc.clear_logs()
@@ -237,10 +273,6 @@ class Acceptance:
         self.lc.back()
         self.uninstall(clear=False)
         self.lc.text("No plugins installed")
-        self.reject("other-v2", trust=True)
-        self.lc.restart()
-        self.lc.text("No plugins installed")
-        self.reject("other-v2", trust=True)
 
     def uninstall(self, clear):
         # Reuse the real helper's unchecked/checked checkbox assertions and UI.
@@ -252,20 +284,19 @@ class Acceptance:
 
     def retained(self):
         self.prepare_retained()
-        self.install("baseline-v1")
-        self.counter("normalV1", 1)
+        # Retained-data uninstall permits installing a different-signer APK while preserving dataDir.
+        self.install("other-v2")
+        self.counter("normalV2", 1)
         self.lc.restart()
-        self.counter("normalV1", 1)
+        self.counter("normalV2", 1)
 
     def new_signer_after_clear(self):
         self.install("other-v1")
         self.counter("normalV1", 0)
         self.lc.restart()
         self.counter("normalV1", 0)
-        # Explicit deletion resets the binding, then confirms the NEW set is pinned.
-        self.reject("baseline-v2", trust=True)
-        self.counter("normalV1", 0)
-        self.install("other-v2")
+        # Cross-signer update succeeds directly while retaining existing data.
+        self.install("baseline-v2")
         self.lc.text("Update installed; restart required")
         self.lc.restart()
         self.counter("normalV2", 0)
@@ -300,9 +331,9 @@ class Acceptance:
         started = time.monotonic()
         actions = {
             "signed-upgrade-and-fingerprints": self.signed_upgrade,
-            "unsigned": lambda: self.invalid("unsigned"),
+            "unsigned": self.unsigned_install,
             "byte-tampered": lambda: self.invalid("tampered"),
-            "different-signer-update": lambda: self.invalid("other-v2", trust=True),
+            "different-signer-update": self.different_signer_upgrade,
             "retained-data-binding": self.retained,
             "clear-data-uninstall": self.clear_installed,
             "retained-clear-data-recovery": self.clear_retained,

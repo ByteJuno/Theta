@@ -220,9 +220,10 @@ internal class PluginUpdates(
         val codeOnly = pending?.let {
             it.committed && !it.intent.dataRestorable && it.intent.from == from && it.intent.to == to
         } == true
-        try {
-            store.verifyVersion(id, to)
+        val newSigners = try {
+            val verified = store.verifyVersion(id, to)
             if (!codeOnly) snapshot(id, from)
+            verified
         } catch (error: Exception) {
             // Before any plugin loads, so only host and JDK exceptions reach this message.
             store.deleteVersion(id, to)
@@ -233,6 +234,7 @@ internal class PluginUpdates(
         // Persist mode before retiring intent/snapshots. Replay reads this record, never a
         // leftover snapshot, even if cleanup or the process fails immediately afterwards.
         write(id, PluginUpdate(from, to, dataRestorable = !codeOnly))
+        store.recordSigners(id, newSigners)
         clearInstallIntent(id)
         // 观察期内又来了新版本：上一轮的旧包和快照到这里作废。
         store.versions(id).filter { it != from && it != to }.forEach { store.deleteVersion(id, it) }
@@ -253,7 +255,7 @@ internal class PluginUpdates(
     }
 
     private fun rollback(id: String, update: PluginUpdate) {
-        store.verifyVersion(id, update.from)
+        val restoredSigners = store.verifyVersion(id, update.from)
         if (update.dataRestorable) {
             val snapshot = pluginPath(pluginPath(snapshots, id), update.from.toString())
             // 恢复之后快照就不在了，重入时跳过这一步，不会删掉刚恢复的数据。
@@ -264,6 +266,7 @@ internal class PluginUpdates(
             }
         }
         store.versions(id).filter { it > update.from }.forEach { store.deleteVersion(id, it) }
+        store.recordSigners(id, restoredSigners)
     }
 
     fun acknowledgeRecovery(id: String) {

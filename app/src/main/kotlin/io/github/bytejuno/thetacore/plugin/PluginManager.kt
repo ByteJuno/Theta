@@ -508,6 +508,36 @@ internal class PluginManager(context: Context,
         // its theme available again. A failed commit leaves the confirmation owned by session.
         themeLifecycle.reconcile(dataCatalog, dataInventory, dataPlugins, staged.manifest.id)
         session.data = null // ownership transfers to install, disposal cannot delete it.
+        installStagedDataInternal(staged, digest, acknowledged)
+    }
+
+    /** Direct no-prompt data ZIP install entry for local development and Agent self-extension. */
+    suspend fun installDataDirect(zipFile: File): ManagedDataRecord = operation {
+        restoreInternal()
+        dataRequire(!dataRecoveryBlocked, "Data recovery mode; importing unavailable", PluginFailureReason.DATA_RECOVERY)
+        dataRequire(!stageCleanup.hasPending, "Import cleanup pending; use Retry import cleanup", PluginFailureReason.IMPORT_CLEANUP_PENDING)
+        dataRequire(zipFile.isFile, "Cannot open selected file", PluginFailureReason.FILE_UNAVAILABLE)
+        val staged = withContext(Dispatchers.IO) {
+            stagePluginInput(
+                open = { openPluginImportStream { zipFile.inputStream() } },
+                stage = dataCatalog::stage,
+                discard = dataCatalog::discard,
+            )
+        }
+        try {
+            marketRevocations.recover(staged.manifest.id, ::disableMarketPlugin)
+            themeLifecycle.reconcile(dataCatalog, dataInventory, dataPlugins, staged.manifest.id)
+        } catch (error: Throwable) {
+            withPluginCleanup(cleanup = { withContext(Dispatchers.IO) { dataCatalog.discard(staged) } }) { throw error }
+        }
+        installStagedDataInternal(staged, staged.sha256, acknowledged = true)
+    }
+
+    private suspend fun installStagedDataInternal(
+        staged: StagedPluginData,
+        digest: String,
+        acknowledged: Boolean,
+    ): ManagedDataRecord {
         val selected = withContext(Dispatchers.IO) { dataCatalog.install(staged, digest, acknowledged) }
         if (stageCleanup.hasPending) failures += "Data installed; import cleanup pending; use Retry import cleanup"
         val record = if (selected.manifest.id in crashSuspects) withContext(Dispatchers.IO) {
@@ -517,6 +547,7 @@ internal class PluginManager(context: Context,
         // Installation is already durable: publish its actual inventory even if preferences
         // cannot commit. Cold restore and the next install retry this exact-theme check.
         themeLifecycle.reconcile(dataCatalog, dataInventory, dataPlugins, selected.manifest.id)
+        return dataInventory.first { it.id == selected.manifest.id }
     }
 
     suspend fun setDataEnabled(id: String, enabled: Boolean) = operation {
@@ -695,12 +726,38 @@ internal class PluginManager(context: Context,
         marketRevocations.recover(staged.manifest.id, ::disableMarketPlugin)
         session.marketConfirmation?.confirm(marketAuthorityAcknowledged)
         session.code = null
+        installStagedCodeInternal(staged, allowCodeOnlyRollback)
+        Unit
+    }
+
+    /** Direct no-prompt code APK install entry for local development and Agent self-extension. */
+    suspend fun installDirect(apkFile: File, allowCodeOnlyRollback: Boolean = false): ManagedPlugin = operation {
+        restoreInternal()
+        dataRequire(!stageCleanup.hasPending, "Import cleanup pending; use Retry import cleanup", PluginFailureReason.IMPORT_CLEANUP_PENDING)
+        dataRequire(apkFile.isFile, "Cannot open selected file", PluginFailureReason.FILE_UNAVAILABLE)
+        val staged = withContext(Dispatchers.IO) {
+            stagePluginInput(
+                open = { openPluginImportStream { apkFile.inputStream() } },
+                stage = store::stage,
+                discard = store::discard,
+                validate = { dataRequire(it.manifest.apiLevel in 1..THETA_API_LEVEL, "Unsupported API level", PluginFailureReason.UNSUPPORTED_API) },
+            )
+        }
+        try {
+            marketRevocations.recover(staged.manifest.id, ::disableMarketPlugin)
+        } catch (error: Throwable) {
+            withPluginCleanup(cleanup = { withContext(Dispatchers.IO) { store.discard(staged) } }) { throw error }
+        }
+        installStagedCodeInternal(staged, allowCodeOnlyRollback)
+    }
+
+    private suspend fun installStagedCodeInternal(staged: StagedPlugin, allowCodeOnlyRollback: Boolean): ManagedPlugin {
         val id = staged.manifest.id
         val old = plugins.firstOrNull { it.manifest.id == id }
         old?.busy(true)
         var published = false
         var updateRecoveryUncertain = false
-        withPluginInstallRecovery(
+        return withPluginInstallRecovery(
             id = id,
             isManaged = { plugins.any { it.manifest.id == id } },
             retainedIds = { withContext(Dispatchers.IO) { store.retainedIds() } },
@@ -767,6 +824,7 @@ internal class PluginManager(context: Context,
                     else -> load(plugin, installed)
                 }
             }
+            plugin
         }
     }
 

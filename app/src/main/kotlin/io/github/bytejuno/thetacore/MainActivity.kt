@@ -40,7 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import io.github.bytejuno.thetacore.ui.plugins.PluginManifestEnvironmentSummary
 import io.github.bytejuno.thetacore.hook.HookHost
 import io.github.bytejuno.thetacore.plugin.AndroidHostEnvironmentDetector
 import io.github.bytejuno.thetacore.plugin.HostEnvironmentStatus
@@ -487,49 +486,28 @@ private fun ThetaCoreApp(
             }
             staged?.let { plugin ->
                 val importSession = checkNotNull(requests.current).session
-                var authority by remember(plugin) { mutableStateOf(false) }
                 val installed = manager.plugins.firstOrNull { it.manifest.id == plugin.manifest.id }
                 val isUpdate = installed != null && plugin.manifest.versionCode > installed.manifest.versionCode
-                // This consent belongs to this exact staged confirmation, never to the ID.
-                var allowCodeOnlyRollback by remember(plugin, importSession) { mutableStateOf(false) }
-                AlertDialog(
-                    onDismissRequest = { staged = null; operate { manager.discardImport(importSession) } },
-                    title = { Text(stringResource(R.string.install_title, plugin.manifest.name, plugin.manifest.version)) },
-                    text = {
-                        Column(Modifier.verticalScroll(rememberScrollState())) {
-                            Text(strings.get(R.string.install_activation_notice, plugin.manifest.id))
-                            PluginManifestEnvironmentSummary(
-                                manifest = plugin.manifest,
-                                environment = hostEnvironment,
-                                onOpenAccessibility = launchAccessibilitySettings,
+                io.github.bytejuno.thetacore.ui.plugins.CodePluginInstallDialog(
+                    plugin = plugin,
+                    importSession = importSession,
+                    isUpdate = isUpdate,
+                    hostEnvironment = hostEnvironment,
+                    onOpenAccessibility = launchAccessibilitySettings,
+                    onConfirm = { allowCodeOnlyRollback, authority ->
+                        staged = null
+                        operate {
+                            manager.install(
+                                plugin,
+                                importSession,
+                                allowCodeOnlyRollback = allowCodeOnlyRollback,
+                                marketAuthorityAcknowledged = authority,
                             )
-                            Text(strings.get(R.string.rollback_data_boundary))
-                            if (isUpdate) {
-                                Text(strings.get(R.string.observation_start_notice))
-                                Row {
-                                    Checkbox(checked = allowCodeOnlyRollback, onCheckedChange = { allowCodeOnlyRollback = it })
-                                    Text(strings.get(R.string.allow_code_only_rollback))
-                                }
-                                if (allowCodeOnlyRollback) Text(strings.get(R.string.code_only_warning), color = MaterialTheme.colorScheme.error)
-                            }
-                            Text(strings.get(R.string.integrity_notice))
-                            Text(strings.get(R.string.signer_digest_title))
-                            plugin.signers.sha256.forEach { Text(it) }
-                            Text(strings.get(R.string.signer_binding_notice))
-                            MarketAuthorityConsent(importSession, authority) { authority = it }
                         }
                     },
-                    confirmButton = {
-                        TextButton(enabled = importSession.marketConfirmation == null || authority, onClick = {
-                            val codeOnlyConsent = isUpdate && allowCodeOnlyRollback
-                            staged = null
-                            operate { manager.install(plugin, importSession, allowCodeOnlyRollback = codeOnlyConsent, marketAuthorityAcknowledged = authority) }
-                        }) { Text(stringResource(R.string.install)) }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { staged = null; operate { manager.discardImport(importSession) } }) {
-                            Text(stringResource(R.string.cancel))
-                        }
+                    onDismiss = {
+                        staged = null
+                        operate { manager.discardImport(importSession) }
                     },
                 )
             }

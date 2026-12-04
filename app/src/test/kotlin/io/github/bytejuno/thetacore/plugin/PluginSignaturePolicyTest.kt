@@ -80,28 +80,32 @@ class PluginSignaturePolicyTest {
         assertFalse(f.root.resolve("plugins/$id/$version/plugin.apk").exists())
     }
 
-    @Test fun completeCurrentSignerSetIsOrderIndependentAndImmutable() = fixture { f ->
+    @Test fun signerSetIsOrderIndependentImmutableAndAllowsUnsigned() = fixture { f ->
         val original = mutableListOf(b, a)
         val signers = PluginSigners(original)
         original.clear()
         assertEquals(listOf(a, b), signers.sha256)
+        assertTrue(signers.isSigned)
+        assertFalse(signers.isUnsigned)
         assertEquals(signers, PluginSigners(listOf(a, b)))
         assertNotEquals(signers, signerA)
+        assertTrue(PluginSigners.UNSIGNED.isUnsigned)
+        assertFalse(PluginSigners.UNSIGNED.isSigned)
+        assertEquals(PluginSigners(emptyList()), PluginSigners.UNSIGNED)
         f.verifier.signers = signers
         val staged = stage(f)
         f.verifier.signers = PluginSigners(listOf(a, b))
         f.store.install(staged)
         f.store.verifyForLoad(f.store.installed { fail(it) }.single())
         assertEquals(signers, PluginTrustStore(f.root).read(id))
-        // Removing one signer is also a different signer SET.
+        // Different signer set updates directly and refreshes recorded signers.
         f.verifier.signers = signerA
-        assertThrows(PluginPackageException::class.java) { stage(f, 2) }
-        noPublication(f, 2)
-        assertThrows(PluginPackageException::class.java) { PluginSigners(emptyList()) }
+        f.store.install(stage(f, 2))
+        assertEquals(signerA, PluginTrustStore(f.root).read(id))
         assertThrows(PluginPackageException::class.java) { PluginSigners(listOf("not-a-fingerprint")) }
     }
 
-    @Test fun stagingDoesNotBindButPublicationAndEveryLoadReverify() = fixture { f ->
+    @Test fun stagingDoesNotBindButPublicationAndEveryLoadReverifyIntegrity() = fixture { f ->
         val staged = stage(f)
         assertEquals(1, f.verifier.calls)
         assertNull(f.trust.read(id))
@@ -114,9 +118,7 @@ class PluginSignaturePolicyTest {
         assertEquals(3, f.verifier.calls)
         f.store.verifyForLoad(installed) // enable-after-restore / actual loader boundary
         assertEquals(4, f.verifier.calls)
-        f.verifier.signers = signerB
-        assertThrows(PluginPackageException::class.java) { f.store.verifyForLoad(installed) }
-        f.verifier.signers = signerA
+        // Corrupted / tampered package (verifier rejects) still fails at load and discovery.
         f.verifier.reject = true
         assertThrows(PluginPackageException::class.java) { f.store.verifyForLoad(installed) }
         val failures = mutableListOf<String>()
@@ -124,61 +126,74 @@ class PluginSignaturePolicyTest {
         assertEquals(1, failures.size)
     }
 
-    @Test fun changedSignerCannotUpdateAndCannotReinstallOverPreservedData() = fixture { f ->
-        val installed = f.store.install(stage(f))
-        val original = installed.apk.readBytes()
-        val data = f.root.resolve("plugin-data/$id/value").apply { parentFile.mkdirs(); writeText("keep") }
+    @Test fun changedSignerAndUnsignedUpdateDirectlyWhilePreservingDataAndRollbackSnapshot() = fixture { f ->
+        val installed = f.store.install(stage(f, 1))
+        val data = f.root.resolve("plugin-data/$id/value").apply { parentFile.mkdirs(); writeText("keep-v1") }
+        val updates = PluginUpdates(f.root, f.store)
+
+        // Upgrade signed A (v1) -> signed B (v2) directly while preserving dataDir and snapshot.
         f.verifier.signers = signerB
-        assertThrows(PluginPackageException::class.java) { stage(f, 2) }
-        assertArrayEquals(original, installed.apk.readBytes())
-        noPublication(f, 2)
-        f.store.delete(id, clearData = false)
-        assertEquals("keep", data.readText())
-        assertEquals(signerA, f.trust.read(id))
-        assertThrows(PluginPackageException::class.java) { stage(f) }
-        noPublication(f)
+        val intent = updates.prepareInstall(id, 1, 2)
+        f.store.install(stage(f, 2))
+        updates.commitInstall(intent)
+        assertEquals(signerB, f.trust.read(id))
+        assertEquals("keep-v1", data.readText())
+        assertFalse(updates.recover(id, interrupted = false, safeMode = false) {})
+        assertTrue(updates.canRollback(id))
+        data.writeText("written-by-v2")
+
+        // Roll back v2 (signer B) -> v1 (signer A) restores dataDir and refreshes recorded signer.
         f.verifier.signers = signerA
-        f.store.install(stage(f))
-        assertEquals("keep", data.readText())
+        updates.requestRollback(id)
+        assertTrue(updates.recover(id, interrupted = false, safeMode = false) {})
+        updates.acknowledgeRecovery(id)
+        assertEquals("keep-v1", data.readText())
+        assertEquals(listOf(1L), f.store.versions(id))
+        assertEquals(signerA, f.trust.read(id))
+
+        // Upgrade signed A (v1) -> unsigned (v2) directly while preserving dataDir.
+        f.verifier.signers = PluginSigners.UNSIGNED
+        f.store.install(stage(f, 2))
+        assertEquals(PluginSigners.UNSIGNED, f.trust.read(id))
+        assertEquals("keep-v1", data.readText())
+
+        // Retained-data uninstall allows installing a different signer directly over preserved data.
+        f.store.delete(id, clearData = false)
+        assertEquals("keep-v1", data.readText())
+        f.verifier.signers = signerB
+        f.store.install(stage(f, 1))
+        assertEquals("keep-v1", data.readText())
+        assertEquals(signerB, f.trust.read(id))
+
+        // Clear-data uninstall removes both data and recorded signers.
         f.store.delete(id, clearData = true)
         assertFalse(data.exists())
         assertNull(f.trust.read(id))
+        f.verifier.signers = PluginSigners.UNSIGNED
+        f.store.install(stage(f, 1))
+        assertEquals(PluginSigners.UNSIGNED, f.trust.read(id))
+        assertTrue(installed.apk.exists())
+    }
+
+    @Test fun missingTrustFileDoesNotBlockLoadOrUpdateAndUpdateRefreshesMetadata() = fixture { f ->
+        val installed = f.store.install(stage(f, 1))
+        val binding = f.root.resolve("plugin-trust/$id.signers")
+        assertTrue(binding.delete())
+        // Valid intact APK still loads even without a prior .signers file.
+        assertEquals(signerA, f.store.verifyForLoad(installed))
+        assertEquals(1, f.store.installed { fail(it) }.size)
+        // Updating with a different signer succeeds and writes fresh signer metadata.
         f.verifier.signers = signerB
-        f.store.install(stage(f))
+        f.store.install(stage(f, 2))
         assertEquals(signerB, f.trust.read(id))
     }
 
-    @Test fun missingOrCorruptBindingBlocksLoadAndUpdateWithoutAdoption() {
-        for (corrupt in listOf(false, true)) fixture { f ->
-            val installed = f.store.install(stage(f))
-            val binding = f.root.resolve("plugin-trust/$id.signers")
-            if (corrupt) binding.writeText("corrupt") else assertTrue(binding.delete())
-            assertThrows(PluginPackageException::class.java) { f.store.verifyForLoad(installed) }
-            val failures = mutableListOf<String>()
-            val rejected = mutableListOf<String>()
-            assertTrue(f.store.installed(failures::add, rejected::add).isEmpty())
-            assertEquals(listOf(id), rejected)
-            assertTrue(id in f.store.retainedIds())
-            assertEquals(1, failures.size)
-            assertThrows(PluginPackageException::class.java) { stage(f, 2) }
-            noPublication(f, 2)
-            if (corrupt) assertEquals("corrupt", binding.readText()) else assertFalse(binding.exists())
-        }
-    }
-
-    @Test fun retainedDataWithoutBindingCannotBeAdopted() = fixture { f ->
-        f.root.resolve("plugin-data/$id").mkdirs()
-        assertThrows(PluginPackageException::class.java) { stage(f) }
-        assertNull(f.trust.read(id))
-        noPublication(f)
-    }
-
-    @Test fun legacyUnsignedInstallCannotBeAdoptedEvenByConfirmedCandidate() = fixture { f ->
-        val staged = stage(f, 2)
-        f.root.resolve("plugins/$id/1/plugin.apk").apply { parentFile.mkdirs(); writeBytes(apk()) }
-        assertThrows(PluginPackageException::class.java) { f.store.install(staged) }
-        assertNull(f.trust.read(id))
-        noPublication(f, 2)
+    @Test fun retainedDataWithoutPriorTrustFileCanBeReusedDirectly() = fixture { f ->
+        val data = f.root.resolve("plugin-data/$id/state.txt").apply { parentFile.mkdirs(); writeText("saved") }
+        f.verifier.signers = PluginSigners.UNSIGNED
+        f.store.install(stage(f, 1))
+        assertEquals("saved", data.readText())
+        assertEquals(PluginSigners.UNSIGNED, f.trust.read(id))
     }
 
     @Test fun fakeVerifierFailureAtStagingPublishesNothingAndBindsNothing() = fixture { f ->
@@ -189,19 +204,17 @@ class PluginSignaturePolicyTest {
         assertTrue(f.root.resolve("cache/plugin-staging").listFiles().orEmpty().isEmpty())
     }
 
-    @Test fun copiedPackageRejectionRetainsBindingAndOnlySameSignerCanRetry() = fixture { f ->
+    @Test fun copiedPackageRejectionPublishesNothingAndAllowsRetryWithAnyValidSigner() = fixture { f ->
         val staged = stage(f)
         f.verifier.reject = true
         assertThrows(PluginPackageException::class.java) { f.store.install(staged) }
         assertFalse(staged.file.exists())
         noPublication(f)
         assertFalse(f.root.resolve("plugins/$id/1").exists())
-        assertEquals(signerA, f.trust.read(id))
         f.verifier.reject = false
         f.verifier.signers = signerB
-        assertThrows(PluginPackageException::class.java) { stage(f) }
-        f.verifier.signers = signerA
         f.store.install(stage(f))
+        assertEquals(signerB, f.trust.read(id))
     }
 
     // These exercise the SAME error-path helper used by PluginManager with real
@@ -226,8 +239,6 @@ class PluginSignaturePolicyTest {
         }
         f.verifier.reject = false
         f.verifier.signers = signerB
-        assertThrows(PluginPackageException::class.java) { stage(f) }
-        assertEquals(signerA, f.trust.read(id)) // Visibility is NOT trust rollback.
         assertTrue(id in rejected)
         f.store.delete(id, clearData = true) // Explicit recovery, same store/process.
         rejected.remove(id)
@@ -387,13 +398,14 @@ class PluginSignaturePolicyTest {
         }
     }
 
-    @Test fun bindingLostBetweenStageAndPublicationFailsClosed() = fixture { f ->
-        f.store.install(stage(f))
+    @Test fun missingTrustBetweenStageAndUpdateRecoversAndRefreshesMetadata() = fixture { f ->
+        f.store.install(stage(f, 1))
+        f.verifier.signers = signerB
         val update = stage(f, 2)
         assertTrue(f.root.resolve("plugin-trust/$id.signers").delete())
-        assertThrows(PluginPackageException::class.java) { f.store.install(update) }
-        noPublication(f, 2)
-        assertNull(f.trust.read(id))
+        f.store.install(update)
+        assertTrue(f.root.resolve("plugins/$id/2/plugin.apk").exists())
+        assertEquals(signerB, f.trust.read(id))
     }
 
     @Test fun strictSchemaTypeAndDuplicateManifestNeverBecomeDataPlugins() = fixture { f ->

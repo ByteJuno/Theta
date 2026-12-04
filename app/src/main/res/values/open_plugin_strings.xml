@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plugin_install_version_code">Version: %1$s (code %2$d)</string>
+    <string name="plugin_install_source_label">Source: %1$s</string>
+    <string name="plugin_install_source_local">Local file / sideload</string>
+    <string name="open_signer_status_unsigned_title">Signature status: Unsigned</string>
+    <string name="open_signer_unsigned_notice">This APK has no signature. Local development and sideloaded packages can be installed and updated directly without a signature. Plugins execute with the host\'s full privileges.</string>
+    <string name="open_signer_update_notice">Future updates can use a different signer or be unsigned without clearing plugin data. Plugins execute with the host\'s full privileges.</string>
+</resources>
