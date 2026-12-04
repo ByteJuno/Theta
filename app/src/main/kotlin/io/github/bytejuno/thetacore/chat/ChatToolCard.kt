@@ -70,7 +70,7 @@ internal fun ToolCard(
                     )
                 }
                 progress.fraction?.let { fraction ->
-                    LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+                    ThetaLinearProgress(progress = { fraction }, modifier = Modifier.fillMaxWidth())
                 }
             }
             ScreenPermissionReminder(record, actions.devicePermissions)

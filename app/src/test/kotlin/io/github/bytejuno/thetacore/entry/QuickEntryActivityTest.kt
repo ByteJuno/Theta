@@ -562,10 +562,10 @@ class QuickEntryActivityTest {
         val restored = Robolectric.buildActivity(MainActivity::class.java, intent)
             .create(saved).start().restoreInstanceState(saved).resume().visible()
         try {
-            compose.onNodeWithText(host.getString(R.string.plugins_title)).assertExists()
+            compose.onNodeWithText(host.getString(R.string.market_discover)).assertExists()
             restored.newIntent(Intent(host, MainActivity::class.java).setAction(QuickEntryContract.ACTION_FULL_CHAT))
             compose.onNodeWithContentDescription(host.getString(R.string.chat_add_attachment)).assertExists()
-            compose.onNodeWithText(host.getString(R.string.plugins_title)).assertDoesNotExist()
+            compose.onNodeWithText(host.getString(R.string.market_discover)).assertDoesNotExist()
         } finally { restored.pause().stop().destroy() }
     }
 
