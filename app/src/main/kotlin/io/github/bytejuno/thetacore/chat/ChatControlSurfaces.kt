@@ -1,6 +1,5 @@
 package io.github.bytejuno.thetacore.chat
 
-import io.github.bytejuno.thetacore.ui.theme.ThetaPageWindow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -14,6 +13,9 @@ import androidx.compose.ui.unit.dp
 import android.content.ClipData
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.protocol.*
+import io.github.bytejuno.thetacore.ui.theme.ThetaDropdownMenu
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
+import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.launch
 
@@ -45,7 +47,7 @@ internal fun ChatRunningSendActions(snapshot: ChatUiSnapshot, actions: ChatUiAct
     if (!hasDraft) return
     val strings = uiStrings()
     FlowRow(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilledTonalButton(onClick = { actions.queue(false) }, enabled = editable, shape = RoundedCornerShape(12.dp)) {
+        ThetaTonalButton(onClick = { actions.queue(false) }, enabled = editable, cornerRadius = 12.dp) {
             Text(strings.get(R.string.chat_controls_queue))
         }
         TextButton(onClick = { actions.queue(true) }, enabled = editable) { Text(strings.get(R.string.chat_controls_interrupt)) }
@@ -85,7 +87,7 @@ internal fun ChatMessageActions(message: Message, snapshot: ChatUiSnapshot, acti
                 Icon(painterResource(R.drawable.ic_session_more), strings.get(R.string.chat_message_actions),
                     Modifier.size(18.dp), tint = subtleIconTint)
             }
-            ThetaPageWindow { DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = RoundedCornerShape(14.dp)) {
+            ThetaDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 if (message.role == Role.USER) DropdownMenuItem(text = { Text(copyLabel) }, enabled = text.isNotEmpty(),
                     onClick = { menu = false; copyText() })
                 DropdownMenuItem(enabled = enabled, text = {
@@ -103,18 +105,18 @@ internal fun ChatMessageActions(message: Message, snapshot: ChatUiSnapshot, acti
                     menu = false
                     if (message.role == Role.USER) { edited = text; editing = true } else actions.fork(requireNotNull(point), null)
                 })
-            } }
+            }
         }
     }
     if (editing) Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(strings.get(R.string.chat_controls_fork_hint), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-        OutlinedTextField(edited, { if (it.length <= 32_000) edited = it }, Modifier.fillMaxWidth(),
+        ThetaTextField(edited, { if (it.length <= 32_000) edited = it }, Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
             label = { Text(strings.get(R.string.chat_message)) }, maxLines = 8)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilledTonalButton(enabled = enabled && (edited.isNotBlank() || message.parts.any { it is ContentPart.Media } ||
+            ThetaTonalButton(enabled = enabled && (edited.isNotBlank() || message.parts.any { it is ContentPart.Media } ||
                 message.parts.filterIsInstance<ContentPart.Text>().any { documentMessageBlobIds(it.text).isNotEmpty() }),
-                shape = RoundedCornerShape(12.dp),
+                cornerRadius = 12.dp,
                 onClick = { editing = false; actions.fork(requireNotNull(point), edited) }) {
                 Text(strings.get(R.string.chat_controls_fork_send))
             }

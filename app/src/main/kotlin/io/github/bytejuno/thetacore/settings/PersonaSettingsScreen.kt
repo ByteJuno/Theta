@@ -10,6 +10,8 @@ import io.github.bytejuno.thetacore.ThetaApplication
 import io.github.bytejuno.thetacore.chat.rememberChatPersonaSelection
 import io.github.bytejuno.thetacore.plugin.PluginPromptData
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
+import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -51,7 +53,7 @@ internal fun PersonaSettingsContent(state: io.github.bytejuno.thetacore.chat.Cha
             }
         },
     ) {
-        if (loading || state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (loading || state.busy) ThetaLinearProgress(Modifier.fillMaxWidth())
         val isEmptyState = !loading && !state.busy && !state.error && !failed && data.errors.isEmpty() &&
             state.personas.isEmpty() && data.skills.isEmpty() && state.selection.id == null && !state.selection.unavailable
         if (!enabled && !isEmptyState) {
@@ -148,7 +150,7 @@ internal fun PersonaSettingsContent(state: io.github.bytejuno.thetacore.chat.Cha
             color = colors.onSurfaceVariant,
         )
         if (onPlugins != null) {
-            OutlinedButton(onClick = onPlugins) {
+            ThetaSecondaryButton(onClick = onPlugins) {
                 Text(strings.get(R.string.settings_open_extensions))
             }
         }

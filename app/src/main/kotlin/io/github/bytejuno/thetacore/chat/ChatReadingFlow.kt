@@ -44,8 +44,9 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 internal fun ColumnScope.ChatReadingFlow(snapshot: ChatUiSnapshot, actions: ChatUiActions,
     entryFeedback: (@Composable () -> Unit)? = null) {
     val identity = readingMotionIdentity(snapshot)
+    val style = LocalThetaThemeTokens.current.uiStyle
     AnimatedContent(snapshot, modifier = Modifier.weight(1f).fillMaxWidth(),
-        contentKey = ::readingMotionIdentity, transitionSpec = { thetaSessionCrossfade() }) { page ->
+        contentKey = ::readingMotionIdentity, transitionSpec = { thetaSessionCrossfade(style) }) { page ->
         ThetaMotionTarget(readingMotionIdentity(page) == identity, Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) { ChatReadingTimeline(page, actions, entryFeedback) }
         }
@@ -163,7 +164,7 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
         count
     }
 
-    if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if (state.loading) ThetaLinearProgress(Modifier.fillMaxWidth())
 
     Box(Modifier.weight(1f).fillMaxWidth()) {
         LazyColumn(
@@ -306,8 +307,8 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
                         shape = CircleShape,
                         color = if (tokens.hyper) tokens.composerContainer.copy(alpha = 0.96f) else colors.surfaceContainerHigh,
                         contentColor = colors.onSurface,
-                        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.55f)),
-                        shadowElevation = 2.dp,
+                        border = if (tokens.hyper) null else BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.55f)),
+                        shadowElevation = if (tokens.hyper) 3.dp else 2.dp,
                     ) {
                         Row(
                             Modifier.heightIn(min = 38.dp).padding(horizontal = 12.dp, vertical = 6.dp),
@@ -319,7 +320,7 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
                         }
                     }
                 }
-                AnimatedVisibility(visible = showJumpBottom, enter = fadeIn(), exit = fadeOut()) {
+                AnimatedVisibility(visible = showJumpBottom, enter = thetaFloatingEnter(tokens.uiStyle), exit = thetaFloatingExit(tokens.uiStyle)) {
                     val jumpDesc = strings.get(R.string.chat_nav_jump_bottom)
                     Surface(
                         onClick = {
@@ -331,8 +332,8 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
                         shape = CircleShape,
                         color = if (tokens.hyper) tokens.composerContainer.copy(alpha = 0.96f) else colors.surfaceContainerHigh,
                         contentColor = colors.onSurface,
-                        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.55f)),
-                        shadowElevation = 2.dp,
+                        border = if (tokens.hyper) null else BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.55f)),
+                        shadowElevation = if (tokens.hyper) 3.dp else 2.dp,
                         modifier = Modifier.size(40.dp).semantics { contentDescription = jumpDesc },
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -404,12 +405,14 @@ private fun CompletedToolGroupRow(
                 }
             }
             if (tokens.hyper) {
-                Box(
-                    Modifier
-                        .squircleSurface(color = tokens.capsuleContainer, cornerRadius = tokens.statusCorner)
-                        .clickable(role = SemanticsRole.Button, onClick = { expanded = !expanded }),
-                ) {
-                    CompositionLocalProvider(LocalContentColor provides tokens.onCapsule) { summaryRow() }
+                WithSafeSquircle {
+                    Box(
+                        Modifier
+                            .squircleSurface(color = tokens.capsuleContainer, cornerRadius = tokens.statusCorner)
+                            .clickable(role = SemanticsRole.Button, onClick = { expanded = !expanded }),
+                    ) {
+                        CompositionLocalProvider(LocalContentColor provides tokens.onCapsule) { summaryRow() }
+                    }
                 }
             } else {
                 Surface(
@@ -448,14 +451,10 @@ private fun CompletedToolGroupRow(
 private fun ChatReplyArchiveCard(state: ChatState, actions: ChatUiActions) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
+    val tokens = LocalThetaThemeTokens.current
     var expanded by rememberSaveable(state.sessionId) { mutableStateOf(false) }
-    Surface(
-        onClick = { expanded = !expanded },
-        shape = RoundedCornerShape(24.dp),
-        color = colors.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.animateContentSize(tween(ThetaMotion.EXPAND)).padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val content: @Composable () -> Unit = {
+        Column(Modifier.animateContentSize(thetaContentSizeSpec(tokens.uiStyle)).padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -510,6 +509,23 @@ private fun ChatReplyArchiveCard(state: ChatState, actions: ChatUiActions) {
             }
         }
     }
+    if (tokens.hyper) {
+        WithSafeSquircle {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .squircleSurface(color = tokens.composerContainer, cornerRadius = tokens.cardCorner)
+                    .clickable(role = SemanticsRole.Button, onClick = { expanded = !expanded }),
+            ) { content() }
+        }
+    } else {
+        Surface(
+            onClick = { expanded = !expanded },
+            shape = RoundedCornerShape(24.dp),
+            color = colors.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
+        ) { content() }
+    }
 }
 
 @Composable
@@ -520,24 +536,42 @@ private fun QaOnlyTopBanner(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
+    val tokens = LocalThetaThemeTokens.current
     Box(modifier) {
         AnimatedVisibility(
             visible = visible,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = thetaFloatingEnter(tokens.uiStyle),
+            exit = thetaFloatingExit(tokens.uiStyle),
         ) {
-            Surface(
-                onClick = onExit,
-                shape = CircleShape,
-                color = colors.primaryContainer,
-                contentColor = colors.onPrimaryContainer,
-                tonalElevation = 2.dp,
-            ) {
-                Text(
-                    text,
-                    Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                    style = MaterialTheme.typography.labelMedium,
-                )
+            if (tokens.hyper) {
+                WithSafeSquircle {
+                    Box(
+                        Modifier
+                            .squircleSurface(color = colors.primary, cornerRadius = 14.dp)
+                            .clickable(role = SemanticsRole.Button, onClick = onExit),
+                    ) {
+                        Text(
+                            text,
+                            Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.onPrimary,
+                        )
+                    }
+                }
+            } else {
+                Surface(
+                    onClick = onExit,
+                    shape = CircleShape,
+                    color = colors.primaryContainer,
+                    contentColor = colors.onPrimaryContainer,
+                    tonalElevation = 2.dp,
+                ) {
+                    Text(
+                        text,
+                        Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
             }
         }
     }

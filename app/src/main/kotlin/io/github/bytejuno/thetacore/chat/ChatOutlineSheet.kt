@@ -2,6 +2,7 @@ package io.github.bytejuno.thetacore.chat
 
 import io.github.bytejuno.thetacore.ui.theme.ThetaPageWindow
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -19,8 +20,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
+import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
+import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import io.github.bytejuno.thetacore.uiStrings
 import top.yukonga.miuix.kmp.squircle.squircleSurface
+import top.yukonga.miuix.kmp.utils.overScrollVertical
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -43,6 +49,7 @@ internal fun ChatOutlineSheet(
     ThetaPageWindow { ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = if (tokens.hyper) tokens.canvas else colors.surface,
+        shape = tokens.sheetShape,
     ) {
         Column(
             Modifier
@@ -63,37 +70,58 @@ internal fun ChatOutlineSheet(
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
                 )
-                FilterChip(
+                ThetaFilterChip(
                     selected = qaOnly,
                     onClick = onToggleQaOnly,
-                    label = { Text(strings.get(R.string.chat_nav_qa_only), style = MaterialTheme.typography.labelMedium) },
+                    label = strings.get(R.string.chat_nav_qa_only),
                 )
             }
 
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(strings.get(R.string.chat_nav_search_hint), style = MaterialTheme.typography.bodyMedium) },
-                leadingIcon = {
-                    Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
-                },
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        TextButton(onClick = { query = "" }) {
-                            Text(strings.get(R.string.chat_nav_clear_search), style = MaterialTheme.typography.labelMedium)
+            if (tokens.hyper) {
+                ThetaTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text(strings.get(R.string.chat_nav_search_hint), style = MaterialTheme.typography.bodyMedium) },
+                    leadingIcon = {
+                        Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+                    },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            TextButton(onClick = { query = "" }) {
+                                Text(strings.get(R.string.chat_nav_clear_search), style = MaterialTheme.typography.labelMedium)
+                            }
                         }
-                    }
-                },
-                singleLine = true,
-                shape = CircleShape,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = if (tokens.hyper) tokens.composerContainer else colors.surfaceContainerHigh,
-                    unfocusedContainerColor = if (tokens.hyper) tokens.composerContainer else colors.surfaceContainerHigh,
-                    focusedBorderColor = Color.Transparent,
-                    unfocusedBorderColor = Color.Transparent,
-                ),
-            )
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                )
+            } else {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text(strings.get(R.string.chat_nav_search_hint), style = MaterialTheme.typography.bodyMedium) },
+                    leadingIcon = {
+                        Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+                    },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            TextButton(onClick = { query = "" }) {
+                                Text(strings.get(R.string.chat_nav_clear_search), style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = CircleShape,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = colors.surfaceContainerHigh,
+                        unfocusedContainerColor = colors.surfaceContainerHigh,
+                        focusedBorderColor = Color.Transparent,
+                        unfocusedBorderColor = Color.Transparent,
+                    ),
+                )
+            }
 
             if (hasOlder) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
@@ -119,7 +147,7 @@ internal fun ChatOutlineSheet(
                 }
             } else {
                 LazyColumn(
-                    Modifier.fillMaxWidth().heightIn(max = 420.dp),
+                    Modifier.fillMaxWidth().heightIn(max = 420.dp).then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(filtered, key = { it.absoluteIndex }) { turn ->
@@ -200,12 +228,16 @@ private fun OutlineTurnRow(turn: ConversationTurnSummary, onClick: () -> Unit) {
         }
     }
     if (tokens.hyper) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .squircleSurface(color = tokens.composerContainer, cornerRadius = 16.dp)
-                .clickable(role = SemanticsRole.Button, onClick = onClick),
-        ) { content() }
+        val source = remember { MutableInteractionSource() }
+        WithSafeSquircle {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .hyperPressScale(true, source)
+                    .squircleSurface(color = tokens.composerContainer, cornerRadius = 16.dp)
+                    .clickable(role = SemanticsRole.Button, interactionSource = source, indication = null, onClick = onClick),
+            ) { content() }
+        }
     } else {
         Surface(
             onClick = onClick,

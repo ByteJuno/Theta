@@ -138,8 +138,15 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         }
     }
     val strings = uiStrings()
-    error?.let { ThetaPageWindow { AlertDialog(onDismissRequest = { error = null }, text = { Text(strings.get(it)) },
-        confirmButton = { TextButton(onClick = { error = null }) { Text(strings.get(R.string.chat_close)) } }) } }
+    error?.let {
+        io.github.bytejuno.thetacore.ui.theme.ThetaDialog(
+            onDismissRequest = { error = null },
+            confirmLabel = strings.get(R.string.chat_close),
+            onConfirm = { error = null },
+            dismissLabel = null,
+            onDismiss = null,
+        ) { Text(strings.get(it)) }
+    }
 }
 
 internal fun backFromSettings(

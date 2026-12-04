@@ -22,10 +22,12 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaChoiceIndicator
+import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
 import androidx.compose.ui.graphics.Color
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 import top.yukonga.miuix.kmp.basic.CardDefaults as MiuixCardDefaults
+import top.yukonga.miuix.kmp.utils.overScrollVertical
 
 internal enum class ModelPurpose(val title: Int) {
     CHAT(R.string.providers_chat_binding), IMAGE(R.string.providers_image_binding);
@@ -74,7 +76,7 @@ internal fun ProviderModelSheet(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             LazyColumn(
-                Modifier.weight(1f, fill = false),
+                Modifier.weight(1f, fill = false).then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier),
                 verticalArrangement = Arrangement.spacedBy(if (tokens.hyper) 12.dp else 8.dp),
                 contentPadding = PaddingValues(vertical = 2.dp),
             ) {
@@ -97,7 +99,7 @@ internal fun ProviderModelSheet(
                         ),
                     )
                 }
-                if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                if (busy) item { ThetaLinearProgress(Modifier.fillMaxWidth()) }
                 error?.let { item { Text(strings.get(it), color = colors.error, style = MaterialTheme.typography.bodySmall) } }
                 if (purpose == ModelPurpose.IMAGE && query.isBlank()) item {
                     ModelChoiceRow(strings.get(R.string.providers_image_none), null, active == null, enabled) { select(null) }

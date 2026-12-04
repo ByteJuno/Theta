@@ -16,6 +16,9 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.root.RootPermissionCheck
 import io.github.bytejuno.thetacore.root.RootRuntime
 import io.github.bytejuno.thetacore.screen.*
+import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
+import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.CancellationException
@@ -99,10 +102,10 @@ internal fun AccessibilityEnhancementContent(granted: Boolean, enabled: Boolean,
     PermissionStatusHeading(strings.get(R.string.system_settings_accessibility_enhancement),
         strings.get(if (granted) R.string.system_settings_granted else R.string.system_settings_not_granted), granted)
     if (granted) {
-        Button(onClick = restart, enabled = !busy) { Text(strings.get(R.string.accessibility_enhancer_restart)) }
+        ThetaPrimaryButton(onClick = restart, enabled = !busy) { Text(strings.get(R.string.accessibility_enhancer_restart)) }
     } else {
         Text(strings.get(R.string.accessibility_enhancer_grant_help), style = MaterialTheme.typography.bodySmall)
-        OutlinedButton(onClick = grant, enabled = !busy) { Text(strings.get(R.string.accessibility_enhancer_grant_root)) }
+        ThetaSecondaryButton(onClick = grant, enabled = !busy) { Text(strings.get(R.string.accessibility_enhancer_grant_root)) }
         Text(adbCommand, style = MaterialTheme.typography.bodySmall)
         TextButton(onClick = { clipboard.setText(AnnotatedString(adbCommand)); copied = true }) {
             Text(strings.get(if (copied) R.string.accessibility_enhancer_copied else R.string.accessibility_enhancer_copy))
@@ -117,7 +120,7 @@ internal fun AccessibilityEnhancementContent(granted: Boolean, enabled: Boolean,
         }
         Text(strings.get(R.string.accessibility_enhancer_keep_alive_help), style = MaterialTheme.typography.bodySmall)
     }
-    if (busy || saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if (busy || saving) ThetaLinearProgress(Modifier.fillMaxWidth())
     message?.let { Text(strings.get(it), style = MaterialTheme.typography.bodyMedium) }
 }
 

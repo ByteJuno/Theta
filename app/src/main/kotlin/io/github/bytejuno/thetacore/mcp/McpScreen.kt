@@ -14,6 +14,10 @@ import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.settings.SettingsHintText
 import androidx.compose.ui.res.painterResource
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaCheckbox
+import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
+import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -75,7 +79,7 @@ internal fun McpScreen(host: ThetaApplication, close: () -> Unit) {
                         )
                     }
                 }
-                if (loading || busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (loading || busy) ThetaLinearProgress(Modifier.fillMaxWidth())
                 if (error || loadFailed) {
                     SettingsCard {
                         Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -186,13 +190,13 @@ private fun McpEditor(host: ThetaApplication, selected: McpConnectionView?, pres
                 if (replacing) {
                     Text(strings.get(R.string.mcp_replace_notice), color = MaterialTheme.colorScheme.error)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(confirmed, { confirmed = it }, enabled = !busy)
+                        ThetaCheckbox(confirmed, { confirmed = it }, enabled = !busy)
                         Text(strings.get(R.string.mcp_replace_confirm))
                     }
                 }
-                OutlinedTextField(name, { name = it }, enabled = !busy, singleLine = true,
+                ThetaTextField(name, { name = it }, enabled = !busy, singleLine = true,
                     label = { Text(strings.get(R.string.mcp_name)) }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(url, { url = it }, enabled = !busy, singleLine = true,
+                ThetaTextField(url, { url = it }, enabled = !busy, singleLine = true,
                     label = { Text(strings.get(R.string.mcp_url)) }, modifier = Modifier.fillMaxWidth())
                 if (destination.isNotBlank()) {
                     Text(
@@ -234,13 +238,13 @@ private fun McpEditor(host: ThetaApplication, selected: McpConnectionView?, pres
                     )
                 }
                 if (oauth) {
-                    OutlinedTextField(clientId, { clientId = it }, enabled = !busy, singleLine = true,
+                    ThetaTextField(clientId, { clientId = it }, enabled = !busy, singleLine = true,
                         label = { Text(strings.get(R.string.mcp_oauth_client)) }, modifier = Modifier.fillMaxWidth())
                     Text(strings.get(R.string.mcp_oauth_redirect, io.github.bytejuno.thetacore.agent.mcp.MCP_OAUTH_REDIRECT),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (!oauth && !noAuth) {
-                    OutlinedTextField(token, { token = it }, enabled = !busy, visualTransformation = PasswordVisualTransformation(),
+                    ThetaTextField(token, { token = it }, enabled = !busy, visualTransformation = PasswordVisualTransformation(),
                         singleLine = true,
                         label = { Text(strings.get(R.string.mcp_token)) },
                         supportingText = { Text(strings.get(if (canReuse) R.string.mcp_reuse else R.string.mcp_new_token)) },
@@ -250,13 +254,15 @@ private fun McpEditor(host: ThetaApplication, selected: McpConnectionView?, pres
                     Text(strings.get(R.string.mcp_save_notice), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (busy) ThetaLinearProgress(Modifier.fillMaxWidth())
                 if (error) Text(strings.get(if (oauth) R.string.mcp_oauth_failed else R.string.mcp_error), color = MaterialTheme.colorScheme.error)
             }
         },
         actions = {
         SettingsHintText(strings.get(R.string.mcp_notice))
-        TextButton(enabled = !busy && (!replacing || confirmed) && name.isNotBlank() && destination.isNotBlank() && (oauth || noAuth || token.isNotBlank() || canReuse),
+        ThetaPrimaryButton(
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !busy && (!replacing || confirmed) && name.isNotBlank() && destination.isNotBlank() && (oauth || noAuth || token.isNotBlank() || canReuse),
             onClick = {
                 busy = true; error = false
                 scope.launch {
@@ -269,6 +275,7 @@ private fun McpEditor(host: ThetaApplication, selected: McpConnectionView?, pres
                     } catch (c: CancellationException) { throw c }
                     catch (_: Exception) { error = true } finally { busy = false }
                 }
-            }) { Text(strings.get(if (oauth) R.string.mcp_oauth_login else R.string.mcp_save)) }
+            },
+        ) { Text(strings.get(if (oauth) R.string.mcp_oauth_login else R.string.mcp_save)) }
     })
 }

@@ -4,12 +4,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import io.github.bytejuno.thetacore.plugin.StagedPluginData
+import io.github.bytejuno.thetacore.ui.theme.ThetaCheckbox
 
 @Composable
 internal fun DataInstallDetails(plugin: StagedPluginData, acknowledged: Boolean, extraDetails: @Composable () -> Unit = {}, onAcknowledged: (Boolean) -> Unit) {
@@ -30,8 +31,8 @@ internal fun DataInstallDetails(plugin: StagedPluginData, acknowledged: Boolean,
         }
         Text(stringResource(R.string.data_capability_notice))
         extraDetails()
-        Row {
-            Checkbox(checked = acknowledged, onCheckedChange = onAcknowledged)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ThetaCheckbox(checked = acknowledged, onCheckedChange = onAcknowledged)
             Text(stringResource(R.string.data_acknowledgement))
         }
     }

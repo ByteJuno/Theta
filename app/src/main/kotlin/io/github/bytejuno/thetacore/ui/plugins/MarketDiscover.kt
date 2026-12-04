@@ -1,6 +1,5 @@
 package io.github.bytejuno.thetacore.ui.plugins
 
-import io.github.bytejuno.thetacore.ui.theme.ThetaPageWindow
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -22,6 +21,13 @@ import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.plugin.market.*
 import io.github.bytejuno.thetacore.sdk.THETA_API_LEVEL
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
+import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
+import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
+import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
+import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
+import top.yukonga.miuix.kmp.utils.overScrollVertical
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineStart
@@ -67,18 +73,23 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
     if (staging) {
         Column(Modifier.fillMaxWidth().padding(horizontal = tokens.pageInset)) {
             Text(stringResource(R.string.market_downloading))
-            LinearProgressIndicator(Modifier.fillMaxWidth())
+            ThetaLinearProgress(Modifier.fillMaxWidth())
             TextButton(onClick = cancel) { Text(stringResource(R.string.cancel)) }
         }
     }
-    LazyColumn(Modifier.fillMaxWidth().navigationBarsPadding(), contentPadding = PaddingValues(horizontal = tokens.pageInset, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(tokens.contentGap)) {
+    LazyColumn(
+        Modifier.fillMaxWidth()
+            .then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier)
+            .navigationBarsPadding(),
+        contentPadding = PaddingValues(horizontal = tokens.pageInset, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(tokens.contentGap),
+    ) {
         if (notices.isNotEmpty()) item { Column { MarketNotices(notices, reenable) } }
         if (source == null) item {
             PluginCard {
                 Text(stringResource(if (isCustomSource) R.string.market_invalid else R.string.market_empty_title), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.market_empty_detail))
-                FilledTonalButton(onClick = configure) { Text(stringResource(R.string.market_configure)) }
+                ThetaTonalButton(onClick = configure) { Text(stringResource(R.string.market_configure)) }
             }
         } else item {
             Column {
@@ -93,7 +104,7 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
         if (loading) item {
             Column {
                 Text(stringResource(R.string.market_loading))
-                LinearProgressIndicator(Modifier.fillMaxWidth())
+                ThetaLinearProgress(Modifier.fillMaxWidth())
             }
         }
         if (failure != null || expired) item {
@@ -121,11 +132,16 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
         if (error != null) item { Text(strings.get(error), color = MaterialTheme.colorScheme.error) }
         if (index != null) {
             item {
-                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text(stringResource(R.string.market_search)) })
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
-                    (listOf(null) + MarketPluginType.entries).forEach { type ->
-                        FilterChip(filter == type, { filter = type }, label = { Text(stringResource(type.label())) })
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThetaTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
+                        label = { Text(stringResource(R.string.market_search)) })
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(tokens.smallGap),
+                        verticalArrangement = Arrangement.spacedBy(tokens.smallGap),
+                    ) {
+                        (listOf(null) + MarketPluginType.entries).forEach { type ->
+                            ThetaFilterChip(filter == type, { filter = type }, stringResource(type.label()))
+                        }
                     }
                 }
             }
@@ -177,7 +193,7 @@ private fun MarketListing(entry: MarketPluginEntry, model: MarketReviewModel, in
             Text(stringResource(if (single) R.string.market_single else R.string.market_dual), style = MaterialTheme.typography.labelMedium)
         }
         withdrawal?.reason?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        Button(onClick = { version?.let { stage(entry.id, it.versionCode) } },
+        ThetaPrimaryButton(onClick = { version?.let { stage(entry.id, it.versionCode) } },
             enabled = available && action in listOf(R.string.install, R.string.market_update)) { Text(stringResource(action)) }
         FlowRow {
             TextButton(onClick = { linkFailed = !open(version?.repositoryUrl ?: entry.repositoryUrl) }) { Text(stringResource(R.string.market_source)) }
@@ -200,18 +216,24 @@ internal fun MarketSourceDialog(source: MarketSource?, isCustomSource: Boolean, 
     var url by remember(source) { mutableStateOf(source?.url.orEmpty()) }
     var key by remember(source) { mutableStateOf(source?.key.orEmpty()) }
     val valid = remember(url, key) { MarketSource.parse(url, key) }
-    ThetaPageWindow { AlertDialog(onDismissRequest = dismiss, modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(0.92f),
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
-        title = { Text(stringResource(R.string.market_custom)) }, text = {
+    ThetaDialog(
+        title = stringResource(R.string.market_custom),
+        onDismissRequest = dismiss,
+        confirmLabel = stringResource(R.string.market_use),
+        onConfirm = { valid?.let(save) },
+        confirmEnabled = valid != null,
+        dismissLabel = stringResource(R.string.cancel),
+        onDismiss = dismiss,
+        wide = true,
+    ) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.market_source_help))
-            OutlinedTextField(url, { if (it.length <= 2048) url = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.market_url)) })
-            OutlinedTextField(key, { if (it.length <= 256) key = it }, Modifier.fillMaxWidth(), maxLines = 4, label = { Text(stringResource(R.string.market_key)) })
+            ThetaTextField(url, { if (it.length <= 2048) url = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.market_url)) })
+            ThetaTextField(key, { if (it.length <= 256) key = it }, Modifier.fillMaxWidth(), maxLines = 4, label = { Text(stringResource(R.string.market_key)) })
             if (valid == null && url.isNotBlank() && key.isNotBlank()) Text(stringResource(R.string.market_invalid), color = MaterialTheme.colorScheme.error)
             if (isCustomSource) TextButton(onClick = { save(null) }) {
                 Text(stringResource(if (hasDefault) R.string.market_reset_official else R.string.market_remove))
             }
         }
-    }, confirmButton = { TextButton(enabled = valid != null, onClick = { valid?.let(save) }) { Text(stringResource(R.string.market_use)) } },
-        dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } }) }
+    }
 }

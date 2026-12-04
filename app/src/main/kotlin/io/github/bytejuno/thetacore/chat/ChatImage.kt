@@ -1,6 +1,5 @@
 package io.github.bytejuno.thetacore.chat
 
-import io.github.bytejuno.thetacore.ui.theme.ThetaPageWindow
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -17,6 +16,8 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.agent.ledger.InvocationRecord
 import io.github.bytejuno.thetacore.agent.protocol.BlobRef
+import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
+import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -39,7 +40,7 @@ internal fun ChatImage(record: InvocationRecord, load: suspend (String, String) 
         catch (_: Exception) { failed = true }
         finally { loading = false }
     }
-    if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if (loading) ThetaLinearProgress(Modifier.fillMaxWidth())
     if (failed) Text(strings.get(R.string.chat_image_unavailable), color = MaterialTheme.colorScheme.error)
     bitmap?.let { image ->
         Image(image.asImageBitmap(), contentDescription = strings.get(R.string.chat_image_description),
@@ -67,17 +68,23 @@ internal fun UserChatImage(blob: BlobRef, sessionId: String?, load: suspend (Str
         catch (_: Exception) { failed = true }
         finally { loading = false }
     }
-    if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if (loading) ThetaLinearProgress(Modifier.fillMaxWidth())
     if (failed) Text(strings.get(R.string.chat_image_unavailable), color = MaterialTheme.colorScheme.error)
     var preview by rememberSaveable(sessionId, blob.id) { mutableStateOf(false) }
     bitmap?.let { image ->
         Image(image.asImageBitmap(), strings.get(R.string.chat_image_user_description),
             modifier = Modifier.sizeIn(maxWidth = 200.dp, maxHeight = 160.dp).aspectRatio(image.width.toFloat() / image.height)
                 .clickable(onClickLabel = strings.get(R.string.chat_preview_image)) { preview = true }, contentScale = ContentScale.Fit)
-        if (preview) ThetaPageWindow { AlertDialog(onDismissRequest = { preview = false },
-            text = { Image(image.asImageBitmap(), strings.get(R.string.chat_image_user_description),
-                Modifier.fillMaxWidth().heightIn(max = 480.dp), contentScale = ContentScale.Fit) },
-            confirmButton = { TextButton(onClick = { preview = false }) { Text(strings.get(R.string.chat_close)) } }) }
+        if (preview) ThetaDialog(
+            onDismissRequest = { preview = false },
+            confirmLabel = strings.get(R.string.chat_close),
+            onConfirm = { preview = false },
+            dismissLabel = null,
+            onDismiss = null,
+        ) {
+            Image(image.asImageBitmap(), strings.get(R.string.chat_image_user_description),
+                Modifier.fillMaxWidth().heightIn(max = 480.dp), contentScale = ContentScale.Fit)
+        }
     }
 }
 

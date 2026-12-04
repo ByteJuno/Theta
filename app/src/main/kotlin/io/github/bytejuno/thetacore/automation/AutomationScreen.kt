@@ -18,9 +18,14 @@ import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SettingsEmptyStateCard
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaConfirmDialog
+import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
+import io.github.bytejuno.thetacore.ui.theme.ThetaDropdownMenu
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
+import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
@@ -99,7 +104,7 @@ internal fun AutomationScreen(
             SettingsCard {
                 Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(strings.get(R.string.automation_notification_off), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                    OutlinedButton(onClick = { permission.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
+                    ThetaSecondaryButton(onClick = { permission.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
                         Text(strings.get(R.string.automation_notifications))
                     }
                 }
@@ -248,20 +253,20 @@ internal fun AutomationEditor(
     }
     SettingsPage(strings.get(if (task == null) R.string.automation_add else R.string.automation_edit), back, canGoBack = !busy) {
         AutomationEffectivePolicyCard(approvalMode, onOpenApproval)
-        OutlinedTextField(name, { name = it.take(120) }, label = { Text(strings.get(R.string.automation_name)) }, modifier = Modifier.fillMaxWidth().testTag(AutomationUiKeys.NAME), enabled = !busy)
-        OutlinedTextField(prompt, { prompt = it.take(32_000) }, label = { Text(strings.get(R.string.automation_prompt)) }, modifier = Modifier.fillMaxWidth().testTag(AutomationUiKeys.PROMPT), minLines = 3, enabled = !busy)
+        ThetaTextField(name, { name = it.take(120) }, label = { Text(strings.get(R.string.automation_name)) }, modifier = Modifier.fillMaxWidth().testTag(AutomationUiKeys.NAME), enabled = !busy)
+        ThetaTextField(prompt, { prompt = it.take(32_000) }, label = { Text(strings.get(R.string.automation_prompt)) }, modifier = Modifier.fillMaxWidth().testTag(AutomationUiKeys.PROMPT), minLines = 3, enabled = !busy)
         AutomationChoice(strings.get(R.string.automation_schedule), kind, ScheduleKind.entries.map { it.name to strings.get(when (it) {
             ScheduleKind.ONCE -> R.string.automation_once
             ScheduleKind.DAILY -> R.string.automation_daily
             ScheduleKind.WEEKLY -> R.string.automation_weekly
         }) }, !busy) { kind = it }
         Text(strings.get(R.string.automation_pick_time), style = MaterialTheme.typography.labelLarge)
-        OutlinedButton(onClick = { showTimePicker = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+        ThetaSecondaryButton(onClick = { showTimePicker = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
             Text(time)
         }
         if (kind == ScheduleKind.ONCE.name) {
             Text(strings.get(R.string.automation_pick_date), style = MaterialTheme.typography.labelLarge)
-            OutlinedButton(onClick = { showDatePicker = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+            ThetaSecondaryButton(onClick = { showDatePicker = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                 Text(date)
             }
         }
@@ -277,7 +282,7 @@ internal fun AutomationEditor(
             }
         }
         if (customZoneMode) {
-            OutlinedTextField(zone, { zone = it }, label = { Text(strings.get(R.string.automation_zone)) }, modifier = Modifier.fillMaxWidth(), enabled = !busy, singleLine = true)
+            ThetaTextField(zone, { zone = it }, label = { Text(strings.get(R.string.automation_zone)) }, modifier = Modifier.fillMaxWidth(), enabled = !busy, singleLine = true)
         }
         SettingsCard {
             Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -325,7 +330,7 @@ internal fun AutomationEditor(
         if (loaded && models.isEmpty()) Text(strings.get(R.string.automation_no_models))
         if (invalid) Text(strings.get(R.string.automation_invalid), color = MaterialTheme.colorScheme.error)
         error?.let { Text(strings.get(it), color = MaterialTheme.colorScheme.error) }
-        Button(enabled = !busy && loaded && models.isNotEmpty(), onClick = {
+        ThetaPrimaryButton(enabled = !busy && loaded && models.isNotEmpty(), onClick = {
             try {
                 val ref = ModelRef(requireNotNull(provider), requireNotNull(model))
                 require(models.any { it.first == ref } && (persona == null || personas.any { it.first == persona }))
@@ -335,26 +340,23 @@ internal fun AutomationEditor(
                     else task.copy(name = name.trim(), prompt = prompt.trim(), schedule = schedule, model = ref, personaId = persona)
                 invalid = false; save(saved)
             } catch (_: Exception) { invalid = true }
-        }, modifier = Modifier.testTag(AutomationUiKeys.SAVE)) { Text(strings.get(R.string.automation_save)) }
+        }, modifier = Modifier.fillMaxWidth().testTag(AutomationUiKeys.SAVE)) { Text(strings.get(R.string.automation_save)) }
     }
     if (showTimePicker) {
         val (initHour, initMinute) = parseHourMinute(time)
         val pickerState = rememberTimePickerState(initialHour = initHour, initialMinute = initMinute, is24Hour = true)
-        ThetaPageWindow {
-            AlertDialog(
-                onDismissRequest = { showTimePicker = false },
-                title = { Text(strings.get(R.string.automation_pick_time)) },
-                text = { TimePicker(state = pickerState) },
-                confirmButton = {
-                    TextButton(onClick = {
-                        time = formatHourMinute(pickerState.hour, pickerState.minute)
-                        showTimePicker = false
-                    }) { Text(strings.get(R.string.web_confirm)) }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showTimePicker = false }) { Text(strings.get(R.string.cancel)) }
-                },
-            )
+        ThetaDialog(
+            title = strings.get(R.string.automation_pick_time),
+            onDismissRequest = { showTimePicker = false },
+            confirmLabel = strings.get(R.string.web_confirm),
+            onConfirm = {
+                time = formatHourMinute(pickerState.hour, pickerState.minute)
+                showTimePicker = false
+            },
+            dismissLabel = strings.get(R.string.cancel),
+            onDismiss = { showTimePicker = false },
+        ) {
+            TimePicker(state = pickerState)
         }
     }
     if (showDatePicker) {
@@ -407,11 +409,11 @@ private fun AutomationChoice(label: String, selected: String, choices: List<Pair
     var expanded by remember { mutableStateOf(false) }
     Text(label, style = MaterialTheme.typography.labelLarge)
     Box {
-        OutlinedButton(onClick = { expanded = true }, enabled = enabled && choices.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
+        ThetaSecondaryButton(onClick = { expanded = true }, enabled = enabled && choices.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
             Text(choices.firstOrNull { it.first == selected }?.second ?: uiStrings().get(R.string.automation_select))
         }
-        ThetaPageWindow { DropdownMenu(expanded, { expanded = false }) { choices.forEach { (id, name) ->
+        ThetaDropdownMenu(expanded, { expanded = false }) { choices.forEach { (id, name) ->
             DropdownMenuItem(text = { Text(name) }, onClick = { select(id); expanded = false })
-        } } }
+        } }
     }
 }

@@ -30,6 +30,7 @@ import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SystemSettingsButton
 import io.github.bytejuno.thetacore.settings.SettingsHintText
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 
 @Composable
 internal fun BackgroundDiagnostics() {
@@ -108,7 +109,7 @@ internal fun BackgroundDiagnosticsContent(exempt: Boolean?, settingsUnavailable:
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                     )
-                    OutlinedButton(onClick = requestNotifications) {
+                    ThetaSecondaryButton(onClick = requestNotifications) {
                         Text(strings.get(R.string.background_enable_notifications))
                     }
                 }

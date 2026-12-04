@@ -47,10 +47,11 @@ class ChatSurfacePolicyTest {
 
     @Test fun approvalUnknownRecoveryAndInputCannotBeCollapsed() {
         val done = record()
-        assertTrue(forceToolExpanded(null))
+        assertFalse(forceToolExpanded(null))
         assertFalse(forceToolExpanded(done))
-        Status.entries.filter { it != Status.SUCCEEDED }.forEach { status ->
-            assertTrue(status.name, forceToolExpanded(done.copy(state = status)))
+        val alwaysExpanded = setOf(Status.FAILED, Status.TIMED_OUT, Status.LOST, Status.REJECTED)
+        Status.entries.forEach { status ->
+            assertEquals(status.name, status in alwaysExpanded, forceToolExpanded(done.copy(state = status)))
         }
         assertTrue(forceToolExpanded(done, inputRequired = true))
         assertTrue(forceToolExpanded(done.copy(result = done.result!!.copy(effect = Effect.UNKNOWN))))

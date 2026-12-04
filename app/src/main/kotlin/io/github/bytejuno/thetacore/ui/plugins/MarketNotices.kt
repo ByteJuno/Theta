@@ -13,6 +13,7 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.uiFailure
 import io.github.bytejuno.thetacore.plugin.*
 import io.github.bytejuno.thetacore.plugin.market.*
+import io.github.bytejuno.thetacore.ui.theme.ThetaCheckbox
 import kotlinx.coroutines.CancellationException
 
 internal data class MarketInventoryItem(val id: String, val name: String, val type: MarketPluginType,
@@ -72,7 +73,7 @@ internal fun MarketAuthorityConsent(session: PluginImportSession, checked: Boole
     if (session.marketConfirmation == null) return
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, role = Role.Checkbox, onValueChange = change),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Checkbox(checked, onCheckedChange = null)
+        ThetaCheckbox(checked, onCheckedChange = null)
         Text(stringResource(R.string.market_authority))
     }
 }

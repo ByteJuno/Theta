@@ -1,6 +1,5 @@
 package io.github.bytejuno.thetacore.web
 
-import io.github.bytejuno.thetacore.ui.theme.ThetaPageWindow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -15,6 +14,10 @@ import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsPage
 import io.github.bytejuno.thetacore.settings.SettingsRadioRow
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaConfirmDialog
+import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
+import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.*
 
@@ -72,7 +75,7 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
     SettingsPage(strings.get(R.string.web_title), close, canGoBack = !busy) {
-        if (loading || busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (loading || busy) ThetaLinearProgress(Modifier.fillMaxWidth())
         val activeBackendName = strings.get(when (original?.backend ?: SearchBackend.DUCKDUCKGO) {
             SearchBackend.DUCKDUCKGO -> R.string.settings_web_default_short
             SearchBackend.SEARXNG -> R.string.settings_web_searxng_short
@@ -125,7 +128,7 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
                     strings.get(R.string.web_default_hint),
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.onSurfaceVariant,
-                ) else if (backend == SearchBackend.SEARXNG) OutlinedTextField(
+                ) else if (backend == SearchBackend.SEARXNG) ThetaTextField(
                     value = endpoint,
                     onValueChange = { if (it.length <= 8192) endpoint = it },
                     enabled = !busy && !loading,
@@ -140,7 +143,7 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
                     },
                     singleLine = false,
                 )
-                else OutlinedTextField(
+                else ThetaTextField(
                     value = key,
                     onValueChange = { if (it.length <= 4096) key = it },
                     enabled = !busy && !loading,
@@ -164,11 +167,11 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
                     Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    Button(
+                    ThetaPrimaryButton(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !busy && !loading,
                         onClick = { if (unreadable) confirmReplace = true else save() },
-                        shape = RoundedCornerShape(14.dp),
+                        cornerRadius = 14.dp,
                     ) { Text(strings.get(R.string.web_save)) }
                     TextButton(
                         enabled = !busy && !loading && (original != null || unreadable),
@@ -185,13 +188,15 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
             color = colors.onSurfaceVariant,
         )
     }
-    if (confirmReplace || confirmClear) ThetaPageWindow { AlertDialog(onDismissRequest = { confirmReplace = false; confirmClear = false },
-        title = { Text(strings.get(if (confirmClear) R.string.web_restore_default else R.string.web_replace)) },
-        text = { Text(strings.get(R.string.web_replace_notice)) },
-        confirmButton = { TextButton(onClick = {
+    if (confirmReplace || confirmClear) ThetaConfirmDialog(
+        title = strings.get(if (confirmClear) R.string.web_restore_default else R.string.web_replace),
+        message = strings.get(R.string.web_replace_notice),
+        confirmLabel = strings.get(R.string.web_confirm),
+        dismissLabel = strings.get(R.string.web_cancel),
+        destructive = confirmClear,
+        onConfirm = {
             val clear = confirmClear; confirmClear = false; confirmReplace = false; save(clear, replacement = true)
-        }) { Text(strings.get(R.string.web_confirm)) } },
-        dismissButton = { TextButton(onClick = { confirmReplace = false; confirmClear = false }) {
-            Text(strings.get(R.string.web_cancel))
-        } }) }
+        },
+        onDismiss = { confirmReplace = false; confirmClear = false },
+    )
 }

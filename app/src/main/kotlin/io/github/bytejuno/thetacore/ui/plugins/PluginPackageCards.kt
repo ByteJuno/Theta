@@ -17,9 +17,13 @@ import io.github.bytejuno.thetacore.sdk.SettingsPage
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SettingsEmptyStateCard
+import androidx.compose.ui.graphics.luminance
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
-import io.github.bytejuno.thetacore.ui.theme.ThetaPageWindow
+import io.github.bytejuno.thetacore.ui.theme.ThetaDropdownMenu
+import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
+import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.disabledContentColor
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 @Composable
 internal fun DataPackages(
@@ -115,28 +119,25 @@ internal fun CodePackages(
                             strings.get(R.string.plugin_more_actions, plugin.manifest.name),
                         )
                     }
-                    ThetaPageWindow {
-                        DropdownMenu(
-                            expanded = moreMenu,
-                            onDismissRequest = { moreMenu = false },
-                            shape = RoundedCornerShape(14.dp),
-                        ) {
-                            if (plugin.canRollback) {
-                                DropdownMenuItem(
-                                    text = { Text(strings.get(R.string.rollback_plugin_named, plugin.manifest.name)) },
-                                    onClick = { moreMenu = false; onRollback(plugin) },
-                                )
-                            }
+                    ThetaDropdownMenu(
+                        expanded = moreMenu,
+                        onDismissRequest = { moreMenu = false },
+                    ) {
+                        if (plugin.canRollback) {
                             DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        strings.get(R.string.uninstall_plugin_named, plugin.manifest.name),
-                                        color = MaterialTheme.colorScheme.error,
-                                    )
-                                },
-                                onClick = { moreMenu = false; onUninstall(plugin) },
+                                text = { Text(strings.get(R.string.rollback_plugin_named, plugin.manifest.name)) },
+                                onClick = { moreMenu = false; onRollback(plugin) },
                             )
                         }
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    strings.get(R.string.uninstall_plugin_named, plugin.manifest.name),
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            },
+                            onClick = { moreMenu = false; onUninstall(plugin) },
+                        )
                     }
                 }
             }
@@ -151,7 +152,7 @@ internal fun CodePackages(
                 toolPairs.forEachIndexed { index, (toolId, tool) ->
                     // Never call Tool.id/spec (or any plugin getter) on Main; toolId is captured by the host during registration.
                     val label = toolId.takeIf { it.isNotBlank() } ?: strings.get(R.string.invoke_tool, index + 1)
-                    OutlinedButton(
+                    ThetaSecondaryButton(
                         enabled = !plugin.busy && !plugin.pendingDelete,
                         onClick = { onTool(HostToolSelection(plugin.manifest.id, index, tool)) },
                     ) {
@@ -180,8 +181,20 @@ internal fun PluginCard(content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 internal fun PluginBadge(label: String) {
-    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant) {
+    val tokens = LocalThetaThemeTokens.current
+    val colors = MaterialTheme.colorScheme
+    if (tokens.hyper) {
+        val isDark = colors.surface.luminance() < 0.5f
+        val bg = if (isDark) colors.surfaceContainerHighest else colors.surfaceContainerHigh
+        WithSafeSquircle {
+            Box(Modifier.squircleSurface(color = bg, cornerRadius = 8.dp)) {
+                Text(label, Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            }
+        }
+        return
+    }
+    Surface(shape = CircleShape, color = colors.surfaceContainerHigh, contentColor = colors.onSurfaceVariant) {
         Text(label, Modifier.padding(horizontal = 10.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall)
     }
 }
