@@ -111,9 +111,9 @@ private fun checkSerialization() {
 private fun checkClassVisibility() {
     val loader = checkNotNull(ProbePlugin::class.java.classLoader)
 
-    // 宿主内部类看不见。MainActivity 在清单里，R8 不会改它的名字，确实存在。
-    val hidden = runCatching { loader.loadClass("io.github.bytejuno.thetacore.MainActivity") }
-    check(hidden.exceptionOrNull() is ClassNotFoundException) { "host class is visible" }
+    // DESIGN.md §4: 宿主内部类对插件开放访问，且来自宿主类加载器而非打进插件包。
+    val hostClass = loader.loadClass("io.github.bytejuno.thetacore.MainActivity")
+    check(hostClass.classLoader !== loader) { "host class is bundled in plugin" }
 
     // 平台类不受过滤器影响，不管它是什么包名。
     listOf(
