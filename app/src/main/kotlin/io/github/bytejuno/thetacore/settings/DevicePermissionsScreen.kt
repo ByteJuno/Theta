@@ -66,11 +66,28 @@ internal fun DevicePermissionsContent(status: DevicePermissionsStatus, checkStat
 ) {
     val strings = uiStrings()
     SettingsPage(strings.get(R.string.device_permissions_title), back) {
+        val controlReady = status.control != DeviceControlReadiness.NOT_READY
+        val activeChannelName = strings.get(when (status.control) {
+            DeviceControlReadiness.ROOT -> R.string.device_diag_channel_root
+            DeviceControlReadiness.ACCESSIBILITY -> R.string.device_diag_channel_a11y
+            DeviceControlReadiness.NOT_READY -> R.string.device_diag_channel_none
+        })
         PermissionCard(R.string.device_control_title,
-            if (status.control != DeviceControlReadiness.NOT_READY) R.string.system_settings_ready else R.string.system_settings_not_ready,
-            status.control != DeviceControlReadiness.NOT_READY) {
-            if (status.control != DeviceControlReadiness.NOT_READY) Text(strings.get(status.control.label), style = MaterialTheme.typography.bodySmall)
-            Text(strings.get(R.string.device_permissions_advisory), style = MaterialTheme.typography.bodySmall)
+            if (controlReady) R.string.system_settings_ready else R.string.system_settings_not_ready,
+            controlReady) {
+            Text(
+                strings.get(R.string.device_diag_channel_label, activeChannelName),
+                style = MaterialTheme.typography.titleSmall,
+                color = if (controlReady) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                strings.get(if (controlReady) R.string.device_diag_action_ok else R.string.device_diag_action_needed),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (controlReady) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+            )
+            if (controlReady) Text(strings.get(status.control.label), style = MaterialTheme.typography.bodySmall)
+            Text(strings.get(R.string.device_permissions_advisory), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         PermissionCard(R.string.device_root_title,
             if (status.root) R.string.system_settings_ready else R.string.system_settings_not_ready, status.root) {

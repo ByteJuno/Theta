@@ -30,9 +30,10 @@ internal fun toolState(record: InvocationRecord?): Int = when {
 internal fun showApproval(record: InvocationRecord): Boolean = record.pending != null && !record.input.unattended
 
 internal fun forceToolExpanded(record: InvocationRecord?, inputRequired: Boolean = false): Boolean =
-    record == null || record.state != Status.SUCCEEDED || record.pending != null ||
-        record.result?.effect == Effect.UNKNOWN || record.recoveryPending ||
-        record.input.definition?.toolKey == IMAGE_TOOL_KEY || inputRequired
+    record?.pending != null ||
+        record?.result?.effect == Effect.UNKNOWN || record?.recoveryPending == true ||
+        record?.state in setOf(Status.FAILED, Status.TIMED_OUT, Status.LOST, Status.REJECTED) ||
+        record?.input?.definition?.toolKey == IMAGE_TOOL_KEY || inputRequired
 
 @Composable
 internal fun ToolCard(
@@ -50,8 +51,23 @@ internal fun ToolCard(
     val visible = expanded || forced
     val title = builtinToolTitle(call.name, record)?.let { strings.get(it) } ?: call.name
     if (!visible) {
-        ChatToolPill(title, toolState(record)) { expanded = true }
-        ScreenPermissionReminder(record, actions.devicePermissions)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            ChatToolPill(title, toolState(record)) { expanded = true }
+            if (record?.state == Status.RUNNING && progress != null) {
+                if (progress.text.isNotBlank()) {
+                    Text(
+                        if (record.input.definition?.source == Source.MCP && progress.text == MCP_PROGRESS_RUNNING)
+                            strings.get(R.string.mcp_running) else progress.text,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                progress.fraction?.let { fraction ->
+                    LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+                }
+            }
+            ScreenPermissionReminder(record, actions.devicePermissions)
+        }
         return
     }
     val details: @Composable () -> Unit = {

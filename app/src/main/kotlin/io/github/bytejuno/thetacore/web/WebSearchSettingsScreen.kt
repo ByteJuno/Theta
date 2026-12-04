@@ -73,6 +73,20 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
     val colors = MaterialTheme.colorScheme
     SettingsPage(strings.get(R.string.web_title), close, canGoBack = !busy) {
         if (loading || busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        val activeBackendName = strings.get(when (original?.backend ?: SearchBackend.DUCKDUCKGO) {
+            SearchBackend.DUCKDUCKGO -> R.string.settings_web_default_short
+            SearchBackend.SEARXNG -> R.string.settings_web_searxng_short
+            SearchBackend.BRAVE -> R.string.settings_web_brave_short
+            SearchBackend.TAVILY -> R.string.settings_web_tavily_short
+        })
+        if (!loading && !unreadable) {
+            Text(
+                strings.get(R.string.web_active_label, activeBackendName),
+                Modifier.padding(horizontal = 6.dp),
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.primary,
+            )
+        }
         if (unreadable) {
             SettingsCard {
                 Text(
@@ -91,6 +105,12 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
                         SearchBackend.SEARXNG -> R.string.web_searxng
                         SearchBackend.BRAVE -> R.string.web_brave
                         SearchBackend.TAVILY -> R.string.web_tavily
+                    }),
+                    subtitle = strings.get(when (option) {
+                        SearchBackend.DUCKDUCKGO -> R.string.web_default_subtitle
+                        SearchBackend.SEARXNG -> R.string.web_searxng_subtitle
+                        SearchBackend.BRAVE -> R.string.web_brave_subtitle
+                        SearchBackend.TAVILY -> R.string.web_tavily_subtitle
                     }),
                     selected = backend == option,
                     enabled = !loading && !busy,
@@ -154,7 +174,7 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
                         enabled = !busy && !loading && (original != null || unreadable),
                         onClick = { confirmClear = true },
                         shape = RoundedCornerShape(14.dp),
-                    ) { Text(strings.get(R.string.web_clear)) }
+                    ) { Text(strings.get(R.string.web_restore_default)) }
                 }
             }
         }
@@ -166,7 +186,7 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
         )
     }
     if (confirmReplace || confirmClear) ThetaPageWindow { AlertDialog(onDismissRequest = { confirmReplace = false; confirmClear = false },
-        title = { Text(strings.get(if (confirmClear) R.string.web_clear else R.string.web_replace)) },
+        title = { Text(strings.get(if (confirmClear) R.string.web_restore_default else R.string.web_replace)) },
         text = { Text(strings.get(R.string.web_replace_notice)) },
         confirmButton = { TextButton(onClick = {
             val clear = confirmClear; confirmClear = false; confirmReplace = false; save(clear, replacement = true)

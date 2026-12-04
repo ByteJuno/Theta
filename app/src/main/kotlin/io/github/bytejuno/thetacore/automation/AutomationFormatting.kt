@@ -1,11 +1,62 @@
 package io.github.bytejuno.thetacore.automation
 
 import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
 internal fun formattedInstant(millis: Long, zone: String): String = Instant.ofEpochMilli(millis).atZone(ZoneId.of(zone))
     .format(DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm VV"))
+
+internal const val CUSTOM_TIME_ZONE_KEY = "__custom__"
+
+internal val COMMON_TIME_ZONES: List<String> = listOf(
+    "Asia/Shanghai",
+    "Asia/Tokyo",
+    "Asia/Singapore",
+    "Asia/Hong_Kong",
+    "Asia/Taipei",
+    "UTC",
+    "Europe/London",
+    "Europe/Berlin",
+    "America/New_York",
+    "America/Los_Angeles",
+    "Australia/Sydney",
+)
+
+internal fun parseHourMinute(raw: String): Pair<Int, Int> {
+    val parsed = runCatching { LocalTime.parse(raw.trim()) }.getOrNull() ?: LocalTime.of(9, 0)
+    return parsed.hour to parsed.minute
+}
+
+internal fun formatHourMinute(hour: Int, minute: Int): String = LocalTime.of(hour, minute).toString()
+
+internal fun parseDateUtcMillis(raw: String): Long? =
+    runCatching { LocalDate.parse(raw.trim()).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull()
+
+internal fun formatDateFromUtcMillis(millis: Long): String =
+    Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate().toString()
+
+internal fun previewNextRunLabel(
+    kindName: String,
+    zone: String,
+    time: String,
+    date: String,
+    weekday: Int,
+    now: Instant = Instant.now(),
+): String? = runCatching {
+    val schedule = TaskSchedule(
+        kind = ScheduleKind.valueOf(kindName),
+        zone = zone.trim(),
+        time = LocalTime.parse(time.trim()).toString(),
+        date = date.trim(),
+        weekday = weekday,
+    )
+    val next = schedule.next(now) ?: return null
+    formattedInstant(next.toEpochMilli(), schedule.zone)
+}.getOrNull()
 
 internal object AutomationUiKeys {
     const val NAME = "automation-name"

@@ -34,7 +34,7 @@ internal fun ChatToolPill(title: String, state: Int, expand: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (state == R.string.chat_tool_running) {
+            if (state == R.string.chat_tool_running || state == R.string.chat_tool_pending) {
                 CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 2.dp, color = colors.primary)
             } else {
                 // The localized state label carries meaning without relying on a color dot.

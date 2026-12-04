@@ -212,9 +212,16 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                                         models = models.map { model -> model.copy(chat = true, image = false) }
                                     }
                                 }
+                                val invalidEndpoint = form.endpoint.isNotBlank() && form.targetHost == null
                                 OutlinedTextField(form.endpoint, { form = form.copy(endpoint = it); fetched = emptyList() }, enabled = editable,
-                                    label = { Text(strings.get(R.string.chat_endpoint)) }, modifier = Modifier.fillMaxWidth())
-                                form.targetHost?.let { Text(strings.get(R.string.chat_provider_target_host, it), color = MaterialTheme.colorScheme.primary) }
+                                    isError = invalidEndpoint,
+                                    label = { Text(strings.get(R.string.chat_endpoint)) },
+                                    supportingText = when {
+                                        invalidEndpoint -> ({ Text(strings.get(R.string.providers_url_invalid_inline), color = MaterialTheme.colorScheme.error) })
+                                        form.targetHost != null -> ({ Text(strings.get(R.string.chat_provider_target_host, requireNotNull(form.targetHost)), color = MaterialTheme.colorScheme.primary) })
+                                        else -> null
+                                    },
+                                    modifier = Modifier.fillMaxWidth())
                                 templateSource?.let {
                                     Text(strings.get(R.string.chat_provider_template_copy_notice, it.pluginName))
                                     if (it.authorUnverified) Text(strings.get(R.string.chat_provider_template_unverified), color = MaterialTheme.colorScheme.error)
@@ -223,7 +230,13 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                                     ProviderCheck(strings.get(R.string.chat_provider_no_auth), form.noAuth, editable) { form = form.copy(noAuth = it); secret = "" }
                                 if (!form.noAuth) OutlinedTextField(secret, { secret = it }, enabled = editable,
                                     visualTransformation = PasswordVisualTransformation(), label = { Text(strings.get(R.string.chat_key)) },
-                                    supportingText = { Text(strings.get(if (form.canReuseKey) R.string.providers_key_reuse else R.string.chat_provider_new_key)) },
+                                    supportingText = {
+                                        Text(strings.get(when {
+                                            form.canReuseKey -> R.string.providers_key_reuse
+                                            form.saved == null -> R.string.providers_key_initial_hint
+                                            else -> R.string.chat_provider_new_key
+                                        }))
+                                    },
                                     modifier = Modifier.fillMaxWidth())
                                 if (editor != null) TextButton(enabled = editable, onClick = { operate {
                                     catalog = withContext(Dispatchers.IO) { store.deleteProvider(requireNotNull(editor).connection.providerId) }
@@ -240,7 +253,8 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                                 }
                             }
                             EditorTab.MODELS -> {
-                                OutlinedButton(enabled = editable && form.endpoint.isNotBlank() && (form.noAuth || secret.isNotEmpty() || form.canReuseKey), onClick = {
+                                SettingsSectionTitle(strings.get(R.string.providers_fetch_section_title))
+                                OutlinedButton(enabled = editable && form.targetHost != null && (form.noAuth || secret.isNotEmpty() || form.canReuseKey), onClick = {
                                     operate { fetched = store.fetchModels(form.endpoint, secret, form.profileId, form.noAuth, protocol) }
                                 }) { Text(strings.get(R.string.chat_models_fetch)) }
                                 if (fetched.isNotEmpty()) {
@@ -251,19 +265,29 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                                         }
                                     }
                                 }
-                                OutlinedTextField(custom, { custom = it }, enabled = editable, label = { Text(strings.get(R.string.chat_model)) }, modifier = Modifier.fillMaxWidth())
-                                TextButton(enabled = editable && custom.isNotBlank() && custom.length <= 256, onClick = {
+                                SettingsSectionTitle(strings.get(R.string.providers_manual_add_title))
+                                OutlinedTextField(custom, { custom = it }, enabled = editable, label = { Text(strings.get(R.string.providers_model_id_label)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                FilledTonalButton(enabled = editable && custom.isNotBlank() && custom.length <= 256, onClick = {
                                     if (models.none { it.modelId == custom.trim() }) models = models + EnabledModel(custom.trim())
                                     selectedModel = custom.trim(); custom = ""
                                 }) { Text(strings.get(R.string.providers_add_model)) }
                                 models.forEach { model ->
+                                    val isDefaultChat = editor != null && catalog.bindings.activeChatModelRef == ModelRef(editor!!.connection.providerId, model.modelId)
+                                    val isDefaultImage = editor != null && catalog.bindings.activeImageModelRef == ModelRef(editor!!.connection.providerId, model.modelId)
                                     OutlinedCard(Modifier.fillMaxWidth()) {
-                                        Column(Modifier.padding(10.dp)) {
+                                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                             TextButton(enabled = editable, onClick = { selectedModel = if (selectedModel == model.modelId) null else model.modelId }) { Text(model.label) }
+                                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                if (model.chat) io.github.bytejuno.thetacore.settings.SettingsStatusBadge(strings.get(R.string.providers_badge_chat), positive = true)
+                                                if (model.image) io.github.bytejuno.thetacore.settings.SettingsStatusBadge(strings.get(R.string.providers_badge_image), positive = true)
+                                                if (isDefaultChat) io.github.bytejuno.thetacore.settings.SettingsStatusBadge(strings.get(R.string.providers_badge_default_chat), positive = true)
+                                                if (isDefaultImage) io.github.bytejuno.thetacore.settings.SettingsStatusBadge(strings.get(R.string.providers_badge_default_image), positive = true)
+                                            }
                                             fun change(next: EnabledModel) { models = models.map { if (it.modelId == model.modelId) next else it } }
-                                            ProviderCheck(strings.get(R.string.providers_chat_use), model.chat, editable && (model.image || !model.chat)) { change(model.copy(chat = it)) }
-                                            if (protocol !in setOf(ProviderTemplateProtocol.ANTHROPIC.wire, ProviderTemplateProtocol.GEMINI.wire))
+                                            if (protocol !in setOf(ProviderTemplateProtocol.ANTHROPIC.wire, ProviderTemplateProtocol.GEMINI.wire)) {
+                                                ProviderCheck(strings.get(R.string.providers_chat_use), model.chat, editable && (model.image || !model.chat)) { change(model.copy(chat = it)) }
                                                 ProviderCheck(strings.get(R.string.providers_image_use), model.image, editable && (model.chat || !model.image)) { change(model.copy(image = it)) }
+                                            }
                                             if (selectedModel == model.modelId) {
                                                 if (protocol == ProviderTemplateProtocol.ANTHROPIC.wire) AnthropicModelOptions(model, editable, ::change)
                                                 if (protocol == ProviderTemplateProtocol.GEMINI.wire) GeminiModelOptions(model, editable, ::change)

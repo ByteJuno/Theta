@@ -47,12 +47,14 @@ internal fun PersonaSettingsContent(state: io.github.bytejuno.thetacore.chat.Cha
         canGoBack = !state.busy,
         headerAction = {
             TextButton(enabled = !loading && !state.busy, onClick = reload) {
-                Text(strings.get(R.string.chat_provider_reload))
+                Text(strings.get(R.string.settings_persona_refresh))
             }
         },
     ) {
         if (loading || state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (!enabled) {
+        val isEmptyState = !loading && !state.busy && !state.error && !failed && data.errors.isEmpty() &&
+            state.personas.isEmpty() && data.skills.isEmpty() && state.selection.id == null && !state.selection.unavailable
+        if (!enabled && !isEmptyState) {
             SettingsHintText(strings.get(R.string.settings_persona_busy))
         }
         if (state.error || failed || data.errors.isNotEmpty()) {
@@ -81,8 +83,7 @@ internal fun PersonaSettingsContent(state: io.github.bytejuno.thetacore.chat.Cha
                 color = colors.onSurfaceVariant,
             )
         }
-        if (!loading && !state.busy && !state.error && !failed && data.errors.isEmpty() &&
-            state.personas.isEmpty() && data.skills.isEmpty() && state.selection.id == null && !state.selection.unavailable) {
+        if (isEmptyState) {
             SettingsEmptyStateCard(R.drawable.ic_settings_persona, strings.get(R.string.settings_personas_empty_title),
                 strings.get(R.string.settings_personas_empty_hint), strings.get(R.string.settings_open_extensions),
                 onAction = onPlugins)
@@ -146,5 +147,10 @@ internal fun PersonaSettingsContent(state: io.github.bytejuno.thetacore.chat.Cha
             style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant,
         )
+        if (onPlugins != null) {
+            OutlinedButton(onClick = onPlugins) {
+                Text(strings.get(R.string.settings_open_extensions))
+            }
+        }
     }
 }

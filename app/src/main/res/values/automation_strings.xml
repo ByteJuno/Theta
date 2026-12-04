@@ -9,7 +9,7 @@
     <string name="automation_sunday">Sunday</string>
     <string name="automation_model_label">%1$s / %2$s</string>
     <string name="automation_title">Scheduled tasks</string>
-    <string name="automation_explanation">Run saved prompts with a fixed model and persona. Unattended tasks only use first-party read tools or valid permanent grants. Denied actions and uncertain effects require manual review.</string>
+    <string name="automation_explanation">Run saved prompts with a fixed model and persona. Tool execution follows the active approval policy shown below; denied actions and uncertain effects require manual review.</string>
     <string name="automation_notification_off">Notifications are off. Results remain available here; enable notifications to receive alerts.</string>
     <string name="automation_notifications">Enable notifications</string>
     <string name="automation_ready">Ready</string>

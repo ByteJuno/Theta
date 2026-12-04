@@ -1,9 +1,12 @@
 package io.github.bytejuno.thetacore.overlay
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
@@ -60,6 +63,59 @@ internal fun FloatingProgressSettingsContent(enabled: Boolean, permission: Boole
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.error,
                     )
+                }
+            }
+        }
+        SettingsCard {
+            Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(strings.get(R.string.floating_guide_title), style = MaterialTheme.typography.titleSmall)
+                Surface(
+                    shape = CircleShape,
+                    color = colors.surfaceContainerHigh,
+                    contentColor = colors.onSurface,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(strings.get(R.string.chat_running), style = MaterialTheme.typography.labelLarge)
+                        Surface(
+                            shape = CircleShape,
+                            color = colors.errorContainer,
+                            contentColor = colors.onErrorContainer,
+                        ) {
+                            Text(
+                                strings.get(R.string.chat_stop),
+                                Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        R.string.floating_guide_tap to R.string.floating_guide_tap_desc,
+                        R.string.floating_guide_drag to R.string.floating_guide_drag_desc,
+                        R.string.floating_guide_stop to R.string.floating_guide_stop_desc,
+                    ).forEach { (actionLabel, resultLabel) ->
+                        Surface(
+                            modifier = Modifier.weight(1f),
+                            shape = tokens.cardShape,
+                            color = colors.surfaceContainerLow,
+                        ) {
+                            Column(
+                                Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(strings.get(actionLabel), style = MaterialTheme.typography.labelMedium, color = colors.primary)
+                                Text(strings.get(resultLabel), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                            }
+                        }
+                    }
                 }
             }
         }

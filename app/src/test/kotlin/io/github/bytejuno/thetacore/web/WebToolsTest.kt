@@ -85,6 +85,7 @@ class WebToolsTest {
             "192.0.3.0", "192.88.98.255", "192.88.100.0", "100.63.255.255", "100.128.0.0",
             "198.17.255.255", "198.18.0.1", "198.19.255.255", "198.20.0.0", "198.51.99.255",
             "198.51.101.0", "203.0.112.255", "203.0.114.0", "fc00::1", "fc00:3fff:ffff:ffff:ffff:ffff:ffff:ffff",
+            "fdfe:dcba:9876::1", "fdfe:dcba:9876::6ef",
             "2606:4700:4700::1111").forEach { assertTrue(it, publicWebAddress(InetAddress.getByName(it))) }
         for (url in listOf("http://example.org", "file:///tmp/secret", "data:text/plain,secret", "ftp://example.org", "https://a:b@example.org")) {
             failure(WebError.ADDRESS) { webUrl(url) }
@@ -93,7 +94,7 @@ class WebToolsTest {
             failure(WebError.ADDRESS) { local.http(Dns { listOf(InetAddress.getLoopbackAddress()) }).get("https://web.test") }
             failure(WebError.ADDRESS) { local.http(Dns { listOf(InetAddress.getByName("8.8.8.8"), InetAddress.getLoopbackAddress()) }).get("https://web.test") }
             assertEquals(0, local.server.requestCount)
-            for (fakeIp in listOf("198.18.0.42", "fc00::42")) {
+            for (fakeIp in listOf("198.18.0.42", "fc00::42", "fdfe:dcba:9876::6ef")) {
                 local.enqueue("ok-$fakeIp", "text/plain")
                 assertEquals("ok-$fakeIp", local.http(Dns { listOf(InetAddress.getByName(fakeIp)) }).get("https://web.test").bytes.decodeToString())
             }

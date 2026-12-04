@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SettingsLink
 import io.github.bytejuno.thetacore.settings.SettingsPage
+import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaChoiceIndicator
 import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
@@ -98,6 +99,7 @@ internal fun ChatApprovalDialog(host: ThetaApplication, onClose: () -> Unit, onT
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                SettingsSectionTitle(strings.get(R.string.approval_section_mode))
                 Text(
                     strings.get(R.string.open_autonomy_mode_intro),
                     Modifier.padding(horizontal = 4.dp),
@@ -106,7 +108,7 @@ internal fun ChatApprovalDialog(host: ThetaApplication, onClose: () -> Unit, onT
                 )
                 ApprovalModeOptionCard(
                     selected = saved.mode == ApprovalMode.FULL_AUTO,
-                    recommended = true,
+                    recommended = false,
                     enabled = !busy,
                     title = strings.get(R.string.chat_approval_mode_full_auto),
                     description = strings.get(R.string.open_autonomy_mode_full_auto_desc),
@@ -126,6 +128,7 @@ internal fun ChatApprovalDialog(host: ThetaApplication, onClose: () -> Unit, onT
                     description = strings.get(R.string.chat_approval_mode_strict_desc),
                     onClick = { applyMode(ApprovalMode.STRICT) },
                 )
+                SettingsSectionTitle(strings.get(R.string.approval_section_exceptions))
                 SettingsCard {
                     val tokens = LocalThetaThemeTokens.current
                     Row(
@@ -148,10 +151,20 @@ internal fun ChatApprovalDialog(host: ThetaApplication, onClose: () -> Unit, onT
                         )
                     }
                 }
+                val rulesSummary = if (saved.deniedTools.isEmpty() && saved.askTools.isEmpty() && saved.riskOverrides.isEmpty()) {
+                    strings.get(R.string.approval_rules_summary_none)
+                } else {
+                    strings.get(
+                        R.string.approval_rules_summary,
+                        saved.deniedTools.size,
+                        saved.askTools.size,
+                        saved.riskOverrides.size,
+                    )
+                }
                 SettingsCard {
                     SettingsLink(
                         title = strings.get(R.string.tool_rules_title),
-                        summary = null,
+                        summary = rulesSummary,
                         enabled = !busy,
                         onClick = onTools,
                     )

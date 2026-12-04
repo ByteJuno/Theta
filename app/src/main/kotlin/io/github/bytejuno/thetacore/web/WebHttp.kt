@@ -21,7 +21,7 @@ internal class WebFailure(val reason: WebError) : IOException(reason.name)
 internal const val WEB_DOWNLOAD_LIMIT = 2 * 1024 * 1024
 
 /** Rejects loopback, private LAN, link-local, CGNAT/Tailscale, multicast and documentation ranges,
- * while allowing TUN Fake-IP ranges (198.18.0.0/15 and fc00::/18) used by local VPN clients. */
+ * while allowing TUN Fake-IP ranges (198.18.0.0/15, fc00::/18, and fdfe:dcba:9876::/48) used by local VPN clients. */
 internal fun publicWebAddress(address: InetAddress): Boolean {
     val b = address.address.map { it.toInt() and 255 }
     if (address.isAnyLocalAddress || address.isLoopbackAddress || address.isLinkLocalAddress ||
@@ -37,7 +37,10 @@ internal fun publicWebAddress(address: InetAddress): Boolean {
         b[0] == 203 && b[1] == 0 && b[2] == 113 -> false
         else -> true
     }
-    if (b.size == 16 && b[0] == 0xfc && b[1] == 0 && (b[2] and 0xc0) == 0) return true
+    if (b.size == 16 && (
+        (b[0] == 0xfc && b[1] == 0 && (b[2] and 0xc0) == 0) ||
+        (b[0] == 0xfd && b[1] == 0xfe && b[2] == 0xdc && b[3] == 0xba && b[4] == 0x98 && b[5] == 0x76)
+    )) return true
     // Global unicast only; exclude protocol assignments, documentation and 6to4 tunnelling.
     return b.size == 16 && b[0] in 0x20..0x3f &&
         !(b[0] == 0x20 && b[1] == 0x01 && (b[2] < 2 || (b[2] == 0x0d && b[3] == 0xb8))) &&

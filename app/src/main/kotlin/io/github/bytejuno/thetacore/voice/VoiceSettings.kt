@@ -1,8 +1,14 @@
 package io.github.bytejuno.thetacore.voice
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalConfiguration
@@ -11,6 +17,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.datastore.core.DataStore
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.entry.WakeupDestination
 import io.github.bytejuno.thetacore.entry.WakeupPreference
@@ -22,6 +29,8 @@ import io.github.bytejuno.thetacore.settings.SettingsRadioRow
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.settings.SettingsSwitchRow
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
+import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
 import io.github.bytejuno.thetacore.uiStrings
 import java.io.IOException
 import kotlin.math.roundToInt
@@ -107,6 +116,7 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
             }
         }
         if (preference != null) {
+            SettingsSectionTitle(strings.get(R.string.voice_section_reading))
             SettingsCard {
                 SettingsSwitchRow(
                     title = strings.get(R.string.voice_enable),
@@ -164,8 +174,26 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
             }
         }
         if (wakeupPreference != null && onWakeupChange != null) {
+            val context = LocalContext.current
+            var micGranted by remember(context) {
+                mutableStateOf(context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+            }
+            val requestMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                micGranted = granted
+            }
+            LifecycleResumeEffect(context) {
+                micGranted = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                onPauseOrDispose {}
+            }
+            var techExpanded by rememberSaveable { mutableStateOf(false) }
             SettingsSectionTitle(strings.get(R.string.wakeup_settings_section))
             SettingsCard {
+                Text(
+                    strings.get(R.string.wakeup_destination_title),
+                    Modifier.fillMaxWidth().padding(start = tokens.pageInset, end = tokens.pageInset, top = 12.dp, bottom = 4.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 SettingsRadioRow(
                     label = strings.get(R.string.wakeup_destination_quick_ask),
                     subtitle = strings.get(R.string.wakeup_destination_quick_ask_desc),
@@ -182,10 +210,46 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
                 SettingsCardDivider()
                 SettingsSwitchRow(
                     title = strings.get(R.string.wakeup_auto_voice_title),
-                    subtitle = strings.get(R.string.wakeup_auto_voice_desc),
+                    subtitle = strings.get(R.string.wakeup_auto_voice_user_desc),
                     checked = wakeupPreference.autoStartVoice,
                     onCheckedChange = { on -> onWakeupChange(wakeupPreference.copy(autoStartVoice = on)) },
                 )
+                SettingsCardDivider()
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = tokens.pageInset, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        strings.get(if (micGranted) R.string.voice_mic_status_granted else R.string.voice_mic_status_denied),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (micGranted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (!micGranted) {
+                        OutlinedButton(onClick = { requestMic.launch(Manifest.permission.RECORD_AUDIO) }) {
+                            Text(strings.get(R.string.voice_mic_open_settings))
+                        }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().clickable { techExpanded = !techExpanded }.padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            strings.get(R.string.wakeup_tech_details),
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        ThetaExpandChevron(techExpanded)
+                    }
+                    ThetaExpandable(techExpanded) {
+                        Text(
+                            strings.get(R.string.wakeup_tech_details_body),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
     }

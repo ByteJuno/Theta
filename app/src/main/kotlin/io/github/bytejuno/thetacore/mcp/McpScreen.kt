@@ -9,6 +9,7 @@ import io.github.bytejuno.thetacore.settings.ItemAction
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsEmptyStateCard
+import io.github.bytejuno.thetacore.settings.SettingsRadioRow
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.settings.SettingsHintText
 import androidx.compose.ui.res.painterResource
@@ -94,7 +95,7 @@ internal fun McpScreen(host: ThetaApplication, close: () -> Unit) {
                     SettingsEmptyStateCard(
                         icon = R.drawable.ic_settings_mcp,
                         title = strings.get(R.string.settings_mcp_empty_title),
-                        message = strings.get(R.string.settings_mcp_empty_hint),
+                        message = strings.get(if (presets.isNotEmpty()) R.string.settings_mcp_empty_hint else R.string.mcp_empty_hint_no_presets),
                         actionLabel = strings.get(R.string.mcp_add),
                         actionEnabled = canAdd,
                         onAction = ::startAdd,
@@ -176,36 +177,84 @@ private fun McpEditor(host: ThetaApplication, selected: McpConnectionView?, pres
     val destination = runCatching { URI(url).host }.getOrNull().orEmpty()
     val canReuse = selected?.hasToken == true && url == selected.url &&
         mcpHeader(apiKey) == selected.header
-    SettingsPage(onBack = close, canGoBack = !busy, title = strings.get(R.string.mcp_edit), content = {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (replacing) {
-                Text(strings.get(R.string.mcp_replace_notice), color = MaterialTheme.colorScheme.error)
-                Row { Checkbox(confirmed, { confirmed = it }, enabled = !busy); Text(strings.get(R.string.mcp_replace_confirm)) }
+    SettingsPage(
+        onBack = close,
+        canGoBack = !busy,
+        title = strings.get(if (selected == null) R.string.mcp_create_title else R.string.mcp_edit),
+        content = {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (replacing) {
+                    Text(strings.get(R.string.mcp_replace_notice), color = MaterialTheme.colorScheme.error)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(confirmed, { confirmed = it }, enabled = !busy)
+                        Text(strings.get(R.string.mcp_replace_confirm))
+                    }
+                }
+                OutlinedTextField(name, { name = it }, enabled = !busy, singleLine = true,
+                    label = { Text(strings.get(R.string.mcp_name)) }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(url, { url = it }, enabled = !busy, singleLine = true,
+                    label = { Text(strings.get(R.string.mcp_url)) }, modifier = Modifier.fillMaxWidth())
+                if (destination.isNotBlank()) {
+                    Text(
+                        strings.get(R.string.mcp_destination, destination),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                SettingsSectionTitle(strings.get(R.string.mcp_auth_section))
+                SettingsCard {
+                    if (!replacing) {
+                        SettingsRadioRow(
+                            label = strings.get(R.string.mcp_oauth_method),
+                            selected = oauth,
+                            enabled = !busy,
+                            onClick = { oauth = true; noAuth = false; apiKey = false; token = "" },
+                        )
+                        SettingsCardDivider()
+                    }
+                    SettingsRadioRow(
+                        label = strings.get(R.string.mcp_no_auth),
+                        selected = !oauth && noAuth,
+                        enabled = !busy,
+                        onClick = { oauth = false; noAuth = true; apiKey = false; token = "" },
+                    )
+                    SettingsCardDivider()
+                    SettingsRadioRow(
+                        label = strings.get(R.string.mcp_auth_bearer),
+                        selected = !oauth && !noAuth && !apiKey,
+                        enabled = !busy,
+                        onClick = { oauth = false; noAuth = false; apiKey = false },
+                    )
+                    SettingsCardDivider()
+                    SettingsRadioRow(
+                        label = strings.get(R.string.mcp_auth_api_key),
+                        selected = !oauth && !noAuth && apiKey,
+                        enabled = !busy,
+                        onClick = { oauth = false; noAuth = false; apiKey = true },
+                    )
+                }
+                if (oauth) {
+                    OutlinedTextField(clientId, { clientId = it }, enabled = !busy, singleLine = true,
+                        label = { Text(strings.get(R.string.mcp_oauth_client)) }, modifier = Modifier.fillMaxWidth())
+                    Text(strings.get(R.string.mcp_oauth_redirect, io.github.bytejuno.thetacore.agent.mcp.MCP_OAUTH_REDIRECT),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (!oauth && !noAuth) {
+                    OutlinedTextField(token, { token = it }, enabled = !busy, visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        label = { Text(strings.get(R.string.mcp_token)) },
+                        supportingText = { Text(strings.get(if (canReuse) R.string.mcp_reuse else R.string.mcp_new_token)) },
+                        modifier = Modifier.fillMaxWidth())
+                }
+                if (!oauth && selected == null) {
+                    Text(strings.get(R.string.mcp_save_notice), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (error) Text(strings.get(if (oauth) R.string.mcp_oauth_failed else R.string.mcp_error), color = MaterialTheme.colorScheme.error)
             }
-            Text(strings.get(R.string.mcp_destination, destination), style = MaterialTheme.typography.titleMedium)
-            OutlinedTextField(name, { name = it }, enabled = !busy, label = { Text(strings.get(R.string.mcp_name)) })
-            OutlinedTextField(url, { url = it }, enabled = !busy, label = { Text(strings.get(R.string.mcp_url)) })
-            if (!replacing) Row {
-                Checkbox(oauth, { oauth = it; token = "" }, enabled = !busy)
-                Text(strings.get(R.string.mcp_oauth_method))
-            }
-            if (oauth) {
-                OutlinedTextField(clientId, { clientId = it }, enabled = !busy, singleLine = true,
-                    label = { Text(strings.get(R.string.mcp_oauth_client)) })
-                Text(strings.get(R.string.mcp_oauth_redirect, io.github.bytejuno.thetacore.agent.mcp.MCP_OAUTH_REDIRECT))
-            } else Row { Checkbox(noAuth, { noAuth = it; token = "" }, enabled = !busy); Text(strings.get(R.string.mcp_no_auth)) }
-            if (!oauth && !noAuth) {
-                Row { Checkbox(apiKey, { apiKey = it }, enabled = !busy); Text(strings.get(R.string.mcp_api_key)) }
-                OutlinedTextField(token, { token = it }, enabled = !busy, visualTransformation = PasswordVisualTransformation(),
-                    label = { Text(strings.get(R.string.mcp_token)) })
-                if (canReuse) Text(strings.get(R.string.mcp_reuse))
-                else Text(strings.get(R.string.mcp_new_token))
-            }
-            if (!oauth) Text(strings.get(R.string.mcp_save_notice))
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (error) Text(strings.get(if (oauth) R.string.mcp_oauth_failed else R.string.mcp_error), color = MaterialTheme.colorScheme.error)
-        }
-    }, actions = {
+        },
+        actions = {
         SettingsHintText(strings.get(R.string.mcp_notice))
         TextButton(enabled = !busy && (!replacing || confirmed) && name.isNotBlank() && destination.isNotBlank() && (oauth || noAuth || token.isNotBlank() || canReuse),
             onClick = {
