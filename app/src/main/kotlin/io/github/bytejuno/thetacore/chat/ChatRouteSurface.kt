@@ -13,7 +13,6 @@ import io.github.bytejuno.thetacore.provider.*
 import io.github.bytejuno.thetacore.sdk.ChatSurface
 import io.github.bytejuno.thetacore.sdk.ChatSurfaceState
 import io.github.bytejuno.thetacore.sdk.SlashCommand
-import io.github.bytejuno.thetacore.sdk.SlashCommandResult
 import io.github.bytejuno.thetacore.settings.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -72,12 +71,16 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         }
     }
     fun executeSlashCommand(command: SlashCommand, args: String) {
+        val session = state.sessionId ?: return
+        val version = composer.textVersion
+        fun current() = drafts.isLiveDraft(session, composer) &&
+            composer.matchesSlashInvocation(session, owner.state.value.sessionId, version)
         val currentDraft = composer.input
         val cmdCtx = createSlashCommandContext(
             sessionId = state.sessionId,
             currentDraft = currentDraft,
-            setDraft = composer::edit,
-            sendMessage = ::sendDirectText,
+            setDraft = { text -> scope.launch(Dispatchers.Main.immediate) { if (current()) composer.edit(text) } },
+            sendMessage = { text -> scope.launch(Dispatchers.Main.immediate) { if (current()) sendDirectText(text) } },
         )
         scope.launch {
             val outcome = try {
@@ -85,22 +88,10 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Throwable) {
-                error = R.string.sdk_v2_slash_command_failed
+                if (current()) error = R.string.sdk_v2_slash_command_failed
                 return@launch
             }
-            when (outcome) {
-                SlashCommandResult.Handled -> composer.edit("")
-                is SlashCommandResult.ExpandPrompt -> {
-                    composer.edit(outcome.prompt)
-                    if (outcome.autoSend && outcome.prompt.isNotBlank()) {
-                        sendDirectText(outcome.prompt)
-                    }
-                }
-                is SlashCommandResult.Message -> {
-                    pluginNotice = outcome.text
-                    composer.edit("")
-                }
-            }
+            completeSlashCommand(outcome, ::current, composer::edit, ::sendDirectText) { pluginNotice = it }
         }
     }
     fun operation(block: suspend () -> Unit) {

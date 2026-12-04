@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.sdk.*
 import kotlinx.coroutines.*
@@ -89,6 +90,57 @@ class ThetaAccessibilityService : AccessibilityService() {
         }
     }
 
+    internal fun isOwnOverlayWindow(window: AccessibilityWindowInfo?, rootPackage: String?): Boolean {
+        if (window == null) return false
+        if (window.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) return true
+        val overlayTitle = runCatching { getString(R.string.floating_progress_title) }.getOrNull()
+        val title = window.title?.toString()
+        return rootPackage == packageName && !overlayTitle.isNullOrBlank() && title == overlayTitle
+    }
+
+    private fun resolveDefaultDisplayRoots(): List<AccessibilityNodeInfo> {
+        val activeRoot = rootInActiveWindow
+        if (activeRoot != null) {
+            val activeWindow = runCatching { activeRoot.window }.getOrNull()
+            val isOverlay = try {
+                isOwnOverlayWindow(activeWindow, activeRoot.packageName?.toString())
+            } finally {
+                activeWindow?.recycle()
+            }
+            if (!isOverlay) return listOf(activeRoot)
+            activeRoot.recycle()
+        }
+        val allWindows = runCatching { windows }.getOrNull().orEmpty()
+        if (allWindows.isEmpty()) return emptyList()
+        var bestRoot: AccessibilityNodeInfo? = null
+        var bestScore = Int.MIN_VALUE
+        try {
+            for (window in allWindows) {
+                if (window.displayId != Display.DEFAULT_DISPLAY && window.displayId != Display.INVALID_DISPLAY) continue
+                if (window.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue
+                val candidateRoot = runCatching { window.root }.getOrNull() ?: continue
+                if (isOwnOverlayWindow(window, candidateRoot.packageName?.toString())) {
+                    candidateRoot.recycle()
+                    continue
+                }
+                val score = (if (window.type == AccessibilityWindowInfo.TYPE_APPLICATION) 10_000 else 0) +
+                    (if (window.isActive) 1_000 else 0) +
+                    (if (window.isFocused) 500 else 0) +
+                    window.layer
+                if (score > bestScore) {
+                    bestRoot?.recycle()
+                    bestRoot = candidateRoot
+                    bestScore = score
+                } else {
+                    candidateRoot.recycle()
+                }
+            }
+        } finally {
+            allWindows.forEach { it.recycle() }
+        }
+        return listOfNotNull(bestRoot)
+    }
+
     internal suspend fun collectCompactTree(
         maxNodes: Int = SCREEN_NODE_LIMIT,
         observationId: String? = null,
@@ -97,12 +149,25 @@ class ThetaAccessibilityService : AccessibilityService() {
         require(displayId >= Display.DEFAULT_DISPLAY)
         val selectedWindows = if (displayId == Display.DEFAULT_DISPLAY) emptyList() else {
             val all = windowsOnAllDisplays
-            val selected = all.get(displayId).orEmpty().filter { it.displayId == displayId }
+            val selected = all.get(displayId).orEmpty().filter {
+                it.displayId == displayId && it.type != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY
+            }
             for (i in 0 until all.size()) all.valueAt(i).forEach { if (it !in selected) it.recycle() }
             selected
         }
-        val roots = if (displayId == Display.DEFAULT_DISPLAY) listOfNotNull(rootInActiveWindow)
-            else selectedWindows.mapNotNull { it.root }
+        val roots = if (displayId == Display.DEFAULT_DISPLAY) {
+            resolveDefaultDisplayRoots()
+        } else {
+            selectedWindows.mapNotNull { window ->
+                val candidate = window.root ?: return@mapNotNull null
+                if (isOwnOverlayWindow(window, candidate.packageName?.toString())) {
+                    candidate.recycle()
+                    null
+                } else {
+                    candidate
+                }
+            }
+        }
         if (roots.isEmpty()) { selectedWindows.forEach { it.recycle() }; return@withContext null }
         val nodes = mutableListOf<ScreenNode>()
         val activePath = Collections.newSetFromMap(IdentityHashMap<AccessibilityNodeInfo, Boolean>())
@@ -113,6 +178,7 @@ class ThetaAccessibilityService : AccessibilityService() {
         fun traverse(
             node: AccessibilityNodeInfo,
             depth: Int,
+            rootPackage: String,
             clickableAncestor: ScreenBounds?,
             longClickableAncestor: ScreenBounds?,
             scrollableAncestor: ScreenBounds?,
@@ -124,8 +190,9 @@ class ThetaAccessibilityService : AccessibilityService() {
             try {
                 visited++
                 val pkg = node.packageName?.toString().orEmpty()
-                // Skip Theta's own floating overlay if it ever appears as an active subtree.
-                if (pkg == ownPackage && depth > 0) return
+                // Skip Theta's own floating overlay only if it appears inside another app's tree;
+                // when Theta's own Activity window is active, traverse its full UI hierarchy normally.
+                if (rootPackage.isNotEmpty() && rootPackage != ownPackage && pkg == ownPackage && depth > 0) return
                 val rect = Rect()
                 node.getBoundsInScreen(rect)
                 val left = rect.left.coerceAtLeast(0)
@@ -184,7 +251,7 @@ class ThetaAccessibilityService : AccessibilityService() {
                     }
                     val child = runCatching { node.getChild(i) }.getOrNull() ?: continue
                     try {
-                        traverse(child, depth + 1, clickTarget, longClickTarget, scrollTarget)
+                        traverse(child, depth + 1, rootPackage, clickTarget, longClickTarget, scrollTarget)
                     } finally {
                         child.recycle()
                     }
@@ -195,7 +262,9 @@ class ThetaAccessibilityService : AccessibilityService() {
         }
 
         try {
-            roots.forEach { traverse(it, 0, null, null, null) }
+            roots.forEach { root ->
+                traverse(root, 0, root.packageName?.toString().orEmpty(), null, null, null)
+            }
             compactScreenTreeWithNodes(nodes, truncated, maxNodes, observationId)
         } finally {
             roots.forEach { it.recycle() }

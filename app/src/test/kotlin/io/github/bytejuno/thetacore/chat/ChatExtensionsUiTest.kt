@@ -39,6 +39,20 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [33], qualifiers = "en-w360dp-h760dp-mdpi")
 class ChatExtensionsUiTest {
+    @Test fun delayedSlashResultsPreserveEditedOrSwitchedDrafts() {
+        for (result in listOf(SlashCommandResult.Handled, SlashCommandResult.message("notice"),
+            SlashCommandResult.expandPrompt("expanded", autoSend = true))) {
+            for (switchSession in listOf(true, false)) {
+                val draft = ChatComposerDraft("/run")
+                val version = draft.textVersion
+                val selected = if (switchSession) "other" else "original"
+                if (!switchSession) draft.edit("new text")
+                completeSlashCommand(result, { draft.matchesSlashInvocation("original", selected, version) },
+                    draft::edit, { error("stale send") }, { error("stale notice") })
+                assertEquals(if (switchSession) "/run" else "new text", draft.input)
+            }
+        }
+    }
 
     @get:Rule
     val rule = createEmptyComposeRule()

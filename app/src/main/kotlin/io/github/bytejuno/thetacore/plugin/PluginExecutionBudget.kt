@@ -57,6 +57,7 @@ internal class PluginExecutionBudget(
         val ownerChild: kotlinx.coroutines.CompletableJob,
         val onCancel: () -> Unit,
         val onExit: () -> Unit,
+        val hostOrchestration: Boolean = false,
     ) {
         val actualExited = CompletableDeferred<Unit>()
         val cancellationDelivered = CompletableDeferred<Unit>()
@@ -97,13 +98,22 @@ internal class PluginExecutionBudget(
     }
 
     @OptIn(InternalCoroutinesApi::class)
-    fun reserve(pluginId: String, owner: CoroutineScope, onCancel: () -> Unit, onExit: () -> Unit): Lease? = synchronized(lock) {
+    fun reserve(pluginId: String, owner: CoroutineScope, onCancel: () -> Unit, onExit: () -> Unit): Lease? =
+        reserveInternal(pluginId, owner, onCancel, onExit, false)
+
+    /** Only concrete host delegation tools use this path; no arbitrary plugin body runs here. */
+    fun reserveHostOrchestration(pluginId: String, owner: CoroutineScope, onCancel: () -> Unit, onExit: () -> Unit): Lease? =
+        reserveInternal(pluginId, owner, onCancel, onExit, true)
+
+    @OptIn(InternalCoroutinesApi::class)
+    private fun reserveInternal(pluginId: String, owner: CoroutineScope, onCancel: () -> Unit, onExit: () -> Unit,
+        hostOrchestration: Boolean): Lease? = synchronized(lock) {
         val ownerJob = requireNotNull(owner.coroutineContext[Job]) { "Owner scope requires a Job" }
-        if (closed || !ownerJob.isActive || !hasCapacity(pluginId)) return null
+        if (closed || !ownerJob.isActive || (!hostOrchestration && !hasCapacity(pluginId))) return null
         // Only the host bridge is parented to owner. Direct parenting of the execution job would
         // run arbitrary plugin cancellation handlers on the thread calling owner.cancel().
         val bridge = Job(ownerJob)
-        val lease = Lease(pluginId, Job(), bridge, onCancel, onExit)
+        val lease = Lease(pluginId, Job(), bridge, onCancel, onExit, hostOrchestration)
         active += lease
         // Keep the owner subtree incomplete until actual exit, even after owner cancellation.
         // This host-only waiter never receives plugin code or its cancellation handlers.
@@ -137,6 +147,20 @@ internal class PluginExecutionBudget(
                 lease.pendingAction = null
                 lease.executionExited = true
                 releaseIfFinished(lease)
+                return@forEach
+            }
+            if (lease.hostOrchestration) {
+                lease.pendingAction = null
+                val task = CoroutineScope(lease.execution + Dispatchers.Default).launch {
+                    if (synchronized(lock) { !lease.cancelRequested }) action()
+                }
+                task.invokeOnCompletion {
+                    lease.execution.complete()
+                    synchronized(lock) {
+                        lease.executionExited = true
+                        releaseIfFinished(lease)
+                    }
+                }
                 return@forEach
             }
             try {
@@ -177,7 +201,8 @@ internal class PluginExecutionBudget(
     fun isClosed(): Boolean = synchronized(lock) { closed }
 
     private fun hasCapacity(pluginId: String) =
-        active.size < processSlots && active.count { it.pluginId == pluginId } < perPluginSlots
+        active.count { !it.hostOrchestration } < processSlots &&
+            active.count { !it.hostOrchestration && it.pluginId == pluginId } < perPluginSlots
 
     /** Observe admission without reserving a slot or missing a concurrent release. */
     suspend fun awaitCapacity(pluginId: String): Boolean {

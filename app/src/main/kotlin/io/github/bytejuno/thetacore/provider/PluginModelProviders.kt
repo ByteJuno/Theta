@@ -84,16 +84,11 @@ internal data class ResolvedPluginProvider(
 
 /** Deterministic valid profile ID (`[A-Za-z0-9._-]{1,64}`) for a plugin-registered [SdkModelProvider]. */
 internal fun pluginModelProviderId(pluginId: String, extensionId: String): String {
-    val raw = "$pluginId/$extensionId"
-    val sanitized = raw.replace(Regex("[^A-Za-z0-9._-]"), "_")
-    val candidate = "plugin.$sanitized"
-    if (candidate.length <= 64 && validProfileId(candidate)) return candidate
-    val hash = MessageDigest.getInstance("SHA-256")
-        .digest(raw.toByteArray(Charsets.UTF_8))
-        .take(8)
-        .joinToString("") { "%02x".format(it) }
-    val prefix = sanitized.take(40).trimEnd('_', '.', '-').ifEmpty { "provider" }
-    return "plugin.$prefix.$hash"
+    // Hash a length-prefixed tuple, before any lossy display sanitization. The profile
+    // key remains stable across ordering/restarts and fits the existing 64-char contract.
+    val raw = "${pluginId.length}:$pluginId${extensionId.length}:$extensionId"
+    val digest = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
+    return "plugin." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(digest)
 }
 
 internal interface PluginModelSelectionStore {

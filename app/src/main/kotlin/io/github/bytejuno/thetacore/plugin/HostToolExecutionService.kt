@@ -255,7 +255,7 @@ internal class HostToolExecutionService(
         }
         var invocation: PluginInvocation? = null
         val executionDomain = entry.definition.builtinToolKey ?: entry.definition.owner
-        val reservation = budget.reserve(executionDomain, owner,
+        val reservation = reserveToolExecution(budget, entry.tool, executionDomain, owner,
             onCancel = { invocation?.cancel() }, onExit = {})
             ?: return@withGate Mutation.Blocked("Execution capacity unavailable")
         val claimed = try {

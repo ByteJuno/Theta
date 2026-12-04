@@ -76,6 +76,10 @@ internal class OverlayGlowWindow(private val context: Context) {
 }
 
 internal class OverlayGlowView(context: Context) : View(context) {
+    init {
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+    }
+
     private val colors = intArrayOf(
         Color.rgb(122, 184, 255), // soft sky blue
         Color.rgb(181, 156, 255), // lavender

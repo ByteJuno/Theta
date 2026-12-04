@@ -179,17 +179,25 @@ internal class SubagentTemplateTool(
     private val template: SubagentTemplate,
     private val bridgeProvider: () -> SessionBridge,
 ) : Tool {
-    override val id: String = template.id
+    // Captured while registration reads spec on the bounded metadata worker. The host
+    // orchestration coroutine must never invoke plugin template getters.
+    private data class TemplateSnapshot(val id: String, val name: String, val description: String,
+        val system: String, val provider: String?, val model: String?, val tools: Set<String>?,
+        val reasoning: String?, val steps: Int?)
+    private val captured by lazy { TemplateSnapshot(template.id, template.displayName, template.description,
+        template.systemPrompt, template.preferredProviderId, template.preferredModelId,
+        template.allowedTools?.toSet(), template.reasoningLevel, template.maxSteps) }
+    override val id: String get() = captured.id
 
-    override val spec: ToolSpec = ToolSpec(
-        name = "subagent_${template.id}",
-        description = "${template.displayName}: ${template.description}",
+    override val spec: ToolSpec by lazy { ToolSpec(
+        name = "subagent_${captured.id}",
+        description = "${captured.name}: ${captured.description}",
         inputSchema = buildJsonObject {
             put("type", "object")
             putJsonObject("properties") {
                 putJsonObject("prompt") {
                     put("type", "string")
-                    put("description", "Task instructions for subagent ${template.displayName}.")
+                    put("description", "Task instructions for subagent ${captured.name}.")
                 }
                 putJsonObject("max_steps") {
                     put("type", "integer")
@@ -212,7 +220,7 @@ internal class SubagentTemplateTool(
         },
         risk = ToolRisk.WRITE,
         parallelSafe = true,
-    )
+    ) }
 
     override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult {
         val prompt = args["prompt"]?.jsonPrimitive?.contentOrNull?.trim()
@@ -220,13 +228,13 @@ internal class SubagentTemplateTool(
             return ToolResult(text = "Prompt is required.", isError = true, effect = ToolEffect.NONE)
         }
         val req = subagentTask(prompt) {
-            templateId = template.id
-            systemPrompt = template.systemPrompt
-            providerId = template.preferredProviderId
-            modelId = template.preferredModelId
-            allowedTools = template.allowedTools
-            reasoningLevel = template.reasoningLevel
-            maxSteps = args["max_steps"]?.jsonPrimitive?.intOrNull ?: template.maxSteps
+            templateId = captured.id
+            systemPrompt = captured.system
+            providerId = captured.provider
+            modelId = captured.model
+            allowedTools = captured.tools
+            reasoningLevel = captured.reasoning
+            maxSteps = args["max_steps"]?.jsonPrimitive?.intOrNull ?: captured.steps
             parentSessionId = env.sessionId
             inputBlobs = parseBlobs(args["input_blobs"] as? JsonArray)
         }

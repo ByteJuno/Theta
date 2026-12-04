@@ -19,6 +19,8 @@ import io.github.bytejuno.thetacore.sdk.ToolResult
 import io.github.bytejuno.thetacore.sdk.ToolResultHookContext
 import io.github.bytejuno.thetacore.sdk.ToolSpec
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -39,8 +41,22 @@ internal data class BoundAgentHook(
 internal class HostAgentHookRegistry(
     private val provider: () -> List<BoundAgentHook>,
     private val isRecoveryMode: () -> Boolean = { false },
+    private val timeoutMillis: Long = 5_000,
     private val onHookError: (pluginId: String, hookId: String, error: Throwable) -> Unit = { _, _, _ -> },
 ) : AgentRunHooks {
+
+    private suspend fun <T> invokeHook(action: suspend () -> T): T = withContext(Dispatchers.IO) {
+        ensureActive()
+        val worker = PluginWorker("theta-agent-hook", PluginWorkerPools.hooks, action)
+        var finished = false
+        try {
+            val result = worker.await(timeoutMillis) ?: error("Agent hook timed out")
+            finished = true
+            result.getOrThrow()
+        } finally {
+            if (!finished) PluginWorker("theta-cancel-hook", PluginWorkerPools.cleanup) { worker.cancel() }
+        }
+    }
 
     fun activeHooks(): List<BoundAgentHook> {
         if (isRecoveryMode()) return emptyList()
@@ -69,7 +85,7 @@ internal class HostAgentHookRegistry(
                 override val request = SdkProtocolBridge.toSdkChatRequest(current)
             }
             val patch = try {
-                hook.beforeModelRequest(ctx)
+                invokeHook { hook.beforeModelRequest(ctx) }
             } catch (error: Throwable) {
                 currentCoroutineContext().ensureActive()
                 onHookError(pluginId, hook.id, error)
@@ -111,7 +127,7 @@ internal class HostAgentHookRegistry(
                 override val args: JsonObject = currentArgs
             }
             val decision = try {
-                hook.beforeToolCall(ctx)
+                invokeHook { hook.beforeToolCall(ctx) }
             } catch (error: Throwable) {
                 currentCoroutineContext().ensureActive()
                 onHookError(pluginId, hook.id, error)
@@ -167,7 +183,7 @@ internal class HostAgentHookRegistry(
                 override val result: ToolResult = currentSdk
             }
             val updated = try {
-                hook.afterToolCall(ctx)
+                invokeHook { hook.afterToolCall(ctx) }
             } catch (error: Throwable) {
                 currentCoroutineContext().ensureActive()
                 onHookError(pluginId, hook.id, error)
@@ -212,7 +228,7 @@ internal class HostAgentHookRegistry(
                 override val contextWindowTokens: Long? = contextWindowTokens
             }
             val summary = try {
-                hook.onCompactContext(ctx)
+                invokeHook { hook.onCompactContext(ctx) }
             } catch (error: Throwable) {
                 currentCoroutineContext().ensureActive()
                 onHookError(pluginId, hook.id, error)
@@ -250,7 +266,7 @@ internal class HostAgentHookRegistry(
                     override val args: JsonObject = currentArgs
                 }
                 val decision = try {
-                    hook.beforeToolCall(ctx)
+                    invokeHook { hook.beforeToolCall(ctx) }
                 } catch (error: Throwable) {
                     currentCoroutineContext().ensureActive()
                     onHookError(pluginId, hook.id, error)
@@ -274,7 +290,7 @@ internal class HostAgentHookRegistry(
                     override val result: ToolResult = currentResult
                 }
                 val rewritten = try {
-                    hook.afterToolCall(ctx)
+                    invokeHook { hook.afterToolCall(ctx) }
                 } catch (error: Throwable) {
                     currentCoroutineContext().ensureActive()
                     onHookError(pluginId, hook.id, error)

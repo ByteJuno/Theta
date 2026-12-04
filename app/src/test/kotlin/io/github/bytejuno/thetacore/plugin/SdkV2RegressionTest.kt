@@ -19,6 +19,53 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SdkV2RegressionTest {
+    @Test fun providerSelectionSurvivesCollidingLegacyNamesAndReordering(): Unit = runBlocking {
+        fun provider(plugin: String, extension: String) = BoundModelProvider(plugin, object : ModelProvider {
+            override val id = extension
+            override val displayName = plugin
+            override suspend fun listModels(auth: Credentials) = listOf(modelInfo("shared"))
+            override fun chat(request: ChatRequest, auth: Credentials) = modelEventFlow { }
+        })
+        val first = provider("a_b", "c")
+        val second = provider("a", "b_c")
+        val store = MemoryPluginModelSelectionStore()
+        val registry = PluginModelProviderRegistry({ listOf(first, second) }, store)
+        registry.refresh()
+        assertNotEquals(first.providerId, second.providerId)
+        val selected = ModelRef(first.providerId, "shared")
+        registry.selectPluginModel(selected)
+        val registeredAfterRestart = listOf(provider("a", "b_c"), provider("a_b", "c"))
+        val reopened = PluginModelProviderRegistry({ registeredAfterRestart }, store)
+        reopened.refresh()
+        assertEquals(2, reopened.providers.value.size)
+        assertEquals(selected, reopened.mergeCatalog(ProviderCatalog()).bindings.activeChatModelRef)
+    }
+
+    @Test fun blockedHookTimesOutAndLaterHookRunsBeforeActualExit(): Unit = runBlocking {
+        val release = java.util.concurrent.CountDownLatch(1)
+        val entered = CompletableDeferred<Unit>()
+        val errors = mutableListOf<Throwable>()
+        val blocked = object : AgentHook {
+            override val id = "a"
+            override suspend fun onCompactContext(ctx: ContextCompactionHookContext): String {
+                entered.complete(Unit)
+                release.await()
+                return "late"
+            }
+        }
+        val next = object : AgentHook {
+            override val id = "b"
+            override suspend fun onCompactContext(ctx: ContextCompactionHookContext) = "next"
+        }
+        val registry = HostAgentHookRegistry({ listOf(BoundAgentHook("p", blocked), BoundAgentHook("p", next)) },
+            timeoutMillis = 300, onHookError = { _, _, error -> errors += error })
+        try {
+            val result = registry.onCompactContext(RunIdentity("c", "s", "r"), emptyList(), "ref", "goal", null)
+            assertTrue(entered.isCompleted)
+            assertEquals("next", result)
+            assertEquals(1, errors.size)
+        } finally { release.countDown() }
+    }
     @Test fun providerBindingsSurviveRepeatedWireIdsAndSqliteReopen(): Unit = runBlocking {
         val root = Files.createTempDirectory("sdk-bindings").toFile()
         val calls = (0..1).map { turn ->
@@ -171,7 +218,7 @@ class SdkV2RegressionTest {
         assertEquals(2, SdkProtocolBridge.applyPatch(base, modelRequestPatch { messages = pair }).messages.size)
     }
 
-    @Test fun hookTimeoutIsIsolatedButParentCancellationPropagates() = runTest {
+    @Test fun hookTimeoutIsIsolatedButParentCancellationPropagates() = runBlocking {
         var later = 0
         val errors = mutableListOf<Throwable>()
         val registry = HostAgentHookRegistry({ listOf(
@@ -182,10 +229,11 @@ class SdkV2RegressionTest {
         ) }, onHookError = { _, _, error -> errors += error })
         registry.beforeModelRequest(RunIdentity("c", "s", "r"), 0, io.github.bytejuno.thetacore.agent.protocol.chatRequest("m"))
         assertEquals(1, later); assertEquals(1, errors.size); assertTrue(currentCoroutineContext().isActive)
+        val entered = CompletableDeferred<Unit>()
         val blocked = HostAgentHookRegistry({ listOf(BoundAgentHook("p", object : AgentHook { override val id = "cancel"
-            override suspend fun beforeModelRequest(context: ModelRequestHookContext): ModelRequestPatch? { awaitCancellation() } })) })
+            override suspend fun beforeModelRequest(context: ModelRequestHookContext): ModelRequestPatch? { entered.complete(Unit); awaitCancellation() } })) })
         val job = launch { blocked.beforeModelRequest(RunIdentity("c", "s", "r"), 0, io.github.bytejuno.thetacore.agent.protocol.chatRequest("m")) }
-        runCurrent(); job.cancelAndJoin(); assertTrue(job.isCancelled)
+        entered.await(); job.cancelAndJoin(); assertTrue(job.isCancelled)
     }
 
     @Test fun queuedTemplateRevocationAndSameIdReplacementUseRegistrationIdentity(): Unit = runBlocking {

@@ -17,6 +17,7 @@ import io.github.bytejuno.thetacore.sdk.MessagePartRenderer
 import io.github.bytejuno.thetacore.sdk.protocol.Role as SdkRole
 import io.github.bytejuno.thetacore.sdk.SlashCommand
 import io.github.bytejuno.thetacore.sdk.SlashCommandContext
+import io.github.bytejuno.thetacore.sdk.SlashCommandResult
 import io.github.bytejuno.thetacore.sdk.sessionSummary
 
 internal data class SlashCommandInvocation(
@@ -54,6 +55,22 @@ internal fun parseSlashInvocation(draft: String, commands: List<SlashCommand>): 
 }
 
 internal fun buildSlashDraftText(command: SlashCommand): String = "/${command.name} "
+
+internal fun ChatComposerDraft.matchesSlashInvocation(session: String, selected: String?, version: String) =
+    session == selected && textVersion == version
+
+internal fun completeSlashCommand(outcome: SlashCommandResult,
+    current: () -> Boolean, edit: (String) -> Unit, send: (String) -> Unit, notice: (String) -> Unit) {
+    if (!current()) return
+    when (outcome) {
+        SlashCommandResult.Handled -> edit("")
+        is SlashCommandResult.Message -> { notice(outcome.text); edit("") }
+        is SlashCommandResult.ExpandPrompt -> {
+            edit(outcome.prompt)
+            if (outcome.autoSend && outcome.prompt.isNotBlank()) send(outcome.prompt)
+        }
+    }
+}
 
 internal fun createSlashCommandContext(
     sessionId: String?,
