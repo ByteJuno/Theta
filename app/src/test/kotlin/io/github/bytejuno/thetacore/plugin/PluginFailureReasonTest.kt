@@ -85,15 +85,22 @@ class PluginFailureReasonTest {
         assertEquals(1, input.read())
     }
 
-    @Test fun signerMismatchIsTypedAtTheTrustBoundary() {
+    @Test fun copyTimeSignerMutationIsTypedAsSignerMismatchWhileCrossSignerUpdateSucceeds() {
         val root = Files.createTempDirectory("theta-signer-reason").toFile()
         try {
+            var current = PluginSigners(listOf("a".repeat(64)))
+            val store = fixturePluginStore(root, root.resolve("cache"), PluginSignatureVerifier { current })
+            val stage = store.stage(apk().inputStream())
+            current = PluginSigners(listOf("b".repeat(64)))
+            val failure = assertThrows(PluginPackageException::class.java) { store.install(stage) }
+            assertEquals(PluginFailureReason.SIGNER_MISMATCH, failure.reason)
+            // Updating with a different signer succeeds when staged and copied consistently.
             val trust = PluginTrustStore(root)
             trust.bindConfirmed("test.reason", PluginSigners(listOf("a".repeat(64))))
-            val failure = assertThrows(PluginPackageException::class.java) {
-                trust.requireMatch("test.reason", PluginSigners(listOf("b".repeat(64))))
-            }
-            assertEquals(PluginFailureReason.SIGNER_MISMATCH, failure.reason)
+            trust.bindConfirmed("test.reason", PluginSigners(listOf("b".repeat(64))))
+            assertEquals(PluginSigners(listOf("b".repeat(64))), trust.read("test.reason"))
+            trust.bindConfirmed("test.reason", PluginSigners.UNSIGNED)
+            assertEquals(PluginSigners.UNSIGNED, trust.read("test.reason"))
         } finally { deleteFixtureRoot(root) }
     }
 }

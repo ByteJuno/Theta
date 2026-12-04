@@ -555,7 +555,7 @@ class Observations(unittest.TestCase):
             with self.assertRaises(ReachedRestore):
                 em.run('host.apk', 'probe.apk', 'hello.apk')
 
-    def rejection(self, text, trust):
+    def rejection(self, text):
         run = sig.Acceptance.__new__(sig.Acceptance)
         run.lc = Mock()
         run.lc.events.return_value = []
@@ -565,13 +565,13 @@ class Observations(unittest.TestCase):
                 raise RuntimeError('no specific rejection observed')
             return result
         run.lc.wait.side_effect = wait
-        run.report = {'verified_artifacts': {'other-v2': {'manifest': {'id': 'test.fixture'}}}}
+        run.report = {'verified_artifacts': {'tampered': {'manifest': {'id': 'test.fixture'}}}}
         run.artifacts = ROOT
-        run.current = 'different-signer-update'
+        run.current = 'byte-tampered'
         run.observations = []
         run.screen = lambda: [ET.Element('node', text=text)]
         run.snapshot = Mock()
-        run.reject('other-v2', trust=trust)
+        run.reject('tampered')
         return run.observations[0]['rejection']
 
     def test_signature_entry_finds_version_between_list_ends(self):
@@ -599,26 +599,69 @@ class Observations(unittest.TestCase):
             node = lifecycle.text('Fixture · 1.0')
             self.assertEqual('Fixture · 1.0', node.get('text'))
 
-    def test_localized_signer_mismatch_is_specific(self):
-        for locale in ('values', 'values-zh'):
-            text = resource(locale, 'failure_signer_mismatch')
-            with self.subTest(locale=locale):
-                self.assertEqual(text, self.rejection(text, trust=True))
-
     def test_localized_signature_invalid_is_specific(self):
         for locale in ('values', 'values-zh'):
             text = resource(locale, 'failure_signature_invalid')
             with self.subTest(locale=locale):
-                self.assertEqual(text, self.rejection(text, trust=False))
+                self.assertEqual(text, self.rejection(text))
 
     def test_unrelated_errors_and_wrong_reason_do_not_pass(self):
         for locale in ('values', 'values-zh'):
-            for key, trust in (('operation_failed', True), ('operation_failed', False),
-                               ('failure_signature_invalid', True), ('failure_signer_mismatch', False),
-                               ('failure_digest_mismatch', True), ('failure_digest_mismatch', False)):
-                with self.subTest(locale=locale, key=key, trust=trust):
+            for key in ('operation_failed', 'failure_signer_mismatch', 'failure_digest_mismatch'):
+                with self.subTest(locale=locale, key=key):
                     with self.assertRaisesRegex(RuntimeError, 'no specific rejection'):
-                        self.rejection(resource(locale, key), trust)
+                        self.rejection(resource(locale, key))
+
+    def test_signed_and_unsigned_dialogs_match_open_plugin_resources(self):
+        open_tree = ET.parse(ROOT / 'app/src/main/res/values/open_plugin_strings.xml').getroot()
+        open_res = {n.get('name'): n.text.replace("\\'", "'") for n in open_tree}
+        digest = 'a' * 64
+        for name, signer, expected_texts in (
+            ('baseline-v1', digest, [
+                'test.fixture',
+                resource('values', 'integrity_notice'),
+                resource('values', 'signer_digest_title'),
+                digest,
+                open_res['open_signer_update_notice'],
+            ]),
+            ('unsigned', None, [
+                'test.fixture',
+                open_res['open_signer_status_unsigned_title'],
+                open_res['open_signer_unsigned_notice'],
+            ]),
+        ):
+            with self.subTest(name=name):
+                run = sig.Acceptance.__new__(sig.Acceptance)
+                run.lc = Mock()
+                run.lc.matching.side_effect = lambda label, pred, texts=expected_texts: next(
+                    ET.Element('node', text=t) for t in texts if pred(t)
+                )
+                run.report = {'verified_artifacts': {
+                    name: {'manifest': {'id': 'test.fixture', 'version': '2.0'}, 'signer_sha256': signer}
+                }}
+                run.current = name
+                run.observations = []
+                run.snapshot = Mock()
+                run.fingerprint_dialog(name)
+                self.assertEqual(1, len(run.observations))
+                self.assertEqual(signer, run.observations[0]['expected_fingerprint'])
+
+    def test_open_acceptance_cases_allow_unsigned_and_cross_signer_while_rejecting_tampered(self):
+        run = sig.Acceptance.__new__(sig.Acceptance)
+        run.lc = Mock()
+        run.em = Mock()
+        run.em.crashed.return_value = False
+        run.report = {'cases': []}
+        run.snapshot = Mock()
+        run.unsigned_install = Mock()
+        run.different_signer_upgrade = Mock()
+        run.invalid = Mock()
+        run.case('unsigned')
+        run.unsigned_install.assert_called_once_with()
+        run.case('different-signer-update')
+        run.different_signer_upgrade.assert_called_once_with()
+        run.case('byte-tampered')
+        run.invalid.assert_called_once_with('tampered')
 
     def test_version_and_restart_resources_are_specific(self):
         for key in ('failure_higher_version', 'failure_restart_pending'):
@@ -646,7 +689,7 @@ class Observations(unittest.TestCase):
 
     def test_confirmation_is_never_rejection(self):
         with self.assertRaisesRegex(RuntimeError, 'gate bypass'):
-            self.rejection('Install Fixture 2.0?', trust=True)
+            self.rejection('Install Fixture 2.0?')
 
 class ChatNavigation(unittest.TestCase):
     def plugin_header(self):

@@ -7,7 +7,6 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.security.MessageDigest;
 import java.util.Arrays;
-import java.util.Set;
 import java.util.zip.Adler32;
 import org.jf.dexlib2.Opcodes;
 import org.jf.dexlib2.dexbacked.DexBackedDexFile;
@@ -17,11 +16,6 @@ import org.jf.dexlib2.writer.pool.DexPool;
 /** Pinned Android apksig and BSD dexlib2 handle binary parsing; no plugin classes are loaded. */
 final class CodeInspection {
     private CodeInspection() {}
-    private static final Set<String> FORBIDDEN_PERMISSIONS = Set.of(
-            "android.permission.INSTALL_PACKAGES", "android.permission.DELETE_PACKAGES",
-            "android.permission.MANAGE_USERS", "android.permission.REBOOT",
-            "android.permission.WRITE_SECURE_SETTINGS", "android.permission.MASTER_CLEAR",
-            "android.permission.GRANT_RUNTIME_PERMISSIONS", "android.permission.INTERACT_ACROSS_USERS_FULL");
 
     static void androidManifest(byte[] bytes, PackageScanner.Findings findings) throws Exception {
         var parser = new AndroidBinXmlParser(ByteBuffer.wrap(bytes));
@@ -40,7 +34,6 @@ final class CodeInspection {
                         && parser.getAttributeName(i).equals("name")
                         && parser.getAttributeNamespace(i).equals("http://schemas.android.com/apk/res/android")) {
                     findings.permissions.add(value);
-                    if (FORBIDDEN_PERMISSIONS.contains(value)) findings.violations.add("FORBIDDEN_ANDROID_PERMISSION");
                 }
             }
         }

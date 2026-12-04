@@ -5,7 +5,6 @@ import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.IOException
 import java.nio.file.Files
-import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.security.MessageDigest
 import java.util.UUID
 
@@ -69,8 +68,8 @@ internal class PluginStore(
             // Keep malformed-ZIP/manifest errors specific. This is metadata parsing,
             // never a data-plugin fallback; no confirmation or code before verification.
             val manifest = readPluginManifest(file)
+            requireNoDataOwnership(filesDir, manifest.id)
             val signers = verifier.verify(file)
-            checkTrustForInstall(manifest.id, signers)
             return StagedPlugin(file, manifest, sha256(file), signers).also {
                 registered = it
                 pending[it] = ticket
@@ -88,23 +87,6 @@ internal class PluginStore(
             installPackage(staged)
         }
 
-    private fun checkTrustForInstall(id: String, signers: PluginSigners) {
-        requireNoDataOwnership(filesDir, id)
-        val bound = trust.read(id)
-        if (bound != null) {
-            trust.requireMatch(id, signers)
-        } else {
-            // Any old package tree OR retained data requires an existing binding.
-            // Never silently migrate an unsigned install or adopt orphaned data.
-            val packageDir = pluginPath(root, id)
-            val dataDir = pluginPath(data, id)
-            if (!Files.notExists(packageDir.toPath(), NOFOLLOW_LINKS) ||
-                !Files.notExists(dataDir.toPath(), NOFOLLOW_LINKS)) {
-                throw PluginPackageException("Missing signer binding for $id; clear-data uninstall required", PluginFailureReason.SIGNER_BINDING_MISSING)
-            }
-        }
-    }
-
     private fun installPackage(staged: StagedPlugin): InstalledPlugin {
         val manifest = staged.manifest
         checkId(manifest.id)
@@ -113,10 +95,11 @@ internal class PluginStore(
         if (highest != null && manifest.versionCode <= highest) {
             throw PluginPackageException("Install requires a higher version than $highest", PluginFailureReason.HIGHER_VERSION_REQUIRED)
         }
-        checkTrustForInstall(manifest.id, staged.signers)
-        // Confirmation pins trust before creating any published APK. Failed first
-        // publication may retain this binding; only the same signer can retry.
-        trust.bindConfirmed(manifest.id, staged.signers)
+        // Ensure code publication ownership exists before writing any publication journal,
+        // without clobbering a prior version's signer metadata if an update publication fails.
+        if (runCatching { trust.read(manifest.id) }.getOrNull() == null) {
+            trust.bindConfirmed(manifest.id, staged.signers)
+        }
         val dir = publication.publish(manifest.id, manifest.versionCode,
             write = { temp ->
                 // Read-only before writing dex; only a verified complete directory is published.
@@ -128,26 +111,27 @@ internal class PluginStore(
                 if (sha256(temp) != staged.sha256) throw PluginPackageException("Package changed while installing", PluginFailureReason.PACKAGE_DIGEST_MISMATCH)
                 val copiedSigners = verifier.verify(temp)
                 if (copiedSigners != staged.signers) throw PluginPackageException("Package signers changed while installing", PluginFailureReason.SIGNER_MISMATCH)
-                trust.requireMatch(manifest.id, copiedSigners)
                 if (readPluginManifest(temp) != manifest) {
                     throw PluginPackageException("Package manifest changed while installing")
                 }
             }, beforeMove = { requireNoDataOwnership(filesDir, manifest.id) },
         )
+        // Refresh recorded signer metadata to the newly published version (signed or unsigned).
+        trust.bindConfirmed(manifest.id, staged.signers)
         val target = pluginPath(dir, "plugin.apk")
         return InstalledPlugin(target, manifest)
     }
 
-    /** Re-check at the actual class-loader boundary, including enable-after-restore. */
-    fun verifyForLoad(installed: InstalledPlugin) {
+    /** Re-check package integrity at the actual class-loader boundary, including enable-after-restore. */
+    fun verifyForLoad(installed: InstalledPlugin): PluginSigners {
         val manifest = installed.manifest
         checkId(manifest.id)
         requireNoDataOwnership(filesDir, manifest.id)
         val expected = pluginPath(root, "${manifest.id}/${manifest.versionCode}/plugin.apk")
         if (installed.apk.absoluteFile != expected.absoluteFile) throw PluginPackageException("Unexpected package path")
         val signers = verifier.verify(expected)
-        trust.requireMatch(manifest.id, signers)
         if (readPluginManifest(expected) != manifest) throw PluginPackageException("Installed manifest changed")
+        return signers
     }
 
     /** Published versions of one ID, lowest first. */
@@ -157,9 +141,13 @@ internal class PluginStore(
             .mapNotNull { it.name.toLongOrNull() }.sorted()
     }
 
-    fun verifyVersion(id: String, version: Long) {
+    fun verifyVersion(id: String, version: Long): PluginSigners {
         val apk = pluginPath(root, "$id/$version/plugin.apk")
-        verifyForLoad(InstalledPlugin(apk, readPluginManifest(apk)))
+        return verifyForLoad(InstalledPlugin(apk, readPluginManifest(apk)))
+    }
+
+    fun recordSigners(id: String, signers: PluginSigners) {
+        trust.bindConfirmed(id, signers)
     }
 
     fun deleteVersion(id: String, version: Long) {
