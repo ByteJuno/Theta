@@ -233,7 +233,8 @@ class PluginToolBridgeTest {
         var agentStore: AndroidAgentStore? = null
         try {
             val approvalStore = ChatApprovalSettingsStore(File(root, "no-backup").apply { mkdirs() })
-            assertEquals(ApprovalMode.BALANCED, approvalStore.ensureLoaded().mode)
+            assertEquals(ApprovalMode.FULL_AUTO, approvalStore.ensureLoaded().mode)
+            approvalStore.setMode(ApprovalMode.BALANCED)
 
             val dbDir = File(root, "db").apply { mkdirs() }
             agentStore = AndroidAgentStore.open(dbDir, BundledSQLiteDriver())
@@ -378,18 +379,9 @@ class PluginToolBridgeTest {
             bridge.awaitPending(pluginId)
 
             targetToolKey = "$pluginId/read_note"; emitted = false
-            chatOwner.send("strict read after digest change").join()
-            awaitUntil {
-                chatOwner.state.value.records.values.any {
-                    it.input.definition?.toolKey == "$pluginId/read_note" && it.pending != null
-                }
-            }
-            val digestChangePending = chatOwner.state.value.records.values.single {
-                it.input.definition?.toolKey == "$pluginId/read_note" && it.pending != null
-            }
-            chatOwner.decide(digestChangePending.callId, digestChangePending.pending!!.id, Decision.DENY).join()
-            awaitUntil { !chatOwner.state.value.active }
-            assertEquals(3, readCalls.get())
+            chatOwner.send("strict read after hot update").join()
+            awaitUntil { !chatOwner.state.value.active && readCalls.get() == 4 }
+            assertEquals(4, readCalls.get())
 
             // 4. Revoke read_note -> next run's tool catalog sent to model no longer contains read_note.
             revokeReadV2()

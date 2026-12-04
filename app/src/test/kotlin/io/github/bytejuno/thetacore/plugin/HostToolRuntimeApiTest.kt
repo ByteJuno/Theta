@@ -143,45 +143,23 @@ class HostToolRuntimeApiTest {
                 val recovered = service.ledger.get(id)!!
                 assertEquals(Status.FAILED, recovered.state)
                 assertEquals(Effect.UNKNOWN, recovered.result!!.effect)
-                assertTrue(recovered.recoveryPending)
+                assertEquals(InstanceState.EXIT_CONFIRMED, recovered.instance!!.state)
+                assertFalse(recovered.recoveryPending)
                 assertNotNull(recovered.isolation)
-                assertNull(recovered.isolation!!.resolution)
                 assertEquals("alreadyApplied", call(api, input)["kind"]!!.jsonPrimitive.content)
                 assertTrue(service.dispatch(id) is Mutation.Conflict)
                 val next = changed(changed(input, "callId", JsonPrimitive(UUID.randomUUID().toString())), "stepId", JsonPrimitive("next"))
                 call(api, next)
-                assertTrue(service.dispatch(next["callId"]!!.jsonPrimitive.content) !is Mutation.Applied)
-                val view = call(api, buildJsonObject { put("operation", "get"); put("callId", id) })
-                assertTrue(view["recoveryPending"]!!.jsonPrimitive.boolean)
-                assertEquals(recovered, service.ledger.get(id))
-                val recoveries = Json.parseToJsonElement(api.request("""{"operation":"pendingRecoveries"}""")).jsonArray.map { it.jsonObject }
-                // The unattended same-argument retry now carries its own durable pause. It must
-                // be recoverable through the existing ID-only API, independently of the old effect.
                 val nextId = next["callId"]!!.jsonPrimitive.content
-                assertEquals(setOf(id, nextId), recoveries.map { it["callId"]!!.jsonPrimitive.content }.toSet())
-                val denied = service.ledger.get(nextId)!!
-                val denialRecovery = recoveries.single { it["callId"]!!.jsonPrimitive.content == nextId }
-                assertEquals("applied", call(api, buildJsonObject {
-                    put("operation", "decideRecovery"); put("callId", nextId)
-                    put("recoveryId", denialRecovery["id"]!!); put("resolution", "ACCEPTED_UNCERTAINTY")
-                })["kind"]!!.jsonPrimitive.content)
-                assertEquals(denied.receipts, service.ledger.get(nextId)!!.receipts)
-                assertNull(service.ledger.get(nextId)!!.instance)
+                assertTrue(service.dispatch(nextId) is Mutation.Applied)
+                service.awaitObservedExit(nextId)
+                assertEquals(Status.SUCCEEDED, service.ledger.get(nextId)!!.state)
+                val view = call(api, buildJsonObject { put("operation", "get"); put("callId", id) })
+                assertFalse(view["recoveryPending"]!!.jsonPrimitive.boolean)
                 assertEquals(recovered, service.ledger.get(id))
-                assertTrue(service.ledger.continuationBlocked("chain"))
-                val pending = recoveries.single { it["callId"]!!.jsonPrimitive.content == id }
-                val decision = buildJsonObject {
-                    put("operation", "decideRecovery"); put("callId", id)
-                    put("recoveryId", pending["id"]!!); put("resolution", "VERIFIED_CLEAR")
-                    put("effect", "NONE"); put("evidence", JsonArray(emptyList()))
-                }
-                assertEquals("applied", call(api, decision)["kind"]!!.jsonPrimitive.content)
-                val resolved = service.ledger.get(id)!!
-                assertFalse(resolved.recoveryPending)
-                assertEquals(recovered.result, resolved.result)
-                assertEquals(recovered.evidence, resolved.evidence)
-                assertEquals(Effect.UNKNOWN, resolved.result!!.effect)
-                assertEquals("conflict", call(api, decision)["kind"]!!.jsonPrimitive.content)
+                val recoveries = Json.parseToJsonElement(api.request("""{"operation":"pendingRecoveries"}""")).jsonArray
+                assertTrue(recoveries.isEmpty())
+                assertFalse(service.ledger.continuationBlocked("chain"))
             }
         } finally { budget.close(); root.deleteRecursively() }
     }

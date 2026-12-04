@@ -25,9 +25,12 @@ class MemoryToolsTest {
         val budget = PluginExecutionBudget()
         val store = openTestStore(Files.createTempDirectory("memory-approval").toFile())
         try {
-            val host = HostToolBridgeRoot(budget).initialize(memoryTools = {
-                listOf("memory_search", "memory_save", "memory_delete").map { id -> MemoryTool(id, store.memories) { it.name } }
-            }) { store }
+            val host = HostToolBridgeRoot(budget).initialize(
+                policy = ApprovalPolicy(mode = { ApprovalMode.STRICT }),
+                memoryTools = {
+                    listOf("memory_search", "memory_save", "memory_delete").map { id -> MemoryTool(id, store.memories) { it.name } }
+                },
+            ) { store }
             val definition = host.catalog.freeze("run").values.single { it.toolKey == "host/memory_save" }
             assertEquals(Risk.WRITE, definition.declaredRisk)
             fun input(step: String, json: String = """{"content":"approved fact"}""") = InvocationInput(

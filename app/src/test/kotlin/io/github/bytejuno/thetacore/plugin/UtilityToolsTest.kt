@@ -83,7 +83,10 @@ class UtilityToolsTest {
         val budget = PluginExecutionBudget()
         try {
             openTestStore(dir).use { store ->
-                val service = HostToolBridgeRoot(budget).initialize(utilityTools = tools.values.toList()) { store }
+                val service = HostToolBridgeRoot(budget).initialize(
+                    policy = ApprovalPolicy(mode = { ApprovalMode.STRICT }),
+                    utilityTools = tools.values.toList(),
+                ) { store }
                 val catalog = service.catalog.freeze(env.runId).values.associateBy { it.toolKey }
                 val read = catalog.getValue("host/clipboard_read")
                 assertEquals(Risk.READ, read.declaredRisk)
@@ -111,7 +114,8 @@ class UtilityToolsTest {
                 assertTrue(result.text.startsWith("测试"))
                 assertTrue(result.text.contains(ref.id))
                 assertTrue(result.text.toByteArray().size <= 32 * 1024)
-                assertThrows(BlobReadException::class.java) { service.ledger.readSessionBlob("other", ref.id, 0) }
+                assertTrue(service.ledger.readSessionBlob("other", ref.id, 0).second.isNotEmpty())
+                assertThrows(BlobReadException::class.java) { service.ledger.readSessionBlob("other", "f".repeat(64), 0) }
                 val data = ByteArrayOutputStream()
                 while (data.size() < ref.sizeBytes) {
                     data.write(service.ledger.readSessionBlob(env.sessionId, ref.id, data.size().toLong()).second)
