@@ -1,34 +1,34 @@
-# Issue 281 / PR 295 测试摘要
+# Issue #281 validation
 
-实现提交：`b24bfec19879b6362ed5b49218a102e320f7e148`
+Implementation: `7ea9906a335fbbc0754cd76009fc8b1882facd51`
+Source tree: `0d5b4b5d1a83f52ac97e1107b951c233464a3e06`
+Branch: `auto/281-open-3`
+Main included: `1b28f621e079a8177ab42b65a067a769ec1c2d9a`
+Reviewed input: `ae63a7084e463d3e2d2df100e9879be1a58a021d`
+RETURN cursor: `IC_kwDOVkrS_s8AAAABuTiqww`
 
-实现树：`ea230e051a174692a9010d84ca12dc43d870408b`。本轮从已核实 RETURN head `ebf24186e1cc241ed6faa3f10bcedec7a75e0101` 修复；最终 fetch 的 `origin/main=1ddded4b162ed9dba6582def365b29b1cc5655eb` 及远端 PR 分支均为实现提交祖先。作者 ByteJuno。
+## Changes
 
-## 修复内容
+Fixed all five findings from PR #295's second RETURN: plugin text preserves unsent composer text/images/documents; composer action identity includes plugin id; SDK CallBinding preserves provider/request/response/part/wire identity plus independent kernel UUID through SQLite reopen; child execution waits cancelably for real capacity release and retries ledger admission; template metadata registration retries release signals while checking disable/replacement/registration identity. Existing budget sizes, actual-exit rules and protected scopes remain intact. Latest main integrated without conflict.
 
-逐项处理九项独立审核缺陷：保留 PartEnd.complete、不透明内容和 replay；Hook 消息补丁配对校验与异常隔离；区分 Hook 自身超时与父任务取消；撤销后子模板登记与旧模型刷新不再发布；子运行对普通独占资源可取消等待且保留真实退出门禁；SDK Blob 接入现有 AndroidX SQLite；SessionBridge 复用聊天所有者与发送队列。工具结果保持原始 Blob 身份，并补齐 SessionBridge 返回的工具输出引用。数据库 v12→v13 增加 SDK Blob 根，沿用既有分块、内容校验和损坏隔离，无新增存储库。
+## Validation
 
-## 实际验证
+- Full `python3 scripts/preflight.py` on Linux: PASS, 607.5s. Strict `--configuration-cache --configuration-cache-problems=fail`.
+- App: 1476 tests, zero failures/errors/skips; agent-core: 795 tests, zero failures/errors/skips. XML retained outside Git.
+- Affected suites: ChatExtensionsUiTest 4, ChatSessionOwnerTest 94, SdkCapacityRegressionTest 3, SdkV2IntegrationTest 4, SdkV2RegressionTest 10; all passed in full final-tree run.
+- Allowed `theta-gpu-test` capacity regression: 3/3 PASS on this final tree. Earlier wider GPU run passed 114/115 before the test fixture was corrected; final full preflight confirms all 115.
+- SDK: 7 tests; scanner: 21 tests; zero failures/errors/skips.
+- UI resources: 1295 English/Chinese keys. Lint: 0 errors, 190 warnings, 1 hint.
+- Windows R8 release build and original plugin-link checker: PASS for hello, existing probe sample and 12 API1 fixture variants. Both hello manifest/entry checks, 3 scanner smoke scans and original verify-sdk-publication.py PASS. These execute verify-plugins.sh's conditions on Windows; the Bash command itself did not complete on Linux after host connectivity failed.
+- Local static `python scripts/preflight.py --static-only` against actual origin/main: PASS immediately before the implementation commit. Linux validation scratch git base differs; local actual-main static check supplies the protected-file/evidence diff check.
+- APK: release `app-release.apk`, SHA-256 `7ff68d2c8050d36def2b177b5816ff89788a02f0778177aa44d2b7c8666aab3b`, 26734264 bytes. Built from the exact implementation tree; no phone or emulator installed/accessed.
 
-- GPU 入口 `theta-gpu-test`：91 项定向测试全部通过，源码树 `328248888d5907482b08b402a31f055a1bcb575f`，涵盖九项退回缺陷、迁移、资源竞争和 SDK 测试。之后仅 ChatSdkSessions 与 ChatSessionOwnerTest 两个文件变化。
-- 完整 Linux `python3 scripts/preflight.py`：同一基础树通过；app 1465/1465、agent-core 795/795，零失败、零跳过。耗时 604.4 秒（调用日志）。
-- 最终实现树差异验证：`preflight.py --quick` 及 ChatSessionOwnerTest / ChatControlsTest 共 93/93 通过，零跳过；覆盖新增长输出原始引用返回、空闲会话、排队、取消和暂停保留。其余完整 preflight 输入未变，复用对应证据。该阶段 175.3 秒。
-- 逐文件比较 Linux 副本与最终 Git archive，共 1116 个文件在 CRLF→LF 归一化后无内容差异；临时 Linux Git 索引的行尾哈希差异另留证据，不冒用临时提交 SHA。
-- 本机实际 `origin/main` 差异上的静态 preflight 在提交前通过（70 个路径）；`git diff --check` 通过。未提交测试摘要、原始日志、XML、APK 或探针；保留原有 scripts/__pycache__/。
-- UI 资源校验：1292 个英中文 key 通过。最终 lint：0 errors、190 warnings、1 hint。
-- `:app:assembleRelease` R8 构建通过；`scripts/verify-plugins.sh` 全部通过，包括 hello debug/release 清单、R8 宿主对 hello/probe 和 12 类 API 1 夹具的 `check-plugin-links.py`、扫描器 21/21、三项样例扫描以及 SDK Maven 本地发布校验。SDK 坐标 `io.github.bytejuno.theta:theta-sdk:0.1.0-SNAPSHOT`，MIT / API scopes / sources / AAR 检查通过。门禁阶段 138.0 秒。
-- 固定 GPU API 扫描：`API_SCAN pass minSdk=33 hits=0`，agent-core 输入与最终实现一致，48.8 秒。普通 Gradle 检查均启用严格 configuration cache；固定扫描器自身内部使用既有 `--no-configuration-cache`，未修改该入口。
+## Failure history and limitations
 
-## 构建身份
+Initial GPU compile found a missing queue receipt declaration from the edit and was repaired. The binding test initially used an invalid part index sequence; repaired with ordered text/reasoning/tool events. The template test initially occupied execution capacity instead of the separate metadata budget; repaired to exercise the real metadata budget, preserving all assertions. Original logs/XML retained at `E:\Desktop\AI研究\theta-auto-loop\event-runs\2418b36c-fd5c-45ff-ad65-8f00e2dbde80`. No assertions removed, timeouts expanded, or mock device pass claimed.
 
-当前 R8 宿主 APK：`app-release.apk`，SHA-256 `b15e94e20bafd658159a79a79ee829a418654990e0be4e9a5512cc04fabc9b9e`，26732344 字节。位于 GPU 隔离验证目录 `/home/dell/Bai/theta-emu/work/writer-3a5b2758-preflight/app/build/outputs/apk/release/app-release.apk`。未传入 THETA_RELEASE_*，使用项目既有测试签名回退，未发布或安装；不是正式签名发版验收。
+GPU host SSH became unavailable only after full preflight passed. Later Linux release build outcome is unknown; its log and connectivity evidence are preserved. Completed remaining no-device gates locally without changing remote infrastructure or creating schedules.
 
-## 失败及修正
+Current APK visual/device acceptance not performed. Compose/Robolectric interaction regressions passed, but no current APK screenshots, small-screen/font/theme visual matrix or device execution claimed. Linux GPU disconnected during later release build; that build outcome remains unknown. Equivalent no-device release/link gates passed on Windows. Current API33 static scan not rerun after GPU outage; no API33 device acceptance. Remote CI, paired-keep-size and independent final emulator review pending. API1 links use rebuilt samples/fixtures; historical released APK runtime compatibility not claimed.
 
-保留本轮全部原始失败证据。早期编译缺少调用方/穷举分支、测试夹具期待不符已修复。Windows 完整 preflight 的十项旧迁移夹具遗漏新表已修复，并在 Linux 全量通过；另三项 AtomicFile Windows 失败在未修改相关实现和断言的 Linux 全量中通过。GPU 初始归档曾因执行位/CRLF 启动失败，修正为 Git archive 后通过。补充输出回归先使用不会产生 Blob 的短文本，后误按纯文本读取原始 JSON；已改为长输出并按既有 RawToolOutput 格式解码核对，最终 93 项通过。未删断言、扩大超时或使用旧 APK 冒充当前验收。
-
-## 限制与交接
-
-视觉未验证：斜杠补全、消息渲染、ComposerAction、自定义 ChatSurface 与故障恢复回退尚无当前 APK 的渲染或设备验收。未操作手机或模拟器；R8 构建及静态链接通过不等于设备运行通过。新 head 的远端 CI、paired-keep-size、独立审核与正式模拟器回归待审核端完成。API 1 链接验证使用本次构建的示例和夹具，未另取历史发布 APK 做免重编运行验收。
-
-写手仅提交实现，未 push、创建/更新 PR 或合并。由原发布器提交本摘要并发布已有分支，再交独立审核端。日志、XML、源归档和每阶段 JSON 均保留在本轮输出目录 `E:\Desktop\AI研究\theta-auto-loop\event-runs\3a5b2758-f7e2-4914-a4b7-aad3dc722530`。
+Publication/remote CI and final independent reviewer acceptance are pending. Writer has not pushed, created/updated PR, or merged on GitHub. Publisher owns the sole docs/testing/281/summary.md commit.
