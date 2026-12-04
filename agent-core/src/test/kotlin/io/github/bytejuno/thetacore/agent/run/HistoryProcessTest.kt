@@ -36,7 +36,8 @@ object HistoryCrashChild {
                 else SqliteInvocationStore.open(db).use { store ->
                     val d = testDefinition(risk = Risk.WRITE)
                     val gate = DefinitionGate().apply { install(d); freezeRun("run", listOf(d)) }
-                    val ledger = InvocationLedger(store, gate, ArgumentsValidator { _, _ -> true })
+                    val ledger = InvocationLedger(store, gate, ArgumentsValidator { _, _ -> true },
+                        policy = ApprovalPolicy(mode = { ApprovalMode.STRICT }))
                     ledger.recoverColdStart("child-old")
                     history.prepareStep(1, RunIdentity("chain", "session", "run"), "step", assistant)
                     val call = assistant.parts.single() as ContentPart.ToolCall
@@ -165,12 +166,12 @@ class HistoryProcessTest {
                         SqliteInvocationStore.open(db).use { store ->
                             val ledger = InvocationLedger(store, DefinitionGate(), ArgumentsValidator { _, _ -> true })
                             ledger.recoverColdStart("parent")
-                            assertTrue(h.recoverPending(ledger).requiresDecision)
+                            assertFalse(h.recoverPending(ledger).requiresDecision)
                             assertEquals(2, h.revision())
                             val result = h.snapshot().messages.last().parts.single() as ContentPart.ToolResult
                             assertTrue(result.text.contains("\"effect\":\"unknown\""))
                             assertTrue(result.text.contains("\"status\":\"cancelled\""))
-                            assertTrue(ledger.get(result.callId)!!.recoveryPending)
+                            assertFalse(ledger.get(result.callId)!!.recoveryPending)
                         }
                     }
                     validateHistory(h.snapshot().messages)

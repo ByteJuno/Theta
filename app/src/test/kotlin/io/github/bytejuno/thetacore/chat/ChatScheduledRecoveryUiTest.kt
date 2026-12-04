@@ -52,7 +52,15 @@ class ChatScheduledRecoveryUiTest {
         val input = InvocationInput(BindingValue("test", "request", null, 0, null, UUID.randomUUID().toString()),
             "chain", "session", "run", "step", 0, "{}", definition, true, Risk.READ)
         runBlocking { host.prepare(input); host.dispatch(input.binding.callId); host.runBridge().awaitTerminal(input.binding.callId) }
-        val recovery = scheduledToolRecoveries(host.ledger, "session").single()
+        val record = host.ledger.get(input.binding.callId)!!
+        val recovery = ScheduledToolRecovery(
+            record = record,
+            request = RecoveryRequest(
+                id = "rec-${record.callId}",
+                callId = record.callId,
+                revision = record.revision,
+            ),
+        )
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {
             val activity = controller.get()

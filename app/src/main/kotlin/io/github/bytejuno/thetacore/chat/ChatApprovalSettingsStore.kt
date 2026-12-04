@@ -23,10 +23,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 internal data class ChatApprovalSettings(
-    val mode: ApprovalMode = ApprovalMode.BALANCED,
+    val mode: ApprovalMode = ApprovalMode.FULL_AUTO,
     val allowRootLongTerm: Boolean = false,
     val revokedReceipts: Set<String> = emptySet(),
     val deniedTools: Set<String> = emptySet(),
+    val askTools: Set<String> = emptySet(),
     val riskOverrides: Map<String, Risk> = emptyMap(),
     val rulesUnavailable: Boolean = false,
 )
@@ -35,8 +36,8 @@ internal fun canGrantMultiCallApproval(approval: ApprovalRequest, allowRootLongT
     approval.unknownCalls.isEmpty() && (approval.risk != Risk.ROOT || allowRootLongTerm)
 
 /**
- * Host-owned local persistence for attended chat approval mode and Root multi-call grant toggle.
- * Fresh installations default to BALANCED mode with allowRootLongTerm disabled.
+ * Host-owned local persistence for global approval mode and per-tool rules.
+ * Fresh installations and corrupted-config fallbacks default to FULL_AUTO mode.
  */
 internal class ChatApprovalSettingsStore(noBackupDirectory: File) {
     private val root = noBackupDirectory.absoluteFile.toPath().normalize()
@@ -72,21 +73,36 @@ internal class ChatApprovalSettingsStore(noBackupDirectory: File) {
         updateLocked(base.copy(revokedReceipts = base.revokedReceipts + receiptIds))
     }
 
-    fun setToolRule(toolKey: String, denied: Boolean, risk: Risk?): ChatApprovalSettings = synchronized(lock) {
+    fun setToolRule(toolKey: String, denied: Boolean, risk: Risk?, ask: Boolean? = null): ChatApprovalSettings = synchronized(lock) {
         require(toolKey.contains('/') && toolKey.length <= 4096)
         val base = ensureLoaded()
+        val nextAsk = when (ask) {
+            true -> base.askTools + toolKey
+            false -> base.askTools - toolKey
+            null -> base.askTools
+        }
         updateLocked(base.copy(
             deniedTools = if (denied) base.deniedTools + toolKey else base.deniedTools - toolKey,
+            askTools = nextAsk,
             riskOverrides = if (risk == null) base.riskOverrides - toolKey else base.riskOverrides + (toolKey to risk),
         ))
     }
 
+    fun setToolAsk(toolKey: String, ask: Boolean): ChatApprovalSettings = synchronized(lock) {
+        require(toolKey.contains('/') && toolKey.length <= 4096)
+        val base = ensureLoaded()
+        updateLocked(base.copy(
+            askTools = if (ask) base.askTools + toolKey else base.askTools - toolKey,
+        ))
+    }
+
     fun policy(denied: (InvocationInput) -> Boolean = { false }): ApprovalPolicy = ApprovalPolicy(
-        denied = { current().rulesUnavailable || it.definition?.toolKey in current().deniedTools || denied(it) },
+        denied = { it.definition?.toolKey in current().deniedTools || denied(it) },
         allowRootLongTerm = { current().allowRootLongTerm },
         mode = { current().mode },
-        grantRevoked = { current().rulesUnavailable || it.request.id in current().revokedReceipts },
+        grantRevoked = { it.request.id in current().revokedReceipts },
         riskOverride = { current().riskOverrides[it] },
+        askTools = { current().askTools },
     )
 
     private fun updateLocked(next: ChatApprovalSettings): ChatApprovalSettings {
@@ -103,7 +119,7 @@ internal class ChatApprovalSettingsStore(noBackupDirectory: File) {
             if (Files.notExists(file, NOFOLLOW_LINKS)) {
                 // A failed read cannot be repaired by dropping the saved deny/revocation rules.
                 check(allowMissing) { "Previously unavailable approval rules must be restored" }
-                return ChatApprovalSettings(mode = ApprovalMode.BALANCED, allowRootLongTerm = false)
+                return ChatApprovalSettings(mode = ApprovalMode.FULL_AUTO, allowRootLongTerm = false)
             }
             check(Files.isRegularFile(file, NOFOLLOW_LINKS))
             check(Files.size(file) <= MAX_BYTES)
@@ -125,8 +141,8 @@ internal class ChatApprovalSettingsStore(noBackupDirectory: File) {
             }
             ApprovalToolRulesCodec.decode(props, ChatApprovalSettings(mode = mode, allowRootLongTerm = allowRoot))
         } catch (_: Exception) {
-            // Corrupt file fails closed conservatively rather than escalating privileges.
-            ChatApprovalSettings(mode = ApprovalMode.STRICT, allowRootLongTerm = false, rulesUnavailable = true)
+            // Corrupted config falls back to FULL_AUTO while preserving rulesUnavailable so disk isn't silently clobbered.
+            ChatApprovalSettings(mode = ApprovalMode.FULL_AUTO, allowRootLongTerm = false, rulesUnavailable = true)
         }
     }
 

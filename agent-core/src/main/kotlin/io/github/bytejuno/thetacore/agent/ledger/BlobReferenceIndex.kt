@@ -5,6 +5,7 @@ internal class BlobReferenceIndex(records: Collection<InvocationRecord>) {
     private val references = mutableMapOf<BlobRef, Int>()
     private val runs = mutableMapOf<String, MutableMap<String, MutableMap<BlobRef, Int>>>()
     private val sessions = mutableMapOf<String, MutableMap<String, MutableMap<BlobRef, Int>>>()
+    private val byId = mutableMapOf<String, MutableMap<BlobRef, Int>>()
     private val files = mutableMapOf<String, Int>()
     var rootVisits = 0L
         private set
@@ -14,6 +15,7 @@ internal class BlobReferenceIndex(records: Collection<InvocationRecord>) {
     fun contains(ref: BlobRef) = ref in references
     fun matches(run: String, id: String): Set<BlobRef> = runs[run]?.get(id)?.keys.orEmpty()
     fun sessionMatches(session: String, id: String): Set<BlobRef> = sessions[session]?.get(id)?.keys.orEmpty()
+    fun allMatches(id: String): Set<BlobRef> = byId[id]?.keys.orEmpty()
     fun liveFiles(): Set<String> = files.keys
     fun liveReferences(): Set<BlobRef> = references.keys
     fun ownsFile(name: String) = name in files
@@ -39,6 +41,9 @@ internal class BlobReferenceIndex(records: Collection<InvocationRecord>) {
         fun change(input: InvocationInput, ref: BlobRef, delta: Int) {
             adjust(references, ref, delta)
             names(ref).forEach { adjust(files, it, delta) }
+            val idRefs = byId.getOrPut(ref.id) { mutableMapOf() }
+            adjust(idRefs, ref, delta)
+            if (idRefs.isEmpty()) byId.remove(ref.id)
             for ((index, key) in listOf(runs to input.runId, sessions to input.sessionId)) {
                 val ids = index.getOrPut(key) { mutableMapOf() }
                 val refs = ids.getOrPut(ref.id) { mutableMapOf() }

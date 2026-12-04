@@ -83,7 +83,7 @@ class ReasoningRecoveryTest {
         assertEquals(RunState.FAILED, f.loop(p, request = object : ChatRequest by f.request() { override val reasoningLevel = "high" }).run().state)
         assertEquals(listOf("high", "high"), p.requests.map { it.reasoningLevel })
         val server = ScriptProvider(listOf(failure(ModelErrorCode.UNSUPPORTED_PARAMETER, "thinkingConfig")), ModelExecutionMode.MAY_EXECUTE_SERVER_TOOLS)
-        assertEquals(RunState.PAUSED, RunFixture().loop(server, request = request()).run().state)
+        assertEquals(RunState.FAILED, RunFixture().loop(server, request = request()).run().state)
         assertEquals(1, server.requests.size)
         val partial = ScriptProvider(listOf(listOf(Events.started("r", "m"), Events.text(0, "started"),
             Events.failed(modelError(ModelErrorCode.UNSUPPORTED_PARAMETER, "rejected", param = "thinkingConfig")))))

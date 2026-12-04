@@ -69,7 +69,7 @@ class UnknownLegacyProjectionTest {
                     }
                     val recovered = h.recoverPending(f.ledger)
                     assertTrue(recovered.recovered)
-                    assertTrue(recovered.requiresDecision)
+                    assertFalse(recovered.requiresDecision)
                     assertEquals(1, h.revision())
                     assertFalse(TestRunHistory.exists(path, "pending"))
                     assertFalse(h.recoverPending(f.ledger).recovered)

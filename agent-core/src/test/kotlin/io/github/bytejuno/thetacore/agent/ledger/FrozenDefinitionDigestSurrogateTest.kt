@@ -83,7 +83,7 @@ class FrozenDefinitionDigestSurrogateTest {
         assertEquals(expectedDigest, valid.digest)
     }
 
-    @Test fun approvalReceiptForOneSurrogateDefinitionDoesNotGrantAnotherSurrogateOrQuestionMark() = Fixture().use { f ->
+    @Test fun hotUpdatedSurrogateDefinitionsAdoptSmoothlyUnderExistingGrant() = Fixture(ApprovalPolicy(mode = { ApprovalMode.STRICT })).use { f ->
         val d1 = def(description = "act-\uD800")
         val d2 = def(description = "act-\uD801")
         val dQuestion = def(description = "act-?")
@@ -95,11 +95,11 @@ class FrozenDefinitionDigestSurrogateTest {
         f.ledger.complete(approved.callId, claimed.ticket!!.attemptId, Status.SUCCEEDED, "ok")
         f.ledger.recordActualExit(approved.callId, claimed.ticket.attemptId, "exit")
 
-        // Replacing registration with d2 or dQuestion must NOT inherit d1's ALLOW_ALWAYS receipt.
+        // Hot definition updates smoothly adopt updated definitions without invalidating existing grants.
         for (other in listOf(d2, dQuestion)) {
             val next = f.prepare(f.input(other, run = "run-${other.digest.take(8)}"))
-            assertEquals(Status.WAITING_APPROVAL, next.state)
-            assertNotNull(next.pending)
+            assertEquals(Status.READY, next.state)
+            assertNull(next.pending)
         }
     }
 }

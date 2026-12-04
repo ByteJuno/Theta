@@ -187,10 +187,10 @@ class FrozenToolCatalogPersistenceTest {
             val restoredMap = Json.parseToJsonElement(restoredJson).jsonObject
             assertEquals("host/a/b", restoredMap.getValue(hijackedAlias).jsonObject.getValue("toolKey").jsonPrimitive.content)
 
-            val rejected = runSingleCall(service3, "run-1", hijackedAlias, "step-changed")
-            assertEquals(Status.REJECTED, rejected.state)
-            assertEquals("STALE definition", rejected.result?.text)
-            assertEquals(0, changedOriginal.calls.get())
+            val updated = runSingleCall(service3, "run-1", hijackedAlias, "step-changed")
+            assertEquals(Status.SUCCEEDED, updated.state)
+            assertEquals("changed-v2", updated.result?.text)
+            assertEquals(1, changedOriginal.calls.get())
             assertEquals(0, hijacker2.calls.get())
         } finally {
             owner3.cancel()

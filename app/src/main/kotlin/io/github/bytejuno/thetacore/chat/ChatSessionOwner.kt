@@ -96,10 +96,10 @@ internal class ChatSessionOwner(
     private val targetWithMediaForRun: ((OpenAiRunSnapshot, MediaContentReader) -> ModelTarget)? = null,
     private val userImageValidator: (ByteArray) -> ValidatedUserImage = ::validateAndDecodeAndroidUserImage,
     private val runDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val attendedStepBudget: Int = DEFAULT_ATTENDED_STEP_BUDGET,
+    private val attendedStepBudget: Int? = null,
     private val autoCompactByDefault: Boolean = false,
 ) {
-    init { require(attendedStepBudget > 0) }
+    init { require(attendedStepBudget == null || attendedStepBudget >= 0) }
     private val mutable = MutableStateFlow(ChatState())
     val state = mutable.asStateFlow()
     internal val composerStore get() = tools?.sessionStore?.composerDrafts
@@ -246,12 +246,17 @@ internal class ChatSessionOwner(
         // Preserve fully registered unsubmitted approvals. Never recoverPending over a live run.
         disk.chatTaskChainId() // Keep the saved chain before cold reconciliation consumes its step.
         val pending = disk.pendingStep(host.ledger)
-        if (pending == null) disk.recoverPending(host.ledger)
-        else {
+        if (pending == null) {
+            val recovered = disk.recoverPending(host.ledger)
+            if (recovered.recovered && !recovered.requiresDecision) disk.clearColdRecoveredResult()
+        } else {
             restorePending(pending)
-            if (pending.records.all { it.state.terminal && it.instance?.state != InstanceState.UNCONFIRMED }) {
-                disk.recoverPending(host.ledger)
+            val hasColdLost = pending.records.any { it.state == Status.LOST }
+            val allSettled = pending.records.all { it.state.terminal && it.instance?.state != InstanceState.UNCONFIRMED }
+            if (allSettled || hasColdLost) {
+                val recovered = disk.recoverPending(host.ledger)
                 host.finishChatRun(pending.identity.runId)
+                if (recovered.recovered && !recovered.requiresDecision) disk.clearColdRecoveredResult()
             }
         }
     }
@@ -818,7 +823,7 @@ internal class ChatSessionOwner(
                     maxOutputTokens = minOf(2048, (summaryWindow / 4).toInt())
                 }, ContextBudget(estimateTokens, { summaryWindow }))
             }
-            val runLimits = if (id.unattended) {
+            val runLimits = if (id.unattended || attendedStepBudget == null || attendedStepBudget <= 0) {
                 RunLimits()
             } else {
                 val priorSteps = disk.accountingSteps(id.taskChainId)

@@ -1,0 +1,7 @@
+<resources>
+    <string name="open_autonomy_mode_intro">聊天、定时任务、快捷入口与插件默认开启全自动直通执行。如需对特定工具或全局手动把关，可在下方切换模式或配置单工具规则。</string>
+    <string name="open_autonomy_mode_full_auto_desc">默认模式。交互聊天、定时任务、快捷入口与插件的所有工具调用均直接执行，仅对手动设为“执行前询问”或“禁用”的工具拦截。</string>
+    <string name="open_autonomy_mode_invariants">单工具“禁用”与“执行前询问”规则在全自动模式下始终优先生效。</string>
+    <string name="open_autonomy_tool_ask">执行前询问</string>
+    <string name="open_autonomy_tool_ask_summary">执行前询问</string>
+</resources>

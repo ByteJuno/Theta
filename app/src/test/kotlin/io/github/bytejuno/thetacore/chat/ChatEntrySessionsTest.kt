@@ -98,7 +98,10 @@ class ChatEntrySessionsTest {
             }
             override suspend fun finish(executionId: String, waiting: ChatTaskProgress?) { presence += waiting }
         }, runDispatcher = runDispatcher)
-        suspend fun initialize() { host = HostToolBridgeRoot(budget, tool).initialize { store } }
+        suspend fun initialize() {
+            val policy = if (risk != ToolRisk.READ) ApprovalPolicy(mode = { ApprovalMode.STRICT }) else ApprovalPolicy()
+            host = HostToolBridgeRoot(budget, tool).initialize(policy = policy) { store }
+        }
         suspend fun close() {
             hold?.complete(Unit)
             owner.stop().join()

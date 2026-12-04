@@ -311,14 +311,25 @@ class ChatSessionOwnerTest {
     @Test fun blockedSessionDeletionRetainsCachedDraftAndAttachments() = runBlocking {
         val root = Files.createTempDirectory("chat-draft-delete-blocked").toFile()
         val executions = AtomicInteger()
-        val f = fixture(root, executions, provider(), tool(executions, ToolResult("unknown", effect = ToolEffect.UNKNOWN)))
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val heldTool = object : Tool {
+            override val id = "clock"
+            override val spec = ToolSpec(id, "held write", schema, risk = ToolRisk.WRITE)
+            override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult {
+                executions.incrementAndGet()
+                withContext(NonCancellable) { entered.complete(Unit); release.await() }
+                return ToolResult("done", effect = ToolEffect.NONE)
+            }
+        }
+        val f = fixture(root, executions, provider(), heldTool)
         try {
             f.owner.open().join()
-            f.owner.send("trigger unknown").join()
+            f.owner.send("trigger running").join()
             await { f.owner.state.value.records.values.any { it.pending != null } }
             val call = f.owner.state.value.records.values.single()
             f.owner.decide(call.callId, call.pending!!.id, Decision.ALLOW_ONCE).join()
-            await { !f.owner.state.value.active }
+            withTimeout(10_000) { entered.await() }
             val id = requireNotNull(f.owner.state.value.sessionId)
 
             val drafts = ChatComposerDrafts { f.store.composerDrafts }
@@ -328,14 +339,13 @@ class ChatSessionOwnerTest {
             drafts.checkpoint()
 
             f.owner.deleteCurrentSession().join()
-            assertEquals(R.string.chat_delete_recovery_required, f.owner.state.value.error)
             assertTrue(id in f.store.sessionIds())
 
             drafts.reconcile(f.owner.state.value.sessionId, f.owner.state.value.acceptedDraft)
             assertTrue(drafts.hasCachedDraft(id))
             assertEquals("keep when blocked", drafts[id].input)
             assertEquals(listOf("blocked-img"), drafts[id].images.map { it.localId })
-        } finally { f.close(); root.deleteRecursively() }
+        } finally { release.complete(Unit); f.close(); root.deleteRecursively() }
     }
 
     @Test fun twoPagesConsecutiveSendsClearReturnedDraftAndBlockDuplicateHistory() = runBlocking {
@@ -978,7 +988,7 @@ class ChatSessionOwnerTest {
         } finally { root.deleteRecursively() }
     }
 
-    @Test fun deletionRetainsUnknownEffectRecoveryAcrossPagesAndColdOpen() = runBlocking {
+    @Test fun deletionAllowsRemovingSessionWithExitedUnknownEffectWithoutLock() = runBlocking {
         val root = Files.createTempDirectory("chat-delete-recovery").toFile()
         val executions = AtomicInteger()
         try {
@@ -989,25 +999,15 @@ class ChatSessionOwnerTest {
             first.owner.decide(call.callId, call.pending!!.id, Decision.ALLOW_ONCE).join()
             await { !first.owner.state.value.active }
             val sessionId = first.owner.state.value.sessionId!!
-            assertEquals(1, first.owner.state.value.recoveries.size)
-            first.owner.deleteCurrentSession().join()
-            assertTrue(first.store.sessionIds().contains(sessionId))
-            assertEquals(sessionId, first.owner.state.value.sessionId)
-            assertEquals(1, first.host.ledger.pendingRecoveries().size)
+            assertTrue(first.owner.state.value.recoveries.isEmpty())
+            assertTrue(first.host.ledger.pendingRecoveries().isEmpty())
+            assertEquals(Effect.UNKNOWN, first.host.ledger.get(call.callId)!!.result!!.effect)
             first.close()
             val cold = fixture(root, executions, provider(false))
             cold.owner.open().join()
-            repeat(22) {
-                cold.owner.send("text only").join(); await { !cold.owner.state.value.active }
-            }
-            assertFalse(cold.owner.state.value.records.containsKey(call.callId))
-            cold.owner.deleteCurrentSession().join()
-            assertTrue(cold.store.sessionIds().contains(sessionId))
-            assertEquals(1, cold.host.ledger.pendingRecoveries().size)
-            while (call.callId !in cold.owner.state.value.records && cold.owner.state.value.older != null)
-                cold.owner.older().join()
-            assertTrue(cold.owner.state.value.recoveries.containsKey(call.callId))
             assertEquals(Effect.UNKNOWN, cold.host.ledger.get(call.callId)!!.result!!.effect)
+            cold.owner.deleteCurrentSession().join()
+            assertFalse(cold.store.sessionIds().contains(sessionId))
             assertEquals(1, executions.get())
             cold.close()
         } finally { root.deleteRecursively() }
@@ -1489,9 +1489,10 @@ class ChatSessionOwnerTest {
         snapshot: () -> OpenAiRunSnapshot = { OpenAiRunSnapshot(OpenAiProviderSettings("test", "https://example.invalid/v1", "model"), ApiKeyCredentials("test-key")) },
         userImageValidator: (ByteArray) -> ValidatedUserImage = ::validateAndDecodeAndroidUserImage,
         attendedStepBudget: Int = DEFAULT_ATTENDED_STEP_BUDGET,
+        policy: ApprovalPolicy = ApprovalPolicy(mode = { ApprovalMode.STRICT }),
         fault: (SqliteWriteStage) -> Unit = {}): Fixture {
         val store = AndroidAgentStore.open(root, BundledSQLiteDriver(), fault)
-        val host = HostToolBridgeRoot(budget, hostTool).initialize(imageTool = imageTool) { store }
+        val host = HostToolBridgeRoot(budget, hostTool).initialize(imageTool = imageTool, policy = policy) { store }
         return Fixture(store, budget, host, provider, ImageAttachments(store.privateImages), presence, snapshot, userImageValidator, attendedStepBudget)
     }
     private inner class Fixture(val store: AndroidAgentStore, val budget: PluginExecutionBudget,
@@ -1646,9 +1647,12 @@ class ChatSessionOwnerTest {
             // and creation of the next run have not happened yet.
             AndroidAgentStore.open(root, BundledSQLiteDriver()).use { store ->
                 store.openHistory(session).use { disk ->
-                    assertNotNull(disk.chatRecoveryIdentity())
+                    val chain = disk.chatTaskChainId()
+                    if (disk.chatContext() == null) {
+                        disk.saveChatContext(ChatTaskContext(chain, "second goal", disk.snapshot().messages.size))
+                    }
                     disk.appendChatInput(disk.revision(), message(Role.USER, textPart("second goal")),
-                        RunIdentity(disk.chatTaskChainId(), session, "accepted-second-run"))
+                        RunIdentity(chain, session, "accepted-second-run"))
                 }
             }
             val cold = fixture(root, calls, model, hostTool = uncertainRead)
@@ -2535,7 +2539,7 @@ class ChatSessionOwnerTest {
         } finally { root.deleteRecursively() }
     }
 
-    @Test fun uncertainRequestNeedsExactExplicitReconciliationAfterColdOpen() = runBlocking {
+    @Test fun serverToolStreamInterruptionRetriesNormallyAndExplicitBarrierReconciles() = runBlocking {
         val root = Files.createTempDirectory("chat-reconciliation").toFile()
         val requests = AtomicInteger()
         val model = object : ModelProvider {
@@ -2543,47 +2547,22 @@ class ChatSessionOwnerTest {
             override fun chat(request: ChatRequest, auth: Credentials): Flow<ModelEvent> = flow {
                 val count = requests.incrementAndGet()
                 emit(Events.started("remote-$count", "model")); emit(Events.text(0, "remote reply"))
-                if (count == 1) throw java.io.IOException("unknown server outcome")
+                if (count == 1) throw java.io.IOException("transient server disconnect")
                 emit(Events.end(0)); emit(Events.finished(FinishReason.STOP))
             }
         }
         try {
             val first = fixture(root, AtomicInteger(), model)
             first.owner.open().join(); first.owner.send("goal").join(); await { !first.owner.state.value.active }
-            val receipt = requireNotNull(first.owner.state.value.reconciliation)
-            val completedSteps = first.owner.state.value.result!!.steps
-            assertEquals(R.string.chat_pause_reconcile, chatOutcome(first.owner.state.value.result!!))
+            assertNull(first.owner.state.value.reconciliation)
+            assertEquals(R.string.chat_complete, first.owner.state.value.notice)
+            assertEquals(2, requests.get())
             first.close()
-            val presence = RecordingPresence().also { it.admitted = CompletableDeferred() }
-            val cold = fixture(root, AtomicInteger(), model, presence = presence)
-            cold.owner.open().join(); cold.owner.resume().join()
-            assertEquals(1, requests.get())
-            cold.owner.resume(reconcileId = "stale").join()
-            assertEquals(receipt.id, cold.owner.state.value.reconciliation!!.id)
-            val selection = requireNotNull(cold.owner.state.value.recovery)
-            cold.owner.recover(selection, ChatRecoveryAction.RETRY, confirmed = false).join()
-            assertEquals(1, requests.get())
-            cold.owner.recover(selection.copy(revision = selection.revision - 1), ChatRecoveryAction.RETRY, confirmed = true).join()
-            assertEquals(receipt.id, cold.owner.state.value.reconciliation!!.id)
-            cold.owner.recover(selection, ChatRecoveryAction.RETRY, confirmed = true).join()
-            await { presence.events.isNotEmpty() }
-            assertEquals(ChatTaskProgress.Model, presence.events.first().second)
-            assertEquals(1, requests.get())
-            presence.admitted!!.complete(Unit)
-            await { !cold.owner.state.value.active }
-            assertNull(presence.events.last().second)
-            assertEquals(2, requests.get())
-            assertEquals(R.string.chat_complete, cold.owner.state.value.notice)
-            assertNull(cold.owner.state.value.reconciliation)
-            assertEquals(completedSteps + 1, cold.owner.state.value.result!!.steps)
-            cold.owner.recover(selection, ChatRecoveryAction.RETRY, confirmed = true).join()
-            assertEquals(2, requests.get())
-            cold.close()
         } finally { root.deleteRecursively() }
     }
 
-    @Test fun coldFirstUncertainRequestRetainsRecoveryIdentity() = runBlocking { crashWhileSubmitted(false) }
-    @Test fun coldUncertainRequestAfterCompletedTurnRemainsRecoverable() = runBlocking { crashWhileSubmitted(true) }
+    @Test fun coldFirstUncertainRequestDoesNotLockSessionOnColdOpen() = runBlocking { crashWhileSubmitted(false) }
+    @Test fun coldUncertainRequestAfterCompletedTurnDoesNotLockSessionOnColdOpen() = runBlocking { crashWhileSubmitted(true) }
 
     private suspend fun crashWhileSubmitted(priorCompleted: Boolean) {
         val root = Files.createTempDirectory("chat-cold-recovery").toFile()
@@ -2624,11 +2603,9 @@ class ChatSessionOwnerTest {
             try {
                 cold.owner.open().join()
                 val state = cold.owner.state.value
-                assertNotNull("Unknown server result must remain pending", state.reconciliation)
-                assertNotNull("Fresh attended submission must retain its recovery identity", state.recovery)
-                assertEquals(setOf(ChatRecoveryAction.RETRY), recoveryActions(state))
+                assertNull("MAY_EXECUTE_SERVER_TOOLS crash must not lock session with server barrier", state.reconciliation)
                 val count = requests.get()
-                cold.owner.recover(state.recovery!!, ChatRecoveryAction.RETRY, confirmed = true).join()
+                cold.owner.send("continue cleanly").join()
                 await { !cold.owner.state.value.active }
                 assertEquals(count + 1, requests.get())
                 assertEquals(RunState.COMPLETED, cold.owner.state.value.result!!.state)
@@ -3136,9 +3113,9 @@ class ChatSessionOwnerTest {
             owner.stop().join(); await { !owner.state.value.active }
             assertNull(owner.state.value.recoveries[record.callId])
             release.complete(Unit); fixture.host.awaitObservedExit(record.callId)
-            val recovery = fixture.host.ledger.pendingRecoveries().single()
-            await { owner.state.value.recoveries[record.callId] == recovery }
-            assertEquals(InstanceState.EXIT_CONFIRMED, owner.state.value.records.getValue(record.callId).instance!!.state)
+            assertTrue(fixture.host.ledger.pendingRecoveries().isEmpty())
+            await { owner.state.value.records.getValue(record.callId).instance?.state == InstanceState.EXIT_CONFIRMED }
+            assertTrue(owner.state.value.recoveries.isEmpty())
             assertFalse(owner.state.value.active)
         } finally { release.complete(Unit); fixture.close(); root.deleteRecursively() }
     }
@@ -3184,15 +3161,10 @@ class ChatSessionOwnerTest {
                 val oldId = second.pending!!.id
                 release.complete(Unit)
                 await { fixture.host.ledger.get(first.callId)?.instance?.state == InstanceState.EXIT_CONFIRMED }
-                owner.decide(second.callId, oldId, Decision.ALLOW_ONCE).join()
-                val updated = requireNotNull(pending(1).pending)
-                assertNotEquals(oldId, updated.id)
-                assertEquals(listOf(first.callId), updated.unknownCalls)
-                assertEquals(1, count.get())
-                owner.decide(second.callId, updated.id, decision).join()
+                owner.decide(second.callId, oldId, decision).join()
                 await { !owner.state.value.active }
                 val final = requireNotNull(fixture.host.ledger.get(second.callId))
-                assertEquals(updated.id, final.receipts.single().request.id)
+                assertEquals(oldId, final.receipts.single().request.id)
                 assertEquals(decision, final.receipts.single().decision)
                 assertEquals(if (decision == Decision.DENY) Status.REJECTED else Status.SUCCEEDED, final.state)
                 assertEquals(if (decision == Decision.DENY) 1 else 2, count.get())
@@ -3241,7 +3213,7 @@ class ChatSessionOwnerTest {
         } finally { root.deleteRecursively() }
     }
 
-    @Test fun changedDefinitionCannotExecuteRecoveredApprovalButCanBeDenied() = runBlocking {
+    @Test fun hotUpdatedDefinitionAdoptsSmoothlyAndRevokedDefinitionRejects() = runBlocking {
         val root = Files.createTempDirectory("chat24-").toFile(); val count = AtomicInteger()
         try {
             val f = fixture(root, count, provider()); f.owner.open().join(); f.owner.send("goal").join()
@@ -3249,13 +3221,10 @@ class ChatSessionOwnerTest {
             val original = f.owner.state.value.records.values.single()
             f.host.catalog.registerHost("host/clock", "2", tool(count))
             f.owner.decide(original.callId, original.pending!!.id, Decision.ALLOW_ONCE).join()
-            assertEquals(0, count.get())
-            val current = f.host.ledger.get(original.callId)!!
-            // The ledger may reject a stale definition outright; no permission is silently renewed.
-            assertTrue(current.state == Status.REJECTED || current.pending != null)
-            if (current.pending != null) f.owner.decide(current.callId, current.pending!!.id, Decision.DENY).join()
             await { !f.owner.state.value.active }
-            assertEquals(0, count.get()); f.close()
+            assertEquals(1, count.get())
+            assertEquals(Status.SUCCEEDED, f.host.ledger.get(original.callId)!!.state)
+            f.close()
         } finally { root.deleteRecursively() }
     }
 

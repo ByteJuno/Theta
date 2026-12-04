@@ -93,21 +93,21 @@ class SurrogateToolRoundTest {
         }
     }
 
-    @Test fun invalidCallDoesNotClearPossibleServerExecutionAcrossReopen() = runTest {
+    @Test fun invalidCallWithServerToolModeDoesNotLockSessionAcrossReopen() = runTest {
         val path = Files.createTempDirectory("surrogate-server-unknown")
         val f = RunFixture(listOf(testDefinition()))
         TestRunHistory.create(path, "session", durability).use { h ->
             val p = ScriptProvider(listOf(calls("tool", args = "{\"x\":\"\uD800\"}")), ModelExecutionMode.MAY_EXECUTE_SERVER_TOOLS)
             val result = f.loop(p, history = h).run()
-            assertEquals(RunState.PAUSED, result.state); assertTrue(result.serverExecutionUnknown)
-            assertNotNull(h.loadBarrier()); assertFalse(h.hasValue("pending"))
+            assertEquals(RunState.PAUSED, result.state); assertFalse(result.serverExecutionUnknown)
+            assertNull(h.loadBarrier()); assertFalse(h.hasValue("pending"))
             assertTrue(f.submitted.isEmpty()); assertTrue(f.store.records().isEmpty())
         }
         TestRunHistory.open(path, durability).use { h ->
             val next = ScriptProvider(listOf(answer()))
             val result = f.loop(next, history = h).run()
-            assertEquals(RunState.PAUSED, result.state); assertTrue(result.serverExecutionUnknown)
-            assertTrue(next.requests.isEmpty()); assertTrue(h.snapshot().messages.isEmpty())
+            assertEquals(RunState.COMPLETED, result.state); assertFalse(result.serverExecutionUnknown)
+            assertEquals(1, next.requests.size); assertEquals(1, h.snapshot().messages.size)
         }
     }
 

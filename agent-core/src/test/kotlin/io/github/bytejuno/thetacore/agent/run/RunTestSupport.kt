@@ -49,10 +49,14 @@ internal fun calls(vararg names: String, reason: FinishReason = FinishReason.TOO
 internal fun failure(code: ModelErrorCode, param: String? = null, retryAfter: Long? = null) =
     listOf(Events.failed(modelError(code, "test", retryAfterMs = retryAfter, param = param)))
 
-internal class RunFixture(val definitions: List<FrozenDefinition> = emptyList(), val unattended: Boolean = false) {
+internal class RunFixture(
+    val definitions: List<FrozenDefinition> = emptyList(),
+    val unattended: Boolean = false,
+    policy: ApprovalPolicy = ApprovalPolicy(),
+) {
     val store = TestStore()
     val gate = DefinitionGate()
-    val ledger = InvocationLedger(store, gate, ArgumentsValidator { _, args -> Json.parseToJsonElement(args) is JsonObject })
+    val ledger = InvocationLedger(store, gate, ArgumentsValidator { _, args -> Json.parseToJsonElement(args) is JsonObject }, policy)
     val history = MemoryRunHistory(listOf(message(Role.USER, textPart("goal"))))
     val journal = MemoryRunJournal()
     val submitted = mutableListOf<ExecutionTicket>()

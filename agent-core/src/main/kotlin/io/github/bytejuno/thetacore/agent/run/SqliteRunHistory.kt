@@ -141,6 +141,23 @@ open class SqliteRunHistory internal constructor(
     @Synchronized fun saveChatResult(value: RunResult) {
         ready(); write("chat-result", HistoryCodec.json.encodeToString(value))
     }
+    /** Clears an in-flight admission status and rotates the retired chain after cold-start recovery so the session is immediately ready. */
+    @Synchronized fun clearColdRecoveredResult() {
+        ready()
+        if (loadBarrier() != null) return
+        val checkpoint = loadCheckpoint()?.takeIf { it.taskChainId == chatTaskChainId() && it.kind !in setOf("VIEW", "COMPLETE") }
+        if (checkpoint != null) return
+        transaction("clear-cold-recovered") {
+            if (hasValue("chat-result")) {
+                val current = chatResult()
+                if (current?.state == RunState.PAUSED &&
+                    current.reason in setOf("Run admitted; awaiting durable completion", "Input accepted; awaiting foreground admission")) {
+                    deleteValue("chat-result")
+                }
+            }
+            writeValue("chat-chain", UUID.randomUUID().toString())
+        }
+    }
     @Synchronized fun saveChatInterruption() {
         ready()
         val accounting = loadAccounting(chatTaskChainId())
@@ -848,8 +865,7 @@ open class SqliteRunHistory internal constructor(
         } else append(head.revision, listOf(assistant, results))
         val unresolved = ids.any { id ->
             val r = requireNotNull(ledger.get(id))
-            r.recoveryPending || r.result?.effect == Effect.UNKNOWN || r.restartRequired ||
-                r.isolation?.let { it.resolution != RecoveryResolution.VERIFIED_CLEAR } == true
+            r.recoveryPending || r.restartRequired
         }
         return HistoryRecovery(true, unresolved, ids)
      }

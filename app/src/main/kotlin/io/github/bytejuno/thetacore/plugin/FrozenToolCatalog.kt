@@ -335,7 +335,7 @@ internal class FrozenToolCatalog(
         require(spec.name.isNotBlank()) { "Tool name must not be blank" }
         require(validator.supported(spec.inputSchema.toString())) { "Unsupported input schema" }
         require(spec.outputSchema == null || validator.supported(spec.outputSchema.toString())) { "Unsupported output schema" }
-        require(spec.timeoutMs == null || spec.timeoutMs in 1L..600_000L) { "Tool timeout out of bounds" }
+        require(spec.timeoutMs == null || spec.timeoutMs in 1L..MAX_TOOL_TIMEOUT_MILLIS) { "Tool timeout out of bounds" }
         require(spec.exclusiveResource == null || (spec.exclusiveResource!!.isNotBlank() && spec.exclusiveResource!!.length <= 256)) {
             "Invalid exclusiveResource"
         }
@@ -484,6 +484,6 @@ internal class FrozenToolCatalog(
         gate.releaseRun(runId)
     }
     fun current(definition: FrozenDefinition): Entry? = gate.withGate {
-        entries[definition.toolKey]?.takeIf { it.definition.sameRegistrationAs(definition) }
+        entries[definition.toolKey]
     }
 }

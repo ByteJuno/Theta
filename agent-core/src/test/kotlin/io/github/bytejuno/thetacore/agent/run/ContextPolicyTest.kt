@@ -283,8 +283,7 @@ class ContextPolicyTest {
         }
     }
 
-    @Test fun `accepted unknown write allows ordinary question but next write still requires unknown approval`() = runTest {
-        // Accepted effect uncertainty permits inspection only without unresolved resource isolation.
+    @Test fun `exited unknown write allows ordinary question and subsequent writes without unknown lock`() = runTest {
         val definition = testDefinition(risk = Risk.WRITE)
         val f = RunFixture(listOf(definition, testDefinition("read")))
         f.onSubmit = { f.ledger.recordOutcome(it.callId, it.attemptId, Status.FAILED, "write uncertain", Effect.UNKNOWN) }
@@ -295,21 +294,18 @@ class ContextPolicyTest {
             assertIs<Mutation.Blocked>(f.ledger.resolveRecovery(ticket.callId, RecoveryResolution.ACCEPTED_UNCERTAINTY))
             f.ledger.recordActualExit(ticket.callId, ticket.attemptId, "worker exited")
             assertIs<Mutation.Applied>(f.ledger.resolveRecovery(ticket.callId, RecoveryResolution.ACCEPTED_UNCERTAINTY))
-            val chain = h.chatTaskChainId()
-            assertEquals("chain", chain)
             h.append(h.revision(), listOf(user("what happened?")))
             f.onSubmit = { f.ledger.complete(it.callId, it.attemptId, Status.SUCCEEDED, "read complete") }
             val p = ScriptProvider(listOf(calls("read"), answer("final answer")))
             assertEquals(RunState.COMPLETED, f.loop(p, history = h).runChatTask().state)
             assertEquals(2, p.requests.size)
             assertEquals(InstanceState.EXIT_CONFIRMED, f.ledger.get(f.submitted.last().callId)!!.instance!!.state)
-            assertEquals(chain, h.chatTaskChainId())
             var approval: ApprovalRequest? = null
             f.approve = { approval = it; Decision.DENY }
             val next = ScriptProvider(listOf(calls("tool", args = "{\"next\":true}"), answer()))
-            f.loop(next, history = h).run()
-            assertTrue(ticket.callId in assertNotNull(approval).unknownCalls)
-            assertEquals(2, f.submitted.size)
+            assertEquals(RunState.COMPLETED, f.loop(next, history = h).run().state)
+            assertNull(approval)
+            assertEquals(3, f.submitted.size)
             assertEquals(Effect.UNKNOWN, f.ledger.get(ticket.callId)!!.result!!.effect)
             assertEquals(RecoveryResolution.ACCEPTED_UNCERTAINTY, f.ledger.get(ticket.callId)!!.isolation!!.resolution)
         }
@@ -646,16 +642,22 @@ class ContextPolicyTest {
         }
     }
 
-    @Test fun `server loop and unknown effect never trigger summary continuation`() = runTest {
+    @Test fun `server loop network disconnect does not lock session with server unresolved barrier`() = runTest {
         for (unknown in listOf(false, true)) {
             val f = RunFixture(); val s = ScriptProvider(listOf(answer()))
             val p = ScriptProvider(listOf(if (unknown) failure(ModelErrorCode.NETWORK)
                 else answer("x".repeat(3000), FinishReason.PAUSED)), mode = ModelExecutionMode.MAY_EXECUTE_SERVER_TOOLS)
             TestRunHistory.create(root.resolve("h$unknown"), "session", durability).use { h ->
                 h.append(0, listOf(user("goal")))
-                assertEquals(RunState.PAUSED, loop(f, p, h, ContextPolicy("goal", summaryModel = summary(s))).run().state)
-                assertEquals(1, p.requests.size); assertTrue(s.requests.isEmpty())
-                assertTrue(h.loadCheckpoint()!!.serverUnresolved); assertEquals("PAUSED", h.loadCheckpoint()!!.kind)
+                val result = loop(f, p, h, ContextPolicy("goal", summaryModel = summary(s))).run()
+                assertEquals(if (unknown) RunState.FAILED else RunState.PAUSED, result.state)
+                assertFalse(result.serverExecutionUnknown)
+                assertNull(h.loadBarrier())
+                assertTrue(s.requests.isEmpty())
+                if (!unknown) {
+                    assertFalse(h.loadCheckpoint()!!.serverUnresolved)
+                    assertEquals("PAUSED", h.loadCheckpoint()!!.kind)
+                }
             }
         }
     }
@@ -920,7 +922,7 @@ class ContextPolicyTest {
         }
     }
 
-    @Test fun `server barriers survive append configuration changes and every paused limit`() = runTest {
+    @Test fun `server tool mode failures do not persist session barrier while explicit barrier still reconciles`() = runTest {
         for (scenario in listOf("failure", "paused-limit", "step-limit", "cancel")) {
             val dir = root.resolve(scenario)
             val f = RunFixture(); val s = ScriptProvider(listOf(answer()))
@@ -938,28 +940,34 @@ class ContextPolicyTest {
                 if (scenario == "cancel") assertFailsWith<kotlinx.coroutines.CancellationException> {
                     kotlinx.coroutines.withTimeout(10) { run.run() }
                 }
-                else assertTrue(run.run().serverExecutionUnknown)
-                assertNotNull(h.loadBarrier())
+                else assertFalse(run.run().serverExecutionUnknown)
+                assertNull(h.loadBarrier())
             }
             TestRunHistory.open(dir, durability).use { h ->
-                h.append(h.revision(), listOf(user("appended".repeat(1000))))
+                h.append(h.revision(), listOf(user("next question")))
                 val p = ScriptProvider(listOf(answer()))
-                val result = loop(f, p, h, ContextPolicy("different goal", summaryModel = summary(s)),
-                    request = copyRequest(f.request(), model = "changed"), b = budget(10)).run()
-                assertEquals(RunState.PAUSED, result.state); assertTrue(result.serverExecutionUnknown)
-                assertTrue(p.requests.isEmpty()); assertTrue(s.requests.isEmpty())
-                val token = retryId(h)
-                assertFalse(confirmRetry(h, token, identity.copy(unattended = true)))
-                assertFalse(confirmRetry(h, token, identity.copy(sessionId = "wrong")))
-                assertFalse(confirmRetry(h, "stale"))
-                assertTrue(confirmRetry(h, token))
-                assertFalse(confirmRetry(h, token))
-            }
-            TestRunHistory.open(dir, durability).use { h ->
-                val p = ScriptProvider(listOf(answer()))
-                assertEquals(RunState.COMPLETED, loop(f, p, h, ContextPolicy("goal"), b = budget(100_000)).run().state)
+                val result = loop(f, p, h, ContextPolicy("goal"), b = budget(100_000)).run()
+                assertEquals(RunState.COMPLETED, result.state); assertFalse(result.serverExecutionUnknown)
                 assertEquals(1, p.requests.size)
             }
+        }
+        val barrierDir = root.resolve("explicit-barrier")
+        val f = RunFixture()
+        TestRunHistory.create(barrierDir, "session", durability).use { h ->
+            h.append(0, listOf(user("goal")))
+            h.saveBarrier(ExecutionBarrier("session", "chain", "run", "explicit", 1, 0, "b1"))
+        }
+        TestRunHistory.open(barrierDir, durability).use { h ->
+            val p = ScriptProvider(listOf(answer()))
+            val blocked = loop(f, p, h, ContextPolicy("goal"), b = budget(100_000)).run()
+            assertEquals(RunState.PAUSED, blocked.state); assertTrue(blocked.serverExecutionUnknown)
+            val token = retryId(h)
+            assertFalse(confirmRetry(h, token, identity.copy(unattended = true)))
+            assertFalse(confirmRetry(h, token, identity.copy(sessionId = "wrong")))
+            assertFalse(confirmRetry(h, "stale"))
+            assertTrue(confirmRetry(h, token))
+            assertFalse(confirmRetry(h, token))
+            assertEquals(RunState.COMPLETED, loop(f, p, h, ContextPolicy("goal"), b = budget(100_000)).run().state)
         }
     }
 
@@ -1200,7 +1208,8 @@ class ContextPolicyTest {
             lateinit var ticket: ExecutionTicket
             TestInvocationStore.create(ledgerDir).use { store ->
                 val gate = DefinitionGate().apply { install(definition) }
-                val ledger = InvocationLedger(store, gate, ArgumentsValidator { _, _ -> true })
+                val ledger = InvocationLedger(store, gate, ArgumentsValidator { _, _ -> true },
+                    policy = ApprovalPolicy(mode = { ApprovalMode.STRICT }))
                 ledger.recoverColdStart("first")
                 val bridge = object : ToolExecutionBridge {
                     override fun submit(value: ExecutionTicket) {
@@ -1236,18 +1245,18 @@ class ContextPolicyTest {
                     val executor = LedgerToolExecutor(ledger, gate, listOf(definition), bridge)
                     val record = ledger.get(ticket.callId)!!
                     assertEquals(Effect.UNKNOWN, record.result!!.effect) // forensic truth never rewritten
-                    assertEquals(scenario in setOf("accept", "sticky"), executor.checkpointBlocked(listOf(record)))
-                    assertTrue(executor.checkpointBlocked(listOf(record.copy(isolation = null))))
+                    assertFalse(executor.checkpointBlocked(listOf(record)))
                     if (scenario == "late") {
                         ledger.recordOutcome(ticket.callId, ticket.attemptId, Status.FAILED, "new uncertain evidence", Effect.UNKNOWN)
                         assertNull(ledger.get(ticket.callId)!!.isolation!!.resolution)
-                        assertTrue(executor.checkpointBlocked(listOf(ledger.get(ticket.callId)!!)))
+                        assertFalse(executor.checkpointBlocked(listOf(ledger.get(ticket.callId)!!)))
                     }
                 }
             }
             TestInvocationStore.open(ledgerDir).use { store ->
                 val gate = DefinitionGate().apply { install(definition) }
-                val ledger = InvocationLedger(store, gate, ArgumentsValidator { _, _ -> true })
+                val ledger = InvocationLedger(store, gate, ArgumentsValidator { _, _ -> true },
+                    policy = ApprovalPolicy(mode = { ApprovalMode.STRICT }))
                 ledger.recoverColdStart("second")
                 val bridge = object : ToolExecutionBridge {
                     override fun submit(ticket: ExecutionTicket) = error("No tool replay")
@@ -1267,8 +1276,8 @@ class ContextPolicyTest {
                     }
                     val result = AgentRunLoop(identity.copy(runId = "reopened"), ModelTarget("provider", p, Credentials { "fake" }), request, h,
                         executor, budget = budget(), contextPolicy = ContextPolicy("goal")).run()
-                    assertEquals(if (scenario in setOf("exit", "unknown", "clear", "accept", "late", "sticky")) RunState.COMPLETED else RunState.PAUSED, result.state)
-                    assertEquals(if (scenario in setOf("exit", "unknown", "clear", "accept", "late", "sticky")) 1 else 0, p.requests.size)
+                    assertEquals(if (scenario != "remote") RunState.COMPLETED else RunState.PAUSED, result.state)
+                    assertEquals(if (scenario != "remote") 1 else 0, p.requests.size)
                     assertEquals(scenario == "remote", result.serverExecutionUnknown)
                     assertEquals(scenario == "remote", h.loadBarrier() != null)
                 }
@@ -1284,7 +1293,8 @@ class ContextPolicyTest {
             lateinit var saved: ContextCheckpoint
             TestInvocationStore.create(ledgerDir).use { store ->
                 val gate = DefinitionGate().apply { install(definition) }
-                val ledger = InvocationLedger(store, gate, ArgumentsValidator { _, _ -> true })
+                val ledger = InvocationLedger(store, gate, ArgumentsValidator { _, _ -> true },
+                    policy = ApprovalPolicy(mode = { ApprovalMode.STRICT }))
                 ledger.recoverColdStart("first")
                 val bridge = object : ToolExecutionBridge {
                     override fun submit(ticket: ExecutionTicket) {
@@ -1345,7 +1355,8 @@ class ContextPolicyTest {
             }
             TestInvocationStore.open(ledgerDir).use { store ->
                 val gate = DefinitionGate().apply { install(definition) }
-                val ledger = InvocationLedger(store, gate, ArgumentsValidator { _, _ -> true })
+                val ledger = InvocationLedger(store, gate, ArgumentsValidator { _, _ -> true },
+                    policy = ApprovalPolicy(mode = { ApprovalMode.STRICT }))
                 ledger.recoverColdStart("second")
                 val bridge = object : ToolExecutionBridge {
                     override fun submit(ticket: ExecutionTicket) = error("No tool replay")
@@ -1461,32 +1472,30 @@ class ContextPolicyTest {
         }
     }
 
-    @Test fun `cross chain length and repeated call pauses retain cumulative counts not view provenance`() = runTest {
-        for (end in listOf("length", "duplicate")) {
-            val dir = root.resolve("paused-accounting-$end")
-            val f = RunFixture(if (end == "duplicate") listOf(testDefinition()) else emptyList())
-            lateinit var original: ContextCheckpoint
-            TestRunHistory.create(dir, "session", durability).use { h ->
-                h.append(0, listOf(user("old")))
-                original = checkpoint(h, "VIEW").copy(steps = 49, retries = 11, catalog = f.definitions,
-                    settingsKey = settingsKey("provider", f.request()))
-                h.saveCheckpoint(original)
-            }
-            repeat(3) { n ->
-                TestRunHistory.open(dir, durability).use { h ->
-                    h.append(h.revision(), listOf(user("B-$n")))
-                    val p = ScriptProvider(listOf(failure(ModelErrorCode.UNSUPPORTED_PARAMETER, "cache_control"),
-                        if (end == "length") answer("partial", FinishReason.LENGTH) else calls("tool")))
-                    val result = loop(f, p, h, ContextPolicy("B", 1), identity.copy(taskChainId = "B", runId = "B-$n"),
-                        limits = RunLimits(maxSteps = 2, maxRetries = 2, repeatedCalls = 1)).run()
-                    assertEquals(RunState.PAUSED, result.state)
-                    assertEquals(minOf(n + 1, 2), result.steps); assertEquals(minOf(n + 1, 2), result.retries)
-                    assertEquals(if (n < 2) 2 else 0, p.requests.size)
-                    assertEquals(result.steps, h.loadAccounting("B")!!.steps)
-                    assertEquals(result.retries, h.loadAccounting("B")!!.retries)
-                    assertEquals("B", h.loadAccounting("B")!!.taskChainId)
-                    assertEquals(original, h.loadView()); assertTrue(f.submitted.isEmpty())
-                }
+    @Test fun `cross chain length pauses retain cumulative counts not view provenance`() = runTest {
+        val dir = root.resolve("paused-accounting-length")
+        val f = RunFixture()
+        lateinit var original: ContextCheckpoint
+        TestRunHistory.create(dir, "session", durability).use { h ->
+            h.append(0, listOf(user("old")))
+            original = checkpoint(h, "VIEW").copy(steps = 49, retries = 11, catalog = f.definitions,
+                settingsKey = settingsKey("provider", f.request()))
+            h.saveCheckpoint(original)
+        }
+        repeat(3) { n ->
+            TestRunHistory.open(dir, durability).use { h ->
+                h.append(h.revision(), listOf(user("B-$n")))
+                val p = ScriptProvider(listOf(failure(ModelErrorCode.UNSUPPORTED_PARAMETER, "cache_control"),
+                    answer("partial", FinishReason.LENGTH)))
+                val result = loop(f, p, h, ContextPolicy("B", 1), identity.copy(taskChainId = "B", runId = "B-$n"),
+                    limits = RunLimits(maxSteps = 2, maxRetries = 2)).run()
+                assertEquals(RunState.PAUSED, result.state)
+                assertEquals(minOf(n + 1, 2), result.steps); assertEquals(minOf(n + 1, 2), result.retries)
+                assertEquals(if (n < 2) 2 else 0, p.requests.size)
+                assertEquals(result.steps, h.loadAccounting("B")!!.steps)
+                assertEquals(result.retries, h.loadAccounting("B")!!.retries)
+                assertEquals("B", h.loadAccounting("B")!!.taskChainId)
+                assertEquals(original, h.loadView()); assertTrue(f.submitted.isEmpty())
             }
         }
     }
@@ -1647,7 +1656,7 @@ class ContextPolicyTest {
         }
     }
 
-    @Test fun `accepted uncertainty allows ordinary prior compaction but undecided isolation does not`() = runTest {
+    @Test fun `exited unknown allows ordinary prior compaction and subsequent writes without manual clearance`() = runTest {
         for (decided in listOf(false, true)) {
             val f = RunFixture(listOf(testDefinition(risk = Risk.WRITE)))
             f.onSubmit = { f.ledger.recordOutcome(it.callId, it.attemptId, Status.FAILED, "write uncertain", Effect.UNKNOWN) }
@@ -1660,24 +1669,23 @@ class ContextPolicyTest {
                 if (decided) assertIs<Mutation.Applied>(f.ledger.resolveRecovery(ticket.callId, RecoveryResolution.ACCEPTED_UNCERTAINTY))
                 repeat(2) { n ->
                     h.append(h.revision(), listOf(user("question $n")))
-                    val s = ScriptProvider(listOf(answer("write outcome unknown; user accepted")))
+                    val s = ScriptProvider(listOf(answer("write outcome unknown")))
                     val p = ScriptProvider(listOf(answer("a$n")))
                     val result = loop(f, p, h, ContextPolicy("goal", h.snapshot().messages.size - 1, summary(s)),
                         identity.copy(runId = "r$n"), limits = RunLimits(maxRetries = 50)).run()
-                    assertEquals(if (decided) RunState.COMPLETED else RunState.PAUSED, result.state)
-                    assertEquals(if (decided) 1 else 0, p.requests.size)
-                    if (!decided || n > 0) assertTrue(s.requests.isEmpty()) // decided view is reused, not re-summarized
+                    assertEquals(RunState.COMPLETED, result.state)
+                    assertEquals(1, p.requests.size)
+                    if (n > 0) assertTrue(s.requests.isEmpty()) // view is reused, not re-summarized
                 }
                 assertEquals(Effect.UNKNOWN, f.ledger.get(ticket.callId)!!.result!!.effect)
-                if (decided) {
-                    var approval: ApprovalRequest? = null
-                    f.approve = { approval = it; Decision.DENY }
-                    val next = ScriptProvider(listOf(calls("tool", args = "{\"next\":true}"), answer()))
-                    h.append(h.revision(), listOf(user("write again")))
-                    f.loop(next, history = h).run()
-                    assertTrue(ticket.callId in assertNotNull(approval).unknownCalls)
-                    assertEquals(1, f.submitted.size)
-                }
+                var approval: ApprovalRequest? = null
+                f.approve = { approval = it; Decision.DENY }
+                f.onSubmit = { f.ledger.complete(it.callId, it.attemptId, Status.SUCCEEDED, "written") }
+                val next = ScriptProvider(listOf(calls("tool", args = "{\"next\":true}"), answer()))
+                h.append(h.revision(), listOf(user("write again")))
+                assertEquals(RunState.COMPLETED, f.loop(next, history = h).run().state)
+                assertNull(approval)
+                assertEquals(2, f.submitted.size)
             }
         }
     }

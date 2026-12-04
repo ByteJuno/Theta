@@ -44,7 +44,9 @@ class FloatingProgressRuntimeTest {
         val tool = writeTool(calls)
         val seedStore = AndroidAgentStore.open(root, BundledSQLiteDriver())
         val seedBudget = PluginExecutionBudget()
-        val seedHost = HostToolBridgeRoot(seedBudget, tool).initialize { seedStore }
+        val seedHost = HostToolBridgeRoot(seedBudget, tool).initialize(
+            policy = ApprovalPolicy(mode = { ApprovalMode.STRICT }),
+        ) { seedStore }
         val definition = seedHost.catalog.freeze("saved-run").getValue("host_clock")
         val binding = callBinding("test", "request", "response", 0, "wire")
         seedStore.createHistory("saved").use { history ->
@@ -137,27 +139,11 @@ class FloatingProgressRuntimeTest {
             val eventsBeforeExit = f.events.get()
             val modelsBeforeExit = f.models.get()
             release.complete(Unit); f.host.awaitObservedExit(record.callId)
-            await { record.callId in f.owner.state.value.recoveries }
-            assertEquals(InstanceState.EXIT_CONFIRMED, f.owner.state.value.records.getValue(record.callId).instance!!.state)
-            attention(R.string.floating_progress_recovery)
-            assertEquals(eventsBeforeExit, f.events.get())
-            val session = f.owner.state.value.sessionId!!
-            f.owner.newSession().join(); emptyWindow()
-            f.owner.select(session).join()
-            val recoveryView = attention(R.string.floating_progress_recovery)
-            val request = f.owner.state.value.recoveries.getValue(record.callId)
-            withContext(Dispatchers.Main) { recoveryView.stopButton.performClick() }
-            f.owner.latest().join()
-            assertEquals(request, f.owner.state.value.recoveries[record.callId])
-            f.owner.recover(record.callId, request.id, RecoveryResolution.ACCEPTED_UNCERTAINTY).join()
-            // Accepting uncertainty deliberately retains isolation and a verification action.
-            // Only verified clearance removes the ledger's outstanding recovery request.
-            attention(R.string.floating_progress_recovery)
-            val verification = f.owner.state.value.recoveries.getValue(record.callId)
-            assertNotEquals(request.id, verification.id)
-            f.owner.recover(record.callId, verification.id, RecoveryResolution.VERIFIED_CLEAR).join()
+            await { f.owner.state.value.records[record.callId]?.instance?.state == InstanceState.EXIT_CONFIRMED }
+            // Under Open-1, exited UNKNOWN effects do not trigger blocking floating recovery cards or replay execution.
             emptyWindow()
             assertTrue(f.owner.state.value.recoveries.isEmpty())
+            assertEquals(eventsBeforeExit, f.events.get())
             assertFalse(f.owner.state.value.active); assertFalse(f.owner.state.value.pending)
             assertEquals(1, calls.get()); assertEquals(modelsBeforeExit, f.models.get())
             assertTrue(f.failures.toString(), f.failures.isEmpty())
@@ -223,7 +209,9 @@ class FloatingProgressRuntimeTest {
     private suspend fun fixture(root: File, tool: Tool): Fixture {
         val store = AndroidAgentStore.open(root, BundledSQLiteDriver())
         val budget = PluginExecutionBudget()
-        val host = HostToolBridgeRoot(budget, tool).initialize { store }
+        val host = HostToolBridgeRoot(budget, tool).initialize(
+            policy = ApprovalPolicy(mode = { ApprovalMode.STRICT }),
+        ) { store }
         return Fixture(store, budget, host).also { f ->
             withContext(Dispatchers.Main) {
                 ShadowSettings.setCanDrawOverlays(true)

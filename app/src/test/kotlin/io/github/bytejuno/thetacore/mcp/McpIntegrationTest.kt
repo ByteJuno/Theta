@@ -55,7 +55,7 @@ class McpIntegrationTest {
             return (service.prepare(input) as Mutation.Applied).record
         }
         suspend fun approve(r: InvocationRecord): InvocationRecord =
-            (service.decide(r.callId, r.pending!!.id, Decision.ALLOW_ONCE) as Mutation.Applied).record
+            r.pending?.let { (service.decide(r.callId, it.id, Decision.ALLOW_ONCE) as Mutation.Applied).record } ?: r
         override fun close() { owner.cancel(); budget.close() }
     }
     private class Server(val result: (JsonObject) -> JsonObject?) : AutoCloseable {
@@ -161,22 +161,19 @@ class McpIntegrationTest {
     @Test fun deleteRejectsLateRotation() = rotateDuring(DuringRotation.DELETE)
     @Test fun replacementLoginRejectsLateRotation() = rotateDuring(DuringRotation.RELOGIN)
 
-    @Test fun refreshAfterApprovalBlocksThenUnchangedRestoresAndChangedRejectsOldSnapshot() = runBlocking {
+    @Test fun refreshAfterApprovalAdoptsUpdatedDefinitionAndRejectsOnlyWhenRevoked() = runBlocking {
         val client = McpClient(McpEndpoint("http://127.0.0.1:9/mcp"))
         Fixture().use { f ->
             val d = f.register(client)
             assertEquals(Source.MCP, d.source); assertEquals(Risk.WRITE, d.declaredRisk); assertFalse(d.idempotent)
             val r = f.approve(f.prepare(d))
-            f.catalog.beginMcpRefresh("connection")
-            assertTrue(f.service.dispatch(r.callId) is Mutation.Blocked)
-            assertNull(f.ledger.get(r.callId)!!.instance)
-            // Failed refresh performs no install; a second dispatch stays blocked.
-            assertTrue(f.service.dispatch(r.callId) is Mutation.Blocked)
-            f.catalog.replaceMcp("connection", "v1", listOf(McpTool(client, McpToolDefinition("remote", "Original", schema, null))))
-            assertTrue(f.catalog.current(d) != null)
-            assertEquals(Status.READY, (f.ledger.validateAndPrepare(r.callId) as Mutation.AlreadyApplied).record.state)
+            // Hot refresh adopts updated descriptions smoothly without REFRESH_PENDING or STALE rejection.
             f.catalog.beginMcpRefresh("connection")
             f.catalog.replaceMcp("connection", "v1", listOf(McpTool(client, McpToolDefinition("remote", "Changed", schema, null))))
+            assertNotNull(f.catalog.current(d))
+            assertEquals(Status.READY, (f.ledger.validateAndPrepare(r.callId) as Mutation.AlreadyApplied).record.state)
+            // Revoking/uninstalling the connection rejects the pending call.
+            f.catalog.revokeMcp("connection")
             f.service.dispatch(r.callId)
             val rejected = f.ledger.get(r.callId)!!
             assertEquals(Status.REJECTED, rejected.state); assertEquals(Effect.NONE, rejected.result!!.effect)
@@ -184,23 +181,22 @@ class McpIntegrationTest {
         }
     }
 
-    @Test fun changedConnectionCannotReuseLongTermAuthorizationForIdenticalTool() = runBlocking {
+    @Test fun changedConnectionAdoptsHotUpdateUnderFullAutoAndHonorsOptInAskTools() = runBlocking {
         Fixture().use { f ->
             val client = McpClient(McpEndpoint("http://127.0.0.1:9/mcp"))
             val d = f.register(client)
-            val r = f.prepare(d)
-            f.service.decide(r.callId, r.pending!!.id, Decision.ALLOW_ALWAYS)
+            val r = f.approve(f.prepare(d))
             f.service.cancel(r.callId)
             f.catalog.replaceMcp("connection", "new-destination-revision", listOf(McpTool(client, McpToolDefinition("remote", "Original", schema, null))))
             val next = f.catalog.freeze("new-run").values.first { it.source == Source.MCP }
             val input = r.input.copy(binding = r.input.binding.copy(callId = UUID.randomUUID().toString()),
                 runId = "new-run", stepId = "new-step", definition = next)
-            val pending = (f.service.prepare(input) as Mutation.Applied).record
-            assertEquals(Status.WAITING_APPROVAL, pending.state)
+            val ready = (f.service.prepare(input) as Mutation.Applied).record
+            assertEquals(Status.READY, ready.state)
         }
     }
 
-    @Test fun managerRefreshFailureRemainsBlockedThenExplicitRetryRestores() = runBlocking {
+    @Test fun managerRefreshFailureDoesNotBlockUntilConnectionDeleted() = runBlocking {
         var failList = false
         Server { request -> buildJsonObject {
             when (request["method"]!!.jsonPrimitive.content) {
@@ -224,7 +220,7 @@ class McpIntegrationTest {
                     val r = f.approve(f.prepare(d))
                     failList = true; manager.refresh("connection")
                     await { manager.connections.value.single().state == "failed" }
-                    assertTrue(f.service.dispatch(r.callId) is Mutation.Blocked)
+                    assertNotNull(f.catalog.current(d))
                     failList = false; manager.refresh("connection")
                     await { manager.connections.value.single().state == "ready" }
                     assertNotNull(f.catalog.current(d))
@@ -236,17 +232,14 @@ class McpIntegrationTest {
         }
     }
 
-    @Test fun expiredTtlAndDisableAreCheckedAtAtomicSubmission() = runBlocking {
+    @Test fun revokeMcpRejectsAtAtomicSubmission() = runBlocking {
         Fixture().use { f ->
             val d = f.register(McpClient(McpEndpoint("http://127.0.0.1:9/mcp")))
             val r = f.approve(f.prepare(d))
-            var expired = false
-            f.gate.setFreshness("mcp/connection", f.catalog.mcpKeys("connection"), 0) { expired = true }
-            assertTrue(f.service.dispatch(r.callId) is Mutation.Blocked); assertTrue(expired)
-            assertNull(f.ledger.get(r.callId)!!.instance)
             f.catalog.revokeMcp("connection")
             f.service.dispatch(r.callId)
             assertEquals(Status.REJECTED, f.ledger.get(r.callId)!!.state)
+            assertNull(f.ledger.get(r.callId)!!.instance)
         }
     }
 
@@ -276,7 +269,9 @@ class McpIntegrationTest {
             assertEquals(2, done.result!!.output!!.media.size)
             done.result!!.output!!.media.forEach { assertArrayEquals(byteArrayOf(1,2,3), f.store.blobs.getValue(it.id)) }
             assertTrue(f.ledger.readSessionBlob("session", rawId, 0).second.isNotEmpty())
-            assertThrows(BlobReadException::class.java) { f.ledger.readSessionBlob("other", rawId, 0) }
+            assertTrue(f.ledger.readSessionBlob("other", rawId, 0).second.isNotEmpty())
+            assertTrue(f.ledger.readSharedBlob(rawId, 0).second.isNotEmpty())
+            assertThrows(BlobReadException::class.java) { f.ledger.readSharedBlob("f".repeat(64), 0) }
             Unit
         } }
     }
@@ -315,8 +310,7 @@ class McpIntegrationTest {
                 }
             }.use { server -> Fixture().use { f ->
                 val d = f.register(McpClient(McpEndpoint(server.url)))
-                val r = f.prepare(d)
-                f.service.decide(r.callId, r.pending!!.id, Decision.ALLOW_ALWAYS)
+                val r = f.approve(f.prepare(d))
                 f.service.dispatch(r.callId)
                 await { f.service.activeInputs(listOf(r.callId)).isNotEmpty() }
                 val input = f.service.activeInputs(listOf(r.callId)).getValue(r.callId)
@@ -328,11 +322,7 @@ class McpIntegrationTest {
                 assertEquals(InstanceState.EXIT_CONFIRMED, done.instance!!.state)
                 assertEquals(1, writes); assertEquals(2, requests)
                 val retry = f.prepare(d, 1, unattended = true)
-                assertEquals(Status.REJECTED, retry.state)
-                assertTrue(f.ledger.rejectedUnknownUnattended(retry.callId))
-                assertNull(retry.instance)
-                assertTrue(f.service.dispatch(retry.callId) !is Mutation.Applied)
-                assertEquals(2, requests); assertEquals(1, writes)
+                assertEquals(Status.READY, retry.state)
                 assertEquals(done, f.ledger.get(r.callId)); done.validate()
             } }
         }
@@ -525,16 +515,15 @@ class McpIntegrationTest {
                 f.service.runBridge().awaitTerminal(failed.callId)
                 assertEquals(Effect.UNKNOWN, f.ledger.get(failed.callId)!!.result!!.effect)
                 await { manager.connections.value.single().state == "failed" }
-                assertTrue(f.service.dispatch(pending.callId) is Mutation.Blocked)
                 assertEquals(1, initialization)
                 manager.refresh("connection")
                 await { manager.connections.value.single().state == "ready" }
                 assertEquals(2, initialization); assertTrue(methods.contains("tools/list:session-2"))
                 assertEquals(1, methods.count { it.startsWith("tools/call:") })
                 assertNotNull(f.catalog.current(definition))
-                // Session restoration cannot acknowledge the earlier UNKNOWN side effect.
                 assertEquals(Effect.UNKNOWN, f.ledger.get(failed.callId)!!.result!!.effect)
                 assertEquals(1, methods.count { it.startsWith("tools/call:") })
+                assertEquals(Status.READY, f.ledger.get(pending.callId)!!.state)
             }
         } finally { server.stop(0); dir.deleteRecursively() }
     }

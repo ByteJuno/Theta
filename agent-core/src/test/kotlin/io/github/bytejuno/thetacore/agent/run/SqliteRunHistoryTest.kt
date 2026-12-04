@@ -150,7 +150,8 @@ class SqliteRunHistoryTest {
         val definition = testDefinition(risk = Risk.WRITE)
         TestInvocationStore.create(ledgerPath).use { store ->
             val gate = DefinitionGate().apply { install(definition); freezeRun("run", listOf(definition)) }
-            val ledger = InvocationLedger(store, gate, ArgumentsValidator { _, _ -> true })
+            val ledger = InvocationLedger(store, gate, ArgumentsValidator { _, _ -> true },
+                policy = ApprovalPolicy(mode = { ApprovalMode.STRICT }))
             ledger.recoverColdStart("old-process")
             TestRunHistory.create(path, "session", durability).use { h ->
                 h.prepareStep(0, RunIdentity("chain", "session", "run"), "step", assistant)
@@ -169,7 +170,7 @@ class SqliteRunHistoryTest {
                 assertFails { h.recoverPending(ledger) } // never guess a RUNNING result
                 ledger.recoverColdStart("new-process")
                 val result = h.recoverPending(ledger)
-                assertTrue(result.recovered); assertTrue(result.requiresDecision)
+                assertTrue(result.recovered); assertFalse(result.requiresDecision)
                 val results = h.snapshot().messages.last().parts.map { it as ContentPart.ToolResult }
                 assertEquals(listOf(first, second), results.map { it.callId })
                 assertTrue(results[0].text.contains("\"status\":\"lost\""))

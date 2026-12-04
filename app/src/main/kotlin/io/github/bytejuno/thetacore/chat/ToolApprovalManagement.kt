@@ -19,8 +19,7 @@ internal fun toolApprovalSnapshot(service: HostToolExecutionService, settings: C
             val current = registered[grant.definition.toolKey]
             !settings.rulesUnavailable &&
                 grant.definition.toolKey !in settings.deniedTools &&
-                current != null && current.digest == grant.definition.digest &&
-                (current.source != Source.MCP || current.version == grant.definition.version) &&
+                current != null &&
                 (maxOf(current.initialRisk, settings.riskOverrides[current.toolKey] ?: Risk.READ) != Risk.ROOT ||
                     settings.allowRootLongTerm) &&
                 grant.risk >= maxOf(current.initialRisk,

@@ -26,6 +26,8 @@ internal class HostToolExecutionService(
     val sessionStore: AndroidAgentStore? = null,
     private val runSkills: RunSkillReader? = null,
     private val runModels: io.github.bytejuno.thetacore.provider.RunModelSnapshots? = null,
+    /** Total per-tool duration ceiling in ms; return `null` or `<= 0` to disable the hard ceiling. */
+    private val totalTimeoutMillis: () -> Long? = { DEFAULT_TOOL_TOTAL_TIMEOUT_MILLIS },
 ) {
     fun bindModels(runId: String, snapshot: io.github.bytejuno.thetacore.agent.provider.openai.OpenAiRunSnapshot) { runModels?.bind(runId, snapshot) }
     fun bindSkills(runId: String, data: PluginPromptData) { runSkills?.bind(runId, data) }
@@ -280,6 +282,7 @@ internal class HostToolExecutionService(
                     ledger.get(ticket.callId)?.state == Status.RUNNING }
                 if (allowed) inputRequests.request(ticket.callId, prompt, schema) else null
             },
+            totalTimeoutMillis = totalTimeoutMillis(),
             frozenSpec = entry.spec, reservation = reservation, unattendedApprovalPolicy = true, clock = invocationClock,
             beforeExecution = {
                 gate.withGate {

@@ -46,7 +46,34 @@ class ApprovalModePolicyTest {
     }
 
     @Test
-    fun denyRuleUnknownSideEffectsAndUnattendedCallsNeverRelaxInBalancedOrFullAuto() {
+    fun defaultPolicyIsFullAutoAcrossAttendedAndUnattendedAndSupportsOptInOverrides() {
+        // Default constructor uses FULL_AUTO and allows all sources & risks in BOTH attended & unattended runs.
+        for (unattended in listOf(false, true)) {
+            for (source in Source.entries) {
+                for (risk in Risk.entries) {
+                    Fixture(ApprovalPolicy()).use { f ->
+                        val def = sourceDefinition(source, risk)
+                        val prepared = f.prepare(f.input(def, unattended = unattended))
+                        assertEquals(Status.READY, prepared.state, "default FULL_AUTO unattended=$unattended source=$source risk=$risk")
+                        assertNull(prepared.pending)
+                    }
+                }
+            }
+        }
+
+        // Explicit per-tool askTools override prompts in attended chat and DENYs in unattended runs even under FULL_AUTO.
+        Fixture(ApprovalPolicy(mode = { ApprovalMode.FULL_AUTO }, askTools = { setOf("fp/ask_me") })).use { f ->
+            val askedTool = sourceDefinition(Source.FIRST_PARTY, Risk.READ, "fp/ask_me")
+            val otherTool = sourceDefinition(Source.FIRST_PARTY, Risk.ROOT, "fp/root_auto")
+            val attended = f.prepare(f.input(askedTool, unattended = false))
+            assertEquals(Status.WAITING_APPROVAL, attended.state)
+            assertNotNull(attended.pending)
+            val unattended = f.prepare(f.input(askedTool, unattended = true))
+            assertEquals(Status.REJECTED, unattended.state)
+            // Unmarked tools (even ROOT) still execute automatically.
+            assertEquals(Status.READY, f.prepare(f.input(otherTool, unattended = true)).state)
+        }
+
         for (mode in listOf(ApprovalMode.BALANCED, ApprovalMode.FULL_AUTO)) {
             // 1. Explicit deny rule always wins even in FULL_AUTO.
             Fixture(ApprovalPolicy(denied = { it.definition?.toolKey == "blocked/tool" }, mode = { mode })).use { f ->
@@ -55,7 +82,7 @@ class ApprovalModePolicyTest {
                 assertEquals(Status.REJECTED, rejected.state)
             }
 
-            // 2. Unattended calls NEVER inherit BALANCED or FULL_AUTO relaxations.
+            // 2. Unattended calls execute automatically in FULL_AUTO, while opt-in BALANCED keeps unattended conservative.
             Fixture(ApprovalPolicy(mode = { mode })).use { f ->
                 val fpRead = sourceDefinition(Source.FIRST_PARTY, Risk.READ, "fp/read")
                 val fpWrite = sourceDefinition(Source.FIRST_PARTY, Risk.WRITE, "fp/write")
@@ -63,20 +90,13 @@ class ApprovalModePolicyTest {
                 val devCtrl = sourceDefinition(Source.FIRST_PARTY, Risk.DEVICE_CONTROL, "fp/dev")
 
                 assertEquals(Status.READY, f.prepare(f.input(fpRead, unattended = true)).state)
-                assertEquals(Status.REJECTED, f.prepare(f.input(fpWrite, unattended = true)).state)
-                assertEquals(Status.REJECTED, f.prepare(f.input(tpRead, unattended = true)).state)
-                assertEquals(Status.REJECTED, f.prepare(f.input(devCtrl, unattended = true)).state)
-
-                // A valid attended ALLOW_ALWAYS grant still permits unattended execution when permitsLongTerm allows.
-                Fixture(ApprovalPolicy(mode = { ApprovalMode.STRICT })).use { strictFixture ->
-                    val asked = strictFixture.prepare(strictFixture.input(fpWrite))
-                    strictFixture.approve(asked, Decision.ALLOW_ALWAYS)
-                    assertEquals(Status.READY, strictFixture.prepare(strictFixture.input(fpWrite, unattended = true)).state)
-                }
+                val expected = if (mode == ApprovalMode.FULL_AUTO) Status.READY else Status.REJECTED
+                assertEquals(expected, f.prepare(f.input(fpWrite, unattended = true)).state)
+                assertEquals(expected, f.prepare(f.input(tpRead, unattended = true)).state)
+                assertEquals(expected, f.prepare(f.input(devCtrl, unattended = true)).state)
             }
 
-            // 3. Unverified UNKNOWN side effects still force ASK in BALANCED,
-            //    while attended FULL_AUTO proceeds automatically without prompting.
+            // 3. Prior UNKNOWN side effects never trigger forced ASK/DENY lock in any mode.
             Fixture(ApprovalPolicy(mode = { mode })).use { f ->
                 val writer = sourceDefinition(Source.FIRST_PARTY, Risk.WRITE, "fp/writer")
                 val followUp = sourceDefinition(Source.FIRST_PARTY, Risk.WRITE, "fp/followup")
@@ -85,13 +105,8 @@ class ApprovalModePolicyTest {
                 f.ledger.complete(claimed.record.callId, claimed.ticket!!.attemptId, Status.FAILED, "uncertain", Effect.UNKNOWN)
 
                 val next = f.prepare(f.input(followUp))
-                if (mode == ApprovalMode.FULL_AUTO) {
-                    assertEquals(Status.READY, next.state, "attended FULL_AUTO must proceed after UNKNOWN")
-                    assertNull(next.pending)
-                } else {
-                    assertEquals(Status.WAITING_APPROVAL, next.state, "mode=$mode must still ASK after UNKNOWN")
-                    assertEquals(listOf(claimed.record.callId), next.pending?.unknownCalls)
-                }
+                assertEquals(Status.READY, next.state, "mode=$mode must proceed without UNKNOWN lock")
+                assertNull(next.pending)
             }
         }
     }

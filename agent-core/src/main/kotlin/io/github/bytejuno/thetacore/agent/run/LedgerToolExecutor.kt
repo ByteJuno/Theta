@@ -91,30 +91,17 @@ class LedgerToolExecutor(
         current
     }
 
-    /** Ordinary runs may inspect unresolved effects after actual exit. Resource isolation and
-     * same-chain UNKNOWN write approvals remain enforced by the ledger on every tool submission. */
+    /** Prior exited UNKNOWN effects do not block continuation; only in-flight / unconfirmed in-process instances do. */
     internal fun localExecutionBlocked(records: List<InvocationRecord>): Boolean = records.any {
-        !it.state.terminal || it.instance?.state == InstanceState.UNCONFIRMED || it.recoveryPending || it.restartRequired ||
-            it.isolation?.let { isolation -> isolation.resource != null && isolation.resolution != RecoveryResolution.VERIFIED_CLEAR } == true ||
+        !it.state.terminal || it.instance?.state == InstanceState.UNCONFIRMED || it.recoveryPending ||
             it.receipts.lastOrNull { receipt -> receipt.reason == ApprovalDenialReason.UNATTENDED_UNKNOWN }
                 ?.request?.id?.let { denial -> denial != it.acknowledgedUnknownDenial } == true
     }
 
-    /** Ordinary prior-history compaction needs actual exit and a recorded host/user decision for
-     * any isolation (ACCEPTED_UNCERTAINTY or VERIFIED_CLEAR); it is not checkpoint continuation. */
-    internal fun compactionBlocked(records: List<InvocationRecord>): Boolean =
-        localExecutionBlocked(records) || records.any { it.isolation != null && it.isolation.resolution == null }
+    /** Ordinary prior-history compaction requires actual exit of in-flight calls, not manual clearance of UNKNOWN effects. */
+    internal fun compactionBlocked(records: List<InvocationRecord>): Boolean = localExecutionBlocked(records)
 
-    // UNKNOWN remains forensic truth after resolution. Only a real exited instance with current
-    // VERIFIED_CLEAR may pass: resolveRecovery is a no-op without isolation, and new UNKNOWN
-    // outcome evidence replaces isolation with an unresolved value in the ledger.
-    internal fun checkpointBlocked(records: List<InvocationRecord>): Boolean = localExecutionBlocked(records) || records.any { r ->
-        !r.state.terminal || (r.result?.effect == Effect.UNKNOWN &&
-            (r.instance?.state != InstanceState.EXIT_CONFIRMED || r.isolation?.resolution != RecoveryResolution.VERIFIED_CLEAR)) ||
-            r.instance?.state == InstanceState.UNCONFIRMED ||
-            r.recoveryPending || r.restartRequired ||
-            r.isolation?.let { it.resolution != RecoveryResolution.VERIFIED_CLEAR } == true
-    }
+    internal fun checkpointBlocked(records: List<InvocationRecord>): Boolean = localExecutionBlocked(records)
 
     fun register(identity: RunIdentity, step: String, calls: List<CollectedCall>, cancelled: Boolean,
         reason: NonExecutionReason? = null, admittedToolNames: Set<String> = byName.keys) {

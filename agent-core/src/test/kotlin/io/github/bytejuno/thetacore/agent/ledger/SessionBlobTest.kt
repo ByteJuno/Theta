@@ -34,17 +34,23 @@ class SessionBlobTest {
         }
     }
 
-    @Test fun foreignAndUnknownIdsHaveIdenticalDenialEvenWithInvalidOffset() = Fixture().use { f ->
+    @Test fun crossSessionBlobShareReadsValidEntryAndRejectsUnknownOrOutOfRange() = Fixture().use { f ->
         val (_, ref) = publish(f)
-        val expected = "Result content is unavailable in this session."
-        for (offset in listOf(-1L, 0L, Long.MAX_VALUE)) for (id in listOf(ref.id, "f".repeat(64))) {
-            assertEquals(expected, assertFailsWith<BlobReadException> {
-                f.ledger.readSessionBlob("other-session", id, offset)
-            }.message)
+        // Session B and session-agnostic readSharedBlob can read session A's blob.
+        assertContentEquals(ByteArray(15) { ((8190 + it) % 251).toByte() },
+            f.ledger.readSessionBlob("other-session", ref.id, 8190, 15).second)
+        assertContentEquals(ByteArray(15) { ((8190 + it) % 251).toByte() },
+            f.ledger.readSharedBlob(ref.id, 8190, 15).second)
+        // Missing blob returns clear unavailable error.
+        assertEquals("Result content is unavailable: missing or corrupt.", assertFailsWith<BlobReadException> {
+            f.ledger.readSharedBlob("f".repeat(64), 0L)
+        }.message)
+        // Out-of-bounds offsets return clear range error.
+        for (offset in listOf(-1L, ref.sizeBytes + 1, Long.MAX_VALUE)) {
+            assertTrue(assertFailsWith<BlobReadException> {
+                f.ledger.readSharedBlob(ref.id, offset)
+            }.message!!.startsWith("Invalid result range"))
         }
-        assertTrue(assertFailsWith<BlobReadException> {
-            f.ledger.readSessionBlob("session", ref.id, ref.sizeBytes + 1)
-        }.message!!.startsWith("Invalid result range"))
     }
 
     @Test fun deletingSessionCollectsUniqueContentRetainsSharedContentAndSafetyRecords(): Unit = Fixture().use { f ->
@@ -87,7 +93,8 @@ class SessionBlobTest {
         assertContentEquals(bytes.copyOfRange(8192, bytes.size), f.ledger.readSessionBlob("third", ref.id, 8192).second)
     }
 
-    @Test fun deletionRefusesUnconfirmedWorkerAndPreservesUnknownEffectIsolationAndApprovals(): Unit = Fixture().use { f ->
+    @Test fun deletionRefusesUnconfirmedWorkerAndPreservesUnknownEffectIsolationAndApprovals(): Unit =
+        Fixture(ApprovalPolicy(mode = { ApprovalMode.STRICT })).use { f ->
         val input = f.input(definition(Risk.WRITE, resource = "screen"), run = "write")
         val ready = f.approve(f.prepare(input), Decision.ALLOW_ALWAYS)
         val claim = f.claim(ready)
@@ -95,7 +102,6 @@ class SessionBlobTest {
         assertFailsWith<IllegalArgumentException> { f.ledger.deleteSession("session") }
         f.ledger.recordActualExit(ready.callId, claim.ticket!!.attemptId, "exited")
         val before = f.ledger.get(ready.callId)!!
-        assertFailsWith<IllegalArgumentException> { f.ledger.deleteSession("session") }
         f.reopen()
         val after = f.ledger.get(ready.callId)!!
         assertEquals(before, after)
@@ -227,7 +233,7 @@ class SessionBlobTest {
     }
 
     @Test fun damagedV3ResultIsIsolatedAcrossRestartWithSafetyEvidenceIntact() {
-        for (damage in listOf("missing", "size", "corrupt")) Fixture().use { f ->
+        for (damage in listOf("missing", "size", "corrupt")) Fixture(ApprovalPolicy(mode = { ApprovalMode.STRICT })).use { f ->
             val (_, healthy) = publish(f, session = "other", run = "other-run", bytes = byteArrayOf(1, 2, 3))
             val input = f.input(definition(Risk.WRITE, resource = "screen"), run = "writer")
             val claim = f.claim(f.approve(f.prepare(input), Decision.ALLOW_ALWAYS))

@@ -45,6 +45,9 @@ internal interface InvocationClock {
     fun arm(delayMillis: Long, action: () -> Unit): () -> Unit
 }
 
+internal const val DEFAULT_TOOL_TOTAL_TIMEOUT_MILLIS = 600_000L
+internal const val MAX_TOOL_TIMEOUT_MILLIS = Long.MAX_VALUE / 2_000_000L
+
 /**
  * First S1 direct invocation, NOT an agent scheduler or approval/resource ledger. The caller
  * validates registration/admission before start, and must not hold its operation mutex while
@@ -60,7 +63,8 @@ internal class PluginInvocation(
     private val requestApproval: suspend (String, ToolRisk) -> Boolean = { _, _ -> false },
     private val requestInput: suspend (String, JsonObject) -> JsonObject? = { _, _ -> null },
     private val defaultTimeoutMillis: Long = 60_000,
-    private val totalTimeoutMillis: Long = 600_000,
+    /** Total execution duration ceiling in ms; `null` or `<= 0` disables the hard ceiling. */
+    private val totalTimeoutMillis: Long? = DEFAULT_TOOL_TOTAL_TIMEOUT_MILLIS,
     private val frozenSpec: ToolSpec? = null,
     private val reservation: PluginExecutionBudget.Lease? = null,
     /** Only the ledger-backed host hook can evaluate non-interactive grants. */
@@ -69,7 +73,11 @@ internal class PluginInvocation(
     /** Last host admission check on the worker, before entering plugin code; not revocation. */
     private val beforeExecution: suspend () -> Boolean = { true },
 ) : AutoCloseable {
-    init { require(defaultTimeoutMillis > 0 && totalTimeoutMillis in 1..600_000) }
+    private val effectiveTotalTimeoutMillis: Long? = totalTimeoutMillis?.takeIf { it > 0L }
+    init {
+        require(defaultTimeoutMillis in 1L..MAX_TOOL_TIMEOUT_MILLIS)
+        require(effectiveTotalTimeoutMillis == null || effectiveTotalTimeoutMillis <= MAX_TOOL_TIMEOUT_MILLIS)
+    }
     private val completion = CompletableDeferred<PluginInvocationResult>()
     val terminal: Deferred<PluginInvocationResult> = completion
     private val exited = CompletableDeferred<Unit>()
@@ -87,7 +95,7 @@ internal class PluginInvocation(
     private var started = false
     private var startedNanos = 0L
     private var lastProgressNanos = 0L
-    private var idleMillis = defaultTimeoutMillis.coerceAtMost(600_000)
+    private var idleMillis = effectiveTotalTimeoutMillis?.let { defaultTimeoutMillis.coerceAtMost(it) } ?: defaultTimeoutMillis
 
     private val returned = CompletableDeferred<PluginInvocationResult>()
     val returnReported: Deferred<PluginInvocationResult> = returned
@@ -124,7 +132,9 @@ internal class PluginInvocation(
                 val proceed = synchronized(budget.gate) {
                     if (expireIfDue()) false else {
                         mutableSpec.value = definition
-                        idleMillis = (definition.timeoutMs ?: defaultTimeoutMillis).coerceIn(1, 600_000)
+                        idleMillis = (definition.timeoutMs ?: defaultTimeoutMillis)
+                            .coerceIn(1L, MAX_TOOL_TIMEOUT_MILLIS)
+                            .let { idle -> effectiveTotalTimeoutMillis?.let { idle.coerceAtMost(it) } ?: idle }
                         armDeadline()
                         !completion.isCompleted
                     }
@@ -246,8 +256,9 @@ internal class PluginInvocation(
 
     private fun remainingNanos(now: Long): Long {
         approvalWait?.let { return approvalRemainingNanos - (now - it.elapsedStart) }
-        return minOf(TimeUnit.MILLISECONDS.toNanos(totalTimeoutMillis) - (now - startedNanos),
-            TimeUnit.MILLISECONDS.toNanos(idleMillis) - (now - lastProgressNanos))
+        val idleRemaining = TimeUnit.MILLISECONDS.toNanos(idleMillis) - (now - lastProgressNanos)
+        val totalCap = effectiveTotalTimeoutMillis ?: return idleRemaining
+        return minOf(TimeUnit.MILLISECONDS.toNanos(totalCap) - (now - startedNanos), idleRemaining)
     }
 
     private fun expireIfDue(now: Long = deadlineClockNanos()): Boolean {

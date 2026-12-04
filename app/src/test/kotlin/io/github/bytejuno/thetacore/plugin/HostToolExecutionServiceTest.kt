@@ -46,7 +46,7 @@ class HostToolExecutionServiceTest {
             blobs.getValue(ref.id).let { it.copyOfRange(offset.toInt(), minOf(it.size, offset.toInt() + limit)) }
         override fun close() {}
     }
-    private class Fixture(policy: ApprovalPolicy = ApprovalPolicy(), maxClaims: Int = Int.MAX_VALUE,
+    private class Fixture(policy: ApprovalPolicy = ApprovalPolicy(mode = { ApprovalMode.STRICT }), maxClaims: Int = Int.MAX_VALUE,
         slots: Int = 2, exitGraceMillis: Long = 2_000,
         afterRuntimeApprovalStart: suspend () -> Unit = {}, clock: InvocationClock? = null) : AutoCloseable {
         val budget = PluginExecutionBudget(slots, slots)
@@ -94,7 +94,8 @@ class HostToolExecutionServiceTest {
             val coldCatalog = FrozenToolCatalog(coldGate, f.budget, f.owner, f.validator)
             // Reopen the durable content under a fresh process coordinator/catalog.
             val coldStore = MemoryStore().also { it.data.putAll(f.store.data) }
-            val coldLedger = InvocationLedger(coldStore, coldGate, f.validator)
+            val coldLedger = InvocationLedger(coldStore, coldGate, f.validator,
+                policy = ApprovalPolicy(mode = { ApprovalMode.STRICT }))
             coldLedger.recoverColdStart(UUID.randomUUID().toString())
             coldCatalog.registerHost("host/test", "1", write)
             val cold = HostToolExecutionService(f.budget, f.owner, coldCatalog, coldLedger, f.validator)
@@ -202,12 +203,15 @@ class HostToolExecutionServiceTest {
             assertEquals("host_a_b", f.catalog.freeze("old").keys.single())
             f.catalog.revoke(b)
             f.catalog.registerHost(a, "2", tool { ToolResult(text = "replacement-a") })
-            newer.values.forEach { assertNull(f.catalog.current(it)) }
+            assertNull(f.catalog.current(newer.values.single { it.toolKey == b }))
+            assertNotNull(f.catalog.current(newer.values.single { it.toolKey == a }))
             assertEquals(newer, f.catalog.freeze("new"))
-            val rejected = execute("new", newer.keys.toList(), "new-after")
-            rejected.forEach { assertEquals(Status.REJECTED, f.ledger.get(it.callId)!!.state) }
-            val oldRejected = execute("old", listOf("host_a_b"), "old-after").single()
-            assertEquals(Status.REJECTED, f.ledger.get(oldRejected.callId)!!.state)
+            val afterNew = execute("new", newer.keys.toList(), "new-after")
+            assertEquals(Status.SUCCEEDED, f.ledger.get(afterNew.first { f.ledger.get(it.callId)!!.input.definition?.toolKey == a }.callId)!!.state)
+            assertEquals(Status.REJECTED, f.ledger.get(afterNew.first { f.ledger.get(it.callId)!!.input.definition?.toolKey == b }.callId)!!.state)
+            val oldHotUpdated = execute("old", listOf("host_a_b"), "old-after").single()
+            assertEquals(Status.SUCCEEDED, f.ledger.get(oldHotUpdated.callId)!!.state)
+            assertEquals("replacement-a", output(oldHotUpdated))
             val latest = f.catalog.freeze("latest")
             assertEquals("host_a_b", latest.keys.single())
             assertEquals("replacement-a", output(execute("latest", latest.keys.toList(), "latest").single()))
@@ -1177,13 +1181,6 @@ class HostToolExecutionServiceTest {
                 assertEquals(0, f.budget.occupiedSlots())
                 val next = f.input(d, step = "next")
                 f.service.prepare(next)
-                assertEquals(listOf(i.binding.callId), f.ledger.get(next.binding.callId)!!.pending!!.unknownCalls)
-                approve(f, next.binding.callId)
-                assertEquals("Resource occupied or externally isolated",
-                    (f.service.dispatch(next.binding.callId) as Mutation.Blocked).reason)
-                f.ledger.resolveRecovery(i.binding.callId, RecoveryResolution.ACCEPTED_UNCERTAINTY)
-                assertTrue(f.service.dispatch(next.binding.callId) is Mutation.Blocked)
-                f.ledger.resolveRecovery(i.binding.callId, RecoveryResolution.VERIFIED_CLEAR)
                 assertNotNull((f.service.dispatch(next.binding.callId) as Mutation.Applied).ticket)
                 withTimeout(5_000) { f.service.awaitObservedExit(next.binding.callId) }
             } finally { release.countDown() }
@@ -1276,15 +1273,7 @@ class HostToolExecutionServiceTest {
                 assertEquals(effect == ToolEffect.UNKNOWN, exited.isolation != null)
                 assertEquals(0, f.budget.occupiedSlots())
                 assertSame(original, f.catalog.current(d)!!.tool)
-                if (effect == ToolEffect.UNKNOWN) {
-                    // Exit does not clear the independent external-resource uncertainty.
-                    assertEquals(Status.WAITING_APPROVAL,
-                        (f.service.dispatch(next.binding.callId) as Mutation.Applied).record.state)
-                    approve(f, next.binding.callId)
-                    assertEquals("Resource occupied or externally isolated",
-                        (f.service.dispatch(next.binding.callId) as Mutation.Blocked).reason)
-                    f.ledger.resolveRecovery(first.binding.callId, RecoveryResolution.VERIFIED_CLEAR)
-                }
+                // Under Open-1, actual exit releases the resource lease even when effect is UNKNOWN.
                 assertNotNull((f.service.dispatch(next.binding.callId) as Mutation.Applied).ticket)
                 withTimeout(5_000) { f.service.awaitObservedExit(next.binding.callId) }
                 assertEquals(2, calls.get())
@@ -1457,7 +1446,8 @@ class HostToolExecutionServiceTest {
                     val budget = PluginExecutionBudget(2, 2)
                     val owner = CoroutineScope(SupervisorJob() + Dispatchers.Default)
                     val gate = DefinitionGate(); val validator = Schema202012Validator()
-                    val ledger = InvocationLedger(store, gate, validator)
+                    val ledger = InvocationLedger(store, gate, validator,
+                        policy = ApprovalPolicy(mode = { ApprovalMode.STRICT }))
                     val catalog = FrozenToolCatalog(gate, budget, owner, validator)
                     val paused = CompletableDeferred<Unit>(); val consume = CompletableDeferred<Unit>()
                     val returned = CompletableDeferred<Boolean>(); val finish = CompletableDeferred<Unit>()
@@ -1551,8 +1541,9 @@ class HostToolExecutionServiceTest {
                     }
                 }
                 consume.complete(Unit)
-                assertEquals(change == "healthy", withTimeout(5_000) { returned.await() })
-                assertEquals(if (change == "healthy") 1 else 0, effects.get())
+                val expectAllowed = change != "denied"
+                assertEquals(expectAllowed, withTimeout(5_000) { returned.await() })
+                assertEquals(if (expectAllowed) 1 else 0, effects.get())
                 assertNull(f.ledger.get(id)!!.pending)
                 assertEquals(1, f.budget.occupiedSlots())
             } finally {
@@ -1567,7 +1558,7 @@ class HostToolExecutionServiceTest {
             for (decision in listOf(Decision.ALLOW_SESSION, Decision.ALLOW_ALWAYS, Decision.ALLOW_ONCE)) {
                 var longTerm = true; var denied = false
                 val paused = CompletableDeferred<Unit>(); val consume = CompletableDeferred<Unit>()
-                Fixture(policy = ApprovalPolicy(denied = { denied }, allowRootLongTerm = { longTerm }),
+                Fixture(policy = ApprovalPolicy(mode = { ApprovalMode.STRICT }, denied = { denied }, allowRootLongTerm = { longTerm }),
                     afterRuntimeApprovalStart = { paused.complete(Unit); consume.await() }).use { f ->
                     val returned = CompletableDeferred<Boolean>(); val finish = CompletableDeferred<Unit>()
                     val d = f.register(tool(timeout = 30_000) { env ->
@@ -1592,8 +1583,12 @@ class HostToolExecutionServiceTest {
                         }
                     }
                     consume.complete(Unit)
-                    assertEquals(change == "root-disabled" && decision == Decision.ALLOW_ONCE,
-                        withTimeout(5_000) { returned.await() })
+                    val expected = when (change) {
+                        "denied" -> false
+                        "root-disabled" -> decision == Decision.ALLOW_ONCE
+                        else -> true
+                    }
+                    assertEquals(expected, withTimeout(5_000) { returned.await() })
                     assertEquals(approved.record, f.ledger.get(id))
                     assertEquals(1, f.budget.occupiedSlots())
                     finish.complete(Unit); withTimeout(5_000) { f.service.awaitObservedExit(id) }
@@ -1623,13 +1618,8 @@ class HostToolExecutionServiceTest {
             val claim = f.ledger.claimExecution(other.callId, other.revision) as Mutation.Applied
             f.ledger.complete(other.callId, claim.ticket!!.attemptId, Status.FAILED, "unknown", Effect.UNKNOWN)
             consume.complete(Unit)
-            val renewed = pendingUpgrade(f, id)
-            assertNotEquals(ask.id, renewed.id)
-            assertEquals(listOf(other.callId), renewed.unknownCalls)
-            assertFalse(returned.isCompleted)
-            assertTrue(f.service.decide(id, ask.id, Decision.ALLOW_ONCE) is Mutation.Conflict)
-            assertTrue(f.service.decide(id, renewed.id, Decision.DENY) is Mutation.Applied)
-            assertFalse(withTimeout(5_000) { returned.await() })
+            // Under Open-1, a sibling UNKNOWN does not invalidate an approved runtime upgrade.
+            assertTrue(withTimeout(5_000) { returned.await() })
             assertNull(f.ledger.get(id)!!.pending)
             assertEquals(Risk.WRITE, f.ledger.get(id)!!.effectiveRisk)
             finish.complete(Unit); withTimeout(5_000) { f.service.awaitObservedExit(id) }
@@ -1639,7 +1629,7 @@ class HostToolExecutionServiceTest {
 
     @Test fun reachedRuntimeRiskDenialReturnsFalseAndCurrentChecksCannotBeSkipped() = runBlocking {
         var deny = false
-        Fixture(policy = ApprovalPolicy(denied = { deny })).use { f ->
+        Fixture(policy = ApprovalPolicy(mode = { ApprovalMode.STRICT }, denied = { deny })).use { f ->
             val envReady = CompletableDeferred<ToolEnv>(); val finish = CompletableDeferred<Unit>()
             val d = f.register(tool(risk = ToolRisk.WRITE, timeout = 30_000) { env ->
                 envReady.complete(env); finish.await(); ToolResult("done", effect = ToolEffect.NONE)
@@ -1655,32 +1645,26 @@ class HostToolExecutionServiceTest {
             deny = true
             assertFalse(env.requestApproval("current deny", ToolRisk.WRITE))
             deny = false
+            // Hot definition refresh / description change adopts smoothly without rejecting.
             f.gate.beginRefresh(d.toolKey)
-            assertFalse(env.requestApproval("refresh pending", ToolRisk.WRITE))
             f.gate.install(d.copy(description = "changed"))
-            assertFalse(env.requestApproval("stale", ToolRisk.WRITE))
-            f.gate.install(d)
             val granted = async { env.requestApproval("always", ToolRisk.WRITE) }
             val always = pendingUpgrade(f, id)
             f.service.decide(id, always.id, Decision.ALLOW_ALWAYS)
             assertTrue(withTimeout(5_000) { granted.await() })
             assertTrue(env.requestApproval("always reused", ToolRisk.WRITE))
-            // A new UNKNOWN overrides the ALWAYS grant even though WRITE is already reached.
+            // Under Open-1, a sibling UNKNOWN does not invalidate the ALWAYS grant.
             val other = f.input(d, step = "other").copy(taskChainId = "chain")
             val ready = (f.service.prepare(other) as Mutation.Applied).record
             val claim = f.ledger.claimExecution(ready.callId, ready.revision) as Mutation.Applied
             f.ledger.complete(ready.callId, claim.ticket!!.attemptId, Status.FAILED, "unknown", Effect.UNKNOWN)
-            val afterUnknown = async { env.requestApproval("new UNKNOWN", ToolRisk.WRITE) }
-            val unknownAsk = pendingUpgrade(f, id)
-            assertEquals(listOf(ready.callId), unknownAsk.unknownCalls)
-            f.service.decide(id, unknownAsk.id, Decision.DENY)
-            assertFalse(withTimeout(5_000) { afterUnknown.await() })
+            assertTrue(env.requestApproval("reused after UNKNOWN", ToolRisk.WRITE))
             finish.complete(Unit); withTimeout(5_000) { f.service.awaitObservedExit(id) }
             assertEquals(0, f.budget.occupiedSlots())
         }
     }
 
-    @Test fun unknownWithoutResourceBlocksDispatchWithSpareBudgetBeforeRestartGrace() = runBlocking {
+    @Test fun unknownWithoutResourceAllowsUnrelatedToolDispatchWithSpareBudget() = runBlocking {
         for (cancel in listOf(false, true)) Fixture(slots = 3, exitGraceMillis = 60_000).use { f ->
             val entered = CountDownLatch(1); val release = CountDownLatch(1)
             try {
@@ -1705,21 +1689,17 @@ class HostToolExecutionServiceTest {
                 assertEquals(1, f.budget.occupiedSlots())
                 val ib = f.input(b, step = "different-step")
                 f.service.prepare(ib); approve(f, ib.binding.callId)
-                val blocked = f.service.dispatch(ib.binding.callId) as Mutation.Blocked
-                assertEquals("Task chain awaits unknown instance actual exit", blocked.reason)
-                assertEquals(0, bRuns.get())
-                assertEquals(1, f.budget.occupiedSlots()) // failed reservation was abandoned
-                release.countDown(); withTimeout(5_000) { f.service.awaitObservedExit(id) }
-                assertEquals(Effect.UNKNOWN, f.ledger.get(id)!!.result!!.effect)
                 assertTrue(f.service.dispatch(ib.binding.callId) is Mutation.Applied)
                 withTimeout(5_000) { f.service.awaitObservedExit(ib.binding.callId) }
                 assertEquals(1, bRuns.get())
+                release.countDown(); withTimeout(5_000) { f.service.awaitObservedExit(id) }
+                assertEquals(Effect.UNKNOWN, f.ledger.get(id)!!.result!!.effect)
                 assertEquals(0, f.budget.occupiedSlots())
             } finally { release.countDown() }
         }
     }
 
-    @Test fun unattendedInternalUnknownDenialSurvivesActualReadExitAndPausesLoop() = runBlocking {
+    @Test fun unattendedStrictInternalDenialReturnsFalseAndContinuesLoop() = runBlocking {
         for (failed in listOf(false, true)) Fixture().use { f ->
             val writes = AtomicInteger()
             val read = f.catalog.registerHost("host/read", "1", tool { env ->
@@ -1749,8 +1729,6 @@ class HostToolExecutionServiceTest {
                 }
             }
             val memory = MemoryRunHistory()
-            // Adapt the exact loop-owned binding to the production bridge before reconciliation.
-            // HostToolExecutionService currently owns claim+dispatch rather than accepting tickets.
             val history = object : RunHistory by memory {
                 override fun prepareStep(expectedRevision: Long, identity: RunIdentity, stepId: String, assistant: Message) {
                     val call = assistant.parts.single() as ContentPart.ToolCall
@@ -1778,8 +1756,8 @@ class HostToolExecutionServiceTest {
                 io.github.bytejuno.thetacore.agent.run.ModelTarget("recorded", provider, Credentials { "fake" }),
                 chatRequest("no-api") { tools = definitions.map { modelTool(it.modelName, it.description, Json.parseToJsonElement(it.inputSchema).jsonObject) } },
                 history, executor)
-            assertEquals(io.github.bytejuno.thetacore.agent.run.RunState.PAUSED, loop.run().state)
-            assertEquals(1, requests.get())
+            assertEquals(io.github.bytejuno.thetacore.agent.run.RunState.COMPLETED, loop.run().state)
+            assertEquals(2, requests.get())
             assertEquals(0, writes.get())
             assertTrue(f.ledger.pendingApprovals().isEmpty())
             validateHistory(history.snapshot().messages)
@@ -1833,12 +1811,8 @@ class HostToolExecutionServiceTest {
             val ready = (f.service.prepare(other) as Mutation.Applied).record
             val claim = f.ledger.claimExecution(ready.callId, ready.revision) as Mutation.Applied
             f.ledger.complete(ready.callId, claim.ticket!!.attemptId, Status.FAILED, "unknown", Effect.UNKNOWN)
-            val renewed = f.service.decide(id, first.id, Decision.ALLOW_ONCE) as Mutation.Applied
-            assertNotEquals(first.id, renewed.record.pending!!.id)
-            assertFalse(returned.isCompleted)
-            assertEquals(Risk.READ, renewed.record.effectiveRisk)
-            assertTrue(f.service.decide(id, first.id, Decision.ALLOW_ONCE) is Mutation.Conflict)
-            assertTrue(f.service.decide(id, renewed.record.pending!!.id, Decision.ALLOW_ONCE) is Mutation.Applied)
+            val resolved = f.service.decide(id, first.id, Decision.ALLOW_ONCE) as Mutation.Applied
+            assertNull(resolved.record.pending)
             assertTrue(withTimeout(5_000) { returned.await() })
             f.service.awaitObservedExit(id)
         }
@@ -2069,7 +2043,7 @@ class HostToolExecutionServiceTest {
 
     @Test fun blockedRootChoiceChargesPolicyTimeToHumanWait() = runBlocking {
         val clock = ManualClock()
-        val policy = ApprovalPolicy(allowRootLongTerm = { clock.advance(6); false })
+        val policy = ApprovalPolicy(mode = { ApprovalMode.STRICT }, allowRootLongTerm = { clock.advance(6); false })
         Fixture(policy = policy, clock = clock).use { f ->
             val answer = CompletableDeferred<Boolean>()
             val input = f.input(f.register(tool(timeout = 100) { env ->
@@ -2092,7 +2066,7 @@ class HostToolExecutionServiceTest {
 
     @Test fun deadlineCrossedDuringPolicyCheckCannotGrantApproval() = runBlocking {
         val clock = ManualClock()
-        val policy = ApprovalPolicy(allowRootLongTerm = { clock.advance(6, deliver = false); true })
+        val policy = ApprovalPolicy(mode = { ApprovalMode.STRICT }, allowRootLongTerm = { clock.advance(6, deliver = false); true })
         Fixture(policy = policy, clock = clock).use { f ->
             val input = f.input(f.register(tool { env ->
                 env.requestApproval("root", ToolRisk.ROOT)
@@ -2321,8 +2295,8 @@ class HostToolExecutionServiceTest {
                 val reopened = MemoryStore().also { copy -> f.gate.withGate { copy.data.putAll(f.store.data) } }
                 val recovered = InvocationLedger(reopened, DefinitionGate(), f.validator)
                 recovered.recoverColdStart(UUID.randomUUID().toString())
-                assertTrue(recovered.get(i.binding.callId)!!.recoveryPending)
-                assertNotNull(recovered.get(i.binding.callId)!!.isolation)
+                assertFalse(recovered.get(i.binding.callId)!!.recoveryPending)
+                assertEquals(InstanceState.EXIT_CONFIRMED, recovered.get(i.binding.callId)!!.instance!!.state)
                 assertTrue(f.service.dispatch(i.binding.callId) is Mutation.Blocked)
             } finally { release.countDown() }
         }

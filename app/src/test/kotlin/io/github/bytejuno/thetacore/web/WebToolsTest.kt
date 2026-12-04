@@ -357,7 +357,8 @@ class WebToolsTest {
                     while (offset < ref.sizeBytes) { val chunk = service.ledger.readSessionBlob("session", ref.id, offset).second; bytes.write(chunk); offset += chunk.size }
                     val raw = Json.decodeFromString(RawToolOutput.serializer(), bytes.toString("UTF-8"))
                     assertEquals(text, raw.structured!!.jsonObject["text"]!!.jsonPrimitive.content)
-                    assertThrows(BlobReadException::class.java) { service.ledger.readSessionBlob("other", ref.id, 0) }
+                    assertTrue(service.ledger.readSessionBlob("other", ref.id, 0).second.isNotEmpty())
+                    assertThrows(BlobReadException::class.java) { service.ledger.readSessionBlob("other", "f".repeat(64), 0) }
                     denied = true
                     assertEquals(Status.REJECTED, (service.prepare(input("denied")) as Mutation.Applied).record.state)
                     assertEquals(1, local.server.requestCount)

@@ -121,60 +121,33 @@ class InvocationLedger(
         a.sessionId == b.sessionId && a.runId == b.runId && a.stepId == b.stepId
     private fun prior(r: InvocationRecord) = all().filter { sameStep(it.input, r.input) && it.input.callOrder < r.input.callOrder }
     private fun definitionCheck(r: InvocationRecord): Mutation? = when (gate.check(r.input)) {
-        DefinitionState.CURRENT -> null
-        DefinitionState.REFRESH_PENDING -> Mutation.Blocked("REFRESH_PENDING")
+        DefinitionState.CURRENT, DefinitionState.REFRESH_PENDING -> null
         DefinitionState.STALE -> if (r.instance == null) update(r, terminal(r, Status.REJECTED, null, "STALE definition"))
             else Mutation.Blocked("STALE definition on submitted instance")
     }
-    private fun argumentKey(r: InvocationRecord): String? = try {
-        canonical(Json.parseToJsonElement(r.executionArgs ?: r.input.argsJson))
-    } catch (_: IllegalArgumentException) { null }
-    private fun hasUnknown(r: InvocationRecord) = r.result?.effect == Effect.UNKNOWN ||
-        r.evidence.any { it.outcome?.effect == Effect.UNKNOWN }
     /** Chain-local pause, independent of step, owner, parallelSafe and resource declarations. */
     private fun chainBarrier(r: InvocationRecord, internal: Boolean = false): Mutation.Blocked? {
         val others = all().filter { it.callId != r.callId && it.input.taskChainId == r.input.taskChainId }
         return when {
             others.any { it.recoveryPending } -> Mutation.Blocked("Task chain awaits explicit cold-recovery decision")
-            others.any { it.instance?.state == InstanceState.UNCONFIRMED && hasUnknown(it) } ->
-                Mutation.Blocked("Task chain awaits unknown instance actual exit")
-            // Claim retains its original approval/owner-restart ordering below. Running siblings
-            // have no claim boundary left, so enforce external isolation at each internal step.
-            internal && others.any { it.isolation?.let { q ->
-                q.resource != null && q.resolution != RecoveryResolution.VERIFIED_CLEAR } == true } ->
-                Mutation.Blocked("Resource occupied or externally isolated")
             else -> null
         }
     }
-    private fun unknown(r: InvocationRecord, risk: Risk = r.effectiveRisk): List<String> = all().filter {
-        it.callId != r.callId && it.input.taskChainId == r.input.taskChainId &&
-            (it.result?.effect == Effect.UNKNOWN || it.evidence.any { e -> e.outcome?.effect == Effect.UNKNOWN }) &&
-            // Same-argument retries always ask (3.6). Until verified, every write asks (3.8).
-            ((it.input.definition?.toolKey == r.input.definition?.toolKey && argumentKey(it) == argumentKey(r)) ||
-                (risk > Risk.READ && it.isolation?.resolution != RecoveryResolution.VERIFIED_CLEAR))
-    }.map { it.callId }.sorted()
+    private fun unknown(r: InvocationRecord, risk: Risk = r.effectiveRisk): List<String> = emptyList()
     private fun unknownDenial(r: InvocationRecord) = r.receipts.lastOrNull {
         it.reason == ApprovalDenialReason.UNATTENDED_UNKNOWN
     }?.request?.id
     private fun denialPending(r: InvocationRecord) = unknownDenial(r)?.let { it != r.acknowledgedUnknownDenial } == true
 
-    /** Effect uncertainty alone permits continuation, but actual execution, cold recovery and
-     * external resource isolation do not. Consult the entire chain, including checkpoint ancestors. */
+    /** Consult the entire chain, including checkpoint ancestors. Prior UNKNOWN effects do not lock continuation. */
     fun continuationBlocked(taskChainId: String): Boolean = gate.withGate {
         executionAdmissionFailure() != null || epoch == null || all().any { r ->
-            r.input.taskChainId == taskChainId &&
-                (r.instance?.state == InstanceState.UNCONFIRMED || r.recoveryPending || r.restartRequired || denialPending(r) ||
-                    r.isolation?.let { it.resource != null && it.resolution != RecoveryResolution.VERIFIED_CLEAR } == true)
+            r.input.taskChainId == taskChainId && (r.recoveryPending || denialPending(r))
         }
     }
 
-    /** A completed text response cannot retire approvals for an earlier uncertain effect. */
-    internal fun hasOutstandingChainRisk(taskChainId: String): Boolean = gate.withGate {
-        continuationBlocked(taskChainId) || recordsById.values.any {
-            it.input.taskChainId == taskChainId && hasUnknown(it) &&
-                it.isolation?.resolution != RecoveryResolution.VERIFIED_CLEAR
-        }
-    }
+    /** Prior UNKNOWN effects do not prevent retiring a completed chat turn's task chain. */
+    internal fun hasOutstandingChainRisk(taskChainId: String): Boolean = continuationBlocked(taskChainId)
 
     /** Denial-time evidence, never recomputed from later siblings. An internal denial does not
      * undo the enclosing READ's execution or replace its eventual terminal result. */
@@ -302,21 +275,18 @@ class InvocationLedger(
         val d = requireNotNull(r.input.definition)
         if (records.any { it.blocksRestartOf(d) })
             return@withGate Mutation.Blocked("Plugin restart required")
-        // Chain isolation also stops unrelated resources. Keep approval refresh and owner-restart
-        // ordering intact; this check is still under the scheduling gate, before any claim/ticket.
-        if (records.any { it.callId != r.callId && it.input.taskChainId == r.input.taskChainId &&
-                it.isolation?.let { q -> q.resource != null && q.resolution != RecoveryResolution.VERIFIED_CLEAR } == true
-            }) return@withGate Mutation.Blocked("Resource occupied or externally isolated")
+        // Enforce live in-process exclusiveResource lease until actual exit or host restart.
         if (d.exclusiveResource != null && records.any {
                 it.input.definition?.exclusiveResource == d.exclusiveResource &&
-                    (it.instance?.state == InstanceState.UNCONFIRMED || it.isolation?.let { q -> q.resolution != RecoveryResolution.VERIFIED_CLEAR } == true)
+                    it.instance?.state == InstanceState.UNCONFIRMED
             }) return@withGate Mutation.Blocked("Resource occupied or externally isolated")
         if (prior(r).any {
                 !it.state.terminal && it.instance == null ||
                     ((!d.parallelSafe || it.input.definition?.parallelSafe != true) && it.instance?.state == InstanceState.UNCONFIRMED)
             }) return@withGate Mutation.Blocked("Step barrier awaits actual exit/submission")
-        val instance = ExecutionInstance(id(), epoch!!, InstanceState.UNCONFIRMED, d.builtinToolKey)
-        val ticket = ExecutionTicket(r.callId, instance.attemptId, instance.processEpoch, d, r.executionArgs!!)
+        val effectiveDef = gate.currentDefinition(d.toolKey) ?: d
+        val instance = ExecutionInstance(id(), epoch!!, InstanceState.UNCONFIRMED, effectiveDef.builtinToolKey)
+        val ticket = ExecutionTicket(r.callId, instance.attemptId, instance.processEpoch, effectiveDef, r.executionArgs!!)
         update(r, r.copy(state = Status.RUNNING, instance = instance), ticket).also { claim ->
             if (claim is Mutation.Applied && cancellationTimedOut != null) cancellationDeadlines[callId] = cancellationTimedOut
         }
@@ -487,31 +457,60 @@ class InvocationLedger(
             blobs = output.writes)
     }
 
-    /** Session identity comes from the trusted host ToolEnv, never from model arguments. */
+    /** Session-agnostic BlobStore retrieval across all live sessions, subagents, and plugins. */
+    fun readSharedBlob(id: String, offset: Long, limit: Int = 8192): Pair<BlobRef, ByteArray> = gate.withGate {
+        readFromMatches(blobRoots.allMatches(id), offset, limit) {
+            store.readAnyDocumentBlob(id, offset, limit)
+        }
+    }
+
+    /** Session-facing retrieval: prefers caller's session and allows cross-session BlobStore sharing. */
     fun readSessionBlob(sessionId: String, id: String, offset: Long, limit: Int = 8192): Pair<BlobRef, ByteArray> = gate.withGate {
-        // Authorize first: foreign and unknown IDs must have the same response, including bad offsets.
-        val matches = if (sessionId in deletedSessions) emptySet() else blobRoots.sessionMatches(sessionId, id)
-        if (matches.isEmpty()) {
-            if (sessionId !in deletedSessions && !halted) try {
+        if (sessionId in deletedSessions) throw BlobReadException("Result content is unavailable: missing or corrupt.")
+        val sessionMatches = blobRoots.sessionMatches(sessionId, id)
+        if (sessionMatches.isNotEmpty()) {
+            return@withGate readFromMatches(sessionMatches, offset, limit) { null }
+        }
+        if (!halted) {
+            try {
                 store.checkAdmission()
                 store.readDocumentBlob(sessionId, id, offset, limit)?.let { return@withGate it }
-            } catch (_: StoreException) { throw BlobReadException("Result content is unavailable: missing or corrupt.") }
-            throw BlobReadException("Result content is unavailable in this session.")
+            } catch (error: BlobReadException) { throw error }
+            catch (_: StoreException) { throw BlobReadException("Result content is unavailable: missing or corrupt.") }
+        }
+        readFromMatches(blobRoots.allMatches(id), offset, limit) {
+            store.readAnyDocumentBlob(id, offset, limit)
+        }
+    }
+
+    private fun readFromMatches(
+        matches: Set<BlobRef>,
+        offset: Long,
+        limit: Int,
+        documentLookup: () -> Pair<BlobRef, ByteArray>?,
+    ): Pair<BlobRef, ByteArray> {
+        if (matches.isEmpty()) {
+            if (halted) throw BlobReadException("Result storage must be reopened before reading.")
+            try {
+                store.checkAdmission()
+                documentLookup()?.let { return it }
+            } catch (error: BlobReadException) { throw error }
+            catch (_: StoreException) { throw BlobReadException("Result content is unavailable: missing or corrupt.") }
+            throw BlobReadException("Result content is unavailable: missing or corrupt.")
         }
         if (matches.size != 1) throw BlobReadException("Result content has an ambiguous legacy reference.")
         val ref = matches.single()
         if (offset !in 0..ref.sizeBytes || limit !in 1..8192)
             throw BlobReadException("Invalid result range: offset must be within the content and limit must be 1..8192 bytes.")
         if (halted) throw BlobReadException("Result storage must be reopened before reading.")
-        try { store.checkAdmission(); ref to store.readBlob(ref, offset, limit) }
+        return try { store.checkAdmission(); ref to store.readBlob(ref, offset, limit) }
         catch (_: StoreException) { throw BlobReadException("Result content is unavailable: missing or corrupt.") }
     }
 
     /** Caller must first stop the session and close its history handles. Safety records remain. */
     fun sessionDeletionBlocked(sessionId: String): Boolean = gate.withGate {
         all().any { it.input.sessionId == sessionId && (!it.state.terminal ||
-            it.instance?.state == InstanceState.UNCONFIRMED || it.recoveryPending || denialPending(it) ||
-            (it.isolation != null && it.isolation.resolution != RecoveryResolution.VERIFIED_CLEAR)) }
+            it.instance?.state == InstanceState.UNCONFIRMED || it.recoveryPending || denialPending(it)) }
     }
     fun deleteSession(sessionId: String) = gate.withGate {
         require(sessionId.isNotBlank())
@@ -583,8 +582,7 @@ class InvocationLedger(
 
     private fun recoveryRequest(r: InvocationRecord): RecoveryRequest? {
         if (!r.state.terminal || r.instance?.state == InstanceState.UNCONFIRMED) return null
-        if (!denialPending(r) && (r.instance?.state != InstanceState.EXIT_CONFIRMED || r.isolation == null ||
-            (!r.recoveryPending && r.isolation.resolution == RecoveryResolution.VERIFIED_CLEAR))) return null
+        if (!denialPending(r) && !r.recoveryPending) return null
         return RecoveryRequest("recovery:${r.callId}:${r.revision}", r.callId, r.revision)
     }
     fun pendingRecoveries(): List<RecoveryRequest> = gate.withGate { all().mapNotNull(::recoveryRequest) }
@@ -610,10 +608,9 @@ class InvocationLedger(
             acknowledgedUnknownDenial = unknownDenial(r)))
     }
 
-    /** Call only on a genuine new host process. Epoch must never be reused. All admission is closed
-     * until every recovery write succeeds; partial recovery is safe to retry, never auto-executes.
-     * Affected task chains remain blocked until resolveRecovery persists a host/user decision,
-     * including READ/no-resource instances. Accepting uncertainty does not clear resource isolation. */
+    /** Call only on a genuine new host process. Epoch must never be reused. Automatically fills
+     * LOST results for unfinished calls and clears stale in-process stuck instance markers so
+     * sessions are immediately ready without blocking behind manual recovery confirmation. */
     fun recoverColdStart(newProcessEpoch: String): Mutation = gate.withGate {
         executionAdmissionFailure()?.let { return@withGate it }
         require(newProcessEpoch.isNotBlank())
@@ -624,16 +621,18 @@ class InvocationLedger(
         if (records.any { it.instance?.processEpoch == newProcessEpoch }) return@withGate Mutation.Conflict("Process epoch reused")
         var last: Mutation? = null
         for (r in records) {
-            if (r.state == Status.RUNNING || r.instance?.state == InstanceState.UNCONFIRMED || r.restartRequired) {
+            if (r.state == Status.RUNNING || r.instance?.state == InstanceState.UNCONFIRMED ||
+                r.restartRequired || r.recoveryPending) {
                 var next = if (r.state == Status.RUNNING) terminal(r, Status.LOST, null, "Host process lost") else r
-                val unresolved = r.instance?.state == InstanceState.UNCONFIRMED
-                val needsDecision = r.state == Status.RUNNING || unresolved
-                next = next.copy(instance = r.instance?.copy(state = InstanceState.EXIT_CONFIRMED), restartRequired = false,
+                next = next.copy(
+                    instance = r.instance?.copy(state = InstanceState.EXIT_CONFIRMED),
+                    restartRequired = false,
                     restartRequiredUntilExit = false,
-                    recoveryPending = r.recoveryPending || needsDecision,
-                    isolation = if (needsDecision)
-                        next.isolation ?: Isolation("Host loss requires recovery decision", r.input.definition?.exclusiveResource, null)
-                    else next.isolation)
+                    recoveryPending = false,
+                    isolation = next.isolation?.let {
+                        if (it.resolution == null) it.copy(resolution = RecoveryResolution.ACCEPTED_UNCERTAINTY) else it
+                    },
+                )
                 last = update(r, next)
                 if (last !is Mutation.Applied) return@withGate last
             }

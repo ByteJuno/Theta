@@ -452,38 +452,15 @@ class QuickEntryActivityTest {
         ThetaApplication::class.java.getDeclaredField("chat\$delegate").apply { isAccessible = true }.set(host, lazy { owner })
         ThetaApplication::class.java.getDeclaredField("hostToolsStartup").apply { isAccessible = true }.set(host, CompletableDeferred(service))
         assertEquals(session, owner.state.value.sessionId)
-        val request = service.ledger.pendingRecoveries().single()
-        assertEquals(running.callId, request.callId)
-        assertTrue(owner.state.value.messages.isEmpty())
-        assertTrue(owner.state.value.records.containsKey(running.callId))
-        assertEquals(request, owner.state.value.recoveries[running.callId])
-        try { captureQuickAttachment(service, session) { ValidatedUserImage("image/png", 1, 1, it) }; fail("Recovery must block capture") }
-        catch (_: IllegalStateException) { }
-        assertEquals(0, coldCaptures)
-        owner.deleteCurrentSession(session).join()
-        assertEquals(session, owner.state.value.sessionId)
-        assertEquals(R.string.chat_delete_recovery_required, owner.state.value.error)
-        owner.newSession().join()
+        val recovered = service.ledger.get(running.callId)!!
+        assertEquals(Status.LOST, recovered.state)
+        assertEquals(InstanceState.EXIT_CONFIRMED, recovered.instance!!.state)
+        assertFalse(recovered.recoveryPending)
+        assertTrue(service.ledger.pendingRecoveries().isEmpty())
         assertTrue(owner.state.value.recoveries.isEmpty())
-        owner.select(session).join()
-        val screen = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
-        try {
-            compose.onNodeWithText(host.getString(R.string.chat_recovery_warning)).performScrollTo().assertExists()
-            assertTrue(service.ledger.get(running.callId)!!.recoveryPending)
-            compose.onNodeWithText(host.getString(R.string.chat_accept_unknown)).performScrollTo().performClick()
-            await { !service.ledger.get(running.callId)!!.recoveryPending }
-            assertEquals(RecoveryResolution.ACCEPTED_UNCERTAINTY, service.ledger.get(running.callId)!!.isolation!!.resolution)
-            try { captureQuickAttachment(service, session) { ValidatedUserImage("image/png", 1, 1, it) }; fail("Uncertainty keeps isolation") }
-            catch (_: IllegalStateException) { }
-            assertEquals(0, coldCaptures)
-            compose.onNodeWithText(host.getString(R.string.chat_verified_clear)).performScrollTo().performClick()
-            await { service.ledger.get(running.callId)!!.isolation!!.resolution == RecoveryResolution.VERIFIED_CLEAR &&
-                owner.state.value.recoveries.isEmpty() }
-            assertEquals(Status.LOST, service.ledger.get(running.callId)!!.state)
-            assertTrue(owner.state.value.recoveries.isEmpty())
-            captureQuickAttachment(service, session) { ValidatedUserImage("image/png", 1, 1, it) }
-            assertEquals(1, coldCaptures)
-        } finally { screen.pause().stop().destroy() }
+        // Session and quick capture are immediately ready after cold start without manual recovery card.
+        captureQuickAttachment(service, session) { ValidatedUserImage("image/png", 1, 1, it) }
+        assertEquals(1, coldCaptures)
         owner.deleteCurrentSession(session).join()
         assertNotEquals(session, owner.state.value.sessionId)
         assertFalse(store.sessionIds().contains(session))

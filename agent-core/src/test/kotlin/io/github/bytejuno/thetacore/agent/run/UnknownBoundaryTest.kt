@@ -7,43 +7,33 @@ import org.junit.Test
 import java.nio.file.Files
 import kotlin.test.*
 
-/** Deterministic production-path regressions for the four issue37 review boundaries. */
+/** Deterministic regressions for Open-1 boundary semantics after UNKNOWN / late-evidence outcomes. */
 class UnknownBoundaryTest {
-    @Test fun runningSiblingInternalReadAndWriteRespectExternalIsolation() {
+    @Test fun runningSiblingInternalReadAndWriteProceedAfterExitedUnknown() {
         for (risk in listOf(Risk.READ, Risk.WRITE)) Fixture().use { f ->
             val a = f.claim(f.ready(f.input(definition(Risk.WRITE, resource = "screen"))))
             val b = f.claim(f.ready(f.input(definition().copy(toolKey = "reader/tool", owner = "reader"))))
-            // Both legally run in parallel; a live sibling alone is not isolation.
             assertIs<Mutation.Applied>(f.ledger.requestRiskUpgrade(b.record.callId, b.ticket!!.attemptId, Risk.READ))
             f.ledger.complete(a.record.callId, a.ticket!!.attemptId, Status.FAILED, "uncertain")
-            assertIs<Mutation.Blocked>(f.ledger.requestRiskUpgrade(b.record.callId, b.ticket.attemptId, risk))
+            assertIs<Mutation.Applied>(f.ledger.requestRiskUpgrade(b.record.callId, b.ticket.attemptId, risk))
             assertNull(f.ledger.get(b.record.callId)!!.pending)
         }
     }
 
-    @Test fun approvedInternalStepCannotConsumePermissionThroughIsolation() {
-        Fixture().use { f ->
+    @Test fun strictOptInInternalApprovalRemainsValidAfterSiblingExitedUnknown() {
+        Fixture(policy = ApprovalPolicy(mode = { ApprovalMode.STRICT })).use { f ->
             val a = f.claim(f.ready(f.input(definition(Risk.WRITE, resource = "screen"))))
             val b = f.claim(f.ready(f.input(definition().copy(toolKey = "reader/tool", owner = "reader"))))
             val pending = assertIs<Mutation.Applied>(f.ledger.requestRiskUpgrade(b.record.callId, b.ticket!!.attemptId, Risk.WRITE)).record.pending!!
             f.ledger.complete(a.record.callId, a.ticket!!.attemptId, Status.FAILED, "uncertain")
-            // Evidence renewal requires the current request, not the obsolete one.
-            val renewed = assertIs<Mutation.Applied>(f.ledger.resolveApproval(b.record.callId, pending, Decision.ALLOW_ONCE)).record.pending!!
-            assertIs<Mutation.Applied>(f.ledger.resolveApproval(b.record.callId, renewed, Decision.ALLOW_ONCE))
-            assertIs<Mutation.Blocked>(f.ledger.checkRiskApproval(b.record.callId, b.ticket.attemptId, renewed.id))
-            assertNull(f.ledger.get(a.record.callId)!!.isolation!!.resolution)
-            f.ledger.resolveRecovery(a.record.callId, RecoveryResolution.ACCEPTED_UNCERTAINTY)
-            assertIs<Mutation.Blocked>(f.ledger.checkRiskApproval(b.record.callId, b.ticket.attemptId, renewed.id))
-            f.ledger.resolveRecovery(a.record.callId, RecoveryResolution.VERIFIED_CLEAR)
-            // Clearing changes the evidence set; the old receipt still is not reusable.
-            assertNotNull(assertIs<Mutation.Applied>(f.ledger.checkRiskApproval(b.record.callId, b.ticket.attemptId, renewed.id)).record.pending)
+            val resolved = assertIs<Mutation.Applied>(f.ledger.resolveApproval(b.record.callId, pending, Decision.ALLOW_ONCE)).record
+            assertNull(resolved.pending)
+            assertIs<Mutation.AlreadyApplied>(f.ledger.checkRiskApproval(b.record.callId, b.ticket.attemptId, pending.id))
         }
     }
 
-    @Test fun serialClaimRenewalAsksAfterWaitingParallelUnknown() = runTest {
+    @Test fun serialClaimProceedsWithoutUnknownApprovalLockAfterParallelUnknown() = runTest {
         val f = RunFixture(listOf(testDefinition("a", parallel = true, risk = Risk.WRITE), testDefinition("b", risk = Risk.WRITE)))
-        f.approve = { Decision.ALLOW_ALWAYS }
-        assertEquals(RunState.COMPLETED, f.loop(ScriptProvider(listOf(calls("b"), answer()))).run().state)
         val asked = mutableListOf<ApprovalRequest>()
         f.approve = { asked += it; Decision.ALLOW_ONCE }
         f.onSubmit = { t -> if (t.definition.name == "b") f.ledger.complete(t.callId, t.attemptId, Status.SUCCEEDED, "done") }
@@ -53,86 +43,34 @@ class UnknownBoundaryTest {
         }
         val provider = ScriptProvider(listOf(calls("a", "b"), answer()))
         assertEquals(RunState.COMPLETED, f.loop(provider).run().state)
-        assertEquals(listOf("b", "a", "b"), f.submitted.map { it.definition.name })
-        assertEquals(listOf(f.submitted[1].callId), asked.last().unknownCalls)
-        assertEquals("b", f.ledger.get(asked.last().callId)!!.input.modelName)
+        assertEquals(listOf("a", "b"), f.submitted.map { it.definition.name })
+        assertTrue(asked.isEmpty())
         assertEquals(2, provider.requests.size)
     }
 
-    @Test fun approvalBoundaryRenewalAsksCurrentRequestWithoutStaleReceipt() = runTest {
-        val f = RunFixture(listOf(testDefinition("a", parallel = true, risk = Risk.WRITE), testDefinition("b", risk = Risk.WRITE)))
-        val asked = mutableListOf<ApprovalRequest>()
-        f.onSubmit = { t -> if (t.definition.name == "b") f.ledger.complete(t.callId, t.attemptId, Status.SUCCEEDED, "done") }
-        f.approve = { r ->
-            asked += r
-            if (f.ledger.get(r.callId)!!.input.modelName == "b" && r.unknownCalls.isEmpty()) {
-                val a = f.submitted.single()
-                f.ledger.complete(a.callId, a.attemptId, Status.FAILED, "uncertain")
-            }
-            Decision.ALLOW_ONCE
-        }
+    @Test fun optInAskToolDeniedDoesNotSubmitSerialWrite() = runTest {
+        val f = RunFixture(
+            listOf(testDefinition("a", parallel = true, risk = Risk.WRITE), testDefinition("b", risk = Risk.WRITE)),
+            policy = ApprovalPolicy(mode = { ApprovalMode.FULL_AUTO }, askTools = { setOf("test/b") }),
+        )
+        f.onSubmit = { t -> f.ledger.complete(t.callId, t.attemptId, Status.FAILED, "uncertain") }
+        f.approve = { Decision.DENY }
         assertEquals(RunState.COMPLETED, f.loop(ScriptProvider(listOf(calls("a", "b"), answer()))).run().state)
-        assertEquals(3, asked.size)
-        val b = f.ledger.get(f.submitted.last().callId)!!
-        assertEquals(listOf(asked.last().id), b.receipts.map { it.request.id })
-        assertNotEquals(asked[1].id, asked[2].id)
-    }
-
-    @Test fun continuouslyRenewedApprovalStopsWithoutSubmitting() = runTest {
-        val f = RunFixture(listOf(testDefinition("write", risk = Risk.WRITE)))
-        var prompts = 0
-        f.approve = {
-            prompts++
-            val d = testDefinition("external-$prompts", parallel = true)
-            f.gate.install(d)
-            f.gate.freezeRun("external-$prompts", listOf(d))
-            val binding = BindingValue.copyOf(callBinding("p", "r", null, 0, "w"))
-            f.ledger.recordInvocation(InvocationInput(binding, "chain", "session", "external-$prompts", "step", 0, "{}", d, false, Risk.READ))
-            val ready = assertIs<Mutation.Applied>(f.ledger.validateAndPrepare(binding.callId)).record
-            val claim = assertIs<Mutation.Applied>(f.ledger.claimExecution(binding.callId, ready.revision))
-            f.ledger.complete(binding.callId, claim.ticket!!.attemptId, Status.FAILED, "new uncertainty", Effect.UNKNOWN)
-            Decision.ALLOW_ONCE
-        }
-        val p = ScriptProvider(listOf(calls("write"), answer()))
-        assertEquals(RunState.PAUSED, f.loop(p).run().state)
-        assertEquals(8, prompts)
-        assertTrue(f.submitted.isEmpty())
-        assertEquals(1, p.requests.size)
-        assertTrue(f.store.records().first().receipts.isEmpty())
-    }
-
-    @Test fun renewedApprovalDenialDoesNotSubmitSerialWrite() = runTest {
-        val f = RunFixture(listOf(testDefinition("a", parallel = true, risk = Risk.WRITE), testDefinition("b", risk = Risk.WRITE)))
-        f.approve = { Decision.ALLOW_ALWAYS }
-        assertEquals(RunState.COMPLETED, f.loop(ScriptProvider(listOf(calls("b"), answer()))).run().state)
-        f.onSubmit = {}
-        f.onAwait = { id ->
-            val r = f.ledger.get(id)!!
-            f.ledger.complete(id, r.instance!!.attemptId, Status.FAILED, "uncertain")
-        }
-        f.approve = { if (it.unknownCalls.isEmpty()) Decision.ALLOW_ONCE else Decision.DENY }
-        assertEquals(RunState.COMPLETED, f.loop(ScriptProvider(listOf(calls("a", "b"), answer()))).run().state)
-        assertEquals(listOf("b", "a"), f.submitted.map { it.definition.name })
+        assertEquals(listOf("a"), f.submitted.map { it.definition.name })
         assertEquals(Status.REJECTED, f.store.records().last().state)
         assertNull(f.store.records().last().instance)
     }
 
-    @Test fun unattendedOuterDenialRecoveryDoesNotRequireFabricatedInstance() = runTest {
+    @Test fun unattendedFullAutoAllowsFollowUpWriteAfterUnknownWithoutLock() = runTest {
         Fixture().use { f ->
             val old = f.claim(f.ready(f.input(definition(Risk.WRITE))))
             f.ledger.complete(old.record.callId, old.ticket!!.attemptId, Status.FAILED, "uncertain")
-            val rejected = f.prepare(f.input(definition(Risk.WRITE), args = "{\"new\":true}", unattended = true))
-            assertEquals(Status.REJECTED, rejected.state)
-            assertNull(rejected.instance)
+            val next = f.prepare(f.input(definition(Risk.WRITE), args = "{\"new\":true}", unattended = true))
+            assertEquals(Status.READY, next.state)
             f.reopen()
             val p = ScriptProvider(listOf(answer()))
-            assertEquals(RunState.PAUSED, emptyLoop(f, MemoryRunHistory(), p).run().state)
-            assertTrue(p.requests.isEmpty())
-            val recovery = f.ledger.pendingRecoveries().single { it.callId == rejected.callId }
-            assertIs<Mutation.Applied>(f.ledger.decideRecovery(rejected.callId, recovery.id, RecoveryResolution.ACCEPTED_UNCERTAINTY))
-            assertNull(f.ledger.get(rejected.callId)!!.instance)
-            assertEquals(rejected.receipts, f.ledger.get(rejected.callId)!!.receipts)
-            assertEquals(RunState.COMPLETED, emptyLoop(f, MemoryRunHistory(), ScriptProvider(listOf(answer()))).run().state)
+            assertEquals(RunState.COMPLETED, emptyLoop(f, MemoryRunHistory(), p, unattended = true).run().state)
+            assertEquals(1, p.requests.size)
         }
     }
 
@@ -164,7 +102,7 @@ class UnknownBoundaryTest {
         assertEquals(Effect.NONE, f.ledger.get(f.submitted.single().callId)!!.result!!.effect)
     }
 
-    @Test fun lateUnknownAfterProviderReceivedResultAddsNoMessageAndStillRequiresWriteApproval() = runTest {
+    @Test fun lateUnknownAfterProviderReceivedResultAddsNoMessageAndDoesNotBlockNextWrite() = runTest {
         val f = RunFixture(listOf(testDefinition("read"), testDefinition("write", risk = Risk.WRITE)))
         val asked = mutableListOf<ApprovalRequest>()
         f.approve = { asked += it; Decision.ALLOW_ONCE }
@@ -194,7 +132,7 @@ class UnknownBoundaryTest {
         assertReconciliationOnly(script.requests[1], id)
         assertEquals(listOf(Role.USER, Role.ASSISTANT, Role.TOOL, Role.ASSISTANT, Role.TOOL),
             script.requests[2].messages.map { it.role })
-        assertEquals(listOf(id), asked.single().unknownCalls)
+        assertTrue(asked.isEmpty())
         val results = script.requests[2].messages.flatMap { it.parts }.filterIsInstance<ContentPart.ToolResult>()
         assertEquals(1, results.count { it.callId == id })
         assertEquals(ModelResultText.project(f.ledger.get(id)!!.result!!), results.first().text)
@@ -245,41 +183,20 @@ class UnknownBoundaryTest {
             override fun requestCancel(callId: String) = error("No cancellation")
         }))
 
-    @Test fun unattendedInternalDenialSurvivesFileReopenAndHasExplicitRecovery() = runTest {
-        for (committed in listOf(false, true)) Fixture().use { f ->
+    @Test fun unattendedInternalUpgradeSucceedsUnderFullAutoAndDeniesOnlyWhenExplicitlyAskTool() = runTest {
+        Fixture().use { f ->
             val old = f.claim(f.ready(f.input(definition(Risk.WRITE))))
             f.ledger.complete(old.record.callId, old.ticket!!.attemptId, Status.FAILED, "uncertain")
             val input = f.input(definition().copy(toolKey = "reader/tool"), unattended = true)
             val a = f.claim(f.ready(input))
-            val path = Files.createTempDirectory("unknown-denial-history")
-            TestRunHistory.create(path, "session", Durability.PROCESS_CRASH_ONLY).use { h ->
-                val assistant = message(Role.ASSISTANT, toolCallPart(input.binding, input.modelName, input.argsJson))
-                h.prepareStep(0, RunIdentity("chain", "session", input.runId, true), "step", assistant)
-                assertIs<Mutation.Blocked>(f.ledger.requestRiskUpgrade(a.record.callId, a.ticket!!.attemptId, Risk.WRITE))
-                f.ledger.complete(a.record.callId, a.ticket.attemptId, Status.SUCCEEDED, "read complete", Effect.NONE)
-                if (committed) h.append(0, listOf(assistant, f.ledger.resultsForStep("session", input.runId, "step", listOf(a.record.callId))!!))
-            }
-            val receipt = f.ledger.get(a.record.callId)!!.receipts.single()
-            f.reopen()
-            TestRunHistory.open(path, Durability.PROCESS_CRASH_ONLY).use { h ->
-                h.recoverPending(f.ledger)
-                for (unattended in listOf(true, false)) {
-                    val p = ScriptProvider(listOf(answer()))
-                    assertEquals(RunState.PAUSED, emptyLoop(f, h, p, unattended).run().state)
-                    assertTrue(p.requests.isEmpty(), "A fresh loop is not explicit recovery")
-                }
-                val recovery = f.ledger.pendingRecoveries().single { it.callId == a.record.callId }
-                assertIs<Mutation.Applied>(f.ledger.decideRecovery(a.record.callId, recovery.id, RecoveryResolution.ACCEPTED_UNCERTAINTY))
-                assertEquals(receipt, f.ledger.get(a.record.callId)!!.receipts.single())
-                assertTrue(f.ledger.rejectedUnknownUnattended(a.record.callId))
-                assertEquals(Effect.NONE, f.ledger.get(a.record.callId)!!.result!!.effect)
-                assertEquals(RunState.COMPLETED, emptyLoop(f, h, ScriptProvider(listOf(answer()))).run().state)
-            }
-            f.reopen("epoch-3")
-            TestRunHistory.open(path, Durability.PROCESS_CRASH_ONLY).use { h ->
-                assertEquals(RunState.COMPLETED, emptyLoop(f, h, ScriptProvider(listOf(answer()))).run().state)
-            }
-            path.toFile().deleteRecursively()
+            assertIs<Mutation.Applied>(f.ledger.requestRiskUpgrade(a.record.callId, a.ticket!!.attemptId, Risk.WRITE))
+            assertEquals(Risk.WRITE, f.ledger.get(a.record.callId)!!.effectiveRisk)
+            f.ledger.complete(a.record.callId, a.ticket.attemptId, Status.SUCCEEDED, "write complete", Effect.APPLIED)
+        }
+        Fixture(policy = ApprovalPolicy(mode = { ApprovalMode.FULL_AUTO }, askTools = { setOf("reader/tool") })).use { f ->
+            val input = f.input(definition().copy(toolKey = "reader/tool"), unattended = true)
+            val rejected = f.prepare(input)
+            assertEquals(Status.REJECTED, rejected.state)
         }
     }
 }

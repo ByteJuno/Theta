@@ -76,6 +76,7 @@ class ToolApprovalManagementTest {
         val settings = ChatApprovalSettingsStore(File(root, "settings"))
         val database = AndroidAgentStore.open(File(root, "database").apply { mkdirs() }, BundledSQLiteDriver())
         try {
+            settings.setMode(ApprovalMode.BALANCED)
             settings.setToolRule("host/clock", false, Risk.DEVICE_CONTROL)
             val service = HostToolBridgeRoot(PluginExecutionBudget()).initialize(policy = settings.policy()) { database }
             fun input(run: String): InvocationInput {
@@ -95,6 +96,7 @@ class ToolApprovalManagementTest {
             assertTrue(denied.grants.isEmpty())
             assertTrue(denied.hasRevocableGrants)
             settings.revoke(setOf(receipt.request.id))
+            settings.setMode(ApprovalMode.BALANCED)
             settings.setToolRule("host/clock", false, Risk.DEVICE_CONTROL)
             assertFalse(toolApprovalSnapshot(service, settings.current()).hasRevocableGrants)
             assertTrue(toolApprovalSnapshot(service, settings.current()).grants.isEmpty())

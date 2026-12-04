@@ -129,7 +129,7 @@ class ScreenToolIntegrationTest {
         }
     }
 
-    @Test fun screenshotMediaFlowsThroughHostBlobStoreAndCannotCrossSessions() = runBlocking {
+    @Test fun screenshotMediaFlowsThroughHostBlobStoreAndSharesAcrossSessions() = runBlocking {
         val bytes = byteArrayOf(0xff.toByte(), 0xd8.toByte(), 11, 22, 33, 0xff.toByte(), 0xd9.toByte())
         val backend = object : ScreenControlBackend {
             override val ready = true
@@ -145,7 +145,8 @@ class ScreenToolIntegrationTest {
             assertEquals(Status.SUCCEEDED, record.state)
             val ref = record.result!!.output!!.media.single()
             assertArrayEquals(bytes, service.ledger.readSessionBlob("session", ref.id, 0).second)
-            assertThrows(BlobReadException::class.java) { service.ledger.readSessionBlob("another-session", ref.id, 0) }
+            assertArrayEquals(bytes, service.ledger.readSessionBlob("another-session", ref.id, 0).second)
+            assertThrows(BlobReadException::class.java) { service.ledger.readSessionBlob("another-session", "f".repeat(64), 0) }
             val response = service.ledger.resultsForStep("session", "run", "capture", listOf(i.binding.callId))!!
             val request = chatRequest("vision") { messages = listOf(
                 message(Role.USER, textPart("Look at the screen")),
@@ -167,7 +168,7 @@ class ScreenToolIntegrationTest {
             assertTrue((textOnly.messages.last().parts.single() as ContentPart.ToolResult).text.contains("Tool media unavailable"))
             assertTrue(codec.estimateRequestBytes(request) > codec.estimateRequestBytes(textOnly))
             val foreign = ScreenModelMedia(service.ledger, "another-session", MediaContentReader { null })
-            assertNull(foreign.reader.read(image.blob))
+            assertArrayEquals(bytes, foreign.reader.read(image.blob))
         }
     }
 

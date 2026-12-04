@@ -128,7 +128,7 @@ class SqliteInvocationStoreTest {
         }
     }
 
-    @Test fun persistenceFailureDoesNotPublishApprovalOrTerminal() = Fixture().use { f ->
+    @Test fun persistenceFailureDoesNotPublishApprovalOrTerminal() = Fixture(ApprovalPolicy(mode = { ApprovalMode.STRICT })).use { f ->
         val pending = f.prepare(f.input(definition(Risk.WRITE)))
         f.stage = SqliteWriteStage.AFTER_RECORD
         assertIs<Mutation.StorageFailure>(f.ledger.resolveApproval(pending.callId, pending.pending!!, Decision.ALLOW_ONCE))
