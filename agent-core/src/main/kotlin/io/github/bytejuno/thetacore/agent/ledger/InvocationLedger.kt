@@ -478,7 +478,30 @@ class InvocationLedger(
             blobs = output.writes)
     }
 
-    /** Session-agnostic BlobStore retrieval across all live sessions, subagents, and plugins. */
+    /** Shared protocol references include legacy chat image IDs without weakening ledger BlobRef identity. */
+    fun readSharedContent(id: String, offset: Long, limit: Int = 8192): Pair<io.github.bytejuno.thetacore.agent.protocol.BlobRef, ByteArray> = gate.withGate {
+        if (id.matches(Regex("[0-9a-f]{64}"))) {
+            val (ref, bytes) = readSharedBlob(id, offset, limit)
+            return@withGate io.github.bytejuno.thetacore.agent.protocol.blobRef(ref.id, ref.mimeType, ref.sizeBytes) to bytes
+        }
+        val (ref, bytes) = readSharedUserImage(id)
+            ?: throw BlobReadException("Result content is unavailable: missing or corrupt.")
+        if (offset !in 0..ref.sizeBytes || limit !in 1..8192)
+            throw BlobReadException("Invalid result range: offset must be within the content and limit must be 1..8192 bytes.")
+        ref to bytes.copyOfRange(offset.toInt(), minOf(ref.sizeBytes, offset + limit).toInt())
+    }
+
+    /** One bounded full-image verification per SDK open, instead of rereading it for every 8 KiB chunk. */
+    fun readSharedUserImage(id: String): Pair<io.github.bytejuno.thetacore.agent.protocol.BlobRef, ByteArray>? = gate.withGate {
+        if (id.matches(Regex("[0-9a-f]{64}"))) return@withGate null
+        if (halted) throw BlobReadException("Result storage must be reopened before reading.")
+        try {
+            store.checkAdmission()
+            store.readUserImageBlob(id)
+        } catch (error: StoreException) { throw BlobReadException("Result content is unavailable: missing or corrupt.") }
+    }
+
+    /** Session-agnostic ledger BlobStore retrieval across all live sessions, subagents, and plugins. */
     fun readSharedBlob(id: String, offset: Long, limit: Int = 8192): Pair<BlobRef, ByteArray> = gate.withGate {
         readFromMatches(blobRoots.allMatches(id), offset, limit) {
             store.readAnyDocumentBlob(id, offset, limit)

@@ -149,6 +149,8 @@ class SqliteInvocationStore private constructor(
     override fun readAnyDocumentBlob(id: String, offset: Long, limit: Int) =
         SessionDocumentBlobs(database).readAny(id, offset, limit)
 
+    override fun readUserImageBlob(id: String) = SharedUserImages(database).read(id)
+
     override fun readBlob(ref: BlobRef, offset: Long, limit: Int): ByteArray { synchronized(database) {
         database.ready(); check(!closed && !poisoned) { "Reopen and recover required" }
         require(offset in 0..ref.sizeBytes && limit in 1..8192)

@@ -36,10 +36,16 @@ internal class HostBlobStore(
 
     override suspend fun open(ref: BlobRef): InputStream = withContext(Dispatchers.IO) {
         val service = serviceProvider()
+        service.ledger.readSharedUserImage(ref.id)?.let { (stored, bytes) ->
+            require(stored.mimeType == ref.mimeType && stored.sizeBytes == ref.sizeBytes && stored.sizeBytes <= maxBlobBytes) {
+                "Blob reference metadata mismatch"
+            }
+            return@withContext ByteArrayInputStream(bytes)
+        }
         val out = ByteArrayOutputStream()
         var offset = 0L
         do {
-            val (stored, bytes) = service.ledger.readSharedBlob(ref.id, offset)
+            val (stored, bytes) = service.ledger.readSharedContent(ref.id, offset)
             require(stored.mimeType == ref.mimeType && stored.sizeBytes == ref.sizeBytes && stored.sizeBytes <= maxBlobBytes) {
                 "Blob reference metadata mismatch"
             }
@@ -54,15 +60,19 @@ internal class HostBlobStore(
 }
 
 internal fun sharedBlobBytes(service: HostToolExecutionService, id: String): ByteArray? = try {
+    service.ledger.readSharedUserImage(id)?.second ?: sharedChunkedBlobBytes(service, id)
+} catch (_: io.github.bytejuno.thetacore.agent.ledger.BlobReadException) { null }
+
+private fun sharedChunkedBlobBytes(service: HostToolExecutionService, id: String): ByteArray {
     val out = ByteArrayOutputStream()
     var offset = 0L
     do {
-        val (ref, bytes) = service.ledger.readSharedBlob(id, offset)
+        val (ref, bytes) = service.ledger.readSharedContent(id, offset)
         require(ref.sizeBytes <= HostBlobStore.MAX_SHARED_BLOB_BYTES)
         check(bytes.isNotEmpty() || offset == ref.sizeBytes)
         out.write(bytes)
         offset += bytes.size
         val size = ref.sizeBytes
     } while (offset < size)
-    out.toByteArray()
-} catch (_: io.github.bytejuno.thetacore.agent.ledger.BlobReadException) { null }
+    return out.toByteArray()
+}

@@ -35,7 +35,7 @@ internal class ChatSdkSessions(
         require((text.isNotBlank() || blobs.isNotEmpty()) && text.length <= 32_000)
         val host = service()
         val media = blobs.map { ref ->
-            val stored = host.ledger.readSharedBlob(ref.id, 0).first
+            val stored = host.ledger.readSharedContent(ref.id, 0).first
             require(stored.mimeType == ref.mimeType && stored.sizeBytes == ref.sizeBytes)
             val kind = when {
                 ref.mimeType.startsWith("image/") -> MediaKind.IMAGE
