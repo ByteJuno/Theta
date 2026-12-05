@@ -701,18 +701,18 @@ class ChatNavigation(unittest.TestCase):
                 self.assertFalse(em.plugin_entry_ready())
 
     def test_start_opens_plugins_from_observed_chat_entry(self):
-        entry = ET.Element('node', text='Plugins and diagnostics', bounds='[0,0][200,60]')
+        entry = ET.Element('node', text='Plugins and diagnostics', clickable='true', bounds='[0,0][200,60]')
         def immediate_wait(label, predicate, **kwargs):
             self.assertFalse(predicate())
             self.assertTrue(predicate())
         with patch.object(lc, 'adb'), patch.object(lc, 'wait', side_effect=immediate_wait), \
                 patch.object(lc.em, 'screen', side_effect=[[entry], self.plugin_header()]), patch.object(lc.em, 'tap') as tap:
             lc.start()
-        tap.assert_called_once_with(entry)
+        self.assertEqual([entry.get('bounds')], [c.args[0].get('bounds') for c in tap.call_args_list])
 
     def test_start_opens_drawer_then_plugins_from_observed_nodes(self):
         menu = ET.Element('node', {'content-desc': 'Open navigation menu', 'bounds': '[0,0][48,48]'})
-        entry = ET.Element('node', text='Plugins and diagnostics', bounds='[0,80][240,128]')
+        entry = ET.Element('node', text='Plugins and diagnostics', clickable='true', bounds='[0,80][240,128]')
         def immediate_wait(label, predicate, **kwargs):
             self.assertFalse(predicate())
             self.assertFalse(predicate())
@@ -720,12 +720,13 @@ class ChatNavigation(unittest.TestCase):
         with patch.object(lc, 'adb'), patch.object(lc, 'wait', side_effect=immediate_wait), \
                 patch.object(lc.em, 'screen', side_effect=[[menu], [entry], self.plugin_header()]), patch.object(lc.em, 'tap') as tap:
             lc.start()
-        self.assertEqual([menu, entry], [call.args[0] for call in tap.call_args_list])
+        self.assertEqual([n.get('bounds') for n in (menu, entry)],
+                         [c.args[0].get('bounds') for c in tap.call_args_list])
 
     def test_current_drawer_label_navigates_before_confirming_plugin_header(self):
-        # PR242's failed device screenshot shows the shortened host resource.
+        # PR295's failed device screenshot is stuck on this current drawer label.
         menu = ET.Element('node', {'content-desc': 'Open navigation menu', 'bounds': '[0,0][48,48]'})
-        entry = ET.Element('node', text=resource('values', 'chat_plugins'), bounds='[0,80][240,128]')
+        entry = ET.Element('node', text=resource('values', 'chat_plugins'), clickable='true', bounds='[0,80][240,128]')
         for runner in (em, lc.em):
             with self.subTest(runner=runner.__name__), \
                     patch.object(runner, 'screen', side_effect=[[menu], [entry], self.plugin_header()]), \
@@ -733,13 +734,44 @@ class ChatNavigation(unittest.TestCase):
                 self.assertFalse(runner.plugin_entry_ready())
                 self.assertFalse(runner.plugin_entry_ready())
                 self.assertTrue(runner.plugin_entry_ready())
-                self.assertEqual([menu, entry], [call.args[0] for call in tap.call_args_list])
+                self.assertEqual([n.get('bounds') for n in (menu, entry)],
+                                 [c.args[0].get('bounds') for c in tap.call_args_list])
 
     def test_current_drawer_entry_alone_is_not_plugin_management(self):
-        entry = ET.Element('node', text=resource('values', 'chat_plugins'), bounds='[0,80][240,128]')
+        entry = ET.Element('node', text=resource('values', 'chat_plugins'), clickable='true', bounds='[0,80][240,128]')
         with patch.object(em, 'screen', return_value=[entry]), patch.object(em, 'tap') as tap:
             self.assertFalse(em.plugin_entry_ready())
-        tap.assert_called_once_with(entry)
+        self.assertEqual([entry.get('bounds')], [c.args[0].get('bounds') for c in tap.call_args_list])
+
+    def test_current_label_in_clickable_row_uses_visible_text_bounds(self):
+        row = ET.Element('node', clickable='true', enabled='true', bounds='[0,80][240,128]')
+        label = ET.SubElement(row, 'node', text=resource('values', 'chat_plugins'),
+                              clickable='false', bounds='[20,90][260,120]')
+        with patch.object(em, 'screen', return_value=[row, label]), patch.object(em, 'tap') as tap:
+            self.assertFalse(em.plugin_entry_ready())
+        self.assertEqual(['[20,90][240,120]'], [c.args[0].get('bounds') for c in tap.call_args_list])
+
+    def test_visible_title_and_disabled_or_clipped_entry_do_not_get_tapped(self):
+        for attributes in (
+            dict(clickable='false', bounds='[20,90][240,120]'),
+            dict(clickable='true', enabled='false', bounds='[20,90][240,120]'),
+            dict(clickable='true', bounds='[0,0][0,0]'),
+        ):
+            node = ET.Element('node', text=resource('values', 'chat_plugins'), **attributes)
+            with self.subTest(attributes=attributes), patch.object(em, 'screen', return_value=[node]), \
+                    patch.object(em, 'tap') as tap:
+                self.assertFalse(em.plugin_entry_ready())
+                tap.assert_not_called()
+
+    def test_all_supported_drawer_labels_still_require_destination_header(self):
+        for label in (resource('values', 'chat_plugins'), 'Plugins', 'Plugins and diagnostics'):
+            entry = ET.Element('node', text=label, clickable='true', bounds='[0,80][240,128]')
+            with self.subTest(label=label), \
+                    patch.object(em, 'screen', side_effect=[[entry], self.plugin_header()]), \
+                    patch.object(em, 'tap') as tap:
+                self.assertFalse(em.plugin_entry_ready())
+                self.assertTrue(em.plugin_entry_ready())
+                self.assertEqual([entry.get('bounds')], [c.args[0].get('bounds') for c in tap.call_args_list])
 
     def test_duplicate_current_or_mixed_plugin_entries_fail_without_tapping(self):
         current = resource('values', 'chat_plugins')

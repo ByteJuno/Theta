@@ -73,12 +73,16 @@ class HookSubagentRegressionTest {
         lateinit var bridge: HostSessionBridge
         val entered = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
+        val childRunClosed = CompletableDeferred<Unit>()
         val hookError = CompletableDeferred<Throwable>()
         val parentCalls = AtomicInteger()
         val hooks = HostAgentHookRegistry({ listOf(BoundAgentHook(PLUGIN, object : AgentHook {
             override val id = "held-child"
             override suspend fun beforeToolCall(ctx: ToolCallHookContext): ToolCallDecision {
-                if (ctx.toolKey == "$PLUGIN/parent") bridge.runSubagent(task("leaf"))
+                if (ctx.toolKey == "$PLUGIN/parent") {
+                    try { bridge.runSubagent(task("leaf")) }
+                    finally { childRunClosed.complete(Unit) }
+                }
                 return ToolCallDecision.Proceed
             }
         })) }, onHookError = { _, _, error -> hookError.complete(error) })
@@ -108,7 +112,17 @@ class HookSubagentRegressionTest {
                 }
                 await { budget.occupiedSlots() == 0 && store.records().all { it.instance?.state == InstanceState.EXIT_CONFIRMED } }
                 assertEquals(if (cancelParent) 0 else 1, parentCalls.get())
-            } finally { release.complete(Unit); run.cancelAndJoin(); await { budget.occupiedSlots() == 0 } }
+            } finally {
+                release.complete(Unit)
+                run.cancelAndJoin()
+                await { budget.occupiedSlots() == 0 }
+                // Tool workers exit before the isolated hook unwinds its child run's
+                // journal/history. Do not close SQLite while that owner is still active.
+                if (entered.isCompleted) withTimeout(10000) { childRunClosed.await() }
+            }
+            service.sessionStore!!.sessionPreviews().forEach { session ->
+                service.sessionStore!!.createHistory(session.sessionId).close()
+            }
         }
     }
 

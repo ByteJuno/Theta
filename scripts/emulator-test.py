@@ -228,16 +228,30 @@ def install_plugin(apk, name):
 
 def plugin_entry_ready():
     nodes = screen()
-    # The current drawer uses chat_plugins ("Plugins"); keep older host navigation usable.
-    entry = [n for n in nodes if n.get("text") in {"Plugins", "Plugins and diagnostics"}]
+    labels = {n.get("text") for n in nodes}
+    # The current drawer entry and the destination title share the same label.
+    # Require the import action before treating the title as arrival.
+    if {"Extensions and plugins", "Import plugin"} <= labels:
+        return True
+    entry = [n for n in nodes if n.get("text") in
+             {"Extensions and plugins", "Plugins", "Plugins and diagnostics"}]
     if len(entry) > 1:
         raise TestFailure("Ambiguous plugin navigation")
     if entry:
-        tap(entry[0])
+        # A title alone is not a navigation action. Compose may expose the
+        # clickable semantics on the text itself or on its containing row.
+        parents = {child: parent for parent in nodes for child in parent}
+        action = entry[0]
+        while action is not None:
+            if action.get("enabled") == "false":
+                break
+            if action.get("clickable") == "true":
+                target = tap_target(entry[0], nodes)
+                if target is not None:
+                    tap(target)
+                break
+            action = parents.get(action)
         return False
-    labels = {n.get("text") for n in nodes}
-    if {"Extensions and plugins", "Import plugin"} <= labels:
-        return True
     menu = [n for n in nodes if n.get("content-desc") == "Open navigation menu"]
     if len(menu) > 1:
         raise TestFailure("Ambiguous navigation menu")
