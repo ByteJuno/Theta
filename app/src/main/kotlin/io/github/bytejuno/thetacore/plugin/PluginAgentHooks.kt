@@ -6,6 +6,7 @@ import io.github.bytejuno.thetacore.agent.protocol.Message
 import io.github.bytejuno.thetacore.agent.run.AgentRunHooks
 import io.github.bytejuno.thetacore.agent.run.HookToolResult
 import io.github.bytejuno.thetacore.agent.run.RunIdentity
+import io.github.bytejuno.thetacore.agent.run.ToolCallAncestry
 import io.github.bytejuno.thetacore.agent.run.ToolHookDecision
 import io.github.bytejuno.thetacore.sdk.AgentHook
 import io.github.bytejuno.thetacore.sdk.ContextCompactionHookContext
@@ -45,16 +46,28 @@ internal class HostAgentHookRegistry(
     private val onHookError: (pluginId: String, hookId: String, error: Throwable) -> Unit = { _, _, _ -> },
 ) : AgentRunHooks {
 
-    private suspend fun <T> invokeHook(action: suspend () -> T): T = withContext(Dispatchers.IO) {
-        ensureActive()
-        val worker = PluginWorker("theta-agent-hook", PluginWorkerPools.hooks, action)
-        var finished = false
-        try {
-            val result = worker.await(timeoutMillis) ?: error("Agent hook timed out")
-            finished = true
-            result.getOrThrow()
-        } finally {
-            if (!finished) PluginWorker("theta-cancel-hook", PluginWorkerPools.cleanup) { worker.cancel() }
+    private suspend fun <T> invokeHook(action: suspend () -> T): T {
+        val ancestry = currentCoroutineContext()[ToolCallAncestry] ?: ToolCallAncestry()
+        // The caller is suspended for the entire isolated callback. Hand off its execution
+        // permit here, so a hook's child can run even when the process is at capacity. The
+        // tracked dispatcher reacquires admission before the caller resumes or unwinds.
+        return withSubagentCapacity {
+            withContext(Dispatchers.IO) {
+                ensureActive()
+                // Copy only immutable host ancestry. The worker keeps its independent job,
+                // dispatcher and hook-pool slot; it must not borrow the suspended tool lease.
+                val worker = PluginWorker("theta-agent-hook", PluginWorkerPools.hooks) {
+                    withContext(ancestry) { action() }
+                }
+                var finished = false
+                try {
+                    val result = worker.await(timeoutMillis) ?: error("Agent hook timed out")
+                    finished = true
+                    result.getOrThrow()
+                } finally {
+                    if (!finished) PluginWorker("theta-cancel-hook", PluginWorkerPools.cleanup) { worker.cancel() }
+                }
+            }
         }
     }
 
