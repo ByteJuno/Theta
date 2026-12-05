@@ -13,7 +13,12 @@ interface ModelProvider {
     fun executionMode(request: ChatRequest): ModelExecutionMode = ModelExecutionMode.MAY_EXECUTE_SERVER_TOOLS
     fun canReplay(data: ReplayData, targetModel: String): Boolean = false
     fun canReplayMessage(message: Message, targetModel: String): Boolean =
-        message.parts.all { part -> part.replay?.let { canReplay(it, targetModel) } != false }
+        message.parts.all { part ->
+            part.replay?.let { canReplay(it, targetModel) } != false &&
+                (part !is ContentPart.ToolResult || part.content.all { child ->
+                    child.replay?.let { canReplay(it, targetModel) } != false
+                })
+        }
     /** Request-wide replay constraints, such as IDs reused across assistant turns. Pure: no I/O. */
     fun canReplayMessages(messages: List<Message>, targetModel: String): Boolean =
         messages.all { canReplayMessage(it, targetModel) }

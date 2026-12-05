@@ -34,6 +34,7 @@ class AnthropicProvider(
         super.canReplayMessage(message, targetModel) && message.parts.all {
             (it !is ContentPart.Reasoning || it.replay != null) &&
                 (it.replay == null || it is ContentPart.Reasoning && message.role == Role.ASSISTANT) &&
+                (it !is ContentPart.ToolResult || it.content.none { child -> child.replay != null }) &&
                 // Rejected malformed arguments stay in history/ledger. Anthropic cannot
                 // encode them as tool_use.input, so ask the kernel for a checkpoint.
                 (it !is ContentPart.ToolCall || runCatching {
