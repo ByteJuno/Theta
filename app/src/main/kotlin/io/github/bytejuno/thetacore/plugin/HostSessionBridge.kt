@@ -23,6 +23,7 @@ import io.github.bytejuno.thetacore.agent.run.SubagentRequestSpec
 import io.github.bytejuno.thetacore.agent.run.SubagentRunContext
 import io.github.bytejuno.thetacore.agent.run.StoredRunJournal
 import io.github.bytejuno.thetacore.provider.ModelRef
+import io.github.bytejuno.thetacore.provider.ProviderSettingsException
 import io.github.bytejuno.thetacore.sdk.protocol.BlobRef
 import io.github.bytejuno.thetacore.sdk.SessionBridge
 import io.github.bytejuno.thetacore.sdk.SessionSummary
@@ -258,10 +259,21 @@ internal fun resolveModelSnapshot(
     pluginProviders: io.github.bytejuno.thetacore.provider.PluginModelProviderRegistry,
     settingsStore: io.github.bytejuno.thetacore.provider.OpenAiSettingsStore,
 ): OpenAiRunSnapshot {
-    if (providerId != null && modelId != null) {
-        val ref = ModelRef(providerId, modelId)
-        pluginProviders.snapshotForModel(ref)?.let { return it }
-        return settingsStore.snapshotForScheduledRun(ref)
+    if (providerId == null && modelId == null) {
+        return pluginProviders.snapshotForActiveChat {
+            settingsStore.snapshotForNewRun()
+        }.let { snapshot ->
+            if (snapshot.protocol == "plugin") snapshot.withImageSnapshot(settingsStore.optionalImageSnapshot()) else snapshot
+        }
     }
-    return pluginProviders.snapshotForActiveChat { settingsStore.snapshotForNewRun() }
+    // Resolve missing fields against the active *catalog identity*, not a migrated adapter ID.
+    val catalog = pluginProviders.mergeCatalog(settingsStore.readProviderCatalog())
+    val ref = if (providerId != null && modelId != null) ModelRef(providerId, modelId) else {
+        val active = catalog.bindings.activeChatModelRef
+            ?: throw ProviderSettingsException(ProviderSettingsException.Failure.NOT_CONFIGURED)
+        ModelRef(providerId ?: active.providerId, modelId ?: active.modelId)
+    }
+    if (catalog.model(ref)?.chat != true) throw ProviderSettingsException(ProviderSettingsException.Failure.NOT_CONFIGURED)
+    pluginProviders.snapshotForModel(ref)?.let { return it.withImageSnapshot(settingsStore.optionalImageSnapshot()) }
+    return settingsStore.snapshotForScheduledRun(ref)
 }

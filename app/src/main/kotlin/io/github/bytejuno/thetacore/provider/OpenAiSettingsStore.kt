@@ -123,6 +123,12 @@ class OpenAiSettingsStore internal constructor(
         catalog.snapshot(catalog.bindings.activeImageModelRef, image = true)
     }
 
+    /** Plugin chat can work without a static chat binding; storage errors still propagate. */
+    internal fun optionalImageSnapshot(): OpenAiRunSnapshot? = synchronized(lock) {
+        val catalog = readOptionalConnections() ?: return@synchronized null
+        catalog.bindings.activeImageModelRef?.let { catalog.snapshot(it, image = true) }
+    }
+
     fun readSettings(): OpenAiProviderSettings = synchronized(lock) {
         val c = readConnections(); c.snapshot(c.bindings.activeChatModelRef).settings
     }

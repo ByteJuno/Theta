@@ -55,7 +55,6 @@ internal class PluginExecutionBudget(
     private val active = mutableSetOf<Lease>()
     private var closed = false
     private var slotReleaseSignal = CompletableDeferred<Unit>()
-    private var resumeSignal = CompletableDeferred<Unit>()
     // Event-driven retry for cancellation handoffs while cancellation threads unwind.
     private var retryArmed = false
 
@@ -73,31 +72,25 @@ internal class PluginExecutionBudget(
         internal var pendingAction: (suspend CoroutineScope.() -> Unit)? = null
         internal var executionExited = false
         internal var delegating = false
+        internal var childWaiters = 0
+        internal var runningSegments = 0
+        internal val continuations = ArrayDeque<Runnable>()
         suspend fun <T> withChildren(action: suspend () -> T): T {
             synchronized(lock) {
-                check(this in active && !executionExited && !delegating)
+                check(this in active && !executionExited)
                 // Bound retained ancestors too. Exhaustion fails explicitly instead of
                 // waiting for a descendant which needs its ancestor to return.
-                check(active.count { it.delegating } < processSlots * 8) { "Subagent nesting capacity unavailable" }
-                delegating = true
-                signalCapacity()
+                if (childWaiters == 0) {
+                    check(active.count { it.childWaiters > 0 } < processSlots * 8) { "Subagent nesting capacity unavailable" }
+                }
+                childWaiters++
             }
             try {
                 return action()
             } finally {
-                // Even cancellation/finally may execute arbitrary plugin code. Reacquire
-                // before returning to it; keep the original lease and actual-exit barrier.
-                withContext(NonCancellable) {
-                    while (true) {
-                        val signal = synchronized(lock) {
-                            if (hostOrchestration || hasCapacity(pluginId)) {
-                                delegating = false
-                                null
-                            } else resumeSignal
-                        } ?: break
-                        signal.await()
-                    }
-                }
+                // The tracked dispatcher reacquires admission before ANY plugin continuation,
+                // including cancellation/finally, runs. Sibling bridge calls share this lease.
+                synchronized(lock) { childWaiters-- }
             }
         }
         /** Release a reservation that never entered the executor. */
@@ -212,13 +205,24 @@ internal class PluginExecutionBudget(
             }
             val trackedDispatcher = object : CoroutineDispatcher() {
                 override fun dispatch(context: CoroutineContext, block: Runnable) {
-                    synchronized(lock) { segments++ }
-                    dispatcher.dispatch(context, Runnable {
-                        try { block.run() }
-                        finally {
-                            synchronized(lock) { segments--; finishSegment() }
-                        }
-                    })
+                    synchronized(lock) {
+                        segments++
+                        lease.continuations.addLast(Runnable {
+                            try { block.run() }
+                            finally {
+                                synchronized(lock) {
+                                    segments--
+                                    lease.runningSegments--
+                                    finishSegment()
+                                    if (lease in active && lease.runningSegments == 0 && lease.childWaiters > 0) {
+                                        lease.delegating = true
+                                        signalCapacity()
+                                    }
+                                }
+                            }
+                        })
+                        pumpContinuations()
+                    }
                 }
             }
             val task = CoroutineScope(lease.execution + trackedDispatcher + SubagentCapacity(lease)).launch {
@@ -233,6 +237,23 @@ internal class PluginExecutionBudget(
                     completed = true
                     finishSegment()
                 }
+            }
+        }
+    }
+
+    /** Only already admitted plugin continuations queue here. Host child orchestration uses
+     * a separate dispatcher, so a suspended ancestor retains its exit barrier but not a slot.
+     * Each resuming sibling must reacquire the shared lease before executing plugin code. */
+    private fun pumpContinuations() {
+        active.forEach { lease ->
+            if (lease.continuations.isEmpty()) return@forEach
+            if (lease.delegating) {
+                if (!hasCapacity(lease.pluginId)) return@forEach
+                lease.delegating = false
+            }
+            while (lease.continuations.isNotEmpty()) {
+                lease.runningSegments++
+                dispatcher.dispatch(kotlin.coroutines.EmptyCoroutineContext, lease.continuations.removeFirst())
             }
         }
     }
@@ -339,10 +360,8 @@ internal class PluginExecutionBudget(
     private fun signalCapacity() {
         val released = slotReleaseSignal
         slotReleaseSignal = CompletableDeferred()
-        val resumed = resumeSignal
-        resumeSignal = CompletableDeferred()
+        pumpContinuations()
         released.complete(Unit)
-        resumed.complete(Unit)
     }
 
     private fun finishShutdownIfEmpty() {

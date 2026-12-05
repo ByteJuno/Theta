@@ -49,7 +49,7 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
 
     internal val chat by lazy {
         io.github.bytejuno.thetacore.chat.ChatSessionOwner(hostToolsOwner, ::hostTools,
-            { plugins.modelProviders.snapshotForActiveChat { providerSettings.snapshotForNewRun() } },
+            { io.github.bytejuno.thetacore.plugin.resolveModelSnapshot(null, null, plugins.modelProviders, providerSettings) },
             diagnostic = { error ->
             Log.e("ThetaChat", "Chat operation failed: ${error.javaClass.simpleName}")
         }, targetForRun = io.github.bytejuno.thetacore.chat.sharedTargetFactory(modelTransport),

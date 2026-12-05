@@ -176,7 +176,12 @@ class SubagentRuntimeRegressionTest {
                 override val id = "parent"
                 override val spec = leaf.spec.copy(name = id)
                 override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult {
-                    bridge.runSubagent(subagentTask("leaf") { allowedTools = setOf("io.example.cancel/leaf") })
+                    coroutineScope {
+                        listOf(
+                            async { bridge.runSubagent(subagentTask("leaf") { allowedTools = setOf("io.example.cancel/leaf") }) },
+                            async { bridge.runSubagents(List(2) { subagentTask("leaf") { allowedTools = setOf("io.example.cancel/leaf") } }) },
+                        ).awaitAll()
+                    }
                     error("Cancelled parent must not continue")
                 }
             }
@@ -184,14 +189,67 @@ class SubagentRuntimeRegressionTest {
             try {
                 val job = async { bridge.runSubagent(subagentTask("parent") { allowedTools = setOf("io.example.cancel/parent") }) }
                 withTimeout(10000) { entered.await() }
+                await { service.sessionStore!!.records().size == 4 }
                 withTimeout(10000) { job.cancelAndJoin() }
                 await { service.sessionStore!!.records().all { it.state == Status.CANCELLED } }
                 assertEquals(2, budget.occupiedSlots())
-                assertTrue(service.sessionStore!!.records().all { it.instance!!.state == InstanceState.UNCONFIRMED })
+                assertEquals(2, service.sessionStore!!.records().count { it.instance == null })
+                assertEquals(2, service.sessionStore.records().count { it.instance?.state == InstanceState.UNCONFIRMED })
                 release.complete(Unit)
                 await { budget.occupiedSlots() == 0 && service.sessionStore.records().all {
-                    it.instance!!.state == InstanceState.EXIT_CONFIRMED
+                    it.instance == null || it.instance!!.state == InstanceState.EXIT_CONFIRMED
                 } }
+            } finally { release.complete(Unit) }
+        }
+    }
+
+    @Test fun parallelSingleAndBatchDelegationsShareAdmissionBeforeResumingPluginCode() = parallelDelegations(true)
+    @Test fun parallelSingleDelegationsShareAdmissionBeforeResumingPluginCode() = parallelDelegations(false)
+
+    private fun parallelDelegations(useBatch: Boolean): Unit = runBlocking {
+        // One worker exposes both the former duplicate-delegation failure and a parent
+        // continuation resuming while a different child's non-cooperative body owns the slot.
+        withService(slots = 1) { service, budget ->
+            val bridge = bridge(service, snapshot(toolProvider()))
+            val held = CompletableDeferred<Unit>(); val release = CompletableDeferred<Unit>()
+            val completed = AtomicInteger(); val pluginRunning = AtomicInteger(); val maximum = AtomicInteger()
+            fun enter() { maximum.updateAndGet { maxOf(it, pluginRunning.incrementAndGet()) } }
+            fun tool(id: String, body: suspend () -> Unit) = object : Tool {
+                override val id = id
+                override val spec = ToolSpec(id, id, buildJsonObject { put("type", "object") }, risk = ToolRisk.READ, parallelSafe = true)
+                override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult { body(); return ToolResult(id, effect = ToolEffect.NONE) }
+            }
+            val fast = tool("fast") { enter(); completed.incrementAndGet(); pluginRunning.decrementAndGet() }
+            val slow = tool("slow") {
+                enter(); held.complete(Unit)
+                withContext(NonCancellable) { release.await() }
+                completed.incrementAndGet(); pluginRunning.decrementAndGet()
+            }
+            val parent = tool("parent") {
+                coroutineScope {
+                    val single = async {
+                        val result = bridge.runSubagent(subagentTask("fast") { allowedTools = setOf("io.example.parallel/fast") })
+                        enter(); assertEquals(SubagentStatus.COMPLETED, result.status); pluginRunning.decrementAndGet()
+                    }
+                    val batch = async {
+                        val request = subagentTask("slow") { allowedTools = setOf("io.example.parallel/slow") }
+                        val results = if (useBatch) bridge.runSubagents(listOf(request, request)) else listOf(bridge.runSubagent(request))
+                        enter(); assertTrue(results.all { it.status == SubagentStatus.COMPLETED }); pluginRunning.decrementAndGet()
+                    }
+                    single.await(); batch.await()
+                }
+            }
+            listOf(fast, slow, parent).forEach { service.catalog.registerPlugin("io.example.parallel", "1", it, it.id) }
+            try {
+                val result = async { bridge.runSubagent(subagentTask("parent") { allowedTools = setOf("io.example.parallel/parent") }) }
+                withTimeout(10000) { held.await() }
+                assertFalse(result.isCompleted)
+                release.complete(Unit)
+                assertEquals(SubagentStatus.COMPLETED, withTimeout(10000) { result.await() }.status)
+                assertEquals(if (useBatch) 3 else 2, completed.get()); assertEquals(1, maximum.get())
+                await { budget.occupiedSlots() == 0 }
+                assertEquals(if (useBatch) 4 else 3, service.sessionStore!!.records().size)
+                assertTrue(service.sessionStore.records().all { it.state == Status.SUCCEEDED && it.instance!!.state == InstanceState.EXIT_CONFIRMED })
             } finally { release.complete(Unit) }
         }
     }
