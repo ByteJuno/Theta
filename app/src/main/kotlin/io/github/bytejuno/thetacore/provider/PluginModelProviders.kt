@@ -7,12 +7,14 @@ import io.github.bytejuno.thetacore.agent.provider.openai.OpenAiParameters
 import io.github.bytejuno.thetacore.agent.provider.openai.OpenAiProviderSettings
 import io.github.bytejuno.thetacore.agent.provider.openai.OpenAiRunSnapshot
 import io.github.bytejuno.thetacore.plugin.SdkModelProviderBridge
+import io.github.bytejuno.thetacore.plugin.PluginWorker
+import io.github.bytejuno.thetacore.plugin.PluginWorkerPool
+import io.github.bytejuno.thetacore.plugin.PluginWorkerPools
 import io.github.bytejuno.thetacore.sdk.protocol.MediaKind as SdkMediaKind
 import io.github.bytejuno.thetacore.sdk.protocol.ModelInfo
 import io.github.bytejuno.thetacore.sdk.protocol.ModelProvider as SdkModelProvider
 import io.github.bytejuno.thetacore.sdk.protocol.credentials as sdkCredentials
 import java.security.MessageDigest
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,7 +22,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 internal data class BoundModelProvider(
     val pluginId: String,
@@ -38,12 +41,13 @@ internal data class BoundModelProvider(
 internal data class ResolvedPluginProvider(
     val bound: BoundModelProvider,
     val models: List<ModelInfo>,
+    val displayName: String,
 ) {
-    fun configuredProvider(): ConfiguredProvider {
-        val display = bound.provider.displayName.trim().take(MAX_PROFILE_NAME_CHARS).ifEmpty { bound.provider.id }
+    // Built from host-owned metadata before entering the publication lock.
+    val configured: ConfiguredProvider = run {
         val connection = ProviderConnection(
             providerId = bound.providerId,
-            displayName = display,
+            displayName = displayName,
             baseUrl = "https://plugin.local",
             protocol = "plugin",
             noAuth = true,
@@ -57,13 +61,16 @@ internal data class ResolvedPluginProvider(
                 reasoningLevels = info.reasoningLevels,
             )
         }
-        return ConfiguredProvider(connection, enabledModels)
+        ConfiguredProvider(connection, enabledModels)
     }
 
-    fun snapshot(modelId: String): OpenAiRunSnapshot {
-        val info = models.firstOrNull { it.id == modelId }
-            ?: throw ProviderSettingsException(ProviderSettingsException.Failure.NOT_CONFIGURED)
-        val modelsById = models.associateBy { it.id }
+    private val modelsById = models.associateBy { it.id }
+    private val snapshots = models.associate { it.id to buildSnapshot(it) }
+
+    fun snapshot(modelId: String): OpenAiRunSnapshot = snapshots[modelId]
+        ?: throw ProviderSettingsException(ProviderSettingsException.Failure.NOT_CONFIGURED)
+
+    private fun buildSnapshot(info: ModelInfo): OpenAiRunSnapshot {
         val settings = OpenAiProviderSettings(
             providerId = bound.providerId,
             baseUrl = "https://plugin.local",
@@ -82,7 +89,7 @@ internal data class ResolvedPluginProvider(
             credentials = NoAuthCredentials,
             protocol = "plugin",
             customProvider = { mediaReader ->
-                SdkModelProviderBridge(bound.pluginId, bound.provider, modelsById, mediaReader)
+                SdkModelProviderBridge(bound.pluginId, bound.provider, modelsById, mediaReader, bound.extensionId)
             },
         )
     }
@@ -138,7 +145,10 @@ internal class PluginModelProviderRegistry(
     private val selectionStore: PluginModelSelectionStore = MemoryPluginModelSelectionStore(),
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     private val onProviderError: (pluginId: String, extensionId: String, error: Throwable) -> Unit = { _, _, _ -> },
+    private val metadataPool: PluginWorkerPool = PluginWorkerPools.enable,
+    private val metadataTimeoutMillis: Long = 5_000,
 ) {
+    init { require(metadataTimeoutMillis in 1..5_000) }
     private val lock = Any()
     private var refreshGeneration = 0L
     private val resolved = linkedMapOf<String, ResolvedPluginProvider>()
@@ -181,18 +191,15 @@ internal class PluginModelProviderRegistry(
     private suspend fun refresh(generation: Long, active: List<BoundModelProvider>) {
         val loaded = linkedMapOf<String, ResolvedPluginProvider>()
         for (bound in active) {
-            val models = try {
-                withContext(Dispatchers.IO) {
-                    bound.provider.listModels(sdkCredentials("${bound.pluginId}/${bound.provider.id}") { "" })
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
+            val captured = try {
+                capture(bound)
             } catch (error: Throwable) {
-                onProviderError(bound.pluginId, bound.provider.id, error)
-                emptyList()
+                currentCoroutineContext().ensureActive()
+                onProviderError(bound.pluginId, bound.extensionId, error)
+                null
             }
-            if (models.isNotEmpty()) {
-                loaded[bound.providerId] = ResolvedPluginProvider(bound, models.distinctBy { it.id })
+            if (captured != null && captured.models.isNotEmpty()) {
+                loaded[bound.providerId] = captured
             }
         }
         synchronized(lock) {
@@ -201,10 +208,31 @@ internal class PluginModelProviderRegistry(
             val admitted = loaded.filterValues { value ->
                 current.any { it.sameRegistration(value.bound) }
             }
+            val configured = admitted.values.map { it.configured }
             resolved.clear()
             resolved.putAll(admitted)
-            mutableProviders.value = admitted.values.map { it.configuredProvider() }
+            mutableProviders.value = configured
             mutableRevision.value++
+        }
+    }
+
+    private suspend fun capture(bound: BoundModelProvider): ResolvedPluginProvider {
+        currentCoroutineContext().ensureActive()
+        // PluginWorker retains its bounded pool slot until actual return, including after
+        // timeout. Neither plugin getters nor cancellation handlers run on Main/the lock.
+        val worker = PluginWorker("theta-provider-metadata", metadataPool) {
+            val display = bound.provider.displayName.trim().take(MAX_PROFILE_NAME_CHARS).ifEmpty { bound.extensionId }
+            val models = bound.provider.listModels(sdkCredentials("${bound.pluginId}/${bound.extensionId}") { "" })
+            val frozen = freezePluginModels(models)
+            ResolvedPluginProvider(bound, frozen, display)
+        }
+        var finished = false
+        try {
+            val result = worker.await(metadataTimeoutMillis) ?: error("Provider metadata capture timed out")
+            finished = true
+            return result.getOrThrow()
+        } finally {
+            if (!finished) PluginWorker("theta-cancel-provider-metadata", PluginWorkerPools.cleanup) { worker.cancel() }
         }
     }
 

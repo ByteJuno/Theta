@@ -275,9 +275,10 @@ internal class SdkModelProviderBridge(
     private val delegate: SdkModelProvider,
     private val modelsById: Map<String, SdkModelInfo> = emptyMap(),
     @Suppress("unused") private val mediaReader: MediaContentReader? = null,
+    private val extensionId: String = delegate.id,
 ) : ProtoModelProvider {
 
-    override fun contextConfigurationKey(): String = "plugin:$pluginId/${delegate.id}"
+    override fun contextConfigurationKey(): String = "plugin:$pluginId/$extensionId"
 
     override fun executionMode(request: ProtoChatRequest): ProtoExecutionMode {
         val sdkMode = runCatching {
@@ -302,7 +303,7 @@ internal class SdkModelProviderBridge(
 
     override fun chat(request: ProtoChatRequest, auth: ProtoCredentials): Flow<ProtoModelEvent> {
         val sdkRequest = SdkProtocolBridge.toSdkChatRequest(request)
-        val sdkAuth = SdkProtocolBridge.toSdkCredentials(auth, accountId = "$pluginId/${delegate.id}")
+        val sdkAuth = SdkProtocolBridge.toSdkCredentials(auth, accountId = "$pluginId/$extensionId")
         return delegate.chat(sdkRequest, sdkAuth).transform { sdkEvent ->
             SdkProtocolBridge.toProtoEvent(sdkEvent)?.let { emit(it) }
         }
