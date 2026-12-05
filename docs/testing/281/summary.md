@@ -13,3 +13,11 @@
 - APK SHA: 未生成。
 - Limits: 未生成当前 APK，未操作手机或模拟器，视觉未验证；本轮无布局或界面文案改动。Robolectric API33 测试不等于 API33 设备验收。未重跑 R8、SDK Maven 发布、API 1 旧插件免重编链接、verify-plugins.sh 或 paired-keep-size；新提交的 CI、独立审核和正式最终模拟器回归仍由发布器及审核端接续。旧附件保留会话所有权，转交引用不延长存储寿命；本轮无数据库迁移。
 - Evidence directory: `E:\Desktop\AI研究\theta-auto-loop\event-runs\85edaffd-dab1-49fc-b330-a52c18f2bff1`.
+
+## Reviewer round 11
+
+- Starting head: `bf93bcc7bf7b462095a9a699a68806f30869eacc`; ten prior returns remain part of the review history.
+- Reviewer fix: `3b68b76d899371857797436e572c6d0b98a899f1`; code/test tree: `ac3dc71ff573d9dc725d666cfd5dafd13d02aba5`. Check tool-result child replay before submission and reject placements that native adapters cannot consume. Supported plugin replay remains unchanged; incompatible replay takes the existing pause/checkpoint path.
+- Failure evidence retained in reviewer tool output outside Git: corrected SDK text/media probes failed twice with zero compatibility checks and one submission each; four native-adapter probes admitted nested replay but omitted it from encoded requests; one Chat probe admitted outer result replay that its encoder rejected. The first SDK probe attempt failed twice because its fixture lacked ledger records; that fixture failure is not product evidence.
+- GPU validation on the reviewer fix: `:agent-core:test` selecting `ToolResultReplayTest`, `NestedReplayProviderProbe`, and `GeminiReplayHistoryTest`: 12 tests, zero failures. `:app:testDebugUnitTest` selecting `SdkReplayAdmission*`: 6 tests, zero failures. SDK rejection probes now check replay, submit zero requests and pause. Formal tests cover database reopen, SDK Hook injection, accepted text/media replay, unchanged stored data and native placement compatibility. Probe files remain untracked and are excluded from both commits and the code/test tree above.
+- The full preflight numbers above remain bound to the writer's implementation commit; they were not rerun after this fix. No APK or visual validation was produced. Final-commit CI and emulator regression remain with the publishing/review scripts.
