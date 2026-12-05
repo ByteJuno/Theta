@@ -78,11 +78,10 @@ internal fun ChatComposerSurface(
                     Icon(painterResource(R.drawable.ic_chat_attach), strings.get(R.string.chat_add_attachment), Modifier.size(20.dp))
                 }
             }
-            ThetaPageWindow { DropdownMenu(
+            ThetaDropdownMenu(
                 expanded = attachments && attach,
                 onDismissRequest = { attachments = false },
                 offset = DpOffset(0.dp, (-8).dp),
-                shape = RoundedCornerShape(16.dp),
             ) {
                 DropdownMenuItem(
                     text = { Text(strings.get(R.string.chat_image_add_photo)) },
@@ -102,12 +101,12 @@ internal fun ChatComposerSurface(
                     enabled = draft.documents.size < io.github.bytejuno.thetacore.agent.ledger.DocumentLimits.PER_MESSAGE,
                     onClick = { attachments = false; actions.files() },
                 )
-            } }
+            }
         }
     }
 
     val sendControl: @Composable () -> Unit = {
-        AnimatedContent(stop, transitionSpec = { thetaControlMorph() }) { stopping ->
+        AnimatedContent(stop, transitionSpec = { thetaControlMorph(tokens.uiStyle) }) { stopping ->
             ThetaMotionTarget(stopping == stop) {
                 if (stopping) Button(
                     onClick = actions.stop,
@@ -311,11 +310,13 @@ internal fun ChatComposerSurface(
         }
     }
     if (tokens.hyper) {
-        Box(
-            Modifier.fillMaxWidth()
-                .squircleSurface(color = tokens.composerContainer, cornerRadius = 24.dp),
-        ) {
-            CompositionLocalProvider(LocalContentColor provides colors.onSurface) { composerBody() }
+        WithSafeSquircle {
+            Box(
+                Modifier.fillMaxWidth()
+                    .squircleSurface(color = tokens.composerContainer, cornerRadius = 24.dp),
+            ) {
+                CompositionLocalProvider(LocalContentColor provides colors.onSurface) { composerBody() }
+            }
         }
     } else {
         Surface(

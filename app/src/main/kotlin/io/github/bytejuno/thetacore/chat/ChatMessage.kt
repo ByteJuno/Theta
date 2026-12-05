@@ -131,7 +131,7 @@ internal fun ChatReasoning(summary: String) {
     val tokens = LocalThetaThemeTokens.current
     var expanded by rememberSaveable { mutableStateOf(false) }
     val inner: @Composable () -> Unit = {
-        Column(Modifier.animateContentSize(tween(ThetaMotion.EXPAND)).heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+        Column(Modifier.animateContentSize(thetaContentSizeSpec(tokens.uiStyle)).heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
@@ -152,12 +152,14 @@ internal fun ChatReasoning(summary: String) {
         }
     }
     if (tokens.hyper) {
-        Box(
-            Modifier
-                .squircleSurface(color = tokens.capsuleContainer, cornerRadius = tokens.cardCorner)
-                .clickable(role = SemanticsRole.Button, onClick = { expanded = !expanded }),
-        ) {
-            CompositionLocalProvider(LocalContentColor provides tokens.onCapsule) { inner() }
+        WithSafeSquircle {
+            Box(
+                Modifier
+                    .squircleSurface(color = tokens.capsuleContainer, cornerRadius = tokens.cardCorner)
+                    .clickable(role = SemanticsRole.Button, onClick = { expanded = !expanded }),
+            ) {
+                CompositionLocalProvider(LocalContentColor provides tokens.onCapsule) { inner() }
+            }
         }
     } else {
         Surface(

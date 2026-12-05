@@ -1,6 +1,5 @@
 package io.github.bytejuno.thetacore.memory
 
-import io.github.bytejuno.thetacore.ui.theme.ThetaPageWindow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -17,7 +16,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -27,7 +25,14 @@ import io.github.bytejuno.thetacore.ThetaApplication
 import io.github.bytejuno.thetacore.agent.memory.*
 import io.github.bytejuno.thetacore.settings.SettingsPage
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaCheckbox
+import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
+import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
+import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
+import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.*
 
@@ -111,25 +116,23 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit) {
         if (input.trim() == generalLabel) MemoryUiKeys.GENERAL else input.trim()
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
-    val isDark = colors.surface.luminance() < 0.5f
-    val fieldColor = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest
     if (editing) {
         SettingsPage(strings.get(if (editingId == null) R.string.memory_add else R.string.memory_edit),
             { editing = false; error = null }, canGoBack = !busy) {
             SettingsCard {
                 Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedTextField(content, { if (it.length <= MemoryStore.MAX_CONTENT_CHARS) content = it },
+                    ThetaTextField(content, { if (it.length <= MemoryStore.MAX_CONTENT_CHARS) content = it },
                         Modifier.fillMaxWidth().testTag(MemoryUiKeys.CONTENT), enabled = !busy,
                         shape = RoundedCornerShape(14.dp),
                         label = { Text(strings.get(R.string.memory_content)) }, minLines = 3,
                         supportingText = { Text(strings.get(R.string.memory_length, content.length, MemoryStore.MAX_CONTENT_CHARS)) })
-                    OutlinedTextField(editCategory, { if (it.length <= 64) editCategory = it },
+                    ThetaTextField(editCategory, { if (it.length <= 64) editCategory = it },
                         Modifier.fillMaxWidth().testTag(MemoryUiKeys.CATEGORY), enabled = !busy, singleLine = true,
                         shape = RoundedCornerShape(14.dp),
                         label = { Text(strings.get(R.string.memory_category)) })
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(pinned, { pinned = it }, enabled = !busy)
+                            ThetaCheckbox(pinned, { pinned = it }, enabled = !busy)
                             Text(strings.get(R.string.memory_pinned), Modifier.weight(1f))
                         }
                         Text(
@@ -140,9 +143,9 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit) {
                         )
                     }
                     error?.let { Text(strings.get(it), color = colors.error, style = MaterialTheme.typography.bodySmall) }
-                    Button(onClick = { mutate { store.save(content, storedCategory(editCategory), pinned, id = editingId) } },
+                    ThetaPrimaryButton(onClick = { mutate { store.save(content, storedCategory(editCategory), pinned, id = editingId) } },
                         enabled = !busy && content.isNotBlank() && editCategory.isNotBlank(),
-                        shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                        cornerRadius = 14.dp, modifier = Modifier.fillMaxWidth()) {
                         Text(strings.get(R.string.memory_save))
                     }
                 }
@@ -202,28 +205,23 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit) {
             )
         }
         if (hasAnyMemories || query.isNotBlank() || category.isNotBlank()) {
-            OutlinedTextField(
+            ThetaTextField(
                 query,
                 { if (it.length <= MemoryStore.MAX_QUERY_CHARS) { query = it; offset = 0 } },
                 Modifier.fillMaxWidth().testTag(MemoryUiKeys.SEARCH),
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 leadingIcon = { Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp)) },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = fieldColor,
-                    unfocusedContainerColor = fieldColor,
-                    unfocusedBorderColor = colors.outlineVariant.copy(alpha = 0.7f),
-                ),
                 label = { Text(strings.get(R.string.memory_search)) },
             )
         }
         page?.categories?.takeIf { it.isNotEmpty() }?.let { categories ->
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(categories, key = { it }) { name ->
-                    FilterChip(selected = category == name, onClick = {
+                    ThetaFilterChip(selected = category == name, onClick = {
                         category = if (category == name) "" else name
                         offset = 0
-                    }, label = { Text(displayCategory(name)) })
+                    }, label = displayCategory(name))
                 }
             }
         }
@@ -239,7 +237,7 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit) {
             Text(strings.get(it), Modifier.padding(horizontal = 6.dp).testTag(MemoryUiKeys.FEEDBACK),
                 style = MaterialTheme.typography.bodySmall, color = colors.primary)
         }
-        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (loading) ThetaLinearProgress(Modifier.fillMaxWidth())
         else if (page?.items?.isEmpty() == true && (hasAnyMemories || query.isNotBlank() || category.isNotBlank())) {
             SettingsEmptyStateCard(
                 icon = R.drawable.ic_settings_memory,
@@ -285,20 +283,28 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit) {
         }
         if (offset > 0 || page?.more == true) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (offset > 0) OutlinedButton(onClick = { offset -= 20 }, enabled = !loading && !busy) { Text(strings.get(R.string.memory_previous)) }
-                if (page?.more == true) OutlinedButton(onClick = { offset += 20 }, enabled = !loading && !busy) { Text(strings.get(R.string.memory_next)) }
+                if (offset > 0) ThetaSecondaryButton(onClick = { offset -= 20 }, enabled = !loading && !busy) { Text(strings.get(R.string.memory_previous)) }
+                if (page?.more == true) ThetaSecondaryButton(onClick = { offset += 20 }, enabled = !loading && !busy) { Text(strings.get(R.string.memory_next)) }
             }
         }
         if ((page?.usage?.count ?: 0) > 0) TextButton(onClick = { clear = true }, enabled = !busy,
             modifier = Modifier.fillMaxWidth()) { Text(strings.get(R.string.memory_clear)) }
     }
-    if (clear || deleteId != null) ThetaPageWindow { AlertDialog(onDismissRequest = { if (!busy) { clear = false; deleteId = null } },
-        title = { Text(strings.get(if (clear) R.string.memory_clear else R.string.memory_delete)) },
-        text = { Column { Text(strings.get(if (clear) R.string.memory_clear_confirm else R.string.memory_delete_confirm))
-            error?.let { Text(strings.get(it), color = MaterialTheme.colorScheme.error) } } },
-        confirmButton = { TextButton(enabled = !busy, onClick = {
+    if (clear || deleteId != null) ThetaDialog(
+        title = strings.get(if (clear) R.string.memory_clear else R.string.memory_delete),
+        onDismissRequest = { if (!busy) { clear = false; deleteId = null } },
+        confirmLabel = strings.get(R.string.memory_confirm),
+        onConfirm = {
             val all = clear; val id = deleteId
             mutate(R.string.memory_deleted) { if (all) store.clear() else store.delete(requireNotNull(id)) }
-        }) { Text(strings.get(R.string.memory_confirm)) } },
-        dismissButton = { TextButton(enabled = !busy, onClick = { clear = false; deleteId = null }) { Text(strings.get(R.string.memory_cancel)) } }) }
+        },
+        confirmEnabled = !busy,
+        dismissLabel = strings.get(R.string.memory_cancel),
+        onDismiss = { clear = false; deleteId = null },
+        dismissEnabled = !busy,
+        destructive = true,
+    ) {
+        Text(strings.get(if (clear) R.string.memory_clear_confirm else R.string.memory_delete_confirm))
+        error?.let { Text(strings.get(it), color = MaterialTheme.colorScheme.error) }
+    }
 }

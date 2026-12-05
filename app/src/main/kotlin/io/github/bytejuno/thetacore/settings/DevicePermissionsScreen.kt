@@ -18,6 +18,9 @@ import io.github.bytejuno.thetacore.root.RootPermissionState
 import io.github.bytejuno.thetacore.root.RootRuntime
 import io.github.bytejuno.thetacore.screen.ThetaAccessibilityService
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
+import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.launch
 
@@ -98,11 +101,11 @@ internal fun DevicePermissionsContent(status: DevicePermissionsStatus, checkStat
                 else -> R.string.device_root_check
             })
             if (status.root) {
-                OutlinedButton(onClick = checkRoot, enabled = !checkState.inFlight) { Text(rootActionLabel) }
+                ThetaSecondaryButton(onClick = checkRoot, enabled = !checkState.inFlight) { Text(rootActionLabel) }
             } else {
-                Button(onClick = checkRoot, enabled = !checkState.inFlight) { Text(rootActionLabel) }
+                ThetaPrimaryButton(onClick = checkRoot, enabled = !checkState.inFlight) { Text(rootActionLabel) }
             }
-            if (checkState.checking) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (checkState.checking) ThetaLinearProgress(Modifier.fillMaxWidth())
             checkState.result?.takeUnless { it == RootPermissionCheck.CONFIRMED }?.let {
                 Text(strings.get(when (it) {
                     RootPermissionCheck.CONFIRMED -> R.string.device_root_success

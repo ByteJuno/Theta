@@ -13,6 +13,9 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.settings.PermissionCard
 import io.github.bytejuno.thetacore.settings.SystemSettingsButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
+import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.Dispatchers
@@ -64,7 +67,7 @@ internal fun NotificationPermissionContent(state: NotificationAccessState, busy:
         }
         if (state.disablePending) {
             Text(strings.get(R.string.notification_disable_pending), color = MaterialTheme.colorScheme.error)
-            Button(onClick = { setEnabled(false) }, enabled = !busy) {
+            ThetaPrimaryButton(onClick = { setEnabled(false) }, enabled = !busy) {
                 Text(strings.get(R.string.notification_retry_disable))
             }
             SystemSettingsButton(strings.get(R.string.notification_revoke_access), openSettings)
@@ -72,8 +75,8 @@ internal fun NotificationPermissionContent(state: NotificationAccessState, busy:
             Text(strings.get(if (state.readable) R.string.notification_reading_enabled else R.string.notification_reading_disabled),
                 style = MaterialTheme.typography.bodySmall)
         }
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        OutlinedButton(onClick = clear, enabled = state.count > 0 && !busy) {
+        if (busy) ThetaLinearProgress(Modifier.fillMaxWidth())
+        ThetaSecondaryButton(onClick = clear, enabled = state.count > 0 && !busy) {
             Text(strings.get(R.string.notification_clear))
         }
         feedback?.let {

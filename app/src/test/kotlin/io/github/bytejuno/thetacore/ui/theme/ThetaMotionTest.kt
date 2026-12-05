@@ -79,8 +79,20 @@ class ThetaMotionTest {
             assertTrue(samples.all { it in 0f..1f })
             assertTrue(samples.zipWithNext().all { (a, b) -> b >= a })
         }
-        assertTrue(listOf(ThetaMotion.PAGE, ThetaMotion.PAGE_EXIT, ThetaMotion.EXPAND, ThetaMotion.COLLAPSE,
-            ThetaMotion.SESSION, ThetaMotion.SESSION_EXIT, ThetaMotion.CONTROL).all { it in 1..280 })
+        assertTrue(listOf(ThetaMotion.PAGE, ThetaMotion.PAGE_EXIT, ThetaMotion.HYPER_PAGE,
+            ThetaMotion.EXPAND, ThetaMotion.COLLAPSE, ThetaMotion.HYPER_EXPAND, ThetaMotion.HYPER_COLLAPSE,
+            ThetaMotion.SESSION, ThetaMotion.SESSION_EXIT, ThetaMotion.CONTROL, ThetaMotion.HYPER_CONTROL).all { it in 1..280 })
+        // Miuix (Hyper) and Material 3 must use distinct motion curves and transitions.
+        val md3Mid = ThetaMotion.easing(UiStyle.MATERIAL3).transform(0.35f)
+        val hyperMid = ThetaMotion.easing(UiStyle.HYPER).transform(0.35f)
+        assertNotEquals("Hyper and Material 3 easing curves must be distinct", md3Mid, hyperMid, 0.01f)
+        assertNotEquals(thetaPageTransition(true, UiStyle.MATERIAL3).targetContentEnter,
+            thetaPageTransition(true, UiStyle.HYPER).targetContentEnter)
+        assertNotEquals(thetaExpandEnter(UiStyle.MATERIAL3), thetaExpandEnter(UiStyle.HYPER))
+        assertNotEquals(thetaControlMorph(UiStyle.MATERIAL3).targetContentEnter,
+            thetaControlMorph(UiStyle.HYPER).targetContentEnter)
+        assertNotEquals(thetaSessionCrossfade(UiStyle.MATERIAL3).targetContentEnter,
+            thetaSessionCrossfade(UiStyle.HYPER).targetContentEnter)
     }
 
     @Test fun rapidBackUsesOnlyTargetAndRetainsParentState() {

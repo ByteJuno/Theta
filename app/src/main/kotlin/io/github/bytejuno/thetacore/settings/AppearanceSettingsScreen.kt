@@ -18,7 +18,7 @@ internal fun AppearanceSettingsScreen(back: () -> Unit) {
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
     SettingsPage(strings.get(R.string.settings_appearance), back, canGoBack = !state.saving) {
-        if (state.loading || state.saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (state.loading || state.saving) ThetaLinearProgress(Modifier.fillMaxWidth())
         if (state.failed) {
             SettingsCard {
                 Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -79,7 +79,7 @@ internal fun AppearanceSettingsScreen(back: () -> Unit) {
         }
         SettingsSectionTitle(strings.get(R.string.plugin_theme_heading))
         SettingsCard {
-            if (choices.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (choices.loading) ThetaLinearProgress(Modifier.fillMaxWidth())
             if (choices.failed) {
                 Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(strings.get(R.string.plugin_theme_load_failed), color = colors.error, style = MaterialTheme.typography.bodyMedium)

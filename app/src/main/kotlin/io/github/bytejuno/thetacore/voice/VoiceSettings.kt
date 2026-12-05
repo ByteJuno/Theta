@@ -31,6 +31,8 @@ import io.github.bytejuno.thetacore.settings.SettingsSwitchRow
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
+import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaSlider
 import io.github.bytejuno.thetacore.uiStrings
 import java.io.IOException
 import kotlin.math.roundToInt
@@ -142,7 +144,7 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
                         Text(strings.get(R.string.system_settings_voice_multiplier, multiplier),
                             style = MaterialTheme.typography.labelLarge)
                     }
-                    Slider(
+                    ThetaSlider(
                         value = rate,
                         onValueChange = { reader.close(); rate = it },
                         valueRange = 50f..200f,
@@ -163,7 +165,7 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
                             textAlign = TextAlign.End, style = MaterialTheme.typography.labelSmall)
                     }
                     val sample = strings.get(R.string.system_settings_voice_sample)
-                    OutlinedButton(enabled = preference.enabled, onClick = {
+                    ThetaSecondaryButton(enabled = preference.enabled, onClick = {
                         reader.toggle(previewKey, sample, rate.roundToInt() / 100f)
                     }) {
                         Text(strings.get(if (reader.current != null) R.string.voice_stop_read else R.string.system_settings_voice_preview))
@@ -225,7 +227,7 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
                         color = if (micGranted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     if (!micGranted) {
-                        OutlinedButton(onClick = { requestMic.launch(Manifest.permission.RECORD_AUDIO) }) {
+                        ThetaSecondaryButton(onClick = { requestMic.launch(Manifest.permission.RECORD_AUDIO) }) {
                             Text(strings.get(R.string.voice_mic_open_settings))
                         }
                     }

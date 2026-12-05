@@ -31,7 +31,12 @@ import io.github.bytejuno.thetacore.sdk.THETA_API_LEVEL
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
+import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaSegmentedTabs
+import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
 import io.github.bytejuno.thetacore.ui.theme.disabledContentColor
+import top.yukonga.miuix.kmp.utils.overScrollVertical
 
 /** Host-owned presentation only. Import, recovery, admission and confirmations stay in the host. */
 @Composable
@@ -77,13 +82,12 @@ internal fun PluginsScreen(
                 }
                 if (!discovering) TextButton(onClick = { importing = !importing }) { Text(strings.get(R.string.plugin_import_menu)) }
             }
-            Row(Modifier.fillMaxWidth().selectableGroup()) {
-                listOf(R.string.market_installed, R.string.market_discover).forEachIndexed { position, label ->
-                    Tab(selected = discovering == (position == 1), enabled = !staging,
-                        onClick = { discovering = position == 1 }, modifier = Modifier.weight(1f),
-                        text = { Text(strings.get(label), fontWeight = if (discovering == (position == 1)) FontWeight.Bold else FontWeight.Normal) })
-                }
-            }
+            ThetaSegmentedTabs(
+                labels = listOf(strings.get(R.string.market_installed), strings.get(R.string.market_discover)),
+                selectedIndex = if (discovering) 1 else 0,
+                onSelect = { discovering = it == 1 },
+                enabled = !staging,
+            )
             val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
             val publishedHooks by io.github.bytejuno.thetacore.hook.HookHost.publishedHooks.collectAsState()
             LaunchedEffect(context) {
@@ -111,17 +115,20 @@ internal fun PluginsScreen(
                     }
                 } else {
                     // Exactly one vertical scroll owner; filters wrap instead of creating a second scroll node.
-                    Column(Modifier.fillMaxSize().verticalScroll(scrollState)
+                    Column(Modifier.fillMaxSize()
+                        .then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier)
+                        .verticalScroll(scrollState)
                         .navigationBarsPadding()
                         .padding(horizontal = tokens.pageInset, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(tokens.contentGap)) {
                         MarketNotices(notices, reenable)
                         PluginRecoveryBanner(restorePolicy, recovery, resumeRequested, onResume)
-                        if (importing || staging || recovery || dataRecoveryBlocked || error != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
-                            Button(onClick = onPick, enabled = !staging,
-                                colors = ButtonDefaults.buttonColors(disabledContentColor = colors.disabledContentColor)) { Text(strings.get(R.string.import_code)) }
-                            FilledTonalButton(onClick = onPickData, enabled = !staging && !dataRecoveryBlocked,
-                                colors = ButtonDefaults.filledTonalButtonColors(disabledContentColor = colors.disabledContentColor)) {
+                        if (importing || staging || recovery || dataRecoveryBlocked || error != null) FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(tokens.smallGap),
+                            verticalArrangement = Arrangement.spacedBy(tokens.smallGap),
+                        ) {
+                            ThetaPrimaryButton(onClick = onPick, enabled = !staging) { Text(strings.get(R.string.import_code)) }
+                            ThetaTonalButton(onClick = onPickData, enabled = !staging && !dataRecoveryBlocked) {
                                 Text(strings.get(R.string.import_data))
                             }
                             if (staging) TextButton(onClick = onCancelReading) { Text(strings.get(R.string.cancel_reading)) }
@@ -137,18 +144,31 @@ internal fun PluginsScreen(
                         rejectedIds.forEach { id ->
                             TextButton(onClick = { onRemoveRejected(id) }) { Text(strings.get(R.string.rejected_uninstall, id)) }
                         }
-                        FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
+                        FlowRow(
+                            Modifier.selectableGroup(),
+                            horizontalArrangement = Arrangement.spacedBy(tokens.smallGap),
+                            verticalArrangement = Arrangement.spacedBy(tokens.smallGap),
+                        ) {
                             PluginFilter.entries.forEach { item ->
                                 val selected = filter == item
-                                Surface(
-                                    selected = selected, onClick = { filter = item },
-                                    modifier = Modifier.semantics { role = Role.Tab },
-                                    shape = CircleShape,
-                                    color = if (selected) colors.secondaryContainer else Color.Transparent,
-                                    contentColor = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant,
-                                ) {
-                                    Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                                        Text(strings.get(item.label), style = MaterialTheme.typography.labelLarge)
+                                if (tokens.hyper) {
+                                    ThetaFilterChip(
+                                        selected = selected,
+                                        onClick = { filter = item },
+                                        label = strings.get(item.label),
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                    )
+                                } else {
+                                    Surface(
+                                        selected = selected, onClick = { filter = item },
+                                        modifier = Modifier.semantics { role = Role.Tab },
+                                        shape = CircleShape,
+                                        color = if (selected) colors.secondaryContainer else Color.Transparent,
+                                        contentColor = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant,
+                                    ) {
+                                        Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                                            Text(strings.get(item.label), style = MaterialTheme.typography.labelLarge)
+                                        }
                                     }
                                 }
                             }

@@ -566,9 +566,11 @@ class QuickEntryActivityTest {
             .create(saved).start().restoreInstanceState(saved).resume().visible()
         try {
             compose.onNode(pluginTitle).assertExists()
+            compose.onNodeWithText(host.getString(R.string.market_discover)).assertExists()
             restored.newIntent(Intent(host, MainActivity::class.java).setAction(QuickEntryContract.ACTION_FULL_CHAT))
             compose.onNodeWithContentDescription(host.getString(R.string.chat_add_attachment)).assertExists()
             compose.onNode(pluginTitle).assertDoesNotExist()
+            compose.onNodeWithText(host.getString(R.string.market_discover)).assertDoesNotExist()
         } finally { restored.pause().stop().destroy() }
     }
 

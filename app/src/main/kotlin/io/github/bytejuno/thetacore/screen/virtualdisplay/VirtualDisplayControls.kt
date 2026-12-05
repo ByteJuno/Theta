@@ -12,6 +12,8 @@ import androidx.compose.ui.Alignment
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.root.RootRuntime
 import io.github.bytejuno.thetacore.settings.SettingsCard
+import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.launch
 
@@ -67,13 +69,13 @@ internal fun VirtualDisplayContent(enabled: Boolean, state: VirtualDisplayState,
             }, style = MaterialTheme.typography.bodyMedium)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                Switch(enabled, change, enabled = !saving && !state.closing,
+                ThetaSwitch(enabled, change, enabled = !saving && !state.closing,
                     modifier = Modifier.semantics { contentDescription = label })
             }
             if (state.failure == VIRTUAL_RESTRICTED_BY_OS) Text(strings.get(R.string.virtual_restricted), color = MaterialTheme.colorScheme.error)
             Text(strings.get(R.string.virtual_shizuku_permission), style = MaterialTheme.typography.bodySmall)
             Text(strings.get(R.string.virtual_display_secure), style = MaterialTheme.typography.bodySmall)
-            if (state.displayId != null) OutlinedButton(onClick = stop, enabled = !state.closing) {
+            if (state.displayId != null) ThetaSecondaryButton(onClick = stop, enabled = !state.closing) {
                 Text(strings.get(R.string.virtual_display_stop))
             }
             if (failed) Text(strings.get(R.string.virtual_display_save_failed), color = MaterialTheme.colorScheme.error)

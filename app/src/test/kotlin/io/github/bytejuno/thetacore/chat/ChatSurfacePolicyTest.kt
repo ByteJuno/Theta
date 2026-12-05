@@ -47,15 +47,12 @@ class ChatSurfacePolicyTest {
 
     @Test fun routineToolStatesStartCollapsedWithAttentionStatesExpanded() {
         val done = record()
-        // Main's compact-tool policy keeps ordinary progress in the pill and its
-        // progress row; failures and decisions still expand without user action.
+        // Ordinary progress stays compact; every failure state remains expanded.
         assertFalse(forceToolExpanded(null))
         assertFalse(forceToolExpanded(done))
-        for (status in listOf(Status.RECEIVED, Status.READY, Status.RUNNING, Status.CANCELLED)) {
-            assertFalse(status.name, forceToolExpanded(done.copy(state = status)))
-        }
-        for (status in listOf(Status.FAILED, Status.TIMED_OUT, Status.LOST, Status.REJECTED)) {
-            assertTrue(status.name, forceToolExpanded(done.copy(state = status)))
+        val alwaysExpanded = setOf(Status.FAILED, Status.TIMED_OUT, Status.LOST, Status.REJECTED)
+        Status.entries.forEach { status ->
+            assertEquals(status.name, status in alwaysExpanded, forceToolExpanded(done.copy(state = status)))
         }
     }
 
