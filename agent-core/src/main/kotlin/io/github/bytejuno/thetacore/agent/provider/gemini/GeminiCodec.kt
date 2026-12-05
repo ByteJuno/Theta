@@ -50,6 +50,7 @@ class GeminiCodec(private val config: GeminiConfig, private val mediaReader: Med
     }
 
     internal fun canReplayMessage(message: Message, model: String): Boolean = message.parts.all { p ->
+        if (p is ContentPart.ToolResult && p.content.any { it.replay != null }) return@all false
         val replay = p.replay
         if (replay == null) p !is ContentPart.Reasoning && (p !is ContentPart.ToolCall || runCatching {
             Json.parseToJsonElement(p.argsJson) is JsonObject

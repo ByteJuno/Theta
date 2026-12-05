@@ -4,7 +4,7 @@ import io.github.bytejuno.thetacore.agent.protocol.*
 import kotlinx.serialization.Serializable
 
 data class JournalReply(val sequence: Long, val requestId: String, val partial: Message,
-    val reason: String, val historyRevision: Long)
+    val reason: String, val historyRevision: Long, val usage: TokenUsage? = null)
 data class JournalPage(val replies: List<JournalReply>, val older: Long?)
 
 @Serializable
@@ -24,7 +24,10 @@ internal data class StoredAttempt(val sequence: Long, val requestId: String, val
             else -> return null
         }
         return JournalReply(sequence, requestId, partial?.let(HistoryCodec::decodeMessage)
-            ?: message(Role.ASSISTANT), reason, historyRevision)
+            ?: message(Role.ASSISTANT), reason, historyRevision,
+            usage.takeIf { it.isNotEmpty() }?.let {
+                tokenUsage(it.getOrNull(0), it.getOrNull(1), it.getOrNull(2), it.getOrNull(3), it.getOrNull(4))
+            })
     }
 }
 

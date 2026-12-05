@@ -9,6 +9,12 @@ import kotlinx.serialization.json.JsonPrimitive
 private const val MANIFEST_PATH = "assets/theta-plugin.json"
 private const val MANIFEST_MAX_BYTES = 64 * 1024L
 
+internal fun isSupportedPluginApiLevel(
+    apiLevel: Int,
+    minApiLevel: Int = 1,
+    maxApiLevel: Int = 2,
+): Boolean = apiLevel in minApiLevel..maxApiLevel
+
 internal val REQUIRED_ENVIRONMENT_KEYS = setOf("root", "lsposed", "accessibility", "shizuku")
 
 /** Stable business reasons assigned at the failing invariant, never inferred from messages. */

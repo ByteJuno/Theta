@@ -45,20 +45,32 @@ class ChatSurfacePolicyTest {
         null, Status.SUCCEEDED, Risk.READ, null, null, emptyList(), null,
         LogicalResult(Status.SUCCEEDED, Effect.NONE, "done", false), emptyList(), null, false, false)
 
-    @Test fun approvalUnknownRecoveryAndInputCannotBeCollapsed() {
+    @Test fun routineToolStatesStartCollapsedWithAttentionStatesExpanded() {
         val done = record()
+        // Ordinary progress stays compact; every failure state remains expanded.
         assertFalse(forceToolExpanded(null))
         assertFalse(forceToolExpanded(done))
         val alwaysExpanded = setOf(Status.FAILED, Status.TIMED_OUT, Status.LOST, Status.REJECTED)
         Status.entries.forEach { status ->
             assertEquals(status.name, status in alwaysExpanded, forceToolExpanded(done.copy(state = status)))
         }
-        assertTrue(forceToolExpanded(done, inputRequired = true))
-        assertTrue(forceToolExpanded(done.copy(result = done.result!!.copy(effect = Effect.UNKNOWN))))
-        assertTrue(forceToolExpanded(done.copy(recoveryPending = true)))
-        val pending = done.copy(pending = ApprovalRequest("request", "call", "digest", "version", 1, Risk.WRITE, emptyList(), false))
-        assertTrue(forceToolExpanded(pending))
-        assertTrue(forceToolExpanded(pending.copy(input = pending.input.copy(unattended = true))))
+    }
+
+    @Test fun approvalUnknownRecoveryAndInputCannotBeCollapsed() {
+        val done = record()
+        assertTrue(forceToolExpanded(null, inputRequired = true))
+        val approval = ApprovalRequest("request", "call", "digest", "version", 1, Risk.WRITE, emptyList(), false)
+        // Attention must win over the compact presentation in every invocation
+        // state, including unattended approval and already terminal records.
+        for (status in Status.entries) {
+            val current = done.copy(state = status)
+            assertTrue(status.name, forceToolExpanded(current, inputRequired = true))
+            assertTrue(status.name, forceToolExpanded(current.copy(result = done.result!!.copy(effect = Effect.UNKNOWN))))
+            assertTrue(status.name, forceToolExpanded(current.copy(recoveryPending = true)))
+            val pending = current.copy(pending = approval)
+            assertTrue(status.name, forceToolExpanded(pending))
+            assertTrue(status.name, forceToolExpanded(pending.copy(input = pending.input.copy(unattended = true))))
+        }
     }
 
     @Test fun runIndicatorDoesNotRepeatVisibleToolStatus() {

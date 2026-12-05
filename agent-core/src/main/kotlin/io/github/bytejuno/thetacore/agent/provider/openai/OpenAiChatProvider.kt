@@ -22,8 +22,11 @@ class OpenAiChatProvider(
     }.toString()
     override fun canReplay(data: ReplayData, targetModel: String): Boolean = codec.canReplay(data, targetModel)
     override fun canReplayMessage(message: Message, targetModel: String): Boolean =
-        super.canReplayMessage(message, targetModel) &&
-            message.parts.filterIsInstance<ContentPart.Reasoning>().all { !config.compat.replayReasoning || it.replay != null }
+        super.canReplayMessage(message, targetModel) && message.parts.all {
+            (it !is ContentPart.Reasoning || !config.compat.replayReasoning || it.replay != null) &&
+                (it.replay == null || it is ContentPart.Reasoning && message.role == Role.ASSISTANT) &&
+                (it !is ContentPart.ToolResult || it.content.none { child -> child.replay != null })
+        }
     override fun supportsMediaInput(kind: MediaKind, model: String): Boolean =
         kind == MediaKind.IMAGE && config.compat.supportsImageInput
     override fun supportsToolResultMedia(kind: MediaKind, model: String): Boolean =

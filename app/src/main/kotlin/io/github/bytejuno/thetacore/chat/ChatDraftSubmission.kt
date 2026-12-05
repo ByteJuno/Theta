@@ -8,3 +8,6 @@ internal suspend fun ChatSessionOwner.withDraftSubmission(draft: ChatDraftReceip
     }
     try { action() } finally { reservation?.close() }
 }
+
+/** Plugin text is independent of the composer and carries no draft-consumption receipt. */
+internal fun ChatSessionOwner.sendPluginText(text: String) = send(text)

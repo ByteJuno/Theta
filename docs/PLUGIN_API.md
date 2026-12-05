@@ -1,6 +1,6 @@
 # Theta 插件 API
 
-草案 v0.3，对应 API 等级 1，2026-11-06。S1 可行性验证通过之前，这里的接口都可能改。背景和取舍见 [DESIGN.md](DESIGN.md)，模型和工具调用的完整约定见 [PROTOCOL.md](PROTOCOL.md)。
+v0.4，支持 API 等级 1 与 API 等级 2（宿主兼容范围 `THETA_MIN_API_LEVEL = 1` .. `THETA_API_LEVEL = 2`），2026-12-04。背景和取舍见 [DESIGN.md](DESIGN.md)，模型和工具调用的完整约定见 [PROTOCOL.md](PROTOCOL.md)。
 
 ## 1. 约定
 
@@ -63,7 +63,8 @@ interface PluginContext {
     val prefs: PluginPrefs        // 普通设置
     val secrets: PluginSecrets    // 密钥，存在内核的加密存储里
     val strings: PluginStrings    // 随语言切换的文字
-    val blobs: BlobStore          // 图片、音频等大内容
+    val blobs: BlobStore          // 图片、音频等大内容（API 等级 2，带默认桩实现）
+    val sessions: SessionBridge   // 会话与多子 Agent 编排桥（API 等级 2，带默认桩实现）
     val log: PluginLog
 
     fun register(extension: Extension): Registration
@@ -167,9 +168,82 @@ interface SettingsPage : Extension {
 }
 ```
 
-### 第二批预留
+### API 等级 2 扩展点（Open-3）
 
-记忆、语音识别和朗读、外部 Agent 和运行环境、定时和事件触发、消息渲染器。这些接口等第一批稳定后再定，等级 1 不包含。
+在严格保持 API 等级 1 二进制兼容的前提下（不删除或修改既有方法签名、新增 `PluginContext` 成员均带默认实现、新增公开类型均采用接口 + 构建器/工厂函数而非 `data class`、且 `sdk/` 保持零新增 Maven 依赖与 MIT 许可），API 等级 2 正式开放以下全链路扩展点：
+
+#### 1. 第三方模型提供商（`io.github.bytejuno.thetacore.sdk.protocol.ModelProvider`）
+
+模型协议与流式事件类型统一放在 `io.github.bytejuno.thetacore.sdk.protocol` 子包（与 `io.github.bytejuno.thetacore.sdk.*` 共享宿主类加载器及 ProGuard 公开 API 保留规则）。插件通过 `ctx.register(MyModelProvider())` 注册自定义模型协议、私有网关或本地端侧引擎（如 GGUF/ONNX）。宿主自动聚合所有已启用插件的 `ModelProvider` 及其 `listModels` 列表到模型选择器，并直接桥接进 `agent-core` 的流式推理与工具调用循环：
+
+```kotlin
+interface ModelProvider : Extension {
+    val displayName: String
+    val authMethods: List<AuthMethod> get() = listOf(AuthMethod.None)
+    suspend fun listModels(auth: Credentials): List<ModelInfo>
+    fun executionMode(request: ChatRequest): ModelExecutionMode = ModelExecutionMode.MAY_EXECUTE_SERVER_TOOLS
+    fun canReplay(data: ReplayData, targetModel: String): Boolean = false
+    fun chat(request: ChatRequest, auth: Credentials): Flow<ModelEvent>
+}
+```
+
+配套公开接口与工厂函数包括 `modelInfo { ... }`、`toolSupport { ... }`、`chatRequest(model) { ... }`、`ModelEvents` 与 `modelEventFlow { ... }`，支持文本增量、推理增量、工具调用、媒体输出（`MediaPart`）、回放载荷（`ReplayData`）、用量（`TokenUsage`）及终态/错误事件。
+
+调用回放时，`ContentPart.ToolCall.binding` 和请求中配对的 `ToolResult.binding` 暴露完整的 `CallBinding`：`provider`、`requestId`、`responseId`、`index`、`wireId` 和内部 `callId`。绑定随历史持久化，重开会话后仍可读取。`callId` 是内核独立生成的 UUID，工具结果用同一个内部 ID 配对；提供商按 PROTOCOL §3.5 使用完整绑定还原原协议调用/结果标识，不能把 `wireId` 当作全局幂等键。旧的 `toolCallPart(callId, ...)` 工厂及缺省 `binding = null` 继续兼容；带绑定的重载保留原始身份，回放载荷保持独立。
+
+#### 2. 全链路读写钩子（`AgentHook`）
+
+按 `priority` 从高到低链式执行（同优先级按 `pluginId` 与扩展 `id` 确定性排序），所有方法均有默认透传实现；单个钩子抛异常时自动隔离跳过，不阻断主循环：
+
+```kotlin
+interface AgentHook : Extension {
+    val priority: Int get() = 0
+    suspend fun beforeModelRequest(ctx: ModelRequestHookContext): ModelRequestPatch? = null
+    suspend fun beforeToolCall(ctx: ToolCallHookContext): ToolCallDecision = ToolCallDecision.Proceed
+    suspend fun afterToolCall(ctx: ToolResultHookContext): ToolResult? = null
+    suspend fun onCompactContext(ctx: ContextCompactionHookContext): String? = null
+}
+```
+
+- `beforeModelRequest`：读取、注入或改写系统提示词、上下文消息列表、工具目录、思考档位、采样参数及 `extraBody`。
+- `beforeToolCall` / `afterToolCall`：透传（`Proceed`）、改写工具参数（`ToolCallDecision.rewriteArgs`）、短路直接返回自定义 `ToolResult`（`ToolCallDecision.shortCircuit`），或在执行后改写 `ToolResult`。
+- `onCompactContext`：接管长对话上下文压缩与摘要；返回 `null` 时按优先级继续回退，最终回退至内核默认分块压缩。
+
+#### 3. 多子 Agent 模板与并发编排（`SubagentTemplate` & `SessionBridge`）
+
+```kotlin
+interface SubagentTemplate : Extension {
+    val displayName: String
+    val description: String
+    val systemPrompt: String
+    val preferredProviderId: String? get() = null
+    val preferredModelId: String? get() = null
+    val allowedTools: Set<String>? get() = null
+    val reasoningLevel: String? get() = null
+    val maxSteps: Int? get() = null
+}
+```
+
+- 每个已注册的 `SubagentTemplate` 自动作为委派工具 `subagent/<templateId>` 暴露到工具目录。
+- 模板 ID 在当前宿主目录中全局唯一：先取得登记的插件保留该 ID，其他插件的同名登记被拒绝并记录错误，不覆盖已有模板。插件须撤销自己的旧登记后再替换；撤销按插件及登记身份核对。被拒绝的插件可在 ID 释放后重新登记；不可用的 `templateId` 不会静默降级为无模板运行。
+- 宿主同时内置通用工具 `host/subagent_run`，支持主 Agent 单任务或 `tasks` 数组并发扇出派生多个子任务并指定提示词、模型与允许工具子集。
+- `PluginContext.sessions`（`SessionBridge`）允许插件创建/列出会话、发送消息、派生并等待单个或并发多个子 Agent 运行，并通过共享 `PluginContext.blobs`（`BlobStore` / `BlobRef`）在父子运行间无缝传递大对象结果。
+- SDK Blob 使用宿主现有 AndroidX SQLite 分块存储，与工具结果共用校验、隔离及 `host/blob_read` 读取路径；父子运行保留原始 Blob ID，不复制到另一个文件仓库。API 2 首次部署不迁移开发期的独立 Blob 文件。
+- 普通聊天上传图片及已保存的旧附件也可通过 `PluginContext.blobs` 和 `host/blob_read` 读取，并可原样转交子任务。图片保持原 ID、历史及会话所有权，读取校验原有分块与完整内容哈希；同一旧 ID 指向不同内容时拒绝读取。删除最后一个拥有该附件的会话后引用失效，转交引用本身不延长存储寿命。
+- `sendMessage` 借用聊天会话所有者：可向当前展示的空闲会话发送，运行中的同一会话使用现有单条发送队列；审批、失败或恢复会使队列保留并返回 `PAUSED`，须在 Theta 明确处理后继续。取消等待会移除尚未提交的消息，已接纳的运行继续由宿主拥有。其他会话运行中不切换会话，不绕过无人值守审批策略。
+- 子运行争用正常占用的独占资源时可取消地等待；超时、取消或未知副作用且尚未实际退出的实例仍保留租约并暂停后续接纳。
+- 若资源由正在等待该子运行的祖先工具持有，子运行明确返回 `PAUSED` 并说明祖先资源冲突；不会提前释放祖先租约。此判断使用宿主调用链，不信任插件传入的父会话 ID。准备阶段返回前取消也会关闭新会话句柄、释放冻结目录及模型绑定，已保存的会话仍可重开。
+- 同一工具可通过结构化协程并行调用多个 `runSubagent` / `runSubagents`。宿主在工具等待子任务且没有插件代码执行时让出执行容量；任何插件续体（包括取消清理）恢复前重新取得容量，实际退出屏障仍保留。
+- 子任务模型覆盖按字段解析：只给 `modelId` 时使用当前聊天提供商，只给 `providerId` 时使用当前聊天模型 ID；不存在的组合明确失败，不回退为默认模型。模板偏好先补齐请求中缺省的字段。插件聊天模型的默认选择和显式子任务选择都保留独立配置的图片模型快照，配置变更只影响后续运行。
+
+
+#### 4. 聊天界面扩展点与故障恢复兜底
+
+- `SlashCommand : Extension`：在输入框输入 `/命令` 时展示自动补全建议，支持直接处理（`Handled`）、提示词展开/自动发送（`ExpandPrompt`）或提示反馈（`Message`）。
+- `MessagePartRenderer : Extension`：按优先级匹配消息片段或工具卡片，提供自定义 `@Composable` 渲染。
+- `ComposerAction : Extension`：在聊天输入框操作栏挂载自定义快捷按钮。按钮身份由插件 ID 与扩展 ID 共同确定；不同插件可使用相同扩展 ID。直接发送文字不会消费未提交的输入框草稿、图片或文档。
+- `ChatSurface : Extension`：按优先级整页替换默认聊天界面，接收实时 `StateFlow<ChatSurfaceState>` 与完整回调（发送、停止、新建/切换会话、切换模型、打开设置与插件管理）。
+- **故障恢复兜底（DESIGN.md §7.1）**：进入故障恢复模式（跳过代码插件）时，宿主自动停用所有自定义 `AgentHook` 与自定义 `ChatSurface` 并强制回退至内置 `DefaultChatSurface`，确保写崩的自定义界面永远不会锁死设置页与插件管理入口。
 
 ## 5. Hook 插件
 

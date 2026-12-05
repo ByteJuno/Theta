@@ -32,6 +32,7 @@ internal class PluginWorkerPool(capacity: Int, label: String) : AutoCloseable {
 
 /** Independent budgets: cleanup remains admissible when all enable workers are stuck. */
 internal object PluginWorkerPools {
+    val hooks = PluginWorkerPool(4, "agent-hook")
     val enable = PluginWorkerPool(4, "enable")
     val cleanup = PluginWorkerPool(2, "cleanup")
 }

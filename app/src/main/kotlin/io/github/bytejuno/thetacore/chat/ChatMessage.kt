@@ -30,7 +30,7 @@ internal fun ContentPart.isVisibleReplyContent(): Boolean = when (this) {
     is ContentPart.Text -> text.isNotBlank()
     is ContentPart.Media -> true
     is ContentPart.Reasoning -> !summary.isNullOrBlank()
-    is ContentPart.ToolCall, is ContentPart.ToolResult -> false
+    is ContentPart.ToolCall, is ContentPart.ToolResult, is ContentPart.Opaque -> false
 }
 
 internal fun ContentPart.isTimelineContent(): Boolean = this is ContentPart.ToolCall || isVisibleReplyContent()
@@ -53,7 +53,14 @@ internal fun ChatMessage(
         Column(verticalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
             message.parts.forEach { part ->
                 if (!part.isTimelineContent()) return@forEach
-                when (part) {
+                val partRecord = (part as? ContentPart.ToolCall)?.let { state.records[it.binding.callId] }
+                val customPartView = if (snapshot.messagePartRenderers.isNotEmpty()) {
+                    buildChatMessagePartView(state.sessionId, message, part, partRecord)
+                } else null
+                val customRenderer = customPartView?.let { findMatchingPartRenderer(snapshot.messagePartRenderers, it) }
+                if (customRenderer != null) {
+                    customRenderer.Render(customPartView)
+                } else when (part) {
                     is ContentPart.Text -> if (message.role == Role.USER) {
                         val displayText = if (isLongUserText && !userExpanded) clipLongUserText(part.text) else part.text
                         SentDocumentText(displayText)
@@ -62,7 +69,7 @@ internal fun ChatMessage(
                     is ContentPart.Reasoning -> if (!hideIntermediateReasoning) part.summary?.let { ChatReasoning(it) }
                     is ContentPart.ToolCall -> ToolCard(part, state.records[part.binding.callId], state.toolProgress[part.binding.callId],
                         state.toolInputs[part.binding.callId], state.recoveries[part.binding.callId], snapshot.approval.allowRootLongTerm, actions)
-                    is ContentPart.ToolResult -> Unit
+                    is ContentPart.ToolResult, is ContentPart.Opaque -> Unit
                 }
             }
             if (isLongUserText) {

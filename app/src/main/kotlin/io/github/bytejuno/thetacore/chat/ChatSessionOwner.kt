@@ -98,6 +98,7 @@ internal class ChatSessionOwner(
     private val runDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val attendedStepBudget: Int? = null,
     private val autoCompactByDefault: Boolean = false,
+    private val hooks: AgentRunHooks = AgentRunHooks.NONE,
 ) {
     init { require(attendedStepBudget == null || attendedStepBudget >= 0) }
     private val mutable = MutableStateFlow(ChatState())
@@ -106,6 +107,7 @@ internal class ChatSessionOwner(
     internal val composerDrafts by lazy { ChatComposerDrafts { composerStore } }
     private val gate = Mutex()
     internal val controls = ChatControls(mutable, ::launchOperation, { requireNotNull(history) }, { requireNotNull(tools) }, ::sendInternal, { active?.cancel() }, { id -> selectInternal(id, requireNotNull(tools!!.sessionStore).sessionPreviews()) }, ::startAccepted, configuration)
+    internal val sdkSessions = ChatSdkSessions(gate, state, controls, { id, text, media -> bindEntry(id, text, {}, media = media, unattended = true) }, { requireNotNull(history) }, service)
     internal val entrySessions = ChatEntrySessions(gate, scope, { mutable.value }) { id, text, admit -> bindEntry(id, text, admit) }
     internal val sessions = ChatSessionManagement(mutable, ::launchOperation, { requireNotNull(tools!!.sessionStore) }, { history }, { id -> tools?.ledger?.get(id)?.let { "${it.state.name} / ${it.result?.effect?.name ?: "NONE"}" } })
     private val runOverrides = ChatRunOverrides()
@@ -179,7 +181,7 @@ internal class ChatSessionOwner(
     suspend fun userImage(sessionId: String, blobId: String): ByteArray? = withContext(Dispatchers.IO) {
         gate.withLock {
             check(sessionId == mutable.value.sessionId)
-            requireNotNull(tools!!.sessionStore).privateImages.readUserImage(sessionId, blobId)
+            readChatMedia(requireNotNull(tools), sessionId, blobId)
         }
     }
     fun deleteCurrentSession(expectedSessionId: String? = null) = launchOperation {
@@ -410,15 +412,15 @@ internal class ChatSessionOwner(
     fun send(text: String, images: List<PendingUserImage> = emptyList(), draft: ChatDraftReceipt? = null, documents: List<ComposerDocument> = emptyList()) =
         launchOperation { withDraftSubmission(draft, text) { sendInternal(text, images, draft, documents) } }
 
-    private suspend fun bindEntry(id: String?, text: String, admit: (String) -> Unit, scheduled: ScheduledChatContext? = null) {
+    private suspend fun bindEntry(id: String?, text: String, admit: (String) -> Unit, scheduled: ScheduledChatContext? = null, media: List<ContentPart.Media> = emptyList(), unattended: Boolean = scheduled != null) {
         val host = tools ?: service().also { tools = it }
-        val snapshot = if (text.isEmpty()) null else scheduled?.model ?: configuration()
+        val snapshot = if (text.isEmpty() && media.isEmpty()) null else scheduled?.model ?: configuration()
         var identity: RunIdentity? = null
         selectInternal(id, requireNotNull(host.sessionStore).sessionPreviews()) { disk ->
             admit(disk.sessionId)
             if (snapshot != null) {
                 disk.checkChatAdmission(host)
-                identity = disk.appendUserInput(text, emptyList(), unattended = scheduled != null)
+                identity = disk.appendUserInput(text, media, unattended = unattended)
             }
         }
         runOverrides.scheduled = scheduled
@@ -652,7 +654,7 @@ internal class ChatSessionOwner(
                 runOverrides.presence(presence).update(requireNotNull(mutable.value.executionId), ChatTaskProgress.Model)
             }
         }
-        return LedgerToolExecutor(host.ledger, host.catalog.gate, definitions, bridge, RunApprovals(::approval))
+        return LedgerToolExecutor(host.ledger, host.catalog.gate, definitions, bridge, RunApprovals(::approval), hooks)
     }
 
     private suspend fun withStatusUpdates(action: suspend () -> Int): Int = coroutineScope {
@@ -751,6 +753,7 @@ internal class ChatSessionOwner(
                         runOverrides.finished(tools, history, running, mutable.value.error)
                         runOverrides.scheduled = null
                         activeRunId = null
+                        sdkSessions.finished(running, mutable.value)
                         mutable.update { it.copy(active = false, draft = "", notice = notice, executionId = null) }
                         entrySessions.finished(running.sessionId, notice == R.string.chat_complete && !mutable.value.pending)
                         try { controls.finished(running.sessionId, executionId, notice) } catch (error: Exception) { report(error) }
@@ -801,7 +804,7 @@ internal class ChatSessionOwner(
             mutable.update { it.copy(personaUnavailable = prompts.unavailable, personaRecovered = prompts.recovered) }
             val request = configuredRequest(config, prompts, definitions, window)
             val mediaReader = MediaContentReader { blob ->
-                tools?.sessionStore?.privateImages?.readUserImage(disk.sessionId, blob.id)
+                tools?.let { io.github.bytejuno.thetacore.plugin.sharedBlobBytes(it, blob.id) ?: it.sessionStore?.privateImages?.readUserImage(disk.sessionId, blob.id) }
             }
             val screenMedia = io.github.bytejuno.thetacore.screen.ScreenModelMedia(tools?.ledger, disk.sessionId, mediaReader)
             val target = targetWithMediaForRun?.invoke(config, screenMedia.reader) ?: targetForRun(config)
@@ -848,6 +851,7 @@ internal class ChatSessionOwner(
                     currentCoroutineContext().ensureActive()
                     runOverrides.presence(presence).update(requireNotNull(mutable.value.executionId), ChatTaskProgress.Model)
                 } },
+                hooks = hooks,
                 onEvent = { requestId, event ->
                     entrySessions.modelEvent(disk.sessionId, event)
                     val updatedThought = synchronized(previewLock) {
@@ -888,7 +892,7 @@ internal class ChatSessionOwner(
             return false
         }
         val request = configuredRequest(config, promptSnapshot(), checkpoint.catalog, disk.chatContextWindow())
-        val reader = MediaContentReader { blob -> tools?.sessionStore?.privateImages?.readUserImage(disk.sessionId, blob.id) }
+        val reader = MediaContentReader { blob -> tools?.let { io.github.bytejuno.thetacore.plugin.sharedBlobBytes(it, blob.id) ?: it.sessionStore?.privateImages?.readUserImage(disk.sessionId, blob.id) } }
         val target = targetWithMediaForRun?.invoke(config, reader) ?: targetForRun(config)
         return !disk.checkpointSettingsMatch(checkpoint.id, target.id, request, target.provider.contextConfigurationKey())
     }

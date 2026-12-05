@@ -32,7 +32,10 @@ internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resum
         else stream = ""
     }
     val uiScope = rememberCoroutineScope()
-    val modelSelection = io.github.bytejuno.thetacore.provider.rememberChatModelSelection(host.providerSettings)
+    val modelSelection = io.github.bytejuno.thetacore.provider.rememberChatModelSelection(
+        host.providerSettings,
+        host.plugins.modelProviders,
+    )
     val modelState by modelSelection.state.collectAsState()
     val approvalSettings by host.approvalSettings.state.collectAsState()
     LaunchedEffect(host.approvalSettings) {

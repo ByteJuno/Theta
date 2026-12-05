@@ -12,12 +12,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.github.bytejuno.thetacore.sdk.AgentHook
+import io.github.bytejuno.thetacore.sdk.ChatSurface
+import io.github.bytejuno.thetacore.sdk.ComposerAction
 import io.github.bytejuno.thetacore.sdk.Extension
 import io.github.bytejuno.thetacore.sdk.EntryAdapter
 import io.github.bytejuno.thetacore.sdk.DeviceInfo
+import io.github.bytejuno.thetacore.sdk.MessagePartRenderer
+import io.github.bytejuno.thetacore.sdk.SessionBridge
+import io.github.bytejuno.thetacore.sdk.SlashCommand
+import io.github.bytejuno.thetacore.sdk.SubagentTemplate
 import io.github.bytejuno.thetacore.sdk.Tool
 import io.github.bytejuno.thetacore.sdk.PluginPrefs
 import io.github.bytejuno.thetacore.sdk.PluginSecrets
+import io.github.bytejuno.thetacore.sdk.protocol.BlobRef
+import io.github.bytejuno.thetacore.sdk.protocol.BlobStore
+import io.github.bytejuno.thetacore.sdk.protocol.ModelProvider as SdkModelProvider
 import java.util.IdentityHashMap
 import kotlinx.serialization.json.JsonObject
 import io.github.bytejuno.thetacore.sdk.ExternalSessionGroup
@@ -74,6 +84,27 @@ internal class ManagedPlugin(val manifest: PluginManifest, state: PluginState) {
     val tools: List<Tool>
         get() = runtime?.takeIf { it.active && !it.context.faults.hasFault() }
             ?.context?.extensions?.filterIsInstance<Tool>().orEmpty()
+    val modelProviders: List<SdkModelProvider>
+        get() = runtime?.takeIf { it.active && !it.context.faults.hasFault() }
+            ?.context?.extensions?.filterIsInstance<SdkModelProvider>().orEmpty()
+    val agentHooks: List<AgentHook>
+        get() = runtime?.takeIf { it.active && !it.context.faults.hasFault() }
+            ?.context?.extensions?.filterIsInstance<AgentHook>().orEmpty()
+    val subagentTemplates: List<SubagentTemplate>
+        get() = runtime?.takeIf { it.active && !it.context.faults.hasFault() }
+            ?.context?.extensions?.filterIsInstance<SubagentTemplate>().orEmpty()
+    val slashCommands: List<SlashCommand>
+        get() = runtime?.takeIf { it.active && !it.context.faults.hasFault() }
+            ?.context?.extensions?.filterIsInstance<SlashCommand>().orEmpty()
+    val messagePartRenderers: List<MessagePartRenderer>
+        get() = runtime?.takeIf { it.active && !it.context.faults.hasFault() }
+            ?.context?.extensions?.filterIsInstance<MessagePartRenderer>().orEmpty()
+    val composerActions: List<ComposerAction>
+        get() = runtime?.takeIf { it.active && !it.context.faults.hasFault() }
+            ?.context?.extensions?.filterIsInstance<ComposerAction>().orEmpty()
+    val chatSurfaces: List<ChatSurface>
+        get() = runtime?.takeIf { it.active && !it.context.faults.hasFault() }
+            ?.context?.extensions?.filterIsInstance<ChatSurface>().orEmpty()
     val registeredTools: List<Pair<String, Tool>>
         get() = runtime?.takeIf { it.active && !it.context.faults.hasFault() }
             ?.context?.registeredTools.orEmpty()
@@ -102,6 +133,77 @@ internal class PluginManager(context: Context,
     private val localePreference by lazy { LocalePackPreference(app) }
     val selectedLocalePackKey get() = localePreference.selected
     val outputSurfaces = PluginOutputSurfaces.android(executionBudget)
+    val blobStore = HostBlobStore({ (app as io.github.bytejuno.thetacore.ThetaApplication).hostTools() })
+    internal var sessionBridgeProvider: (() -> SessionBridge)? = null
+    internal fun activeSessionBridge(): SessionBridge =
+        sessionBridgeProvider?.invoke()
+            ?: throw IllegalStateException("SessionBridge is not initialized")
+
+    internal val isSafeMode: Boolean
+        get() = skipLoading || crashRecovery?.policy?.skipCode == true
+
+    internal fun activeAgentHooks(): List<BoundAgentHook> =
+        if (isSafeMode) emptyList()
+        else plugins.flatMap { plugin -> plugin.agentHooks.map { BoundAgentHook(plugin.manifest.id, it) } }
+
+    internal fun activeModelProviders(): List<io.github.bytejuno.thetacore.provider.BoundModelProvider> =
+        if (isSafeMode) emptyList()
+        else plugins.flatMap { plugin ->
+            plugin.runtime?.takeIf { it.active && !it.context.faults.hasFault() }?.context?.activeModelProviders.orEmpty()
+        }
+
+    internal fun activeSubagentTemplates(): List<BoundSubagentTemplate> =
+        if (isSafeMode) emptyList() else subagentBridge.activeTemplates()
+
+    internal fun activeSlashCommands(): List<SlashCommand> =
+        if (isSafeMode) emptyList()
+        else plugins.flatMap { it.slashCommands }
+
+    internal fun activeMessagePartRenderers(): List<MessagePartRenderer> =
+        if (isSafeMode) emptyList()
+        else plugins.flatMap { it.messagePartRenderers }.sortedByDescending { it.priority }
+
+    internal fun activeComposerActions(): List<BoundComposerAction> =
+        if (isSafeMode) emptyList()
+        else plugins.flatMap { plugin -> plugin.composerActions.map { BoundComposerAction(plugin.manifest.id, it) } }
+            .sortedByDescending { it.action.priority }
+
+    internal fun activeChatSurfaces(): List<Pair<String, ChatSurface>> =
+        if (isSafeMode) emptyList()
+        else plugins.flatMap { plugin -> plugin.chatSurfaces.map { plugin.manifest.id to it } }
+            .sortedWith(compareByDescending<Pair<String, ChatSurface>> { it.second.priority }.thenBy { it.first }.thenBy { it.second.id })
+
+    internal val agentHooks by lazy {
+        HostAgentHookRegistry(::activeAgentHooks, ::isSafeMode) { _, _, error -> logHostFailure(error) }
+    }
+
+    internal val modelProviders by lazy {
+        io.github.bytejuno.thetacore.provider.PluginModelProviderRegistry(
+            source = ::activeModelProviders,
+            selectionStore = io.github.bytejuno.thetacore.provider.AndroidPluginModelSelectionStore(app),
+            scope = host,
+            onProviderError = { _, _, error -> logHostFailure(error) },
+        )
+    }
+
+    private val subagentBridge by lazy {
+        PluginSubagentBridge(
+            bridgeProvider = ::activeSessionBridge,
+            onRegistrationError = { _, _, error -> logHostFailure(error) },
+        )
+    }
+
+    private val delegatingSessionBridge = object : SessionBridge {
+        override suspend fun createSession(title: String?): String = activeSessionBridge().createSession(title)
+        override suspend fun listSessions(limit: Int) = activeSessionBridge().listSessions(limit)
+        override suspend fun sendMessage(sessionId: String, text: String, blobs: List<BlobRef>) =
+            activeSessionBridge().sendMessage(sessionId, text, blobs)
+        override suspend fun runSubagent(request: io.github.bytejuno.thetacore.sdk.SubagentTaskRequest) =
+            activeSessionBridge().runSubagent(request)
+        override suspend fun runSubagents(requests: List<io.github.bytejuno.thetacore.sdk.SubagentTaskRequest>) =
+            activeSessionBridge().runSubagents(requests)
+    }
+
     private companion object {
         // Multiple manager instances must never multiply the process execution allowance.
         val executionBudget = PluginExecutionBudget()
@@ -122,10 +224,13 @@ internal class PluginManager(context: Context,
             screenTools = io.github.bytejuno.thetacore.screen.ScreenRuntime.tools(app),
             utilityTools = io.github.bytejuno.thetacore.utility.androidUtilityTools(app),
             notificationTool = io.github.bytejuno.thetacore.notification.recentNotificationsTool(app),
+            subagentTool = HostSubagentRunTool(::activeSessionBridge),
+            agentHooks = agentHooks,
             memoryTools = { io.github.bytejuno.thetacore.memory.memoryTools(app, it) }) {
             AndroidAgentStore.open(app)
         }.also { service ->
             pluginToolBridge.attachCatalog(service.catalog)
+            subagentBridge.attachCatalog(service.catalog)
         }
     private val stageCleanup = PluginStageCleanup()
     private val store = PluginStore(app.filesDir, app.cacheDir, PlatformPluginSignatureVerifier(app.packageManager), stageCleanup)
@@ -477,7 +582,7 @@ internal class PluginManager(context: Context,
         stageLocal = { file -> stagePluginInput(
             open = { file.inputStream() }, stage = store::stage,
             discard = store::discard,
-            validate = { dataRequire(it.manifest.apiLevel in 1..THETA_API_LEVEL, "Unsupported API level", PluginFailureReason.UNSUPPORTED_API) },
+            validate = { dataRequire(isSupportedPluginApiLevel(it.manifest.apiLevel), "Unsupported API level", PluginFailureReason.UNSUPPORTED_API) },
         ) },
         discard = store::discard,
         assign = { session.code = it },
@@ -743,7 +848,7 @@ internal class PluginManager(context: Context,
                 open = { openPluginImportStream { apkFile.inputStream() } },
                 stage = store::stage,
                 discard = store::discard,
-                validate = { dataRequire(it.manifest.apiLevel in 1..THETA_API_LEVEL, "Unsupported API level", PluginFailureReason.UNSUPPORTED_API) },
+                validate = { dataRequire(isSupportedPluginApiLevel(it.manifest.apiLevel), "Unsupported API level", PluginFailureReason.UNSUPPORTED_API) },
             )
         }
         try {
@@ -785,7 +890,7 @@ internal class PluginManager(context: Context,
                 if (updates.read(id)?.phase in setOf(UpdatePhase.ROLLBACK, UpdatePhase.RECOVERED)) {
                     throw PluginPackageException("Update or rollback pending; restart required", PluginFailureReason.RESTART_PENDING)
                 }
-                if (staged.manifest.apiLevel !in 1..THETA_API_LEVEL) throw PluginPackageException("Unsupported API level", PluginFailureReason.UNSUPPORTED_API)
+                if (!isSupportedPluginApiLevel(staged.manifest.apiLevel)) throw PluginPackageException("Unsupported API level", PluginFailureReason.UNSUPPORTED_API)
                 // Upgrades preserve desired state; first install defaults to enabled.
                 states.write(id, state)
                 val from = store.versions(id).lastOrNull()
@@ -980,7 +1085,7 @@ internal class PluginManager(context: Context,
         try {
             withContext(Dispatchers.IO) {
                 requireNoDataOwnership(app.filesDir, manifest.id)
-                if (manifest.apiLevel !in 1..THETA_API_LEVEL) throw PluginPackageException("Unsupported API level", PluginFailureReason.UNSUPPORTED_API)
+                if (!isSupportedPluginApiLevel(manifest.apiLevel)) throw PluginPackageException("Unsupported API level", PluginFailureReason.UNSUPPORTED_API)
                 val data = pluginPath(pluginPath(app.filesDir.canonicalFile, "plugin-data"), manifest.id)
                 Files.createDirectories(data.toPath())
                 states.write(manifest.id, states.read(manifest.id).copy(initializing = true))
@@ -997,6 +1102,10 @@ internal class PluginManager(context: Context,
                 manifest.id, app, dataDir, host, executionBudget, settings,
                 version = manifest.versionCode.toString(),
                 toolBridge = pluginToolBridge,
+                subagentBridge = subagentBridge,
+                blobs = blobStore,
+                sessions = delegatingSessionBridge,
+                onExtensionsUpdated = { modelProviders.refreshAsync() },
                 openEntrySession = chatEntrySessionFactory(app),
                 outputRouter = outputSurfaces,
             ) { faultContext ->
@@ -1153,6 +1262,16 @@ internal class HostPluginContext(
     private val settings: PluginSettingsStorage,
     private val version: String = "1",
     private val toolBridge: PluginToolBridge? = null,
+    private val subagentBridge: PluginSubagentBridge? = null,
+    override val blobs: BlobStore = HostBlobStore({ error("Shared host storage unavailable") }),
+    override val sessions: SessionBridge = object : SessionBridge {
+        override suspend fun createSession(title: String?): String = throw UnsupportedOperationException("SessionBridge unavailable")
+        override suspend fun listSessions(limit: Int) = throw UnsupportedOperationException("SessionBridge unavailable")
+        override suspend fun sendMessage(sessionId: String, text: String, blobs: List<BlobRef>) = throw UnsupportedOperationException("SessionBridge unavailable")
+        override suspend fun runSubagent(request: io.github.bytejuno.thetacore.sdk.SubagentTaskRequest) = throw UnsupportedOperationException("SessionBridge unavailable")
+        override suspend fun runSubagents(requests: List<io.github.bytejuno.thetacore.sdk.SubagentTaskRequest>) = throw UnsupportedOperationException("SessionBridge unavailable")
+    },
+    private val onExtensionsUpdated: () -> Unit = {},
     private val openEntrySession: suspend (io.github.bytejuno.thetacore.sdk.EntryRequest, () -> Boolean) -> io.github.bytejuno.thetacore.sdk.EntrySession = { _, _ -> throw io.github.bytejuno.thetacore.sdk.EntryUnavailableException() },
     outputRouter: PluginOutputSurfaces? = null,
     onFault: (HostPluginContext) -> Unit,
@@ -1160,11 +1279,14 @@ internal class HostPluginContext(
     private val toolFailures = PluginToolFailureWindow()
     init {
         toolBridge?.attachPlugin(pluginId, version, this, toolFailures)
+        subagentBridge?.attachPlugin(pluginId, version, this)
     }
     override val hostApiLevel = THETA_API_LEVEL
     override val prefs: PluginPrefs get() = settings.prefs
     override val secrets: PluginSecrets get() = settings.secrets
-    private var extensionsActive = false
+    @Volatile private var extensionsActive = false
+    @Volatile private var registeredModelProviders = emptyList<io.github.bytejuno.thetacore.provider.BoundModelProvider>()
+    internal val activeModelProviders get() = if (extensionsActive) registeredModelProviders else emptyList()
     private val entryAttempts = IdentityHashMap<EntryAdapter, PluginEntryRuntime>()
     private val calls = IdentityHashMap<PluginInvocation, Tool>()
     private val countedCalls = java.util.Collections.newSetFromMap(IdentityHashMap<PluginInvocation, Boolean>())
@@ -1193,11 +1315,18 @@ internal class HostPluginContext(
     private fun publicationSnapshot(): List<Extension> = publication.current()
     val outputBinding = outputRouter?.binding(pluginId) { error -> faults.report(error) }
     private val registrations = PluginRegistrations.tracked<Extension>(publication::update) { entries, closed ->
+        registeredModelProviders = if (closed) emptyList() else entries.mapNotNull { entry ->
+            (entry.value as? SdkModelProvider)?.let {
+                io.github.bytejuno.thetacore.provider.BoundModelProvider(pluginId, it, this, entry.registrationId, entry.id)
+            }
+        }
+        if (extensionsActive) onExtensionsUpdated()
         latestRegisteredTools = if (closed) emptyList() else entries.mapNotNull { entry ->
             (entry.value as? Tool)?.let { tool -> entry.id to tool }
         }
         outputBinding?.update(entries, closed)
         toolBridge?.onRegistrationsChanged(pluginId, this, entries, closed)
+        subagentBridge?.onRegistrationsChanged(pluginId, this, entries, closed)
     }
     private val closeLock = Any()
     private var pendingCleanup: List<() -> Unit>? = null
@@ -1211,10 +1340,13 @@ internal class HostPluginContext(
         registeredTools = latestRegisteredTools
         synchronizeExtensions()
         toolBridge?.activatePlugin(pluginId, this)
+        subagentBridge?.activatePlugin(pluginId, this)
+        onExtensionsUpdated()
     }
 
     private fun synchronizeExtensions() {
         val current = publicationSnapshot()
+        if (extensionsActive) onExtensionsUpdated()
         entryAttempts.forEach { (adapter, controller) ->
             if (!extensionsActive || current.none { it === adapter }) controller.close()
         }
@@ -1294,9 +1426,11 @@ internal class HostPluginContext(
         faults.close()
         closeAdmission()
         toolBridge?.deactivatePlugin(pluginId, this)
+        subagentBridge?.deactivatePlugin(pluginId, this)
         extensionsActive = false
         synchronizeExtensions()
         extensions = emptyList() // Caller is the serialized Main host operation.
+        onExtensionsUpdated()
         return synchronized(closeLock) {
             pendingCleanup.orEmpty().also { pendingCleanup = null }
         }

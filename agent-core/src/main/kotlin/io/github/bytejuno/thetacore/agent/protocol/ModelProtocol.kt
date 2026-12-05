@@ -13,7 +13,12 @@ interface ModelProvider {
     fun executionMode(request: ChatRequest): ModelExecutionMode = ModelExecutionMode.MAY_EXECUTE_SERVER_TOOLS
     fun canReplay(data: ReplayData, targetModel: String): Boolean = false
     fun canReplayMessage(message: Message, targetModel: String): Boolean =
-        message.parts.all { part -> part.replay?.let { canReplay(it, targetModel) } != false }
+        message.parts.all { part ->
+            part.replay?.let { canReplay(it, targetModel) } != false &&
+                (part !is ContentPart.ToolResult || part.content.all { child ->
+                    child.replay?.let { canReplay(it, targetModel) } != false
+                })
+        }
     /** Request-wide replay constraints, such as IDs reused across assistant turns. Pure: no I/O. */
     fun canReplayMessages(messages: List<Message>, targetModel: String): Boolean =
         messages.all { canReplayMessage(it, targetModel) }
@@ -122,6 +127,7 @@ sealed interface ContentPart {
     val replay: ReplayData?
     interface Text : ContentPart { val text: String }
     interface Media : ContentPart { val kind: MediaKind; val blob: BlobRef }
+    interface Opaque : ContentPart
     interface Reasoning : ContentPart { val summary: String? }
     interface ToolCall : ContentPart { val binding: CallBinding; val name: String; val argsJson: String }
     interface ToolResult : ContentPart {
@@ -130,16 +136,28 @@ sealed interface ContentPart {
     }
 }
 fun textPart(text: String, replay: ReplayData? = null): ContentPart.Text = TextValue(text, replay)
-fun mediaPart(kind: MediaKind, blob: BlobRef, replay: ReplayData? = null): ContentPart.Media =
-    MediaValue(kind, blobRef(blob.id, blob.mimeType, blob.sizeBytes), replay)
+internal fun maxMediaBytes(kind: MediaKind): Long =
+    if (kind == MediaKind.IMAGE) io.github.bytejuno.thetacore.agent.provider.openai.ImageLimits.BYTES.toLong()
+    else 16L * 1024 * 1024
+
+internal fun requireMediaSize(kind: MediaKind, sizeBytes: Long) {
+    require(sizeBytes in 1L..maxMediaBytes(kind)) { "Invalid history media size" }
+}
+
+fun mediaPart(kind: MediaKind, blob: BlobRef, replay: ReplayData? = null): ContentPart.Media {
+    requireMediaSize(kind, blob.sizeBytes)
+    return MediaValue(kind, blobRef(blob.id, blob.mimeType, blob.sizeBytes), replay)
+}
+fun opaquePart(replay: ReplayData? = null): ContentPart.Opaque = OpaqueValue(replay)
+private data class OpaqueValue(override val replay: ReplayData?) : ContentPart.Opaque
 fun reasoningPart(summary: String?, replay: ReplayData?): ContentPart.Reasoning = ReasoningValue(summary, replay)
 fun toolCallPart(binding: CallBinding, name: String, argsJson: String, replay: ReplayData? = null): ContentPart.ToolCall = CallValue(binding, name, argsJson, replay)
 fun toolResultPart(callId: String, text: String, isError: Boolean = false): ContentPart.ToolResult = ResultValue(callId, text, isError)
 fun toolResultPart(callId: String, content: List<ContentPart>, isError: Boolean = false): ContentPart.ToolResult {
     require(content.all { it is ContentPart.Text || it is ContentPart.Media })
     val copy = frozen(content.map { when (it) {
-        is ContentPart.Text -> textPart(it.text)
-        is ContentPart.Media -> mediaPart(it.kind, it.blob)
+        is ContentPart.Text -> textPart(it.text, it.replay)
+        is ContentPart.Media -> mediaPart(it.kind, it.blob, it.replay)
         else -> error("Unsupported tool result content")
     } })
     return ResultValue(callId, copy.filterIsInstance<ContentPart.Text>().joinToString("\n") { it.text }, isError, content = copy)
@@ -222,6 +240,8 @@ sealed interface ModelEvent {
     interface ReasoningDelta : ModelEvent { val index: Int; val text: String }
     interface ToolCallStart : ModelEvent { val index: Int; val wireId: String?; val name: String }
     interface ToolCallDelta : ModelEvent { val index: Int; val argsFragment: String }
+    interface MediaPart : ModelEvent { val index: Int; val kind: MediaKind; val blob: BlobRef }
+    interface OpaquePart : ModelEvent { val index: Int }
     interface PartEnd : ModelEvent {
         val index: Int
         val replay: ReplayData?
@@ -239,7 +259,11 @@ object Events {
     fun reasoning(index: Int, text: String): ModelEvent = Reasoning(index, text)
     fun toolStart(index: Int, wireId: String?, name: String): ModelEvent = ToolStart(index, wireId, name)
     fun toolDelta(index: Int, fragment: String): ModelEvent = ToolDelta(index, fragment)
-    fun end(index: Int, replay: ReplayData? = null): ModelEvent = End(index, replay)
+    fun media(index: Int, kind: MediaKind, blob: BlobRef): ModelEvent =
+        Media(index, kind, blobRef(blob.id, blob.mimeType, blob.sizeBytes))
+    fun opaque(index: Int): ModelEvent = Opaque(index)
+    private data class Opaque(override val index: Int) : ModelEvent.OpaquePart
+    fun end(index: Int, replay: ReplayData? = null, complete: Boolean = true): ModelEvent = End(index, replay, complete)
     internal fun toolEnd(index: Int, complete: Boolean): ModelEvent = End(index, null, complete)
     fun usage(usage: TokenUsage): ModelEvent = Usage(usage)
     fun keepAlive(): ModelEvent = Heartbeat
@@ -250,6 +274,7 @@ object Events {
     private data class Reasoning(override val index: Int, override val text: String) : ModelEvent.ReasoningDelta
     private data class ToolStart(override val index: Int, override val wireId: String?, override val name: String) : ModelEvent.ToolCallStart
     private data class ToolDelta(override val index: Int, override val argsFragment: String) : ModelEvent.ToolCallDelta
+    private data class Media(override val index: Int, override val kind: MediaKind, override val blob: BlobRef) : ModelEvent.MediaPart
     private data class End(override val index: Int, override val replay: ReplayData?,
         override val complete: Boolean = true) : ModelEvent.PartEnd
     private data class Usage(override val usage: TokenUsage) : ModelEvent.Usage

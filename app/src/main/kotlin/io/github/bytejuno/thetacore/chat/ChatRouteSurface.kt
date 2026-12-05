@@ -10,8 +10,13 @@ import io.github.bytejuno.thetacore.*
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.ApprovalMode
 import io.github.bytejuno.thetacore.provider.*
+import io.github.bytejuno.thetacore.sdk.ChatSurface
+import io.github.bytejuno.thetacore.sdk.ChatSurfaceState
+import io.github.bytejuno.thetacore.sdk.SlashCommand
 import io.github.bytejuno.thetacore.settings.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 @Composable
 internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts, state: ChatState,
@@ -32,17 +37,64 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
     SideEffect { toolInputDrafts.retain(state.toolInputs.values.map { it.id }.toSet()) }
     var operating by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Int?>(null) }
+    var pluginNotice by remember { mutableStateOf<String?>(null) }
     fun locked(): Boolean = owner.state.value.let { it.active || it.pending || it.loading } ||
         operating || composer.importing || models.state.value.saving || persona.state.busy
     fun draftLocked(): Boolean = owner.state.value.let { it.loading || it.queued != null || (it.pending && !it.active) } ||
         operating || composer.importing || models.state.value.saving || persona.state.busy
     val exportSession = rememberSessionExporter(host, ::locked)
     fun backSettings() = backFromSettings(settings, { owner.latest() }, persona::load)
+    val recoveryPolicy = host.crashRecovery.policy
+    val inRecoveryMode = host.plugins.isSafeMode || recoveryPolicy.skipCode
     val externalGroups = host.plugins.plugins.flatMap { it.externalSessionGroups }
+    val activeSlashCommands = host.plugins.activeSlashCommands()
+    val activePartRenderers = host.plugins.activeMessagePartRenderers()
+    val activeComposerActions = host.plugins.activeComposerActions()
+    val activeCustomSurface = resolveActiveChatSurface(
+        surfaces = host.plugins.activeChatSurfaces(),
+        recoveryPolicy = recoveryPolicy,
+        safeMode = host.plugins.isSafeMode,
+    )
     val snapshot = ChatUiSnapshot(state.copy(loading = state.loading || operating), modelState, approval,
         persona.state, stream, ChatDraftSnapshot(composer.input, composer.images.toList(), composer.error, composer.documents.toList(), composer.importing),
         host.plugins.plugins.count { it.enabled } + host.plugins.dataInventory.count { it.state.enabled },
-        externalSessionGroups = externalGroups)
+        externalSessionGroups = externalGroups,
+        slashCommands = activeSlashCommands,
+        messagePartRenderers = activePartRenderers,
+        composerActions = activeComposerActions,
+        recoveryMode = inRecoveryMode,
+        pluginNotice = pluginNotice)
+    fun sendDirectText(rawText: String) {
+        if (!locked() && state.sessionId != null && rawText.isNotBlank()) {
+            composer.error = null
+            launchTask { owner.sendPluginText(rawText) }
+            requestNotifications()
+        }
+    }
+    fun executeSlashCommand(command: SlashCommand, args: String) {
+        val session = state.sessionId ?: return
+        val version = composer.textVersion
+        fun current() = drafts.isLiveDraft(session, composer) &&
+            composer.matchesSlashInvocation(session, owner.state.value.sessionId, version)
+        val currentDraft = composer.input
+        val cmdCtx = createSlashCommandContext(
+            sessionId = state.sessionId,
+            currentDraft = currentDraft,
+            setDraft = { text -> scope.launch(Dispatchers.Main.immediate) { if (current()) composer.edit(text) } },
+            sendMessage = { text -> scope.launch(Dispatchers.Main.immediate) { if (current()) sendDirectText(text) } },
+        )
+        scope.launch {
+            val outcome = try {
+                withContext(Dispatchers.Default) { command.execute(args, cmdCtx) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                if (current()) error = R.string.sdk_v2_slash_command_failed
+                return@launch
+            }
+            completeSlashCommand(outcome, ::current, composer::edit, ::sendDirectText) { pluginNotice = it }
+        }
+    }
     fun operation(block: suspend () -> Unit) {
         if (locked()) return
         operating = true
@@ -57,9 +109,17 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         edit = composer::edit, removeImage = { id -> composer.images = composer.images.filterNot { it.localId == id }; composer.error = null },
         gallery = { if (!draftLocked()) gallery() }, camera = { if (!draftLocked()) camera() },
         send = { if (!locked() && state.sessionId != null) {
-            val text = composer.input; val images = composer.images; val receipt = drafts.receipt(state.sessionId)
-            composer.error = null; launchTask { owner.send(text, images, receipt, composer.documents.toList()) }
-            requestNotifications()
+            val text = composer.input
+            val slash = if (composer.images.isEmpty() && composer.documents.isEmpty()) {
+                parseSlashInvocation(text, activeSlashCommands)
+            } else null
+            if (slash != null) {
+                executeSlashCommand(slash.command, slash.args)
+            } else {
+                val images = composer.images; val receipt = drafts.receipt(state.sessionId)
+                composer.error = null; launchTask { owner.send(text, images, receipt, composer.documents.toList()) }
+                requestNotifications()
+            }
         } }, stop = { owner.stop() }, plugins = onPlugins,
         settings = { settings.open(SettingsDestination.HOME) }, providers = { settings.open(SettingsDestination.PROVIDERS) },
         approvalSettings = { settings.open(SettingsDestination.SAFETY) },
@@ -100,7 +160,10 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
                 val result = io.github.bytejuno.thetacore.voice.appendDictation(composer.input, words)
                 if (result.length <= 32_000) composer.edit(result) else composer.error = R.string.voice_draft_full
             }
-        })
+        },
+        runSlashCommand = ::executeSlashCommand,
+        sendDirectText = ::sendDirectText,
+        dismissPluginNotice = { pluginNotice = null })
     var autoStartVoiceToken by remember { mutableIntStateOf(0) }
     val latestOnWakeupConsumed by rememberUpdatedState(onWakeupConsumed)
     LaunchedEffect(wakeupRequest?.id, state.sessionId, state.loading) {
@@ -132,6 +195,15 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         io.github.bytejuno.thetacore.voice.ChatVoicePlayback(state, chatVisible) {
             SettingsRouteMotion(settings.navigation) { page ->
                 if (page == null && quick != null) io.github.bytejuno.thetacore.entry.QuickEntrySurface(snapshot, actions, quick, autoStartVoiceToken)
+                else if (page == null && activeCustomSurface != null) CustomChatSurfaceHost(
+                    ownerPluginId = activeCustomSurface.first,
+                    surface = activeCustomSurface.second,
+                    snapshot = snapshot,
+                    actions = actions,
+                    recoveryMode = inRecoveryMode,
+                    enterPluginPage = host.crashRecovery::enterPluginPage,
+                    leavePluginPage = host.crashRecovery::leavePluginPage,
+                )
                 else if (page == null) DefaultChatSurface(snapshot, actions, autoStartVoiceToken)
                 else SettingsScreen(host, page, settings::open, ::backSettings, !locked(), onPluginsData ?: onPlugins)
             }
@@ -147,6 +219,38 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
             onDismiss = null,
         ) { Text(strings.get(it)) }
     }
+}
+
+@Composable
+internal fun CustomChatSurfaceHost(
+    ownerPluginId: String,
+    surface: ChatSurface,
+    snapshot: ChatUiSnapshot,
+    actions: ChatUiActions,
+    recoveryMode: Boolean,
+    enterPluginPage: (String) -> Boolean,
+    leavePluginPage: () -> Unit,
+) {
+    val admitted = remember(ownerPluginId, surface) { enterPluginPage(ownerPluginId) }
+    DisposableEffect(ownerPluginId, surface) {
+        onDispose { leavePluginPage() }
+    }
+    if (!admitted || recoveryMode) {
+        DefaultChatSurface(snapshot, actions)
+        return
+    }
+    val surfaceState = remember(surface) {
+        MutableStateFlow(buildChatSurfaceState(snapshot, recoveryMode))
+    }
+    val surfaceStateFlow = remember(surfaceState) { surfaceState.asStateFlow() }
+    val nextState = remember(snapshot, recoveryMode) {
+        buildChatSurfaceState(snapshot, recoveryMode)
+    }
+    SideEffect {
+        surfaceState.value = nextState
+    }
+    val callbacks = remember(actions) { buildChatSurfaceCallbacks(actions) }
+    surface.Content(surfaceStateFlow, callbacks)
 }
 
 internal fun backFromSettings(

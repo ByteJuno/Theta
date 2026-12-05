@@ -68,7 +68,8 @@ class ContextPolicyTest {
         r.messages.sumOf { m -> m.parts.sumOf { p -> when (p) {
             is ContentPart.Text -> p.text.length.toLong()
             is ContentPart.Media -> 4096L + (p.blob.sizeBytes / 128L)
-            is ContentPart.Reasoning -> (p.summary?.length ?: 0).toLong() + (p.replay?.payload?.length ?: 0)
+            is ContentPart.Opaque -> 0
+                    is ContentPart.Reasoning -> (p.summary?.length ?: 0).toLong() + (p.replay?.payload?.length ?: 0)
             is ContentPart.ToolCall -> p.argsJson.length.toLong() + p.name.length
             is ContentPart.ToolResult -> p.text.length.toLong()
         } } }

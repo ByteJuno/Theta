@@ -49,5 +49,6 @@ internal fun builtinTitleForKey(key: String): Int? = when (key) {
     "host/screen_info" -> R.string.chat_builtin_screen_info
     "host/blob_read" -> R.string.chat_builtin_blob_read
     "host/skill_read" -> R.string.chat_builtin_skill_read
+    "host/subagent_run" -> R.string.sdk_v2_subagent_tool_title
     else -> null
 }

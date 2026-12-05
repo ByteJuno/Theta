@@ -8,13 +8,13 @@ import java.util.Base64
 /** Bounded, cross-session shared BlobStore retrieval. Registered before catalog freeze, never injected into old runs. */
 internal class HostBlobReadTool(private val ledger: InvocationLedger) : Tool {
     override val id = "blob_read"
-    override val spec = ToolSpec("blob_read", "Read document attachment or tool-result blob bytes from the shared BlobStore across sessions and runs in base64 chunks. Pass id and byte offset; follow nextOffset until null.",
-        Json.parseToJsonElement("""{"type":"object","properties":{"id":{"type":"string","minLength":64,"maxLength":64},"offset":{"type":"integer","minimum":0}},"required":["id","offset"],"additionalProperties":false}""").jsonObject,
+    override val spec = ToolSpec("blob_read", "Read image/document attachment or tool-result blob bytes from the shared BlobStore across sessions and runs in base64 chunks. Pass id and byte offset; follow nextOffset until null.",
+        Json.parseToJsonElement("""{"type":"object","properties":{"id":{"type":"string","minLength":1,"maxLength":128},"offset":{"type":"integer","minimum":0}},"required":["id","offset"],"additionalProperties":false}""").jsonObject,
         risk = ToolRisk.READ, idempotent = true, parallelSafe = true)
     override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult {
         val offset = args.getValue("offset").jsonPrimitive.longOrNull ?: -1L
         val (ref, bytes) = try {
-            ledger.readSharedBlob(args.getValue("id").jsonPrimitive.content, offset)
+            ledger.readSharedContent(args.getValue("id").jsonPrimitive.content, offset)
         } catch (error: io.github.bytejuno.thetacore.agent.ledger.BlobReadException) {
             return ToolResult(text = requireNotNull(error.message),
                 isError = true, effect = ToolEffect.NONE)

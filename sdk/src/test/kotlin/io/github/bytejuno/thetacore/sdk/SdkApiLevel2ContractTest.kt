@@ -1,0 +1,178 @@
+package io.github.bytejuno.thetacore.sdk
+
+import android.content.Context
+import io.github.bytejuno.thetacore.sdk.protocol.*
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+class SdkApiLevel2ContractTest {
+
+    @Test
+    fun apiLevelRangeSupportsApi1AndApi2() {
+        assertEquals(1, THETA_MIN_API_LEVEL)
+        assertEquals(2, THETA_API_LEVEL)
+    }
+
+    @Test
+    fun api1PluginContextRemainsSourceAndBinaryCompatible() = runBlocking {
+        val legacyCtx = object : PluginContext {
+            override val pluginId: String = "test.legacy"
+            override val hostApiLevel: Int = THETA_API_LEVEL
+            override val appContext: Context get() = throw UnsupportedOperationException()
+            override val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            override val dataDir: File = File(".")
+            override val prefs: PluginPrefs get() = throw UnsupportedOperationException()
+            override val secrets: PluginSecrets get() = throw UnsupportedOperationException()
+            override fun register(extension: Extension): Registration = Registration {}
+            override fun onCleanup(action: () -> Unit): Registration = Registration {}
+        }
+
+        assertEquals(2, legacyCtx.hostApiLevel)
+        try {
+            legacyCtx.blobs.putBytes("text/plain", "hi".toByteArray())
+            fail("Expected default BlobStore stub to throw UnsupportedOperationException")
+        } catch (_: UnsupportedOperationException) {
+            // expected
+        }
+        try {
+            legacyCtx.sessions.listSessions()
+            fail("Expected default SessionBridge stub to throw UnsupportedOperationException")
+        } catch (_: UnsupportedOperationException) {
+            // expected
+        }
+    }
+
+    @Test
+    fun newSdkV2PublicTypesNeverUseDataClass() {
+        val publicApi2Types = listOf(
+            BlobRef::class.java,
+            BlobStore::class.java,
+            ModelProvider::class.java,
+            ModelInfo::class.java,
+            ModelInfoBuilder::class.java,
+            ToolSupport::class.java,
+            ToolSupportBuilder::class.java,
+            OAuthConfig::class.java,
+            OAuthConfigBuilder::class.java,
+            ReplayData::class.java,
+            TokenUsage::class.java,
+            ModelError::class.java,
+            ContentPart::class.java,
+            Message::class.java,
+            ModelTool::class.java,
+            ToolChoice::class.java,
+            ChatRequest::class.java,
+            ChatRequestBuilder::class.java,
+            ModelEvent::class.java,
+            AgentHook::class.java,
+            ModelRequestHookContext::class.java,
+            ModelRequestPatch::class.java,
+            ModelRequestPatchBuilder::class.java,
+            ToolCallHookContext::class.java,
+            ToolCallDecision::class.java,
+            ToolResultHookContext::class.java,
+            ContextCompactionHookContext::class.java,
+            SubagentTemplate::class.java,
+            SessionSummary::class.java,
+            SubagentTaskRequest::class.java,
+            SubagentTaskBuilder::class.java,
+            SubagentRunResult::class.java,
+            SessionBridge::class.java,
+            SlashCommand::class.java,
+            SlashCommandContext::class.java,
+            SlashCommandResult::class.java,
+            MessagePartRenderer::class.java,
+            ChatMessagePartView::class.java,
+            ComposerAction::class.java,
+            ComposerActionContext::class.java,
+            ChatSurface::class.java,
+            ChatSurfaceModelOption::class.java,
+            ChatSurfaceState::class.java,
+            ChatSurfaceCallbacks::class.java,
+        )
+        publicApi2Types.forEach { clazz ->
+            val hasComponent1 = clazz.declaredMethods.any { it.name == "component1" }
+            assertFalse("${clazz.name} must not be a Kotlin data class", hasComponent1)
+        }
+    }
+
+    @Test
+    fun buildersAndEventEmitterConstructImmutableValues() = runBlocking {
+        val blob = blobRef("blob-abc", "image/png", 128L)
+        val info = modelInfo("local-llama") {
+            displayName = "Local Llama"
+            contextWindow = 32768
+            maxOutputTokens = 4096
+            reasoningLevels = listOf("low", "high")
+            inputKinds = setOf(MediaKind.IMAGE)
+            tools = toolSupport(true) {
+                parallel = true
+                schemaProfile = SchemaProfile.FULL
+            }
+        }
+        assertEquals("Local Llama", info.displayName)
+        assertEquals(32768, info.contextWindow)
+        assertTrue(info.tools?.supported == true)
+
+        val request = chatRequest(info.id) {
+            system = "Be helpful"
+            messages = listOf(message(Role.USER, textPart("hello"), mediaPart(MediaKind.IMAGE, blob)))
+            tools = listOf(modelTool("echo", "Echoes text", JsonObject(mapOf("type" to JsonPrimitive("object")))))
+            temperature = 0.2
+            topP = 0.9
+            reasoningLevel = "high"
+        }
+        assertEquals("Be helpful", request.system)
+        assertEquals(1, request.messages.size)
+        assertEquals(2, request.messages.single().parts.size)
+
+        val events = modelEventFlow {
+            started("resp-1", info.id)
+            reasoningDelta(0, "thinking")
+            partEnd(0)
+            textDelta(1, "hello")
+            partEnd(1, replayData("custom", info.id, "sig-1"))
+            mediaPart(2, MediaKind.IMAGE, blob)
+            partEnd(2)
+            usage(tokenUsage(inputTokens = 10, outputTokens = 20))
+            finished(FinishReason.STOP)
+        }.toList()
+
+        assertEquals(9, events.size)
+        assertTrue(events[0] is ModelEvent.Started)
+        assertTrue(events[5] is ModelEvent.MediaPart)
+        assertTrue(events.last() is ModelEvent.Finished)
+
+        val patch = modelRequestPatch {
+            system = "Overridden"
+            temperature = 0.5
+        }
+        assertTrue(patch.hasSystem)
+        assertEquals("Overridden", patch.system)
+        assertTrue(patch.hasTemperature)
+        assertFalse(patch.hasTopP)
+
+        val task = subagentTask("Summarize logs") {
+            templateId = "analyst"
+            allowedTools = setOf("host/clock")
+            inputBlobs = listOf(blob)
+            maxSteps = 4
+        }
+        assertEquals("analyst", task.templateId)
+        assertEquals(listOf(blob), task.inputBlobs)
+        assertNotNull(SlashCommandResult.expandPrompt("expanded", autoSend = true))
+        assertNotNull(SlashCommandResult.message("done"))
+    }
+}

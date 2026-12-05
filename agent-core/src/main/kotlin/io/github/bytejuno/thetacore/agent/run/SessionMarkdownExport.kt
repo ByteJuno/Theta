@@ -32,6 +32,7 @@ fun exportSessionMarkdown(history: SqliteRunHistory, title: String?, output: Wri
                     while (index < message.parts.size && message.parts[index] is ContentPart.Text) index++
                     body((first until index).asSequence().map { exportText((message.parts[it] as ContentPart.Text).text) })
                 }
+                is ContentPart.Opaque -> Unit
                 is ContentPart.Reasoning -> part.summary?.let { output.write("### Reasoning summary\n\n"); body(it) }
                 is ContentPart.ToolCall -> { output.write("Tool call: "); body(part.name)
                     toolStatus(part.binding.callId)?.let { output.write("Status: "); body(it) } }

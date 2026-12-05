@@ -22,6 +22,8 @@ interface InvocationStore : Closeable {
     fun readBlob(ref: BlobRef, offset: Long, limit: Int): ByteArray = error("Store does not support blobs")
     fun readDocumentBlob(sessionId: String, id: String, offset: Long, limit: Int): Pair<BlobRef, ByteArray>? = null
     fun readAnyDocumentBlob(id: String, offset: Long, limit: Int): Pair<BlobRef, ByteArray>? = null
+    /** Legacy chat attachments retain their original non-ledger reference IDs. */
+    fun readUserImageBlob(id: String): Pair<io.github.bytejuno.thetacore.agent.protocol.BlobRef, ByteArray>? = null
     /** Durable per-run frozen tool catalog store, when supported by the backing database. */
     fun runCatalogStore(): RunCatalogStore? = null
 }

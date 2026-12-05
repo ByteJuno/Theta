@@ -29,7 +29,7 @@ class MemoryStoreTest {
             }
             db.connection.execute("DROP TABLE shared_import_receipts")
             db.connection.execute("DROP TABLE memories"); db.connection.execute("DROP TABLE memory_settings")
-            db.connection.execute("PRAGMA user_version=8")
+            db.connection.execute("DROP TABLE sdk_blobs"); db.connection.execute("PRAGMA user_version=8")
         }
         AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
             assertEquals(AgentDatabase.SCHEMA_VERSION.toLong(), db.connection.longValue("PRAGMA user_version"))
