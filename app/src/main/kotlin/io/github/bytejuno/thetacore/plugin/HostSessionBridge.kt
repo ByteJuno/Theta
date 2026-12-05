@@ -22,6 +22,7 @@ import io.github.bytejuno.thetacore.agent.run.SubagentOrchestrator
 import io.github.bytejuno.thetacore.agent.run.SubagentRequestSpec
 import io.github.bytejuno.thetacore.agent.run.SubagentRunContext
 import io.github.bytejuno.thetacore.agent.run.StoredRunJournal
+import io.github.bytejuno.thetacore.agent.run.ToolCallAncestry
 import io.github.bytejuno.thetacore.provider.ModelRef
 import io.github.bytejuno.thetacore.provider.ProviderSettingsException
 import io.github.bytejuno.thetacore.sdk.protocol.BlobRef
@@ -35,6 +36,7 @@ import io.github.bytejuno.thetacore.sdk.sessionSummary
 import io.github.bytejuno.thetacore.sdk.subagentRunResult
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 
 /**
@@ -111,78 +113,82 @@ internal class HostSessionBridge(
         )
     }
 
-    private suspend fun prepareSubagentRun(spec: SubagentRequestSpec): SubagentRunContext = withContext(Dispatchers.IO) {
-        val service = serviceProvider()
-        val store = requireNotNull(service.sessionStore) { "Session store unavailable" }
-        val snapshot = resolveSnapshot(spec.providerId, spec.modelId)
-        val sessionId = "sub-${System.currentTimeMillis()}-${UUID.randomUUID()}"
-        val runId = UUID.randomUUID().toString()
-        val history = store.createHistory(sessionId)
+    private suspend fun prepareSubagentRun(spec: SubagentRequestSpec): SubagentRunContext {
+        // withContext can discard a successfully prepared return value on prompt cancellation.
+        // Keep cleanup owned outside that boundary until the caller has received the context.
+        var closePrepared: (() -> Unit)? = null
         try {
-            service.bindModels(runId, snapshot)
-            val mediaParts = spec.inputBlobs.map { blob ->
-                protoMediaPart(mediaKindForMime(blob.mimeType), blob)
-            }
-            val promptWithBlobNotes = buildString {
-                append(spec.prompt)
-                if (spec.inputBlobs.isNotEmpty()) {
-                    append("\n\nShared input blobs: ")
-                    append(spec.inputBlobs.joinToString(", ") { "${it.id} (${it.mimeType}, ${it.sizeBytes}B)" })
+            return withContext(Dispatchers.IO) {
+                val service = serviceProvider()
+                val store = requireNotNull(service.sessionStore) { "Session store unavailable" }
+                val snapshot = resolveSnapshot(spec.providerId, spec.modelId)
+                val sessionId = "sub-${System.currentTimeMillis()}-${UUID.randomUUID()}"
+                val runId = UUID.randomUUID().toString()
+                val history = store.createHistory(sessionId)
+                closePrepared = {
+                    try { service.finishChatRun(runId) } finally { history.close() }
                 }
+                service.bindModels(runId, snapshot)
+                val mediaParts = spec.inputBlobs.map { blob ->
+                    protoMediaPart(mediaKindForMime(blob.mimeType), blob)
+                }
+                val promptWithBlobNotes = buildString {
+                    append(spec.prompt)
+                    if (spec.inputBlobs.isNotEmpty()) {
+                        append("\n\nShared input blobs: ")
+                        append(spec.inputBlobs.joinToString(", ") { "${it.id} (${it.mimeType}, ${it.sizeBytes}B)" })
+                    }
+                }
+                val userParts = buildList<ProtoContentPart> {
+                    add(protoTextPart(promptWithBlobNotes))
+                    mediaParts.forEach { add(it) }
+                }
+                history.append(history.revision(), listOf(protoMessage(ProtoRole.USER, *userParts.toTypedArray())))
+                val definitions = service.catalog.freezeSubset(runId, spec.allowedToolKeys).values.toList()
+                val system = listOfNotNull(snapshot.settings.systemPrompt, spec.systemPrompt)
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .joinToString("\n\n")
+                    .ifEmpty { null }
+                val request = SubagentOrchestrator.buildChildRequest(
+                    model = snapshot.settings.model,
+                    systemPrompt = system,
+                    definitions = definitions,
+                    reasoningLevel = spec.reasoningLevel,
+                    baseRequest = snapshot.request(),
+                )
+                val reader = combinedMediaReader(service, store, sessionId)
+                val target = targetForSnapshot(snapshot, reader)
+                val hooks = hooksProvider()
+                val executor = LedgerToolExecutor(
+                    ledger = service.ledger,
+                    gate = service.catalog.gate,
+                    definitions = definitions,
+                    bridge = service.runBridge(ancestry = currentCoroutineContext()[ToolCallAncestry] ?: ToolCallAncestry()),
+                    approvals = RunApprovals { Decision.ALLOW_ONCE },
+                    hooks = hooks,
+                    waitForResources = true,
+                )
+                SubagentRunContext(
+                    sessionId = sessionId,
+                    runId = runId,
+                    target = target,
+                    request = request,
+                    history = history,
+                    executor = executor,
+                    hooks = hooks,
+                    limits = RunLimits(maxSteps = spec.maxSteps),
+                    collectBlobs = { sid, rid, msgs ->
+                        collectBlobsFromRun(service, sid, rid, msgs).map(SdkProtocolBridge::toProtoBlob)
+                    },
+                    onClose = checkNotNull(closePrepared),
+                    journal = StoredRunJournal(history),
+                    onResult = history::saveChatResult,
+                    onInterrupted = history::saveChatInterruption,
+                )
             }
-            val userParts = buildList<ProtoContentPart> {
-                add(protoTextPart(promptWithBlobNotes))
-                mediaParts.forEach { add(it) }
-            }
-            history.append(history.revision(), listOf(protoMessage(ProtoRole.USER, *userParts.toTypedArray())))
-            val definitions = service.catalog.freezeSubset(runId, spec.allowedToolKeys).values.toList()
-            val system = listOfNotNull(snapshot.settings.systemPrompt, spec.systemPrompt)
-                .map { it.trim() }
-                .filter { it.isNotEmpty() }
-                .joinToString("\n\n")
-                .ifEmpty { null }
-            val request = SubagentOrchestrator.buildChildRequest(
-                model = snapshot.settings.model,
-                systemPrompt = system,
-                definitions = definitions,
-                reasoningLevel = spec.reasoningLevel,
-                baseRequest = snapshot.request(),
-            )
-            val reader = combinedMediaReader(service, store, sessionId)
-            val target = targetForSnapshot(snapshot, reader)
-            val hooks = hooksProvider()
-            val executor = LedgerToolExecutor(
-                ledger = service.ledger,
-                gate = service.catalog.gate,
-                definitions = definitions,
-                bridge = service.runBridge(),
-                approvals = RunApprovals { Decision.ALLOW_ONCE },
-                hooks = hooks,
-                waitForResources = true,
-            )
-            SubagentRunContext(
-                sessionId = sessionId,
-                runId = runId,
-                target = target,
-                request = request,
-                history = history,
-                executor = executor,
-                hooks = hooks,
-                limits = RunLimits(maxSteps = spec.maxSteps),
-                collectBlobs = { sid, rid, msgs ->
-                    collectBlobsFromRun(service, sid, rid, msgs).map(SdkProtocolBridge::toProtoBlob)
-                },
-                onClose = {
-                    service.finishChatRun(runId)
-                    history.close()
-                },
-                journal = StoredRunJournal(history),
-                onResult = history::saveChatResult,
-                onInterrupted = history::saveChatInterruption,
-            )
         } catch (error: Throwable) {
-            service.finishChatRun(runId)
-            runCatching { history.close() }
+            try { closePrepared?.invoke() } catch (cleanup: Throwable) { error.addSuppressed(cleanup) }
             throw error
         }
     }

@@ -1,5 +1,7 @@
 package io.github.bytejuno.thetacore.plugin
 
+import io.github.bytejuno.thetacore.agent.run.ToolCallAncestry
+
 import io.github.bytejuno.thetacore.agent.execution.Schema202012Validator
 import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.agent.protocol.*
@@ -231,7 +233,8 @@ internal class HostToolExecutionService(
     suspend fun dispatch(callId: String): Mutation = withContext(Dispatchers.IO) { dispatchLocked(callId) }
 
     private fun dispatchLocked(callId: String, expectedRevision: Long? = null,
-        beforeResume: suspend (String) -> Unit = {}): Mutation = gate.withGate {
+        beforeResume: suspend (String) -> Unit = {},
+        ancestry: ToolCallAncestry = ToolCallAncestry()): Mutation = gate.withGate {
         if (expectedRevision != null && ledger.get(callId)?.revision != expectedRevision)
             return@withGate Mutation.Conflict("Claim revision changed")
 
@@ -263,7 +266,7 @@ internal class HostToolExecutionService(
         } catch (error: Throwable) { reservation.abandon(); closeSubmissions(); throw error }
         val ticket = (claimed as? Mutation.Applied)?.ticket
         if (ticket == null) { reservation.abandon(); return@withGate claimed }
-        invocation = prepareClaimed(ticket, record, entry, reservation, beforeResume)
+        invocation = prepareClaimed(ticket, record, entry, reservation, beforeResume, ancestry)
         invocation.start()
         claimed
     }
@@ -271,7 +274,7 @@ internal class HostToolExecutionService(
 
     private fun prepareClaimed(ticket: ExecutionTicket, record: InvocationRecord,
         entry: FrozenToolCatalog.Entry, reservation: PluginExecutionBudget.Lease,
-        beforeResume: suspend (String) -> Unit): PluginInvocation {
+        beforeResume: suspend (String) -> Unit, ancestry: ToolCallAncestry): PluginInvocation {
         val executionDomain = entry.definition.builtinToolKey ?: entry.definition.owner
         val executableTool = agentHooks?.wrapTool(entry.tool, entry.definition.toolKey, entry.definition.modelName) ?: entry.tool
         val invocation = PluginInvocation(budget, executionDomain, owner, executableTool,
@@ -285,7 +288,7 @@ internal class HostToolExecutionService(
                 if (allowed) inputRequests.request(ticket.callId, prompt, schema) else null
             },
             totalTimeoutMillis = totalTimeoutMillis(),
-            frozenSpec = entry.spec, reservation = reservation, unattendedApprovalPolicy = true, clock = invocationClock,
+            frozenSpec = entry.spec, reservation = reservation, unattendedApprovalPolicy = true, clock = invocationClock, ancestry = ancestry,
             beforeExecution = {
                 gate.withGate {
                     val failure = ledger.executionAdmissionFailure()
@@ -301,11 +304,12 @@ internal class HostToolExecutionService(
     }
 
     /** AgentRunLoop delegates atomic reservation, claim and submission to this host. */
-    fun runBridge(beforeResume: suspend (String) -> Unit = {}): io.github.bytejuno.thetacore.agent.run.ToolExecutionBridge =
+    fun runBridge(beforeResume: suspend (String) -> Unit = {},
+        ancestry: ToolCallAncestry = ToolCallAncestry()): io.github.bytejuno.thetacore.agent.run.ToolExecutionBridge =
         object : io.github.bytejuno.thetacore.agent.run.ToolExecutionBridge {
             override val handlesToolHooks: Boolean get() = agentHooks != null
             override fun claimAndSubmit(callId: String, expectedRevision: Long): Mutation =
-                dispatchLocked(callId, expectedRevision, beforeResume)
+                dispatchLocked(callId, expectedRevision, beforeResume, ancestry)
             override suspend fun awaitCapacity(callId: String) = awaitToolCapacity(callId, ledger, budget, owner)
             override fun submit(ticket: ExecutionTicket) { error("Host bridge reserves before claim") }
             override suspend fun awaitTerminal(callId: String) {

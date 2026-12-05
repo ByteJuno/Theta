@@ -1,5 +1,7 @@
 package io.github.bytejuno.thetacore.plugin
 
+import io.github.bytejuno.thetacore.agent.run.ToolCallAncestry
+
 import io.github.bytejuno.thetacore.sdk.Tool
 import io.github.bytejuno.thetacore.sdk.ToolEnv
 import io.github.bytejuno.thetacore.sdk.ToolResult
@@ -10,7 +12,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.isActive
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -72,6 +74,7 @@ internal class PluginInvocation(
     private val clock: InvocationClock = budget,
     /** Last host admission check on the worker, before entering plugin code; not revocation. */
     private val beforeExecution: suspend () -> Boolean = { true },
+    private val ancestry: ToolCallAncestry = ToolCallAncestry(),
 ) : AutoCloseable {
     private val effectiveTotalTimeoutMillis: Long? = totalTimeoutMillis?.takeIf { it > 0L }
     init {
@@ -158,7 +161,7 @@ internal class PluginInvocation(
                             if (completion.isCompleted) null
                             else requestInput(prompt, schema).takeUnless { completion.isCompleted }
                         })
-                    val result = coroutineScope {
+                    val result = withContext(ancestry.withCall(request.callId)) {
                         val executionContext = coroutineContext
                         val enter = synchronized(budget.gate) {
                             // Linearize body entry with timeout/cancel, AFTER the suspending
@@ -172,7 +175,7 @@ internal class PluginInvocation(
                                 true
                             }
                         }
-                        if (!enter) return@coroutineScope null
+                        if (!enter) return@withContext null
                         val rawResult = tool.call(args, env)
                         rawResult.copy(structured = rawResult.structured?.let {
                             Json.parseToJsonElement(it.toString())
@@ -183,7 +186,7 @@ internal class PluginInvocation(
                                 part.copy(bytes = part.bytes.copyOf())
                             }
                         } }).also {
-                            // Capture before coroutineScope checks cancellation on return.
+                            // Capture before withContext checks cancellation on return.
                             capture(PluginInvocationResult(
                                 if (it.isError) PluginInvocationStatus.FAILED else PluginInvocationStatus.SUCCEEDED, it))
                         }

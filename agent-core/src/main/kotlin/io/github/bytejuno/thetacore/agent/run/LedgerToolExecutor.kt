@@ -246,7 +246,11 @@ class LedgerToolExecutor(
             fun admitted(mutation: Mutation): InvocationRecord {
                 if (mutation is Mutation.Blocked && mutation.reason in resumableAdmissionReasons) {
                     if (waitForResources && mutation.reason == "Resource occupied or externally isolated") {
-                        ledger.resourceOwnersToAwait(r.callId)?.let { throw ResourceWait(it) }
+                        ledger.resourceOwnersToAwait(r.callId)?.let { owners ->
+                            if (owners.any { context[ToolCallAncestry]?.contains(it) == true })
+                                throw ToolStepPaused("Exclusive resource held by an ancestor tool call")
+                            throw ResourceWait(owners)
+                        }
                     }
                     if (waitForResources && mutation.reason == "Execution capacity unavailable") throw CapacityWait()
                     throw ToolStepPaused(mutation.reason)
