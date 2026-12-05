@@ -116,6 +116,7 @@ class ModelEventReducer(private val provider: String, private val requestId: Str
                 part!!.content.append(event.argsFragment)
             }
             is ModelEvent.MediaPart -> {
+                protocol(event.blob.sizeBytes in 1L..maxMediaBytes(event.kind), "Invalid history media size")
                 add(event.index, Part(Kind.MEDIA, mediaKind = event.kind, blob = blobRef(event.blob.id, event.blob.mimeType, event.blob.sizeBytes)))
             }
             is ModelEvent.OpaquePart -> add(event.index, Part(Kind.OPAQUE))

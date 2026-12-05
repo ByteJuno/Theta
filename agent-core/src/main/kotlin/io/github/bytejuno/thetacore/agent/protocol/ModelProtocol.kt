@@ -131,8 +131,18 @@ sealed interface ContentPart {
     }
 }
 fun textPart(text: String, replay: ReplayData? = null): ContentPart.Text = TextValue(text, replay)
-fun mediaPart(kind: MediaKind, blob: BlobRef, replay: ReplayData? = null): ContentPart.Media =
-    MediaValue(kind, blobRef(blob.id, blob.mimeType, blob.sizeBytes), replay)
+internal fun maxMediaBytes(kind: MediaKind): Long =
+    if (kind == MediaKind.IMAGE) io.github.bytejuno.thetacore.agent.provider.openai.ImageLimits.BYTES.toLong()
+    else 16L * 1024 * 1024
+
+internal fun requireMediaSize(kind: MediaKind, sizeBytes: Long) {
+    require(sizeBytes in 1L..maxMediaBytes(kind)) { "Invalid history media size" }
+}
+
+fun mediaPart(kind: MediaKind, blob: BlobRef, replay: ReplayData? = null): ContentPart.Media {
+    requireMediaSize(kind, blob.sizeBytes)
+    return MediaValue(kind, blobRef(blob.id, blob.mimeType, blob.sizeBytes), replay)
+}
 fun opaquePart(replay: ReplayData? = null): ContentPart.Opaque = OpaqueValue(replay)
 private data class OpaqueValue(override val replay: ReplayData?) : ContentPart.Opaque
 fun reasoningPart(summary: String?, replay: ReplayData?): ContentPart.Reasoning = ReasoningValue(summary, replay)
