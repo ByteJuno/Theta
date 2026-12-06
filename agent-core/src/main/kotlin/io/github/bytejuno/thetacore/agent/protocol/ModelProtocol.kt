@@ -24,6 +24,9 @@ interface ModelProvider {
     /** Request-wide replay constraints, such as IDs reused across assistant turns. Pure: no I/O. */
     fun canReplayMessages(messages: List<Message>, targetModel: String): Boolean =
         messages.all { canReplayMessage(it, targetModel) }
+    /** Suspendable request-wide admission for adapters which isolate external replay callbacks. */
+    suspend fun resolveReplayCompatibility(messages: List<Message>, targetModel: String): Boolean =
+        canReplayMessages(messages, targetModel)
     /** True when this provider/model permits sending user media of [kind]. Default true per PROTOCOL 2.2. */
     fun supportsMediaInput(kind: MediaKind, model: String): Boolean = true
     /** Tool-result media is independent of user image input; unknown adapters use text placeholders. */

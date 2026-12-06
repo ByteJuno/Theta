@@ -16,6 +16,79 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SdkCallbackBoundaryTest {
+    @Test fun blockedProviderReplayAllowsRunCancellationBeforeStreamStarts(): Unit = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        val chats = AtomicInteger()
+        val pool = PluginWorkerPool(1, "replay-cancel-test")
+        val caller = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val raw = object : ModelProvider by provider({ chats.incrementAndGet() }) {
+            override fun canReplay(data: ReplayData, targetModel: String): Boolean {
+                entered.complete(Unit); release.await(); return true
+            }
+        }
+        try { withService { service, _ ->
+            val store = service.sessionStore!!
+            store.createHistory("replay-session").use { history -> history.append(0, replayHistory()) }
+            store.openHistory("replay-session").use { history ->
+                val task = launch(caller) {
+                    io.github.bytejuno.thetacore.agent.run.AgentRunLoop(
+                        RunIdentity("chain", "replay-session", "run"),
+                        io.github.bytejuno.thetacore.agent.run.ModelTarget("plugin",
+                            SdkModelProviderBridge(PLUGIN, raw, callbackPool = pool),
+                            io.github.bytejuno.thetacore.agent.protocol.Credentials { "" }),
+                        chatRequest("m"), history,
+                        io.github.bytejuno.thetacore.agent.run.LedgerToolExecutor(
+                            service.ledger, service.catalog.gate, emptyList(), service.runBridge()),
+                    ).run()
+                }
+                try {
+                    withTimeout(5000) { entered.await() }
+                    task.cancel()
+                    assertTrue("Cancellation must not wait for replay compatibility",
+                        withTimeoutOrNull(300) { task.join(); true } == true)
+                    assertEquals(0, chats.get())
+                    pool.close()
+                    assertFalse("Cancelled callback retains its worker until actual return", pool.awaitTermination(50))
+                } finally { release.countDown(); task.cancelAndJoin() }
+            }
+        } } finally { release.countDown(); caller.close(); pool.close(); assertTrue(pool.awaitTermination(5000)) }
+    }
+
+    @Test fun providerReplayTimeoutRetainsWorkerAndRejectsLateCompatibility(): Unit = runBlocking {
+        val pool = PluginWorkerPool(1, "replay-timeout-test")
+        val entered = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        val calls = AtomicInteger()
+        val raw = object : ModelProvider by provider({}) {
+            override fun canReplay(data: ReplayData, targetModel: String): Boolean {
+                calls.incrementAndGet(); entered.complete(Unit); release.await(); return true
+            }
+        }
+        val bridge = SdkModelProviderBridge(PLUGIN, raw, callbackPool = pool, callbackTimeoutMillis = 50)
+        try {
+            val first = async { bridge.resolveReplayCompatibility(replayHistory(), "m") }
+            withTimeout(5000) { entered.await() }
+            assertFalse(withTimeout(300) { first.await() })
+            assertFalse(withTimeout(300) { bridge.resolveReplayCompatibility(replayHistory(), "m") })
+            assertEquals(1, calls.get())
+            release.countDown()
+            pool.close()
+            assertTrue(pool.awaitTermination(5000))
+            assertFalse("A late true result must not approve the rejected request", first.await())
+        } finally { release.countDown(); pool.close(); assertTrue(pool.awaitTermination(5000)) }
+    }
+
+    private fun replayHistory() = listOf(
+        io.github.bytejuno.thetacore.agent.protocol.message(io.github.bytejuno.thetacore.agent.protocol.Role.USER,
+            io.github.bytejuno.thetacore.agent.protocol.textPart("first")),
+        io.github.bytejuno.thetacore.agent.protocol.message(io.github.bytejuno.thetacore.agent.protocol.Role.ASSISTANT,
+            io.github.bytejuno.thetacore.agent.protocol.textPart("prior reply",
+                io.github.bytejuno.thetacore.agent.protocol.replayData("custom", "m", "state"))),
+        io.github.bytejuno.thetacore.agent.protocol.message(io.github.bytejuno.thetacore.agent.protocol.Role.USER,
+            io.github.bytejuno.thetacore.agent.protocol.textPart("continue")),
+    )
+
     @Test fun returnedPatchGetterTimesOutAndHealthyHookContinues(): Unit = runBlocking {
         val entered = CompletableDeferred<Thread>()
         val release = CountDownLatch(1)

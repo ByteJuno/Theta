@@ -305,6 +305,24 @@ internal class SdkModelProviderBridge(
             delegate.canReplay(SdkProtocolBridge.toSdkReplay(data)!!, targetModel)
         }.getOrDefault(false)
 
+    override suspend fun resolveReplayCompatibility(messages: List<ProtoMessage>, targetModel: String): Boolean {
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        // One deadline covers all parts, including nested result replay. A timed-out callback
+        // cannot approve the request later, and retains its worker until it actually returns.
+        val worker = PluginWorker("theta-provider-replay", callbackPool) {
+            canReplayMessages(messages, targetModel)
+        }
+        var finished = false
+        try {
+            val outcome = worker.await(callbackTimeoutMillis) ?: return false
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            finished = true
+            return outcome.getOrDefault(false)
+        } finally {
+            if (!finished) PluginWorker("theta-cancel-provider-replay", PluginWorkerPools.cleanup) { worker.cancel() }
+        }
+    }
+
     override fun supportsMediaInput(kind: ProtoMediaKind, model: String): Boolean {
         val kinds = modelsById[model]?.inputKinds ?: return true
         return SdkMediaKind.valueOf(kind.name) in kinds
