@@ -1,4 +1,14 @@
-# Issue #281 / PR #295 current validation
+# Issue #281 / PR #295 第 15 轮独立审核
+
+- 审核输入：`7af3e1c4c12c605b8d0e3b0221d129fb19961902`；base main：`3a2c3e6dd38e98e1d738b4360c87ba127920954c`。保留此前累计 14 次退回及下列原始失败记录。输入 head 与写手实现 `dd80eee6410d0a266c6a14c911320fffc07eba1e` 之间仅摘要不同，采信其已绑定源码树的测试证据，不重复执行完整套件。固定 API 扫描通过（minSdk=33，hits=0）。
+- 原实现 GPU 探针 `SdkSelfSendProbe` 失败：工具调用 `sendMessage` 等待自身所在会话时，当前运行等待工具，队列又等待当前运行结束；观察输出为 `selfSendReturned=false active=true queued=follow-up modelRequests=1 toolStates=[RUNNING]`。探针禁用总时限，在工具空闲超时前观察并清理。
+- 原实现 GPU 探针 `SdkSelectedProviderProbe` 失败：停用明确选中的插件提供商后，输出为 `actual=previous/other fallbackCalls=1 failure=null`，静默调用了之前的模型，违反 DESIGN 第 5 节要求提示用户更换不可用提供商的行为。
+- 修复提交：`f0b46fd0ffa863543c051dbde67de2b804dbb0b3`；对应已跟踪源码树：`a0e3e0b1de1ba3153ab43d52a8a8337b3752068f`。使用已有调用祖先信息与实时账本，在消息入队前拒绝等待祖先工具所在会话；外部调用正常排队。保留不可用插件模型的明确选择，模型恢复前返回现有配置错误，用户仍可明确选择其他模型。新增 5 项正式回归，并将原停用回归中的静默回退预期改为断言不可用与保留选择；同步 API 文档，无 SDK 公开 ABI、依赖、时限或受保护文件改动。
+- 修复后通过既定 GPU 入口执行 `:app:testDebugUnitTest --tests '*SdkSelfSendProbe*' --tests '*SdkSelectedProviderProbe*' --tests '*ChatSdkSessionReentrancyTest*' --tests '*PluginModelAvailabilityTest*' --tests '*SdkRegistrationLifecycleTest*' --tests '*ChatSessionOwnerTest.sdk*' --tests '*SubagentModelSelectionTest*' --tests '*HookSubagentRegressionTest*'`：`TEST_HOST=gpu GRADLE_EXIT=0 TESTS total=24 failed=0`。自等待探针输出 `selfSendReturned=true queued=null`；模型探针输出 `actual=null/null fallbackCalls=0 failure=ProviderSettingsException`。正式回归进一步验证直接及子工具调用都完整结束且实际退出、外部消息排队/取消/保留，以及冷启动元数据加载和模型下架后的选择行为。
+- 两个 Probe 文件仅留未跟踪，未进入提交；原始输出保留在审核工具记录中，Git 中仅本摘要。后续仅更新本摘要，未重跑已采信的完整测试。
+- 本轮未生成 APK、未操作手机或模拟器，视觉未验证。历史 `14347dd6` 的卸载超时及 `VERIFY_S1_EXIT=1`、签名检查跳过仍保留，不视为已通过。最终提交的 CI、卸载/重启删除/回滚/回滚入口消失模拟器回归及签名检查仍由外层脚本执行，旧提交或旧 APK 结果不能代替。
+
+## 本轮写手验证（保留原提交绑定）
 
 - Implementation commit: `dd80eee6410d0a266c6a14c911320fffc07eba1e`
 - Tested tree: `5430040824409fa7ef4f00d6cd4977ed063707d8`; archive SHA256: `0a226ec4ba39cb4b93417776e19776f596d2a118b9dbfe53192815ecd979cfb9`.
