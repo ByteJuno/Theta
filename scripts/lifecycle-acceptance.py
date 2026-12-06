@@ -328,7 +328,7 @@ def responsive_while_blocked(flavor, end_marker):
 
 
 def uninstall(clear=False, check_page=True):
-    tap("Uninstall Fixture")
+    em.tap_plugin_action("Fixture", "Uninstall")
     text("Uninstall Fixture?")
     if clear:
         nodes = em.screen()
@@ -546,7 +546,7 @@ def rolled_back(flavor):
     page("normalV1", 1)
     require(not events(flavor), "Broken update executed after rollback")
     back()
-    absent("Roll back Fixture")
+    em.assert_plugin_action_absent("Fixture", "Roll back")
 
 
 def rollback_failed_update(host, apks, flavor):
@@ -589,7 +589,7 @@ def rollback_manual(host, apks):
     page("normalV2", 1)
     increment(2)
     back()
-    tap("Roll back Fixture")
+    em.tap_plugin_action("Fixture", "Roll back")
     tap("Confirm rollback")
     text("Rollback scheduled; restart required")
     absent("Fixture page")

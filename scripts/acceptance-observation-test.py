@@ -387,6 +387,135 @@ class LifecycleSearch(unittest.TestCase):
         self.assertIn('disk unavailable', errors[0])
 
 
+class PluginActionMenus(unittest.TestCase):
+    def menu_path(self, *, runner=None, name='Probe', action='Uninstall', duplicate=False,
+                  disabled=False, clipped=False, missing=False, missing_action=False):
+        runner = em if runner is None else runner
+        state = {'clock': 0, 'opened': False, 'taps': [], 'swipes': []}
+
+        def screen():
+            root = ET.Element('node', bounds='[0,0][1080,2340]')
+            if state['opened']:
+                label = f'{action} {name} other' if missing_action else f'{action} {name}'
+                ET.SubElement(root, 'node', text=label, bounds='[600,400][1000,460]')
+            else:
+                body = ET.SubElement(root, 'node', bounds='[0,200][1080,2200]', scrollable='true')
+                # Similar labels and another plugin must never select the wrong menu.
+                ET.SubElement(body, 'node', {'content-desc': 'More actions for Hello',
+                    'bounds': '[900,300][1000,360]'})
+                ET.SubElement(body, 'node', text=f'More actions for {name}', bounds='[0,400][400,460]')
+                if not missing:
+                    for _ in range(2 if duplicate else 1):
+                        ET.SubElement(body, 'node', {'content-desc': f'More actions for {name}',
+                            'enabled': 'false' if disabled else 'true',
+                            'bounds': '[900,2200][1000,2260]' if clipped else '[900,500][1000,560]'})
+            return list(root.iter('node'))
+
+        def adb(*args, **kwargs):
+            if args[:3] == ('shell', 'input', 'tap'):
+                point = tuple(map(int, args[3:]))
+                state['taps'].append(point)
+                if point == (950, 530):
+                    state['opened'] = True
+            elif args[:3] == ('shell', 'input', 'swipe'):
+                self.assertFalse(state['opened'], 'Never swipe outside a dropdown')
+                state['swipes'].append(args[3:])
+            else:
+                raise AssertionError(args)
+            return ''
+
+        def sleep(seconds):
+            state['clock'] += seconds
+
+        with tempfile.TemporaryDirectory() as output, patch.object(runner, 'OUTPUT', Path(output)), \
+                patch.object(runner, 'screen', side_effect=screen), patch.object(runner, 'adb', side_effect=adb), \
+                patch.object(runner, 'crashed', return_value=False), patch.object(runner, 'TIMEOUT', 4), \
+                patch.object(runner.time, 'monotonic', side_effect=lambda: state['clock']), \
+                patch.object(runner.time, 'sleep', side_effect=sleep):
+            try:
+                runner.tap_plugin_action(name, action)
+            except runner.TestFailure as error:
+                state['error'] = str(error)
+                trace = Path(output) / 'search.json'
+                if trace.exists():
+                    state['trace'] = json.loads(trace.read_text(encoding='utf-8'))
+        return state
+
+    def test_uninstall_and_rollback_open_exact_plugin_menu_before_action(self):
+        for runner, name in ((em, 'Probe'), (lc.em, 'Fixture')):
+            for action in ('Uninstall', 'Roll back'):
+                with self.subTest(runner=runner.__name__, action=action):
+                    state = self.menu_path(runner=runner, name=name, action=action)
+                    self.assertNotIn('error', state)
+                    self.assertEqual([(950, 530), (800, 430)], state['taps'])
+                    self.assertEqual([], state['swipes'])
+
+    def test_duplicate_menu_never_selects_either_plugin(self):
+        state = self.menu_path(duplicate=True)
+        self.assertIn('Ambiguous', state.get('error', ''))
+        self.assertEqual([], state['taps'])
+
+    def test_missing_action_never_swipes_or_taps_similar_menu_item(self):
+        state = self.menu_path(missing_action=True)
+        self.assertIn('timed out', state.get('error', ''))
+        self.assertEqual([(950, 530)], state['taps'])
+        self.assertEqual([], state['swipes'])
+        self.assertLessEqual(state['clock'], 4)
+
+    def test_menu_label_matches_host_resource(self):
+        resources = ET.parse(ROOT / 'app/src/main/res/values/ui_audit_polish_strings.xml').getroot()
+        label = next(n.text for n in resources if n.get('name') == 'plugin_more_actions')
+        with patch.object(em, 'wait_for', return_value=ET.Element('node', bounds='[0,0][48,48]')) as wait, \
+                patch.object(em, 'tap'):
+            em.open_plugin_actions('Fixture')
+        predicate = wait.call_args.args[1]
+        self.assertTrue(predicate(label.replace('%1$s', 'Fixture')))
+        self.assertFalse(predicate(label.replace('%1$s', 'Hello')))
+        self.assertEqual('content-desc', wait.call_args.kwargs['attribute'])
+
+    def test_lifecycle_uninstall_and_completed_rollback_use_menu_contract(self):
+        with patch.object(lc.em, 'tap_plugin_action') as action, patch.object(lc, 'tap') as tap, \
+                patch.object(lc, 'text'), patch.object(lc, 'absent'):
+            lc.uninstall()
+        action.assert_called_once_with('Fixture', 'Uninstall')
+        tap.assert_called_once_with('Confirm uninstall')
+        with patch.object(lc, 'diagnostic'), patch.object(lc, 'page'), patch.object(lc, 'events', return_value=[]), \
+                patch.object(lc, 'back'), patch.object(lc.em, 'assert_plugin_action_absent') as absent:
+            lc.rolled_back('normalV2')
+        absent.assert_called_once_with('Fixture', 'Roll back')
+
+    def test_missing_disabled_or_clipped_menu_keeps_deadline_and_never_taps(self):
+        for reason in ('missing', 'disabled', 'clipped'):
+            with self.subTest(reason=reason):
+                state = self.menu_path(**{reason: True})
+                self.assertIn('timed out', state.get('error', ''))
+                self.assertEqual([], state['taps'])
+                self.assertLessEqual(state['clock'], 4)
+                self.assertTrue(any('content-desc' in n for o in state['trace']['observations'] for n in o['nodes']))
+
+    def test_absent_rollback_inspects_open_menu_and_closes_it(self):
+        for present in (False, True):
+            nodes = [ET.Element('node', text='Uninstall Fixture')]
+            if present:
+                nodes.append(ET.Element('node', text='Roll back Fixture'))
+            with self.subTest(present=present), patch.object(lc.em, 'open_plugin_actions') as opened, \
+                    patch.object(lc.em, 'wait_for'), patch.object(lc.em, 'screen', return_value=nodes), \
+                    patch.object(lc.em, 'adb') as adb:
+                if present:
+                    with self.assertRaisesRegex(lc.em.TestFailure, 'Roll back Fixture'):
+                        lc.em.assert_plugin_action_absent('Fixture', 'Roll back')
+                else:
+                    lc.em.assert_plugin_action_absent('Fixture', 'Roll back')
+                opened.assert_called_once_with('Fixture')
+                adb.assert_called_once_with('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+
+    def test_absence_cannot_pass_if_menu_disappeared(self):
+        with patch.object(em, 'open_plugin_actions'), patch.object(em, 'wait_for'), \
+                patch.object(em, 'screen', return_value=[]), patch.object(em, 'adb'):
+            with self.assertRaisesRegex(em.TestFailure, 'menu'):
+                em.assert_plugin_action_absent('Fixture', 'Roll back')
+
+
 class Observations(unittest.TestCase):
     def recovery_search(self, *, initial=0, target=True, absent=False):
         # Model disjoint endpoint views from PR187's failure. The 3x fling gain
@@ -551,9 +680,11 @@ class Observations(unittest.TestCase):
             return ET.Element('node', text='PASS 18/18')
         with patch.object(em, 'adb', return_value='onDisable\ncleanup:second\ncleanup:first'), patch.object(em, 'install_plugin'), \
                 patch.object(em, 'tap_card'), patch.object(em, 'tap_text'), patch.object(em, 'open_plugins'), \
+                patch.object(em, 'tap_plugin_action') as action, \
                 patch.object(em, 'absent'), patch.object(em, 'wait_for', side_effect=waiting):
             with self.assertRaises(ReachedRestore):
                 em.run('host.apk', 'probe.apk', 'hello.apk')
+        action.assert_called_once_with('Probe', 'Uninstall')
 
     def rejection(self, text):
         run = sig.Acceptance.__new__(sig.Acceptance)
