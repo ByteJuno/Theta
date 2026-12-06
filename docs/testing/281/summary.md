@@ -1,3 +1,22 @@
+# Issue #281 / PR #295 current validation
+
+- Implementation commit: `dd80eee6410d0a266c6a14c911320fffc07eba1e`
+- Tested tree: `5430040824409fa7ef4f00d6cd4977ed063707d8`; archive SHA256: `0a226ec4ba39cb4b93417776e19776f596d2a118b9dbfe53192815ecd979cfb9`.
+- Base main: `3a2c3e6dd38e98e1d738b4360c87ba127920954c`; returned head: `14347dd60abec1fcc3944e6b8fedbb20ffaaaa59`; RETURN cursor: `IC_kwDOVkrS_s8AAAABvD2BSA`.
+- Reviewer replay callback fix `6f7f502d5db6d649923662e26b2590d47ba7442d` and evidence commit `14347dd60abec1fcc3944e6b8fedbb20ffaaaa59` fast-forwarded before work. Both remote branch and main are ancestors, verified again before commit.
+- Return diagnosis: reviewer run `20261206-061717` reached the final uninstall step after plugin installation, 18/18 checks, disable/restart/recovery. Screenshot shows the Probe overflow button. Current `PluginPackageCards.kt` places uninstall/rollback in that dropdown, while acceptance searched the collapsed list for those actions. VERIFY_S1_EXIT=1; signatures skipped. Original log, screenshot, crash/search evidence retained outside Git.
+- Fixed emulator and lifecycle acceptance to open the exact named plugin menu by content description, then select the exact action without swiping the dropdown. Duplicate menus fail; disabled/clipped controls are not tapped. Rollback absence opens the menu and confirms it is present before checking, then closes it. Existing lifecycle/data/restart assertions and timeouts retained. No protected or app production files modified.
+- Original returned-head caller reproduced the timeout on a deterministic collapsed-menu fixture. Initial new-test missing-helper errors and the intermediate fixture adaptation error are retained as development failures, not device evidence.
+- Python acceptance observation regressions: 66/66 passed on Windows and Linux, including 8 new tests. Coverage includes both runners, exact uninstall/rollback paths, missing/ambiguous/disabled/clipped controls, no dropdown swiping, exact current resource label, lifecycle integration, and non-vacuous rollback absence. Deterministic IO tests do not claim device success.
+- Complete Linux preflight: app 1535 tests (skipped 0), agent-core 803 tests (skipped 0), zero failures/errors. Fresh execution app=True, agent-core=False. Resource verification, storage fixture checks and lint passed; lint severities {'Warning': 203, 'Hint': 1}. Strict configuration cache; 567.9 seconds. Linux archive and committed tree match. Actual-origin/main local static preflight and diff check passed immediately before commit.
+- APK SHA: 未生成。
+- Limitations: 本轮仅修改验收脚本及其正式测试，未生成新 APK、未操作手机或模拟器，视觉未验证。已查看的截图属于返回 head 14347dd60abec1fcc3944e6b8fedbb20ffaaaa59 的失败现场，不作为新实现设备通过证据。脚本测试使用确定性 XML/时钟/ADB 替身，验证查找与操作路径，不证明设备卸载或回滚成功。独立审核端仍须用新提交复测卸载、重启后删除、回滚及回滚入口消失，并执行规定的最终模拟器回归和签名检查。本轮未重跑 R8、SDK Maven 发布、API 1 免重编链接、verify-plugins.sh、paired-keep-size 或 API33/真机验收。返回 head 的远端 build=CANCELLED、paired-keep-size=SUCCESS；新提交 CI 尚待发布后执行。
+- Evidence directory: `E:\Desktop\AI研究\theta-auto-loop\event-runs\cb332719-c8db-4713-a7d7-d1b708b021f2`. Publisher owns the unique summary commit; writer commits only the three verified script/test files.
+
+## Earlier evidence, retaining original commit bindings
+
+The following prior summary is historical and does not assert that old APK/device results apply to this implementation.
+
 # Issue #281 / PR #295 validation
 
 - Implementation commit: `47c4767fe7beeb4aa5e28cf9d49ddc602e09bcae`
