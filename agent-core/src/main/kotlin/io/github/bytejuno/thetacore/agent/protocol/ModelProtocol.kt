@@ -11,6 +11,8 @@ interface ModelProvider {
      * ModelTarget.id must uniquely version those settings. Never include authentication material. */
     fun contextConfigurationKey(): String = ""
     fun executionMode(request: ChatRequest): ModelExecutionMode = ModelExecutionMode.MAY_EXECUTE_SERVER_TOOLS
+    /** Suspendable admission boundary for adapters which must isolate external callbacks. */
+    suspend fun resolveExecutionMode(request: ChatRequest): ModelExecutionMode = executionMode(request)
     fun canReplay(data: ReplayData, targetModel: String): Boolean = false
     fun canReplayMessage(message: Message, targetModel: String): Boolean =
         message.parts.all { part ->

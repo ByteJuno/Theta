@@ -39,7 +39,6 @@ import io.github.bytejuno.thetacore.sdk.protocol.Credentials as SdkCredentials
 import io.github.bytejuno.thetacore.sdk.protocol.MediaKind as SdkMediaKind
 import io.github.bytejuno.thetacore.sdk.protocol.Message as SdkMessage
 import io.github.bytejuno.thetacore.sdk.protocol.ModelEvent as SdkModelEvent
-import io.github.bytejuno.thetacore.sdk.protocol.ModelExecutionMode as SdkExecutionMode
 import io.github.bytejuno.thetacore.sdk.protocol.ModelInfo as SdkModelInfo
 import io.github.bytejuno.thetacore.sdk.protocol.ModelProvider as SdkModelProvider
 import io.github.bytejuno.thetacore.sdk.protocol.ReplayData as SdkReplayData
@@ -58,6 +57,7 @@ import io.github.bytejuno.thetacore.sdk.protocol.textPart as sdkTextPart
 import io.github.bytejuno.thetacore.sdk.protocol.toolCallPart as sdkToolCallPart
 import io.github.bytejuno.thetacore.sdk.protocol.toolResultPart as sdkToolResultPart
 import java.util.UUID
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.transform
 
@@ -205,7 +205,7 @@ internal object SdkProtocolBridge {
             requestId = base.requestId
             system = if (patch.hasSystem) patch.system else base.system
             messages = patch.messages?.map { toProtoMessage(it, existingBindings) } ?: base.messages
-            tools = patch.tools?.map { protoModelTool(it.name, it.description, it.inputSchema) } ?: base.tools
+            tools = patch.tools?.map { protoModelTool(it.name, it.description, freezeHookJson(it.inputSchema) as kotlinx.serialization.json.JsonObject) } ?: base.tools
             toolChoice = patch.toolChoice?.let { choice ->
                 when (choice) {
                     SdkToolChoice.Auto -> ProtoToolChoice.Auto
@@ -221,7 +221,7 @@ internal object SdkProtocolBridge {
             topP = if (patch.hasTopP) patch.topP else base.topP
             stopSequences = patch.stopSequences ?: base.stopSequences
             responseSchema = base.responseSchema
-            extraBody = patch.extraBody ?: base.extraBody
+            extraBody = patch.extraBody?.let { freezeHookJson(it) as kotlinx.serialization.json.JsonObject } ?: base.extraBody
         }.also { io.github.bytejuno.thetacore.agent.run.validateHistory(it.messages) }
     }
 
@@ -276,15 +276,28 @@ internal class SdkModelProviderBridge(
     private val modelsById: Map<String, SdkModelInfo> = emptyMap(),
     @Suppress("unused") private val mediaReader: MediaContentReader? = null,
     private val extensionId: String = delegate.id,
+    private val callbackPool: PluginWorkerPool = PluginWorkerPools.enable,
+    private val callbackTimeoutMillis: Long = 5_000,
 ) : ProtoModelProvider {
+
+    init { require(callbackTimeoutMillis in 1..5_000) }
 
     override fun contextConfigurationKey(): String = "plugin:$pluginId/$extensionId"
 
-    override fun executionMode(request: ProtoChatRequest): ProtoExecutionMode {
-        val sdkMode = runCatching {
-            delegate.executionMode(SdkProtocolBridge.toSdkChatRequest(request))
-        }.getOrDefault(SdkExecutionMode.MAY_EXECUTE_SERVER_TOOLS)
-        return ProtoExecutionMode.valueOf(sdkMode.name)
+    override suspend fun resolveExecutionMode(request: ProtoChatRequest): ProtoExecutionMode {
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        val worker = PluginWorker("theta-provider-mode", callbackPool) {
+            ProtoExecutionMode.valueOf(delegate.executionMode(SdkProtocolBridge.toSdkChatRequest(request)).name)
+        }
+        var finished = false
+        try {
+            val outcome = worker.await(callbackTimeoutMillis) ?: error("Provider execution mode timed out")
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            finished = true
+            return outcome.getOrThrow()
+        } finally {
+            if (!finished) PluginWorker("theta-cancel-provider-mode", PluginWorkerPools.cleanup) { worker.cancel() }
+        }
     }
 
     override fun canReplay(data: ProtoReplayData, targetModel: String): Boolean =

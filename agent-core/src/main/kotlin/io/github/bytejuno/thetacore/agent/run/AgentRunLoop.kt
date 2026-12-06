@@ -606,7 +606,7 @@ class AgentRunLoop(
             // PAUSED confirms an open server loop even if the request was initially
             // classified as generation-only. Its continuation must not be retried blindly.
             val mode = if (serverLoopOpen) ModelExecutionMode.MAY_EXECUTE_SERVER_TOOLS
-                else target.provider.executionMode(request) // freeze BEFORE submission, including extraBody
+                else target.provider.resolveExecutionMode(request) // freeze BEFORE submission, including extraBody
             val admittedToolNames = target.provider.toolNamesForExecution(request).toSet()
             val reducer = ModelEventReducer(target.id, request.requestId)
             beforeModelSubmit()

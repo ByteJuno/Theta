@@ -144,7 +144,9 @@ internal class PluginManager(context: Context,
 
     internal fun activeAgentHooks(): List<BoundAgentHook> =
         if (isSafeMode) emptyList()
-        else plugins.flatMap { plugin -> plugin.agentHooks.map { BoundAgentHook(plugin.manifest.id, it) } }
+        else plugins.flatMap { plugin ->
+            plugin.runtime?.takeIf { it.active && !it.context.faults.hasFault() }?.context?.activeAgentHooks.orEmpty()
+        }
 
     internal fun activeModelProviders(): List<io.github.bytejuno.thetacore.provider.BoundModelProvider> =
         if (isSafeMode) emptyList()
@@ -1286,6 +1288,8 @@ internal class HostPluginContext(
     override val secrets: PluginSecrets get() = settings.secrets
     @Volatile private var extensionsActive = false
     @Volatile private var registeredModelProviders = emptyList<io.github.bytejuno.thetacore.provider.BoundModelProvider>()
+    @Volatile private var registeredAgentHooks = emptyList<BoundAgentHook>()
+    internal val activeAgentHooks get() = if (extensionsActive) registeredAgentHooks else emptyList()
     internal val activeModelProviders get() = if (extensionsActive) registeredModelProviders else emptyList()
     private val entryAttempts = IdentityHashMap<EntryAdapter, PluginEntryRuntime>()
     private val calls = IdentityHashMap<PluginInvocation, Tool>()
@@ -1315,6 +1319,9 @@ internal class HostPluginContext(
     private fun publicationSnapshot(): List<Extension> = publication.current()
     val outputBinding = outputRouter?.binding(pluginId) { error -> faults.report(error) }
     private val registrations = PluginRegistrations.tracked<Extension>(publication::update) { entries, closed ->
+        registeredAgentHooks = if (closed) emptyList() else entries.mapNotNull { entry ->
+            (entry.value as? AgentHook)?.let { BoundAgentHook(pluginId, it, entry.id) }
+        }
         registeredModelProviders = if (closed) emptyList() else entries.mapNotNull { entry ->
             (entry.value as? SdkModelProvider)?.let {
                 io.github.bytejuno.thetacore.provider.BoundModelProvider(pluginId, it, this, entry.registrationId, entry.id)

@@ -182,23 +182,26 @@ internal class SubagentTemplateTool(
 ) : Tool {
     // Captured while registration reads spec on the bounded metadata worker. The host
     // orchestration coroutine must never invoke plugin template getters.
-    private data class TemplateSnapshot(val id: String, val name: String, val description: String,
-        val system: String, val provider: String?, val model: String?, val tools: Set<String>?,
-        val reasoning: String?, val steps: Int?)
+    private data class TemplateSnapshot(override val id: String, override val displayName: String,
+        override val description: String, override val systemPrompt: String,
+        override val preferredProviderId: String?, override val preferredModelId: String?,
+        override val allowedTools: Set<String>?, override val reasoningLevel: String?,
+        override val maxSteps: Int?) : SubagentTemplate
     private val captured by lazy { TemplateSnapshot(template.id, template.displayName, template.description,
         template.systemPrompt, template.preferredProviderId, template.preferredModelId,
-        template.allowedTools?.toSet(), template.reasoningLevel, template.maxSteps) }
+        template.allowedTools?.let { java.util.Collections.unmodifiableSet(LinkedHashSet(it)) }, template.reasoningLevel, template.maxSteps) }
+    fun frozenTemplate(): SubagentTemplate = captured
     override val id: String get() = captured.id
 
     override val spec: ToolSpec by lazy { ToolSpec(
         name = "subagent_${captured.id}",
-        description = "${captured.name}: ${captured.description}",
+        description = "${captured.displayName}: ${captured.description}",
         inputSchema = buildJsonObject {
             put("type", "object")
             putJsonObject("properties") {
                 putJsonObject("prompt") {
                     put("type", "string")
-                    put("description", "Task instructions for subagent ${captured.name}.")
+                    put("description", "Task instructions for subagent ${captured.displayName}.")
                 }
                 putJsonObject("max_steps") {
                     put("type", "integer")
@@ -230,12 +233,12 @@ internal class SubagentTemplateTool(
         }
         val req = subagentTask(prompt) {
             templateId = captured.id
-            systemPrompt = captured.system
-            providerId = captured.provider
-            modelId = captured.model
-            allowedTools = captured.tools
-            reasoningLevel = captured.reasoning
-            maxSteps = args["max_steps"]?.jsonPrimitive?.intOrNull ?: captured.steps
+            systemPrompt = captured.systemPrompt
+            providerId = captured.preferredProviderId
+            modelId = captured.preferredModelId
+            allowedTools = captured.allowedTools
+            reasoningLevel = captured.reasoningLevel
+            maxSteps = args["max_steps"]?.jsonPrimitive?.intOrNull ?: captured.maxSteps
             parentSessionId = env.sessionId
             inputBlobs = parseBlobs(args["input_blobs"] as? JsonArray)
         }
@@ -309,6 +312,7 @@ internal class PluginSubagentBridge(
         var templates: List<RegisteredExtension<SubagentTemplate>> = emptyList(),
         val registeredIds: MutableMap<String, Long> = linkedMapOf(),
         val registrations: MutableMap<String, Any> = linkedMapOf(),
+        val frozenTemplates: MutableMap<String, SubagentTemplate> = linkedMapOf(),
         val jobs: MutableMap<Long, Job> = linkedMapOf(),
     )
 
@@ -378,7 +382,7 @@ internal class PluginSubagentBridge(
                 val registration = binding.registrations[entry.id] ?: return@mapNotNull null
                 if (binding.registeredIds[entry.id] == entry.registrationId &&
                     catalog?.ownsSubagent(entry.id, binding.pluginId, registration) == true)
-                    BoundSubagentTemplate(binding.pluginId, entry.value, entry.id) else null
+                    binding.frozenTemplates[entry.id]?.let { BoundSubagentTemplate(binding.pluginId, it, entry.id) } else null
             } }
     }
 
@@ -391,6 +395,7 @@ internal class PluginSubagentBridge(
         binding.jobs.clear()
         binding.registeredIds.clear()
         binding.registrations.clear()
+        binding.frozenTemplates.clear()
         binding.templates = emptyList()
     }
 
@@ -399,6 +404,7 @@ internal class PluginSubagentBridge(
         val desired = binding.templates.associateBy { it.id }
         val removed = binding.registeredIds.filter { (id, registration) -> desired[id]?.registrationId != registration }.keys
         removed.forEach { id ->
+            binding.frozenTemplates.remove(id)
             binding.registeredIds.remove(id)?.let { binding.jobs.remove(it)?.cancel() }
             binding.registrations.remove(id)?.let { target.revokeSubagent(id, binding.pluginId, it) }
         }
@@ -430,7 +436,9 @@ internal class PluginSubagentBridge(
                                     if (plugins[binding.pluginId] !== binding || binding.closed || !binding.active ||
                                         catalog !== target || binding.registeredIds[templateId] != entry.registrationId ||
                                         binding.templates.none { it.id == templateId && it.registrationId == entry.registrationId }) null
-                                    else install()
+                                    else install().also {
+                                        binding.frozenTemplates[templateId] = tool.frozenTemplate()
+                                    }
                                 }
                             }
                             return@launch
@@ -445,6 +453,7 @@ internal class PluginSubagentBridge(
                                 if (binding.registeredIds[templateId] == entry.registrationId) {
                                     binding.registeredIds.remove(templateId)
                                     binding.registrations.remove(templateId)
+                                    binding.frozenTemplates.remove(templateId)
                                 }
                             }
                             onRegistrationError(binding.pluginId, templateId, error)

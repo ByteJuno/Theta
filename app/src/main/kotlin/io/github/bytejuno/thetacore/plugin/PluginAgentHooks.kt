@@ -30,6 +30,7 @@ import kotlinx.serialization.json.jsonObject
 internal data class BoundAgentHook(
     val pluginId: String,
     val hook: AgentHook,
+    val registeredId: String? = null,
 )
 
 /**
@@ -45,6 +46,9 @@ internal class HostAgentHookRegistry(
     private val timeoutMillis: Long = 5_000,
     private val onHookError: (pluginId: String, hookId: String, error: Throwable) -> Unit = { _, _, _ -> },
 ) : AgentRunHooks {
+    init { require(timeoutMillis in 1..5_000) }
+
+    internal data class FrozenHook(val pluginId: String, val hook: AgentHook, val id: String, val priority: Int)
 
     private suspend fun <T> invokeHook(action: suspend () -> T): T {
         val ancestry = currentCoroutineContext()[ToolCallAncestry] ?: ToolCallAncestry()
@@ -62,6 +66,7 @@ internal class HostAgentHookRegistry(
                 var finished = false
                 try {
                     val result = worker.await(timeoutMillis) ?: error("Agent hook timed out")
+                    ensureActive()
                     finished = true
                     result.getOrThrow()
                 } finally {
@@ -71,18 +76,25 @@ internal class HostAgentHookRegistry(
         }
     }
 
-    fun activeHooks(): List<BoundAgentHook> {
+    suspend fun activeHooks(): List<FrozenHook> {
         if (isRecoveryMode()) return emptyList()
-        return provider()
-            .sortedWith(
-                compareByDescending<BoundAgentHook> { it.hook.priority }
-                    .thenBy { it.pluginId }
-                    .thenBy { it.hook.id },
-            )
+        val captured = mutableListOf<FrozenHook>()
+        for (bound in provider()) {
+            try {
+                captured += invokeHook {
+                    FrozenHook(bound.pluginId, bound.hook, bound.registeredId ?: bound.hook.id, bound.hook.priority)
+                }
+            } catch (error: Throwable) {
+                currentCoroutineContext().ensureActive()
+                onHookError(bound.pluginId, bound.registeredId ?: "<unavailable>", error)
+            }
+        }
+        return captured.sortedWith(compareByDescending<FrozenHook> { it.priority }
+            .thenBy { it.pluginId }.thenBy { it.id })
     }
 
     override val hasCompactionHook: Boolean
-        get() = activeHooks().isNotEmpty()
+        get() = !isRecoveryMode() && provider().isNotEmpty()
 
     override suspend fun beforeModelRequest(
         identity: RunIdentity,
@@ -90,28 +102,20 @@ internal class HostAgentHookRegistry(
         request: ChatRequest,
     ): ChatRequest {
         var current = request
-        for ((pluginId, hook) in activeHooks()) {
+        for ((pluginId, hook, hookId) in activeHooks()) {
             val ctx = object : ModelRequestHookContext {
                 override val runId: String = identity.runId
                 override val sessionId: String = identity.sessionId
                 override val step: Int = step
                 override val request = SdkProtocolBridge.toSdkChatRequest(current)
             }
-            val patch = try {
-                invokeHook { hook.beforeModelRequest(ctx) }
+            val base = current
+            current = try {
+                invokeHook { hook.beforeModelRequest(ctx)?.let { SdkProtocolBridge.applyPatch(base, it) } ?: base }
             } catch (error: Throwable) {
                 currentCoroutineContext().ensureActive()
-                onHookError(pluginId, hook.id, error)
-                null
-            }
-            if (patch != null) {
-                current = try {
-                    SdkProtocolBridge.applyPatch(current, patch)
-                } catch (error: Throwable) {
-                    currentCoroutineContext().ensureActive()
-                    onHookError(pluginId, hook.id, error)
-                    current
-                }
+                onHookError(pluginId, hookId, error)
+                base
             }
         }
         return current
@@ -130,7 +134,7 @@ internal class HostAgentHookRegistry(
             ?: return ToolHookDecision.Proceed
         var currentArgs = initialArgs
         var rewritten = false
-        for ((pluginId, hook) in hooks) {
+        for ((pluginId, hook, hookId) in hooks) {
             val ctx = object : ToolCallHookContext {
                 override val runId: String = identity.runId
                 override val sessionId: String = identity.sessionId
@@ -140,10 +144,10 @@ internal class HostAgentHookRegistry(
                 override val args: JsonObject = currentArgs
             }
             val decision = try {
-                invokeHook { hook.beforeToolCall(ctx) }
+                invokeHook { freezeDecision(hook.beforeToolCall(ctx)) }
             } catch (error: Throwable) {
                 currentCoroutineContext().ensureActive()
-                onHookError(pluginId, hook.id, error)
+                onHookError(pluginId, hookId, error)
                 ToolCallDecision.Proceed
             }
             when (decision) {
@@ -185,7 +189,7 @@ internal class HostAgentHookRegistry(
             isError = result.isError,
             effect = result.effect?.let { ToolEffect.valueOf(it.name) },
         )
-        for ((pluginId, hook) in hooks) {
+        for ((pluginId, hook, hookId) in hooks) {
             val ctx = object : ToolResultHookContext {
                 override val runId: String = identity.runId
                 override val sessionId: String = identity.sessionId
@@ -196,10 +200,10 @@ internal class HostAgentHookRegistry(
                 override val result: ToolResult = currentSdk
             }
             val updated = try {
-                invokeHook { hook.afterToolCall(ctx) }
+                invokeHook { hook.afterToolCall(ctx)?.let(::freezeResult) }
             } catch (error: Throwable) {
                 currentCoroutineContext().ensureActive()
-                onHookError(pluginId, hook.id, error)
+                onHookError(pluginId, hookId, error)
                 null
             }
             if (updated != null) {
@@ -231,7 +235,7 @@ internal class HostAgentHookRegistry(
             }
         }
         val sdkMessages = messages.map { SdkProtocolBridge.toSdkMessage(it, toolNames) }
-        for ((pluginId, hook) in hooks) {
+        for ((pluginId, hook, hookId) in hooks) {
             val ctx = object : ContextCompactionHookContext {
                 override val runId: String = identity.runId
                 override val sessionId: String = identity.sessionId
@@ -244,7 +248,7 @@ internal class HostAgentHookRegistry(
                 invokeHook { hook.onCompactContext(ctx) }
             } catch (error: Throwable) {
                 currentCoroutineContext().ensureActive()
-                onHookError(pluginId, hook.id, error)
+                onHookError(pluginId, hookId, error)
                 null
             }
             if (!summary.isNullOrBlank()) return summary
@@ -269,7 +273,7 @@ internal class HostAgentHookRegistry(
             val hooks = activeHooks()
             if (hooks.isEmpty()) return delegate.call(args, env)
             var currentArgs = args
-            for ((pluginId, hook) in hooks) {
+            for ((pluginId, hook, hookId) in hooks) {
                 val ctx = object : ToolCallHookContext {
                     override val runId: String = env.runId
                     override val sessionId: String = env.sessionId
@@ -279,10 +283,10 @@ internal class HostAgentHookRegistry(
                     override val args: JsonObject = currentArgs
                 }
                 val decision = try {
-                    invokeHook { hook.beforeToolCall(ctx) }
+                    invokeHook { freezeDecision(hook.beforeToolCall(ctx)) }
                 } catch (error: Throwable) {
                     currentCoroutineContext().ensureActive()
-                    onHookError(pluginId, hook.id, error)
+                    onHookError(pluginId, hookId, error)
                     ToolCallDecision.Proceed
                 }
                 when (decision) {
@@ -292,7 +296,7 @@ internal class HostAgentHookRegistry(
                 }
             }
             var currentResult = delegate.call(currentArgs, env)
-            for ((pluginId, hook) in hooks) {
+            for ((pluginId, hook, hookId) in hooks) {
                 val ctx = object : ToolResultHookContext {
                     override val runId: String = env.runId
                     override val sessionId: String = env.sessionId
@@ -303,10 +307,10 @@ internal class HostAgentHookRegistry(
                     override val result: ToolResult = currentResult
                 }
                 val rewritten = try {
-                    invokeHook { hook.afterToolCall(ctx) }
+                    invokeHook { hook.afterToolCall(ctx)?.let(::freezeResult) }
                 } catch (error: Throwable) {
                     currentCoroutineContext().ensureActive()
-                    onHookError(pluginId, hook.id, error)
+                    onHookError(pluginId, hookId, error)
                     null
                 }
                 if (rewritten != null) {
@@ -317,3 +321,20 @@ internal class HostAgentHookRegistry(
         }
     }
 }
+
+/** Traverse plugin-backed JSON/decision values before the isolated callback deadline ends. */
+private fun freezeDecision(decision: ToolCallDecision): ToolCallDecision = when (decision) {
+    ToolCallDecision.Proceed -> ToolCallDecision.Proceed
+    is ToolCallDecision.RewriteArgs -> ToolCallDecision.rewriteArgs(freezeHookJson(decision.args).jsonObject)
+    is ToolCallDecision.ShortCircuit -> ToolCallDecision.shortCircuit(freezeResult(decision.result))
+}
+
+private fun freezeResult(result: ToolResult): ToolResult = ToolResult(
+    result.text, result.structured?.let(::freezeHookJson), result.isError, result.effect,
+).withContent(result.content.map { part -> when (part) {
+    is io.github.bytejuno.thetacore.sdk.ToolContent.Text -> part.copy()
+    is io.github.bytejuno.thetacore.sdk.ToolContent.Media -> part.copy()
+} })
+
+internal fun freezeHookJson(value: kotlinx.serialization.json.JsonElement): kotlinx.serialization.json.JsonElement =
+    Json.parseToJsonElement(value.toString())
