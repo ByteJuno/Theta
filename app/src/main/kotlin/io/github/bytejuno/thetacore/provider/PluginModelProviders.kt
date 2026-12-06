@@ -256,14 +256,10 @@ internal class PluginModelProviderRegistry(
 
     fun mergeCatalog(base: ProviderCatalog): ProviderCatalog {
         val pluginConfigured = synchronized(lock) { pruneLocked(); mutableProviders.value }
-        if (pluginConfigured.isEmpty()) return base
         val mergedProviders = base.providers + pluginConfigured
-        val activePlugin = mutableSelection.value?.takeIf { ref ->
-            pluginConfigured.any { p ->
-                p.connection.providerId == ref.providerId && p.models.any { it.modelId == ref.modelId }
-            }
-        }
-        val activeChat = activePlugin ?: base.bindings.activeChatModelRef
+        // Preserve an unavailable selection through disable and metadata refresh. Showing a
+        // previous static binding here would conceal which model the user actually selected.
+        val activeChat = mutableSelection.value ?: base.bindings.activeChatModelRef
         return ProviderCatalog(
             providers = mergedProviders,
             bindings = base.bindings.copy(activeChatModelRef = activeChat),
@@ -278,7 +274,8 @@ internal class PluginModelProviderRegistry(
     fun snapshotForActiveChat(fallback: () -> OpenAiRunSnapshot): OpenAiRunSnapshot {
         val selected = mutableSelection.value
         if (selected != null) {
-            snapshotForModel(selected)?.let { return it }
+            return snapshotForModel(selected)
+                ?: throw ProviderSettingsException(ProviderSettingsException.Failure.NOT_CONFIGURED)
         }
         return fallback()
     }

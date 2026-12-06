@@ -6,6 +6,8 @@ import io.github.bytejuno.thetacore.agent.protocol.mediaPart
 import io.github.bytejuno.thetacore.agent.run.RunIdentity
 import io.github.bytejuno.thetacore.agent.run.SqliteRunHistory
 import io.github.bytejuno.thetacore.agent.run.SubagentOrchestrator
+import io.github.bytejuno.thetacore.agent.run.ToolCallAncestry
+import io.github.bytejuno.thetacore.agent.ledger.InstanceState
 import io.github.bytejuno.thetacore.plugin.HostToolExecutionService
 import io.github.bytejuno.thetacore.plugin.SdkProtocolBridge
 import io.github.bytejuno.thetacore.sdk.SubagentRunResult
@@ -14,6 +16,7 @@ import io.github.bytejuno.thetacore.sdk.protocol.BlobRef
 import io.github.bytejuno.thetacore.sdk.subagentRunResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -46,9 +49,17 @@ internal class ChatSdkSessions(
             mediaPart(kind, SdkProtocolBridge.toProtoBlob(ref))
         }
         val waiter = Pending(session, CompletableDeferred())
+        val ancestry = currentCoroutineContext()[ToolCallAncestry]
         var queueId: String? = null
         try {
             gate.withLock {
+                // An ancestor tool cannot finish while this caller awaits its queued reply.
+                // Use the live ledger rather than the asynchronously refreshed UI records.
+                if (state.value.active) check(ancestry?.anyCall { callId ->
+                    host.ledger.get(callId)?.let { record ->
+                        record.input.sessionId == session && record.instance?.state == InstanceState.UNCONFIRMED
+                    } == true
+                } != true) { "Cannot await a message to a session running an ancestor tool call" }
                 val submission = object : QueuedSessionSubmission {
                     override suspend fun send() {
                         bind(session, text, media)

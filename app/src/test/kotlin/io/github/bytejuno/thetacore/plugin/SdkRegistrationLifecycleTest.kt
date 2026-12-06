@@ -127,8 +127,11 @@ class SdkRegistrationLifecycleTest {
             assertFalse(registry.isPluginProvider(a.providerId))
             assertFalse(registry.mergeCatalog(ProviderCatalog()).providers.any { it.connection.providerId == a.providerId })
             var fallback = false
-            runCatching { registry.snapshotForActiveChat { fallback = true; error("fallback") } }
-            assertTrue(fallback)
+            assertThrows(ProviderSettingsException::class.java) {
+                registry.snapshotForActiveChat { fallback = true; error("fallback") }
+            }
+            assertFalse(fallback)
+            assertEquals(ref, registry.mergeCatalog(ProviderCatalog()).bindings.activeChatModelRef)
             assertThrows(ProviderSettingsException::class.java) { registry.selectPluginModel(ref) }
             release.complete(Unit); old.await()
             await {

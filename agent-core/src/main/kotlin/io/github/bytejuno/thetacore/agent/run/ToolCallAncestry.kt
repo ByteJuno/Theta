@@ -9,5 +9,6 @@ class ToolCallAncestry private constructor(private val calls: Set<String>) : Abs
     constructor() : this(emptySet())
     fun withCall(callId: String): ToolCallAncestry = ToolCallAncestry(calls + callId)
     fun contains(callId: String): Boolean = callId in calls
+    fun anyCall(predicate: (String) -> Boolean): Boolean = calls.any(predicate)
     companion object Key : CoroutineContext.Key<ToolCallAncestry>
 }
