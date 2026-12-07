@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="voice_empty_value"></string>
+    <string name="voice_engines_title">Voice engines</string>
+    <string name="voice_asr_engine">Voice input (ASR)</string>
+    <string name="voice_tts_engine">Read aloud (TTS)</string>
+    <string name="voice_engine_system">System voice engine</string>
+    <string name="voice_engine_openai">OpenAI compatible API</string>
+    <string name="voice_base_url">Base URL</string>
+    <string name="voice_api_key">Voice API key</string>
+    <string name="voice_key_retained">A key is saved. Leave blank to keep it.</string>
+    <string name="voice_clear_key">Clear saved key</string>
+    <string name="voice_key_will_clear">Key will be cleared when saved</string>
+    <string name="voice_no_auth">Connect without an API key</string>
+    <string name="voice_no_auth_hint">Enable only for a gateway that does not require authentication.</string>
+    <string name="voice_asr_model">ASR model (Whisper)</string>
+    <string name="voice_asr_language">ASR language (optional, e.g. zh or en)</string>
+    <string name="voice_tts_model">TTS model</string>
+    <string name="voice_tts_voice">TTS voice</string>
+    <string name="voice_save_config">Save voice configuration</string>
+    <string name="voice_invalid_config">Check the HTTP/HTTPS URL, model, voice and language fields.</string>
+    <string name="voice_config_failed">Voice configuration could not be read or saved.</string>
+    <string name="voice_endpoint_key_changed">The endpoint changed. Enter a new key or explicitly clear the saved key.</string>
+    <string name="voice_key_required">Enter a voice API key, or explicitly enable a gateway without authentication.</string>
+    <string name="voice_auth_failed">Voice authentication failed. Check your voice API key.</string>
+    <string name="voice_remote_failed">The voice request failed. Check the network, endpoint and model, then retry.</string>
+</resources>

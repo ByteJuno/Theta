@@ -45,7 +45,8 @@ internal class Dictation(private val create: () -> DictationBackend, private val
                     if (!result.isNullOrBlank()) append(result)
                 }
             }
-        } catch (_: SecurityException) { fail(R.string.voice_permission) }
+        } catch (failure: VoiceFailure) { fail(failure.resource) }
+        catch (_: SecurityException) { fail(R.string.voice_permission) }
         catch (_: RuntimeException) { fail(R.string.voice_recognizer_missing) }
     }
 

@@ -101,9 +101,12 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
     val strings = uiStrings()
     val context = LocalContext.current.applicationContext
     val outputFactory by rememberUpdatedState(createOutput)
-    val reader = remember(context) { ReplyReader { outputFactory?.invoke() ?: AndroidSpeechOutput(context) } }
+    val remote = remoteVoiceState()
+    val reader = remember(context, if (createOutput == null) remote else null) {
+        ReplyReader { outputFactory?.invoke() ?: voiceSpeechOutput(context, remote) }
+    }
     val previewKey = remember { Any() }
-    ReleaseVoiceOnExit(reader::close)
+    ReleaseVoiceOnExit(reader, reader::close)
     LaunchedEffect(preference?.enabled, preference?.ratePercent) { reader.close() }
     val tokens = LocalThetaThemeTokens.current
     SettingsPage(strings.get(R.string.voice_title), back) {
@@ -170,11 +173,12 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
                     }) {
                         Text(strings.get(if (reader.current != null) R.string.voice_stop_read else R.string.system_settings_voice_preview))
                     }
-                    if (reader.failed) Text(strings.get(R.string.system_settings_voice_unavailable),
+                    if (reader.failed) Text(strings.get(reader.error ?: R.string.system_settings_voice_unavailable),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
             }
         }
+        OpenAiVoiceSettings(remote)
         if (wakeupPreference != null && onWakeupChange != null) {
             val context = LocalContext.current
             var micGranted by remember(context) {
