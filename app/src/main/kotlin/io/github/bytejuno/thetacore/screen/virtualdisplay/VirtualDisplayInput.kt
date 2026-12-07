@@ -11,10 +11,23 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import kotlinx.serialization.json.*
 
+/** AOSP 14+ moved static getInstance()/injectInputEvent onto InputManagerGlobal; 13 uses InputManager. */
+internal fun resolveInputManagerTarget(
+    loader: (String) -> Class<*> = { Class.forName(it) },
+): Pair<Class<*>, Any> {
+    for (name in listOf("android.hardware.input.InputManagerGlobal", "android.hardware.input.InputManager")) {
+        val cls = runCatching { loader(name) }.getOrNull() ?: continue
+        val instance = runCatching { cls.getMethod("getInstance").invoke(null) }.getOrNull() ?: continue
+        return cls to instance
+    }
+    throw VirtualDisplayFailure("UNSUPPORTED_INPUT_SIGNATURE")
+}
+
 @SuppressLint("PrivateApi", "SoonBlockedPrivateApi")
 internal class VirtualDisplayInput {
-    private val type = Class.forName("android.hardware.input.InputManager")
-    private val manager = type.getMethod("getInstance").invoke(null)
+    private val inputTarget = resolveInputManagerTarget()
+    private val type = inputTarget.first
+    private val manager = inputTarget.second
     private val inject = type.getMethod("injectInputEvent", InputEvent::class.java, Int::class.javaPrimitiveType)
     private val display = InputEvent::class.java.getMethod("setDisplayId", Int::class.javaPrimitiveType)
     private val clipboard = VirtualDisplayClipboard(Class.forName("android.content.IClipboard"),

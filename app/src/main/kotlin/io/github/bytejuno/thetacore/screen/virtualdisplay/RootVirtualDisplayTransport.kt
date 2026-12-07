@@ -10,6 +10,39 @@ import java.io.ByteArrayInputStream
 import java.nio.file.Files
 import kotlin.concurrent.thread
 
+internal val VIRTUAL_DISPLAY_APP_PROCESS_ENV_KEYS = listOf(
+    "ANDROID_ROOT",
+    "ANDROID_DATA",
+    "ANDROID_ART_ROOT",
+    "ANDROID_I18N_ROOT",
+    "ANDROID_TZDATA_ROOT",
+    "ANDROID_ASSETS",
+    "ANDROID_STORAGE",
+    "BOOTCLASSPATH",
+    "DEX2OATBOOTCLASSPATH",
+)
+
+/** Pass only allowlisted ART runtime variables needed by app_process inside env -i supervision. */
+internal fun virtualDisplayDaemonCommand(
+    apkPath: String,
+    env: Map<String, String> = System.getenv(),
+): String {
+    val assignments = buildList {
+        for (key in VIRTUAL_DISPLAY_APP_PROCESS_ENV_KEYS) {
+            val value = env[key]?.takeIf { it.isNotEmpty() && '\u0000' !in it }
+                ?: when (key) {
+                    "ANDROID_ROOT" -> "/system"
+                    "ANDROID_DATA" -> "/data"
+                    else -> null
+                }
+            if (value != null) add("$key=${screenShellQuote(value)}")
+        }
+        add("CLASSPATH=${screenShellQuote(apkPath)}")
+    }
+    return "${assignments.joinToString(" ")} app_process /system/bin " +
+        "io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayDaemon"
+}
+
 /** Same process-group receipts as RootBridge. Protocol bytes use stdin/stdout, never argv/logs. */
 internal class RootVirtualDisplayTransport(private val context: Context) : VirtualDisplayTransport {
     override val ready get() = RootRuntime.rootReady
@@ -18,8 +51,7 @@ internal class RootVirtualDisplayTransport(private val context: Context) : Virtu
         currentCoroutineContext().ensureActive()
         val parent = context.noBackupFilesDir.resolve("root-calls").apply { mkdirs() }
         val directory = Files.createTempDirectory(parent.toPath(), "virtual-").toFile()
-        val command = "CLASSPATH=${screenShellQuote(context.applicationInfo.sourceDir)} app_process /system/bin " +
-            "io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayDaemon"
+        val command = virtualDisplayDaemonCommand(context.applicationInfo.sourceDir)
         val builder = ProcessBuilder("su", "-c", rootSupervisorScript(command, directory, interactive = true))
         builder.environment().clear(); builder.environment().putAll(rootProcessEnvironment())
         val process = try { builder.start() } catch (_: Exception) {

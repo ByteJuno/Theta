@@ -43,4 +43,62 @@ class VirtualDisplayClipboardTest {
         assertEquals("UNSUPPORTED_CLIPBOARD_SIGNATURE", error.code)
         assertFalse(error.mayHaveExecuted)
     }
+
+    object FakeInputManagerGlobal {
+        @JvmStatic fun getInstance(): Any = this
+    }
+
+    object FakeLegacyInputManager {
+        @JvmStatic fun getInstance(): Any = this
+    }
+
+    object FakeInputManagerWithoutGetInstance
+
+    @Test fun resolvesInputManagerGlobalBeforeLegacyInputManagerAndFailsClosedIfAbsent() {
+        val global = resolveInputManagerTarget { name ->
+            when (name) {
+                "android.hardware.input.InputManagerGlobal" -> FakeInputManagerGlobal::class.java
+                "android.hardware.input.InputManager" -> FakeInputManagerWithoutGetInstance::class.java
+                else -> throw ClassNotFoundException(name)
+            }
+        }
+        assertEquals(FakeInputManagerGlobal::class.java, global.first)
+        assertSame(FakeInputManagerGlobal, global.second)
+
+        val legacy = resolveInputManagerTarget { name ->
+            when (name) {
+                "android.hardware.input.InputManager" -> FakeLegacyInputManager::class.java
+                else -> throw ClassNotFoundException(name)
+            }
+        }
+        assertEquals(FakeLegacyInputManager::class.java, legacy.first)
+        assertSame(FakeLegacyInputManager, legacy.second)
+
+        val missing = assertThrows(VirtualDisplayFailure::class.java) {
+            resolveInputManagerTarget { throw ClassNotFoundException(it) }
+        }
+        assertEquals("UNSUPPORTED_INPUT_SIGNATURE", missing.code)
+    }
+
+    @Test fun rootDaemonCommandPreservesAllowlistedAndroidRuntimeVarsOnly() {
+        val command = virtualDisplayDaemonCommand(
+            "/data/app/base.apk",
+            mapOf(
+                "ANDROID_ROOT" to "/system",
+                "ANDROID_DATA" to "/data",
+                "BOOTCLASSPATH" to "/apex/com.android.art/javalib/core-oj.jar:/system/framework/framework.jar",
+                "SECRET_TOKEN" to "must-not-leak",
+            ),
+        )
+        assertTrue(command.contains("ANDROID_ROOT='/system'"))
+        assertTrue(command.contains("ANDROID_DATA='/data'"))
+        assertTrue(command.contains("BOOTCLASSPATH='/apex/com.android.art/javalib/core-oj.jar:/system/framework/framework.jar'"))
+        assertTrue(command.contains("CLASSPATH='/data/app/base.apk'"))
+        assertFalse(command.contains("SECRET_TOKEN"))
+        assertFalse(command.contains("must-not-leak"))
+
+        val fallback = virtualDisplayDaemonCommand("/data/app/base.apk", emptyMap())
+        assertTrue(fallback.contains("ANDROID_ROOT='/system'"))
+        assertTrue(fallback.contains("ANDROID_DATA='/data'"))
+    }
 }
