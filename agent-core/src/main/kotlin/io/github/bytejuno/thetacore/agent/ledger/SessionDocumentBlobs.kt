@@ -12,22 +12,40 @@ internal fun createDocumentBlobSchema(db: SQLiteConnection) {
     db.execute("CREATE INDEX document_content_owners ON document_blobs(hash)")
 }
 
+/** Plugin-owned roots share the same verified chunks; they do not create fake chat sessions. */
+internal fun createSdkBlobSchema(db: SQLiteConnection) {
+    db.execute("""CREATE TABLE sdk_blobs (
+        id TEXT PRIMARY KEY NOT NULL, hash TEXT NOT NULL REFERENCES contents(hash), mime TEXT NOT NULL,
+        size INTEGER NOT NULL, chunks_hash TEXT NOT NULL) WITHOUT ROWID""")
+    db.execute("CREATE INDEX sdk_content_owners ON sdk_blobs(hash)")
+}
+
 /** Session-owned roots in the existing chunked BlobStore, independent of tool invocations. */
 class SessionDocumentBlobs(private val database: AgentDatabase) {
     private val db get() = database.connection
 
     fun put(session: String, text: String): BlobRef = database.access {
         require(text.isNotBlank() && text.length <= DocumentLimits.CHARACTERS)
-        val blob = BlobWrite(text.toByteArray(Charsets.UTF_8), "text/plain; charset=utf-8")
+        putBlob(session, BlobWrite(text.toByteArray(Charsets.UTF_8), "text/plain; charset=utf-8"))
+    }
+
+    fun putShared(bytes: ByteArray, mimeType: String): BlobRef = database.access {
+        require(bytes.isNotEmpty() && bytes.size <= 16 * 1024 * 1024)
+        putBlob(null, BlobWrite(bytes, mimeType))
+    }
+
+    private fun putBlob(session: String?, blob: BlobWrite): BlobRef = database.access {
         val ref = blob.ref
-        require(!database.isSessionDeleted(session))
-        require(db.prepare("SELECT 1 FROM sessions WHERE session_id=?").use { it.bindText(1, session); it.step() })
+        if (session != null) {
+            require(!database.isSessionDeleted(session))
+            require(db.prepare("SELECT 1 FROM sessions WHERE session_id=?").use { it.bindText(1, session); it.step() })
+        }
         rejectQuarantined(ref)
         val exists = db.prepare("SELECT 1 FROM contents WHERE hash=?").use { it.bindText(1, ref.contentHash); it.step() }
         // Validate existing bytes BEFORE publication. A rejected import must neither poison
         // unrelated sessions nor roll back durable observation of already-owned damage.
-        val owned = db.prepare("SELECT 1 FROM document_blobs WHERE hash=? UNION ALL SELECT 1 FROM invocation_contents WHERE hash=? LIMIT 1").use {
-            it.bindText(1, ref.contentHash); it.bindText(2, ref.contentHash); it.step()
+        val owned = db.prepare("SELECT 1 FROM document_blobs WHERE hash=? UNION ALL SELECT 1 FROM invocation_contents WHERE hash=? UNION ALL SELECT 1 FROM sdk_blobs WHERE hash=? LIMIT 1").use {
+            it.bindText(1, ref.contentHash); it.bindText(2, ref.contentHash); it.bindText(3, ref.contentHash); it.step()
         }
         if (exists || owned) checkedContent(ref) {
             val digest = MessageDigest.getInstance("SHA-256")
@@ -53,7 +71,10 @@ class SessionDocumentBlobs(private val database: AgentDatabase) {
                     }
                 }
             }
-            db.prepare("INSERT OR IGNORE INTO document_blobs VALUES(?,?,?,?,?,?)").use {
+            if (session == null) db.prepare("INSERT OR IGNORE INTO sdk_blobs VALUES(?,?,?,?,?)").use {
+                it.bindText(1, ref.id); it.bindText(2, ref.contentHash); it.bindText(3, ref.mimeType)
+                it.bindLong(4, ref.sizeBytes); it.bindText(5, requireNotNull(ref.chunksHash)); it.step()
+            } else db.prepare("INSERT OR IGNORE INTO document_blobs VALUES(?,?,?,?,?,?)").use {
                 it.bindText(1, session); it.bindText(2, ref.id); it.bindText(3, ref.contentHash)
                 it.bindText(4, ref.mimeType); it.bindLong(5, ref.sizeBytes); it.bindText(6, requireNotNull(ref.chunksHash)); it.step()
             }
@@ -75,11 +96,11 @@ class SessionDocumentBlobs(private val database: AgentDatabase) {
     }
 
     fun readAny(id: String, offset: Long, limit: Int = 8192): Pair<BlobRef, ByteArray>? = database.access {
-        val ref = db.prepare("SELECT session_id,hash,mime,size,chunks_hash FROM document_blobs WHERE id=? ORDER BY session_id").use {
-            it.bindText(1, id)
+        val ref = db.prepare("SELECT session_id,hash,mime,size,chunks_hash FROM document_blobs WHERE id=? UNION ALL SELECT NULL,hash,mime,size,chunks_hash FROM sdk_blobs WHERE id=? ORDER BY session_id").use {
+            it.bindText(1, id); it.bindText(2, id)
             var found: BlobRef? = null
             while (it.step()) {
-                if (!database.isSessionDeleted(it.getText(0))) {
+                if (it.isNull(0) || !database.isSessionDeleted(it.getText(0))) {
                     found = BlobRef(id, it.getText(2), it.getLong(3), it.getText(1), it.getText(4).takeIf(String::isNotEmpty))
                     break
                 }
@@ -137,8 +158,8 @@ class SessionDocumentBlobs(private val database: AgentDatabase) {
     }
 
     internal fun referenceForHash(hash: String): BlobRef? = database.access {
-        db.prepare("SELECT id,mime,size,chunks_hash FROM document_blobs WHERE hash=? LIMIT 1").use {
-            it.bindText(1, hash)
+        db.prepare("SELECT id,mime,size,chunks_hash FROM document_blobs WHERE hash=? UNION ALL SELECT id,mime,size,chunks_hash FROM sdk_blobs WHERE hash=? LIMIT 1").use {
+            it.bindText(1, hash); it.bindText(2, hash)
             if (it.step()) BlobRef(it.getText(0), it.getText(1), it.getLong(2), hash, it.getText(3).takeIf(String::isNotEmpty)) else null
         }
     }

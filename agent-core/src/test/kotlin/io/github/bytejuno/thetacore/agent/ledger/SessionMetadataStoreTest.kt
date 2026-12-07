@@ -29,11 +29,11 @@ class SessionMetadataStoreTest {
                 db.connection.execute("DROP INDEX sessions_pinned_order")
                 db.connection.execute("ALTER TABLE sessions DROP COLUMN custom_title")
                 db.connection.execute("ALTER TABLE sessions DROP COLUMN pinned")
-                db.connection.execute("PRAGMA user_version=10")
+                db.connection.execute("DROP TABLE sdk_blobs"); db.connection.execute("PRAGMA user_version=10")
             }
         }
         AgentDatabase.open(file,BundledSQLiteDriver()).use { db ->
-            assertEquals(12L,db.connection.longValue("PRAGMA user_version"))
+            assertEquals(AgentDatabase.SCHEMA_VERSION.toLong(),db.connection.longValue("PRAGMA user_version"))
             assertEquals("wal",db.connection.textValue("PRAGMA journal_mode"))
             assertEquals(2L,db.connection.longValue("PRAGMA synchronous"))
             SqliteInvocationStore.open(db).use { assertEquals(records,it.records()) }
@@ -65,12 +65,12 @@ class SessionMetadataStoreTest {
             SessionMetadataStore(db).apply { pin("a", true); rename("a", "old title") }
             db.transaction {
                 removeGroupSchema(db)
-                db.connection.execute("PRAGMA user_version=11")
+                db.connection.execute("DROP TABLE sdk_blobs"); db.connection.execute("PRAGMA user_version=11")
             }
         }
         AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
             val store = SessionMetadataStore(db)
-            assertEquals(12L, db.connection.longValue("PRAGMA user_version"))
+            assertEquals(AgentDatabase.SCHEMA_VERSION.toLong(), db.connection.longValue("PRAGMA user_version"))
             assertEquals(SessionPreview("a", "history a", "old title", true), db.sessionPreview("a"))
             val group = store.createGroup(" Work ", "a")
             assertEquals("Work", group.name)

@@ -50,7 +50,7 @@ class SharedImportPersistenceTest {
             db.transaction {
                 db.connection.execute("DROP TABLE shared_import_receipts")
                 db.connection.execute("INSERT INTO composer_parts VALUES('old','share','request',0,NULL)")
-                db.connection.execute("PRAGMA user_version=9")
+                db.connection.execute("DROP TABLE sdk_blobs"); db.connection.execute("PRAGMA user_version=9")
             }
         }
         AgentDatabase.open(file, driver).use { db ->

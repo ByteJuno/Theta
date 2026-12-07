@@ -4,6 +4,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaPageWindow
 import androidx.compose.animation.AnimatedContent
 import io.github.bytejuno.thetacore.ui.theme.*
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -201,6 +202,93 @@ internal fun ChatComposerSurface(
                 }
             }
             io.github.bytejuno.thetacore.voice.DictationFeedback(dictation)
+            snapshot.pluginNotice?.let { noticeText ->
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = colors.secondaryContainer,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            noticeText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSecondaryContainer,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = actions.dismissPluginNotice) {
+                            Text(strings.get(R.string.chat_close))
+                        }
+                    }
+                }
+            }
+            val slashSuggestions = remember(draft.text, snapshot.slashCommands) {
+                matchSlashSuggestions(draft.text, snapshot.slashCommands)
+            }
+            if (edit && slashSuggestions.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.surfaceContainerHigh,
+                    tonalElevation = 2.dp,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                        Text(
+                            strings.get(R.string.sdk_v2_slash_suggestions_title),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        )
+                        slashSuggestions.take(6).forEach { cmd ->
+                            val labelText = cmd.usageHint?.takeIf { it.isNotBlank() }?.let { hint ->
+                                strings.get(R.string.sdk_v2_slash_command_usage, cmd.name, hint)
+                            } ?: strings.get(R.string.sdk_v2_slash_command_prefix, cmd.name)
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        if (cmd.usageHint.isNullOrBlank()) {
+                                            actions.runSlashCommand(cmd, "")
+                                        } else {
+                                            actions.edit(buildSlashDraftText(cmd))
+                                        }
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
+                                Text(labelText, style = MaterialTheme.typography.labelLarge, color = colors.primary)
+                                if (cmd.description.isNotBlank()) {
+                                    Text(cmd.description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            val actionContext = remember(snapshot, actions) { buildComposerActionContext(snapshot, actions) }
+            val visiblePluginActions = remember(snapshot.composerActions, actionContext) {
+                visibleComposerActions(snapshot.composerActions, actionContext)
+            }
+            if (visiblePluginActions.isNotEmpty()) {
+                LazyRow(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 4.dp)
+                        .semantics { contentDescription = strings.get(R.string.sdk_v2_composer_actions_cd) },
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(visiblePluginActions, key = { it.key }) { bound ->
+                        val pluginAction = bound.action
+                        AssistChip(
+                            onClick = { runCatching { pluginAction.onClick(actionContext) } },
+                            label = { Text(pluginAction.label) },
+                            leadingIcon = { pluginAction.Icon() },
+                        )
+                    }
+                }
+            }
             // IME insets can switch layout while editing. Keep the field and controls mounted.
             Box(Modifier.fillMaxWidth()) {
                 val gap = if (compact) 4.dp else 6.dp

@@ -44,6 +44,8 @@ internal class FrozenToolCatalog(
     private val runs = mutableMapOf<String, Map<String, FrozenDefinition>>()
     private val generations = mutableMapOf<String, Long>()
     private val pluginEpochs = mutableMapOf<String, Long>()
+    private class SubagentOwner(val pluginId: String, val registration: Any)
+    private val subagentOwners = mutableMapOf<String, SubagentOwner>()
     private val pluginFailureWindows = mutableMapOf<String, PluginToolFailureWindow>()
     /** Installed by the process execution owner; runs under the definition gate. */
     var onMcpRevoked: (String) -> Unit = {}
@@ -103,6 +105,53 @@ internal class FrozenToolCatalog(
                 commit = { it() },
             ),
         )
+    }
+
+    suspend fun registerSubagent(
+        templateId: String,
+        ownerId: String,
+        version: String,
+        tool: Tool,
+        registration: Any = tool,
+        begin: (reserve: () -> Long) -> Long? = { it() },
+        commit: (install: () -> FrozenDefinition) -> FrozenDefinition? = { it() },
+    ): FrozenDefinition? {
+        require(validSubagentTemplateId(templateId)) { "Invalid subagent template id" }
+        validateVersion(version)
+        val key = "subagent/$templateId"
+        try {
+            return registerKnownKey(
+                key = key, budgetDomain = ownerId, source = Source.THIRD_PARTY,
+                ownerId = ownerId, version = version, tool = tool, pluginEpoch = null,
+                failureWindow = null, commit = commit,
+                begin = { reserve -> begin { gate.withGate {
+                    val current = subagentOwners[key]
+                    require(current == null || (current.pluginId == ownerId && current.registration === registration)) {
+                        "Subagent template id already registered: $templateId"
+                    }
+                    subagentOwners[key] = SubagentOwner(ownerId, registration)
+                    reserve()
+                } } },
+            ).also { if (it == null) revokeSubagent(templateId, ownerId, registration) }
+        } catch (error: Throwable) {
+            revokeSubagent(templateId, ownerId, registration)
+            throw error
+        }
+    }
+
+    fun ownsSubagent(templateId: String, ownerId: String, registration: Any): Boolean = gate.withGate {
+        val key = "subagent/$templateId"
+        val current = subagentOwners[key]
+        current?.pluginId == ownerId && current.registration === registration && key in entries
+    }
+
+    fun revokeSubagent(templateId: String, ownerId: String, registration: Any) {
+        if (!validSubagentTemplateId(templateId)) return
+        gate.withGate {
+            val key = "subagent/$templateId"
+            val current = subagentOwners[key]
+            if (current?.pluginId == ownerId && current.registration === registration) revoke(key)
+        }
     }
 
     suspend fun registerPlugin(
@@ -238,8 +287,9 @@ internal class FrozenToolCatalog(
         pluginEpoch: Long?,
         failureWindow: PluginToolFailureWindow?,
         commit: (install: () -> FrozenDefinition) -> FrozenDefinition?,
+        begin: (reserve: () -> Long) -> Long? = { it() },
     ): FrozenDefinition? {
-        val generation = gate.withGate {
+        val generation = begin { gate.withGate {
             if (pluginEpoch != null) {
                 check((pluginEpochs[ownerId] ?: 0L) == pluginEpoch) { "Plugin revoked before metadata capture" }
             }
@@ -247,7 +297,7 @@ internal class FrozenToolCatalog(
             generations[key] = next
             gate.beginRefresh(key)
             next
-        }
+        } } ?: return null
         try {
             val captured = CompletableDeferred<ToolSpec>()
             if (isBudgetClosed()) throw IllegalStateException("Metadata budget closed")
@@ -369,6 +419,7 @@ internal class FrozenToolCatalog(
         )
 
     fun revoke(key: String) = gate.withGate {
+        subagentOwners.remove(key)
         generations[key] = (generations[key] ?: 0) + 1
         entries.remove(key)
         gate.uninstall(key)
@@ -384,13 +435,15 @@ internal class FrozenToolCatalog(
         if (!validPluginId(pluginId)) return@withGate
         pluginEpochs[pluginId] = (pluginEpochs[pluginId] ?: 0L) + 1
         val prefix = "$pluginId/"
-        val matchingKeys = (entries.keys + generations.keys)
+        val matchingKeys = (entries.keys + generations.keys + subagentOwners.keys)
             .filter { key ->
                 key.startsWith(prefix) ||
+                    subagentOwners[key]?.pluginId == pluginId ||
                     entries[key]?.definition?.let { it.source == Source.THIRD_PARTY && it.owner == pluginId } == true
             }
             .distinct()
         matchingKeys.forEach { key ->
+            subagentOwners.remove(key)
             generations[key] = (generations[key] ?: 0) + 1
             entries.remove(key)
             gate.uninstall(key)
@@ -402,7 +455,9 @@ internal class FrozenToolCatalog(
             .filter { it.definition.source == Source.THIRD_PARTY && it.definition.owner == pluginId }
             .mapTo(linkedSetOf()) { it.definition.toolKey }
     }
-    fun freeze(runId: String): Map<String, FrozenDefinition> = gate.withGate {
+    fun freeze(runId: String): Map<String, FrozenDefinition> = freezeSubset(runId, null)
+
+    fun freezeSubset(runId: String, allowedToolKeys: Set<String>?): Map<String, FrozenDefinition> = gate.withGate {
         gate.checkFreshness()
         runs[runId]?.let { return@withGate LinkedHashMap(it) }
         // Existing persisted runs MUST reuse their original frozen mapping across restarts,
@@ -410,11 +465,16 @@ internal class FrozenToolCatalog(
         store?.loadRunCatalog(runId)?.let { persisted ->
             return@withGate restoreLocked(runId, persisted)
         }
-        val names = ModelToolNames.allocate(entries.keys)
-        val snapshot = entries.values.map { entry ->
+        val selected = if (allowedToolKeys == null) {
+            entries
+        } else {
+            entries.filterKeys { it in allowedToolKeys }
+        }
+        val names = ModelToolNames.allocate(selected.keys)
+        val snapshot = selected.values.map { entry ->
             approvalPolicy.freezeRisk(entry.definition.copy(modelName = names.getValue(entry.definition.toolKey)))
         }.sortedBy { it.modelName }.associateBy { it.modelName }
-        check(snapshot.size == entries.size) { "Model tool names must be unique" }
+        check(snapshot.size == selected.size) { "Model tool names must be unique" }
         store?.saveRunCatalog(runId, snapshot.values.toList())
         gate.freezeRun(runId, snapshot.values)
         runs[runId] = snapshot

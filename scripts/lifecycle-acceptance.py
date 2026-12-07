@@ -206,7 +206,7 @@ def text(value):
 
 
 def resource_text(key):
-    """Match the exact localized diagnostic, never a generic error fallback."""
+    """Match the exact localized UI text, never a generic fallback."""
     resources = Path(__file__).resolve().parents[1] / "app/src/main/res"
     expected = {next(n.text for n in ET.parse(resources / locale / "strings.xml").getroot()
                      if n.get("name") == key) for locale in ("values", "values-zh")}
@@ -328,7 +328,7 @@ def responsive_while_blocked(flavor, end_marker):
 
 
 def uninstall(clear=False, check_page=True):
-    tap("Uninstall Fixture")
+    em.tap_plugin_action("Fixture", "Uninstall")
     text("Uninstall Fixture?")
     if clear:
         nodes = em.screen()
@@ -546,7 +546,7 @@ def rolled_back(flavor):
     page("normalV1", 1)
     require(not events(flavor), "Broken update executed after rollback")
     back()
-    absent("Roll back Fixture")
+    em.assert_plugin_action_absent("Fixture", "Roll back")
 
 
 def rollback_failed_update(host, apks, flavor):
@@ -589,7 +589,7 @@ def rollback_manual(host, apks):
     page("normalV2", 1)
     increment(2)
     back()
-    tap("Roll back Fixture")
+    em.tap_plugin_action("Fixture", "Roll back")
     tap("Confirm rollback")
     text("Rollback scheduled; restart required")
     absent("Fixture page")
@@ -749,12 +749,12 @@ def data_zip(host, apks):
     APKS.clear()
     APKS["normalV1"] = apks["normalV1"]
     fresh(host)
-    text("No selected data packages")
+    resource_text("no_data_packages")
     clear_logs()
     stage_data(data_archive(1, "Fixture skill one", extra="classes.dex"))
     resource_text("operation_failed")
     diagnostic("code payload rejected", lambda t: "Unsupported data ZIP payload: classes.dex" in t)
-    text("No selected data packages")
+    resource_text("no_data_packages")
     install_data(data_archive(1, "Fixture skill one"), 1)
     data_content("Fixture skill one")
     code_refused()
@@ -773,9 +773,9 @@ def data_zip(host, apks):
     tap("Uninstall data")
     text(f"Uninstall data {DATA_ID}?")
     em.tap(wait("uninstall confirmation", lambda: ([n for n in em.screen() if n.get("text") == "Uninstall data"] or [None])[-1]))
-    text("No selected data packages")
+    resource_text("no_data_packages")
     restart()
-    text("No selected data packages")
+    resource_text("no_data_packages")
     code_refused()  # Ownership survives uninstall and cold start.
 
 

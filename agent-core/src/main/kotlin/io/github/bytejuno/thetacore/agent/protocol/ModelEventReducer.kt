@@ -25,6 +25,7 @@ fun eventSizeBytes(event: ModelEvent): Int {
         is ModelEvent.ReasoningDelta -> listOf(event.text)
         is ModelEvent.ToolCallStart -> listOf(event.wireId, event.name)
         is ModelEvent.ToolCallDelta -> listOf(event.argsFragment)
+        is ModelEvent.MediaPart -> listOf(event.blob.id, event.blob.mimeType)
         is ModelEvent.PartEnd -> listOf(event.replay?.protocol, event.replay?.model, event.replay?.payload)
         is ModelEvent.Finished -> listOf(event.rawReason)
         is ModelEvent.Failed -> listOf(event.error.message, event.error.param)
@@ -63,8 +64,14 @@ enum class HistoryDisposition { DISCARD, KEEP, NEEDS_CANCELLED_NONE_RESULTS }
 
 /** A per-request state machine. The host must persist bindings and perform Schema/approval gates. */
 class ModelEventReducer(private val provider: String, private val requestId: String) {
-    private enum class Kind { TEXT, REASONING, TOOL }
-    private class Part(val kind: Kind, val binding: CallBinding? = null, val name: String = "") {
+    private enum class Kind { TEXT, REASONING, TOOL, MEDIA, OPAQUE }
+    private class Part(
+        val kind: Kind,
+        val binding: CallBinding? = null,
+        val name: String = "",
+        val mediaKind: MediaKind? = null,
+        val blob: BlobRef? = null,
+    ) {
         val content = StringBuilder()
         var ended = false
         var complete = true
@@ -108,6 +115,11 @@ class ModelEventReducer(private val provider: String, private val requestId: Str
                 protocol(part != null && part.kind == Kind.TOOL && !part.ended, "Delta without open tool")
                 part!!.content.append(event.argsFragment)
             }
+            is ModelEvent.MediaPart -> {
+                protocol(event.blob.sizeBytes in 1L..maxMediaBytes(event.kind), "Invalid history media size")
+                add(event.index, Part(Kind.MEDIA, mediaKind = event.kind, blob = blobRef(event.blob.id, event.blob.mimeType, event.blob.sizeBytes)))
+            }
+            is ModelEvent.OpaquePart -> add(event.index, Part(Kind.OPAQUE))
             is ModelEvent.PartEnd -> {
                 val part = parts[event.index]
                 protocol(part != null && !part.ended, "PartEnd without open part")
@@ -151,9 +163,11 @@ class ModelEventReducer(private val provider: String, private val requestId: Str
     /** Snapshot in part-index order, including opaque adapter replay on every part. */
     fun assistantMessage(): Message = message(Role.ASSISTANT, *parts.values.map { part ->
         when (part.kind) {
+            Kind.OPAQUE -> opaquePart(part.replay)
             Kind.TEXT -> textPart(part.content.toString(), part.replay)
             Kind.REASONING -> reasoningPart(part.content.toString(), part.replay)
             Kind.TOOL -> toolCallPart(part.binding!!, part.name, part.content.toString(), part.replay)
+            Kind.MEDIA -> mediaPart(part.mediaKind!!, part.blob!!, part.replay)
         }
     }.toTypedArray())
     fun historyDisposition(): HistoryDisposition {
@@ -163,7 +177,7 @@ class ModelEventReducer(private val provider: String, private val requestId: Str
         // Replay metadata cannot turn an otherwise empty answer into visible content.
         // Keep it in the journal; PAUSED continuations still retain their complete history.
         if (finish.reason in setOf(FinishReason.STOP, FinishReason.OTHER, FinishReason.TOOL_CALLS) &&
-            parts.values.all { it.kind == Kind.REASONING ||
+            parts.values.all { it.kind == Kind.REASONING || it.kind == Kind.OPAQUE ||
                 it.kind == Kind.TEXT && it.content.isEmpty() })
             return HistoryDisposition.DISCARD
         if (finish.reason in setOf(FinishReason.LENGTH, FinishReason.CONTEXT_EXCEEDED)) {

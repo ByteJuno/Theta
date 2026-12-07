@@ -63,6 +63,7 @@ class AgentRunLoop(
     private val onEvent: (String, ModelEvent) -> Unit = { _, _ -> },
     private val beforeModelSubmit: suspend () -> Unit = {},
     private val reasoningCapabilities: ReasoningCapabilityObserver = ReasoningCapabilityObserver { _, _ -> },
+    private val hooks: AgentRunHooks = AgentRunHooks.NONE,
 ) {
     private var target = target.copy()
     private var config = copyRequest(request, emptyList())
@@ -292,6 +293,14 @@ class AgentRunLoop(
 
     private suspend fun summarize(snapshot: HistorySnapshot, source: List<Message>,
         records: List<InvocationRecord>, reference: String): String? {
+        val hookSummary = try {
+            hooks.onCompactContext(identity, source, reference, contextPolicy?.goal.orEmpty(), budget.limit(config.model))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        }
+        if (!hookSummary.isNullOrBlank()) return hookSummary
         val model = contextPolicy?.summaryModel ?: return null
         val disk = history as? SqliteRunHistory ?: return null
         return ContextSummarizer(model, journal, timeouts, disk::createSummarySpool) {
@@ -364,7 +373,7 @@ class AgentRunLoop(
     /** Rolling active-run compaction at complete tool-step boundaries when explicitly enabled. */
     private suspend fun compactActiveRun(source: HistorySnapshot, proactive: Boolean): Boolean {
         val policy = contextPolicy ?: return false
-        if (!policy.autoCompactActiveRun || policy.summaryModel == null || summaryFailed) return false
+        if (!policy.autoCompactActiveRun || (policy.summaryModel == null && !hooks.hasCompactionHook) || summaryFailed) return false
         val disk = history as? SqliteRunHistory ?: return false
         if (serverLoopOpen || serverUnknown) return false
         if (proactive && retries + 2 >= limits.maxRetries) return false
@@ -380,7 +389,7 @@ class AgentRunLoop(
             capacity == null -> listOf(1, 0)
             else -> listOf(2, 1, 0)
         }
-        val summaryReserve = policy.summaryModel.request.maxOutputTokens?.toLong() ?: 1024L
+        val summaryReserve = policy.summaryModel?.request?.maxOutputTokens?.toLong() ?: 1024L
         var chosenSplit: Int? = null
         var fallbackSplit: Int? = null
         for (keep in keepOptions) {
@@ -567,7 +576,14 @@ class AgentRunLoop(
             val messages = cachedView(outgoing.messages).map { m ->
                 if (cacheDisabled) message(m.role, *m.parts.toTypedArray()) else m
             }
-            val request = copyRequest(config, messages, requestId = UUID.randomUUID().toString())
+            val baseRequest = copyRequest(config, messages, requestId = UUID.randomUUID().toString())
+            val request = try {
+                hooks.beforeModelRequest(identity, steps, baseRequest)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                baseRequest
+            }
             // A wire estimator may reject incompatible history too (for example native
             // tool input that the ledger rejected). Preserve it via the checkpoint path
             // before asking the provider to serialize it for budget estimation.
@@ -579,7 +595,8 @@ class AgentRunLoop(
                 return pauseContext(view, "Request budget exceeded; checkpoint required")
             }
             val proactivePolicy = contextPolicy
-            if (proactivePolicy != null && proactivePolicy.autoCompactActiveRun && proactivePolicy.summaryModel != null &&
+            if (proactivePolicy != null && proactivePolicy.autoCompactActiveRun &&
+                (proactivePolicy.summaryModel != null || hooks.hasCompactionHook) &&
                 estimate != null && capacity != null && lastProactiveCompactSize != view.messages.size &&
                 estimate >= (capacity * proactivePolicy.proactiveCompactPercent.toLong()) / 100L) {
                 lastProactiveCompactSize = view.messages.size
@@ -589,7 +606,7 @@ class AgentRunLoop(
             // PAUSED confirms an open server loop even if the request was initially
             // classified as generation-only. Its continuation must not be retried blindly.
             val mode = if (serverLoopOpen) ModelExecutionMode.MAY_EXECUTE_SERVER_TOOLS
-                else target.provider.executionMode(request) // freeze BEFORE submission, including extraBody
+                else target.provider.resolveExecutionMode(request) // freeze BEFORE submission, including extraBody
             val admittedToolNames = target.provider.toolNamesForExecution(request).toSet()
             val reducer = ModelEventReducer(target.id, request.requestId)
             beforeModelSubmit()
@@ -807,8 +824,8 @@ class AgentRunLoop(
         return result(RunState.PAUSED, "Step limit")
     }
 
-    private fun compatible(target: ModelTarget, request: ChatRequest): Boolean =
-        target.provider.canReplayMessages(request.messages, request.model)
+    private suspend fun compatible(target: ModelTarget, request: ChatRequest): Boolean =
+        target.provider.resolveReplayCompatibility(request.messages, request.model)
 
     private fun hasUnsupportedMedia(target: ModelTarget, model: String, messages: List<Message>): Boolean =
         messages.any { m ->

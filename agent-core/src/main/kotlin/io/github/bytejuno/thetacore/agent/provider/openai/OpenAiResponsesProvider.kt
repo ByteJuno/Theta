@@ -21,7 +21,8 @@ class OpenAiResponsesProvider(
     override fun canReplayMessage(message: Message, targetModel: String): Boolean =
         super.canReplayMessage(message, targetModel) && message.parts.all {
             (it !is ContentPart.Reasoning || it.replay != null) &&
-                (it.replay == null || it is ContentPart.Reasoning && message.role == Role.ASSISTANT)
+                (it.replay == null || it is ContentPart.Reasoning && message.role == Role.ASSISTANT) &&
+                (it !is ContentPart.ToolResult || it.content.none { child -> child.replay != null })
         }
     override fun supportsMediaInput(kind: MediaKind, model: String) = kind == MediaKind.IMAGE && config.supportsImageInput
     override fun prepareToolMedia(request: ChatRequest) = codec.prepareToolMedia(request)

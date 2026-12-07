@@ -14,9 +14,9 @@ data class ProviderConnection(
 ) {
     init {
         require(validProfileId(providerId) && validProfileDisplayName(displayName))
-        require(protocol in setOf("openai-chat", "openai-responses", "anthropic", "gemini")) { "Protocol is not enabled" }
+        require(protocol in setOf("openai-chat", "openai-responses", "anthropic", "gemini", "plugin")) { "Protocol is not enabled" }
         require(protocol !in setOf("anthropic", "gemini") || !noAuth) { "Native protocol requires an API key" }
-        OpenAiChatConfig(providerId, baseUrl, compat = compat)
+        if (protocol != "plugin") OpenAiChatConfig(providerId, baseUrl, compat = compat)
     }
 }
 
@@ -52,6 +52,7 @@ data class ProviderCatalog(val providers: List<ConfiguredProvider> = emptyList()
 
 internal class ConnectionRecord(val connection: ProviderConnection, val models: List<EnabledModel>, val key: String) {
     init {
+        require(connection.protocol != "plugin") { "Plugin providers are not stored as static connections" }
         require(models.size in 1..256 && models.map { it.modelId }.distinct().size == models.size)
         require(if (connection.noAuth) key.isEmpty() else validApiKey(key))
         require(connection.protocol !in setOf("anthropic", "gemini") || models.none { it.image }) { "Native protocol does not generate images" }

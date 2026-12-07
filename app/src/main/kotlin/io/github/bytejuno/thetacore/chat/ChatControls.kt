@@ -12,7 +12,14 @@ import java.util.UUID
 
 internal data class QueuedChatMessage(val id: String, val sessionId: String, val text: String,
     val images: List<PendingUserImage>, val documents: List<ComposerDocument>, val receipt: ChatDraftReceipt?,
-    val executionId: String?, val interrupt: Boolean, val held: Boolean = false)
+    val executionId: String?, val interrupt: Boolean, val held: Boolean = false,
+    val external: QueuedSessionSubmission? = null)
+
+internal interface QueuedSessionSubmission {
+    suspend fun send()
+    fun held()
+    fun cancelled()
+}
 
 /** One immutable pending submission per session. All entry points run under the owner's gate.
  * The composer keeps the durable draft until actual admission; process death never auto-sends it. */
@@ -30,7 +37,7 @@ internal class ChatControls(
     private val queued = mutableMapOf<String, QueuedChatMessage>()
     fun selected() { state.update { it.copy(queued = queued[it.sessionId]) } }
     fun deleted(session: String) {
-        queued.remove(session)
+        queued.remove(session)?.external?.cancelled()
         selected()
     }
 
@@ -51,6 +58,23 @@ internal class ChatControls(
         else hold(item)
     }
 
+    /** SDK admission shares the same single-slot queue and recovery/approval hold semantics. */
+    fun enqueueExternal(session: String, text: String, submission: QueuedSessionSubmission): String {
+        val current = state.value
+        check(current.sessionId == session && current.active && !current.loading && session !in queued)
+        val item = QueuedChatMessage(UUID.randomUUID().toString(), session, text, emptyList(), emptyList(),
+            null, current.executionId, false, external = submission)
+        queued[session] = item
+        selected()
+        observed()
+        return item.id
+    }
+
+    fun cancelExternal(session: String, id: String) {
+        if (queued[session]?.id == id) queued.remove(session)?.external?.cancelled()
+        selected()
+    }
+
     fun awaitingDecision(session: String) { queued[session]?.takeUnless { it.interrupt }?.let(::hold) }
 
     fun observed() {
@@ -60,8 +84,7 @@ internal class ChatControls(
     }
 
     fun cancel(session: String, id: String) = operation {
-        if (queued[session]?.id == id) queued.remove(session)
-        selected()
+        cancelExternal(session, id)
     }
 
     fun sendHeld(session: String, id: String) = operation {
@@ -83,6 +106,7 @@ internal class ChatControls(
 
     private fun hold(item: QueuedChatMessage) {
         queued[item.sessionId] = item.copy(held = true)
+        item.external?.held()
         selected()
     }
 
@@ -92,7 +116,7 @@ internal class ChatControls(
         // Normal admission consumes the original identities atomically with the user message.
         val reservation = item.receipt?.let { requireNotNull(host().sessionStore).composerDrafts.reserveSubmission(
             item.sessionId, it.consumption(item.text.isNotBlank())) }
-        try { send(item.text, item.images, item.receipt, item.documents) } finally { reservation?.close() }
+        try { if (item.external != null) item.external.send() else send(item.text, item.images, item.receipt, item.documents) } finally { reservation?.close() }
         if (state.value.acceptedMessages > accepted) queued.remove(item.sessionId)
         else queued[item.sessionId] = item.copy(held = true)
         selected()

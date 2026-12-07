@@ -13,7 +13,11 @@ import kotlinx.coroutines.ensureActive
  * A thrown submit may have submitted work: the claimed invocation remains real and uncertain.
  */
 interface ToolExecutionBridge {
+    /** True when the host bridge already runs beforeToolCall/afterToolCall hooks around tool execution. */
+    val handlesToolHooks: Boolean get() = false
     suspend fun beforeSubmit(callId: String) = Unit
+    /** Wait for a host slot without claiming execution; false retains the explicit pause. */
+    suspend fun awaitCapacity(callId: String): Boolean = false
     /** Optional host reservation + durable claim + scheduling, all under the shared gate.
      * Null delegates to the default ledger claim path; a non-null result owns submission. */
     fun claimAndSubmit(callId: String, expectedRevision: Long): Mutation? = null
@@ -39,7 +43,12 @@ class LedgerToolExecutor(
     definitions: List<FrozenDefinition>,
     private val bridge: ToolExecutionBridge,
     private val approvals: RunApprovals = RunApprovals { Decision.DENY },
+    private val hooks: AgentRunHooks = AgentRunHooks.NONE,
+    private val waitForResources: Boolean = false,
 ) {
+    private class CapacityWait : RuntimeException()
+    private class ResourceWait(val owners: List<String>) : RuntimeException()
+
     val definitions: List<FrozenDefinition> = frozen(definitions.toList())
     private val byName = this.definitions.associateBy { it.modelName }
     init { require(byName.size == definitions.size) }
@@ -117,10 +126,53 @@ class LedgerToolExecutor(
 
     suspend fun execute(calls: List<CollectedCall>) {
         val active = mutableListOf<String>()
+        val runHooksLocally = hooks !== AgentRunHooks.NONE && !bridge.handlesToolHooks
+        val effectiveArgsByCall = mutableMapOf<String, String>()
+        suspend fun applyAfterHook(callId: String) {
+            if (!runHooksLocally) return
+            val completed = ledger.get(callId) ?: return
+            val def = completed.input.definition ?: return
+            if (completed.state !in setOf(Status.SUCCEEDED, Status.FAILED)) return
+            val originalResult = completed.result ?: return
+            val current = HookToolResult(
+                text = originalResult.text,
+                isError = completed.state == Status.FAILED,
+                effect = originalResult.effect,
+            )
+            val identity = RunIdentity(
+                completed.input.taskChainId,
+                completed.input.sessionId,
+                completed.input.runId,
+                completed.input.unattended,
+            )
+            val rewritten = try {
+                hooks.afterToolCall(
+                    identity = identity,
+                    callId = callId,
+                    toolKey = def.toolKey,
+                    modelToolName = def.modelName,
+                    argsJson = effectiveArgsByCall[callId] ?: completed.executionArgs ?: completed.input.argsJson,
+                    result = current,
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                current
+            }
+            if (rewritten != current) {
+                record(ledger.rewriteHookOutcome(
+                    callId,
+                    if (rewritten.isError) Status.FAILED else Status.SUCCEEDED,
+                    rewritten.text,
+                    rewritten.effect,
+                ))
+            }
+        }
         suspend fun await(ids: List<String>) {
             for (id in ids) {
                 bridge.awaitTerminal(id)
                 if (ledger.get(id)?.state?.terminal != true) throw ToolStepBlocked("Bridge returned before terminal")
+                applyAfterHook(id)
             }
         }
         for (call in calls) {
@@ -161,22 +213,100 @@ class LedgerToolExecutor(
                 await(active)
                 active.clear()
             }
+            var rewrittenArgsJson: String? = null
+            var shortCircuitResult: HookToolResult? = null
+            if (runHooksLocally) {
+                val def = r.input.definition
+                if (def != null) {
+                    val identity = RunIdentity(r.input.taskChainId, r.input.sessionId, r.input.runId, r.input.unattended)
+                    val initialArgs = r.executionArgs ?: r.input.argsJson
+                    val decision = try {
+                        hooks.beforeToolCall(identity, r.callId, def.toolKey, def.modelName, initialArgs)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Throwable) {
+                        ToolHookDecision.Proceed
+                    }
+                    when (decision) {
+                        ToolHookDecision.Proceed -> effectiveArgsByCall[r.callId] = initialArgs
+                        is ToolHookDecision.RewriteArgs -> {
+                            rewrittenArgsJson = decision.argsJson
+                            effectiveArgsByCall[r.callId] = decision.argsJson
+                        }
+                        is ToolHookDecision.ShortCircuit -> {
+                            shortCircuitResult = decision.result
+                            effectiveArgsByCall[r.callId] = initialArgs
+                        }
+                    }
+                }
+            }
             // A serial invocation is awaited immediately. The ledger still enforces actual-exit
             // barriers, shared resources, definition versions, unknown effects and cold recovery.
             val context = currentCoroutineContext()
+            fun admitted(mutation: Mutation): InvocationRecord {
+                if (mutation is Mutation.Blocked && mutation.reason in resumableAdmissionReasons) {
+                    if (waitForResources && mutation.reason == "Resource occupied or externally isolated") {
+                        ledger.resourceOwnersToAwait(r.callId)?.let { owners ->
+                            if (owners.any { context[ToolCallAncestry]?.contains(it) == true })
+                                throw ToolStepPaused("Exclusive resource held by an ancestor tool call")
+                            throw ResourceWait(owners)
+                        }
+                    }
+                    if (waitForResources && mutation.reason == "Execution capacity unavailable") throw CapacityWait()
+                    throw ToolStepPaused(mutation.reason)
+                }
+                return record(mutation)
+            }
             var claimed: InvocationRecord
             while (true) {
                 bridge.beforeSubmit(r.callId)
-                claimed = gate.withGate {
+                claimed = try { gate.withGate {
                     // Approval/barrier callbacks may cancel and still return normally. Check inside
                     // the scheduling gate, before a durable claim can make this an executed call.
                     context.ensureActive()
-                    val hosted = bridge.claimAndSubmit(r.callId, r.revision)
-                    val mutation = hosted ?: ledger.claimExecution(r.callId, r.revision)
-                    val next = if (mutation is Mutation.Blocked && mutation.reason in resumableAdmissionReasons)
-                        throw ToolStepPaused(mutation.reason) else record(mutation)
-                    if (hosted == null) (mutation as? Mutation.Applied)?.ticket?.let { bridge.submit(it) }
-                    next
+                    if (shortCircuitResult != null) {
+                        val mutation = ledger.claimExecution(r.callId, r.revision)
+                        val next = admitted(mutation)
+                        val ticket = (mutation as? Mutation.Applied)?.ticket
+                        if (ticket != null) {
+                            val res = shortCircuitResult
+                            record(ledger.recordOutcome(
+                                ticket.callId,
+                                ticket.attemptId,
+                                if (res.isError) Status.FAILED else Status.SUCCEEDED,
+                                res.text,
+                                res.effect ?: Effect.NONE,
+                            ))
+                            record(ledger.recordActualExit(ticket.callId, ticket.attemptId, "Short-circuited by AgentHook"))
+                            requireNotNull(ledger.get(ticket.callId))
+                        } else next
+                    } else {
+                        val hosted = bridge.claimAndSubmit(r.callId, r.revision)
+                        val mutation = hosted ?: ledger.claimExecution(r.callId, r.revision)
+                        val next = admitted(mutation)
+                        if (hosted == null) {
+                            (mutation as? Mutation.Applied)?.ticket?.let { ticket ->
+                                val dispatched = if (rewrittenArgsJson != null) ticket.copy(argsJson = rewrittenArgsJson) else ticket
+                                bridge.submit(dispatched)
+                            }
+                        }
+                        next
+                    }
+                }
+                } catch (_: CapacityWait) {
+                    if (!bridge.awaitCapacity(r.callId)) throw ToolStepPaused("Execution capacity unavailable")
+                    context.ensureActive()
+                    r = requireNotNull(ledger.get(r.callId))
+                    continue
+                } catch (wait: ResourceWait) {
+                    for (owner in wait.owners) bridge.awaitTerminal(owner)
+                    context.ensureActive()
+                    // A bridge may report logical completion without actual exit. Do not spin,
+                    // release its lease, or cancel a worker owned by another run.
+                    if (wait.owners.any { ledger.get(it)?.instance?.state == InstanceState.UNCONFIRMED })
+                        throw ToolStepPaused("Resource occupied or externally isolated")
+                    r = requireNotNull(ledger.get(r.callId))
+                    continue
                 }
                 if (claimed.state != Status.WAITING_APPROVAL) break
                 r = claimed

@@ -229,7 +229,7 @@ internal class ContextSummarizer(
         if (media.any { !model.target.provider.supportsMediaInput(it.kind, model.request.model) }) return null
         if (!fits(data, media = media)) return null
         val req = request(data, media)
-        val mode = model.target.provider.executionMode(req)
+        val mode = model.target.provider.resolveExecutionMode(req)
         if (mode != ModelExecutionMode.GENERATION_ONLY || !onAttempt()) return null
         val reducer = ModelEventReducer(model.target.id, req.requestId)
         journal.submitted(req.requestId, model.target.id, mode)

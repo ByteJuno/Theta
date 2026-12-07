@@ -1,5 +1,7 @@
 package io.github.bytejuno.thetacore.plugin
 
+import io.github.bytejuno.thetacore.agent.run.ToolCallAncestry
+
 import io.github.bytejuno.thetacore.agent.execution.Schema202012Validator
 import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.agent.protocol.*
@@ -28,6 +30,7 @@ internal class HostToolExecutionService(
     private val runModels: io.github.bytejuno.thetacore.provider.RunModelSnapshots? = null,
     /** Total per-tool duration ceiling in ms; return `null` or `<= 0` to disable the hard ceiling. */
     private val totalTimeoutMillis: () -> Long? = { DEFAULT_TOOL_TOTAL_TIMEOUT_MILLIS },
+    internal val agentHooks: HostAgentHookRegistry? = null,
 ) {
     fun bindModels(runId: String, snapshot: io.github.bytejuno.thetacore.agent.provider.openai.OpenAiRunSnapshot) { runModels?.bind(runId, snapshot) }
     fun bindSkills(runId: String, data: PluginPromptData) { runSkills?.bind(runId, data) }
@@ -230,7 +233,8 @@ internal class HostToolExecutionService(
     suspend fun dispatch(callId: String): Mutation = withContext(Dispatchers.IO) { dispatchLocked(callId) }
 
     private fun dispatchLocked(callId: String, expectedRevision: Long? = null,
-        beforeResume: suspend (String) -> Unit = {}): Mutation = gate.withGate {
+        beforeResume: suspend (String) -> Unit = {},
+        ancestry: ToolCallAncestry = ToolCallAncestry()): Mutation = gate.withGate {
         if (expectedRevision != null && ledger.get(callId)?.revision != expectedRevision)
             return@withGate Mutation.Conflict("Claim revision changed")
 
@@ -254,7 +258,7 @@ internal class HostToolExecutionService(
         }
         var invocation: PluginInvocation? = null
         val executionDomain = entry.definition.builtinToolKey ?: entry.definition.owner
-        val reservation = budget.reserve(executionDomain, owner,
+        val reservation = reserveToolExecution(budget, entry.tool, executionDomain, owner,
             onCancel = { invocation?.cancel() }, onExit = {})
             ?: return@withGate Mutation.Blocked("Execution capacity unavailable")
         val claimed = try {
@@ -262,7 +266,7 @@ internal class HostToolExecutionService(
         } catch (error: Throwable) { reservation.abandon(); closeSubmissions(); throw error }
         val ticket = (claimed as? Mutation.Applied)?.ticket
         if (ticket == null) { reservation.abandon(); return@withGate claimed }
-        invocation = prepareClaimed(ticket, record, entry, reservation, beforeResume)
+        invocation = prepareClaimed(ticket, record, entry, reservation, beforeResume, ancestry)
         invocation.start()
         claimed
     }
@@ -270,9 +274,10 @@ internal class HostToolExecutionService(
 
     private fun prepareClaimed(ticket: ExecutionTicket, record: InvocationRecord,
         entry: FrozenToolCatalog.Entry, reservation: PluginExecutionBudget.Lease,
-        beforeResume: suspend (String) -> Unit): PluginInvocation {
+        beforeResume: suspend (String) -> Unit, ancestry: ToolCallAncestry): PluginInvocation {
         val executionDomain = entry.definition.builtinToolKey ?: entry.definition.owner
-        val invocation = PluginInvocation(budget, executionDomain, owner, entry.tool,
+        val executableTool = agentHooks?.wrapTool(entry.tool, entry.definition.toolKey, entry.definition.modelName) ?: entry.tool
+        val invocation = PluginInvocation(budget, executionDomain, owner, executableTool,
             Json.parseToJsonElement(ticket.argsJson).jsonObject,
             ToolInvocationRequest(record.input.runId, record.input.sessionId, ticket.callId, record.input.unattended),
             requestApproval = { summary, risk -> requestRuntimeApproval(ticket, summary, Risk.valueOf(risk.name), beforeResume) },
@@ -283,7 +288,7 @@ internal class HostToolExecutionService(
                 if (allowed) inputRequests.request(ticket.callId, prompt, schema) else null
             },
             totalTimeoutMillis = totalTimeoutMillis(),
-            frozenSpec = entry.spec, reservation = reservation, unattendedApprovalPolicy = true, clock = invocationClock,
+            frozenSpec = entry.spec, reservation = reservation, unattendedApprovalPolicy = true, clock = invocationClock, ancestry = ancestry,
             beforeExecution = {
                 gate.withGate {
                     val failure = ledger.executionAdmissionFailure()
@@ -299,10 +304,13 @@ internal class HostToolExecutionService(
     }
 
     /** AgentRunLoop delegates atomic reservation, claim and submission to this host. */
-    fun runBridge(beforeResume: suspend (String) -> Unit = {}): io.github.bytejuno.thetacore.agent.run.ToolExecutionBridge =
+    fun runBridge(beforeResume: suspend (String) -> Unit = {},
+        ancestry: ToolCallAncestry = ToolCallAncestry()): io.github.bytejuno.thetacore.agent.run.ToolExecutionBridge =
         object : io.github.bytejuno.thetacore.agent.run.ToolExecutionBridge {
+            override val handlesToolHooks: Boolean get() = agentHooks != null
             override fun claimAndSubmit(callId: String, expectedRevision: Long): Mutation =
-                dispatchLocked(callId, expectedRevision, beforeResume)
+                dispatchLocked(callId, expectedRevision, beforeResume, ancestry)
+            override suspend fun awaitCapacity(callId: String) = awaitToolCapacity(callId, ledger, budget, owner)
             override fun submit(ticket: ExecutionTicket) { error("Host bridge reserves before claim") }
             override suspend fun awaitTerminal(callId: String) {
                 val completion = gate.withGate { logicalResults[callId] }
@@ -451,7 +459,7 @@ internal class HostToolExecutionService(
      * independent restart causes still pause. AgentRunLoop uses runBridge with durable history.
      */
     suspend fun executeStep(reducer: ModelEventReducer, taskChain: String, session: String, run: String,
-        step: String, unattended: Boolean = false): Message? = withContext(Dispatchers.IO) {
+        step: String, unattended: Boolean = false): io.github.bytejuno.thetacore.agent.protocol.Message? = withContext(Dispatchers.IO) {
         reducer.endOfInput()
         val disposition = reducer.historyDisposition()
         if (disposition == HistoryDisposition.DISCARD) return@withContext null

@@ -1,6 +1,8 @@
 package io.github.bytejuno.thetacore.sdk
 
 import android.content.Context
+import io.github.bytejuno.thetacore.sdk.protocol.BlobStore
+import io.github.bytejuno.thetacore.sdk.protocol.UnsupportedBlobStore
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 
@@ -21,6 +23,12 @@ interface PluginContext {
 
     /** 加密落盘的设置；完整信任同进程插件之间不构成保密边界。 */
     val secrets: PluginSecrets
+
+    /** 宿主共享大对象存储（API 等级 2）。默认桩实现以保持 API 等级 1 二进制兼容。 */
+    val blobs: BlobStore get() = UnsupportedBlobStore
+
+    /** 会话与多子 Agent 编排桥（API 等级 2）。默认桩实现以保持 API 等级 1 二进制兼容。 */
+    val sessions: SessionBridge get() = UnsupportedSessionBridge
 
     fun register(extension: Extension): Registration
 

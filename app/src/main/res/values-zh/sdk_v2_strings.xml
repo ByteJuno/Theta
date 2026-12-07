@@ -1,0 +1,9 @@
+<resources>
+    <string name="sdk_v2_slash_suggestions_title">斜杠命令</string>
+    <string name="sdk_v2_slash_command_failed">斜杠命令执行失败</string>
+    <string name="sdk_v2_slash_command_prefix">/%1$s</string>
+    <string name="sdk_v2_slash_command_usage">/%1$s %2$s</string>
+    <string name="sdk_v2_composer_actions_cd">插件快捷操作</string>
+    <string name="sdk_v2_custom_surface_recovery_notice">已进入故障恢复模式：已自动停用自定义聊天界面与钩子。</string>
+    <string name="sdk_v2_subagent_tool_title">子 Agent 调度</string>
+</resources>

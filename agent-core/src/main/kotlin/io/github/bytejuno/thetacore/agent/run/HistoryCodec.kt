@@ -4,7 +4,6 @@ import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.agent.protocol.MediaKind as ProtocolMediaKind
 import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.agent.ledger.BlobRef as LedgerBlobRef
-import io.github.bytejuno.thetacore.agent.provider.openai.ImageLimits
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -262,12 +261,13 @@ internal object HistoryCodec {
         val replay = p.replay?.let { StoredReplay(it.protocol, it.model, it.payload) }
         when (p) {
             is ContentPart.Text -> StoredPart("text", text = p.text, replay = replay)
-            is ContentPart.Media -> StoredPart(
-                "media",
-                replay = replay,
-                mediaKind = p.kind,
-                mediaBlob = StoredMediaBlob(p.blob.id, p.blob.mimeType, p.blob.sizeBytes),
-            )
+            is ContentPart.Media -> {
+                // Validate before publication too: SDK providers may supply media directly.
+                requireMediaSize(p.kind, p.blob.sizeBytes)
+                StoredPart("media", replay = replay, mediaKind = p.kind,
+                    mediaBlob = StoredMediaBlob(p.blob.id, p.blob.mimeType, p.blob.sizeBytes))
+            }
+            is ContentPart.Opaque -> StoredPart("opaque", replay = replay)
             is ContentPart.Reasoning -> StoredPart("reasoning", text = p.summary, replay = replay)
             is ContentPart.ToolCall -> StoredPart("call", name = p.name, args = p.argsJson, replay = replay,
                 binding = with(p.binding) { StoredBinding(provider, requestId, responseId, index, wireId, callId) })
@@ -320,10 +320,10 @@ internal object HistoryCodec {
             "media" -> {
                 val mediaKind = requireNotNull(p.mediaKind)
                 val blob = requireNotNull(p.mediaBlob)
-                require(mediaKind == ProtocolMediaKind.IMAGE) { "Unsupported history media kind: $mediaKind" }
-                require(blob.sizeBytes in 1L..ImageLimits.BYTES.toLong()) { "Invalid history media size" }
+                requireMediaSize(mediaKind, blob.sizeBytes)
                 mediaPart(mediaKind, blobRef(blob.id, blob.mimeType, blob.sizeBytes), replay)
             }
+            "opaque" -> opaquePart(replay)
             "reasoning" -> reasoningPart(p.text, replay)
             "call" -> with(requireNotNull(p.binding)) {
                 toolCallPart(callBinding(provider, requestId, responseId, index, wireId, callId),
@@ -335,7 +335,7 @@ internal object HistoryCodec {
                 override val isError = requireNotNull(p.error)
                 override val replay = replay
                 override val content = p.content?.let {
-                    require(it.all { child -> child.kind in setOf("text", "media") && child.replay == null })
+                    require(it.all { child -> child.kind in setOf("text", "media") })
                     decodeMessage(StoredMessage(Role.USER, it)).parts
                 } ?: listOf(textPart(text))
             }

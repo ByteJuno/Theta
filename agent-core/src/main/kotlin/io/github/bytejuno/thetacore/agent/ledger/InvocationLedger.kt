@@ -250,6 +250,17 @@ class InvocationLedger(
             effectiveRisk = maxOf(r.effectiveRisk, approval.risk)))
     }
 
+    /** Ordinary live owners may be awaited. Timed out/cancelled/unknown instances still pause
+     * admission until independent actual-exit evidence, never merely logical completion. */
+    fun resourceOwnersToAwait(callId: String): List<String>? = gate.withGate {
+        val resource = get(callId)?.input?.definition?.exclusiveResource ?: return@withGate null
+        val owners = all().filter { it.callId != callId && it.input.definition?.exclusiveResource == resource &&
+            it.instance?.state == InstanceState.UNCONFIRMED }
+        if (owners.isEmpty() || owners.any { it.state !in setOf(Status.RUNNING, Status.SUCCEEDED, Status.FAILED) ||
+                it.result?.effect == Effect.UNKNOWN || it.recoveryPending || it.restartRequired }) null
+        else owners.map { it.callId }
+    }
+
     fun claimExecution(callId: String, expectedRevision: Long): Mutation = claimExecution(callId, expectedRevision, null)
 
     fun claimExecution(callId: String, expectedRevision: Long, cancellationTimedOut: (() -> Boolean)?): Mutation = gate.withGate {
@@ -429,6 +440,16 @@ class InvocationLedger(
                 Isolation("Return evidence reports unknown effect", r.input.definition?.exclusiveResource, null) else next.isolation))
     }
 
+    /** Rewrites a completed outcome after an AgentHook.afterToolCall transformation before history append. */
+    fun rewriteHookOutcome(callId: String, status: Status, text: String, effect: Effect? = null): Mutation = gate.withGate {
+        require(status == Status.SUCCEEDED || status == Status.FAILED)
+        val r = get(callId) ?: return@withGate Mutation.Conflict("Unknown call")
+        if (!r.state.terminal) return@withGate Mutation.Conflict("Invocation is not terminal")
+        val resolvedEffect = effect ?: r.result?.effect ?: Effect.NONE
+        val updatedResult = LogicalResult(status, resolvedEffect, text, r.effectiveRisk == Risk.READ && resolvedEffect != Effect.NONE)
+        update(r, r.copy(state = status, result = updatedResult))
+    }
+
     /** Raw output remains durable even for late returns, without overriding logical terminal state. */
     fun recordToolOutput(callId: String, attemptId: String, status: Status, output: NormalizedOutput,
         effect: Effect?): Mutation = gate.withGate {
@@ -457,7 +478,30 @@ class InvocationLedger(
             blobs = output.writes)
     }
 
-    /** Session-agnostic BlobStore retrieval across all live sessions, subagents, and plugins. */
+    /** Shared protocol references include legacy chat image IDs without weakening ledger BlobRef identity. */
+    fun readSharedContent(id: String, offset: Long, limit: Int = 8192): Pair<io.github.bytejuno.thetacore.agent.protocol.BlobRef, ByteArray> = gate.withGate {
+        if (id.matches(Regex("[0-9a-f]{64}"))) {
+            val (ref, bytes) = readSharedBlob(id, offset, limit)
+            return@withGate io.github.bytejuno.thetacore.agent.protocol.blobRef(ref.id, ref.mimeType, ref.sizeBytes) to bytes
+        }
+        val (ref, bytes) = readSharedUserImage(id)
+            ?: throw BlobReadException("Result content is unavailable: missing or corrupt.")
+        if (offset !in 0..ref.sizeBytes || limit !in 1..8192)
+            throw BlobReadException("Invalid result range: offset must be within the content and limit must be 1..8192 bytes.")
+        ref to bytes.copyOfRange(offset.toInt(), minOf(ref.sizeBytes, offset + limit).toInt())
+    }
+
+    /** One bounded full-image verification per SDK open, instead of rereading it for every 8 KiB chunk. */
+    fun readSharedUserImage(id: String): Pair<io.github.bytejuno.thetacore.agent.protocol.BlobRef, ByteArray>? = gate.withGate {
+        if (id.matches(Regex("[0-9a-f]{64}"))) return@withGate null
+        if (halted) throw BlobReadException("Result storage must be reopened before reading.")
+        try {
+            store.checkAdmission()
+            store.readUserImageBlob(id)
+        } catch (error: StoreException) { throw BlobReadException("Result content is unavailable: missing or corrupt.") }
+    }
+
+    /** Session-agnostic ledger BlobStore retrieval across all live sessions, subagents, and plugins. */
     fun readSharedBlob(id: String, offset: Long, limit: Int = 8192): Pair<BlobRef, ByteArray> = gate.withGate {
         readFromMatches(blobRoots.allMatches(id), offset, limit) {
             store.readAnyDocumentBlob(id, offset, limit)

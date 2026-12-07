@@ -7,11 +7,38 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
 import org.junit.Test
 
 class PluginExecutionBudgetTest {
+    @Test fun nestedDelegationsCanFanOutWhileLeavesShareOneWorker(): Unit = runBlocking {
+        val budget = PluginExecutionBudget(1, 1)
+        val owner = CoroutineScope(SupervisorJob())
+        val tool = HostSubagentRunTool { error("only host admission is exercised here") }
+        val completed = AtomicInteger()
+        suspend fun runLevel(depth: Int) {
+            if (depth == 0) {
+                while (budget.awaitCapacity("leaf")) {
+                    val leaf = budget.submit("leaf", owner, {}, {}) { completed.incrementAndGet() } ?: continue
+                    leaf.actualExited.await()
+                    return
+                }
+                error("budget closed")
+            }
+            val reservation = requireNotNull(reserveToolExecution(budget, tool, "delegation", owner, {}, {}))
+            check(budget.commit(reservation) {
+                kotlinx.coroutines.coroutineScope { repeat(2) { launch { runLevel(depth - 1) } } }
+            })
+            reservation.actualExited.await()
+        }
+        try {
+            withTimeout(5_000) { runLevel(3) }
+            assertEquals(8, completed.get())
+            assertEquals(0, budget.occupiedSlots())
+        } finally { budget.close() }
+    }
     @Test fun processAndPluginLimitsHaveNoQueueAndReleaseOnlyOnExit() = runBlocking {
         val budget = PluginExecutionBudget(2, 1, 1)
         val owner = CoroutineScope(SupervisorJob())

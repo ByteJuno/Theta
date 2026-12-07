@@ -4,7 +4,10 @@ import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.provider.ModelSelectionState
 import io.github.bytejuno.thetacore.provider.ModelRef
+import io.github.bytejuno.thetacore.plugin.BoundComposerAction
 import io.github.bytejuno.thetacore.sdk.ExternalSessionGroup
+import io.github.bytejuno.thetacore.sdk.MessagePartRenderer
+import io.github.bytejuno.thetacore.sdk.SlashCommand
 import kotlinx.serialization.json.JsonObject
 
 /** App-only read projection. No owner, store or mutable draft is exposed to the surface. */
@@ -17,6 +20,11 @@ internal data class ChatUiSnapshot(
     val draft: ChatDraftSnapshot,
     val enabledPlugins: Int,
     val externalSessionGroups: List<ExternalSessionGroup> = emptyList(),
+    val slashCommands: List<SlashCommand> = emptyList(),
+    val messagePartRenderers: List<MessagePartRenderer> = emptyList(),
+    val composerActions: List<BoundComposerAction> = emptyList(),
+    val recoveryMode: Boolean = false,
+    val pluginNotice: String? = null,
 )
 internal data class ChatDraftSnapshot(val text: String, val images: List<PendingUserImage>, val error: Int?,
     val documents: List<ComposerDocument> = emptyList(), val importing: Boolean = false)
@@ -68,4 +76,7 @@ internal data class ChatUiActions(
     val renameGroup: (String, String) -> Unit = { _, _ -> },
     val deleteGroup: (String) -> Unit = {},
     val assignSessionGroup: (String, String?) -> Unit = { _, _ -> },
+    val runSlashCommand: (SlashCommand, String) -> Unit = { _, _ -> },
+    val sendDirectText: (String) -> Unit = {},
+    val dismissPluginNotice: () -> Unit = {},
 )

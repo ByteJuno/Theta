@@ -79,7 +79,7 @@ def scroll(down, nodes=None):
 
 
 def viewport(nodes):
-    return tuple((n.get("text", ""), n.get("bounds", "")) for n in nodes)
+    return tuple((n.get("text", ""), n.get("content-desc", ""), n.get("bounds", "")) for n in nodes)
 
 
 def search_failure(message, observations):
@@ -101,12 +101,16 @@ def tap_target(node, nodes):
         left, top, right, bottom = map(int, values)
         return (left, top, right, bottom) if left < right and top < bottom else None
 
+    if node.get("enabled") == "false":
+        return None
     visible = bounds(node)
     if visible is None:
         return None
     parents = {child: parent for parent in nodes for child in parent}
     ancestor = parents.get(node)
     while ancestor is not None:
+        if ancestor.get("enabled") == "false":
+            return None
         clip = bounds(ancestor)
         if clip is None:
             return None
@@ -119,7 +123,8 @@ def tap_target(node, nodes):
     return ET.Element("node", bounds=f"[{left},{top}][{right},{bottom}]")
 
 
-def wait_for(description, matches, fail=None, sweep=False, for_tap=False):
+def wait_for(description, matches, fail=None, sweep=False, for_tap=False,
+             attribute="text", unique=False):
     """等界面上出现匹配的文字。`fail` 匹配到时立刻失败，不用等到超时。
 
     `sweep` 只用于宿主列表上的卡片：没找到就先往下、再往上来回滑。弹窗按钮
@@ -133,11 +138,14 @@ def wait_for(description, matches, fail=None, sweep=False, for_tap=False):
         nodes = screen()
         texts = [n.get("text") for n in nodes if n.get("text")]
         observations.append({"at": time.monotonic(), "down": down,
-            "nodes": [{k: n.get(k, "") for k in ("text", "bounds", "scrollable")} for n in nodes]})
+            "nodes": [{k: n.get(k, "") for k in ("text", "content-desc", "bounds", "scrollable", "enabled")} for n in nodes]})
         del observations[:-40]
         if time.monotonic() > deadline:
             break
-        node = find(nodes, matches)
+        candidates = [n for n in nodes if matches(n.get(attribute, ""))]
+        if unique and len(candidates) > 1:
+            search_failure(f"{description}: Ambiguous match ({len(candidates)} nodes)", observations)
+        node = candidates[0] if candidates else None
         if node is not None and for_tap:
             node = tap_target(node, nodes)
         if node is not None:
@@ -209,6 +217,37 @@ def tap_card(text):
     tap_text(text, sweep=True)
 
 
+def open_plugin_actions(name):
+    label = f"More actions for {name}"
+    tap(wait_for(f"find {label!r}", lambda value: value == label,
+                 attribute="content-desc", unique=True, sweep=True, for_tap=True))
+
+
+def tap_plugin_action(name, action):
+    open_plugin_actions(name)
+    label = f"{action} {name}"
+    # A dropdown is a separate window. Swiping the list can dismiss it.
+    tap(wait_for(f"find {label!r}", lambda value: value == label,
+                 unique=True, for_tap=True))
+
+
+def assert_plugin_action_absent(name, action):
+    open_plugin_actions(name)
+    try:
+        # Uninstall is always present in this code-package menu. Its arrival
+        # distinguishes an open menu from a hidden action on the underlying list.
+        marker = f"Uninstall {name}"
+        wait_for(f"menu for {name}", lambda value: value == marker, unique=True)
+        nodes = screen()
+        if find(nodes, lambda value: value == marker) is None:
+            raise TestFailure(f"Could not inspect open menu for {name}")
+        label = f"{action} {name}"
+        if find(nodes, lambda value: value == label) is not None:
+            raise TestFailure(f"Unexpected menu action: {label}")
+    finally:
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+
+
 def step(message):
     print(f"[{time.strftime('%H:%M:%S')}] {message}", flush=True)
 
@@ -228,16 +267,30 @@ def install_plugin(apk, name):
 
 def plugin_entry_ready():
     nodes = screen()
-    # The current drawer uses chat_plugins ("Plugins"); keep older host navigation usable.
-    entry = [n for n in nodes if n.get("text") in {"Plugins", "Plugins and diagnostics"}]
+    labels = {n.get("text") for n in nodes}
+    # The current drawer entry and the destination title share the same label.
+    # Require the import action before treating the title as arrival.
+    if {"Extensions and plugins", "Import plugin"} <= labels:
+        return True
+    entry = [n for n in nodes if n.get("text") in
+             {"Extensions and plugins", "Plugins", "Plugins and diagnostics"}]
     if len(entry) > 1:
         raise TestFailure("Ambiguous plugin navigation")
     if entry:
-        tap(entry[0])
+        # A title alone is not a navigation action. Compose may expose the
+        # clickable semantics on the text itself or on its containing row.
+        parents = {child: parent for parent in nodes for child in parent}
+        action = entry[0]
+        while action is not None:
+            if action.get("enabled") == "false":
+                break
+            if action.get("clickable") == "true":
+                target = tap_target(entry[0], nodes)
+                if target is not None:
+                    tap(target)
+                break
+            action = parents.get(action)
         return False
-    labels = {n.get("text") for n in nodes}
-    if {"Extensions and plugins", "Import plugin"} <= labels:
-        return True
     menu = [n for n in nodes if n.get("content-desc") == "Open navigation menu"]
     if len(menu) > 1:
         raise TestFailure("Ambiguous navigation menu")
@@ -364,7 +417,7 @@ def run(host, probe, hello):
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
 
     step("uninstall loaded Probe and finish deletion on restart")
-    tap_card("Uninstall Probe")
+    tap_plugin_action("Probe", "Uninstall")
     tap_text("Confirm uninstall")
     wait_for("uninstall pending", lambda t: "restart" in t.lower() and "uninstall" in t.lower(), sweep=True)
     absent("pending uninstall still exposes its page", lambda t: t == "Probe")

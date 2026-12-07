@@ -45,9 +45,12 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
     }
     internal val floatingProgress by lazy { io.github.bytejuno.thetacore.overlay.FloatingProgressRuntime(this) }
     internal val chatTaskPresence by lazy { io.github.bytejuno.thetacore.overlay.floatingTaskPresence(this) }
+    internal val sessionBridge by lazy { io.github.bytejuno.thetacore.plugin.createSdkSessionBridge(this) }
+
     internal val chat by lazy {
         io.github.bytejuno.thetacore.chat.ChatSessionOwner(hostToolsOwner, ::hostTools,
-            providerSettings::snapshotForNewRun, diagnostic = { error ->
+            { io.github.bytejuno.thetacore.plugin.resolveModelSnapshot(null, null, plugins.modelProviders, providerSettings) },
+            diagnostic = { error ->
             Log.e("ThetaChat", "Chat operation failed: ${error.javaClass.simpleName}")
         }, targetForRun = io.github.bytejuno.thetacore.chat.sharedTargetFactory(modelTransport),
             presence = chatTaskPresence,
@@ -56,7 +59,8 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
             userImageValidator = { bytes ->
                 io.github.bytejuno.thetacore.chat.validateAndDecodeAndroidUserImage(bytes)
             },
-            autoCompactByDefault = true)
+            autoCompactByDefault = true,
+            hooks = plugins.agentHooks)
     }
     private val hostToolsOwner = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var hostToolsStartup: Deferred<HostToolExecutionService>
@@ -112,6 +116,7 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
         })
         // One process-wide timer, not an Activity timer. Stable does not leave safe mode.
         Handler(Looper.getMainLooper()).postDelayed({ crashRecovery.markStableIfDue() }, PLUGIN_STABLE_WINDOW_MS)
+        plugins.sessionBridgeProvider = { sessionBridge }
         // Process-owned and eager, but never perform ledger IO/schema initialization on Main.
         // A failed Deferred stays failed for this process; there is no in-memory fallback.
         hostToolsStartup = hostToolsOwner.async {
