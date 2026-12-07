@@ -145,7 +145,7 @@ internal fun miuixColorsFrom(colors: ColorScheme, dark: Boolean): MiuixColors {
             surfaceContainerHighest = colors.surfaceContainerHighest,
             onSurfaceContainerHighest = colors.onSurface,
             outline = colors.outline,
-            dividerLine = colors.outlineVariant,
+            dividerLine = colors.outlineVariant.copy(alpha = 0.48f),
         )
     } else {
         miuixLightColorScheme(
@@ -177,7 +177,7 @@ internal fun miuixColorsFrom(colors: ColorScheme, dark: Boolean): MiuixColors {
             surfaceContainerHighest = colors.surfaceContainerHighest,
             onSurfaceContainerHighest = colors.onSurface,
             outline = colors.outline,
-            dividerLine = colors.outlineVariant,
+            dividerLine = colors.outlineVariant.copy(alpha = 0.32f),
         )
     }
 }

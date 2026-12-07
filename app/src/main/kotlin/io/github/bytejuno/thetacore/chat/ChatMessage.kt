@@ -3,6 +3,7 @@ package io.github.bytejuno.thetacore.chat
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import io.github.bytejuno.thetacore.ui.theme.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -14,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role as SemanticsRole
 import androidx.compose.ui.text.style.TextAlign
@@ -84,18 +86,20 @@ internal fun ChatMessage(
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         if (tokens.hyper) {
-            Box(
-                Modifier.widthIn(max = 520.dp).padding(start = 48.dp)
-                    .squircleSurface(
-                        color = tokens.userBubbleContainer,
-                        topStart = tokens.bubbleCorner,
-                        topEnd = tokens.bubbleCorner,
-                        bottomStart = tokens.bubbleCorner,
-                        bottomEnd = (8 * tokens.cornerScale).dp,
-                    )
-                    .padding(horizontal = 16.dp, vertical = 11.dp),
-            ) {
-                CompositionLocalProvider(LocalContentColor provides tokens.onUserBubble) { body() }
+            WithSafeSquircle {
+                Box(
+                    Modifier.widthIn(max = 520.dp).padding(start = 48.dp)
+                        .squircleSurface(
+                            color = tokens.userBubbleContainer,
+                            topStart = tokens.bubbleCorner,
+                            topEnd = tokens.bubbleCorner,
+                            bottomStart = tokens.bubbleCorner,
+                            bottomEnd = (8 * tokens.cornerScale).dp,
+                        )
+                        .padding(horizontal = 16.dp, vertical = 11.dp),
+                ) {
+                    CompositionLocalProvider(LocalContentColor provides tokens.onUserBubble) { body() }
+                }
             }
         } else {
             Surface(
@@ -167,16 +171,47 @@ internal fun ChatReasoning(summary: String) {
 internal fun ChatWelcome(needsProvider: Boolean, actions: ChatUiActions) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
+    val tokens = LocalThetaThemeTokens.current
+    val isDark = colors.surface.luminance() < 0.5f
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 36.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Image(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(60.dp))
+        if (tokens.hyper) {
+            WithSafeSquircle {
+                Box(
+                    Modifier.size(76.dp).squircleSurface(
+                        color = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest,
+                        cornerRadius = 22.dp,
+                    ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(48.dp))
+                }
+            }
+        } else {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest,
+                border = BorderStroke(0.8.dp, colors.outlineVariant.copy(alpha = if (isDark) 0.35f else 0.45f)),
+                shadowElevation = if (isDark) 0.dp else 2.dp,
+                modifier = Modifier.size(76.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Image(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(48.dp))
+                }
+            }
+        }
         Text(strings.get(R.string.reading_welcome), style = MaterialTheme.typography.headlineSmall,
             color = colors.onSurface, textAlign = TextAlign.Center)
-        Text(strings.get(if (needsProvider) R.string.reading_welcome_setup else R.string.reading_welcome_detail),
-            style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
+        Text(
+            strings.get(if (needsProvider) R.string.reading_welcome_setup else R.string.reading_welcome_detail),
+            modifier = Modifier.widthIn(max = 300.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
         if (needsProvider) ThetaPrimaryButton(
             onClick = actions.providers,
             cornerRadius = 16.dp,

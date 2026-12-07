@@ -4,7 +4,9 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaSelectionFade
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
@@ -16,6 +18,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -36,6 +40,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSegmentedTabs
 import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
 import io.github.bytejuno.thetacore.ui.theme.disabledContentColor
+import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 
 /** Host-owned presentation only. Import, recovery, admission and confirmations stay in the host. */
@@ -68,26 +73,46 @@ internal fun PluginsScreen(
     var environmentExpanded by rememberSaveable { mutableStateOf(false) }
     var hookExpanded by rememberSaveable { mutableStateOf(false) }
     var importing by rememberSaveable { mutableStateOf(false) }
+    val isDark = colors.surface.luminance() < 0.5f
+    val headerScrolled = if (!discovering) (scrollState.value / 24f).coerceIn(0f, 1f) else 0f
+    val headerBg = if (tokens.hyper) colors.surface else lerp(colors.surface, colors.surfaceContainer, headerScrolled * 0.65f)
     Surface(Modifier.fillMaxSize(), color = colors.surface) {
         Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp, end = 12.dp, top = 4.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
-                    Icon(painterResource(R.drawable.ic_settings_back), strings.get(R.string.chat_back))
+            Column(Modifier.fillMaxWidth().background(headerBg)) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp, end = 12.dp, top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    val backSource = remember { MutableInteractionSource() }
+                    IconButton(
+                        onClick = onBack,
+                        interactionSource = backSource,
+                        modifier = Modifier.hyperPressScale(true, backSource),
+                    ) {
+                        Icon(painterResource(R.drawable.ic_settings_back), strings.get(R.string.chat_back))
+                    }
+                    Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                        Text(
+                            strings.get(R.string.plugins_title),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = if (tokens.hyper) FontWeight.SemiBold else MaterialTheme.typography.titleLarge.fontWeight,
+                        )
+                        Text(strings.get(R.string.api_level, THETA_API_LEVEL), style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant)
+                    }
+                    if (!discovering) TextButton(onClick = { importing = !importing }) { Text(strings.get(R.string.plugin_import_menu)) }
                 }
-                Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
-                    Text(strings.get(R.string.plugins_title), style = MaterialTheme.typography.titleLarge)
-                    Text(strings.get(R.string.api_level, THETA_API_LEVEL), style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant)
+                ThetaSegmentedTabs(
+                    labels = listOf(strings.get(R.string.market_installed), strings.get(R.string.market_discover)),
+                    selectedIndex = if (discovering) 1 else 0,
+                    onSelect = { discovering = it == 1 },
+                    enabled = !staging,
+                )
+                if (tokens.hyper && headerScrolled > 0.01f) {
+                    HorizontalDivider(
+                        thickness = 0.5.dp,
+                        color = colors.outlineVariant.copy(alpha = (if (isDark) 0.36f else 0.22f) * headerScrolled),
+                    )
                 }
-                if (!discovering) TextButton(onClick = { importing = !importing }) { Text(strings.get(R.string.plugin_import_menu)) }
             }
-            ThetaSegmentedTabs(
-                labels = listOf(strings.get(R.string.market_installed), strings.get(R.string.market_discover)),
-                selectedIndex = if (discovering) 1 else 0,
-                onSelect = { discovering = it == 1 },
-                enabled = !staging,
-            )
             val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
             val publishedHooks by io.github.bytejuno.thetacore.hook.HookHost.publishedHooks.collectAsState()
             LaunchedEffect(context) {
