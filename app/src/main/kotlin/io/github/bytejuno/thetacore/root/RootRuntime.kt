@@ -24,6 +24,7 @@ internal object RootRuntime {
     val rootReady get() = readiness.value
     fun markUnavailable() { readyState.value = false }
     private val screenConfirmation = ScreenRootConfirmation(RootIdentityCheck()::check)
+    fun hasPreviousConfirmation(context: Context): Boolean = screenConfirmation.hasMarker(context.noBackupFilesDir)
     suspend fun confirmForScreen(context: Context, permitted: suspend () -> Boolean) =
         screenConfirmation.confirm(context.noBackupFilesDir, { rootReady }, { readyState.value = true }, permitted)
 

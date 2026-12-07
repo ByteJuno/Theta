@@ -389,4 +389,49 @@ class VirtualDisplayTest {
             } finally { session.stop() }
         }
     }
+
+    @Test fun coldStartReconfirmsRootBeforeOpeningVirtualDisplay() = runTest {
+        val fake = Fake().apply { ready = false }
+        val session = VirtualDisplaySession(fake, scope = backgroundScope)
+        var confirmed = 0
+        val route = VirtualDisplayRoute(
+            preferred = { true },
+            session = session,
+            collect = { _, _ -> null },
+            component = { "com.example/.Main" },
+            confirmRoot = { confirmed++; fake.ready = true; true },
+        )
+        val env = ToolEnv("run", "session", "call", false, { _, _ -> })
+        val result = route.execute(ScreenAction("app_launch", buildJsonObject { put("packageName", "com.example") }), env)!!
+        assertFalse(result.isError)
+        assertEquals(1, confirmed)
+        assertEquals(1, fake.opens)
+        assertEquals(7, session.state.value.displayId)
+        session.stop()
+    }
+
+    @Test fun emptyDisplayFrameUnavailableGuidesToLaunchApp() = runTest {
+        val transport = object : VirtualDisplayTransport, VirtualDisplayConnection {
+            override val ready = true
+            override suspend fun open(): VirtualDisplayConnection = this
+            override suspend fun exchange(command: VirtualDisplayCommand, size: VirtualDisplaySize?) = buildJsonObject {
+                when (command.operation) {
+                    "create" -> { put("ok", true); put("displayId", 7) }
+                    "capture" -> { put("ok", false); put("started", false); put("code", "FRAME_UNAVAILABLE") }
+                    else -> put("ok", true)
+                }
+            }
+            override fun requestStop() = Unit
+            override suspend fun close() = Unit
+        }
+        val session = VirtualDisplaySession(transport, scope = backgroundScope)
+        val route = VirtualDisplayRoute({ true }, session, { _, _ -> null }, { null })
+        val result = route.execute(ScreenAction("screen_capture", buildJsonObject {}), null)!!
+        assertTrue(result.isError)
+        assertEquals(ToolEffect.NONE, result.effect)
+        assertTrue(result.text.contains("app_launch"))
+        assertFalse(result.text.contains("disable background control"))
+        assertEquals(7, session.state.value.displayId)
+        session.stop()
+    }
 }

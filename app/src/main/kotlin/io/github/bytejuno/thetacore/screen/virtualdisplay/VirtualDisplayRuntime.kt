@@ -29,9 +29,12 @@ internal class VirtualDisplayRuntime private constructor(private val context: Co
         enabled.value = value
         if (!value) { session.requestStop(); session.stop() }
     }
-    fun route() = VirtualDisplayRoute({ preference.value }, session,
+    fun route(confirmRoot: suspend (io.github.bytejuno.thetacore.sdk.ToolEnv) -> Boolean = { false }) = VirtualDisplayRoute(
+        { preference.value }, session,
         collect = { id, n -> ThetaAccessibilityService.connected?.collectCompactTree(n, displayId = id) },
-        component = { context.packageManager.getLaunchIntentForPackage(it)?.component?.flattenToString() })
+        component = { context.packageManager.getLaunchIntentForPackage(it)?.component?.flattenToString() },
+        confirmRoot = { env -> if (channel.value == VirtualDisplayChannel.SHIZUKU) false else confirmRoot(env) },
+    )
 
     companion object {
         @Volatile private var chatExecution: Pair<String, String>? = null

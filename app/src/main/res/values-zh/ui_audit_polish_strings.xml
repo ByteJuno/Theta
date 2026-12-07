@@ -128,4 +128,5 @@
     <string name="floating_guide_stop">点停止</string>
     <string name="floating_guide_stop_desc">取消任务</string>
     <string name="background_oem_caveat">已获电池优化豁免不等于不会被厂商后台策略限制。</string>
+    <string name="virtual_display_root_recheck_ready">已记录 Root 授权：下次执行后台任务时会自动复核，或点击上方「检测 Root 权限」立即确认。</string>
 </resources>
