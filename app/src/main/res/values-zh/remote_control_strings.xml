@@ -1,0 +1,28 @@
+<resources>
+    <string name="remote_ctrl_title">外部控制与远程互联</string>
+    <string name="remote_ctrl_summary_on">HTTP/MCP 运行中（端口 %1$d）</string>
+    <string name="remote_ctrl_summary_off">Intent、HTTP+SSE 与内置 MCP Server</string>
+    <string name="remote_ctrl_recovery_paused">当前处于故障恢复模式，外部控制监听接口已自动暂停。</string>
+    <string name="remote_ctrl_http_title">HTTP + SSE API 与宿主内置 MCP Server</string>
+    <string name="remote_ctrl_status_running">运行中</string>
+    <string name="remote_ctrl_status_stopped">已停止</string>
+    <string name="remote_ctrl_http_desc">提供 REST + SSE 会话控制与标准 /mcp 服务端，电脑端 IDE/Agent 可直接将手机上的 Theta 添加为远程 MCP Server 调用。</string>
+    <string name="remote_ctrl_http_enable">启用 HTTP 与 MCP 服务</string>
+    <string name="remote_ctrl_bind_lan_label">允许局域网 / Tailscale 直连（0.0.0.0）</string>
+    <string name="remote_ctrl_bind_lan_on">监听全部网卡（0.0.0.0）</string>
+    <string name="remote_ctrl_bind_lan_off">仅本机访问（127.0.0.1）</string>
+    <string name="remote_ctrl_lan_ip">当前局域网 IP：%1$s</string>
+    <string name="remote_ctrl_mcp_url">MCP 连接地址：%1$s</string>
+    <string name="remote_ctrl_copy_mcp">一键复制 /mcp 地址</string>
+    <string name="remote_ctrl_mcp_copied">已复制 /mcp 地址</string>
+    <string name="remote_ctrl_port_label">监听端口（1024-65535）</string>
+    <string name="remote_ctrl_token_label">可选 Bearer Token</string>
+    <string name="remote_ctrl_token_placeholder">留空则默认免密直连</string>
+    <string name="remote_ctrl_save_http">应用 HTTP 与 MCP 配置</string>
+    <string name="remote_ctrl_intent_title">Android Intent / 广播直通控制</string>
+    <string name="remote_ctrl_intent_desc">支持 Tasker、MacroDroid、ADB 广播与 Hook 插件直接发送指令、触发子 Agent、调用工具或停止运行。</string>
+    <string name="remote_ctrl_intent_enable">允许 Intent / 广播触发</string>
+    <string name="remote_ctrl_passphrase_label">可选 Intent 口令</string>
+    <string name="remote_ctrl_passphrase_placeholder">留空则默认免鉴权直通执行</string>
+    <string name="remote_ctrl_save_intent">保存 Intent 配置</string>
+</resources>

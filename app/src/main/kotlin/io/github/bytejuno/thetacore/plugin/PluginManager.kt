@@ -375,6 +375,9 @@ internal class PluginManager(context: Context,
         io.github.bytejuno.thetacore.terminal.TerminalRuntime.get(app).setRecoverySuspended(recoveryActive)
         io.github.bytejuno.thetacore.browser.BrowserRuntime.get(app).setRecoverySuspended(recoveryActive)
         io.github.bytejuno.thetacore.plugin.script.ScriptRuntime.get(app).setRecoverySuspended(recoveryActive)
+        if (app is io.github.bytejuno.thetacore.ThetaApplication) {
+            io.github.bytejuno.thetacore.remote.RemoteControlRuntime.get(app).setRecoverySuspended(recoveryActive)
+        }
         crashSuspects.addAll(policy?.suspects.orEmpty())
         val blocked = recoveryBlocked.toMutableSet()
         val interrupted = mutableSetOf<String>()
