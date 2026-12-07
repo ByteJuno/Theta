@@ -37,6 +37,9 @@ internal fun VirtualDisplayControls() {
             try { runtime.setChannel(value) } catch (_: Exception) { failed = true }
             finally { saving = false }
         } })
+    val rootRecheckReady = remember(root, channel) {
+        !root && channel != VirtualDisplayChannel.SHIZUKU && RootRuntime.hasPreviousConfirmation(context)
+    }
     VirtualDisplayContent(enabled, state, when (channel) {
         VirtualDisplayChannel.AUTO -> root || shizuku.ready
         VirtualDisplayChannel.ROOT -> root
@@ -49,12 +52,13 @@ internal fun VirtualDisplayControls() {
         } }, stop = {
             val expected = runtime.session.state.value
             scope.launch { virtualDisplayTakeover(context, runtime.session).act(expected, false) }
-        })
+        }, rootRecheckReady = rootRecheckReady)
 }
 
 @Composable
 internal fun VirtualDisplayContent(enabled: Boolean, state: VirtualDisplayState, root: Boolean,
-    saving: Boolean, failed: Boolean, change: (Boolean) -> Unit, stop: () -> Unit) {
+    saving: Boolean, failed: Boolean, change: (Boolean) -> Unit, stop: () -> Unit,
+    rootRecheckReady: Boolean = false) {
     val strings = uiStrings()
     val label = strings.get(R.string.virtual_display_prefer)
     SettingsCard {
@@ -64,7 +68,9 @@ internal fun VirtualDisplayContent(enabled: Boolean, state: VirtualDisplayState,
                 state.closing -> strings.get(R.string.virtual_display_closing)
                 state.displayId != null -> strings.get(R.string.virtual_display_running, state.displayId)
                 !enabled -> strings.get(R.string.virtual_display_disabled)
-                state.failure != null || !root -> strings.get(R.string.virtual_display_failed)
+                state.failure != null -> strings.get(R.string.virtual_display_failed)
+                !root && rootRecheckReady -> strings.get(R.string.virtual_display_root_recheck_ready)
+                !root -> strings.get(R.string.virtual_display_failed)
                 else -> strings.get(R.string.virtual_display_ready)
             }, style = MaterialTheme.typography.bodyMedium)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {

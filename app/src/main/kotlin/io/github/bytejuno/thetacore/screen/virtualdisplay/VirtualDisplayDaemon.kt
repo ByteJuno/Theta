@@ -100,7 +100,7 @@ private class DaemonDisplay : AutoCloseable {
         check(display == null && !closed.get())
         val config = VirtualDisplaySize(args.getValue("width").jsonPrimitive.int,
             args.getValue("height").jsonPrimitive.int, args.getValue("dpi").jsonPrimitive.int)
-        if (android.os.Build.VERSION.SDK_INT !in 33..36) throw VirtualDisplayFailure("UNSUPPORTED_ANDROID")
+        if (android.os.Build.VERSION.SDK_INT !in 33..37) throw VirtualDisplayFailure("UNSUPPORTED_ANDROID")
         if (Looper.myLooper() == null) Looper.prepare()
         check(android.system.Os.getuid() in setOf(0, 2000))
         // Package/UID ownership is checked by clipboard and display Binder services.
