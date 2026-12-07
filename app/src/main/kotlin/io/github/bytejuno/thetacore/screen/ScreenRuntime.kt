@@ -47,8 +47,13 @@ internal object ScreenRuntime {
                 }
             }.getOrDefault(1080 to 2400)
         }
+        val confirmRoot: suspend (ToolEnv) -> Boolean = { env ->
+            RootRuntime.confirmForScreen(app) {
+                env.approveRootRecheck(app.getString(R.string.screen_root_recheck))
+            }
+        }
         val control = ScreenController(
-            preferredRoute = io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime.get(app).route(),
+            preferredRoute = io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime.get(app).route(confirmRoot),
             root = root,
             accessibility = accessibility,
             unavailableMessage = { app.getString(R.string.screen_permission_required) },
@@ -57,11 +62,7 @@ internal object ScreenRuntime {
             displaySizeProvider = displaySize,
             afterActionPolicy = DefaultScreenAfterActionPolicy,
             treeCollector = { maxNodes -> ThetaAccessibilityService.connected?.collectCompactTree(maxNodes) },
-            confirmRoot = { env ->
-                RootRuntime.confirmForScreen(app) {
-                    env.approveRootRecheck(app.getString(R.string.screen_root_recheck))
-                }
-            },
+            confirmRoot = confirmRoot,
         )
         val appBackend = object : ScreenControlBackend {
             override val ready = true

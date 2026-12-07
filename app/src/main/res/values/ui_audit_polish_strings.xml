@@ -128,4 +128,5 @@
     <string name="floating_guide_stop">Tap Stop</string>
     <string name="floating_guide_stop_desc">Cancel task</string>
     <string name="background_oem_caveat">Battery exemption does not prevent vendor-specific background restrictions.</string>
+    <string name="virtual_display_root_recheck_ready">Root was previously authorized. Background display will re-verify Root automatically on the next task, or tap \"Check root access\" above to verify now.</string>
 </resources>

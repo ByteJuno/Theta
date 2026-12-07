@@ -10,6 +10,7 @@ internal class ScreenRootConfirmation(
 ) {
     private var flight: CompletableDeferred<Boolean>? = null
     private fun marker(directory: File) = File(directory, "root-previously-confirmed")
+    fun hasMarker(directory: File): Boolean = marker(directory).isFile
 
     @Synchronized
     fun record(directory: File, confirmed: Boolean, publish: (Boolean) -> Unit = {}) {
