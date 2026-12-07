@@ -3,7 +3,9 @@ package io.github.bytejuno.thetacore.chat
 import io.github.bytejuno.thetacore.ui.theme.ThetaPageWindow
 import androidx.compose.animation.AnimatedContent
 import io.github.bytejuno.thetacore.ui.theme.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -16,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -59,14 +62,16 @@ internal fun ChatComposerSurface(
     var attachments by remember { mutableStateOf(false) }
 
     val attachmentControl: @Composable () -> Unit = {
+        val attachSource = remember { MutableInteractionSource() }
         Box {
             IconButton(
                 onClick = { attachments = true },
                 enabled = attach,
+                interactionSource = attachSource,
                 colors = IconButtonDefaults.iconButtonColors(
                     contentColor = colors.onSurfaceVariant,
                 ),
-                modifier = Modifier.size(composerButtonSize),
+                modifier = Modifier.size(composerButtonSize).hyperPressScale(attach, attachSource),
             ) {
                 if (tokens.hyper) {
                     Surface(shape = CircleShape, color = colors.surfaceContainerHigh, modifier = Modifier.size(36.dp)) {
@@ -108,34 +113,43 @@ internal fun ChatComposerSurface(
     val sendControl: @Composable () -> Unit = {
         AnimatedContent(stop, transitionSpec = { thetaControlMorph(tokens.uiStyle) }) { stopping ->
             ThetaMotionTarget(stopping == stop) {
-                if (stopping) Button(
-                    onClick = actions.stop,
-                    enabled = stop,
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    modifier = Modifier.heightIn(min = composerButtonSize).semantics { contentDescription = strings.get(R.string.chat_stop) },
-                ) {
-                    Icon(painterResource(R.drawable.ic_chat_stop), null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(strings.get(R.string.chat_stop), maxLines = 1)
-                } else FilledIconButton(
-                    onClick = actions.send,
-                    enabled = send,
-                    shape = CircleShape,
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = colors.primary,
-                        contentColor = colors.onPrimary,
-                        disabledContainerColor = colors.surfaceContainerHigh,
-                        disabledContentColor = colors.onSurfaceVariant.copy(alpha = 0.5f),
-                    ),
-                    modifier = Modifier.size(composerButtonSize),
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_chat_send),
-                        strings.get(R.string.chat_send),
-                        Modifier.size(24.dp),
-                    )
+                if (stopping) {
+                    val stopSource = remember { MutableInteractionSource() }
+                    Button(
+                        onClick = actions.stop,
+                        enabled = stop,
+                        interactionSource = stopSource,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        modifier = Modifier.heightIn(min = composerButtonSize).hyperPressScale(stop, stopSource)
+                            .semantics { contentDescription = strings.get(R.string.chat_stop) },
+                    ) {
+                        Icon(painterResource(R.drawable.ic_chat_stop), null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(strings.get(R.string.chat_stop), maxLines = 1)
+                    }
+                } else {
+                    val sendSource = remember { MutableInteractionSource() }
+                    FilledIconButton(
+                        onClick = actions.send,
+                        enabled = send,
+                        interactionSource = sendSource,
+                        shape = CircleShape,
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = colors.primary,
+                            contentColor = colors.onPrimary,
+                            disabledContainerColor = colors.surfaceContainerHigh,
+                            disabledContentColor = colors.onSurfaceVariant.copy(alpha = 0.5f),
+                        ),
+                        modifier = Modifier.size(composerButtonSize).hyperPressScale(send, sendSource),
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_chat_send),
+                            strings.get(R.string.chat_send),
+                            Modifier.size(24.dp),
+                        )
+                    }
                 }
             }
         }
@@ -319,10 +333,12 @@ internal fun ChatComposerSurface(
             }
         }
     } else {
+        val isDark = colors.surface.luminance() < 0.5f
         Surface(
             color = tokens.composerContainer,
             shape = RoundedCornerShape(28.dp),
-            shadowElevation = 1.dp,
+            border = BorderStroke(0.8.dp, colors.outlineVariant.copy(alpha = if (isDark) 0.36f else 0.45f)),
+            shadowElevation = if (isDark) 0.dp else 2.dp,
             modifier = Modifier.fillMaxWidth(),
         ) { composerBody() }
     }

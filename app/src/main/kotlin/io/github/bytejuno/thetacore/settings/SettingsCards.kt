@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.settings
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
@@ -29,7 +30,6 @@ import top.yukonga.miuix.kmp.basic.HorizontalDivider as MiuixHorizontalDivider
 import top.yukonga.miuix.kmp.basic.SmallTitle as MiuixSmallTitle
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.basic.ArrowRight
-import top.yukonga.miuix.kmp.squircle.LocalSquircleEnabled
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 @Composable
@@ -39,15 +39,16 @@ internal fun SettingsSectionTitle(text: String) {
         MiuixSmallTitle(
             text = text,
             textColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            insideMargin = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 0.dp),
+            insideMargin = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 0.dp),
         )
         return
     }
     Text(
         text,
-        modifier = Modifier.padding(start = 6.dp, top = 4.dp),
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 2.dp),
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary,
     )
 }
 
@@ -58,7 +59,7 @@ internal fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
     val isDark = colors.surface.luminance() < 0.5f
     if (tokens.hyper) {
         val container = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest
-        CompositionLocalProvider(LocalSquircleEnabled provides (LocalSquircleEnabled.current && squircleShaderSupported)) {
+        WithSafeSquircle {
             MiuixCard(
                 modifier = Modifier.fillMaxWidth(),
                 cornerRadius = tokens.cardCorner,
@@ -74,12 +75,13 @@ internal fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
         }
         return
     }
-    val container = colors.surfaceContainerLow
+    val container = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = tokens.cardShape,
         color = container,
         contentColor = contentColorFor(container),
+        border = BorderStroke(0.6.dp, colors.outlineVariant.copy(alpha = if (isDark) 0.32f else 0.42f)),
     ) {
         Column(content = content)
     }
@@ -96,6 +98,10 @@ internal fun SettingsItemGroup(size: Int, item: @Composable (Int) -> Unit) {
             }
         }
     } else {
+        val colors = MaterialTheme.colorScheme
+        val isDark = colors.surface.luminance() < 0.5f
+        val container = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest
+        val border = BorderStroke(0.6.dp, colors.outlineVariant.copy(alpha = if (isDark) 0.32f else 0.42f))
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             repeat(size) { index ->
                 val top = if (index == 0) 20.dp else 6.dp
@@ -103,7 +109,9 @@ internal fun SettingsItemGroup(size: Int, item: @Composable (Int) -> Unit) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(top, top, bottom, bottom),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    color = container,
+                    contentColor = contentColorFor(container),
+                    border = border,
                 ) { item(index) }
             }
         }
@@ -115,7 +123,7 @@ internal fun SettingsHintText(text: String) {
     val tokens = LocalThetaThemeTokens.current
     Text(
         text,
-        Modifier.padding(horizontal = if (tokens.hyper) 14.dp else 6.dp, vertical = 2.dp),
+        Modifier.padding(horizontal = if (tokens.hyper) 14.dp else 8.dp, vertical = 2.dp),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -124,18 +132,20 @@ internal fun SettingsHintText(text: String) {
 @Composable
 internal fun SettingsCardDivider(insetStart: Dp = LocalThetaThemeTokens.current.pageInset) {
     val tokens = LocalThetaThemeTokens.current
+    val colors = MaterialTheme.colorScheme
+    val isDark = colors.surface.luminance() < 0.5f
     if (tokens.hyper) {
         MiuixHorizontalDivider(
             modifier = Modifier.padding(start = insetStart, end = tokens.pageInset),
-            thickness = 0.75.dp,
-            color = MaterialTheme.colorScheme.outlineVariant,
+            thickness = 0.5.dp,
+            color = colors.outlineVariant.copy(alpha = if (isDark) 0.45f else 0.32f),
         )
         return
     }
     HorizontalDivider(
         Modifier.padding(start = insetStart, end = tokens.pageInset),
-        thickness = .5.dp,
-        color = MaterialTheme.colorScheme.outlineVariant,
+        thickness = 0.5.dp,
+        color = colors.outlineVariant.copy(alpha = if (isDark) 0.45f else 0.5f),
     )
 }
 
@@ -236,11 +246,13 @@ internal fun SettingsStatusBadge(label: String, positive: Boolean) {
     val bg = if (positive) colors.primaryContainer.copy(alpha = if (tokens.hyper) 0.72f else 0.45f) else colors.surfaceContainerHigh
     val fg = if (positive) colors.onPrimaryContainer else colors.onSurfaceVariant
     if (tokens.hyper) {
-        Box(
-            Modifier.squircleSurface(color = bg, cornerRadius = 8.dp)
-                .padding(horizontal = 10.dp, vertical = 4.dp),
-        ) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = fg)
+        WithSafeSquircle {
+            Box(
+                Modifier.squircleSurface(color = bg, cornerRadius = 8.dp)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            ) {
+                Text(label, style = MaterialTheme.typography.labelSmall, color = fg)
+            }
         }
         return
     }
@@ -275,11 +287,13 @@ internal fun SettingsEmptyStateCard(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (tokens.hyper) {
-                Box(
-                    Modifier.size(48.dp).squircleSurface(color = colors.primaryContainer.copy(alpha = 0.7f), cornerRadius = 14.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(painterResource(icon), null, Modifier.size(24.dp), tint = colors.primary)
+                WithSafeSquircle {
+                    Box(
+                        Modifier.size(48.dp).squircleSurface(color = colors.primaryContainer.copy(alpha = 0.7f), cornerRadius = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(painterResource(icon), null, Modifier.size(24.dp), tint = colors.primary)
+                    }
                 }
             } else {
                 Surface(
@@ -332,21 +346,29 @@ internal fun SettingsLink(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
+            val isDark = colors.surface.luminance() < 0.5f
             if (tokens.hyper) {
-                Box(
-                    Modifier.size(38.dp).squircleSurface(color = colors.primary.copy(alpha = 0.12f), cornerRadius = 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(painterResource(icon), null, Modifier.size(20.dp), tint = colors.primary)
+                WithSafeSquircle {
+                    Box(
+                        Modifier.size(38.dp).squircleSurface(color = colors.primary.copy(alpha = 0.12f), cornerRadius = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(painterResource(icon), null, Modifier.size(20.dp), tint = colors.primary)
+                    }
                 }
             } else {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = colors.primaryContainer.copy(alpha = 0.32f),
+                    shape = RoundedCornerShape(12.dp),
+                    color = colors.primaryContainer.copy(alpha = if (isDark) 0.38f else 0.58f),
                     modifier = Modifier.size(36.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(painterResource(icon), null, Modifier.size(19.dp), tint = colors.primary)
+                        Icon(
+                            painterResource(icon),
+                            null,
+                            Modifier.size(19.dp),
+                            tint = if (isDark) colors.primary else colors.onPrimaryContainer,
+                        )
                     }
                 }
             }

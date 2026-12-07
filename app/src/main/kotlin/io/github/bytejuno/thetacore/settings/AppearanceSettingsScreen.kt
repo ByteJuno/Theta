@@ -1,13 +1,18 @@
 package io.github.bytejuno.thetacore.settings
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ui.theme.*
 import io.github.bytejuno.thetacore.uiStrings
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 @Composable
 internal fun AppearanceSettingsScreen(back: () -> Unit) {
@@ -70,12 +75,7 @@ internal fun AppearanceSettingsScreen(back: () -> Unit) {
             ) { state.setDynamic(false) }
         }
         if (state.themeUnavailable) {
-            Text(
-                strings.get(R.string.plugin_theme_fallback),
-                Modifier.padding(horizontal = 6.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant,
-            )
+            SettingsHintText(strings.get(R.string.plugin_theme_fallback))
         }
         SettingsSectionTitle(strings.get(R.string.plugin_theme_heading))
         SettingsCard {
@@ -103,12 +103,7 @@ internal fun AppearanceSettingsScreen(back: () -> Unit) {
                 if (index < choices.themes.lastIndex) SettingsCardDivider()
             }
         }
-        Text(
-            strings.get(R.string.plugin_theme_safety),
-            Modifier.padding(horizontal = 6.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.onSurfaceVariant,
-        )
+        SettingsHintText(strings.get(R.string.plugin_theme_safety))
         SettingsSectionTitle(strings.get(R.string.settings_future_chat))
         SettingsHintText(strings.get(R.string.settings_future_chat_detail))
     }
@@ -119,24 +114,84 @@ internal fun ThemeChatPreview() {
     val strings = uiStrings()
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
-    Surface(color = tokens.canvas, shape = tokens.cardShape) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val previewContent: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
                 strings.get(R.string.settings_preview_badge),
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.onSurfaceVariant,
             )
-            Surface(Modifier.align(androidx.compose.ui.Alignment.End), shape = tokens.bubbleShape,
-                color = tokens.userBubbleContainer, contentColor = tokens.onUserBubble) {
-                Text(strings.get(R.string.settings_preview_user), Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+            if (tokens.hyper) {
+                WithSafeSquircle {
+                    Box(
+                        Modifier.align(Alignment.End)
+                            .squircleSurface(
+                                color = tokens.userBubbleContainer,
+                                topStart = tokens.bubbleCorner,
+                                topEnd = tokens.bubbleCorner,
+                                bottomStart = tokens.bubbleCorner,
+                                bottomEnd = (8 * tokens.cornerScale).dp,
+                            )
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                    ) {
+                        CompositionLocalProvider(LocalContentColor provides tokens.onUserBubble) {
+                            Text(strings.get(R.string.settings_preview_user))
+                        }
+                    }
+                }
+            } else {
+                Surface(
+                    Modifier.align(Alignment.End),
+                    shape = tokens.bubbleShape,
+                    color = tokens.userBubbleContainer,
+                    contentColor = tokens.onUserBubble,
+                ) {
+                    Text(strings.get(R.string.settings_preview_user), Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
+                }
             }
             Text(strings.get(R.string.settings_preview_reply), color = tokens.assistantText)
             Surface(color = colors.errorContainer, contentColor = colors.onErrorContainer, shape = tokens.statusShape) {
-                Text(strings.get(R.string.settings_preview_warning), Modifier.padding(8.dp), style = MaterialTheme.typography.bodySmall)
+                Text(strings.get(R.string.settings_preview_warning), Modifier.padding(horizontal = 10.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall)
             }
-            Surface(shape = tokens.capsule, color = colors.primary, contentColor = colors.onPrimary) {
-                Text(strings.get(R.string.settings_preview_review), Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                    style = MaterialTheme.typography.labelLarge)
+            if (tokens.hyper) {
+                WithSafeSquircle {
+                    Box(
+                        Modifier.squircleSurface(color = colors.primary, cornerRadius = 14.dp)
+                            .padding(horizontal = 16.dp, vertical = 7.dp),
+                    ) {
+                        Text(
+                            strings.get(R.string.settings_preview_review),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.onPrimary,
+                        )
+                    }
+                }
+            } else {
+                Surface(shape = tokens.capsule, color = colors.primary, contentColor = colors.onPrimary) {
+                    Text(
+                        strings.get(R.string.settings_preview_review),
+                        Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
+        }
+    }
+    SettingsCard {
+        Box(Modifier.fillMaxWidth().padding(10.dp)) {
+            if (tokens.hyper) {
+                WithSafeSquircle {
+                    Box(Modifier.fillMaxWidth().squircleSurface(color = tokens.canvas, cornerRadius = 14.dp)) {
+                        previewContent()
+                    }
+                }
+            } else {
+                Surface(
+                    color = tokens.canvas,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(0.5.dp, colors.outlineVariant.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) { previewContent() }
             }
         }
     }
