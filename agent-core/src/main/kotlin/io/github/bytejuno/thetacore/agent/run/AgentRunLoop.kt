@@ -64,6 +64,7 @@ class AgentRunLoop(
     private val beforeModelSubmit: suspend () -> Unit = {},
     private val reasoningCapabilities: ReasoningCapabilityObserver = ReasoningCapabilityObserver { _, _ -> },
     private val hooks: AgentRunHooks = AgentRunHooks.NONE,
+    private val refreshToolsAtStepBoundary: (suspend () -> List<io.github.bytejuno.thetacore.agent.ledger.FrozenDefinition>?)? = null,
 ) {
     private var target = target.copy()
     private var config = copyRequest(request, emptyList())
@@ -564,6 +565,34 @@ class AgentRunLoop(
         var lastProactiveCompactSize = -1
         while (!limits.stepLimitReached(steps)) {
             currentCoroutineContext().ensureActive()
+            val refresher = refreshToolsAtStepBoundary
+            if (steps > 0 && refresher != null) {
+                val refreshed = runCatching { refresher.invoke() }.getOrNull()
+                if (refreshed != null && refreshed != tools.definitions) {
+                    tools.updateDefinitions(refreshed)
+                    config = chatRequest(config.model) {
+                        requestId = config.requestId
+                        system = config.system
+                        messages = emptyList()
+                        tools = refreshed.map {
+                            modelTool(
+                                it.modelName,
+                                it.description,
+                                kotlinx.serialization.json.Json.parseToJsonElement(it.inputSchema) as kotlinx.serialization.json.JsonObject,
+                            )
+                        }
+                        toolChoice = config.toolChoice
+                        parallelToolCalls = config.parallelToolCalls
+                        reasoningLevel = config.reasoningLevel
+                        maxOutputTokens = config.maxOutputTokens
+                        temperature = config.temperature
+                        topP = config.topP
+                        stopSequences = config.stopSequences
+                        responseSchema = config.responseSchema
+                        extraBody = config.extraBody
+                    }
+                }
+            }
             if (tools.continuationBlocked(identity))
                 return result(RunState.PAUSED, "Tool execution or resource recovery unresolved")
             check(history.revision() == view.revision) { "History changed during active run" }

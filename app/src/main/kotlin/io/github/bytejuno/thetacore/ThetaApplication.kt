@@ -61,7 +61,10 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
                 io.github.bytejuno.thetacore.chat.validateAndDecodeAndroidUserImage(bytes)
             },
             autoCompactByDefault = true,
-            hooks = plugins.agentHooks)
+            hooks = plugins.agentHooks,
+            onBeforeStepToolsRefresh = {
+                io.github.bytejuno.thetacore.plugin.script.ScriptRuntime.get(this).manager.refreshIfChanged()
+            })
     }
     private val hostToolsOwner = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var hostToolsStartup: Deferred<HostToolExecutionService>

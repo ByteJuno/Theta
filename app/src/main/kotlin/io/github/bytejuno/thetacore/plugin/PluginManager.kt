@@ -307,6 +307,7 @@ internal class PluginManager(context: Context,
             ),
             terminalTools = io.github.bytejuno.thetacore.terminal.TerminalRuntime.get(app).tools(),
             browserTools = io.github.bytejuno.thetacore.browser.BrowserRuntime.get(app).tools(),
+            scriptTools = io.github.bytejuno.thetacore.plugin.script.ScriptRuntime.get(app).tools(),
             notificationTool = io.github.bytejuno.thetacore.notification.recentNotificationsTool(app),
             subagentTool = HostSubagentRunTool(::activeSessionBridge),
             agentHooks = agentHooks,
@@ -315,6 +316,7 @@ internal class PluginManager(context: Context,
         }.also { service ->
             pluginToolBridge.attachCatalog(service.catalog)
             subagentBridge.attachCatalog(service.catalog)
+            io.github.bytejuno.thetacore.plugin.script.ScriptRuntime.get(app).attachCatalog(service.catalog)
         }
     private val stageCleanup = PluginStageCleanup()
     private val store = PluginStore(app.filesDir, app.cacheDir, PlatformPluginSignatureVerifier(app.packageManager), stageCleanup)
@@ -372,6 +374,7 @@ internal class PluginManager(context: Context,
         val recoveryActive = skipLoading || skipDataLoading
         io.github.bytejuno.thetacore.terminal.TerminalRuntime.get(app).setRecoverySuspended(recoveryActive)
         io.github.bytejuno.thetacore.browser.BrowserRuntime.get(app).setRecoverySuspended(recoveryActive)
+        io.github.bytejuno.thetacore.plugin.script.ScriptRuntime.get(app).setRecoverySuspended(recoveryActive)
         crashSuspects.addAll(policy?.suspects.orEmpty())
         val blocked = recoveryBlocked.toMutableSet()
         val interrupted = mutableSetOf<String>()
