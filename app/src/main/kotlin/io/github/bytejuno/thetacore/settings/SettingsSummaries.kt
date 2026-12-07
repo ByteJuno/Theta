@@ -61,6 +61,7 @@ internal fun settingsSummaries(host: ThetaApplication): Map<SettingsDestination,
     val failed by host.mcp.loadFailed.collectAsState()
     val root by RootRuntime.readiness.collectAsState()
     val accessibility by ThetaAccessibilityService.readiness.collectAsState()
+    val remoteState by io.github.bytejuno.thetacore.remote.RemoteControlRuntime.get(host).state.collectAsState()
     val voice = voicePreference(voiceStore())
     val pack = LocalLocalePacks.current.selected
     val locales = LocalContext.current.getSystemService(LocaleManager::class.java).applicationLocales
@@ -79,6 +80,11 @@ internal fun settingsSummaries(host: ThetaApplication): Map<SettingsDestination,
         if (!failed) put(SettingsDestination.MCP, strings.get(R.string.settings_mcp_ready, connections.count { it.ready }))
         put(SettingsDestination.DEVICE_PERMISSIONS, strings.get(DevicePermissionsStatus(root, accessibility, null).control.label))
         put(SettingsDestination.HOST_CAPABILITIES, strings.get(R.string.host_cap_summary))
+        put(
+            SettingsDestination.REMOTE_CONTROL,
+            if (remoteState.running) strings.get(R.string.remote_ctrl_summary_on, remoteState.config.port)
+            else strings.get(R.string.remote_ctrl_summary_off),
+        )
         val languageSummary = pack?.locale?.getDisplayName(pack.locale) ?: if (locales.isEmpty) {
             strings.get(R.string.settings_language_follow_resolved, strings.get(R.string.system_settings_language_name))
         } else {

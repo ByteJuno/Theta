@@ -1,0 +1,28 @@
+<resources>
+    <string name="remote_ctrl_title">External control &amp; remote link</string>
+    <string name="remote_ctrl_summary_on">HTTP/MCP running on port %1$d</string>
+    <string name="remote_ctrl_summary_off">Intent, HTTP+SSE &amp; MCP Server</string>
+    <string name="remote_ctrl_recovery_paused">External control listeners are paused during crash recovery mode.</string>
+    <string name="remote_ctrl_http_title">HTTP + SSE API &amp; built-in MCP Server</string>
+    <string name="remote_ctrl_status_running">Running</string>
+    <string name="remote_ctrl_status_stopped">Stopped</string>
+    <string name="remote_ctrl_http_desc">Expose REST + SSE session APIs and a standard /mcp Server so desktop IDEs or scripts can invoke phone tools directly.</string>
+    <string name="remote_ctrl_http_enable">Enable HTTP &amp; MCP Server</string>
+    <string name="remote_ctrl_bind_lan_label">Allow LAN / Tailscale connections (0.0.0.0)</string>
+    <string name="remote_ctrl_bind_lan_on">Listening on all interfaces (0.0.0.0)</string>
+    <string name="remote_ctrl_bind_lan_off">Localhost only (127.0.0.1)</string>
+    <string name="remote_ctrl_lan_ip">Device LAN IP: %1$s</string>
+    <string name="remote_ctrl_mcp_url">MCP endpoint: %1$s</string>
+    <string name="remote_ctrl_copy_mcp">Copy /mcp URL</string>
+    <string name="remote_ctrl_mcp_copied">Copied /mcp URL</string>
+    <string name="remote_ctrl_port_label">Listen port (1024-65535)</string>
+    <string name="remote_ctrl_token_label">Optional Bearer Token</string>
+    <string name="remote_ctrl_token_placeholder">Leave blank for direct open access</string>
+    <string name="remote_ctrl_save_http">Apply HTTP &amp; MCP settings</string>
+    <string name="remote_ctrl_intent_title">Android Intent &amp; broadcast control</string>
+    <string name="remote_ctrl_intent_desc">Allow Tasker, MacroDroid, ADB am broadcast, or Hook plugins to send prompts, run subagents, call tools, or stop active runs.</string>
+    <string name="remote_ctrl_intent_enable">Allow Intent / broadcast triggers</string>
+    <string name="remote_ctrl_passphrase_label">Optional Intent passphrase</string>
+    <string name="remote_ctrl_passphrase_placeholder">Leave blank for default open execution</string>
+    <string name="remote_ctrl_save_intent">Save Intent settings</string>
+</resources>

@@ -46,6 +46,7 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
         SettingsDestination.WEB_SEARCH -> io.github.bytejuno.thetacore.web.WebSearchSettingsScreen(back)
         SettingsDestination.DEVICE_PERMISSIONS -> DevicePermissionsScreen(back)
         SettingsDestination.HOST_CAPABILITIES -> HostCapabilitiesScreen(host, back)
+        SettingsDestination.REMOTE_CONTROL -> RemoteControlSettingsScreen(host, back)
         SettingsDestination.CHAT -> Unit
     }
 }
@@ -69,6 +70,7 @@ internal fun SettingsHome(navigate: (SettingsDestination) -> Unit, back: () -> U
         SettingsGroup(R.string.settings_device_group, listOf(
             SettingsEntry(R.string.device_permissions_title, SettingsDestination.DEVICE_PERMISSIONS, R.drawable.ic_settings_device),
             SettingsEntry(R.string.host_cap_title, SettingsDestination.HOST_CAPABILITIES, R.drawable.ic_settings_device),
+            SettingsEntry(R.string.remote_ctrl_title, SettingsDestination.REMOTE_CONTROL, R.drawable.ic_settings_mcp),
             SettingsEntry(R.string.floating_progress_title, SettingsDestination.FLOATING_PROGRESS, R.drawable.ic_settings_overlay),
             SettingsEntry(R.string.background_title, SettingsDestination.BACKGROUND, R.drawable.ic_settings_background)), navigate, summaries)
     }
