@@ -52,6 +52,37 @@ class SdkApiLevel2ContractTest {
         } catch (_: UnsupportedOperationException) {
             // expected
         }
+        try {
+            legacyCtx.models.listModels()
+            fail("Expected default ModelBridge stub to throw UnsupportedOperationException")
+        } catch (_: UnsupportedOperationException) {
+            // expected
+        }
+        try {
+            legacyCtx.terminal.listSessions()
+            fail("Expected default TerminalBridge stub to throw UnsupportedOperationException")
+        } catch (_: UnsupportedOperationException) {
+            // expected
+        }
+        try {
+            legacyCtx.workspace.listDir()
+            fail("Expected default WorkspaceBridge stub to throw UnsupportedOperationException")
+        } catch (_: UnsupportedOperationException) {
+            // expected
+        }
+        try {
+            legacyCtx.screen.status()
+            fail("Expected default ScreenBridge stub to throw UnsupportedOperationException")
+        } catch (_: UnsupportedOperationException) {
+            // expected
+        }
+        try {
+            legacyCtx.browser.currentPage()
+            fail("Expected default BrowserBridge stub to throw UnsupportedOperationException")
+        } catch (_: UnsupportedOperationException) {
+            // expected
+        }
+        assertEquals(null, legacyCtx.browser.webViewOrNull())
     }
 
     @Test
@@ -101,6 +132,36 @@ class SdkApiLevel2ContractTest {
             ChatSurfaceModelOption::class.java,
             ChatSurfaceState::class.java,
             ChatSurfaceCallbacks::class.java,
+            ModelBridge::class.java,
+            ConfiguredModelSummary::class.java,
+            ModelBridgeToolCall::class.java,
+            ModelCompletionResult::class.java,
+            TerminalBridge::class.java,
+            TerminalMode::class.java,
+            TerminalExecRequest::class.java,
+            TerminalExecBuilder::class.java,
+            TerminalExecResult::class.java,
+            TerminalSessionInfo::class.java,
+            TerminalOutputChunk::class.java,
+            LinuxEnvironmentInfo::class.java,
+            WorkspaceBridge::class.java,
+            WorkspaceReadResult::class.java,
+            WorkspaceWriteResult::class.java,
+            WorkspaceEditResult::class.java,
+            WorkspaceEntry::class.java,
+            WorkspaceListResult::class.java,
+            WorkspaceGlobResult::class.java,
+            WorkspaceGrepMatch::class.java,
+            WorkspaceGrepResult::class.java,
+            ScreenBridge::class.java,
+            ScreenCapabilityStatus::class.java,
+            ScreenVirtualDisplayInfo::class.java,
+            BrowserBridge::class.java,
+            BrowserPageInfo::class.java,
+            BrowserElementInfo::class.java,
+            BrowserSnapshot::class.java,
+            BrowserActionRequest::class.java,
+            BrowserActionBuilder::class.java,
         )
         publicApi2Types.forEach { clazz ->
             val hasComponent1 = clazz.declaredMethods.any { it.name == "component1" }
@@ -174,5 +235,27 @@ class SdkApiLevel2ContractTest {
         assertEquals(listOf(blob), task.inputBlobs)
         assertNotNull(SlashCommandResult.expandPrompt("expanded", autoSend = true))
         assertNotNull(SlashCommandResult.message("done"))
+
+        val termReq = terminalExecRequest("echo hi") {
+            mode = TerminalMode.LINUX
+            workingDirectory = "/tmp"
+            environment = mapOf("FOO" to "bar")
+            timeoutMs = 5_000L
+        }
+        assertEquals(TerminalMode.LINUX, termReq.mode)
+        assertEquals("/tmp", termReq.workingDirectory)
+        assertEquals("bar", termReq.environment["FOO"])
+
+        val actReq = browserAction("FILL") {
+            selector = "#email"
+            text = "user@example.com"
+        }
+        assertEquals("fill", actReq.action)
+        assertEquals("#email", actReq.selector)
+
+        val png = byteArrayOf(1, 2, 3, 4)
+        val snap = browserSnapshot(browserPageInfo(url = "https://example.com", title = "Example"), "body", emptyList(), png)
+        png[0] = 99
+        assertEquals(1.toByte(), snap.screenshotPng!![0])
     }
 }

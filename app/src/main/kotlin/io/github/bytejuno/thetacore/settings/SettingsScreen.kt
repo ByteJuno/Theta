@@ -45,6 +45,7 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
         SettingsDestination.FLOATING_PROGRESS -> io.github.bytejuno.thetacore.overlay.FloatingProgressSettings(host, back)
         SettingsDestination.WEB_SEARCH -> io.github.bytejuno.thetacore.web.WebSearchSettingsScreen(back)
         SettingsDestination.DEVICE_PERMISSIONS -> DevicePermissionsScreen(back)
+        SettingsDestination.HOST_CAPABILITIES -> HostCapabilitiesScreen(host, back)
         SettingsDestination.CHAT -> Unit
     }
 }
@@ -67,6 +68,7 @@ internal fun SettingsHome(navigate: (SettingsDestination) -> Unit, back: () -> U
             SettingsEntry(R.string.voice_title, SettingsDestination.VOICE, R.drawable.ic_voice_mic)), navigate, summaries, mode = mode, uiStyle = uiStyle)
         SettingsGroup(R.string.settings_device_group, listOf(
             SettingsEntry(R.string.device_permissions_title, SettingsDestination.DEVICE_PERMISSIONS, R.drawable.ic_settings_device),
+            SettingsEntry(R.string.host_cap_title, SettingsDestination.HOST_CAPABILITIES, R.drawable.ic_settings_device),
             SettingsEntry(R.string.floating_progress_title, SettingsDestination.FLOATING_PROGRESS, R.drawable.ic_settings_overlay),
             SettingsEntry(R.string.background_title, SettingsDestination.BACKGROUND, R.drawable.ic_settings_background)), navigate, summaries)
     }

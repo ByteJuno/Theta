@@ -78,6 +78,7 @@ internal fun settingsSummaries(host: ThetaApplication): Map<SettingsDestination,
         }
         if (!failed) put(SettingsDestination.MCP, strings.get(R.string.settings_mcp_ready, connections.count { it.ready }))
         put(SettingsDestination.DEVICE_PERMISSIONS, strings.get(DevicePermissionsStatus(root, accessibility, null).control.label))
+        put(SettingsDestination.HOST_CAPABILITIES, strings.get(R.string.host_cap_summary))
         val languageSummary = pack?.locale?.getDisplayName(pack.locale) ?: if (locales.isEmpty) {
             strings.get(R.string.settings_language_follow_resolved, strings.get(R.string.system_settings_language_name))
         } else {

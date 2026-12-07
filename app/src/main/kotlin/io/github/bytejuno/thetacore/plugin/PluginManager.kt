@@ -135,9 +135,13 @@ internal class PluginManager(context: Context,
     val outputSurfaces = PluginOutputSurfaces.android(executionBudget)
     val blobStore = HostBlobStore({ (app as io.github.bytejuno.thetacore.ThetaApplication).hostTools() })
     internal var sessionBridgeProvider: (() -> SessionBridge)? = null
+    internal var capabilityBridgesProvider: (() -> HostCapabilityBridges)? = null
     internal fun activeSessionBridge(): SessionBridge =
         sessionBridgeProvider?.invoke()
             ?: throw IllegalStateException("SessionBridge is not initialized")
+    internal fun activeCapabilityBridges(): HostCapabilityBridges =
+        capabilityBridgesProvider?.invoke()
+            ?: throw IllegalStateException("HostCapabilityBridges are not initialized")
 
     internal val isSafeMode: Boolean
         get() = skipLoading || crashRecovery?.policy?.skipCode == true
@@ -206,6 +210,79 @@ internal class PluginManager(context: Context,
             activeSessionBridge().runSubagents(requests)
     }
 
+    private val delegatingModelBridge = object : io.github.bytejuno.thetacore.sdk.ModelBridge {
+        override suspend fun listModels() = activeCapabilityBridges().models.listModels()
+        override suspend fun activeModel() = activeCapabilityBridges().models.activeModel()
+        override fun stream(request: io.github.bytejuno.thetacore.sdk.protocol.ChatRequest, providerId: String?, modelId: String?) =
+            activeCapabilityBridges().models.stream(request, providerId, modelId)
+        override suspend fun complete(request: io.github.bytejuno.thetacore.sdk.protocol.ChatRequest, providerId: String?, modelId: String?) =
+            activeCapabilityBridges().models.complete(request, providerId, modelId)
+    }
+
+    private val delegatingTerminalBridge = object : io.github.bytejuno.thetacore.sdk.TerminalBridge {
+        override suspend fun exec(request: io.github.bytejuno.thetacore.sdk.TerminalExecRequest) =
+            activeCapabilityBridges().terminal.exec(request)
+        override suspend fun startSession(request: io.github.bytejuno.thetacore.sdk.TerminalExecRequest, label: String?) =
+            activeCapabilityBridges().terminal.startSession(request, label)
+        override suspend fun listSessions() = activeCapabilityBridges().terminal.listSessions()
+        override suspend fun readSessionOutput(sessionId: String, offset: Long, maxChars: Int) =
+            activeCapabilityBridges().terminal.readSessionOutput(sessionId, offset, maxChars)
+        override suspend fun writeSessionInput(sessionId: String, input: String, appendNewline: Boolean) =
+            activeCapabilityBridges().terminal.writeSessionInput(sessionId, input, appendNewline)
+        override suspend fun stopSession(sessionId: String) = activeCapabilityBridges().terminal.stopSession(sessionId)
+        override suspend fun stopAllSessions() = activeCapabilityBridges().terminal.stopAllSessions()
+        override suspend fun linuxEnvironment() = activeCapabilityBridges().terminal.linuxEnvironment()
+    }
+
+    private val delegatingWorkspaceBridge = object : io.github.bytejuno.thetacore.sdk.WorkspaceBridge {
+        override val rootDir: File get() = activeCapabilityBridges().workspace.rootDir
+        override fun resolve(path: String): File = activeCapabilityBridges().workspace.resolve(path)
+        override suspend fun readFile(path: String, offsetLine: Int, limitLines: Int) =
+            activeCapabilityBridges().workspace.readFile(path, offsetLine, limitLines)
+        override suspend fun writeFile(path: String, content: String, append: Boolean, createDirs: Boolean) =
+            activeCapabilityBridges().workspace.writeFile(path, content, append, createDirs)
+        override suspend fun editFile(path: String, oldText: String, newText: String, replaceAll: Boolean) =
+            activeCapabilityBridges().workspace.editFile(path, oldText, newText, replaceAll)
+        override suspend fun listDir(path: String?, recursive: Boolean, maxEntries: Int) =
+            activeCapabilityBridges().workspace.listDir(path, recursive, maxEntries)
+        override suspend fun glob(pattern: String, rootPath: String?, maxResults: Int) =
+            activeCapabilityBridges().workspace.glob(pattern, rootPath, maxResults)
+        override suspend fun grep(pattern: String, path: String?, isRegex: Boolean, ignoreCase: Boolean, glob: String?, maxMatches: Int) =
+            activeCapabilityBridges().workspace.grep(pattern, path, isRegex, ignoreCase, glob, maxMatches)
+    }
+
+    private val delegatingScreenBridge = object : io.github.bytejuno.thetacore.sdk.ScreenBridge {
+        override suspend fun status() = activeCapabilityBridges().screen.status()
+        override suspend fun observe(includeTree: Boolean, includeScreenshot: Boolean, annotate: Boolean, maxNodes: Int) =
+            activeCapabilityBridges().screen.observe(includeTree, includeScreenshot, annotate, maxNodes)
+        override suspend fun capture() = activeCapabilityBridges().screen.capture()
+        override suspend fun uiTree(maxNodes: Int) = activeCapabilityBridges().screen.uiTree(maxNodes)
+        override suspend fun executeAction(actionName: String, args: kotlinx.serialization.json.JsonObject) =
+            activeCapabilityBridges().screen.executeAction(actionName, args)
+        override suspend fun virtualDisplayStatus() = activeCapabilityBridges().screen.virtualDisplayStatus()
+        override suspend fun setVirtualDisplayPreferred(enabled: Boolean) =
+            activeCapabilityBridges().screen.setVirtualDisplayPreferred(enabled)
+        override suspend fun stopVirtualDisplay() = activeCapabilityBridges().screen.stopVirtualDisplay()
+    }
+
+    private val delegatingBrowserBridge = object : io.github.bytejuno.thetacore.sdk.BrowserBridge {
+        override suspend fun open(url: String, waitUntil: String, timeoutMs: Long) =
+            activeCapabilityBridges().browser.open(url, waitUntil, timeoutMs)
+        override suspend fun currentPage() = activeCapabilityBridges().browser.currentPage()
+        override suspend fun snapshot(includeText: Boolean, includeElements: Boolean, includeScreenshot: Boolean, maxTextChars: Int, maxElements: Int) =
+            activeCapabilityBridges().browser.snapshot(includeText, includeElements, includeScreenshot, maxTextChars, maxElements)
+        override suspend fun act(request: io.github.bytejuno.thetacore.sdk.BrowserActionRequest) =
+            activeCapabilityBridges().browser.act(request)
+        override suspend fun evalJs(script: String) = activeCapabilityBridges().browser.evalJs(script)
+        override suspend fun cookies(url: String) = activeCapabilityBridges().browser.cookies(url)
+        override suspend fun setCookie(url: String, cookie: String) = activeCapabilityBridges().browser.setCookie(url, cookie)
+        override suspend fun requestManualTakeover(reason: String?) = activeCapabilityBridges().browser.requestManualTakeover(reason)
+        override suspend fun finishManualTakeover() = activeCapabilityBridges().browser.finishManualTakeover()
+        override fun webViewOrNull() = activeCapabilityBridges().browser.webViewOrNull()
+        override suspend fun <T> withWebView(block: (android.webkit.WebView) -> T): T =
+            activeCapabilityBridges().browser.withWebView(block)
+    }
+
     private companion object {
         // Multiple manager instances must never multiply the process execution allowance.
         val executionBudget = PluginExecutionBudget()
@@ -225,6 +302,11 @@ internal class PluginManager(context: Context,
             webTools = io.github.bytejuno.thetacore.web.WebRuntime.tools(app),
             screenTools = io.github.bytejuno.thetacore.screen.ScreenRuntime.tools(app),
             utilityTools = io.github.bytejuno.thetacore.utility.androidUtilityTools(app),
+            workspaceTools = io.github.bytejuno.thetacore.workspace.workspaceBuiltInTools(
+                io.github.bytejuno.thetacore.workspace.WorkspaceManager.get(app).operations,
+            ),
+            terminalTools = io.github.bytejuno.thetacore.terminal.TerminalRuntime.get(app).tools(),
+            browserTools = io.github.bytejuno.thetacore.browser.BrowserRuntime.get(app).tools(),
             notificationTool = io.github.bytejuno.thetacore.notification.recentNotificationsTool(app),
             subagentTool = HostSubagentRunTool(::activeSessionBridge),
             agentHooks = agentHooks,
@@ -287,6 +369,9 @@ internal class PluginManager(context: Context,
         skipLoading = policy?.skipCode ?: skipPlugins
         dataRecoveryBlocked = policy?.skipData == true
         skipDataLoading = skipPlugins || dataRecoveryBlocked
+        val recoveryActive = skipLoading || skipDataLoading
+        io.github.bytejuno.thetacore.terminal.TerminalRuntime.get(app).setRecoverySuspended(recoveryActive)
+        io.github.bytejuno.thetacore.browser.BrowserRuntime.get(app).setRecoverySuspended(recoveryActive)
         crashSuspects.addAll(policy?.suspects.orEmpty())
         val blocked = recoveryBlocked.toMutableSet()
         val interrupted = mutableSetOf<String>()
@@ -1106,6 +1191,11 @@ internal class PluginManager(context: Context,
                 toolBridge = pluginToolBridge,
                 subagentBridge = subagentBridge,
                 blobs = blobStore,
+                modelsBridge = delegatingModelBridge,
+                terminalBridge = delegatingTerminalBridge,
+                workspaceBridge = delegatingWorkspaceBridge,
+                screenBridge = delegatingScreenBridge,
+                browserBridge = delegatingBrowserBridge,
                 sessions = delegatingSessionBridge,
                 onExtensionsUpdated = { modelProviders.refreshAsync() },
                 openEntrySession = chatEntrySessionFactory(app),
@@ -1266,6 +1356,11 @@ internal class HostPluginContext(
     private val toolBridge: PluginToolBridge? = null,
     private val subagentBridge: PluginSubagentBridge? = null,
     override val blobs: BlobStore = HostBlobStore({ error("Shared host storage unavailable") }),
+    private val modelsBridge: io.github.bytejuno.thetacore.sdk.ModelBridge? = null,
+    private val terminalBridge: io.github.bytejuno.thetacore.sdk.TerminalBridge? = null,
+    private val workspaceBridge: io.github.bytejuno.thetacore.sdk.WorkspaceBridge? = null,
+    private val screenBridge: io.github.bytejuno.thetacore.sdk.ScreenBridge? = null,
+    private val browserBridge: io.github.bytejuno.thetacore.sdk.BrowserBridge? = null,
     override val sessions: SessionBridge = object : SessionBridge {
         override suspend fun createSession(title: String?): String = throw UnsupportedOperationException("SessionBridge unavailable")
         override suspend fun listSessions(limit: Int) = throw UnsupportedOperationException("SessionBridge unavailable")
@@ -1284,6 +1379,11 @@ internal class HostPluginContext(
         subagentBridge?.attachPlugin(pluginId, version, this)
     }
     override val hostApiLevel = THETA_API_LEVEL
+    override val models: io.github.bytejuno.thetacore.sdk.ModelBridge get() = modelsBridge ?: super.models
+    override val terminal: io.github.bytejuno.thetacore.sdk.TerminalBridge get() = terminalBridge ?: super.terminal
+    override val workspace: io.github.bytejuno.thetacore.sdk.WorkspaceBridge get() = workspaceBridge ?: super.workspace
+    override val screen: io.github.bytejuno.thetacore.sdk.ScreenBridge get() = screenBridge ?: super.screen
+    override val browser: io.github.bytejuno.thetacore.sdk.BrowserBridge get() = browserBridge ?: super.browser
     override val prefs: PluginPrefs get() = settings.prefs
     override val secrets: PluginSecrets get() = settings.secrets
     @Volatile private var extensionsActive = false

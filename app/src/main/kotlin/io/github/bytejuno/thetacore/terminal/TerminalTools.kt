@@ -1,0 +1,284 @@
+package io.github.bytejuno.thetacore.terminal
+
+import io.github.bytejuno.thetacore.sdk.TerminalBridge
+import io.github.bytejuno.thetacore.sdk.TerminalMode
+import io.github.bytejuno.thetacore.sdk.Tool
+import io.github.bytejuno.thetacore.sdk.ToolEffect
+import io.github.bytejuno.thetacore.sdk.ToolEnv
+import io.github.bytejuno.thetacore.sdk.ToolResult
+import io.github.bytejuno.thetacore.sdk.ToolRisk
+import io.github.bytejuno.thetacore.sdk.ToolSpec
+import io.github.bytejuno.thetacore.sdk.terminalExecRequest
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+
+internal fun terminalBuiltInTools(bridge: TerminalBridge): List<Tool> = listOf(
+    TerminalExecTool(bridge),
+    TerminalBgManageTool(bridge),
+)
+
+private fun parseTerminalMode(raw: String?): TerminalMode = when (raw?.trim()?.lowercase()) {
+    null, "", "shell", "local" -> TerminalMode.SHELL
+    "linux" -> TerminalMode.LINUX
+    "root", "su" -> TerminalMode.ROOT
+    "shizuku" -> TerminalMode.SHIZUKU
+    else -> throw IllegalArgumentException("Unsupported terminal mode: $raw (expected shell, linux, root, or shizuku)")
+}
+
+private fun parseEnvMap(obj: JsonObject?): Map<String, String> {
+    if (obj == null) return emptyMap()
+    return buildMap {
+        obj.forEach { (k, v) ->
+            v.jsonPrimitive.contentOrNull?.let { put(k, it) }
+        }
+    }
+}
+
+private class TerminalExecTool(private val bridge: TerminalBridge) : Tool {
+    override val id = "terminal_exec"
+    override val spec = ToolSpec(
+        name = "terminal_exec",
+        description = "Execute a local command in Shell, on-demand Linux environment, Root, or Shizuku mode. Supports working directory, environment variables, timeout, and guaranteed process-group cleanup on cancel/timeout.",
+        inputSchema = buildJsonObject {
+            put("type", "object")
+            put("additionalProperties", false)
+            putJsonObject("properties") {
+                putJsonObject("command") { put("type", "string"); put("minLength", 1) }
+                putJsonObject("mode") {
+                    put("type", "string")
+                    putJsonArray("enum") { add(JsonPrimitive("shell")); add(JsonPrimitive("linux")); add(JsonPrimitive("root")); add(JsonPrimitive("shizuku")) }
+                }
+                putJsonObject("workingDirectory") { put("type", "string") }
+                putJsonObject("environment") { put("type", "object") }
+                putJsonObject("timeoutMs") { put("type", "integer"); put("minimum", 100); put("maximum", 600_000) }
+            }
+            putJsonArray("required") { add(JsonPrimitive("command")) }
+        },
+        risk = ToolRisk.WRITE,
+        idempotent = false,
+        parallelSafe = false,
+        timeoutMs = 120_000L,
+    )
+
+    override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult = runTerminalTool(ToolEffect.UNKNOWN) {
+        val command = args["command"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: return@runTerminalTool ToolResult("Missing required 'command' argument", isError = true, effect = ToolEffect.NONE)
+        val mode = parseTerminalMode(args["mode"]?.jsonPrimitive?.contentOrNull)
+        val workingDir = args["workingDirectory"]?.jsonPrimitive?.contentOrNull
+        val envMap = parseEnvMap(args["environment"] as? JsonObject)
+        val timeoutMs = args["timeoutMs"]?.jsonPrimitive?.longOrNull ?: 30_000L
+
+        val res = bridge.exec(
+            terminalExecRequest(command) {
+                this.mode = mode
+                this.workingDirectory = workingDir
+                this.environment = envMap
+                this.timeoutMs = timeoutMs
+            },
+        )
+        val text = buildString {
+            append("mode=").append(res.mode.name.lowercase())
+            append(" exit=").append(res.exitCode ?: "none")
+            if (res.timedOut) append(" [TIMED_OUT]")
+            if (res.cancelled) append(" [CANCELLED]")
+            if (res.truncated) append(" [TRUNCATED]")
+            if (res.error != null) append("\nerror: ").append(res.error)
+            if (res.stdout.isNotEmpty()) append("\n--- stdout ---\n").append(res.stdout)
+            if (res.stderr.isNotEmpty()) append("\n--- stderr ---\n").append(res.stderr)
+        }
+        val structured = buildJsonObject {
+            put("mode", res.mode.name.lowercase())
+            res.exitCode?.let { put("exitCode", it) }
+            put("stdout", res.stdout)
+            put("stderr", res.stderr)
+            put("timedOut", res.timedOut)
+            put("cancelled", res.cancelled)
+            put("truncated", res.truncated)
+            res.error?.let { put("error", it) }
+        }
+        ToolResult(
+            text = text,
+            structured = structured,
+            isError = !res.isSuccess,
+            effect = ToolEffect.APPLIED,
+        )
+    }
+}
+
+private class TerminalBgManageTool(private val bridge: TerminalBridge) : Tool {
+    override val id = "terminal_bg_manage"
+    override val spec = ToolSpec(
+        name = "terminal_bg_manage",
+        description = "Manage persistent background terminal sessions (start, list, read, write, stop, stop_all) and inspect on-demand Linux environment status (linux_status).",
+        inputSchema = buildJsonObject {
+            put("type", "object")
+            put("additionalProperties", false)
+            putJsonObject("properties") {
+                putJsonObject("action") {
+                    put("type", "string")
+                    putJsonArray("enum") {
+                        listOf("start", "list", "read", "write", "stop", "stop_all", "linux_status").forEach { add(JsonPrimitive(it)) }
+                    }
+                }
+                putJsonObject("sessionId") { put("type", "string") }
+                putJsonObject("command") { put("type", "string") }
+                putJsonObject("label") { put("type", "string") }
+                putJsonObject("mode") {
+                    put("type", "string")
+                    putJsonArray("enum") { add(JsonPrimitive("shell")); add(JsonPrimitive("linux")) }
+                }
+                putJsonObject("workingDirectory") { put("type", "string") }
+                putJsonObject("environment") { put("type", "object") }
+                putJsonObject("input") { put("type", "string") }
+                putJsonObject("appendNewline") { put("type", "boolean") }
+                putJsonObject("offset") { put("type", "integer"); put("minimum", 0) }
+                putJsonObject("maxChars") { put("type", "integer"); put("minimum", 1); put("maximum", 256_000) }
+            }
+            putJsonArray("required") { add(JsonPrimitive("action")) }
+        },
+        risk = ToolRisk.WRITE,
+        idempotent = false,
+        parallelSafe = false,
+        timeoutMs = 30_000L,
+    )
+
+    override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult = runTerminalTool(ToolEffect.NONE) {
+        val action = args["action"]?.jsonPrimitive?.contentOrNull?.trim()?.lowercase()
+            ?: return@runTerminalTool ToolResult("Missing required 'action' argument", isError = true, effect = ToolEffect.NONE)
+        when (action) {
+            "start" -> {
+                val command = args["command"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                    ?: return@runTerminalTool ToolResult("Action 'start' requires 'command'", isError = true, effect = ToolEffect.NONE)
+                val mode = parseTerminalMode(args["mode"]?.jsonPrimitive?.contentOrNull)
+                val workDir = args["workingDirectory"]?.jsonPrimitive?.contentOrNull
+                val envMap = parseEnvMap(args["environment"] as? JsonObject)
+                val label = args["label"]?.jsonPrimitive?.contentOrNull
+                val info = bridge.startSession(
+                    terminalExecRequest(command) {
+                        this.mode = mode
+                        this.workingDirectory = workDir
+                        this.environment = envMap
+                    },
+                    label = label,
+                )
+                val structured = buildJsonObject {
+                    put("sessionId", info.sessionId)
+                    info.label?.let { put("label", it) }
+                    put("mode", info.mode.name.lowercase())
+                    put("workingDirectory", info.workingDirectory)
+                    put("running", info.running)
+                    put("startedAtMillis", info.startedAtMillis)
+                }
+                ToolResult("Started background session ${info.sessionId} (${info.mode.name.lowercase()})", structured = structured, effect = ToolEffect.APPLIED)
+            }
+            "list" -> {
+                val list = bridge.listSessions()
+                val text = if (list.isEmpty()) "No background terminal sessions." else buildString {
+                    append("Background terminal sessions (${list.size}):")
+                    list.forEach { s ->
+                        append('\n').append(s.sessionId).append(" [")
+                        append(if (s.running) "running" else "exited:${s.exitCode ?: "?"}")
+                        append("] mode=").append(s.mode.name.lowercase())
+                        s.label?.let { append(" label=").append(it) }
+                    }
+                }
+                val structured = buildJsonObject {
+                    put("sessions", buildJsonArray {
+                        list.forEach { s ->
+                            add(buildJsonObject {
+                                put("sessionId", s.sessionId)
+                                s.label?.let { put("label", it) }
+                                put("mode", s.mode.name.lowercase())
+                                put("workingDirectory", s.workingDirectory)
+                                put("running", s.running)
+                                s.exitCode?.let { put("exitCode", it) }
+                                put("startedAtMillis", s.startedAtMillis)
+                            })
+                        }
+                    })
+                }
+                ToolResult(text, structured = structured, effect = ToolEffect.NONE)
+            }
+            "read" -> {
+                val sid = args["sessionId"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                    ?: return@runTerminalTool ToolResult("Action 'read' requires 'sessionId'", isError = true, effect = ToolEffect.NONE)
+                val offset = args["offset"]?.jsonPrimitive?.longOrNull ?: 0L
+                val maxChars = args["maxChars"]?.jsonPrimitive?.intOrNull ?: 65_536
+                val chunk = bridge.readSessionOutput(sid, offset = offset, maxChars = maxChars)
+                val structured = buildJsonObject {
+                    put("sessionId", chunk.sessionId)
+                    put("output", chunk.output)
+                    put("nextOffset", chunk.nextOffset)
+                    put("running", chunk.running)
+                    chunk.exitCode?.let { put("exitCode", it) }
+                    put("truncated", chunk.truncated)
+                }
+                val header = "session=${chunk.sessionId} running=${chunk.running} nextOffset=${chunk.nextOffset}"
+                ToolResult(if (chunk.output.isEmpty()) header else "$header\n${chunk.output}", structured = structured, effect = ToolEffect.NONE)
+            }
+            "write" -> {
+                val sid = args["sessionId"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                    ?: return@runTerminalTool ToolResult("Action 'write' requires 'sessionId'", isError = true, effect = ToolEffect.NONE)
+                val input = args["input"]?.jsonPrimitive?.contentOrNull
+                    ?: return@runTerminalTool ToolResult("Action 'write' requires 'input'", isError = true, effect = ToolEffect.NONE)
+                val newline = args["appendNewline"]?.jsonPrimitive?.booleanOrNull ?: true
+                bridge.writeSessionInput(sid, input, appendNewline = newline)
+                ToolResult("Sent ${input.length} char(s) to session $sid", effect = ToolEffect.APPLIED)
+            }
+            "stop" -> {
+                val sid = args["sessionId"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                    ?: return@runTerminalTool ToolResult("Action 'stop' requires 'sessionId'", isError = true, effect = ToolEffect.NONE)
+                val stopped = bridge.stopSession(sid)
+                ToolResult(if (stopped) "Stopped session $sid" else "Session $sid not found", isError = !stopped, effect = if (stopped) ToolEffect.APPLIED else ToolEffect.NONE)
+            }
+            "stop_all" -> {
+                val count = bridge.stopAllSessions()
+                ToolResult("Stopped $count background terminal session(s)", effect = ToolEffect.APPLIED)
+            }
+            "linux_status" -> {
+                val info = bridge.linuxEnvironment()
+                val structured = buildJsonObject {
+                    put("installed", info.installed)
+                    info.profile?.let { put("profile", it) }
+                    info.rootfsPath?.let { put("rootfsPath", it) }
+                    put("recoverySuspended", info.recoverySuspended)
+                    put("availableTools", buildJsonArray { info.availableTools.forEach { add(JsonPrimitive(it)) } })
+                }
+                val text = if (info.installed) {
+                    "Linux env installed (profile=${info.profile}, tools=${info.availableTools.joinToString()})"
+                } else {
+                    "Linux env not installed (recoverySuspended=${info.recoverySuspended})"
+                }
+                ToolResult(text, structured = structured, effect = ToolEffect.NONE)
+            }
+            else -> ToolResult("Unsupported action: $action", isError = true, effect = ToolEffect.NONE)
+        }
+    }
+}
+
+private suspend inline fun runTerminalTool(
+    errorEffect: ToolEffect,
+    block: suspend () -> ToolResult,
+): ToolResult = try {
+    block()
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (error: Exception) {
+    ToolResult(
+        text = error.message ?: error.javaClass.simpleName,
+        isError = true,
+        effect = errorEffect,
+    )
+}

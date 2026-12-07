@@ -50,5 +50,17 @@ internal fun builtinTitleForKey(key: String): Int? = when (key) {
     "host/blob_read" -> R.string.chat_builtin_blob_read
     "host/skill_read" -> R.string.chat_builtin_skill_read
     "host/subagent_run" -> R.string.sdk_v2_subagent_tool_title
+    "host/fs_read" -> R.string.chat_builtin_fs_read
+    "host/fs_write" -> R.string.chat_builtin_fs_write
+    "host/fs_edit" -> R.string.chat_builtin_fs_edit
+    "host/fs_list" -> R.string.chat_builtin_fs_list
+    "host/fs_glob" -> R.string.chat_builtin_fs_glob
+    "host/fs_grep" -> R.string.chat_builtin_fs_grep
+    "host/terminal_exec" -> R.string.chat_builtin_terminal_exec
+    "host/terminal_bg_manage" -> R.string.chat_builtin_terminal_bg_manage
+    "host/browser_open" -> R.string.chat_builtin_browser_open
+    "host/browser_act" -> R.string.chat_builtin_browser_act
+    "host/browser_eval_js" -> R.string.chat_builtin_browser_eval_js
+    "host/browser_snapshot" -> R.string.chat_builtin_browser_snapshot
     else -> null
 }
