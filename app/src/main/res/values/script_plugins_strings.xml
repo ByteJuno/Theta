@@ -1,0 +1,13 @@
+<resources>
+    <string name="script_plugins_section_title">Script plugins &amp; local scripts</string>
+    <string name="script_plugins_refresh">Refresh</string>
+    <string name="script_plugins_kind_zip">Script ZIP</string>
+    <string name="script_plugins_kind_local">Local script</string>
+    <string name="script_plugins_path_label">Path: %1$s</string>
+    <string name="script_plugins_enable">Enable script</string>
+    <string name="script_plugins_disable">Disable script</string>
+    <string name="script_plugins_delete">Delete script</string>
+    <string name="chat_builtin_script_write">Write tool script</string>
+    <string name="chat_builtin_script_list">List script tools</string>
+    <string name="chat_builtin_script_delete">Delete tool script</string>
+</resources>

@@ -38,6 +38,7 @@ internal class HostToolBridgeRoot(
         workspaceTools: List<Tool> = emptyList(),
         terminalTools: List<Tool> = emptyList(),
         browserTools: List<Tool> = emptyList(),
+        scriptTools: List<Tool> = emptyList(),
         notificationTool: Tool? = null,
         subagentTool: Tool? = null,
         agentHooks: HostAgentHookRegistry? = null,
@@ -67,6 +68,7 @@ internal class HostToolBridgeRoot(
                 workspaceTools.forEach { catalog.registerHost("host/${it.id}", "1", it) }
                 terminalTools.forEach { catalog.registerHost("host/${it.id}", "1", it) }
                 browserTools.forEach { catalog.registerHost("host/${it.id}", "1", it) }
+                scriptTools.forEach { catalog.registerHost("host/${it.id}", "1", it) }
                 notificationTool?.let { catalog.registerHost("host/notifications_recent", "1", it) }
                 memoryTools(store).forEach { catalog.registerHost("host/${it.id}", "1", it) }
                 screenBackend?.let {

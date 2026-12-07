@@ -62,5 +62,8 @@ internal fun builtinTitleForKey(key: String): Int? = when (key) {
     "host/browser_act" -> R.string.chat_builtin_browser_act
     "host/browser_eval_js" -> R.string.chat_builtin_browser_eval_js
     "host/browser_snapshot" -> R.string.chat_builtin_browser_snapshot
+    "host/script_write" -> R.string.chat_builtin_script_write
+    "host/script_list" -> R.string.chat_builtin_script_list
+    "host/script_delete" -> R.string.chat_builtin_script_delete
     else -> null
 }

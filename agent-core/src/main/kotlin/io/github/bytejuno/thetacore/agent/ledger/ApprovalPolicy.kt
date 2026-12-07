@@ -35,6 +35,19 @@ class DefinitionGate {
         restoreRun(runId, tools)
         Unit
     }
+    /** Updates script tool definitions for an active run at a complete step boundary while keeping all non-script tools immutable. */
+    fun updateRunScripts(runId: String, tools: Collection<FrozenDefinition>) = withGate {
+        require(runId.isNotBlank()) { "Run id must not be blank" }
+        val frozen = tools.sortedBy { it.modelName }.associateBy { it.modelName }
+        require(frozen.size == tools.size) { "Duplicate model tool name in run catalog" }
+        require(tools.map { it.toolKey }.distinct().size == tools.size) { "Duplicate tool key in run catalog" }
+        runs[runId]?.let { existing ->
+            val existingNonScripts = existing.values.filter { !it.toolKey.startsWith("script/") }
+            val nextNonScripts = frozen.values.filter { !it.toolKey.startsWith("script/") }
+            require(existingNonScripts == nextNonScripts) { "Non-script run directory is immutable" }
+        }
+        runs[runId] = frozen
+    }
     /** Restore a persisted run catalog without re-allocating aliases from current tools.
      * Idempotent for an identical mapping; rejects any attempt to alter an immutable run catalog. */
     fun restoreRun(runId: String, tools: Collection<FrozenDefinition>): Map<String, FrozenDefinition> = withGate {

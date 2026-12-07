@@ -99,6 +99,7 @@ internal class ChatSessionOwner(
     private val attendedStepBudget: Int? = null,
     private val autoCompactByDefault: Boolean = false,
     private val hooks: AgentRunHooks = AgentRunHooks.NONE,
+    private val onBeforeStepToolsRefresh: (() -> Unit)? = null,
 ) {
     init { require(attendedStepBudget == null || attendedStepBudget >= 0) }
     private val mutable = MutableStateFlow(ChatState())
@@ -852,6 +853,12 @@ internal class ChatSessionOwner(
                     runOverrides.presence(presence).update(requireNotNull(mutable.value.executionId), ChatTaskProgress.Model)
                 } },
                 hooks = hooks,
+                refreshToolsAtStepBoundary = {
+                    withContext(Dispatchers.IO) {
+                        onBeforeStepToolsRefresh?.invoke()
+                        tools?.catalog?.refreshRunScripts(id.runId)
+                    }
+                },
                 onEvent = { requestId, event ->
                     entrySessions.modelEvent(disk.sessionId, event)
                     val updatedThought = synchronized(previewLock) {

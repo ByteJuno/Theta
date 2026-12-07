@@ -208,6 +208,22 @@ internal fun PluginsScreen(
                             if (filter.code) CodePackages(plugins, hostEnvironment, onOpenAccessibility, onToggle, onUninstall,
                                 onRollback, onTool, onOpen)
                         }
+                        if (filter.code) {
+                            val scriptRuntime = remember(context) { io.github.bytejuno.thetacore.plugin.script.ScriptRuntime.get(context) }
+                            val scriptEntries by scriptRuntime.manager.entries.collectAsState()
+                            ScriptPluginsSection(
+                                entries = scriptEntries,
+                                onToggle = { entry ->
+                                    if (entry.isZipPackage) scriptRuntime.manager.setPackageEnabled(entry.id, !entry.enabled)
+                                    else scriptRuntime.manager.setLocalScriptEnabled(entry.path, !entry.enabled)
+                                },
+                                onRefresh = { scriptRuntime.manager.refreshNow() },
+                                onDelete = { entry ->
+                                    if (entry.isZipPackage) scriptRuntime.manager.uninstallPackage(entry.id)
+                                    else scriptRuntime.manager.deleteLocalScript(entry.path)
+                                },
+                            )
+                        }
                         if (filter.environment) {
                             EnvironmentCard(hostEnvironment, environmentExpanded, { environmentExpanded = !environmentExpanded },
                                 onRefreshEnvironment, onOpenAccessibility)

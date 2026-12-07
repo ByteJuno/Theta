@@ -49,9 +49,19 @@ class LedgerToolExecutor(
     private class CapacityWait : RuntimeException()
     private class ResourceWait(val owners: List<String>) : RuntimeException()
 
-    val definitions: List<FrozenDefinition> = frozen(definitions.toList())
-    private val byName = this.definitions.associateBy { it.modelName }
+    @Volatile var definitions: List<FrozenDefinition> = frozen(definitions.toList())
+        private set
+    @Volatile private var byName = this.definitions.associateBy { it.modelName }
     init { require(byName.size == definitions.size) }
+
+    /** Updates active run definitions at a complete step boundary (e.g. hot-reloaded script tools). */
+    fun updateDefinitions(updated: List<FrozenDefinition>) {
+        val next = frozen(updated.toList())
+        val map = next.associateBy { it.modelName }
+        require(map.size == next.size) { "Duplicate model tool names in updated definitions" }
+        definitions = next
+        byName = map
+    }
 
     fun freeze(identity: RunIdentity) = gate.freezeRun(identity.runId, definitions)
 

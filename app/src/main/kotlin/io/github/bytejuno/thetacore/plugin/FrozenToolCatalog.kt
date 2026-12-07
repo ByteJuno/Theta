@@ -81,6 +81,82 @@ internal class FrozenToolCatalog(
         onMcpRevoked(connection)
     }
 
+    /** Atomically replaces all script tools under `script/<namespace>/` without restarting the host. */
+    fun replaceScripts(namespace: String, version: String, tools: List<Pair<String, Tool>>) = gate.withGate {
+        require(namespace.isNotBlank() && '/' !in namespace) { "Invalid script namespace: $namespace" }
+        val specs = tools.map { (toolName, tool) ->
+            Triple(toolName, tool, detachSpec(tool.spec).also(::validateSpec))
+        }
+        val prefix = "script/$namespace/"
+        val keys = specs.map { prefix + it.first }.toSet()
+        entries.keys.filter { it.startsWith(prefix) && it !in keys }.toList().forEach(::revoke)
+        specs.forEach { (toolName, tool, spec) ->
+            val key = prefix + toolName
+            val previous = entries[key]?.definition
+            val candidate = buildDefinition(
+                key, spec, Source.THIRD_PARTY, "script/$namespace", version,
+                previous?.generation ?: ((generations[key] ?: 0) + 1),
+            )
+            val definition = if (previous == candidate) previous else candidate.copy(
+                generation = (generations[key] ?: 0) + 1,
+            )
+            generations[key] = definition.generation
+            entries[key] = Entry(definition, tool, spec)
+            gate.install(definition)
+        }
+    }
+
+    fun revokeScripts(namespace: String) = gate.withGate {
+        val prefix = "script/$namespace/"
+        entries.keys.filter { it.startsWith(prefix) }.toList().forEach(::revoke)
+    }
+
+    fun revokeAllScripts() = gate.withGate {
+        entries.keys.filter { it.startsWith("script/") }.toList().forEach(::revoke)
+    }
+
+    /**
+     * Smoothly refreshes script tools for an active run at a complete tool-step boundary while
+     * preserving existing modelName allocations for all non-script and unchanged tools.
+     */
+    fun refreshRunScripts(runId: String): List<FrozenDefinition>? = gate.withGate {
+        val current = runs[runId] ?: return@withGate null
+        val nonScriptDefs = current.values.filter { !it.toolKey.startsWith("script/") }
+        val existingScriptByKey = current.values
+            .filter { it.toolKey.startsWith("script/") }
+            .associateBy { it.toolKey }
+        val liveScripts = entries.filterKeys { it.startsWith("script/") }
+
+        val existingKeys = existingScriptByKey.keys
+        val liveKeys = liveScripts.keys
+        val unchanged = existingKeys == liveKeys && liveScripts.all { (k, entry) ->
+            val prev = existingScriptByKey[k]
+            prev != null && prev.generation == entry.definition.generation
+        }
+        if (unchanged) return@withGate null
+
+        val usedModelNames = nonScriptDefs.mapTo(linkedSetOf()) { it.modelName }
+        val updatedScriptDefs = liveScripts.entries.sortedBy { it.key }.map { (key, entry) ->
+            val existingName = existingScriptByKey[key]?.modelName?.takeIf { it !in usedModelNames }
+            val allocated = existingName ?: allocateUniqueScriptModelName(key, usedModelNames)
+            usedModelNames += allocated
+            approvalPolicy.freezeRisk(entry.definition.copy(modelName = allocated))
+        }
+        val combined = (nonScriptDefs + updatedScriptDefs).sortedBy { it.modelName }
+        val snapshot = combined.associateBy { it.modelName }
+        gate.updateRunScripts(runId, combined)
+        runs[runId] = snapshot
+        combined
+    }
+
+    private fun allocateUniqueScriptModelName(toolKey: String, used: Set<String>): String {
+        val base = ModelToolNames.allocate(listOf(toolKey)).getValue(toolKey)
+        if (base !in used) return base
+        var suffix = 2
+        while ("${base}_$suffix" in used) suffix++
+        return "${base}_$suffix"
+    }
+
     fun isBudgetClosed(): Boolean = budget.isClosed() || !owner.isActive
 
     private fun resolvePluginFailureWindow(

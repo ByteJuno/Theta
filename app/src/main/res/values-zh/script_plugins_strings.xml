@@ -1,0 +1,13 @@
+<resources>
+    <string name="script_plugins_section_title">脚本插件与本地热加载脚本</string>
+    <string name="script_plugins_refresh">刷新脚本</string>
+    <string name="script_plugins_kind_zip">脚本包</string>
+    <string name="script_plugins_kind_local">本地脚本</string>
+    <string name="script_plugins_path_label">路径：%1$s</string>
+    <string name="script_plugins_enable">启用脚本</string>
+    <string name="script_plugins_disable">停用脚本</string>
+    <string name="script_plugins_delete">删除脚本</string>
+    <string name="chat_builtin_script_write">编写工具脚本</string>
+    <string name="chat_builtin_script_list">列出脚本工具</string>
+    <string name="chat_builtin_script_delete">删除工具脚本</string>
+</resources>
