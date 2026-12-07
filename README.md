@@ -4,40 +4,67 @@
 
 <img src="docs/theta-icon.svg" width="88" height="88" alt="Theta icon" align="right" />
 
-一个“万物可插拔”的 Android AI 助手基座：宿主统一提供 agent 核心、安全审批，以及 Root 桥、屏幕控制与虚拟屏、终端与本地 Linux 环境、共享工作区、内置浏览器等共享基础能力；其余业务功能、模型提供商与厂商适配均做成可随时安装、卸载的插件。
+Theta 是一个全开放、可自定义的 Android AI 助手基座。宿主共享 Agent 执行与设备能力，插件可扩展模型协议、工具、运行流程、聊天界面和厂商集成，让定制可以独立安装和分享。
 
-> **状态：工程骨架阶段，还没有可用版本。**
+## 宿主共享能力
 
-## 为什么要做
+- **Agent Core**：账本化执行、崩溃恢复与安全模式、上下文压缩与长期记忆、定时自动化；支持 OpenAI Chat / Responses、Anthropic 和 Gemini 原生协议。
+- **终端与 Linux**：本地终端及按需 Linux 容器，支持 Root `chroot` / 外部 `proot`，挂载共享工作区。
+- **文件与浏览器**：共享工作区文件直通工具，以及内置共享 WebView 浏览器，支持页面交互和人工接管浮层。
+- **屏幕与语音**：屏幕控制与后台虚拟屏，结合 Root / Shizuku / 无障碍增强能力；支持系统语音输入与朗读。具体能力取决于设备支持和已授予的权限。
+- **双向外部控制面**：Intent / 广播直通、本地或局域网 HTTP + SSE API、宿主内置 MCP Server；外部程序可调用宿主，宿主也可使用外部工具。
 
-Eta 社区有几十个 fork 在各自重复改同样的东西：模型提供商、厂商语音助手适配、通知、本地化。改任何功能都要 fork 再自己编译。Theta 想让这些改动变成可以分享的插件，不用再 fork。
+## 四类扩展与插件
 
-## 计划中的插件类型
-
-| 类型 | 用途 | 门槛 |
+| 类型 | 能力 | 开发方式 |
 |---|---|---|
-| 数据插件 | Skill、人设、语言包、模型提供商配置 | 不用写代码 |
-| MCP | 外部工具 | 写一个服务 |
-| dex 插件 | 协议适配、厂商 Hook、通知、原生界面 | 用 Kotlin 编写并编译 |
+| 数据插件 | Skill、人设、主题包、语言包、模型提供商配置 | 零代码，声明式数据包 |
+| 轻量脚本插件 | `.sh` / `.py` / `.js` ZIP 包或本地目录热加载；Agent 可自编写工具，执行到步边界时热重载 | 免编译，使用相应脚本运行环境 |
+| MCP 外部工具 | 连接外部 MCP Server（含 OAuth），也可反向将宿主作为 MCP Server 暴露 | 配置或编写 MCP 服务 |
+| dex 代码插件（SDK API Level 2） | 协议适配、全链路 `AgentHook` 读写钩子、多子 Agent 编排、可替换 `ChatSurface`、六类宿主直通桥、全目标厂商 Hook 与原生界面 | 用 Kotlin 编写并编译 |
 
-dex 插件和 App 同进程运行，信任模型与 LSPosed 模块相同：只安装你信任的作者的插件。卸载时立即撤销宿主注册，彻底清理可能需要重启。
+SDK 的六类宿主桥为 `ModelBridge`、`TerminalBridge`、`WorkspaceBridge`、`ScreenBridge`、`BrowserBridge` 和 `SessionBridge`，分别直通模型、终端、文件、屏幕、浏览器与会话能力。
 
-## 构建
+dex 插件和 App 同进程运行，采用与 LSPosed 模块相同的显式信任模型：只安装你信任的作者的插件。卸载时立即撤销宿主注册，彻底清理可能需要重启。Hook 目标范围由用户在 LSPosed 中明确选择。
 
-需要 JDK 17 或更高版本（CI 用 JDK 25）和 Android SDK（platform 37）。
+## 下载与安装
+
+前往 [GitHub Releases](https://github.com/ByteJuno/Theta/releases)，选择版本并下载 `theta-<tag>.apk` 安装；同页的 `theta-<tag>.apk.sha256` 用于校验下载文件。Android 最低版本为 13（API 33）。
+
+## 从源码构建
+
+需要 JDK 17 或更高版本（CI 用 JDK 25）和 Android SDK Platform 37。
 
 ```bash
 ./gradlew assembleDebug
+./gradlew assembleRelease
 ```
 
-| 模块 | 内容 |
+未配置正式签名时，本地 Release 构建使用调试签名。正式发版工作流从受保护的 `release` environment 读取签名材料，并强制校验证书指纹。
+
+推送版本 tag（例如 `v0.1.0`）或手动运行 [Release 工作流](.github/workflows/release.yml) 并填写已有 tag，即可构建该 tag 对应的正式签名 APK，创建或更新 GitHub Release 并上传 APK 与 SHA-256 校验文件。手动勾选 `prerelease` 或 tag 含 `-` 时标为预发布。仓库管理员需在 `release` environment 中配置签名 secrets，并允许所用发版 ref（自动触发使用 `v*` tags）通过环境保护规则。
+
+## 模块与示例
+
+以下与 [settings.gradle.kts](settings.gradle.kts) 的模块及包含构建对应；官方主题是独立的数据示例目录。
+
+| 模块 / 目录 | 内容 |
 |---|---|
 | `app` | 宿主 App |
-| `sdk` | 插件接口 |
+| `agent-core` | Agent 执行、账本、模型协议与 MCP 等核心能力 |
+| `sdk` | 插件公开接口（API Level 1 / 2） |
+| `plugin-scanner` | 插件代码扫描与校验 |
+| `build-logic` | 插件作者使用的 Gradle 插件（包含构建） |
 | `samples/hello` | 示例 dex 插件 |
-| `build-logic` | 插件作者用的 Gradle 插件 |
+| `samples/probe` | 插件运行时探针示例 |
+| `samples/fixtures` | 插件生命周期与安装测试夹具 |
+| `samples/hook-target` | Hook 测试目标 App |
+| `samples/hook-fixture` | Hook 插件测试夹具 |
+| `samples/blocked-provider` | 阻塞式文档提供商测试 App |
+| `samples/storage-fixture` | 存储测试夹具 |
+| `samples/official-themes` | 官方主题数据示例，非 Gradle 子模块 |
 
-设计见 [docs/DESIGN.md](docs/DESIGN.md)，插件接口见 [docs/PLUGIN_API.md](docs/PLUGIN_API.md)。
+架构设计见 [docs/DESIGN.md](docs/DESIGN.md)，插件接口见 [docs/PLUGIN_API.md](docs/PLUGIN_API.md)（中文），主题包格式见 [docs/PLUGIN_THEMES.md](docs/PLUGIN_THEMES.md)（英文）。
 
 ## 许可证
 
