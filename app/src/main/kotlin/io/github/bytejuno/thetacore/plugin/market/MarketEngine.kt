@@ -6,10 +6,15 @@ import io.github.bytejuno.thetacore.hook.HookImport
 import io.github.bytejuno.thetacore.hook.HookTargetPolicy
 import io.github.bytejuno.thetacore.hook.bounded
 import io.github.bytejuno.thetacore.plugin.*
+import io.github.bytejuno.thetacore.plugin.script.ScriptMetadataParser
+import io.github.bytejuno.thetacore.plugin.script.ScriptPackageManifest
+import io.github.bytejuno.thetacore.plugin.script.ScriptPluginManager
 import io.github.bytejuno.thetacore.sdk.THETA_API_LEVEL
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
+import java.nio.file.Files
+import java.util.zip.ZipFile
 
 /** Backend entry point for a host-selected index. Trust is explicitly supplied by the host
  * (pinned production keys or user-approved third-party keys), never learned from signed JSON.
@@ -55,10 +60,52 @@ internal data class StagedHookPlugin(
     val version: MarketVersionEntry,
 )
 
+// Own immutable bytes through confirmation; the downloader deletes its private file after staging.
+internal class StagedScriptPlugin private constructor(
+    private val bytes: ByteArray,
+    val manifest: ScriptPackageManifest,
+) {
+    fun install(manager: ScriptPluginManager, cache: File, confirmation: MarketConfirmation) {
+        val file = Files.createTempFile(cache.toPath(), "market-script-", ".zip").toFile()
+        try {
+            file.writeBytes(bytes)
+            verifyManifest(file, bytes, confirmation)
+            manager.installZip(file)
+        } finally {
+            Files.deleteIfExists(file.toPath())
+        }
+    }
+
+    companion object {
+        fun stage(file: File, confirmation: MarketConfirmation): StagedScriptPlugin {
+            try {
+                val bytes = file.inputStream().use { it.bounded(MARKET_SCRIPT_MAX_BYTES) }
+                return StagedScriptPlugin(bytes, verifyManifest(file, bytes, confirmation))
+            } catch (error: IllegalArgumentException) {
+                throw PluginPackageException("Invalid market script package", cause = error)
+            }
+        }
+
+        private fun verifyManifest(file: File, bytes: ByteArray, confirmation: MarketConfirmation): ScriptPackageManifest {
+            val json = ZipFile(file).use { zip ->
+                val entry = zip.getEntry("theta-plugin.json") ?: throw PluginPackageException("Missing script manifest")
+                dataJson(zip.getInputStream(entry).use { it.bounded(64 * 1024) })
+            }
+            dataRequire(dataString(json, "type") == "script", "Expected script package")
+            confirmation.match(dataString(json, "id"), dataInteger(json, "versionCode"), dataString(json, "version"),
+                dataInteger(json, "apiLevel").also {
+                    dataRequire(it in 1..Int.MAX_VALUE.toLong(), "Invalid script API level")
+                }.toInt(), marketDigest(bytes))
+            return ScriptMetadataParser.parsePackageManifest(json.toString())
+        }
+    }
+}
+
 internal sealed interface MarketStage {
     class Code(val staged: StagedPlugin) : MarketStage
     class Data(val staged: StagedPluginData) : MarketStage
     class Hook(val staged: StagedHookPlugin) : MarketStage
+    class Script(val staged: StagedScriptPlugin) : MarketStage
 }
 
 internal class MarketConfirmation(
@@ -88,6 +135,7 @@ internal fun stageMarketPackage(
 ): MarketStage {
     confirmation.validate()
     return when (confirmation.entry.type) {
+        MarketPluginType.SCRIPT -> MarketStage.Script(StagedScriptPlugin.stage(file, confirmation))
         MarketPluginType.DATA -> {
             val stage = file.inputStream().use(data::stage)
             try {
@@ -142,7 +190,7 @@ internal fun stageMarketPackage(
                 )
                 verified.sha256.joinToString(",")
             } else {
-                // Blank or absent signerFingerprint is allowed through without invoking APK signer verification (docs/DESIGN.md §10).
+                // An absent signerFingerprint skips APK signer verification.
                 ""
             }
             MarketStage.Hook(

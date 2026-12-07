@@ -24,6 +24,7 @@ internal fun marketInventory(
     data: List<ManagedDataRecord>,
     blocked: Boolean,
     hooks: List<io.github.bytejuno.thetacore.hook.PublishedHook> = emptyList(),
+    scripts: List<io.github.bytejuno.thetacore.plugin.script.ManagedScriptEntry> = emptyList(),
 ) =
     code.map { plugin ->
         // Before first activation of an update, the old runtime may have been withdrawn.
@@ -36,6 +37,9 @@ internal fun marketInventory(
         it.state.version, null, it.state.enabled, !blocked && it.canEnable) } +
     hooks.map { hook ->
         MarketInventoryItem(hook.id, hook.id, MarketPluginType.HOOK, hook.version, null, hook.enabled, true)
+    } + scripts.filter { it.isZipPackage }.map { script ->
+        MarketInventoryItem(script.id, script.name, MarketPluginType.SCRIPT, checkNotNull(script.versionCode),
+            null, script.enabled, !blocked)
     }
 
 internal data class DisabledMarketPlugin(val installed: MarketInventoryItem, val reason: String)

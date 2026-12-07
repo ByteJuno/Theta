@@ -111,11 +111,10 @@ class MarketHookTest {
             assertEquals("com.android.systemui", (uStage as MarketStage.Hook).staged.hook.descriptor.target)
             assertEquals("", uStage.staged.hook.signers)
 
-            // 2. Blank signerFingerprint also allowed through.
-            val blankIndex = fixture.verified(hookIndexJson(fixture, digest, signerField = ""))
-            val (bEntry, bVersion) = blankIndex.selection("test.market", 1, fixture.now)
-            assertNull(bVersion.signerFingerprint)
-            assertTrue(stageMarketPackage(file, MarketConfirmation(bEntry, bVersion) {}, store, dataCatalog) is MarketStage.Hook)
+            // 2. Only null/absent or a lowercase SHA-256 fingerprint is allowed.
+            assertThrows(PluginPackageException::class.java) {
+                fixture.verified(hookIndexJson(fixture, digest, signerField = ""))
+            }
 
             // 3. Signed hook with matching fingerprint succeeds.
             val expectedSigner = "b".repeat(64)

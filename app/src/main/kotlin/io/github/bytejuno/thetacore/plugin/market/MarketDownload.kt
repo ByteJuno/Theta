@@ -20,6 +20,7 @@ internal fun interface MarketTransfer {
 
 internal class MarketNetworkException(cause: Throwable? = null) : IOException("Market network failure", cause)
 internal class MarketDownloadSizeException : IOException("Market download too large")
+internal const val MARKET_SCRIPT_MAX_BYTES = 16 * 1024 * 1024
 
 /** One bounded attempt, including DNS and redirects. Direct connections (including TUN Fake-IP)
  * validate and pin socket DNS per hop; configured system/client proxies tunnel HTTPS directly without
@@ -119,6 +120,7 @@ internal class MarketDownloader(
         val (entry, version) = index.selection(id, versionCode, now())
         val limit = when (entry.type) {
             MarketPluginType.DATA -> PluginDataLimits().compressedBytes.toLong()
+            MarketPluginType.SCRIPT -> MARKET_SCRIPT_MAX_BYTES.toLong()
             MarketPluginType.HOOK -> HOOK_LIMIT.toLong()
             MarketPluginType.CODE -> PACKAGE_MAX_BYTES
         }

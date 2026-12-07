@@ -8,7 +8,7 @@ import java.security.MessageDigest
 import java.util.Collections
 
 internal const val MARKET_INDEX_MAX_BYTES = 2 * 1024 * 1024
-internal enum class MarketPluginType { DATA, CODE, HOOK }
+internal enum class MarketPluginType { DATA, CODE, HOOK, SCRIPT }
 internal enum class MarketReviewModel { SINGLE_MAINTAINER, DUAL_REVIEW }
 internal data class MarketRevocation(val revoked: Boolean, val reason: String?)
 internal data class MarketVersionEntry(
@@ -87,6 +87,7 @@ internal fun parseMarketIndex(bytes: ByteArray): MarketIndex {
         dataRequire(id.length <= 200, "Market ID too long")
         val type = when (dataString(entry, "type")) {
             "data" -> MarketPluginType.DATA
+            "script" -> MarketPluginType.SCRIPT
             "code" -> MarketPluginType.CODE
             "hook" -> MarketPluginType.HOOK
             else -> throw PluginPackageException("Unknown market plugin type")
@@ -100,14 +101,11 @@ internal fun parseMarketIndex(bytes: ByteArray): MarketIndex {
             val rawSigner = version["signerFingerprint"]
             val signer = when {
                 rawSigner == null || rawSigner == JsonNull -> null
-                rawSigner is JsonPrimitive && rawSigner.isString && rawSigner.content.isBlank() -> {
-                    dataRequire(type == MarketPluginType.HOOK, "Invalid signerFingerprint")
-                    null
-                }
                 else -> hash(version, "signerFingerprint")
             }
             dataRequire(type != MarketPluginType.CODE || signer != null, "Code packages need a signer")
-            dataRequire(type != MarketPluginType.DATA || signer == null, "Data packages have no APK signer")
+            dataRequire(type !in setOf(MarketPluginType.DATA, MarketPluginType.SCRIPT) || signer == null,
+                "Data and script packages have no APK signer")
             val mirrors = version["mirrors"] as? JsonArray ?: throw PluginPackageException("mirrors must be an array")
             dataRequire(mirrors.size in 1..8, "Invalid mirror count")
             val urls = mirrors.map { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content

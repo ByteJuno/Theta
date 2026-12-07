@@ -128,8 +128,12 @@ internal class PluginRuntime(val context: HostPluginContext, val version: Long) 
 }
 
 internal class PluginManager(context: Context,
-    private val themeLifecycle: PluginThemeLifecycle = PluginThemeLifecycle(context.applicationContext)) {
+    private val themeLifecycle: PluginThemeLifecycle = PluginThemeLifecycle(context.applicationContext),
+    private val scriptManagerProvider: () -> io.github.bytejuno.thetacore.plugin.script.ScriptPluginManager = {
+        io.github.bytejuno.thetacore.plugin.script.ScriptRuntime.get(context.applicationContext).manager
+    }) {
     private val app = context.applicationContext
+    private val scriptManager by lazy(scriptManagerProvider)
     private val localePreference by lazy { LocalePackPreference(app) }
     val selectedLocalePackKey get() = localePreference.selected
     val outputSurfaces = PluginOutputSurfaces.android(executionBudget)
@@ -316,6 +320,7 @@ internal class PluginManager(context: Context,
         }.also { service ->
             pluginToolBridge.attachCatalog(service.catalog)
             subagentBridge.attachCatalog(service.catalog)
+            io.github.bytejuno.thetacore.plugin.script.ScriptRuntime.get(app).setRecoverySuspended(!restored || skipLoading || skipDataLoading)
             io.github.bytejuno.thetacore.plugin.script.ScriptRuntime.get(app).attachCatalog(service.catalog)
         }
     private val stageCleanup = PluginStageCleanup()
@@ -374,7 +379,9 @@ internal class PluginManager(context: Context,
         val recoveryActive = skipLoading || skipDataLoading
         io.github.bytejuno.thetacore.terminal.TerminalRuntime.get(app).setRecoverySuspended(recoveryActive)
         io.github.bytejuno.thetacore.browser.BrowserRuntime.get(app).setRecoverySuspended(recoveryActive)
-        io.github.bytejuno.thetacore.plugin.script.ScriptRuntime.get(app).setRecoverySuspended(recoveryActive)
+        // Keep scripts out of the runtime catalog until pending withdrawals have been replayed.
+        io.github.bytejuno.thetacore.plugin.script.ScriptRuntime.get(app).setRecoverySuspended(true)
+        scriptManager.setRecoverySuspended(true)
         if (app is io.github.bytejuno.thetacore.ThetaApplication) {
             io.github.bytejuno.thetacore.remote.RemoteControlRuntime.get(app).setRecoverySuspended(recoveryActive)
         }
@@ -395,6 +402,7 @@ internal class PluginManager(context: Context,
             disableHook = { id ->
                 io.github.bytejuno.thetacore.hook.HookHost.disableById(app, id)
             },
+            scripts = scriptManager,
         )
         val restoredData = themeLifecycle.restore(dataCatalog, messages::add, crashSuspects, skipDataLoading, dataRecoveryBlocked)
         restoredData.forEach { replaceDataInventory(dataInventory, dataPlugins, it, skipDataLoading) }
@@ -459,6 +467,8 @@ internal class PluginManager(context: Context,
         }
         recoveryBlocked.addAll(blocked)
         restored = true
+        scriptManager.setRecoverySuspended(recoveryActive)
+        io.github.bytejuno.thetacore.plugin.script.ScriptRuntime.get(app).setRecoverySuspended(recoveryActive)
     }
 
     /** Main/UI lifetime: signal the bounded source worker before waiting for mutation cleanup. */
@@ -467,7 +477,7 @@ internal class PluginManager(context: Context,
         session.closed = true
         session.source?.cancel()
         // An in-flight stage has not transferred ownership yet and will discard itself.
-        if (session.code == null && session.data == null) return
+        if (session.code == null && session.data == null && session.hook == null && session.script == null) return
         host.launch { operation { discardImportInternal(session) } }
     }
 
@@ -491,6 +501,7 @@ internal class PluginManager(context: Context,
             session.code = null
             session.data = null
             session.hook = null
+            session.script = null
             session.marketConfirmation = null
         }
     }
@@ -520,7 +531,9 @@ internal class PluginManager(context: Context,
             }
         } + dataInventory.filter { !it.state.pendingDelete && it.state.version > 0 }.map {
             MarketInstalled(it.id, it.state.version, MarketPluginType.DATA)
-        } + installedHooks
+        } + installedHooks + scriptManager.installedPackages().map {
+            MarketInstalled(it.id, it.versionCode, MarketPluginType.SCRIPT)
+        }
         marketRevocations.apply(index, installed, ::disableMarketPlugin)
     }
 
@@ -535,6 +548,40 @@ internal class PluginManager(context: Context,
             MarketPluginType.HOOK -> withContext(Dispatchers.IO) {
                 io.github.bytejuno.thetacore.hook.HookHost.disableById(app, plugin.id)
             }
+            MarketPluginType.SCRIPT -> withContext(Dispatchers.IO) {
+                scriptManager.setPackageEnabled(plugin.id, false)
+            }
+        }
+    }
+
+    suspend fun installMarketScript(
+        staged: StagedScriptPlugin,
+        session: PluginImportSession,
+        marketAuthorityAcknowledged: Boolean = false,
+    ) = operation {
+        dataRequire(!session.closed && session.script === staged, "Script import confirmation expired", PluginFailureReason.CONFIRMATION_EXPIRED)
+        dataRequire(!dataRecoveryBlocked && !isSafeMode, "Plugin recovery blocks script installation", PluginFailureReason.DATA_RECOVERY)
+        val confirmation = session.marketConfirmation ?: throw PluginPackageException("Missing market confirmation")
+        marketRevocations.recover(staged.manifest.id, ::disableMarketPlugin)
+        confirmation.confirm(marketAuthorityAcknowledged)
+        withContext(Dispatchers.IO) {
+            requireNoCodeOwnership(app.filesDir, staged.manifest.id)
+            dataRequire(!File(app.filesDir, "plugin-data-catalog/${staged.manifest.id}").exists(), "Data-owned script ID")
+            if (scriptManager.installedPackages().none { it.id == staged.manifest.id }) {
+                requireNoDataOwnership(app.filesDir, staged.manifest.id)
+            }
+            dataRequire(store.versions(staged.manifest.id).isEmpty(), "Code-owned script ID")
+            staged.install(scriptManager, app.cacheDir, confirmation)
+        }
+        session.script = null
+        session.marketConfirmation = null
+    }
+
+    suspend fun reenableMarketScript(id: String) = operation {
+        dataRequire(!dataRecoveryBlocked && !isSafeMode, "Plugin recovery blocks script activation", PluginFailureReason.DATA_RECOVERY)
+        withContext(Dispatchers.IO) {
+            marketRevocations.recover(id, ::disableMarketPlugin)
+            scriptManager.setPackageEnabled(id, true)
         }
     }
 
@@ -594,6 +641,7 @@ internal class PluginManager(context: Context,
                         is MarketStage.Code -> store.discard(staged.staged)
                         is MarketStage.Data -> dataCatalog.discard(staged.staged)
                         is MarketStage.Hook -> Unit
+                        is MarketStage.Script -> Unit
                     }
                 }
                 throw CancellationException("Market import closed")
@@ -602,6 +650,7 @@ internal class PluginManager(context: Context,
                 is MarketStage.Code -> session.code = staged.staged
                 is MarketStage.Data -> session.data = staged.staged
                 is MarketStage.Hook -> session.hook = staged.staged
+                is MarketStage.Script -> session.script = staged.staged
             }
             session.marketConfirmation = confirmation
             owned = staged
@@ -614,7 +663,8 @@ internal class PluginManager(context: Context,
             withContext(NonCancellable) { operation {
                 if ((stage is MarketStage.Code && session.code === stage.staged) ||
                     (stage is MarketStage.Data && session.data === stage.staged) ||
-                    (stage is MarketStage.Hook && session.hook === stage.staged)) discardImportInternal(session)
+                    (stage is MarketStage.Hook && session.hook === stage.staged) ||
+                    (stage is MarketStage.Script && session.script === stage.staged)) discardImportInternal(session)
             } }
             throw error
         }

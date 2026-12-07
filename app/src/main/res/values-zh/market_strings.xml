@@ -19,6 +19,10 @@
     <string name="market_recovery">恢复模式下无法安装扩展。</string>
     <string name="market_search">搜索扩展</string>
     <string name="market_hook">Hook</string>
+    <string name="market_script">脚本</string>
+    <string name="market_script_confirm_title">安装脚本：%1$s</string>
+    <string name="market_script_confirm_metadata">ID：%1$s\n版本：%2$s（%3$d）\n源码：%4$s</string>
+    <string name="market_script_confirm_notice">脚本工具会在设备上执行命令。安装或更新此包会立即刷新其工具。</string>
     <string name="market_no_matches">没有匹配的扩展</string>
     <string name="market_revoked">已下架</string>
     <string name="market_incompatible">当前宿主不支持</string>

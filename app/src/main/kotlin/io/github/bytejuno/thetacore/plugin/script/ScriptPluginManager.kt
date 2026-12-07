@@ -57,6 +57,8 @@ internal class ScriptPluginManager(
     private val mutableEntries = MutableStateFlow<List<ManagedScriptEntry>>(emptyList())
     val entries: StateFlow<List<ManagedScriptEntry>> = mutableEntries.asStateFlow()
 
+    fun installedPackages(): List<InstalledScriptPackageRecord> = synchronized(lock) { packages.values.toList() }
+
     init {
         loadState()
     }
