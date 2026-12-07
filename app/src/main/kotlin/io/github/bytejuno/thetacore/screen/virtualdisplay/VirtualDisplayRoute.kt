@@ -13,6 +13,7 @@ internal class VirtualDisplayRoute(
     private val session: VirtualDisplaySession,
     private val collect: suspend (Int, Int) -> CompactTreeResult?,
     private val component: (String) -> String?,
+    private val confirmRoot: suspend (ToolEnv) -> Boolean = { false },
 ) : ScreenRoute {
     private var lastGeneration: Long? = null
     private val backend = object : ScreenControlBackend {
@@ -107,6 +108,7 @@ internal class VirtualDisplayRoute(
 
     override suspend fun execute(action: ScreenAction, env: ToolEnv?): ToolResult? {
         if (!preferred()) return null
+        if (!session.ready && env != null) confirmRoot(env)
         // A clear error is safer than moving a background-intended action onto the user's screen.
         return try {
             session.use(env?.runId ?: "direct") { id ->
@@ -130,6 +132,8 @@ internal class VirtualDisplayRoute(
         text = if (unknown) "Background screen action may have executed. Do not replay it; inspect the display or ask for manual takeover."
             else if (priorWriteApplied) "Background screen action stopped after an earlier step was applied ($code). Inspect the display before continuing; do not replay the whole action."
             else if (code == "RESTRICTED_BY_OS") "This OS restricts shell virtual displays. Use Root or explicitly switch to main-screen control."
+            else if (code == "FRAME_UNAVAILABLE" && session.state.value.activePackageName == null)
+                "Background display is ready, but no app has been launched on it yet so there is no frame to capture. Call app_launch first to open the target app on the background display, then capture or observe it."
             else "Background display is unavailable ($code). Check device permissions or explicitly disable background control to use the main screen.",
         structured = buildJsonObject { put("code", code); put("route", "virtualDisplay"); put("priorWriteApplied", priorWriteApplied) }, isError = true,
         effect = if (unknown) ToolEffect.UNKNOWN else if (priorWriteApplied) ToolEffect.APPLIED else ToolEffect.NONE)
