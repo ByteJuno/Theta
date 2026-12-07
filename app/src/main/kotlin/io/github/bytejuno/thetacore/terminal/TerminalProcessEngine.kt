@@ -8,6 +8,8 @@ import android.os.Parcel
 import android.os.ParcelFileDescriptor
 import io.github.bytejuno.thetacore.root.RootBridge
 import io.github.bytejuno.thetacore.root.RootOutcome
+import io.github.bytejuno.thetacore.root.rootSupervisorScript
+import io.github.bytejuno.thetacore.root.rootProcessEnvironment
 import io.github.bytejuno.thetacore.screen.virtualdisplay.ShizukuAccess
 import io.github.bytejuno.thetacore.sdk.LinuxEnvironmentInfo
 import io.github.bytejuno.thetacore.sdk.TerminalBridge
@@ -52,6 +54,7 @@ internal data class TerminalStartSpec(
     val workingDirectory: File,
     val environment: Map<String, String>,
     val interactive: Boolean,
+    val privileged: Boolean = false,
 )
 
 /** Managed process handle whose process group is guaranteed to be cleaned up on [requestStop]. */
@@ -114,7 +117,8 @@ internal fun buildPosixSupervisorScript(
         if command -v setsid >/dev/null 2>&1; then
             setsid ${shellSingleQuote(shellPath)} -c ${shellSingleQuote(child)} theta-term ${shellSingleQuote(command)} ${if (interactive) "<&3" else "</dev/null"} &
         else
-            ${shellSingleQuote(shellPath)} -c ${shellSingleQuote(child)} theta-term ${shellSingleQuote(command)} ${if (interactive) "<&3" else "</dev/null"} &
+            printf 'setsid is required for safe terminal process cleanup\n' >&2
+            exit 125
         fi
         launcher=${'$'}!
         ${if (!interactive) "( read -r _unused <&3; printf stop > \"${'$'}d/stop\" ) &\nwatcher=${'$'}!" else "watcher="}
@@ -139,10 +143,8 @@ internal fun buildPosixSupervisorScript(
             kill -TERM -- -"${'$'}group" 2>/dev/null || kill -TERM "${'$'}group" 2>/dev/null
             sleep 0.05
             kill -KILL -- -"${'$'}group" 2>/dev/null || kill -KILL "${'$'}group" 2>/dev/null
-            tries=0
-            while kill -0 -- -"${'$'}group" 2>/dev/null && [ "${'$'}tries" -lt 100 ]; do
+            while kill -0 -- -"${'$'}group" 2>/dev/null; do
                 sleep 0.02
-                tries=${'$'}((tries + 1))
             done
         ;; esac
         wait "${'$'}launcher" 2>/dev/null
@@ -227,23 +229,28 @@ internal class PosixProcessGroupBackend(
             File("/bin/sh").exists() -> "/bin/sh"
             else -> "sh"
         }
-        val script = buildPosixSupervisorScript(
+        val script = if (spec.privileged) rootSupervisorScript(spec.command, receiptDir, spec.interactive) else buildPosixSupervisorScript(
             command = spec.command,
             receiptDir = receiptDir,
             workingDirectory = spec.workingDirectory.absolutePath,
             interactive = spec.interactive,
             shellPath = shellPath,
         )
-        val builder = ProcessBuilder(shellPath, "-c", script)
+        val builder = if (spec.privileged) ProcessBuilder("su", "-c", script) else ProcessBuilder(shellPath, "-c", script)
         builder.directory(spec.workingDirectory)
-        builder.environment().putAll(spec.environment)
+        if (spec.privileged) {
+            builder.environment().clear()
+            builder.environment().putAll(rootProcessEnvironment())
+        } else {
+            builder.environment().putAll(spec.environment)
+        }
         val process = try {
             builder.start()
         } catch (error: IOException) {
             receiptDir.deleteRecursively()
             throw error
         }
-        return PosixManagedProcess(process, receiptDir)
+        return PosixManagedProcess(process, receiptDir, spec.privileged)
     }
 
     private fun startWindowsProcess(spec: TerminalStartSpec): ManagedTerminalProcess {
@@ -258,6 +265,7 @@ internal class PosixProcessGroupBackend(
 private class PosixManagedProcess(
     private val process: Process,
     private val receiptDir: File,
+    private val privileged: Boolean = false,
 ) : ManagedTerminalProcess {
     private val combined = CombinedOutputBuffer()
     private val stdout = BoundedStreamCollector(process.inputStream, combined)
@@ -273,12 +281,17 @@ private class PosixManagedProcess(
     private val supervisorCleaned: Boolean
         get() = readReceipt("clean") == "clean"
 
+    @Volatile private var closedAfterExit = false
+
     override val isAlive: Boolean
-        get() = process.isAlive || stdout.reader.isAlive || stderr.reader.isAlive
+        get() = !closedAfterExit && (process.isAlive || stdout.reader.isAlive || stderr.reader.isAlive ||
+            (privileged && !supervisorCleaned && readReceipt("not-started") != "not-started"))
 
     override val exitCode: Int?
-        get() = readReceipt("code")?.toIntOrNull()
+        get() = completedExitCode ?: readReceipt("code")?.toIntOrNull()
             ?: if (!process.isAlive) runCatching { process.exitValue() }.getOrNull() else null
+
+    @Volatile private var completedExitCode: Int? = null
 
     override val outputTruncated: Boolean
         get() = stdout.truncated || stderr.truncated || combined.truncated
@@ -298,23 +311,23 @@ private class PosixManagedProcess(
         if (stopped.compareAndSet(false, true)) {
             runCatching { File(receiptDir, "stop").writeText("stop") }
             runCatching { stdin.close() }
-            // Give the supervisor a brief moment to kill the entire PGID cleanly before forcing supervisor exit.
-            thread(name = "theta-term-reap", isDaemon = true) {
-                val deadline = System.nanoTime() + 1_500_000_000L
-                while (!supervisorCleaned && process.isAlive && System.nanoTime() < deadline) {
-                    Thread.sleep(20)
-                }
-                if (process.isAlive) {
-                    runCatching { process.destroyForcibly() }
-                }
-            }
+            // Do not kill the supervisor before it confirms descendant cleanup. In particular,
+            // terminating a su client cannot terminate daemon-owned privileged children.
         }
     }
 
     override fun close() {
         requestStop()
         runCatching { stdin.close() }
-        runCatching { receiptDir.deleteRecursively() }
+        if (!isAlive) {
+            completedExitCode = exitCode
+            closedAfterExit = true
+            // Retain receipts until the privileged supervisor confirms the group has disappeared.
+            listOf("group", "code", "stop", "done", "clean", "ready", "rejected", "launched", "not-started").forEach {
+                runCatching { File(receiptDir, it).delete() }
+            }
+            runCatching { receiptDir.delete() }
+        }
     }
 }
 
@@ -498,8 +511,10 @@ internal class HostTerminalExecutor(
     private val rootBridgeProvider: () -> RootBridge? = { null },
     private val shizukuExecutor: ShizukuCommandExecutor? = null,
     private val nowNanos: () -> Long = System::nanoTime,
+    private val workspaceProvider: () -> File = defaultWorkingDirProvider,
 ) : TerminalBridge {
 
+    private val foreground = ConcurrentHashMap.newKeySet<ManagedTerminalProcess>()
     private val sessions = ConcurrentHashMap<String, ManagedBackgroundSession>()
     private val mutableRecoverySuspended = MutableStateFlow(false)
     val recoverySuspended: StateFlow<Boolean> = mutableRecoverySuspended.asStateFlow()
@@ -511,6 +526,7 @@ internal class HostTerminalExecutor(
         mutableRecoverySuspended.value = suspended
         linuxManager.setRecoverySuspended(suspended)
         if (suspended) {
+            foreground.forEach { it.requestStop() }
             stopAllSessionsBlocking()
         }
     }
@@ -526,35 +542,68 @@ internal class HostTerminalExecutor(
         }
     }
 
+    private suspend fun linuxStartSpec(request: TerminalExecRequest, workDir: File, interactive: Boolean): TerminalStartSpec {
+        check(!mutableRecoverySuspended.value) { "Linux environment is suspended in crash recovery mode" }
+        check(linuxManager.refresh().installed) { "On-demand Linux environment is not installed. Install it from Settings -> Host Capabilities first." }
+        val workspace = workspaceProvider().canonicalFile.also { it.mkdirs() }
+        val requestedPath = workDir.canonicalFile.toPath()
+        val workspacePath = workspace.toPath()
+        val containerDir = if (requestedPath.startsWith(workspacePath)) {
+            val relative = workspacePath.relativize(requestedPath).toString().replace(File.separatorChar, '/')
+            if (relative.isEmpty()) "/workspace" else "/workspace/$relative"
+        } else "/workspace"
+        val environment = linuxManager.buildEnvironmentOverrides() + request.environment
+        require(environment.keys.all { ENV_KEY_PATTERN.matches(it) }) { "Invalid Linux environment variable name" }
+        val envArgs = environment.map { (key, value) -> shellSingleQuote("$key=$value") }.joinToString(" ")
+        val rootfs = linuxManager.rootfsDirectory
+        val shell = when {
+            java.nio.file.Files.exists(File(rootfs, "bin/sh").toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS) -> "/bin/sh"
+            java.nio.file.Files.exists(File(rootfs, "bin/ash").toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS) -> "/bin/ash"
+            else -> "/usr/bin/env sh"
+        }
+        val inner = "cd ${shellSingleQuote(containerDir)} || exit 126\n${request.command}"
+        val root = rootBridgeProvider()?.execute("id -u", 10_000)
+        val rootAvailable = root?.outcome == RootOutcome.COMPLETED && root.exitCode == 0 && root.stdout.trim() == "0"
+        if (rootAvailable) {
+            val command = buildLinuxMountScript(rootfs, workspace) + "\n" +
+                "exec chroot ${shellSingleQuote(rootfs.absolutePath)} /usr/bin/env -i $envArgs $shell -c ${shellSingleQuote(inner)}"
+            return TerminalStartSpec(command, TerminalMode.LINUX, workspace, emptyMap(), interactive, privileged = true)
+        }
+        val proot = linuxManager.findProotBinary() ?: throw IllegalStateException(
+            "Linux rootfs requires Root permission for a native chroot container, or an external proot runtime. " +
+                "Grant Root or installProot(url, expectedSha256) / configure THETA_PROOT_PATH. " +
+                "Android 10+ W^X may prohibit executing downloaded binaries in app data; use an executable external proot path or Root.",
+        )
+        val command = "exec ${shellSingleQuote(proot.absolutePath)} -r ${shellSingleQuote(rootfs.absolutePath)} -0 " +
+            "-w ${shellSingleQuote(containerDir)} -b /dev -b /proc -b /sys " +
+            "-b ${shellSingleQuote(workspace.absolutePath + ":/workspace")} /usr/bin/env -i $envArgs $shell -c ${shellSingleQuote(inner)}"
+        return TerminalStartSpec(command, TerminalMode.LINUX, workspace, mapOf(
+            "PROOT_TMP_DIR" to linuxManager.prootTemporaryDirectory().absolutePath, "PROOT_NO_SECCOMP" to "1",
+        ), interactive)
+    }
+
     private suspend fun execLinux(request: TerminalExecRequest, workDir: File): TerminalExecResult {
-        if (mutableRecoverySuspended.value) {
-            return terminalExecResult(
-                mode = TerminalMode.LINUX,
-                exitCode = null,
-                error = "Linux environment is suspended in crash recovery mode",
-            )
-        }
-        val envState = linuxManager.refresh()
-        if (!envState.installed) {
-            return terminalExecResult(
-                mode = TerminalMode.LINUX,
-                exitCode = null,
-                error = "On-demand Linux environment is not installed. Install it from Settings -> Host Capabilities first.",
-            )
-        }
-        val linuxEnv = linuxManager.buildEnvironmentOverrides(System.getenv("PATH"))
-        return execLocal(request, workDir, extraEnv = linuxEnv)
+        var lease: AutoCloseable? = null
+        try {
+            lease = linuxManager.acquireContainer()
+            return execLocal(request, workDir, emptyMap(), linuxStartSpec(request, workDir, false))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            return terminalExecResult(mode = TerminalMode.LINUX, exitCode = null, error = error.message ?: error.javaClass.simpleName)
+        } finally { lease?.close() }
     }
 
     private suspend fun execLocal(
         request: TerminalExecRequest,
         workDir: File,
         extraEnv: Map<String, String>,
+        startSpec: TerminalStartSpec? = null,
     ): TerminalExecResult = withContext(Dispatchers.IO) {
         val mergedEnv = LinkedHashMap<String, String>(extraEnv).apply { putAll(request.environment) }
         val process = try {
             localBackend.start(
-                TerminalStartSpec(
+                startSpec ?: TerminalStartSpec(
                     command = request.command,
                     mode = request.mode,
                     workingDirectory = workDir,
@@ -569,6 +618,8 @@ internal class HostTerminalExecutor(
                 error = error.message ?: error.javaClass.simpleName,
             )
         }
+        foreground.add(process)
+        if (mutableRecoverySuspended.value) process.requestStop()
         var timedOut = false
         var cancelled = false
         val deadline = nowNanos() + request.timeoutMs * 1_000_000L
@@ -588,12 +639,12 @@ internal class HostTerminalExecutor(
             withContext(NonCancellable) {
                 if (process.isAlive) {
                     process.requestStop()
-                    val reapDeadline = nowNanos() + 2_000_000_000L
-                    while (process.isAlive && nowNanos() < reapDeadline) {
+                    while (process.isAlive) {
                         delay(15)
                     }
                 }
                 process.close()
+                foreground.remove(process)
             }
         }
         terminalExecResult(
@@ -679,21 +730,18 @@ internal class HostTerminalExecutor(
                 throw IllegalStateException("Too many active background terminal sessions (limit $TERMINAL_MAX_BG_SESSIONS)")
             }
             val workDir = resolveWorkingDirectory(request.workingDirectory)
-            val env = LinkedHashMap<String, String>().apply {
-                if (request.mode == TerminalMode.LINUX) {
-                    putAll(linuxManager.buildEnvironmentOverrides(System.getenv("PATH")))
+            val lease = if (request.mode == TerminalMode.LINUX) linuxManager.acquireContainer() else null
+            val process = try {
+                val spec = if (request.mode == TerminalMode.LINUX) linuxStartSpec(request, workDir, true) else
+                    TerminalStartSpec(request.command, request.mode, workDir, request.environment, true)
+                val managed = localBackend.start(spec)
+                if (lease == null) managed else object : ManagedTerminalProcess by managed {
+                    override fun close() {
+                        managed.close()
+                        if (!managed.isAlive) lease.close()
+                    }
                 }
-                putAll(request.environment)
-            }
-            val process = localBackend.start(
-                TerminalStartSpec(
-                    command = request.command,
-                    mode = request.mode,
-                    workingDirectory = workDir,
-                    environment = env,
-                    interactive = true,
-                ),
-            )
+            } catch (error: Exception) { lease?.close(); throw error }
             val id = "term-" + UUID.randomUUID().toString().take(8)
             val session = ManagedBackgroundSession(
                 sessionId = id,
@@ -704,6 +752,12 @@ internal class HostTerminalExecutor(
                 process = process,
             )
             sessions[id] = session
+            // Reap completed sessions without waiting for the user to press Stop.
+            thread(name = "theta-container-reap", isDaemon = true) {
+                while (process.isAlive) Thread.sleep(20)
+                process.close()
+            }
+            if (mutableRecoverySuspended.value) process.requestStop()
             refreshActiveCount()
             session.toInfo()
         }
@@ -746,8 +800,7 @@ internal class HostTerminalExecutor(
     override suspend fun stopSession(sessionId: String): Boolean = withContext(NonCancellable + Dispatchers.IO) {
         val session = sessions.remove(sessionId) ?: return@withContext false
         session.process.requestStop()
-        val deadline = nowNanos() + 2_000_000_000L
-        while (session.process.isAlive && nowNanos() < deadline) {
+        while (session.process.isAlive) {
             delay(15)
         }
         session.process.close()
@@ -756,7 +809,9 @@ internal class HostTerminalExecutor(
     }
 
     override suspend fun stopAllSessions(): Int = withContext(NonCancellable + Dispatchers.IO) {
-        stopAllSessionsBlocking()
+        val snapshot = sessions.keys.toList()
+        snapshot.forEach { sessions[it]?.process?.requestStop() }
+        snapshot.count { stopSession(it) }
     }
 
     private fun stopAllSessionsBlocking(): Int {

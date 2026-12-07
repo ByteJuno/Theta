@@ -24,9 +24,9 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
-internal fun terminalBuiltInTools(bridge: TerminalBridge): List<Tool> = listOf(
+internal fun terminalBuiltInTools(bridge: TerminalBridge, linuxManager: LinuxEnvironmentManager? = null): List<Tool> = listOf(
     TerminalExecTool(bridge),
-    TerminalBgManageTool(bridge),
+    TerminalBgManageTool(bridge, linuxManager),
 )
 
 private fun parseTerminalMode(raw: String?): TerminalMode = when (raw?.trim()?.lowercase()) {
@@ -117,11 +117,11 @@ private class TerminalExecTool(private val bridge: TerminalBridge) : Tool {
     }
 }
 
-private class TerminalBgManageTool(private val bridge: TerminalBridge) : Tool {
+private class TerminalBgManageTool(private val bridge: TerminalBridge, private val linuxManager: LinuxEnvironmentManager?) : Tool {
     override val id = "terminal_bg_manage"
     override val spec = ToolSpec(
         name = "terminal_bg_manage",
-        description = "Manage persistent background terminal sessions (start, list, read, write, stop, stop_all) and inspect on-demand Linux environment status (linux_status).",
+        description = "Manage background terminal sessions (start, list, read, write, stop, stop_all), inspect Linux status (linux_status), or provision an independent external proot runtime (proot_install: url and sha256; proot_configure: path). Linux prefers Root chroot, then proot. Android 10+ W^X may prevent executing downloaded binaries; an executable external path or Root is required. proot is downloaded on demand and never bundled in the APK.",
         inputSchema = buildJsonObject {
             put("type", "object")
             put("additionalProperties", false)
@@ -129,10 +129,13 @@ private class TerminalBgManageTool(private val bridge: TerminalBridge) : Tool {
                 putJsonObject("action") {
                     put("type", "string")
                     putJsonArray("enum") {
-                        listOf("start", "list", "read", "write", "stop", "stop_all", "linux_status").forEach { add(JsonPrimitive(it)) }
+                        listOf("start", "list", "read", "write", "stop", "stop_all", "linux_status", "proot_install", "proot_configure").forEach { add(JsonPrimitive(it)) }
                     }
                 }
                 putJsonObject("sessionId") { put("type", "string") }
+                putJsonObject("url") { put("type", "string") }
+                putJsonObject("sha256") { put("type", "string") }
+                putJsonObject("path") { put("type", "string") }
                 putJsonObject("command") { put("type", "string") }
                 putJsonObject("label") { put("type", "string") }
                 putJsonObject("mode") {
@@ -158,6 +161,16 @@ private class TerminalBgManageTool(private val bridge: TerminalBridge) : Tool {
         val action = args["action"]?.jsonPrimitive?.contentOrNull?.trim()?.lowercase()
             ?: return@runTerminalTool ToolResult("Missing required 'action' argument", isError = true, effect = ToolEffect.NONE)
         when (action) {
+            "proot_install", "proot_configure" -> {
+                val manager = linuxManager ?: error("Linux runtime management is unavailable")
+                fun required(name: String): String = args[name]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                    ?: throw IllegalArgumentException("Action '$action' requires '$name'")
+                val state = if (action == "proot_install") manager.installProot(required("url"), required("sha256"))
+                    else manager.configureProot(required("path"))
+                ToolResult("External proot runtime: ${state.prootPath}", structured = buildJsonObject {
+                    state.prootPath?.let { put("prootPath", it) }
+                }, effect = ToolEffect.APPLIED)
+            }
             "start" -> {
                 val command = args["command"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
                     ?: return@runTerminalTool ToolResult("Action 'start' requires 'command'", isError = true, effect = ToolEffect.NONE)
@@ -255,6 +268,8 @@ private class TerminalBgManageTool(private val bridge: TerminalBridge) : Tool {
                     info.rootfsPath?.let { put("rootfsPath", it) }
                     put("recoverySuspended", info.recoverySuspended)
                     put("availableTools", buildJsonArray { info.availableTools.forEach { add(JsonPrimitive(it)) } })
+                    linuxManager?.findProotBinary()?.let { put("prootPath", it.absolutePath) }
+                    put("executionPolicy", "root_chroot_then_external_proot")
                 }
                 val text = if (info.installed) {
                     "Linux env installed (profile=${info.profile}, tools=${info.availableTools.joinToString()})"
