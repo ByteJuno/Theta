@@ -1,6 +1,9 @@
 package io.github.bytejuno.thetacore.ui.theme
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -364,7 +367,16 @@ internal fun ThetaSecondaryButton(
     content: @Composable RowScope.() -> Unit,
 ) {
     if (!LocalThetaThemeTokens.current.hyper) {
-        OutlinedButton(onClick = onClick, modifier = modifier, enabled = enabled, content = content)
+        val colors = MaterialTheme.colorScheme
+        OutlinedButton(
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            shape = RoundedCornerShape(cornerRadius),
+            border = BorderStroke(1.dp, colors.outline.copy(alpha = if (enabled) 0.45f else 0.22f)),
+            colors = ButtonDefaults.outlinedButtonColors(disabledContentColor = colors.disabledContentColor),
+            content = content,
+        )
         return
     }
     ThetaTonalButton(onClick = onClick, modifier = modifier, enabled = enabled, cornerRadius = cornerRadius, content = content)
@@ -379,12 +391,25 @@ internal fun ThetaFilterChip(
     enabled: Boolean = true,
     maxLabelWidth: Dp = Dp.Unspecified,
 ) {
+    val colors = MaterialTheme.colorScheme
     if (!LocalThetaThemeTokens.current.hyper) {
         FilterChip(
             selected = selected,
             onClick = onClick,
             enabled = enabled,
             modifier = modifier,
+            shape = RoundedCornerShape(12.dp),
+            colors = FilterChipDefaults.filterChipColors(
+                selectedContainerColor = colors.secondaryContainer,
+                selectedLabelColor = colors.onSecondaryContainer,
+                containerColor = Color.Transparent,
+                labelColor = colors.onSurfaceVariant,
+            ),
+            border = FilterChipDefaults.filterChipBorder(
+                enabled = enabled,
+                selected = selected,
+                borderColor = colors.outlineVariant.copy(alpha = 0.72f),
+            ),
             label = {
                 Text(
                     label,
@@ -396,9 +421,7 @@ internal fun ThetaFilterChip(
         )
         return
     }
-    val colors = MaterialTheme.colorScheme
-    val isDark = colors.surface.luminance() < 0.5f
-    val unselectedBg = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest
+    val unselectedBg = colors.surfaceContainerHigh
     val bg = when {
         selected && enabled -> colors.primary
         selected -> colors.primary.copy(alpha = 0.38f)
@@ -451,27 +474,58 @@ internal fun ThetaSegmentedTabs(
     enabled: Boolean = true,
 ) {
     val colors = MaterialTheme.colorScheme
+    val count = labels.size.coerceAtLeast(1)
+    val clampedIndex = selectedIndex.coerceIn(0, count - 1)
     if (!LocalThetaThemeTokens.current.hyper) {
-        Row(modifier.fillMaxWidth().selectableGroup()) {
-            labels.forEachIndexed { index, label ->
-                Tab(
-                    selected = selectedIndex == index,
-                    enabled = enabled,
-                    onClick = { onSelect(index) },
-                    modifier = Modifier.weight(1f),
-                    text = {
-                        Text(label, fontWeight = if (selectedIndex == index) FontWeight.Bold else FontWeight.Normal)
-                    },
+        Column(modifier.fillMaxWidth()) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val tabWidth = maxWidth / count
+                val indicatorWidth = (tabWidth - 28.dp).coerceAtLeast(24.dp)
+                val indicatorOffset by animateDpAsState(
+                    targetValue = tabWidth * clampedIndex + (tabWidth - indicatorWidth) / 2,
+                    animationSpec = tween(ThetaMotion.EXPAND, easing = ThetaMotion.md3Emphasized),
+                )
+                Row(Modifier.fillMaxWidth().selectableGroup()) {
+                    labels.forEachIndexed { index, label ->
+                        val selected = clampedIndex == index
+                        Tab(
+                            selected = selected,
+                            enabled = enabled,
+                            onClick = { onSelect(index) },
+                            modifier = Modifier.weight(1f),
+                            selectedContentColor = colors.primary,
+                            unselectedContentColor = colors.onSurfaceVariant,
+                            text = {
+                                Text(
+                                    label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                        )
+                    }
+                }
+                Box(
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .offset(x = indicatorOffset)
+                        .width(indicatorWidth)
+                        .height(3.dp)
+                        .background(
+                            if (enabled) colors.primary else colors.primary.copy(alpha = 0.38f),
+                            RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp),
+                        ),
                 )
             }
+            HorizontalDivider(thickness = 0.6.dp, color = colors.outlineVariant.copy(alpha = 0.45f))
         }
         return
     }
     val isDark = colors.surface.luminance() < 0.5f
     val trackBg = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerHigh
     val activeBg = if (isDark) colors.surfaceContainerHighest else colors.surfaceContainerLowest
-    val count = labels.size.coerceAtLeast(1)
-    val clampedIndex = selectedIndex.coerceIn(0, count - 1)
     WithSafeSquircle {
         BoxWithConstraints(
             modifier = modifier
@@ -556,7 +610,10 @@ internal fun ThetaTextField(
     shape: Shape? = null,
 ) {
     val tokens = LocalThetaThemeTokens.current
+    val colors = MaterialTheme.colorScheme
+    val isDark = colors.surface.luminance() < 0.5f
     if (!tokens.hyper) {
+        val mdContainer = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
@@ -574,13 +631,21 @@ internal fun ThetaTextField(
             singleLine = singleLine,
             minLines = minLines,
             maxLines = maxLines,
-            shape = shape ?: OutlinedTextFieldDefaults.shape,
+            shape = shape ?: RoundedCornerShape(14.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = mdContainer,
+                unfocusedContainerColor = mdContainer,
+                disabledContainerColor = mdContainer.copy(alpha = 0.6f),
+                errorContainerColor = mdContainer,
+                focusedBorderColor = colors.primary,
+                unfocusedBorderColor = colors.outlineVariant,
+                disabledBorderColor = colors.outlineVariant.copy(alpha = 0.45f),
+                errorBorderColor = colors.error,
+            ),
         )
         return
     }
-    val colors = MaterialTheme.colorScheme
-    val isDark = colors.surface.luminance() < 0.5f
-    val container = if (isDark) colors.surfaceContainer else colors.surfaceContainerLowest
+    val container = if (isDark) colors.surfaceContainer else colors.surfaceContainerLow
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
@@ -605,8 +670,8 @@ internal fun ThetaTextField(
             disabledContainerColor = container.copy(alpha = 0.6f),
             errorContainerColor = container,
             focusedBorderColor = colors.primary,
-            unfocusedBorderColor = Color.Transparent,
-            disabledBorderColor = Color.Transparent,
+            unfocusedBorderColor = colors.outlineVariant.copy(alpha = if (isDark) 0.38f else 0.36f),
+            disabledBorderColor = colors.outlineVariant.copy(alpha = 0.2f),
             errorBorderColor = colors.error,
         ),
     )
@@ -642,6 +707,10 @@ internal fun ThetaDropdownMenu(
                 onDismissRequest = onDismissRequest,
                 modifier = modifier,
                 offset = offset,
+                shape = RoundedCornerShape(16.dp),
+                containerColor = colors.surfaceContainerHigh,
+                tonalElevation = 2.dp,
+                shadowElevation = 4.dp,
                 content = content,
             )
         }
@@ -663,17 +732,25 @@ internal fun ThetaDialog(
     wide: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
     if (!LocalThetaThemeTokens.current.hyper) {
         ThetaPageWindow {
             AlertDialog(
                 onDismissRequest = onDismissRequest,
                 modifier = if (wide) Modifier.fillMaxWidth(0.92f).widthIn(max = 560.dp) else Modifier,
                 properties = if (wide) DialogProperties(usePlatformDefaultWidth = false) else DialogProperties(),
+                shape = RoundedCornerShape(28.dp),
+                containerColor = colors.surfaceContainerHigh,
                 title = title?.let { { Text(it) } },
                 text = { Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), content = content) },
                 confirmButton = {
                     if (confirmLabel != null && onConfirm != null) {
-                        TextButton(enabled = confirmEnabled, onClick = onConfirm) { Text(confirmLabel) }
+                        TextButton(
+                            enabled = confirmEnabled,
+                            onClick = onConfirm,
+                            colors = if (destructive) ButtonDefaults.textButtonColors(contentColor = colors.error)
+                            else ButtonDefaults.textButtonColors(),
+                        ) { Text(confirmLabel) }
                     }
                 },
                 dismissButton = if (dismissLabel != null && onDismiss != null) {
@@ -683,7 +760,6 @@ internal fun ThetaDialog(
         }
         return
     }
-    val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
     val dialogBg = if (isDark) colors.surfaceContainer else colors.surfaceContainerLowest
     val secondaryBg = if (isDark) colors.surfaceContainerHighest else colors.surfaceContainerHigh
@@ -756,13 +832,21 @@ internal fun ThetaConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
     if (!LocalThetaThemeTokens.current.hyper) {
         ThetaPageWindow { AlertDialog(
             onDismissRequest = onDismiss,
+            shape = RoundedCornerShape(28.dp),
+            containerColor = colors.surfaceContainerHigh,
             title = { Text(title) },
             text = { Text(message) },
             confirmButton = {
-                TextButton(enabled = confirmEnabled, onClick = onConfirm) { Text(confirmLabel) }
+                TextButton(
+                    enabled = confirmEnabled,
+                    onClick = onConfirm,
+                    colors = if (destructive) ButtonDefaults.textButtonColors(contentColor = colors.error)
+                    else ButtonDefaults.textButtonColors(),
+                ) { Text(confirmLabel) }
             },
             dismissButton = {
                 TextButton(enabled = dismissEnabled, onClick = onDismiss) { Text(dismissLabel) }
@@ -770,7 +854,6 @@ internal fun ThetaConfirmDialog(
         ) }
         return
     }
-    val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
     val dialogBg = if (isDark) colors.surfaceContainer else colors.surfaceContainerLowest
     val secondaryBg = if (isDark) colors.surfaceContainerHighest else colors.surfaceContainerHigh
