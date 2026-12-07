@@ -7,6 +7,21 @@ import io.github.bytejuno.thetacore.sdk.terminalExecRequest
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.Paths
+import java.nio.file.attribute.PosixFileAttributeView
+import java.nio.file.attribute.PosixFilePermissions
+import io.github.bytejuno.thetacore.agent.transport.SharedHttpClient
+import io.github.bytejuno.thetacore.root.RootBackend
+import io.github.bytejuno.thetacore.root.RootBridge
+import io.github.bytejuno.thetacore.root.RootProcess
+import io.github.bytejuno.thetacore.root.RootOutcome
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import org.junit.Assert.assertThrows
+import org.junit.Assume.assumeTrue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.GZIPOutputStream
@@ -247,8 +262,8 @@ class TerminalAndLinuxEnvTest {
         assertTrue("node" in state.availableTools)
         assertTrue(manager.findToolBinary("python3")?.isFile == true)
 
-        val envOverrides = manager.buildEnvironmentOverrides("/system/bin")
-        assertTrue(envOverrides.getValue("PATH").contains("usr${File.separator}bin"))
+        val envOverrides = manager.buildEnvironmentOverrides()
+        assertEquals("/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", envOverrides.getValue("PATH"))
 
         // Remove cleans up rootfs completely
         val removed = manager.remove()
@@ -287,36 +302,411 @@ class TerminalAndLinuxEnvTest {
         assertTrue("Unexpected stdout: ${res.stdout}", res.stdout.contains("THETA_TERM_OK"))
     }
 
-    private fun createSampleTarGz(dest: File, files: Map<String, String>) {
+    @Test
+    fun tarPreservesLinksExtensionsPermissionsAndInitializesNetwork() = runBlocking {
+        requireSymlinks()
+        for (gzip in listOf(false, true)) {
+            val longName = "usr/share/" + "long-directory/".repeat(10) + "file"
+            val longLink = "../" + "long-target/".repeat(10) + "binary"
+            val archive = File(tempFolder.root, "links-$gzip.tar")
+            createTar(archive, listOf(
+                TarEntry("./", '5'),
+                TarEntry("bin/busybox", content = "busybox"),
+                TarEntry("bin/sh", '2', link = "/bin/busybox"),
+                TarEntry("bin/ash", '2', link = "busybox"),
+                TarEntry("bin/busybox-hard", '1', link = "bin/busybox"),
+                TarEntry("bin/forward", '1', link = "bin/later"),
+                TarEntry("bin/later", content = "later"),
+                TarEntry("././@LongLink", 'L', content = longName + "\u0000"),
+                TarEntry("short", content = "long name"),
+                TarEntry("././@LongLink", 'K', content = longLink + "\u0000"),
+                TarEntry("bin/long-link", '2', link = "short"),
+                TarEntry("pax", 'x', content = pax("path", "bin/pax-sh") + pax("linkpath", "/bin/busybox")),
+                TarEntry("ignored", '2', link = "ignored"),
+                TarEntry("global", 'g', content = pax("linkpath", "busybox")),
+                TarEntry("bin/global-sh", '2'),
+                TarEntry("etc/resolv.conf", '2', link = "/run/missing-resolv.conf"),
+            ), gzip)
+            val manager = LinuxEnvironmentManager(tempFolder.newFolder("links-$gzip"))
+            val state = manager.installFromUrl("test", archive.toURI().toString())
+            val root = manager.rootfsDirectory.toPath()
+            assertTrue(state.availableTools.containsAll(listOf("sh", "ash", "busybox")))
+            assertTrue(Files.isSymbolicLink(manager.findToolBinary("sh")!!.toPath()))
+            assertEquals("/bin/busybox", Files.readSymbolicLink(root.resolve("bin/sh")).toString().replace('\\', '/'))
+            assertEquals("busybox", Files.readSymbolicLink(root.resolve("bin/ash")).toString())
+            assertEquals(longLink, Files.readSymbolicLink(root.resolve("bin/long-link")).toString().replace('\\', '/'))
+            assertEquals("/bin/busybox", Files.readSymbolicLink(root.resolve("bin/pax-sh")).toString().replace('\\', '/'))
+            assertEquals("busybox", Files.readSymbolicLink(root.resolve("bin/global-sh")).toString())
+            assertTrue(Files.isSameFile(root.resolve("bin/busybox"), root.resolve("bin/busybox-hard")))
+            assertTrue(Files.isSameFile(root.resolve("bin/forward"), root.resolve("bin/later")))
+            assertEquals("long name", root.resolve(longName).toFile().readText())
+            assertTrue(root.resolve("bin/busybox").toFile().canExecute())
+            assertEquals("nameserver 8.8.8.8\nnameserver 1.1.1.1\n", root.resolve("etc/resolv.conf").toFile().readText())
+            listOf("proc", "sys", "dev", "dev/pts", "tmp", "workspace", "root").forEach { assertTrue(Files.isDirectory(root.resolve(it))) }
+            manager.remove()
+            assertFalse(Files.exists(root, NOFOLLOW_LINKS))
+        }
+    }
+
+    @Test
+    fun tarRevalidatesNestedDirectoriesAndHardLinksUsingArchiveSeparators() {
+        val archive = File(tempFolder.root, "nested-paths.tar")
+        createTar(archive, listOf(
+            TarEntry("usr/share/data", '5'),
+            TarEntry("usr/share/data/original", content = "payload"),
+            TarEntry("usr/share/data/hard-link", '1', link = "usr/share/data/original"),
+        ), false)
+        val root = tempFolder.newFolder("nested-paths").toPath()
+        LinuxEnvironmentManager.extractTarArchive(archive, root.toFile())
+        assertEquals("payload", root.resolve("usr/share/data/hard-link").toFile().readText())
+        assertTrue(Files.isSameFile(root.resolve("usr/share/data/original"), root.resolve("usr/share/data/hard-link")))
+    }
+
+    @Test
+    fun tarRejectsTraversalLinkEscapesAndMalformedPayloads() {
+        val cases = listOf(
+            listOf(TarEntry("../escape", content = "bad")),
+            listOf(TarEntry("bin\\raw-backslash", content = "bad")),
+            listOf(TarEntry("/absolute", content = "bad")),
+            listOf(TarEntry("hard", '1', link = "../outside")),
+            listOf(TarEntry("pax", 'x', content = pax("path", "../pax-escape")), TarEntry("short")),
+            listOf(TarEntry("long", 'L', content = "../long-escape\u0000"), TarEntry("short")),
+            listOf(TarEntry("missing", '1', link = "absent")),
+        )
+        cases.forEachIndexed { i, entries ->
+            val archive = File(tempFolder.root, "evil-$i.tar")
+            createTar(archive, entries, false)
+            assertThrows(IOException::class.java) {
+                LinuxEnvironmentManager.extractTarArchive(archive, tempFolder.newFolder("evil-$i"))
+            }
+        }
+        val truncated = File(tempFolder.root, "truncated.tar")
+        createTar(truncated, listOf(TarEntry("large", content = "abc")), false)
+        truncated.writeBytes(truncated.readBytes().copyOf(513))
+        assertThrows(IOException::class.java) {
+            LinuxEnvironmentManager.extractTarArchive(truncated, tempFolder.newFolder("truncated"))
+        }
+    }
+
+    @Test
+    fun tarRejectsSymlinkParentsAndLeafWritesWithoutTouchingHost() {
+        requireSymlinks()
+        val outside = tempFolder.newFolder("outside")
+        File(outside, "sentinel").writeText("keep")
+        listOf(
+            listOf(TarEntry("escape", '2', link = outside.absolutePath), TarEntry("escape/sentinel", content = "bad")),
+            listOf(TarEntry("escape", '2', link = File(outside, "sentinel").absolutePath), TarEntry("escape", content = "bad")),
+            listOf(TarEntry("escape", '2', link = outside.absolutePath), TarEntry("hard", '1', link = "escape/sentinel")),
+            listOf(TarEntry("escape", '2', link = "../../outside"), TarEntry("escape/new", content = "bad")),
+        ).forEachIndexed { i, entries ->
+            val archive = File(tempFolder.root, "link-evil-$i.tar")
+            createTar(archive, entries, false)
+            assertThrows(IOException::class.java) {
+                LinuxEnvironmentManager.extractTarArchive(archive, tempFolder.newFolder("link-evil-$i"))
+            }
+            assertEquals("keep", File(outside, "sentinel").readText())
+        }
+    }
+
+    @Test
+    fun removeAndReplacementUnmountFirstAndRefuseFailuresOrActiveContainers() = runBlocking {
+        val archive = File(tempFolder.root, "remove.tar")
+        createTar(archive, listOf(TarEntry("bin/sh", content = "shell")), false)
+        var failUnmount = false
+        var called = 0
+        val manager = LinuxEnvironmentManager(tempFolder.newFolder("remove"), unmountRootfs = { root ->
+            called++
+            assertTrue(File(root, "bin/sh").isFile)
+            if (failUnmount) throw IOException("mount remains")
+        })
+        manager.installFromUrl("test", archive.toURI().toString())
+        val lease = manager.acquireContainer()
+        assertThrows(IllegalStateException::class.java) { runBlocking { manager.remove() } }
+        lease.close()
+        failUnmount = true
+        assertThrows(IOException::class.java) { runBlocking { manager.remove() } }
+        assertTrue(manager.rootfsDirectory.exists())
+        assertThrows(IOException::class.java) { runBlocking { manager.installFromUrl("replace", archive.toURI().toString()) } }
+        assertEquals("shell", File(manager.rootfsDirectory, "bin/sh").readText())
+        failUnmount = false
+        manager.remove()
+        assertEquals(3, called)
+        assertFalse(manager.rootfsDirectory.exists())
+    }
+
+    @Test
+    fun removeDeletesReadOnlyDirectoriesContainingFiles() = runBlocking {
+        val manager = installedManager("readonly-remove")
+        val parent = File(manager.rootfsDirectory, "go/pkg/mod/example").toPath()
+        val nested = parent.resolve("nested")
+        Files.createDirectories(nested)
+        Files.write(parent.resolve("go.mod"), "module example".toByteArray())
+        Files.write(nested.resolve("source.go"), "package example".toByteArray())
+        assumeTrue("0555 directory permissions require a POSIX filesystem",
+            Files.getFileAttributeView(parent, PosixFileAttributeView::class.java, NOFOLLOW_LINKS) != null)
+        val readOnly = PosixFilePermissions.fromString("r-xr-xr-x")
+        val writable = PosixFilePermissions.fromString("rwxr-xr-x")
+        val directories = listOf(parent, nested)
+        try {
+            directories.forEach { path ->
+                val permissions = Files.getFileAttributeView(path, PosixFileAttributeView::class.java, NOFOLLOW_LINKS)!!
+                permissions.setPermissions(readOnly)
+                assertEquals(readOnly, permissions.readAttributes().permissions())
+            }
+            assertFalse(manager.remove().installed)
+            assertFalse(Files.exists(manager.rootfsDirectory.toPath(), NOFOLLOW_LINKS))
+        } finally {
+            // Restore failed fixtures so JUnit can clean them up as an ordinary user too.
+            directories.filter { Files.isDirectory(it, NOFOLLOW_LINKS) }.forEach { path ->
+                val permissions = Files.getFileAttributeView(path, PosixFileAttributeView::class.java, NOFOLLOW_LINKS)
+                if (permissions != null) permissions.setPermissions(writable) else path.toFile().setWritable(true, true)
+            }
+        }
+    }
+
+    @Test
+    fun safeDeleteDoesNotFollowLinksToHostDirectories() = runBlocking {
+        requireSymlinks()
+        val outside = tempFolder.newFolder("host-workspace")
+        File(outside, "keep").writeText("host data")
+        val manager = installedManager("safe-remove")
+        Files.createSymbolicLink(File(manager.rootfsDirectory, "workspace").toPath(), outside.toPath())
+        Files.createSymbolicLink(File(manager.rootfsDirectory, "dangling").toPath(), Paths.get("/nonexistent/theta"))
+        val permissions = Files.getFileAttributeView(outside.toPath(), PosixFileAttributeView::class.java, NOFOLLOW_LINKS)
+        val before = permissions?.readAttributes()?.permissions()
+        val readOnly = PosixFilePermissions.fromString("r-xr-xr-x")
+        try {
+            permissions?.setPermissions(readOnly)
+            manager.remove()
+            assertEquals("host data", File(outside, "keep").readText())
+            if (permissions != null) assertEquals(readOnly, permissions.readAttributes().permissions())
+        } finally {
+            if (before != null) permissions?.setPermissions(before)
+        }
+    }
+
+    @Test
+    fun downloaderUsesSharedClientSettingsAndRejectsHttpErrors() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            server.enqueue(MockResponse.Builder().body("rootfs bytes").build())
+            server.enqueue(MockResponse.Builder().code(503).body("unavailable").build())
+            var intercepted = 0
+            val client = SharedHttpClient.instance.newBuilder().addInterceptor { chain ->
+                intercepted++
+                chain.proceed(chain.request())
+            }.build()
+            val downloader = HttpArchiveDownloader(client)
+            val dest = File(tempFolder.root, "http.tar")
+            downloader.download(server.url("/rootfs").toString(), dest)
+            assertEquals("rootfs bytes", dest.readText())
+            val error = assertThrows(IOException::class.java) {
+                runBlocking { downloader.download(server.url("/error").toString(), dest) }
+            }
+            assertTrue(error.message!!.contains("HTTP 503"))
+            assertEquals(2, intercepted)
+            assertEquals("/rootfs", server.takeRequest().url.encodedPath)
+        }
+        assertTrue(DEFAULT_LINUX_PROFILES.all { !it.defaultArchiveUrl.contains("archive/refs/heads") && it.defaultArchiveUrl.endsWith(".tar.gz") })
+        assertEquals("debian-toolchain", DEFAULT_LINUX_PROFILES[1].id)
+        assertEquals(
+            "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.5-base-arm64.tar.gz",
+            DEFAULT_LINUX_PROFILES.single { it.id == "debian-toolchain" }.defaultArchiveUrl,
+        )
+    }
+
+    @Test
+    fun prootIsDownloadedOnlyOnDemandAndVerifiedBeforeReplacement() = runBlocking {
+        val binary = File(tempFolder.root, "external-proot").apply { writeText("#!/bin/sh\n") }
+        val manager = LinuxEnvironmentManager(tempFolder.newFolder("proot-install"))
+        manager.installProot(binary.toURI().toString(), LinuxEnvironmentManager.sha256Hex(binary))
+        val installed = manager.findProotBinary()!!
+        assertTrue(installed.canExecute())
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { manager.installProot(binary.toURI().toString(), "0".repeat(64)) }
+        }
+        assertEquals(binary.readText(), installed.readText())
+        binary.setExecutable(true)
+        val tools = terminalBuiltInTools(HostTerminalExecutor({ tempFolder.root }, LocalShellBackend {
+            FakeManagedProcess()
+        }, manager), manager).associateBy { it.id }
+        val configured = tools.getValue("terminal_bg_manage").call(buildJsonObject {
+            put("action", "proot_configure")
+            put("path", binary.absolutePath)
+        }, testEnv)
+        assertFalse(configured.isError)
+        assertEquals(binary.canonicalPath, LinuxEnvironmentManager(File(tempFolder.root, "proot-install")).findProotBinary()!!.canonicalPath)
+    }
+
+    @Test
+    fun linuxRootAndProotCommandsShareForegroundAndBackgroundContainerPath() = runBlocking {
+        for (root in listOf(true, false)) {
+            val workspace = tempFolder.newFolder("workspace-$root")
+            val child = File(workspace, "project 'one").apply { mkdirs() }
+            val proot = File(tempFolder.root, "proot-$root").apply { writeText("runtime"); setExecutable(true) }
+            val manager = installedManager("container-$root", proot)
+            val specs = mutableListOf<TerminalStartSpec>()
+            val executor = HostTerminalExecutor({ workspace }, LocalShellBackend { spec ->
+                specs += spec
+                FakeManagedProcess(stayAliveUntilStopped = spec.interactive)
+            }, manager, rootBridgeProvider = { fakeRootBridge(root) })
+            val request = terminalExecRequest("printf '%s' \"${'$'}HOME\"") {
+                mode = TerminalMode.LINUX
+                workingDirectory = child.absolutePath
+                environment = mapOf("CUSTOM" to "a 'quoted' value")
+            }
+            assertTrue(executor.exec(request).isSuccess)
+            val session = executor.startSession(request, "container")
+            assertEquals(specs[0].command, specs[1].command)
+            val spec = specs.first()
+            assertEquals(root, spec.privileged)
+            assertFalse(spec.environment.containsKey("PATH"))
+            assertTrue(spec.command.contains(shellSingleQuote("PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")))
+            assertTrue(spec.command.contains("/workspace/project"))
+            assertTrue(spec.command.contains("/usr/bin/env -i"))
+            if (root) {
+                assertTrue(spec.command.contains("exec chroot"))
+                assertTrue(spec.command.contains("/proc/mounts"))
+                assertEquals(5, Regex("if ! is_mounted").findAll(spec.command).count())
+                assertTrue(spec.command.contains("mount --bind ${shellSingleQuote(workspace.absolutePath)}"))
+            } else {
+                assertTrue(spec.command.contains("-r ${shellSingleQuote(manager.rootfsDirectory.absolutePath)} -0"))
+                assertTrue(spec.command.contains("-w ${shellSingleQuote("/workspace/project 'one")}"))
+                assertTrue(spec.command.contains("-b ${shellSingleQuote(workspace.absolutePath + ":/workspace")}"))
+                assertEquals("1", spec.environment["PROOT_NO_SECCOMP"])
+                assertTrue(File(spec.environment.getValue("PROOT_TMP_DIR")).isDirectory)
+            }
+            assertThrows(IllegalStateException::class.java) { runBlocking { manager.remove() } }
+            assertTrue(executor.stopSession(session.sessionId))
+            val outside = executor.exec(terminalExecRequest("pwd") { mode = TerminalMode.LINUX; workingDirectory = tempFolder.root.absolutePath })
+            assertTrue(outside.isSuccess)
+            assertFalse(specs.last().command.contains("/workspace/.."))
+            manager.remove()
+        }
+    }
+
+    @Test
+    fun missingContainerRuntimeReturnsActionableErrorAndNeverLaunchesHostElf(): Unit = runBlocking {
+        val manager = installedManager("no-runtime")
+        val executor = HostTerminalExecutor({ tempFolder.root }, LocalShellBackend { error("Must not launch") }, manager,
+            rootBridgeProvider = { fakeRootBridge(false) })
+        val result = executor.exec(terminalExecRequest("python3") { mode = TerminalMode.LINUX })
+        assertFalse(result.isSuccess)
+        assertTrue(result.error!!.contains("Root"))
+        assertTrue(result.error!!.contains("proot"))
+        assertTrue(result.error!!.contains("Android 10+ W^X"))
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { executor.startSession(terminalExecRequest("sh") { mode = TerminalMode.LINUX }, null) }
+        }
+    }
+
+    @Test
+    fun linuxTimeoutCancellationAndRecoveryStopManagedContainerProcesses() = runBlocking {
+        for (root in listOf(true, false)) {
+            val proot = File(tempFolder.root, "cancel-proot-$root").apply { writeText("runtime"); setExecutable(true) }
+            val manager = installedManager("cancel-$root", proot)
+            val processes = java.util.concurrent.CopyOnWriteArrayList<FakeManagedProcess>()
+            val executor = HostTerminalExecutor({ tempFolder.root }, LocalShellBackend {
+                FakeManagedProcess(stayAliveUntilStopped = true).also { processes += it }
+            }, manager, rootBridgeProvider = { fakeRootBridge(root) })
+            assertTrue(executor.exec(terminalExecRequest("hang") { mode = TerminalMode.LINUX; timeoutMs = 100 }).timedOut)
+            val job = launch { executor.exec(terminalExecRequest("hang") { mode = TerminalMode.LINUX }) }
+            while (processes.size < 2) delay(10)
+            job.cancel(); job.join()
+            executor.startSession(terminalExecRequest("hang") { mode = TerminalMode.LINUX }, null)
+            executor.setRecoverySuspended(true)
+            assertTrue(processes.all { it.stopRequested.get() && !it.isAlive })
+            assertFalse(executor.exec(terminalExecRequest("true") { mode = TerminalMode.LINUX }).isSuccess)
+        }
+    }
+
+    @Test
+    fun unmountScriptChecksEveryMountInReverseOrderAndRejectsRemainingDescendants() {
+        val root = File(tempFolder.root, "root fs")
+        val script = buildLinuxUnmountScript(root)
+        val positions = listOf("workspace", "dev/pts", "dev", "sys", "proc").map {
+            script.indexOf("umount -l ${shellSingleQuote(File(root, it).absolutePath)}")
+        }
+        assertTrue(positions.all { it >= 0 })
+        assertEquals(positions.sorted(), positions)
+        assertTrue(script.contains("/proc/mounts"))
+        assertTrue(script.contains("rootfs", ignoreCase = true))
+        assertTrue(script.contains("exit 125"))
+    }
+
+    private fun installedManager(name: String, proot: File? = null): LinuxEnvironmentManager {
+        val base = tempFolder.newFolder(name)
+        File(base, "rootfs/bin").mkdirs()
+        File(base, "rootfs/bin/sh").writeText("shell")
+        return LinuxEnvironmentManager(base, configuredProot = { proot })
+    }
+
+    private fun fakeRootBridge(available: Boolean) = RootBridge(RootBackend {
+        object : RootProcess {
+            override val rootConfirmed = available
+            override val commandStarted = available
+            override val actualExit = true
+            override val outcome = if (available) RootOutcome.COMPLETED else RootOutcome.DENIED
+            override val exitCode = if (available) 0 else null
+            override val outputTruncated = false
+            override fun requestStop() = Unit
+            override fun output() = (if (available) "0\n" else "") to ""
+            override fun close() = Unit
+        }
+    })
+
+    private fun requireSymlinks() {
+        val test = File(tempFolder.root, "symlink-check").toPath()
+        try {
+            Files.createSymbolicLink(test, Paths.get("missing"))
+            Files.delete(test)
+        } catch (error: java.nio.file.FileSystemException) {
+            if (!System.getProperty("os.name").startsWith("Windows")) throw error
+            assumeTrue("Windows account lacks symlink privileges: ${error.message}", false)
+        }
+    }
+
+    private fun pax(key: String, value: String): String {
+        val body = "$key=$value\n"
+        var length = body.toByteArray().size + 2
+        while (true) {
+            val record = "$length $body"
+            val actual = record.toByteArray().size
+            if (actual == length) return record
+            length = actual
+        }
+    }
+
+    private data class TarEntry(val name: String, val type: Char = '0', val link: String = "", val content: String = "")
+
+    private fun createSampleTarGz(dest: File, files: Map<String, String>) =
+        createTar(dest, files.map { (name, content) -> TarEntry(name, content = content) }, true)
+
+    private fun createTar(dest: File, entries: List<TarEntry>, gzip: Boolean) {
         val tarBytes = ByteArrayOutputStream()
-        for ((name, content) in files) {
-            val data = content.toByteArray(Charsets.UTF_8)
+        for (entry in entries) {
+            val data = entry.content.toByteArray(Charsets.UTF_8)
             val header = ByteArray(512)
-            val nameBytes = name.toByteArray(Charsets.UTF_8)
-            System.arraycopy(nameBytes, 0, header, 0, minOf(nameBytes.size, 100))
-            writeOctal(header, 100, 8, 0b111_101_101L) // 0755
-            writeOctal(header, 108, 8, 0L)
-            writeOctal(header, 116, 8, 0L)
+            fun text(offset: Int, max: Int, value: String) {
+                val bytes = value.toByteArray(Charsets.UTF_8)
+                System.arraycopy(bytes, 0, header, offset, minOf(bytes.size, max))
+            }
+            text(0, 100, entry.name)
+            writeOctal(header, 100, 8, 493L)
             writeOctal(header, 124, 12, data.size.toLong())
-            writeOctal(header, 136, 12, 0L)
             for (i in 148 until 156) header[i] = ' '.code.toByte()
-            header[156] = '0'.code.toByte()
-            val magic = "ustar\u000000".toByteArray(Charsets.US_ASCII)
-            System.arraycopy(magic, 0, header, 257, magic.size)
-            var sum = 0
-            for (b in header) sum += (b.toInt() and 0xFF)
-            writeOctal(header, 148, 7, sum.toLong())
+            header[156] = entry.type.code.toByte()
+            text(157, 100, entry.link)
+            text(257, 8, "ustar\u000000")
+            writeOctal(header, 148, 7, header.sumOf { it.toInt() and 255 }.toLong())
             header[155] = ' '.code.toByte()
             tarBytes.write(header)
             tarBytes.write(data)
-            val rem = data.size % 512
-            if (rem != 0) tarBytes.write(ByteArray(512 - rem))
+            if (data.size % 512 != 0) tarBytes.write(ByteArray(512 - data.size % 512))
         }
         tarBytes.write(ByteArray(1024))
-        FileOutputStream(dest).use { fos ->
-            GZIPOutputStream(fos).use { gz ->
-                gz.write(tarBytes.toByteArray())
-            }
+        FileOutputStream(dest).use { output ->
+            if (gzip) GZIPOutputStream(output).use { it.write(tarBytes.toByteArray()) } else output.write(tarBytes.toByteArray())
         }
     }
 

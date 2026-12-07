@@ -3,23 +3,85 @@ package io.github.bytejuno.thetacore.terminal
 import android.content.Context
 import io.github.bytejuno.thetacore.root.RootBridge
 import io.github.bytejuno.thetacore.root.SuRootBackend
+import io.github.bytejuno.thetacore.root.RootOutcome
 import io.github.bytejuno.thetacore.sdk.Tool
 import io.github.bytejuno.thetacore.workspace.WorkspaceManager
 import java.io.File
 
+private fun mountTablePath(file: File): String = file.absolutePath.replace("\\", "\\134")
+    .replace(" ", "\\040").replace("\t", "\\011").replace("\n", "\\012")
+
+internal fun linuxMountMarker(rootfs: File): File = File(rootfs.parentFile, "rootfs-mounts-active")
+
+private val mountLookupScript = """
+    is_mounted() {
+        while read -r device point rest; do
+            [ "${'$'}point" = "${'$'}1" ] && return 0
+        done < /proc/mounts
+        return 1
+    }
+""".trimIndent()
+
+internal fun buildLinuxMountScript(rootfs: File, workspace: File): String = buildString {
+    append("set -e\n").append(mountLookupScript).append('\n')
+    append("[ ! -L ").append(shellSingleQuote(rootfs.absolutePath)).append(" ] || exit 125\n")
+    // Marker survives app restarts; root permission is required again before destructive removal.
+    append("touch ").append(shellSingleQuote(linuxMountMarker(rootfs).absolutePath)).append('\n')
+    listOf("proc" to "/proc", "sys" to "/sys", "dev" to "/dev", "dev/pts" to "/dev/pts", "workspace" to workspace.absolutePath).forEach { (name, source) ->
+        val target = File(rootfs, name)
+        val quoted = shellSingleQuote(target.absolutePath)
+        append("[ ! -L $quoted ] || exit 125\n")
+        append("mkdir -p $quoted\n")
+        append("if ! is_mounted ${shellSingleQuote(mountTablePath(target))}; then\n")
+        append("    mount --bind ${shellSingleQuote(source)} $quoted\nfi\n")
+    }
+}
+
+internal fun buildLinuxUnmountScript(rootfs: File): String = buildString {
+    append("set -e\n").append(mountLookupScript).append('\n')
+    listOf("workspace", "dev/pts", "dev", "sys", "proc").forEach { name ->
+        val target = File(rootfs, name)
+        val encoded = shellSingleQuote(mountTablePath(target))
+        append("if is_mounted $encoded; then umount -l ${shellSingleQuote(target.absolutePath)}; fi\n")
+        append("if is_mounted $encoded; then echo 'Rootfs mount remains' >&2; exit 125; fi\n")
+    }
+    append("root=${shellSingleQuote(mountTablePath(rootfs))}\n")
+    append("""
+        while read -r device point rest; do
+            case "${'$'}point" in "${'$'}root"|"${'$'}root/"*) echo 'Rootfs still has mounted filesystems' >&2; exit 125;; esac
+        done < /proc/mounts
+    """.trimIndent()).append('\n')
+    append("rm -f ${shellSingleQuote(linuxMountMarker(rootfs).absolutePath)}\n")
+}
+
 /** Process-wide owner for local terminal execution and on-demand Linux rootfs management. */
 internal class TerminalRuntime(context: Context) {
     private val app = context.applicationContext
-    val linuxEnvironment: LinuxEnvironmentManager = LinuxEnvironmentManager(File(app.filesDir, "linux-env"))
+    private val rootBridge = RootBridge(SuRootBackend(File(app.noBackupFilesDir, "root-calls")))
+    val linuxEnvironment: LinuxEnvironmentManager = LinuxEnvironmentManager(
+        File(app.filesDir, "linux-env"),
+        unmountRootfs = { rootfs ->
+            val result = rootBridge.execute(buildLinuxUnmountScript(rootfs))
+            if (result.outcome == RootOutcome.COMPLETED) {
+                check(result.exitCode == 0) { "Linux rootfs unmount failed: ${result.stderr}" }
+            } else {
+                check(!java.nio.file.Files.exists(linuxMountMarker(rootfs).toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                    "Cannot safely unmount Linux rootfs; grant Root and stop container sessions before removal. ${result.stderr}"
+                }
+                LinuxEnvironmentManager.assertNoRootfsMounts(rootfs)
+            }
+        },
+    )
     val executor: HostTerminalExecutor = HostTerminalExecutor(
         defaultWorkingDirProvider = { WorkspaceManager.get(app).rootDir },
         localBackend = PosixProcessGroupBackend(File(app.noBackupFilesDir, "terminal-calls")),
         linuxManager = linuxEnvironment,
-        rootBridgeProvider = { RootBridge(SuRootBackend(File(app.noBackupFilesDir, "root-calls"))) },
+        rootBridgeProvider = { rootBridge },
+        workspaceProvider = { WorkspaceManager.get(app).rootDir },
         shizukuExecutor = AndroidShizukuCommandExecutor(app),
     )
 
-    fun tools(): List<Tool> = terminalBuiltInTools(executor)
+    fun tools(): List<Tool> = terminalBuiltInTools(executor, linuxEnvironment)
 
     fun setRecoverySuspended(suspended: Boolean) {
         executor.setRecoverySuspended(suspended)
