@@ -387,6 +387,79 @@ class LifecycleSearch(unittest.TestCase):
         self.assertIn('disk unavailable', errors[0])
 
 
+class DataPackageObservations(unittest.TestCase):
+    def test_data_zip_checks_current_empty_state_at_all_four_boundaries(self):
+        # Run the real case with deterministic I/O. Each observation must match
+        # the UI state, including rejection and both sides of a cold restart.
+        for locale in ('values', 'values-zh'):
+            with self.subTest(locale=locale):
+                expected = iter([
+                    resource(locale, 'no_data_packages'),
+                    resource(locale, 'operation_failed'),
+                    resource(locale, 'no_data_packages'),
+                    'Fixture data · 2.0', 'Enable data', 'Enable data',
+                    f'Uninstall data {lc.DATA_ID}?',
+                    resource(locale, 'no_data_packages'),
+                    resource(locale, 'no_data_packages'),
+                ])
+                observed = []
+
+                def matching(description, predicate, **kwargs):
+                    label = next(expected)
+                    self.assertTrue(predicate(label), f'{description} must match {label!r}')
+                    observed.append(label)
+                    return ET.Element('node', text=label)
+
+                with patch.object(lc, 'matching', side_effect=matching), \
+                        patch.object(lc, 'fresh'), patch.object(lc, 'clear_logs'), \
+                        patch.object(lc, 'stage_data'), patch.object(lc, 'data_archive'), \
+                        patch.object(lc, 'diagnostic'), patch.object(lc, 'install_data'), \
+                        patch.object(lc, 'data_content'), patch.object(lc, 'code_refused') as refused, \
+                        patch.object(lc, 'restart'), patch.object(lc, 'tap'), patch.object(lc, 'absent'), \
+                        patch.object(lc, 'wait'), patch.object(lc.em, 'tap'), patch.dict(lc.APKS):
+                    lc.data_zip('host.apk', {'normalV1': 'fixture.apk'})
+                self.assertEqual(4, observed.count(resource(locale, 'no_data_packages')))
+                self.assertEqual(2, refused.call_count)
+                self.assertEqual([], list(expected))
+
+    def observe_empty_state(self, labels):
+        clock = [0]
+        nodes = [ET.Element('node', text=label) for label in labels]
+
+        def sleep(seconds):
+            clock[0] += seconds
+
+        with tempfile.TemporaryDirectory() as output, patch.object(lc, 'OUTPUT', Path(output)), \
+                patch.object(lc.em, 'screen', return_value=nodes), \
+                patch.object(lc.em, 'crashed', return_value=False), patch.object(lc, 'adb') as adb, \
+                patch.object(lc.time, 'monotonic', side_effect=lambda: clock[0]), \
+                patch.object(lc.time, 'sleep', side_effect=sleep), patch.object(lc, 'TIMEOUT', 1):
+            try:
+                return lc.resource_text('no_data_packages')
+            finally:
+                adb.assert_not_called()
+                self.assertLess(clock[0], 1.5)
+
+    def test_current_localized_empty_state_is_observed(self):
+        for locale in ('values', 'values-zh'):
+            label = resource(locale, 'no_data_packages')
+            with self.subTest(locale=locale):
+                self.assertEqual(label, self.observe_empty_state([label]).get('text'))
+
+    def test_other_states_cannot_satisfy_empty_data_assertion(self):
+        for locale in ('values', 'values-zh'):
+            for labels in ([], ['No selected data packages'], ['Fixture data · 2.0'],
+                           [resource(locale, 'no_plugins')], [resource(locale, 'operation_failed')]):
+                with self.subTest(locale=locale, labels=labels):
+                    with self.assertRaisesRegex(lc.FAIL, 'no_data_packages: timed out'):
+                        self.observe_empty_state(labels)
+
+    def test_duplicate_empty_states_are_rejected(self):
+        label = resource('values', 'no_data_packages')
+        with self.assertRaisesRegex(lc.FAIL, 'Ambiguous match'):
+            self.observe_empty_state([label, label])
+
+
 class PluginActionMenus(unittest.TestCase):
     def menu_path(self, *, runner=None, name='Probe', action='Uninstall', duplicate=False,
                   disabled=False, clipped=False, missing=False, missing_action=False):
