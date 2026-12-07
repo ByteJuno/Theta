@@ -46,6 +46,7 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
     internal val floatingProgress by lazy { io.github.bytejuno.thetacore.overlay.FloatingProgressRuntime(this) }
     internal val chatTaskPresence by lazy { io.github.bytejuno.thetacore.overlay.floatingTaskPresence(this) }
     internal val sessionBridge by lazy { io.github.bytejuno.thetacore.plugin.createSdkSessionBridge(this) }
+    internal val capabilityBridges by lazy { io.github.bytejuno.thetacore.plugin.HostCapabilityBridges.create(this) }
 
     internal val chat by lazy {
         io.github.bytejuno.thetacore.chat.ChatSessionOwner(hostToolsOwner, ::hostTools,
@@ -117,6 +118,7 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
         // One process-wide timer, not an Activity timer. Stable does not leave safe mode.
         Handler(Looper.getMainLooper()).postDelayed({ crashRecovery.markStableIfDue() }, PLUGIN_STABLE_WINDOW_MS)
         plugins.sessionBridgeProvider = { sessionBridge }
+        plugins.capabilityBridgesProvider = { capabilityBridges }
         // Process-owned and eager, but never perform ledger IO/schema initialization on Main.
         // A failed Deferred stays failed for this process; there is no in-memory fallback.
         hostToolsStartup = hostToolsOwner.async {

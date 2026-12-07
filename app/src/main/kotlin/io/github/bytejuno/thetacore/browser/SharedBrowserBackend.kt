@@ -1,0 +1,397 @@
+package io.github.bytejuno.thetacore.browser
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import io.github.bytejuno.thetacore.sdk.BrowserActionRequest
+import io.github.bytejuno.thetacore.sdk.BrowserElementInfo
+import io.github.bytejuno.thetacore.sdk.BrowserPageInfo
+import io.github.bytejuno.thetacore.sdk.BrowserSnapshot
+import io.github.bytejuno.thetacore.sdk.browserElementInfo
+import io.github.bytejuno.thetacore.sdk.browserPageInfo
+import io.github.bytejuno.thetacore.sdk.browserSnapshot
+import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlin.coroutines.resume
+
+/** Injectable backend seam so browser logic and tools can be verified in deterministic JVM tests. */
+internal interface SharedBrowserBackend {
+    suspend fun open(url: String, waitUntil: String, timeoutMs: Long): BrowserPageInfo
+    suspend fun currentPage(): BrowserPageInfo
+    suspend fun snapshot(
+        includeText: Boolean,
+        includeElements: Boolean,
+        includeScreenshot: Boolean,
+        maxTextChars: Int,
+        maxElements: Int,
+    ): BrowserSnapshot
+
+    suspend fun act(request: BrowserActionRequest): BrowserPageInfo
+    suspend fun evalJs(script: String): String
+    suspend fun cookies(url: String): String
+    suspend fun setCookie(url: String, cookie: String)
+    fun webViewOrNull(): WebView?
+    suspend fun <T> withWebView(block: (WebView) -> T): T
+    fun attachToContainer(container: ViewGroup) {}
+    fun detachFromContainer(container: ViewGroup) {}
+}
+
+/**
+ * Shared process-wide Android WebView backend.
+ *
+ * Follows docs/DESIGN.md §2 open host contract:
+ * - Native persistent Cookies, DOM Storage, and Web Storage shared across background agent actions
+ *   and foreground manual takeover.
+ * - No artificial cookie isolation or prompt-injection scrubbing.
+ * - Direct main-thread access to the live [WebView] via [webViewOrNull] and [withWebView].
+ */
+internal class AndroidWebViewBrowserBackend(
+    private val context: Context,
+) : SharedBrowserBackend {
+
+    @Volatile private var webView: WebView? = null
+    @Volatile private var loading: Boolean = false
+    @Volatile private var pageFinishedSignal: CompletableDeferred<Unit>? = null
+    @Volatile private var lastUrl: String = ""
+    @Volatile private var lastTitle: String = ""
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun ensureWebViewOnMain(): WebView {
+        webView?.let { return it }
+        val view = WebView(context.applicationContext).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.databaseEnabled = true
+            settings.loadWithOverviewMode = true
+            settings.useWideViewPort = true
+            settings.builtInZoomControls = true
+            settings.displayZoomControls = false
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            CookieManager.getInstance().setAcceptCookie(true)
+            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+            webChromeClient = WebChromeClient()
+            webViewClient = object : WebViewClient() {
+                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                    loading = true
+                    if (!url.isNullOrBlank()) lastUrl = url
+                }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    loading = false
+                    if (!url.isNullOrBlank()) lastUrl = url
+                    view?.title?.let { lastTitle = it }
+                    pageFinishedSignal?.complete(Unit)
+                }
+            }
+            measure(
+                View.MeasureSpec.makeMeasureSpec(OFFSCREEN_WIDTH_PX, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(OFFSCREEN_HEIGHT_PX, View.MeasureSpec.EXACTLY),
+            )
+            layout(0, 0, OFFSCREEN_WIDTH_PX, OFFSCREEN_HEIGHT_PX)
+        }
+        webView = view
+        return view
+    }
+
+    override suspend fun open(url: String, waitUntil: String, timeoutMs: Long): BrowserPageInfo {
+        val cleanUrl = normalizeBrowserUrl(url)
+        val signal = CompletableDeferred<Unit>()
+        withContext(Dispatchers.Main.immediate) {
+            val view = ensureWebViewOnMain()
+            pageFinishedSignal = signal
+            loading = true
+            lastUrl = cleanUrl
+            view.loadUrl(cleanUrl)
+        }
+        val waitMode = waitUntil.trim().lowercase()
+        if (waitMode != "commit" && waitMode != "none") {
+            withTimeoutOrNull(timeoutMs.coerceIn(500L, 120_000L)) {
+                signal.await()
+            }
+            if (waitMode == "networkidle") {
+                delay(400)
+            }
+        }
+        return currentPage()
+    }
+
+    override suspend fun currentPage(): BrowserPageInfo = withContext(Dispatchers.Main.immediate) {
+        val view = webView
+        browserPageInfo(
+            url = view?.url?.takeIf { it.isNotBlank() } ?: lastUrl,
+            title = view?.title?.takeIf { it.isNotBlank() } ?: lastTitle,
+            loading = loading,
+            canGoBack = view?.canGoBack() ?: false,
+            canGoForward = view?.canGoForward() ?: false,
+        )
+    }
+
+    override suspend fun snapshot(
+        includeText: Boolean,
+        includeElements: Boolean,
+        includeScreenshot: Boolean,
+        maxTextChars: Int,
+        maxElements: Int,
+    ): BrowserSnapshot {
+        val page = currentPage()
+        val text = if (includeText) {
+            val raw = evalJsRaw(
+                "(function(){var t=(document.body&&document.body.innerText)?document.body.innerText:'';return t.slice(0,${maxTextChars.coerceIn(256, 200_000)});})()",
+            )
+            decodeJsJsonString(raw)
+        } else {
+            ""
+        }
+        val elements = if (includeElements) {
+            val script = buildElementExtractScript(maxElements.coerceIn(1, 300))
+            parseExtractedElements(evalJsRaw(script))
+        } else {
+            emptyList()
+        }
+        val screenshot = if (includeScreenshot) capturePng() else null
+        return browserSnapshot(
+            page = page,
+            text = text,
+            elements = elements,
+            screenshotPng = screenshot,
+        )
+    }
+
+    override suspend fun act(request: BrowserActionRequest): BrowserPageInfo {
+        when (request.action) {
+            "back" -> withContext(Dispatchers.Main.immediate) {
+                val v = ensureWebViewOnMain()
+                if (v.canGoBack()) v.goBack()
+            }
+            "forward" -> withContext(Dispatchers.Main.immediate) {
+                val v = ensureWebViewOnMain()
+                if (v.canGoForward()) v.goForward()
+            }
+            "reload" -> withContext(Dispatchers.Main.immediate) {
+                ensureWebViewOnMain().reload()
+            }
+            "wait" -> {
+                delay((request.amount ?: 1000).coerceIn(50, 15_000).toLong())
+            }
+            "scroll" -> {
+                val dir = request.direction ?: "down"
+                val amount = (request.amount ?: 600).coerceIn(50, 10_000)
+                val (dx, dy) = when (dir) {
+                    "up" -> 0 to -amount
+                    "left" -> -amount to 0
+                    "right" -> amount to 0
+                    else -> 0 to amount
+                }
+                evalJsRaw("window.scrollBy($dx, $dy); 'ok';")
+            }
+            "click" -> {
+                val script = buildClickScript(request)
+                evalJsRaw(script)
+            }
+            "fill", "type" -> {
+                val script = buildFillScript(request)
+                evalJsRaw(script)
+            }
+            else -> throw IllegalArgumentException("Unsupported browser action: ${request.action}")
+        }
+        delay(120)
+        return currentPage()
+    }
+
+    override suspend fun evalJs(script: String): String {
+        require(script.isNotBlank()) { "JavaScript snippet must not be blank" }
+        return decodeJsJsonString(evalJsRaw(script))
+    }
+
+    override suspend fun cookies(url: String): String = withContext(Dispatchers.Main.immediate) {
+        CookieManager.getInstance().getCookie(normalizeBrowserUrl(url)).orEmpty()
+    }
+
+    override suspend fun setCookie(url: String, cookie: String) = withContext(Dispatchers.Main.immediate) {
+        val manager = CookieManager.getInstance()
+        manager.setCookie(normalizeBrowserUrl(url), cookie)
+        manager.flush()
+    }
+
+    override fun webViewOrNull(): WebView? = webView
+
+    override suspend fun <T> withWebView(block: (WebView) -> T): T = withContext(Dispatchers.Main.immediate) {
+        block(ensureWebViewOnMain())
+    }
+
+    override fun attachToContainer(container: ViewGroup) {
+        val view = ensureWebViewOnMain()
+        val currentParent = view.parent as? ViewGroup
+        if (currentParent === container) return
+        currentParent?.removeView(view)
+        container.removeAllViews()
+        container.addView(
+            view,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+    }
+
+    override fun detachFromContainer(container: ViewGroup) {
+        val view = webView ?: return
+        if (view.parent === container) {
+            container.removeView(view)
+            view.measure(
+                View.MeasureSpec.makeMeasureSpec(OFFSCREEN_WIDTH_PX, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(OFFSCREEN_HEIGHT_PX, View.MeasureSpec.EXACTLY),
+            )
+            view.layout(0, 0, OFFSCREEN_WIDTH_PX, OFFSCREEN_HEIGHT_PX)
+        }
+    }
+
+    private suspend fun evalJsRaw(script: String): String = withContext(Dispatchers.Main.immediate) {
+        val view = ensureWebViewOnMain()
+        suspendCancellableCoroutine { cont ->
+            view.evaluateJavascript(script) { value ->
+                if (cont.isActive) cont.resume(value ?: "null")
+            }
+        }
+    }
+
+    private suspend fun capturePng(): ByteArray? = withContext(Dispatchers.Main.immediate) {
+        val view = ensureWebViewOnMain()
+        val width = view.width.takeIf { it > 0 } ?: OFFSCREEN_WIDTH_PX
+        val height = view.height.takeIf { it > 0 } ?: OFFSCREEN_HEIGHT_PX
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        try {
+            val canvas = Canvas(bitmap)
+            view.draw(canvas)
+            ByteArrayOutputStream().use { out ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 90, out)
+                out.toByteArray()
+            }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    companion object {
+        private const val OFFSCREEN_WIDTH_PX = 1080
+        private const val OFFSCREEN_HEIGHT_PX = 1920
+
+        internal fun normalizeBrowserUrl(url: String): String {
+            val clean = url.trim()
+            require(clean.isNotEmpty()) { "Browser URL must not be blank" }
+            return if ("://" in clean || clean.startsWith("about:") || clean.startsWith("data:") || clean.startsWith("javascript:")) {
+                clean
+            } else {
+                "https://$clean"
+            }
+        }
+
+        internal fun decodeJsJsonString(raw: String): String {
+            val trimmed = raw.trim()
+            if (trimmed == "null" || trimmed == "undefined") return ""
+            return runCatching {
+                val elem = Json.parseToJsonElement(trimmed)
+                (elem as? JsonPrimitive)?.contentOrNull ?: elem.toString()
+            }.getOrDefault(trimmed)
+        }
+
+        internal fun parseExtractedElements(raw: String): List<BrowserElementInfo> {
+            val decoded = decodeJsJsonString(raw)
+            if (decoded.isBlank()) return emptyList()
+            return runCatching {
+                val arr = Json.parseToJsonElement(decoded).jsonArray
+                arr.mapIndexedNotNull { idx, elem ->
+                    val obj = elem as? JsonObject ?: return@mapIndexedNotNull null
+                    val attrPlaceholder = "placeholder"
+                    browserElementInfo(
+                        index = obj["index"]?.jsonPrimitive?.intOrNull ?: idx,
+                        tag = obj["tag"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                        role = obj["role"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                        text = obj["text"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                        selector = obj["selector"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                        href = obj["href"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
+                        placeholder = obj[attrPlaceholder]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
+                    )
+                }
+            }.getOrDefault(emptyList())
+        }
+
+        private fun buildElementExtractScript(maxElements: Int): String = """
+            (function() {
+              var nodes = document.querySelectorAll('a,button,input,textarea,select,[role="button"],[role="link"],[onclick]');
+              var out = [];
+              for (var i = 0; i < nodes.length && out.length < $maxElements; i++) {
+                var el = nodes[i];
+                el.setAttribute('data-theta-idx', String(out.length));
+                var text = (el.innerText || el.value || el.getAttribute('aria-label') || '').trim().slice(0, 120);
+                var sel = el.id ? ('#' + el.id) : ('[data-theta-idx="' + out.length + '"]');
+                out.push({
+                  index: out.length,
+                  tag: (el.tagName || '').toLowerCase(),
+                  role: el.getAttribute('role') || '',
+                  text: text,
+                  selector: sel,
+                  href: el.getAttribute('href') || '',
+                  placeholder: el.getAttribute('placeholder') || ''
+                });
+              }
+              return JSON.stringify(out);
+            })()
+        """.trimIndent()
+
+        private fun buildClickScript(req: BrowserActionRequest): String {
+            val targetExpr = resolveTargetJs(req)
+            return if (targetExpr != null) {
+                "(function(){var el=$targetExpr;if(!el)return 'not_found';el.click();return 'clicked';})()"
+            } else if (req.x != null && req.y != null) {
+                "(function(){var el=document.elementFromPoint(${req.x},${req.y});if(!el)return 'not_found';el.click();return 'clicked';})()"
+            } else {
+                throw IllegalArgumentException("click requires selector, elementIndex, or (x, y)")
+            }
+        }
+
+        private fun buildFillScript(req: BrowserActionRequest): String {
+            val targetExpr = resolveTargetJs(req)
+                ?: throw IllegalArgumentException("fill requires selector or elementIndex")
+            val textLiteral = JsonPrimitive(req.text.orEmpty()).toString()
+            return """
+                (function(){
+                  var el=$targetExpr;
+                  if(!el) return 'not_found';
+                  el.focus();
+                  el.value=$textLiteral;
+                  el.dispatchEvent(new Event('input',{bubbles:true}));
+                  el.dispatchEvent(new Event('change',{bubbles:true}));
+                  return 'filled';
+                })()
+            """.trimIndent()
+        }
+
+        private fun resolveTargetJs(req: BrowserActionRequest): String? = when {
+            req.selector != null -> "document.querySelector(${JsonPrimitive(req.selector!!)})"
+            req.elementIndex != null -> "document.querySelector('[data-theta-idx=\"${req.elementIndex}\"]')"
+            else -> null
+        }
+    }
+}

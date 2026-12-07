@@ -27,6 +27,21 @@ interface PluginContext {
     /** 宿主共享大对象存储（API 等级 2）。默认桩实现以保持 API 等级 1 二进制兼容。 */
     val blobs: BlobStore get() = UnsupportedBlobStore
 
+    /** 模型推理直通桥（API 等级 2）。调用宿主当前或任意已配置模型进行流式/非流式推理。 */
+    val models: ModelBridge get() = UnsupportedModelBridge
+
+    /** 本地终端、Linux 环境、Root 与 Shizuku 执行桥（API 等级 2）。 */
+    val terminal: TerminalBridge get() = UnsupportedTerminalBridge
+
+    /** 共享工作区与任意设备文件直通访问桥（API 等级 2）。 */
+    val workspace: WorkspaceBridge get() = UnsupportedWorkspaceBridge
+
+    /** 屏幕观测、控屏操作与后台虚拟屏桥（API 等级 2）。 */
+    val screen: ScreenBridge get() = UnsupportedScreenBridge
+
+    /** 内置共享浏览器桥（API 等级 2），支持离屏加载、手动接管与主线程底层 WebView 直通访问。 */
+    val browser: BrowserBridge get() = UnsupportedBrowserBridge
+
     /** 会话与多子 Agent 编排桥（API 等级 2）。默认桩实现以保持 API 等级 1 二进制兼容。 */
     val sessions: SessionBridge get() = UnsupportedSessionBridge
 

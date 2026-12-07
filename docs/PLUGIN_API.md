@@ -64,6 +64,11 @@ interface PluginContext {
     val secrets: PluginSecrets    // 密钥，存在内核的加密存储里
     val strings: PluginStrings    // 随语言切换的文字
     val blobs: BlobStore          // 图片、音频等大内容（API 等级 2，带默认桩实现）
+    val models: ModelBridge       // 模型推理直通桥（API 等级 2，带默认桩实现）
+    val terminal: TerminalBridge  // 本地终端 / Linux 环境 / Root / Shizuku 桥（API 等级 2，带默认桩实现）
+    val workspace: WorkspaceBridge // 共享工作区与任意设备文件直通桥（API 等级 2，带默认桩实现）
+    val screen: ScreenBridge      // 屏幕观测、控屏与后台虚拟屏桥（API 等级 2，带默认桩实现）
+    val browser: BrowserBridge    // 内置共享浏览器桥，含主线程底层 WebView 访问（API 等级 2，带默认桩实现）
     val sessions: SessionBridge   // 会话与多子 Agent 编排桥（API 等级 2，带默认桩实现）
     val log: PluginLog
 
@@ -247,6 +252,19 @@ interface SubagentTemplate : Extension {
 - `ComposerAction : Extension`：在聊天输入框操作栏挂载自定义快捷按钮。按钮身份由插件 ID 与扩展 ID 共同确定；不同插件可使用相同扩展 ID。直接发送文字不会消费未提交的输入框草稿、图片或文档。
 - `ChatSurface : Extension`：按优先级整页替换默认聊天界面，接收实时 `StateFlow<ChatSurfaceState>` 与完整回调（发送、停止、新建/切换会话、切换模型、打开设置与插件管理）。
 - **故障恢复兜底（DESIGN.md §7.1）**：进入故障恢复模式（跳过代码插件）时，宿主自动停用所有自定义 `AgentHook` 与自定义 `ChatSurface` 并强制回退至内置 `DefaultChatSurface`，确保写崩的自定义界面永远不会锁死设置页与插件管理入口。
+
+#### 5. 6 类宿主基础能力直通桥（Open-4）
+
+`PluginContext` 直接开放全部 6 类宿主能力直通桥（均带默认 `UnsupportedOperationException` 桩实现以保持 API 等级 1 二进制兼容，零新增 Maven 依赖）：
+
+| 桥属性 | 接口类型 | 能力说明 |
+|---|---|---|
+| `ctx.models` | `ModelBridge` | 列出宿主及插件提供的全部模型（`listModels` / `activeModel`），调用当前或任意指定模型进行流式（`stream`）或非流式（`complete` / `completeText`）推理。 |
+| `ctx.terminal` | `TerminalBridge` | 在本地 Shell、按需 Linux 环境、Root（复用宿主 `RootBridge`）或 Shizuku 下执行前景命令（`exec`）与常驻后台会话（`startSession` / `listSessions` / `readSessionOutput` / `writeSessionInput` / `stopSession` / `stopAllSessions`），并查询按需 Linux 环境状态（`linuxEnvironment`）。取消、超时与故障恢复模式均按进程组清理残留子进程。 |
+| `ctx.workspace` | `WorkspaceBridge` | 访问共享工作区目录（`rootDir` / `resolve`）并对任意可读写的设备路径执行分页读取（`readFile`）、写入/追加（`writeFile`）、精确片段替换（`editFile`）、目录枚举（`listDir`）、Glob 匹配（`glob`）与文本/正则检索（`grep`）。 |
+| `ctx.screen` | `ScreenBridge` | 查询控屏与后台虚拟屏就绪状态（`status`），直接调用屏幕观测（`observe`）、截图（`capture`）、无障碍节点树（`uiTree`）、任意控屏动作（`executeAction`）及后台虚拟屏生命周期控制（`virtualDisplayStatus` / `setVirtualDisplayPreferred` / `stopVirtualDisplay`）。 |
+| `ctx.browser` | `BrowserBridge` | 控制宿主共享离屏浏览器：打开网页（`open`）、读取正文与交互元素树及截图（`snapshot`）、点击/输入/滚动/导航（`act`）、直接执行任意 JS（`evalJs`）、读写原生持久化 Cookie（`cookies` / `setCookie`）、一键唤起或结束前台手动接管面板（`requestManualTakeover` / `finishManualTakeover`），并通过 `webViewOrNull()` / `withWebView { ... }` 在主线程直接访问底层 `android.webkit.WebView` 实例。 |
+| `ctx.sessions` | `SessionBridge` | 创建/列出会话、发送消息、派生单个或并发多个子 Agent 运行，并通过 `ctx.blobs` 在父子运行间传递大对象结果。 |
 
 ## 5. Hook 插件
 
