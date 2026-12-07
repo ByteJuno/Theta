@@ -66,6 +66,7 @@ internal fun settingsSummaries(host: ThetaApplication): Map<SettingsDestination,
     val pack = LocalLocalePacks.current.selected
     val locales = LocalContext.current.getSystemService(LocaleManager::class.java).applicationLocales
     return buildMap {
+        put(SettingsDestination.BACKUP, strings.get(R.string.backup_summary))
         providers?.let { put(SettingsDestination.PROVIDERS, strings.get(it)) }
         memory?.let { put(SettingsDestination.MEMORY, strings.get(it)) }
         webSearch?.let { put(SettingsDestination.WEB_SEARCH, strings.get(it)) }
