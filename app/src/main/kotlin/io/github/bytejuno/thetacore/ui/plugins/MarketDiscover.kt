@@ -159,6 +159,7 @@ private fun MarketPluginType?.label() = when (this) {
     MarketPluginType.CODE -> R.string.plugins_filter_code
     MarketPluginType.DATA -> R.string.plugins_filter_data
     MarketPluginType.HOOK -> R.string.market_hook
+    MarketPluginType.SCRIPT -> R.string.market_script
     null -> R.string.plugins_filter_all
 }
 

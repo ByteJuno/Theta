@@ -5,6 +5,32 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MarketIndexTest {
+    @Test fun acceptsExactScriptIndexBytesValidatedByProducerSchema() {
+        val bytes = checkNotNull(javaClass.getResourceAsStream("/market/script-index.json")).use { it.readBytes() }
+        val f = MarketFixture()
+        val index = VerifiedMarketIndex.verify(bytes, f.sign(bytes), listOf(f.key.public.encoded), f.now)
+        assertEquals(MarketPluginType.SCRIPT, index.selection("test.market", 1, f.now).first.type)
+        assertNull(index.selection("test.market", 1, f.now).second.signerFingerprint)
+    }
+
+    @Test fun scriptIndexesVerifyExactBytesAndRejectEveryNonNullSigner() {
+        val f = MarketFixture()
+        val raw = f.json(type = "script")
+        val entry = f.verified(raw).index.entries.single()
+        assertEquals(MarketPluginType.SCRIPT, entry.type)
+        assertNull(entry.versions.single().signerFingerprint)
+        f.verified(raw.replace("\"signerFingerprint\":null,", ""))
+        for (signer in listOf("\"${"a".repeat(64)}\"", "\"\"", "\" \"", "false", "123")) {
+            assertThrows(PluginPackageException::class.java) {
+                f.verified(raw.replace("\"signerFingerprint\":null", "\"signerFingerprint\":$signer"))
+            }
+        }
+        val bytes = raw.toByteArray()
+        assertThrows(PluginPackageException::class.java) {
+            VerifiedMarketIndex.verify(bytes + 32.toByte(), f.sign(bytes), listOf(f.key.public.encoded), f.now)
+        }
+    }
+
     @Test fun sourceAndVerifierRequireACanonicalEd25519PublicKey() {
         val f = MarketFixture()
         val key = f.key.public.encoded

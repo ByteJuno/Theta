@@ -38,6 +38,72 @@ class MarketDiscoverTest {
     private val source = MarketSource.parse("https://example.org/index.json", Base64.getEncoder().encodeToString(fixture.key.public.encoded))!!
     private fun fixtureIndex(revoked: Boolean = false) = fixture.verified(fixture.json(expires = Long.MAX_VALUE, revoked = revoked)).index
 
+    @Test fun scriptFilterOffersInstallAndInstalledZipOffersUpdate() {
+        val index = fixture.verified(fixture.json(type = "script", expires = Long.MAX_VALUE)).index
+        var installed by mutableStateOf(false)
+        var selection: Pair<String, Long>? = null
+        render(content = {
+            MarketDiscoverContent(source, true, index, false, null,
+                if (installed) listOf(MarketInventoryItem("test.market", "Test", MarketPluginType.SCRIPT, 0, null, true, true)) else emptyList(),
+                emptyList(), {}, false, false, null, { id, version -> selection = id to version }, {}, {}, {})
+        }) { activity ->
+            rule.onNodeWithText(activity.getString(R.string.plugins_filter_code)).performClick()
+            rule.onNodeWithText(activity.getString(R.string.market_no_matches)).assertExists()
+            rule.onNodeWithText(activity.getString(R.string.market_script)).performClick()
+            rule.onNodeWithText(activity.getString(R.string.install)).performScrollTo().assertIsEnabled().performClick()
+            assertEquals("test.market" to 1L, selection)
+            rule.runOnIdle { installed = true }
+            rule.onNodeWithText(activity.getString(R.string.market_update)).performScrollTo().assertIsEnabled()
+        }
+    }
+
+    @Test @Config(qualifiers = "zh-w360dp-h640dp-mdpi")
+    fun scriptFilterUsesChineseResource() {
+        render(content = {
+            MarketDiscoverContent(source, true, fixtureIndex(), false, null, emptyList(), emptyList(), {},
+                false, false, null, { _, _ -> }, {}, {}, {})
+        }) { activity ->
+            assertEquals("脚本", activity.getString(R.string.market_script))
+            rule.onNodeWithText(activity.getString(R.string.market_script)).performClick()
+            rule.onNodeWithText(activity.getString(R.string.market_no_matches)).assertExists()
+        }
+    }
+
+    @Test fun marketInventoryIncludesDisabledScriptPackagesButNotLocalScripts() {
+        val zip = io.github.bytejuno.thetacore.plugin.script.ManagedScriptEntry(
+            id = "test.market", namespace = "test.market", name = "Script", toolKey = "script/test.market/hello",
+            description = "Test", path = "/scripts", interpreter = "sh", enabled = false,
+            isZipPackage = true, version = "1.0", versionCode = 1,
+        )
+        val local = zip.copy(id = "local/hello", isZipPackage = false, versionCode = null)
+        val item = marketInventory(emptyList(), emptyList(), false, scripts = listOf(zip, local)).single()
+        assertEquals(MarketPluginType.SCRIPT, item.type)
+        assertEquals(1L, item.version)
+        assertFalse(item.enabled)
+        assertTrue(item.canEnable)
+        assertFalse(marketInventory(emptyList(), emptyList(), true, scripts = listOf(zip)).single().canEnable)
+    }
+
+    @Test fun scriptConfirmationRequiresRevocationConsent() {
+        val zip = File.createTempFile("market-script-ui", ".zip")
+        try {
+            val bytes = fixture.scriptBundle()
+            zip.writeBytes(bytes)
+            val (entry, version) = fixture.verified(fixture.json(type = "script", digest = marketDigest(bytes)))
+                .selection("test.market", 1, fixture.now)
+            val confirmation = MarketConfirmation(entry, version) {}
+            val staged = StagedScriptPlugin.stage(zip, confirmation)
+            val session = io.github.bytejuno.thetacore.plugin.PluginImportSession().apply { marketConfirmation = confirmation }
+            var acknowledged = false
+            render(content = { MarketScriptConfirmation(staged, session, {}, { acknowledged = it }) }) { activity ->
+                rule.onNodeWithText(activity.getString(R.string.install)).assertIsNotEnabled()
+                rule.onNodeWithText(activity.getString(R.string.market_authority)).performScrollTo().performClick()
+                rule.onNodeWithText(activity.getString(R.string.install)).assertIsEnabled().performClick()
+                assertTrue(acknowledged)
+            }
+        } finally { zip.delete() }
+    }
+
     private fun render(dark: Boolean = false, content: @Composable (ComponentActivity) -> Unit, check: (ComponentActivity) -> Unit) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         val activity = controller.get()

@@ -61,6 +61,7 @@ internal fun PluginsScreen(
     onUninstall: (ManagedPlugin) -> Unit, onRollback: (ManagedPlugin) -> Unit,
     onRemoveRejected: (String) -> Unit,
     onReenableHook: (String) -> Unit = {},
+    onReenableScript: (String) -> Unit = {},
     scrollState: ScrollState = rememberScrollState(),
     initialFilter: PluginFilter = PluginFilter.ALL,
 ) {
@@ -114,13 +115,15 @@ internal fun PluginsScreen(
                 }
             }
             val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
+            val scriptRuntime = remember(context) { io.github.bytejuno.thetacore.plugin.script.ScriptRuntime.get(context) }
+            val scriptEntries by scriptRuntime.manager.entries.collectAsState()
             val publishedHooks by io.github.bytejuno.thetacore.hook.HookHost.publishedHooks.collectAsState()
             LaunchedEffect(context) {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     io.github.bytejuno.thetacore.hook.HookHost.loadRegistry(context)
                 }
             }
-            val inventory = marketInventory(plugins, dataInventory, dataRecoveryBlocked, publishedHooks)
+            val inventory = marketInventory(plugins, dataInventory, dataRecoveryBlocked, publishedHooks, scriptEntries)
             val notices = marketNotices(manager, inventory)
             val reenable: (MarketInventoryItem) -> Unit = { item ->
                 when (item.type) {
@@ -130,6 +133,8 @@ internal fun PluginsScreen(
                         dataInventory.find { it.id == item.id && !it.state.enabled }?.let(onToggleData)
                     io.github.bytejuno.thetacore.plugin.market.MarketPluginType.HOOK ->
                         onReenableHook(item.id)
+                    io.github.bytejuno.thetacore.plugin.market.MarketPluginType.SCRIPT ->
+                        onReenableScript(item.id)
                 }
             }
             ThetaSelectionFade(discovering to filter, Modifier.weight(1f).fillMaxWidth()) {
@@ -209,8 +214,6 @@ internal fun PluginsScreen(
                                 onRollback, onTool, onOpen)
                         }
                         if (filter.code) {
-                            val scriptRuntime = remember(context) { io.github.bytejuno.thetacore.plugin.script.ScriptRuntime.get(context) }
-                            val scriptEntries by scriptRuntime.manager.entries.collectAsState()
                             ScriptPluginsSection(
                                 entries = scriptEntries,
                                 onToggle = { entry ->

@@ -172,6 +172,7 @@ private fun ThetaCoreApp(
     var dataPage by remember { mutableStateOf<ManagedPluginData?>(null) }
     var stagedData by remember { mutableStateOf<StagedPluginData?>(null) }
     var stagedHook by remember { mutableStateOf<StagedHookPlugin?>(null) }
+    var stagedScript by remember { mutableStateOf<io.github.bytejuno.thetacore.plugin.market.StagedScriptPlugin?>(null) }
     var importKindUri by remember { mutableStateOf<Uri?>(null) }
     var dataUninstall by remember { mutableStateOf<String?>(null) }
     var staged by remember { mutableStateOf<StagedPlugin?>(null) }
@@ -237,6 +238,7 @@ private fun ThetaCoreApp(
         staged = null
         stagedData = null
         stagedHook = null
+        stagedScript = null
     }
 
     fun stage(data: Boolean = false, read: suspend (io.github.bytejuno.thetacore.plugin.PluginImportSession) -> MarketStage?) {
@@ -250,6 +252,7 @@ private fun ThetaCoreApp(
         staged = null
         stagedData = null
         stagedHook = null
+        stagedScript = null
         error = null
         request.job = scope.launch(start = CoroutineStart.LAZY) {
             try {
@@ -258,6 +261,7 @@ private fun ThetaCoreApp(
                     is MarketStage.Code -> staged = value.staged
                     is MarketStage.Data -> stagedData = value.staged
                     is MarketStage.Hook -> stagedHook = value.staged
+                    is MarketStage.Script -> stagedScript = value.staged
                     null -> Unit
                 }
             } catch (e: CancellationException) { throw e }
@@ -407,6 +411,7 @@ private fun ThetaCoreApp(
                                 onRollback = { rollingBack = it },
                                 onRemoveRejected = { removingRejected = it },
                                 onReenableHook = { id -> operate { manager.reenableMarketHook(id) } },
+                                onReenableScript = { id -> operate { manager.reenableMarketScript(id) } },
                             )
                         }
                     }
@@ -426,6 +431,15 @@ private fun ThetaCoreApp(
                     onConfirm = { importKindUri = null; stageUri(uri, data = true) },
                     onDismiss = { importKindUri = null; stageUri(uri) },
                 )
+            }
+            stagedScript?.let { scriptStage ->
+                val importSession = checkNotNull(requests.current).session
+                io.github.bytejuno.thetacore.ui.plugins.MarketScriptConfirmation(scriptStage, importSession,
+                    dismiss = { stagedScript = null; operate { manager.discardImport(importSession) } },
+                    install = { authority ->
+                        stagedScript = null
+                        operate { manager.installMarketScript(scriptStage, importSession, authority) }
+                    })
             }
             stagedHook?.let { hookStage ->
                 val importSession = checkNotNull(requests.current).session
