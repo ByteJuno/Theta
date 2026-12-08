@@ -5,22 +5,31 @@ import android.app.AppOpsManager
 import android.app.Application
 import android.content.ComponentCallbacks
 import android.content.Context
+import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowInsets
 import android.view.WindowManager
-import android.widget.Button
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
+import androidx.core.graphics.drawable.DrawableCompat
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.entry.QuickEntryContract
 import io.github.bytejuno.thetacore.entry.QuickWorkflowPresets
@@ -110,9 +119,11 @@ internal class QuickFloatingBall(
         private set
     private var shownExpanded = false
     private var shownTitle: String? = null
+    private var shownDark = false
     private val params = WindowManager.LayoutParams(0, 0,
         WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
         PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.LEFT }
     private val poll = object : Runnable {
         override fun run() {
@@ -173,49 +184,76 @@ internal class QuickFloatingBall(
         val preset = QuickWorkflowPresets(application).read().firstOrNull()
         try {
             val resolved = resolveOverlayHost(application)
+            val dark = (resolved.context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
             if (host?.context !== resolved.context || host?.windowType != resolved.windowType ||
-                shownExpanded != state.expanded || shownTitle != preset?.title) remove()
+                shownExpanded != state.expanded || shownTitle != preset?.title || shownDark != dark) remove()
             if (view == null) {
                 val content = LinearLayout(resolved.context).apply {
                     orientation = LinearLayout.VERTICAL
-                    background = application.getDrawable(R.drawable.quick_widget_background)
-                    elevation = application.dp(8).toFloat()
-                }
-                val ball = ImageButton(resolved.context).apply {
-                    setImageResource(R.drawable.ic_chat_task)
-                    imageTintList = android.content.res.ColorStateList.valueOf(application.getColor(R.color.quick_widget_text))
-                    background = application.getDrawable(R.drawable.quick_widget_action)
-                    contentDescription = application.getString(if (state.expanded) R.string.quick_ball_collapse else R.string.quick_ball_title)
-                    setOnClickListener { state.toggle(); refresh() }
-                }
-                content.addView(ball, LinearLayout.LayoutParams(-1, application.dp(48)))
-                installDrag(ball)
-                if (state.expanded) {
-                    fun action(title: String, click: () -> Unit) {
-                        content.addView(Button(resolved.context).apply {
-                            text = title
-                            isAllCaps = false
-                            maxLines = 1
-                            ellipsize = android.text.TextUtils.TruncateAt.END
-                            setTextColor(application.getColor(R.color.quick_widget_text))
-                            background = application.getDrawable(R.drawable.quick_widget_action)
-                            setOnClickListener { click() }
-                        }, LinearLayout.LayoutParams(-1, application.dp(48)))
+                    clipChildren = false
+                    clipToPadding = false
+                    val padding = application.dp(if (state.expanded) 8 else 4)
+                    setPadding(padding, padding, padding, padding)
+                    if (state.expanded) {
+                        background = rounded(20, if (dark) Color.argb(242, 27, 30, 38) else Color.argb(247, 255, 255, 255)).apply {
+                            setStroke(application.dp(1), if (dark) Color.argb(46, 255, 255, 255) else Color.argb(26, 17, 24, 39))
+                        }
+                        elevation = application.dp(12).toFloat()
+                    } else {
+                        setBackgroundColor(Color.TRANSPARENT)
                     }
-                    action(application.getString(R.string.quick_widget_ask)) { launch(null, false) }
-                    action(application.getString(R.string.quick_widget_capture)) { launch(null, true) }
-                    if (preset != null) action(preset.title) {
+                    setOnTouchListener { _, event ->
+                        if (event.actionMasked == MotionEvent.ACTION_OUTSIDE && state.expanded) {
+                            state.collapse()
+                            refresh()
+                            true
+                        } else false
+                    }
+                }
+                val handle = if (state.expanded) {
+                    header(resolved.context, dark)
+                } else {
+                    ImageButton(resolved.context).apply {
+                        setImageResource(R.drawable.ic_theta_mark)
+                        imageTintList = null
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                        val padding = application.dp(9)
+                        setPadding(padding, padding, padding, padding)
+                        val orb = rounded(24, if (dark) Color.argb(232, 28, 32, 41) else Color.argb(245, 255, 255, 255)).apply {
+                            shape = GradientDrawable.OVAL
+                            setStroke(application.dp(1), if (dark) Color.argb(56, 255, 255, 255) else Color.argb(31, 17, 24, 39))
+                        }
+                        background = RippleDrawable(ColorStateList.valueOf(rippleColor(dark)), orb,
+                            GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) })
+                        elevation = application.dp(6).toFloat()
+                        contentDescription = application.getString(R.string.quick_ball_title)
+                        layoutParams = LinearLayout.LayoutParams(application.dp(48), application.dp(48))
+                    }
+                }
+                handle.setOnClickListener { state.toggle(); refresh() }
+                content.addView(handle)
+                installDrag(handle)
+                if (state.expanded) {
+                    fun action(title: String, icon: Int, hide: Boolean = false, click: () -> Unit) {
+                        content.addView(actionRow(resolved.context, title, icon, dark, hide).apply {
+                            setOnClickListener { click() }
+                        })
+                    }
+                    action(application.getString(R.string.quick_widget_ask), R.drawable.ic_chat_new) { launch(null, false) }
+                    action(application.getString(R.string.quick_widget_capture), R.drawable.ic_chat_camera) { launch(null, true) }
+                    if (preset != null) action(preset.title, R.drawable.ic_settings_automation) {
                         val latest = QuickWorkflowPresets(application).read().firstOrNull()
                         launch(latest?.prompt, latest?.attachScreenshot == true)
                     }
-                    action(application.getString(R.string.quick_ball_hide)) { setEnabled(false) }
+                    action(application.getString(R.string.quick_ball_hide), R.drawable.ic_chat_remove_image, hide = true) { setEnabled(false) }
                 }
                 val metrics = resolved.manager.currentWindowMetrics
                 val insets = metrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
                 val width = (metrics.bounds.width() - insets.left - insets.right).coerceAtLeast(1)
                 val height = (metrics.bounds.height() - insets.top - insets.bottom).coerceAtLeast(1)
-                params.width = minOf(width, application.dp(if (state.expanded) 216 else 48))
-                params.height = minOf(height, application.dp(48 * content.childCount))
+                params.width = minOf(width, application.dp(if (state.expanded) 184 else 56))
+                params.height = minOf(height, application.dp(if (state.expanded) 16 + 38 + 44 * (2 + if (preset != null) 1 else 0) + 46 else 56))
                 state.bounds(width, height, params.width, params.height, application.dp(72))
                 params.type = resolved.windowType
                 params.x = state.x.roundToInt(); params.y = state.y.roundToInt()
@@ -224,9 +262,74 @@ internal class QuickFloatingBall(
                 view = content
                 shownExpanded = state.expanded
                 shownTitle = preset?.title
+                shownDark = dark
                 resolved.manager.addView(content, params)
             }
         } catch (_: RuntimeException) { remove() }
+    }
+
+    private fun rounded(radius: Int, color: Int) = GradientDrawable().apply {
+        cornerRadius = application.dp(radius).toFloat()
+        setColor(color)
+    }
+
+    private fun rippleColor(dark: Boolean) = if (dark) Color.argb(34, 255, 255, 255) else Color.argb(20, 17, 24, 39)
+
+    private fun rowBackground(dark: Boolean) = RippleDrawable(
+        ColorStateList.valueOf(rippleColor(dark)), rounded(12, Color.TRANSPARENT), rounded(12, Color.WHITE),
+    )
+
+    // Keep separators in row backgrounds so the menu's direct child indices remain stable.
+    private fun separatedBackground(dark: Boolean, edge: Int) = LayerDrawable(arrayOf(
+        rowBackground(dark), GradientDrawable().apply { setColor(rippleColor(dark)) },
+    )).apply {
+        setLayerHeight(1, 1)
+        setLayerGravity(1, edge or Gravity.FILL_HORIZONTAL)
+        setLayerInset(1, application.dp(6), 0, application.dp(6), 0)
+    }
+
+    private fun header(context: Context, dark: Boolean) = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, application.dp(38))
+        background = separatedBackground(dark, Gravity.BOTTOM)
+        setPadding(application.dp(8), 0, application.dp(8), application.dp(4))
+        contentDescription = application.getString(R.string.quick_ball_collapse)
+        addView(ImageView(context).apply { setImageResource(R.drawable.ic_theta_mark) },
+            LinearLayout.LayoutParams(application.dp(20), application.dp(20)).apply { marginEnd = application.dp(8) })
+        addView(TextView(context).apply {
+            setText(R.string.app_name)
+            textSize = 13f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(Color.parseColor(if (dark) "#A6ADBC" else "#5B6475"))
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        addView(ImageView(context).apply {
+            setImageResource(R.drawable.ic_chat_remove_image)
+            imageTintList = ColorStateList.valueOf(Color.parseColor(if (dark) "#8E96A8" else "#6B7280"))
+        }, LinearLayout.LayoutParams(application.dp(16), application.dp(16)))
+    }
+
+    private fun actionRow(context: Context, title: String, iconResource: Int, dark: Boolean, hide: Boolean) = TextView(context).apply {
+        text = title
+        gravity = Gravity.CENTER_VERTICAL or Gravity.START
+        textSize = if (hide) 13f else 14f
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        val muted = Color.parseColor(if (dark) "#9AA3B5" else "#646B7A")
+        setTextColor(if (hide) muted else Color.parseColor(if (dark) "#F3F5FA" else "#111827"))
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        background = if (hide) separatedBackground(dark, Gravity.TOP) else rowBackground(dark)
+        setPadding(application.dp(10), 0, application.dp(10), 0)
+        val icon = context.getDrawable(iconResource)?.let { DrawableCompat.wrap(it).mutate() }?.apply {
+            DrawableCompat.setTint(this, if (hide) muted else Color.parseColor(if (dark) "#87BAFF" else "#0B57D0"))
+            val size = application.dp(if (hide) 16 else 18)
+            setBounds(0, 0, size, size)
+        }
+        setCompoundDrawablesRelative(icon, null, null, null)
+        compoundDrawablePadding = application.dp(10)
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, application.dp(if (hide) 42 else 44)).apply {
+            if (hide) topMargin = application.dp(4)
+        }
     }
 
     private fun installDrag(target: View) {
