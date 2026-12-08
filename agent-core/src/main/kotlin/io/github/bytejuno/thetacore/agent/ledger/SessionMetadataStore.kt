@@ -12,6 +12,7 @@ internal fun createSessionMetadataSchema(db: SQLiteConnection) {
     val columns = db.prepare("PRAGMA table_info(sessions)").use { q ->
         buildSet { while (q.step()) add(q.getText(1)) }
     }
+    if ("updated_at" !in columns) db.execute("ALTER TABLE sessions ADD COLUMN updated_at INTEGER")
     if ("custom_title" !in columns) db.execute("ALTER TABLE sessions ADD COLUMN custom_title TEXT CHECK(custom_title IS NULL OR length(custom_title)<=120)")
     if ("pinned" !in columns) db.execute("ALTER TABLE sessions ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0 CHECK(pinned IN (0,1))")
     db.execute("CREATE INDEX IF NOT EXISTS sessions_pinned_order ON sessions(pinned DESC,session_id DESC)")
@@ -128,11 +129,12 @@ class SessionMetadataStore(private val database: AgentDatabase) {
         }
     }
     internal fun metadata(id: String): SessionPreview = database.access {
-        database.connection.prepare("SELECT ${textColumn("custom_title", SESSION_TITLE_LIMIT * 4)}, ${integerColumn("pinned")}, ${textColumn("group_id", 36)} FROM sessions WHERE session_id=?").use {
+        database.connection.prepare("SELECT ${textColumn("custom_title", SESSION_TITLE_LIMIT * 4)}, ${integerColumn("pinned")}, ${textColumn("group_id", 36)}, ${integerColumn("updated_at")} FROM sessions WHERE session_id=?").use {
             it.bindText(1, id)
             if (!it.step()) SessionPreview(id, null) else SessionPreview(id, null,
                 if (it.isNull(0)) null else runCatching { normalizedSessionTitle(it.getText(0)) }.getOrNull(),
-                it.getLong(1) == 1L, if (it.isNull(2)) null else it.getText(2))
+                it.getLong(1) == 1L, if (it.isNull(2)) null else it.getText(2),
+                if (it.isNull(3)) null else it.getLong(3).takeIf { value -> value >= 0 })
         }
     }
     /** Scan bounded metadata rows, including old sessions outside the first visible page. */
@@ -140,6 +142,7 @@ class SessionMetadataStore(private val database: AgentDatabase) {
              groupFilter: SessionGroupFilter = SessionGroupFilter.All): SessionListPage = database.access {
         require(limit in 1..100 && query.length <= 512)
         val filter = query.trim()
+        val matchingGroups = listGroups().filter { it.name.contains(filter, true) }.map { it.id }.toSet()
         val pinned = before?.let { metadata(it).pinned } ?: true
         val membership = when (groupFilter) {
             SessionGroupFilter.All -> ""
@@ -158,7 +161,8 @@ class SessionMetadataStore(private val database: AgentDatabase) {
             if (groupFilter is SessionGroupFilter.Group) q.bindText(5, groupFilter.groupId)
             while (q.step()) {
                 val preview = database.sessionPreview(q.getText(0))
-                val matches = filter.isEmpty() || preview.customTitle.orEmpty().contains(filter,true) || preview.text.orEmpty().contains(filter,true)
+                val matches = filter.isEmpty() || preview.customTitle.orEmpty().contains(filter,true) ||
+                    preview.text.orEmpty().contains(filter,true) || preview.groupId in matchingGroups
                 if (matches && result.size == limit) { more = true; break }
                 cursor = preview.sessionId
                 if (matches) result += preview

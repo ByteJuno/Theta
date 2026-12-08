@@ -96,7 +96,9 @@ class SessionPreviewTest {
             db.connection.execute("UPDATE history_chunks SET bytes=x'00' WHERE name='head'")
         }
         AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
-            assertEquals(listOf(SessionPreview("legacy", null)), db.sessionPreviews())
+            val previews = db.sessionPreviews()
+            assertEquals(listOf(SessionPreview("legacy", null)), previews.map { it.copy(updatedAtMillis = null) })
+            assertTrue((previews.single().updatedAtMillis ?: 0L) > 0L)
         }
     }
 

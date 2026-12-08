@@ -711,8 +711,8 @@ open class SqliteRunHistory internal constructor(
                     messageCount = Math.addExact(imported.messageCount, batch.size.toLong()), hash = hash)
             }
             require(imported.messageCount == messages.size.toLong())
-            db.prepare("UPDATE sessions SET revision=? WHERE session_id=? AND revision=0").use {
-                it.bindLong(1, imported.revision); it.bindText(2, sessionId); it.step()
+            db.prepare("UPDATE sessions SET revision=?, updated_at=? WHERE session_id=? AND revision=0").use {
+                it.bindLong(1, imported.revision); it.bindLong(2, System.currentTimeMillis()); it.bindText(3, sessionId); it.step()
             }
             require(db.longValue("SELECT changes()") == 1L) { "Revision conflict" }
             writeValue("head", imported)
@@ -766,8 +766,8 @@ open class SqliteRunHistory internal constructor(
         val firstText = if (database.sessionPreviewValue(sessionId) == SESSION_PREVIEW_EMPTY)
             next.asSequence().filter { it.role == Role.USER }.mapNotNull(::firstUserText).firstOrNull() else null
         transaction("append") {
-            db.prepare("UPDATE sessions SET revision=? WHERE session_id=? AND revision=?").use {
-                it.bindLong(1, value.revision); it.bindText(2, sessionId); it.bindLong(3, expectedRevision); it.step()
+            db.prepare("UPDATE sessions SET revision=?, updated_at=? WHERE session_id=? AND revision=?").use {
+                it.bindLong(1, value.revision); it.bindLong(2, System.currentTimeMillis()); it.bindText(3, sessionId); it.bindLong(4, expectedRevision); it.step()
             }
             require(db.longValue("SELECT changes()") == 1L) { "Revision conflict" }
             writeValue(batchPath(value.revision), value)

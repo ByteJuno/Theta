@@ -9,7 +9,8 @@ import java.io.ByteArrayInputStream
 import kotlinx.serialization.decodeFromString
 
 data class SessionPreview(val sessionId: String, val text: String?, val customTitle: String? = null,
-                          val pinned: Boolean = false, val groupId: String? = null) {
+                          val pinned: Boolean = false, val groupId: String? = null,
+                          val updatedAtMillis: Long? = null) {
     val title: String? get() = customTitle ?: text
 }
 

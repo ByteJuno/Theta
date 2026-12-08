@@ -9,6 +9,47 @@ import java.nio.file.Files
 import kotlin.test.*
 
 class SessionMetadataStoreTest {
+    @Test fun versionThirteenMigrationAndUpdatedTimePersistAcrossReopen() {
+        val file = file()
+        AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            SqliteRunHistory.create(db, "1-old").use { it.append(0, listOf(message(Role.USER, textPart("original")))) }
+            db.transaction {
+                db.connection.execute("ALTER TABLE sessions DROP COLUMN updated_at")
+                db.connection.execute("PRAGMA user_version=13")
+            }
+        }
+        var updated: Long? = null
+        AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            assertNull(db.sessionPreview("1-old").updatedAtMillis)
+            val before = System.currentTimeMillis()
+            SqliteRunHistory.open(db, "1-old").use { it.append(1, listOf(message(Role.USER, textPart("later")))) }
+            updated = db.sessionPreview("1-old").updatedAtMillis
+            assertNotNull(updated)
+            assertTrue(updated!! in before..System.currentTimeMillis())
+            assertEquals("original", db.sessionPreview("1-old").text)
+        }
+        AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            assertEquals(updated, db.sessionPreview("1-old").updatedAtMillis)
+            SqliteRunHistory.open(db, "1-old").use { assertEquals(2L, it.revision()) }
+        }
+    }
+
+    @Test fun folderSearchIncludesMatchesBeyondFirstPage() {
+        AgentDatabase.open(file(), BundledSQLiteDriver()).use { db ->
+            val metadata = SessionMetadataStore(db)
+            val group = metadata.createGroup("Research")
+            for (id in listOf("a", "b", "c")) {
+                SqliteRunHistory.create(db, id).use { it.append(0, listOf(message(Role.USER, textPart("unrelated")))) }
+                metadata.assignGroup(id, group.id)
+            }
+            val first = metadata.page(query = "RESEARCH", limit = 1)
+            assertEquals("c", first.sessions.single().sessionId)
+            assertTrue(first.hasMore)
+            val next = metadata.page(before = first.cursor, query = "research", limit = 1)
+            assertEquals("b", next.sessions.single().sessionId)
+        }
+    }
+
     private fun file() = Files.createTempDirectory("session-metadata").resolve(AgentDatabase.FILE_NAME)
     @Test fun exactVersionTenMigrationPreservesAllStorageAndDurability() {
         val file = file()
@@ -51,6 +92,7 @@ class SessionMetadataStoreTest {
         }
     }
     private fun removeGroupSchema(db: AgentDatabase) {
+        db.connection.execute("ALTER TABLE sessions DROP COLUMN updated_at")
         db.connection.execute("DROP INDEX sessions_group_order")
         db.connection.execute("ALTER TABLE sessions DROP COLUMN group_id")
         db.connection.execute("DROP TABLE session_groups")

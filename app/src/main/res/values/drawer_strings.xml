@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_drawer_new_chat">Quick new chat</string>
+    <string name="chat_recent_days">Last 7 days</string>
+    <string name="chat_search_empty">No matching conversations. Try another title, preview or folder.</string>
+</resources>

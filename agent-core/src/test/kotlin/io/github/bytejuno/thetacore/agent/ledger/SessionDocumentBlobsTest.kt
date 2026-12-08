@@ -23,7 +23,7 @@ class SessionDocumentBlobsTest {
                 }
             }
             AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
-                assertEquals(13L, db.connection.longValue("PRAGMA user_version"))
+                assertEquals(AgentDatabase.SCHEMA_VERSION.toLong(), db.connection.longValue("PRAGMA user_version"))
                 val blobs = SessionDocumentBlobs(db)
                 assertEquals(text, blobs.read("legacy", id, 0)!!.second.decodeToString())
                 val shared = blobs.putShared(text.toByteArray(), "text/plain; charset=utf-8")
