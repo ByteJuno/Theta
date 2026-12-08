@@ -1,0 +1,6 @@
+<resources>
+    <color name="quick_widget_surface">#1C2538</color>
+    <color name="quick_widget_action">#2C3D5D</color>
+    <color name="quick_widget_text">#E0E9FF</color>
+    <color name="quick_widget_ripple">#337CA6FF</color>
+</resources>

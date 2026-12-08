@@ -1,0 +1,30 @@
+<resources>
+    <string name="quick_widget_title">Theta shortcuts</string>
+    <string name="quick_widget_description">Ask Theta, attach a screenshot, or start a favorite workflow.</string>
+    <string name="quick_widget_ask">Quick ask</string>
+    <string name="quick_widget_capture">Ask with screenshot</string>
+    <string name="quick_workflow_summary">Summarize screen</string>
+    <string name="quick_workflow_summary_prompt">Summarize the main points on the attached screen.</string>
+    <string name="quick_workflow_translate">Translate screen</string>
+    <string name="quick_workflow_translate_prompt">Translate the text on the attached screen into my language.</string>
+    <string name="quick_ball_title">Quick floating ball</string>
+    <string name="quick_ball_description">Drag to move; tap for shortcuts. Off by default.</string>
+    <string name="quick_ball_collapse">Collapse shortcuts</string>
+    <string name="quick_ball_hide">Hide floating ball</string>
+    <string name="quick_ball_permission">Allow Theta to display over other apps to show the floating ball. Accessibility access alone does not enable it.</string>
+    <string name="quick_ball_recovery">Hidden during recovery mode, screenshots, quick ask, and floating task progress. Enable again here after hiding it.</string>
+    <string name="quick_ball_launch_failed">Could not open quick ask. Please open Theta and try again.</string>
+    <string name="quick_workflow_title">Favorite workflows</string>
+    <string name="quick_workflow_hint">Up to 8 shortcuts. The pinned item appears in the widget and floating ball. Review the prompt and screenshot, then tap Send.</string>
+    <string name="quick_workflow_add">Add workflow</string>
+    <string name="quick_workflow_edit">Edit</string>
+    <string name="quick_workflow_delete">Delete</string>
+    <string name="quick_workflow_pin">Pin</string>
+    <string name="quick_workflow_pinned">Pinned</string>
+    <string name="quick_workflow_name">Title (up to 48 characters)</string>
+    <string name="quick_workflow_prompt">Prompt (up to 4000 characters)</string>
+    <string name="quick_workflow_screenshot">Attach screenshot</string>
+    <string name="quick_workflow_save">Save</string>
+    <string name="quick_workflow_cancel">Cancel</string>
+    <string name="quick_workflow_failed">Could not save or open settings. Check shortcut limits and try again.</string>
+</resources>

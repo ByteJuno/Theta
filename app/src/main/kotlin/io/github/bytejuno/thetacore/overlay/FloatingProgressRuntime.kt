@@ -50,7 +50,7 @@ internal fun floatingTaskPresence(host: ThetaApplication): AndroidChatTaskPresen
         host.floatingProgress.present(task)
         host.plugins.outputSurfaces.present(task)
     }
-    host.floatingProgress.onOverlayActiveChanged = presence::setSuppressLiveUpdate
+    host.floatingProgress.onOverlayActiveChanged = { active -> presence.setSuppressLiveUpdate(active); host.quickFloatingBall.refresh() }
     presence.setSuppressLiveUpdate(host.floatingProgress.isOverlayActive)
     return presence
 }
@@ -253,6 +253,7 @@ internal class FloatingProgressRuntime(private val host: Application,
     }
 
     override suspend fun beforeCapture() = withContext(Dispatchers.Main.immediate) {
+        (host as? ThetaApplication)?.quickFloatingBall?.setCapturing(true)
         state.beforeCapture()
         // removeViewImmediate detaches the surface; cross two vsync boundaries before capture.
         // This is ordering, not a claim that OEM compositor latency has been device-verified.
@@ -262,6 +263,8 @@ internal class FloatingProgressRuntime(private val host: Application,
     override suspend fun afterCapture() = withContext(Dispatchers.Main.immediate) {
         refreshPermission()
         state.afterCapture()
+        (host as? ThetaApplication)?.quickFloatingBall?.setCapturing(false)
+        Unit
     }
 
     private suspend fun awaitFrame() = suspendCancellableCoroutine { continuation ->
