@@ -22,7 +22,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role as SemanticsRole
@@ -227,8 +226,7 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(highlightBg),
+                        .background(highlightBg, RoundedCornerShape(16.dp)),
                 ) {
                     when (entry) {
                         is ReadingTimelineEntry.WorkGroup -> ChatCompactThinkingCard(entry.messageIndices, snapshot, actions,

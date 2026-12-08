@@ -4,9 +4,11 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -42,6 +44,7 @@ internal fun DictationFeedback(control: Dictation) {
     val feedback = control.error?.let { strings.get(it) } ?: control.preview.ifBlank { strings.get(R.string.voice_listening) }
     val showFeedback = control.error != null || control.listening
     if (showFeedback) Text(feedback, style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
         color = if (control.error != null) MaterialTheme.colorScheme.error else LocalContentColor.current,
         maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
 }
