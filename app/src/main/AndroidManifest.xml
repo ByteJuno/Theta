@@ -63,6 +63,7 @@
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/screen_accessibility" />
         </service>
         <service android:name=".chat.DocumentParserService" android:exported="false" android:process=":document_parser" />
+        <activity android:name=".backup.BackupRestoreActivity" android:exported="false" android:process=":backup_restore" android:excludeFromRecents="true" />
         <receiver android:name=".screen.AccessibilityKeepAliveReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

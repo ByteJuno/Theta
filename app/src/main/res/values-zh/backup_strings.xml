@@ -1,0 +1,24 @@
+<resources>
+    <string name="backup_title">备份与迁移</string>
+    <string name="backup_summary">导出数据或从 ZIP 备份恢复</string>
+    <string name="backup_security">备份不含 API Key、MCP 凭据、远程控制密钥和设备绑定凭据，换机后需重新填写。会话和工作区可能包含个人信息，请妥善保管备份。</string>
+    <string name="backup_scope">包含主题、人设选择、语言、语音偏好、定时任务、工具规则与 MCP 连接地址。MCP 恢复后默认停用且不带凭据。不包含模型加密配置、已安装的 APK 插件、缓存或 Linux 容器。脚本目录归入「脚本」数据域。</string>
+    <string name="backup_config">配置</string>
+    <string name="backup_sessions">会话与记忆</string>
+    <string name="backup_workspace">共享工作区</string>
+    <string name="backup_scripts">脚本与脚本插件包</string>
+    <string name="backup_export">导出备份（ZIP）</string>
+    <string name="backup_open">选择备份恢复</string>
+    <string name="backup_working">正在校验和传输备份…</string>
+    <string name="backup_exported">备份已导出，包含文件清单与 SHA-256 校验值。</string>
+    <string name="backup_failed">备份操作失败，原有数据已保留。请检查备份包、剩余空间和文件访问权限后重试。</string>
+    <string name="backup_confirm_title">恢复此备份？</string>
+    <string name="backup_preview">创建时间：%1$s\n文件数：%2$d\n解压后字节数：%3$d</string>
+    <string name="backup_selected_section">将恢复：%1$s</string>
+    <string name="backup_replace_warning">所选数据域将替换当前数据。正在运行的任务会停止，应用将重启以安全加载数据库和偏好设置。建议先备份当前数据再继续。</string>
+    <string name="backup_confirm">恢复并重启</string>
+    <string name="backup_cancel">取消</string>
+    <string name="backup_restoring">正在恢复备份，请保持应用打开…</string>
+    <string name="backup_restored">备份已恢复，应用已重启并重新加载数据库与偏好设置。</string>
+    <string name="backup_recovery_blocked">恢复未能完成，已保留原始回滚文件。请释放存储空间并重启应用以重试恢复。</string>
+</resources>

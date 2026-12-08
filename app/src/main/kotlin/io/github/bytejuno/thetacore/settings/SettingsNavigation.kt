@@ -1,7 +1,7 @@
 package io.github.bytejuno.thetacore.settings
 
 /** A shortcut starts at its destination; the hub adds a parent only when actually visited. */
-internal enum class SettingsDestination { CHAT, HOME, PROVIDERS, PERSONAS, MEMORY, AUTOMATION, MCP, WEB_SEARCH, DEVICE_PERMISSIONS, HOST_CAPABILITIES, REMOTE_CONTROL, SAFETY, TOOLS, APPEARANCE, LANGUAGE, BACKGROUND, FLOATING_PROGRESS, VOICE }
+internal enum class SettingsDestination { CHAT, HOME, PROVIDERS, PERSONAS, MEMORY, AUTOMATION, MCP, WEB_SEARCH, DEVICE_PERMISSIONS, HOST_CAPABILITIES, REMOTE_CONTROL, SAFETY, TOOLS, APPEARANCE, LANGUAGE, BACKGROUND, FLOATING_PROGRESS, VOICE, BACKUP }
 
 internal data class SettingsNavigation(val stack: List<SettingsDestination> = emptyList()) {
     val current: SettingsDestination? get() = stack.lastOrNull()

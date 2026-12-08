@@ -1,0 +1,24 @@
+<resources>
+    <string name="backup_title">Backup &amp; Migration</string>
+    <string name="backup_summary">Export your data or restore a ZIP backup</string>
+    <string name="backup_security">Backups exclude API keys, MCP credentials, remote control keys and device-bound credentials. Enter these again after moving to another device. Keep backups private: conversations and workspace files may contain personal information.</string>
+    <string name="backup_scope">Includes theme, persona selection, language, voice preferences, schedules, tool rules and MCP connection addresses. MCP connections restore disabled without credentials. Provider encrypted settings, installed APK plugins, caches and Linux images are excluded. Script folders belong to the Scripts section.</string>
+    <string name="backup_config">Configuration</string>
+    <string name="backup_sessions">Sessions &amp; memory</string>
+    <string name="backup_workspace">Shared workspace</string>
+    <string name="backup_scripts">Scripts &amp; script packages</string>
+    <string name="backup_export">Export backup (ZIP)</string>
+    <string name="backup_open">Choose backup to restore</string>
+    <string name="backup_working">Checking and transferring backup…</string>
+    <string name="backup_exported">Backup exported with a file manifest and SHA-256 checksums.</string>
+    <string name="backup_failed">Backup operation failed. Existing data was preserved. Check the archive, available storage and file access, then retry.</string>
+    <string name="backup_confirm_title">Restore this backup?</string>
+    <string name="backup_preview">Created: %1$s\nFiles: %2$d\nUncompressed bytes: %3$d</string>
+    <string name="backup_selected_section">Restore: %1$s</string>
+    <string name="backup_replace_warning">The selected sections will replace their current data. Running tasks will stop and the app will restart to safely reload databases and preferences. Make a backup of current data before continuing.</string>
+    <string name="backup_confirm">Restore and restart</string>
+    <string name="backup_cancel">Cancel</string>
+    <string name="backup_restoring">Restoring backup. Please keep the app open…</string>
+    <string name="backup_restored">Backup restored. The app restarted to reload databases and preferences.</string>
+    <string name="backup_recovery_blocked">Recovery could not finish. Original rollback files were retained. Free storage and restart the app to retry recovery.</string>
+</resources>

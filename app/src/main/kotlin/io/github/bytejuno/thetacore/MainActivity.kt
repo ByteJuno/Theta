@@ -96,6 +96,9 @@ class MainActivity : ComponentActivity() {
         fullChatRequest = savedInstanceState?.getInt(io.github.bytejuno.thetacore.entry.QuickEntryContract.SAVED_FULL_CHAT_REQUEST) ?: 0
         if (savedInstanceState == null) receive(intent)
         val host = application as ThetaApplication
+        io.github.bytejuno.thetacore.backup.BackupRestart.consumeResult(this)?.let {
+            android.widget.Toast.makeText(this, it, android.widget.Toast.LENGTH_LONG).show()
+        }
         val manager = host.plugins
         val recovery = intent.getBooleanExtra("skip_plugins", false)
         pageLease = HostPageLease(pageAttribution, host.crashRecovery::enterPluginPage, host.crashRecovery::leavePluginPage)

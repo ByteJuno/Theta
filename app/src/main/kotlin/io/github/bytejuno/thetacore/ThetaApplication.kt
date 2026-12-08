@@ -88,6 +88,8 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
     override fun onCreate() {
         super.onCreate()
         if (io.github.bytejuno.thetacore.chat.isDocumentParserProcess()) return
+        if (io.github.bytejuno.thetacore.backup.BackupRestart.isRestoreProcess()) return
+        io.github.bytejuno.thetacore.backup.BackupRestart.beforeHostStart(this)
         io.github.bytejuno.thetacore.screen.AccessibilityEnhancerRuntime.get(this).install()
         floatingProgress.install()
         crashRecovery = PluginCrashRecovery(
