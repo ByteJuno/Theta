@@ -634,6 +634,233 @@ class TerminalAndLinuxEnvTest {
         assertTrue(script.contains("exit 125"))
     }
 
+    @Test
+    fun runtimeModeDefaultsPersistsAndRefreshesAcrossManagers() = runBlocking {
+        val base = File(tempFolder.root, "mode-settings")
+        val manager = LinuxEnvironmentManager(base, configuredProot = { null })
+        assertEquals(LinuxRuntimeMode.AUTO, LinuxEnvironmentState().runtimeMode)
+        assertEquals(LinuxRuntimeMode.AUTO, manager.state.value.runtimeMode)
+        assertFalse(File(base, "runtime-mode").exists())
+        val observer = LinuxEnvironmentManager(base, configuredProot = { null })
+        for (mode in listOf(LinuxRuntimeMode.ROOT_CHROOT, LinuxRuntimeMode.NO_ROOT_PROOT, LinuxRuntimeMode.AUTO)) {
+            assertEquals(mode, manager.setRuntimeMode(mode).runtimeMode)
+            assertEquals(mode.name, File(base, "runtime-mode").readText())
+            assertEquals(mode, manager.state.value.runtimeMode)
+            assertEquals(mode, observer.refresh().runtimeMode)
+            assertEquals(mode, LinuxEnvironmentManager(base, configuredProot = { null }).state.value.runtimeMode)
+        }
+    }
+
+    @Test
+    fun runtimeModeTrimsValidNamesAndDefaultsInvalidOrMissingFilesToAuto() {
+        val base = tempFolder.newFolder("mode-invalid")
+        val file = File(base, "runtime-mode")
+        val manager = LinuxEnvironmentManager(base, configuredProot = { null })
+        for (mode in LinuxRuntimeMode.entries) {
+            file.writeText(" \n${mode.name}\t ")
+            assertEquals(mode, manager.refresh().runtimeMode)
+            assertEquals(mode, LinuxEnvironmentManager(base, configuredProot = { null }).state.value.runtimeMode)
+        }
+        for (invalid in listOf("", " \n", "root_chroot", "UNKNOWN", "ROOT_CHROOT\nNO_ROOT_PROOT")) {
+            file.writeText(invalid)
+            assertEquals(LinuxRuntimeMode.AUTO, manager.refresh().runtimeMode)
+            assertEquals(LinuxRuntimeMode.AUTO, LinuxEnvironmentManager(base, configuredProot = { null }).state.value.runtimeMode)
+        }
+        Files.delete(file.toPath())
+        assertEquals(LinuxRuntimeMode.AUTO, manager.refresh().runtimeMode)
+    }
+
+    @Test
+    fun prootConfigurationCanBeReplacedAndClearedWithoutDeletingBinaries() = runBlocking {
+        val base = tempFolder.newFolder("mode-proot-settings")
+        val manager = LinuxEnvironmentManager(base, configuredProot = { null })
+        val first = File(tempFolder.root, "first-proot").apply { writeText("first"); setExecutable(true) }
+        val second = File(tempFolder.root, "second-proot").apply { writeText("second"); setExecutable(true) }
+        val config = File(base, "proot-path")
+        manager.setRuntimeMode(LinuxRuntimeMode.NO_ROOT_PROOT)
+        manager.configureProot(first.absolutePath)
+        val overwritten = manager.configureProot(" ${second.absolutePath} ")
+        assertEquals(second.canonicalPath, overwritten.prootPath)
+        assertEquals(second.canonicalPath, overwritten.configuredProotPath)
+        assertEquals(second.canonicalPath, config.readText())
+        assertEquals(second.canonicalPath, LinuxEnvironmentManager(base, configuredProot = { null }).state.value.prootPath)
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { manager.configureProot(File(tempFolder.root, "missing-proot").absolutePath) }
+        }
+        assertEquals(second.canonicalPath, config.readText())
+        // Clearing an invalid/stale configuration must remain possible too.
+        config.writeText(File(tempFolder.root, "missing-proot").absolutePath)
+        assertTrue(manager.refresh().configuredProotPath != null)
+        val cleared = manager.clearProotConfiguration()
+        assertEquals(null, cleared.configuredProotPath)
+        assertFalse(Files.exists(config.toPath(), NOFOLLOW_LINKS))
+        assertEquals(LinuxRuntimeMode.NO_ROOT_PROOT, cleared.runtimeMode)
+        assertEquals(manager.findProotBinary()?.absolutePath, cleared.prootPath)
+        assertEquals("first", first.readText())
+        assertEquals("second", second.readText())
+        assertEquals(cleared, manager.clearProotConfiguration())
+    }
+
+    @Test
+    fun prootConfigurationReplacementAndClearDoNotFollowSymlinks() = runBlocking {
+        requireSymlinks()
+        val base = tempFolder.newFolder("mode-proot-symlink")
+        val binary = File(tempFolder.root, "linked-proot").apply { writeText("binary"); setExecutable(true) }
+        val outside = File(tempFolder.root, "keep-config").apply { writeText(binary.canonicalPath) }
+        val config = File(base, "proot-path").toPath()
+        Files.createSymbolicLink(config, outside.toPath())
+        val manager = LinuxEnvironmentManager(base, configuredProot = { null })
+        manager.configureProot(binary.absolutePath)
+        assertFalse(Files.isSymbolicLink(config))
+        assertEquals(binary.canonicalPath, outside.readText())
+        Files.delete(config)
+        Files.createSymbolicLink(config, outside.toPath())
+        manager.clearProotConfiguration()
+        assertFalse(Files.exists(config, NOFOLLOW_LINKS))
+        assertEquals(binary.canonicalPath, outside.readText())
+        assertEquals("binary", binary.readText())
+        Files.createSymbolicLink(config, File(tempFolder.root, "missing-config").toPath())
+        manager.clearProotConfiguration()
+        assertFalse(Files.exists(config, NOFOLLOW_LINKS))
+    }
+
+    @Test
+    fun explicitRootModeRefusesProotFallbackForEveryUnavailableRootResult() = runBlocking {
+        val proot = File(tempFolder.root, "fallback-proot").apply { writeText("runtime"); setExecutable(true) }
+        val manager = installedManager("explicit-root-denied", proot)
+        manager.setRuntimeMode(LinuxRuntimeMode.ROOT_CHROOT)
+        val providers: List<() -> RootBridge?> = listOf(
+            { null },
+            { fakeRootBridge(false) },
+            { modeTestRootBridge(RootOutcome.COMPLETED, 0, "2000\n") },
+            { modeTestRootBridge(RootOutcome.COMPLETED, 1, "0\n") },
+            { modeTestRootBridge(RootOutcome.TIMED_OUT, 0, "0\n") },
+            { throw IllegalStateException("probe failed") },
+        )
+        val expected = "Root chroot mode is selected, but Root access (uid=0) is unavailable. Grant Root permission or switch to Non-Root (proot) mode in Settings."
+        providers.forEach { provider ->
+            var launches = 0
+            val executor = HostTerminalExecutor({ tempFolder.root }, LocalShellBackend {
+                launches++
+                FakeManagedProcess()
+            }, manager, rootBridgeProvider = provider)
+            val request = terminalExecRequest("uname -a && id") { mode = TerminalMode.LINUX }
+            val result = executor.exec(request)
+            assertFalse(result.isSuccess)
+            assertEquals(expected, result.error)
+            val error = assertThrows(IllegalStateException::class.java) {
+                runBlocking { executor.startSession(request, null) }
+            }
+            assertEquals(expected, error.message)
+            assertEquals(0, launches)
+        }
+        // Neither failed foreground execution nor failed session creation leaks a container lease.
+        manager.remove()
+        assertFalse(manager.state.value.installed)
+    }
+
+    @Test
+    fun explicitRootModeUsesChrootForForegroundAndBackgroundWhenUidIsZero() = runBlocking {
+        val proot = File(tempFolder.root, "unused-proot").apply { writeText("runtime"); setExecutable(true) }
+        val manager = installedManager("explicit-root-ready", proot)
+        val specs = mutableListOf<TerminalStartSpec>()
+        var probes = 0
+        val executor = HostTerminalExecutor({ tempFolder.root }, LocalShellBackend { spec ->
+            specs += spec
+            FakeManagedProcess(stayAliveUntilStopped = spec.interactive)
+        }, manager, rootBridgeProvider = {
+            probes++
+            modeTestRootBridge(RootOutcome.COMPLETED, 0, " \n0\n ")
+        })
+        // A selection persisted by another manager must be refreshed before launching.
+        LinuxEnvironmentManager(manager.rootfsDirectory.parentFile!!).setRuntimeMode(LinuxRuntimeMode.ROOT_CHROOT)
+        val request = terminalExecRequest("uname -a && id") { mode = TerminalMode.LINUX }
+        assertTrue(executor.exec(request).isSuccess)
+        val session = executor.startSession(request, "root")
+        assertEquals(2, probes)
+        assertEquals(2, specs.size)
+        assertEquals(specs[0].command, specs[1].command)
+        assertTrue(specs.all { it.privileged && it.command.contains("exec chroot") })
+        assertTrue(specs.none { it.command.contains(shellSingleQuote(proot.absolutePath)) })
+        assertTrue(executor.stopSession(session.sessionId))
+    }
+
+    @Test
+    fun explicitNonRootModeNeverRequestsAvailableRootAndUsesProotInBothPaths() = runBlocking {
+        val proot = File(tempFolder.root, "chosen-proot").apply { writeText("runtime"); setExecutable(true) }
+        val manager = installedManager("explicit-proot-ready", proot)
+        manager.setRuntimeMode(LinuxRuntimeMode.NO_ROOT_PROOT)
+        var providerCalls = 0
+        val specs = mutableListOf<TerminalStartSpec>()
+        val executor = HostTerminalExecutor({ tempFolder.root }, LocalShellBackend { spec ->
+            specs += spec
+            FakeManagedProcess(stayAliveUntilStopped = spec.interactive)
+        }, manager, rootBridgeProvider = { providerCalls++; fakeRootBridge(true) })
+        val request = terminalExecRequest("uname -a && id") { mode = TerminalMode.LINUX }
+        assertTrue(executor.exec(request).isSuccess)
+        val session = executor.startSession(request, "proot")
+        assertEquals(0, providerCalls)
+        assertEquals(2, specs.size)
+        assertEquals(specs[0].command, specs[1].command)
+        assertTrue(specs.all { !it.privileged && it.command.startsWith("exec ${shellSingleQuote(proot.absolutePath)} -r ") })
+        assertTrue(specs.none { it.command.contains("exec chroot") || it.command.contains("mount --bind") })
+        assertTrue(specs.all { it.environment["PROOT_NO_SECCOMP"] == "1" })
+        assertTrue(executor.stopSession(session.sessionId))
+    }
+
+    @Test
+    fun explicitNonRootModeReportsMissingProotWithoutConsultingRoot(): Unit = runBlocking {
+        val manager = installedManager("explicit-proot-missing")
+        assumeTrue("This case requires no host proot on PATH", manager.findProotBinary() == null)
+        manager.setRuntimeMode(LinuxRuntimeMode.NO_ROOT_PROOT)
+        var providerCalls = 0
+        var launches = 0
+        val executor = HostTerminalExecutor({ tempFolder.root }, LocalShellBackend {
+            launches++
+            FakeManagedProcess()
+        }, manager, rootBridgeProvider = { providerCalls++; fakeRootBridge(true) })
+        val expected = "Non-Root (proot) mode is selected, but no executable proot binary is configured. Configure a host proot path or install proot on demand in Settings (Android 10+ W^X may require an executable external binary path)."
+        val request = terminalExecRequest("uname -a && id") { mode = TerminalMode.LINUX }
+        val result = executor.exec(request)
+        assertFalse(result.isSuccess)
+        assertEquals(expected, result.error)
+        val error = assertThrows(IllegalStateException::class.java) {
+            runBlocking { executor.startSession(request, null) }
+        }
+        assertEquals(expected, error.message)
+        assertEquals(0, providerCalls)
+        assertEquals(0, launches)
+        manager.remove()
+    }
+
+    @Test
+    fun explicitRootModePropagatesProbeCancellationWithoutLaunching() = runBlocking {
+        val manager = installedManager("explicit-root-cancel")
+        manager.setRuntimeMode(LinuxRuntimeMode.ROOT_CHROOT)
+        val executor = HostTerminalExecutor({ tempFolder.root }, LocalShellBackend { error("Must not launch") }, manager,
+            rootBridgeProvider = { throw CancellationException("cancel probe") })
+        assertThrows(CancellationException::class.java) {
+            runBlocking { executor.exec(terminalExecRequest("true") { mode = TerminalMode.LINUX }) }
+        }
+        manager.remove()
+        assertFalse(manager.state.value.installed)
+    }
+
+    private fun modeTestRootBridge(resultOutcome: RootOutcome, resultExitCode: Int, stdout: String) = RootBridge(RootBackend { command ->
+        assertEquals("id -u", command)
+        object : RootProcess {
+            override val rootConfirmed = stdout.trim() == "0"
+            override val commandStarted = true
+            override val actualExit = true
+            override val outcome = resultOutcome
+            override val exitCode = resultExitCode
+            override val outputTruncated = false
+            override fun requestStop() = Unit
+            override fun output() = stdout to ""
+            override fun close() = Unit
+        }
+    })
+
     private fun installedManager(name: String, proot: File? = null): LinuxEnvironmentManager {
         val base = tempFolder.newFolder(name)
         File(base, "rootfs/bin").mkdirs()

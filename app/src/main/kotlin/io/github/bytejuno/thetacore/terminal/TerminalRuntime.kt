@@ -7,6 +7,11 @@ import io.github.bytejuno.thetacore.root.RootOutcome
 import io.github.bytejuno.thetacore.sdk.Tool
 import io.github.bytejuno.thetacore.workspace.WorkspaceManager
 import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+internal const val LINUX_SELF_TEST_COMMAND = "uname -a && id"
 
 private fun mountTablePath(file: File): String = file.absolutePath.replace("\\", "\\134")
     .replace(" ", "\\040").replace("\t", "\\011").replace("\n", "\\012")
@@ -82,6 +87,17 @@ internal class TerminalRuntime(context: Context) {
     )
 
     fun tools(): List<Tool> = terminalBuiltInTools(executor, linuxEnvironment)
+
+    suspend fun probeRootAvailable(): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val result = rootBridge.execute("id -u", 5_000)
+            result.outcome == RootOutcome.COMPLETED && result.exitCode == 0 && result.stdout.trim() == "0"
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     fun setRecoverySuspended(suspended: Boolean) {
         executor.setRecoverySuspended(suspended)

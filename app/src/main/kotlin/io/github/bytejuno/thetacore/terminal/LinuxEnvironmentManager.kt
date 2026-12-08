@@ -64,6 +64,10 @@ internal val DEFAULT_LINUX_PROFILES: List<LinuxEnvironmentProfile> = listOf(
     ),
 )
 
+internal enum class LinuxRuntimeMode { AUTO, ROOT_CHROOT, NO_ROOT_PROOT }
+
+internal fun isValidProotSha256(value: String): Boolean = value.matches(Regex("[0-9a-fA-F]{64}"))
+
 internal data class LinuxEnvironmentState(
     val installed: Boolean = false,
     val profileId: String? = null,
@@ -75,6 +79,8 @@ internal data class LinuxEnvironmentState(
     val lastError: String? = null,
     val recoverySuspended: Boolean = false,
     val prootPath: String? = null,
+    val runtimeMode: LinuxRuntimeMode = LinuxRuntimeMode.AUTO,
+    val configuredProotPath: String? = null,
 ) {
     fun toSdkInfo(): LinuxEnvironmentInfo = linuxEnvironmentInfo(
         installed = installed,
@@ -173,24 +179,57 @@ internal class LinuxEnvironmentManager(
         .plus((System.getenv("PATH") ?: "").split(File.pathSeparator).filter { it.isNotBlank() }
             .map { File(it, "proot") }).filterNotNull().firstOrNull { it.isFile && it.canExecute() }
 
-    private fun readProotConfiguration(): File? = File(baseDir, "proot-path").takeIf { it.isFile }
-        ?.readText()?.trim()?.takeIf { it.isNotEmpty() }?.let(::File)
+    private fun readConfiguredProotPath(): String? = runCatching {
+        File(baseDir, "proot-path").takeIf { it.isFile }?.readText()?.trim()?.takeIf { it.isNotEmpty() }
+    }.getOrNull()
+
+    private fun readProotConfiguration(): File? = readConfiguredProotPath()?.let(::File)
+
+    private fun readRuntimeMode(): LinuxRuntimeMode = runCatching {
+        LinuxRuntimeMode.valueOf(File(baseDir, "runtime-mode").readText().trim())
+    }.getOrDefault(LinuxRuntimeMode.AUTO)
+
+    // Replace the configuration entry itself, never write through an existing symlink.
+    private fun writeConfiguration(name: String, value: String) {
+        Files.createDirectories(baseDir.toPath())
+        val staging = Files.createTempFile(baseDir.toPath(), "$name-", ".tmp")
+        try {
+            Files.write(staging, value.toByteArray(Charsets.UTF_8))
+            Files.move(staging, File(baseDir, name).toPath(), StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            Files.deleteIfExists(staging)
+        }
+    }
+
+    suspend fun setRuntimeMode(mode: LinuxRuntimeMode): LinuxEnvironmentState = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            writeConfiguration("runtime-mode", mode.name)
+            refresh()
+        }
+    }
+
+    suspend fun clearProotConfiguration(): LinuxEnvironmentState = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            Files.deleteIfExists(File(baseDir, "proot-path").toPath())
+            refresh()
+        }
+    }
 
     suspend fun configureProot(path: String): LinuxEnvironmentState = mutex.withLock {
         withContext(Dispatchers.IO) {
-            val file = File(path).canonicalFile
+            require(path.isNotBlank()) { "proot path must be an executable host binary" }
+            val file = File(path.trim()).canonicalFile
             require(file.isFile && file.canExecute()) { "proot path must be an executable host binary" }
-            Files.createDirectories(baseDir.toPath())
-            File(baseDir, "proot-path").writeText(file.absolutePath)
+            writeConfiguration("proot-path", file.absolutePath)
+            refresh()
         }
-        refresh()
     }
 
     fun prootTemporaryDirectory(): File = File(baseDir, "proot-tmp").also { Files.createDirectories(it.toPath()) }
 
     suspend fun installProot(url: String, expectedSha256: String): LinuxEnvironmentState = mutex.withLock {
         check(!mutableState.value.recoverySuspended) { "Linux runtime installation is suspended in crash recovery mode" }
-        require(expectedSha256.matches(Regex("[0-9a-fA-F]{64}"))) { "A valid proot SHA-256 is required" }
+        require(isValidProotSha256(expectedSha256)) { "A valid proot SHA-256 is required" }
         withContext(Dispatchers.IO) {
             Files.createDirectories(runtimeDir.toPath())
             val staging = Files.createTempFile(runtimeDir.toPath(), "proot-", ".download").toFile()
@@ -338,6 +377,8 @@ internal class LinuxEnvironmentManager(
             archiveUrl = if (exists) meta?.second else null,
             availableTools = tools,
             prootPath = findProotBinary()?.absolutePath,
+            runtimeMode = readRuntimeMode(),
+            configuredProotPath = readConfiguredProotPath(),
         )
     }
 
