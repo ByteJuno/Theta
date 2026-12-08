@@ -1,6 +1,6 @@
 package io.github.bytejuno.thetacore.chat
 
-import io.github.bytejuno.thetacore.ui.theme.ThetaPageWindow
+import io.github.bytejuno.thetacore.ui.theme.ThetaBottomSheet
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -67,11 +67,8 @@ internal fun ChatPersonaSheet(snapshot: ChatUiSnapshot, actions: ChatUiActions, 
     val enabled = !busy && !snapshot.chat.active && !snapshot.chat.pending && !snapshot.chat.loading
     val colors = MaterialTheme.colorScheme
     val tokens = LocalThetaThemeTokens.current
-    val isDark = colors.surface.luminance() < 0.5f
-    ThetaPageWindow { ModalBottomSheet(
+    ThetaBottomSheet(
         onDismissRequest = close,
-        containerColor = if (isDark) colors.surface else colors.surfaceContainerLow,
-        shape = tokens.sheetShape,
     ) {
         LazyColumn(
             Modifier.fillMaxWidth().then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier).navigationBarsPadding(),
@@ -105,5 +102,5 @@ internal fun ChatPersonaSheet(snapshot: ChatUiSnapshot, actions: ChatUiActions, 
                 }
             }
         }
-    } }
+    }
 }

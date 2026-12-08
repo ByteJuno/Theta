@@ -732,34 +732,68 @@ internal fun ThetaDialog(
     wide: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
-    if (!LocalThetaThemeTokens.current.hyper) {
-        ThetaPageWindow {
-            AlertDialog(
-                onDismissRequest = onDismissRequest,
-                modifier = if (wide) Modifier.fillMaxWidth(0.92f).widthIn(max = 560.dp) else Modifier,
-                properties = if (wide) DialogProperties(usePlatformDefaultWidth = false) else DialogProperties(),
-                shape = RoundedCornerShape(28.dp),
-                containerColor = colors.surfaceContainerHigh,
-                title = title?.let { { Text(it) } },
-                text = { Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), content = content) },
-                confirmButton = {
-                    if (confirmLabel != null && onConfirm != null) {
-                        TextButton(
-                            enabled = confirmEnabled,
-                            onClick = onConfirm,
-                            colors = if (destructive) ButtonDefaults.textButtonColors(contentColor = colors.error)
-                            else ButtonDefaults.textButtonColors(),
-                        ) { Text(confirmLabel) }
-                    }
-                },
-                dismissButton = if (dismissLabel != null && onDismiss != null) {
-                    { TextButton(enabled = dismissEnabled, onClick = onDismiss) { Text(dismissLabel) } }
-                } else null,
-            )
-        }
-        return
+    when (LocalThetaThemeTokens.current.uiStyle) {
+        UiStyle.HYPER -> MiuixDialog(title, onDismissRequest, confirmLabel, onConfirm, confirmEnabled, dismissLabel, onDismiss, dismissEnabled, destructive, wide, content)
+        UiStyle.MATERIAL3 -> Md3Dialog(title, onDismissRequest, confirmLabel, onConfirm, confirmEnabled, dismissLabel, onDismiss, dismissEnabled, destructive, wide, content)
     }
+}
+
+@Composable
+private fun Md3Dialog(
+    title: String? = null,
+    onDismissRequest: () -> Unit,
+    confirmLabel: String? = null,
+    onConfirm: (() -> Unit)? = null,
+    confirmEnabled: Boolean = true,
+    dismissLabel: String? = null,
+    onDismiss: (() -> Unit)? = onDismissRequest,
+    dismissEnabled: Boolean = true,
+    destructive: Boolean = false,
+    wide: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    ThetaPageWindow {
+        AlertDialog(
+            onDismissRequest = onDismissRequest,
+            modifier = if (wide) Modifier.fillMaxWidth(0.92f).widthIn(max = 560.dp) else Modifier,
+            properties = if (wide) DialogProperties(usePlatformDefaultWidth = false) else DialogProperties(),
+            shape = RoundedCornerShape(28.dp),
+            containerColor = colors.surfaceContainerHigh,
+            title = title?.let { { Text(it) } },
+            text = { Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), content = content) },
+            confirmButton = {
+                if (confirmLabel != null && onConfirm != null) {
+                    TextButton(
+                        enabled = confirmEnabled,
+                        onClick = onConfirm,
+                        colors = if (destructive) ButtonDefaults.textButtonColors(contentColor = colors.error)
+                        else ButtonDefaults.textButtonColors(),
+                    ) { Text(confirmLabel) }
+                }
+            },
+            dismissButton = if (dismissLabel != null && onDismiss != null) {
+                { TextButton(enabled = dismissEnabled, onClick = onDismiss) { Text(dismissLabel) } }
+            } else null,
+        )
+    }
+}
+
+@Composable
+private fun MiuixDialog(
+    title: String? = null,
+    onDismissRequest: () -> Unit,
+    confirmLabel: String? = null,
+    onConfirm: (() -> Unit)? = null,
+    confirmEnabled: Boolean = true,
+    dismissLabel: String? = null,
+    onDismiss: (() -> Unit)? = onDismissRequest,
+    dismissEnabled: Boolean = true,
+    destructive: Boolean = false,
+    wide: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
     val dialogBg = if (isDark) colors.surfaceContainer else colors.surfaceContainerLowest
     val secondaryBg = if (isDark) colors.surfaceContainerHighest else colors.surfaceContainerHigh
@@ -898,4 +932,57 @@ internal fun ThetaConfirmDialog(
             )
         }
     } } }
+}
+
+/** A page-owned native window in each style; outgoing pages dispose it immediately. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ThetaBottomSheet(
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    skipPartiallyExpanded: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    when (LocalThetaThemeTokens.current.uiStyle) {
+        UiStyle.HYPER -> MiuixBottomSheet(onDismissRequest, modifier, content)
+        UiStyle.MATERIAL3 -> Md3BottomSheet(onDismissRequest, modifier, skipPartiallyExpanded, content)
+    }
+}
+
+@Composable
+private fun MiuixBottomSheet(
+    onDismissRequest: () -> Unit, modifier: Modifier, content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    ThetaPageWindow {
+        WithSafeSquircle {
+            top.yukonga.miuix.kmp.window.WindowBottomSheet(
+                show = true,
+                modifier = modifier,
+                backgroundColor = colors.surfaceContainerLow,
+                onDismissRequest = onDismissRequest,
+            ) {
+                CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
+                    Column(Modifier.fillMaxWidth().imePadding(), content = content)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Md3BottomSheet(
+    onDismissRequest: () -> Unit, modifier: Modifier, skipPartiallyExpanded: Boolean, content: @Composable ColumnScope.() -> Unit,
+) {
+    ThetaPageWindow {
+        ModalBottomSheet(
+            onDismissRequest = onDismissRequest,
+            modifier = modifier,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = skipPartiallyExpanded),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            content = content,
+        )
+    }
 }

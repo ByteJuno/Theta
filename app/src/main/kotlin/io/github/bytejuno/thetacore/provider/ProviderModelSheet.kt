@@ -1,6 +1,6 @@
 package io.github.bytejuno.thetacore.provider
 
-import io.github.bytejuno.thetacore.ui.theme.ThetaPageWindow
+import io.github.bytejuno.thetacore.ui.theme.ThetaBottomSheet
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -60,16 +60,13 @@ internal fun ProviderModelSheet(
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
     val tokens = LocalThetaThemeTokens.current
-    val sheetBg = if (isDark) colors.surface else colors.surfaceContainerLow
     val fieldBg = if (isDark) colors.surfaceContainer else colors.surfaceContainerLowest
     var query by rememberSaveable { mutableStateOf("") }
     val choices = remember(catalog, purpose, query) { catalog.choices(purpose, query) }
     val active = purpose.active(catalog)
-    ThetaPageWindow { ModalBottomSheet(
+    ThetaBottomSheet(
         onDismissRequest = close,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = sheetBg,
-        shape = tokens.sheetShape,
+        skipPartiallyExpanded = true,
     ) {
         Column(
             Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(horizontal = 16.dp),
@@ -139,7 +136,7 @@ internal fun ProviderModelSheet(
                 Spacer(Modifier.height(8.dp))
             }
         }
-    } }
+    }
 }
 
 @Composable

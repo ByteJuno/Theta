@@ -271,4 +271,25 @@ class PluginsScreenTest {
         assertEquals(1, dataRemovals); assertEquals(0, dataToggles)
     }
 
+    @Test fun miuixShellKeepsImportsTabsAndEmptyStates() = shellInteractions(UiStyle.HYPER)
+    @Test fun md3ShellKeepsImportsTabsAndEmptyStates() = shellInteractions(UiStyle.MATERIAL3)
+
+    private fun shellInteractions(style: UiStyle) = withScreen(style = style) {
+        assertEquals(1, count(R.string.no_plugins))
+        assertEquals(1, count(R.string.no_data_packages))
+        click(R.string.plugin_import_menu)
+        click(R.string.import_code)
+        click(R.string.import_data)
+        assertEquals(1, codeImports)
+        assertEquals(1, dataImports)
+        click(R.string.plugins_filter_environment)
+        click(R.string.plugin_env_host_title)
+        click(R.string.plugin_env_refresh)
+        assertEquals(1, refresh)
+        click(R.string.market_discover)
+        assertEquals(0, count(R.string.code_packages))
+        click(R.string.market_installed)
+        assertEquals(1, count(R.string.plugin_env_host_title))
+    }
+
 }
