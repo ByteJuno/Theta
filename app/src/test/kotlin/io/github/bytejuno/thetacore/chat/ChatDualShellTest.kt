@@ -1,0 +1,178 @@
+package io.github.bytejuno.thetacore.chat
+
+import android.app.Application
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.agent.ledger.*
+import io.github.bytejuno.thetacore.agent.protocol.*
+import io.github.bytejuno.thetacore.chat.markdown.MarkdownText
+import io.github.bytejuno.thetacore.provider.*
+import io.github.bytejuno.thetacore.ui.theme.*
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [33], qualifiers = "en-w400dp-h900dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.LEGACY)
+class ChatDualShellTest {
+    @get:Rule val rule = createEmptyComposeRule()
+
+    private fun actions() = ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
+        { _, _, _ -> }, { _, _, _ -> }, { _, _, _, _ -> }, { _, _, _ -> }, { _, _ -> null }, { _, _ -> null })
+
+    private fun catalog() = ProviderCatalog(listOf(
+        ConfiguredProvider(ProviderConnection("one", "First provider", "https://example.invalid"), listOf(EnabledModel("Alpha"))),
+        ConfiguredProvider(ProviderConnection("two", "Second provider", "https://example.invalid"), listOf(EnabledModel("Beta"))),
+    ), ModelBindings(ModelRef("one", "Alpha")))
+
+    private fun snapshot(state: ChatState = ChatState(loading = false, sessionId = "s")) = ChatUiSnapshot(
+        state, ModelSelectionState(catalog()), ChatApprovalSettings(), ChatPersonaState(busy = false), "",
+        ChatDraftSnapshot("", emptyList(), null), 0)
+
+    private fun withActivity(style: UiStyle = UiStyle.MATERIAL3, block: (ComponentActivity, ComposeView) -> Unit) {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            runBlocking { themePreferenceStore(activity).setUiStyle(style) }
+            val view = ComposeView(activity)
+            activity.setContentView(view)
+            block(activity, view)
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun materialIslandEditsSendsStopsAndAttachments() = exerciseShell(UiStyle.MATERIAL3)
+    @Test fun miuixSoftwareGlassEditsSendsStopsAndAttachments() = exerciseShell(UiStyle.HYPER)
+
+    private fun exerciseShell(style: UiStyle) = withActivity(style) { activity, view ->
+        var current by mutableStateOf(snapshot())
+        var sent = 0
+        var stopped = 0
+        var created = 0
+        val callbacks = actions().copy(
+            edit = { current = current.copy(draft = current.draft.copy(text = it)) },
+            send = { sent++ }, stop = { stopped++ }, newSession = { created++ })
+        view.setContent { ThetaTheme { DefaultChatSurface(current, callbacks) } }
+        val shell = activity.getString(if (style == UiStyle.HYPER) R.string.chat_shell_miuix else R.string.chat_shell_md3)
+        rule.waitUntil(5000) { rule.onAllNodesWithContentDescription(shell).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithContentDescription(shell).assertIsDisplayed()
+        if (style == UiStyle.HYPER) {
+            rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_glass_top)).assertIsDisplayed()
+            rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_glass_bottom)).assertIsDisplayed()
+        } else rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_island)).assertIsDisplayed()
+        rule.onNodeWithContentDescription(activity.getString(R.string.chat_new)).performClick()
+        rule.runOnIdle { assertEquals(1, created) }
+        rule.onNode(hasSetTextAction()).performTextInput("Send this")
+        rule.onNodeWithContentDescription(activity.getString(R.string.chat_send)).assertIsEnabled().performClick()
+        rule.runOnIdle { assertEquals(1, sent); current = current.copy(chat = current.chat.copy(active = true)) }
+        rule.onNodeWithContentDescription(activity.getString(R.string.chat_stop)).performClick()
+        rule.runOnIdle { assertEquals(1, stopped); current = current.copy(chat = current.chat.copy(active = false)) }
+        rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_commands)).performClick()
+        rule.runOnIdle { assertEquals("/", current.draft.text) }
+        rule.onNodeWithContentDescription(activity.getString(R.string.chat_add_attachment)).performClick()
+        rule.onNodeWithText(activity.getString(R.string.chat_image_add_photo)).assertIsDisplayed()
+    }
+
+    @Test fun modelSheetGroupsAndSelectsAcrossProvidersInMaterial() = exerciseModelSheet(UiStyle.MATERIAL3)
+    @Test fun modelSheetGroupsAndSelectsAcrossProvidersInMiuix() = exerciseModelSheet(UiStyle.HYPER)
+
+    private fun exerciseModelSheet(style: UiStyle) = withActivity(style) { activity, view ->
+        var current by mutableStateOf(snapshot())
+        var selected: ModelRef? = null
+        val callbacks = actions().copy(selectModel = { ref ->
+            selected = ref
+            current = current.copy(models = ModelSelectionState(current.models.catalog.copy(bindings = ModelBindings(ref))))
+        })
+        view.setContent { ThetaTheme { DefaultChatSurface(current, callbacks) } }
+        rule.onNodeWithText("Alpha").performClick()
+        rule.onAllNodesWithText("First provider").assertCountEquals(2)
+        rule.onAllNodesWithText("Second provider").assertCountEquals(2)
+        rule.onNodeWithText("Beta").performClick()
+        rule.waitUntil(5000) { selected == ModelRef("two", "Beta") }
+        rule.waitUntil(5000) { rule.onAllNodesWithText(activity.getString(R.string.providers_search)).fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithText("Beta").assertIsDisplayed()
+    }
+
+    private fun record(binding: CallBinding, status: Status = Status.SUCCEEDED) = InvocationRecord(2, 1,
+        InvocationInput(BindingValue.copyOf(binding), "chain", "s", "run", "step", 0, "{}", null, false, Risk.READ, modelName = "Read"),
+        null, status, Risk.READ, null, null, emptyList(), null,
+        if (status.terminal) LogicalResult(status, Effect.NONE, "Tool output", false) else null,
+        emptyList(), null, false, false)
+
+    @Test fun reasoningAndToolsExpandFullDetailsThenCollapse() = withActivity { activity, view ->
+        val binding = callBinding("one", "request", "response", 0, "wire")
+        val call = toolCallPart(binding, "Read", "{}")
+        val state = ChatState(loading = false, sessionId = "s", messages = listOf(
+            message(Role.ASSISTANT, reasoningPart("First thought", null)),
+            message(Role.ASSISTANT, reasoningPart("Second thought", null), call)), records = mapOf(binding.callId to record(binding)))
+        view.setContent { ThetaTheme { ChatCompactThinkingCard(listOf(0, 1), snapshot(state), actions()) } }
+        val summary = rule.onNodeWithText(activity.getString(R.string.chat_shell_steps, 3))
+        rule.onNodeWithText("First thought").assertDoesNotExist()
+        rule.onNodeWithText("Tool output").assertDoesNotExist()
+        summary.performClick()
+        rule.onNodeWithText("First thought").assertIsDisplayed()
+        rule.onNodeWithText("Second thought").assertIsDisplayed()
+        rule.onNodeWithText(call.argsJson).assertIsDisplayed()
+        rule.onNodeWithText("Tool output").assertIsDisplayed()
+        summary.performClick()
+        rule.onNodeWithText("Tool output").assertDoesNotExist()
+    }
+
+    @Test fun runningGroupUpdatesWithoutLosingExpandedState() = withActivity { activity, view ->
+        val binding = callBinding("one", "request", "response", 0, "wire")
+        var current by mutableStateOf(snapshot(ChatState(loading = false, active = true, sessionId = "s", messages = listOf(
+            message(Role.ASSISTANT, reasoningPart("Working thought", null), toolCallPart(binding, "Read", "{}"))),
+            records = mapOf(binding.callId to record(binding, Status.RUNNING)))))
+        view.setContent { ThetaTheme { ChatCompactThinkingCard(listOf(0), current, actions()) } }
+        rule.onNodeWithText(activity.getString(R.string.chat_shell_working, 2)).performClick()
+        rule.onNodeWithText("Working thought").assertIsDisplayed()
+        rule.runOnIdle { current = current.copy(chat = current.chat.copy(active = false, records = mapOf(binding.callId to record(binding)))) }
+        rule.onNodeWithText(activity.getString(R.string.chat_shell_steps, 2)).assertIsDisplayed()
+        rule.onNodeWithText("Tool output").assertIsDisplayed()
+    }
+
+    @Test fun fencedCodeCopiesExactPayloadAndShowsLanguage() = withActivity { activity, view ->
+        val code = "println(42)\n"
+        val fence = "\u0060\u0060\u0060"
+        view.setContent { ThetaTheme { Column { MarkdownText(fence + "kotlin\n" + code + fence) } } }
+        rule.waitUntil(5000) { rule.onAllNodesWithText("kotlin").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("kotlin").assertIsDisplayed()
+        rule.onNodeWithText(activity.getString(R.string.markdown_copy_code)).performClick()
+        rule.onNodeWithText(activity.getString(R.string.markdown_copied)).assertIsDisplayed()
+        rule.runOnIdle {
+            val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            assertEquals(code, clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+        }
+    }
+
+    @Test fun compactTimelineGroupsReasoningButKeepsFailureVisible() {
+        val good = callBinding("one", "r1", "res1", 0, "w1")
+        val bad = callBinding("one", "r2", "res2", 0, "w2")
+        val messages = listOf(
+            message(Role.ASSISTANT, reasoningPart("a", null)),
+            message(Role.ASSISTANT, reasoningPart("b", null), toolCallPart(good, "Read", "{}")),
+            message(Role.ASSISTANT, toolCallPart(bad, "Fail", "{}")),
+            message(Role.ASSISTANT, textPart("Final answer")))
+        val state = ChatState(loading = false, sessionId = "s", messages = messages,
+            records = mapOf(good.callId to record(good), bad.callId to record(bad, Status.FAILED)))
+        val entries = buildTimelineEntries(messages.indices.toList(), state, compactThinking = true)
+        assertEquals(listOf(0, 1), (entries[0] as ReadingTimelineEntry.WorkGroup).messageIndices)
+        assertEquals(2, (entries[1] as ReadingTimelineEntry.Single).messageIndex)
+        assertEquals(3, (entries[2] as ReadingTimelineEntry.Single).messageIndex)
+        val qa = buildTimelineEntries(messages.indices.toList(), state, qaOnly = true, compactThinking = true)
+        assertEquals(listOf(2, 3), qa.map { (it as ReadingTimelineEntry.Single).messageIndex })
+    }
+}

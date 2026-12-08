@@ -1,0 +1,12 @@
+<resources>
+    <string name="chat_shell_md3">Material 聊天</string>
+    <string name="chat_shell_miuix">Miuix 聊天</string>
+    <string name="chat_shell_island">悬浮消息输入岛</string>
+    <string name="chat_shell_glass_top">悬浮模型工具栏</string>
+    <string name="chat_shell_glass_bottom">悬浮消息输入舱</string>
+    <string name="chat_shell_commands">命令</string>
+    <string name="chat_shell_command_prefix">/</string>
+    <string name="chat_shell_assistant_model">%1$s · %2$s</string>
+    <string name="chat_shell_steps">思考与工具 · %1$d 步</string>
+    <string name="chat_shell_working">进行中 · %1$d 步</string>
+</resources>

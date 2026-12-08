@@ -31,7 +31,8 @@ internal fun ChatModelSheet(snapshot: ChatUiSnapshot, actions: ChatUiActions, cl
             requested = ref
             actions.selectModel(requireNotNull(ref))
         }, manage = { close(); actions.providers() }, sessionWindow = snapshot.chat.contextWindowTokens,
-        header = { ChatPersonaChoices(snapshot, actions, !busy && !snapshot.chat.active && !snapshot.chat.pending && !snapshot.chat.loading) })
+        header = { ChatPersonaChoices(snapshot, actions, !busy && !snapshot.chat.active && !snapshot.chat.pending && !snapshot.chat.loading) },
+        groupByProvider = true)
 }
 
 @Composable

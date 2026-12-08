@@ -131,6 +131,11 @@ dependencies {
     // 1.5.0 exposes the supported expressive API; retain the BOM for other Compose modules.
     implementation("androidx.compose.material3:material3:1.5.0")
     implementation(libs.miuix.ui.android) // Apache-2.0; authentic HyperOS/Miuix UI style.
+    implementation(libs.haze.android) { // Apache-2.0; source-backed floating chat chrome.
+        // Haze publishes against 1.12.2 while this app's BOM already supplies the compatible 1.12.1 Compose runtime.
+        exclude(group = "org.jetbrains.compose.animation", module = "animation-core")
+        exclude(group = "org.jetbrains.compose.ui", module = "ui")
+    }
     implementation(libs.miuix.preference.android) // Apache-2.0; Miuix preference components.
     implementation("com.tom-roush:pdfbox-android:2.0.27.0") // Apache-2.0; document text extraction.
     implementation("org.commonmark:commonmark:0.33.0")

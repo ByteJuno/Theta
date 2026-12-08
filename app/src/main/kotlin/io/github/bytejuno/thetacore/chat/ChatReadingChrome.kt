@@ -27,110 +27,65 @@ import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ChatReadingTopBar(snapshot: ChatUiSnapshot, enabled: Boolean, openDrawer: () -> Unit,
+internal fun MiuixChatTopBar(snapshot: ChatUiSnapshot, enabled: Boolean, openDrawer: () -> Unit,
     openModel: () -> Unit, newSession: () -> Unit, modeAction: @Composable () -> Unit) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val tokens = LocalThetaThemeTokens.current
-    val isDark = colors.surface.luminance() < 0.5f
     val model = snapshot.models.catalog.model(snapshot.models.catalog.bindings.activeChatModelRef)
-    val modelEnabled = !snapshot.models.saving && !snapshot.persona.busy
     CenterAlignedTopAppBar(
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = tokens.canvas),
-        navigationIcon = {
-            val navSource = remember { MutableInteractionSource() }
-            IconButton(
-                onClick = openDrawer,
-                interactionSource = navSource,
-                modifier = Modifier.hyperPressScale(true, navSource),
-            ) {
-                if (tokens.hyper) {
-                    Surface(shape = CircleShape, color = tokens.composerContainer, modifier = Modifier.size(40.dp)) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(painterResource(R.drawable.ic_chat_menu), strings.get(R.string.chat_open_drawer), Modifier.size(20.dp))
-                        }
-                    }
-                } else {
-                    Icon(painterResource(R.drawable.ic_chat_menu), strings.get(R.string.chat_open_drawer), Modifier.size(22.dp))
-                }
-            }
-        },
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+        navigationIcon = { MiuixChromeButton(R.drawable.ic_chat_menu, strings.get(R.string.chat_open_drawer), true, openDrawer) },
         title = {
-            val titleContent: @Composable () -> Unit = {
-                Column(
-                    Modifier.widthIn(max = 220.dp).heightIn(min = 48.dp)
-                        .padding(horizontal = if (tokens.hyper) 16.dp else 14.dp, vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            val source = remember { MutableInteractionSource() }
+            val enabledModel = !snapshot.models.saving && !snapshot.persona.busy
+            WithSafeSquircle {
+                Row(Modifier.hyperPressScale(enabledModel, source)
+                    .squircleSurface(color = tokens.composerContainer.copy(alpha = 0.75f), cornerRadius = 22.dp)
+                    .clickable(enabled = enabledModel, role = Role.Button, interactionSource = source, indication = null, onClick = openModel)
+                    .widthIn(max = 220.dp).heightIn(min = 48.dp).padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(model?.label ?: strings.get(R.string.chat_profile_unconfigured),
-                            Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleSmall,
+                            style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(snapshot.persona.label ?: strings.get(R.string.reading_default_assistant),
+                            style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Icon(painterResource(R.drawable.ic_chat_chevron_down), null, Modifier.size(14.dp), tint = colors.onSurfaceVariant)
                     }
-                    Text(snapshot.persona.label ?: strings.get(R.string.reading_default_assistant),
-                        style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Icon(painterResource(R.drawable.ic_chat_chevron_down), null, Modifier.size(14.dp))
                 }
-            }
-            if (tokens.hyper) {
-                val modelSource = remember { MutableInteractionSource() }
-                WithSafeSquircle {
-                    Box(
-                        Modifier
-                            .hyperPressScale(modelEnabled, modelSource)
-                            .squircleSurface(color = tokens.composerContainer, cornerRadius = 22.dp)
-                            .clickable(
-                                enabled = modelEnabled,
-                                role = Role.Button,
-                                interactionSource = modelSource,
-                                indication = null,
-                                onClick = openModel,
-                            ),
-                    ) { titleContent() }
-                }
-            } else {
-                Surface(
-                    onClick = openModel,
-                    enabled = modelEnabled,
-                    shape = CircleShape,
-                    color = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest,
-                    border = BorderStroke(0.6.dp, colors.outlineVariant.copy(alpha = if (isDark) 0.35f else 0.45f)),
-                ) { titleContent() }
             }
         },
         actions = {
             modeAction()
-            val newSource = remember { MutableInteractionSource() }
-            IconButton(
-                enabled = enabled,
-                onClick = newSession,
-                interactionSource = newSource,
-                modifier = Modifier.hyperPressScale(enabled, newSource),
-            ) {
-                if (tokens.hyper) {
-                    Surface(shape = CircleShape, color = tokens.composerContainer, modifier = Modifier.size(40.dp)) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(painterResource(R.drawable.ic_chat_new), strings.get(R.string.chat_new), Modifier.size(20.dp))
-                        }
-                    }
-                } else {
-                    Icon(painterResource(R.drawable.ic_chat_new), strings.get(R.string.chat_new), Modifier.size(22.dp))
-                }
-            }
+            MiuixChromeButton(R.drawable.ic_chat_new, strings.get(R.string.chat_new), enabled, newSession)
         },
         windowInsets = WindowInsets(0, 0, 0, 0),
     )
 }
 
 @Composable
-internal fun ChatAssistantLabel() {
+private fun MiuixChromeButton(icon: Int, label: String, enabled: Boolean, click: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    IconButton(onClick = click, enabled = enabled, interactionSource = source,
+        modifier = Modifier.hyperPressScale(enabled, source)) {
+        Surface(shape = CircleShape, color = LocalThetaThemeTokens.current.composerContainer.copy(alpha = 0.75f), modifier = Modifier.size(40.dp)) {
+            Box(contentAlignment = Alignment.Center) { Icon(painterResource(icon), label, Modifier.size(20.dp)) }
+        }
+    }
+}
+
+@Composable
+internal fun ChatAssistantLabel(modelLabel: String? = null) {
+    val strings = uiStrings()
+    val appName = strings.get(R.string.app_name)
+    val label = if (modelLabel.isNullOrBlank()) appName
+        else strings.get(R.string.chat_shell_assistant_model, appName, modelLabel)
     val colors = MaterialTheme.colorScheme
     Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Image(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(24.dp))
-        Text(uiStrings().get(R.string.app_name), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
     }
 }
 

@@ -42,13 +42,14 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 
 @Composable
 internal fun ColumnScope.ChatReadingFlow(snapshot: ChatUiSnapshot, actions: ChatUiActions,
-    entryFeedback: (@Composable () -> Unit)? = null) {
+    entryFeedback: (@Composable () -> Unit)? = null,
+    listModifier: Modifier = Modifier, chromePadding: PaddingValues = PaddingValues()) {
     val identity = readingMotionIdentity(snapshot)
     val style = LocalThetaThemeTokens.current.uiStyle
     AnimatedContent(snapshot, modifier = Modifier.weight(1f).fillMaxWidth(),
         contentKey = ::readingMotionIdentity, transitionSpec = { thetaSessionCrossfade(style) }) { page ->
         ThetaMotionTarget(readingMotionIdentity(page) == identity, Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize()) { ChatReadingTimeline(page, actions, entryFeedback) }
+            Column(Modifier.fillMaxSize()) { ChatReadingTimeline(page, actions, entryFeedback, listModifier, chromePadding) }
         }
     }
 }
@@ -58,7 +59,7 @@ internal fun readingMotionIdentity(snapshot: ChatUiSnapshot) = snapshot.chat.ses
 
 @Composable
 private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: ChatUiActions,
-    entryFeedback: (@Composable () -> Unit)?) {
+    entryFeedback: (@Composable () -> Unit)?, listModifier: Modifier, chromePadding: PaddingValues) {
     val strings = uiStrings()
     val state = snapshot.chat
     val pageActive = LocalThetaPageActive.current
@@ -81,8 +82,9 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
     val visibleIndices = remember(state.messages) {
         state.messages.indices.filter { state.messages[it].parts.any(ContentPart::isTimelineContent) }
     }
-    val timelineEntries = remember(visibleIndices, state.records, state.toolInputs, state.recoveries, qaOnly) {
-        buildTimelineEntries(visibleIndices, state, qaOnly)
+    val timelineEntries = remember(state.messages, visibleIndices, state.records, state.toolInputs, state.recoveries, qaOnly, tokens.uiStyle, snapshot.messagePartRenderers) {
+        buildTimelineEntries(visibleIndices, state, qaOnly,
+            compactThinking = tokens.uiStyle == UiStyle.MATERIAL3 && snapshot.messagePartRenderers.isEmpty())
     }
     val turns = remember(state.messages, state.messageOffset) {
         buildConversationTurns(state.messages, state.messageOffset)
@@ -168,9 +170,13 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
 
     Box(Modifier.weight(1f).fillMaxWidth()) {
         LazyColumn(
-            Modifier.fillMaxSize().then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier),
+            Modifier.fillMaxSize().then(listModifier).then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier),
             state = listState,
-            contentPadding = PaddingValues(top = if (qaOnly) 48.dp else 8.dp, bottom = 56.dp),
+            contentPadding = PaddingValues(
+                top = chromePadding.calculateTopPadding() + if (qaOnly) 48.dp else 8.dp,
+                bottom = chromePadding.calculateBottomPadding() + 56.dp,
+                start = chromePadding.calculateStartPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
+                end = chromePadding.calculateEndPadding(androidx.compose.ui.platform.LocalLayoutDirection.current)),
             verticalArrangement = Arrangement.spacedBy(tokens.messageGap),
         ) {
             if (state.personaUnavailable) item(key = -1) { Text(strings.get(R.string.chat_persona_unavailable)) }
@@ -225,6 +231,8 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
                         .background(highlightBg),
                 ) {
                     when (entry) {
+                        is ReadingTimelineEntry.WorkGroup -> ChatCompactThinkingCard(entry.messageIndices, snapshot, actions,
+                            showAssistantLabel = previousRole != Role.ASSISTANT)
                         is ReadingTimelineEntry.Single -> ChatMessage(
                             state.messages[entry.messageIndex],
                             snapshot,
@@ -282,7 +290,7 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
             visible = qaOnly,
             text = strings.get(R.string.chat_nav_qa_only_banner),
             onExit = { qaOnly = false },
-            modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp),
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = chromePadding.calculateTopPadding()).padding(top = 6.dp),
         )
 
         // Bottom-end floating quick-navigation controls: Outline / Search + Jump-to-Bottom
@@ -291,7 +299,7 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
         if (showOutlinePill || showJumpBottom) {
             Row(
                 Modifier
-                    .align(Alignment.BottomEnd)
+                    .align(Alignment.BottomEnd).padding(bottom = chromePadding.calculateBottomPadding())
                     .padding(end = 2.dp, bottom = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
