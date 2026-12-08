@@ -147,6 +147,49 @@ class ChatDualShellTest {
     @Test fun failedToolKeepsSummaryVisibleAndRawDetailsCollapsedInMaterial() = exerciseFailureDetails(UiStyle.MATERIAL3)
     @Test fun failedToolKeepsSummaryVisibleAndRawDetailsCollapsedInMiuix() = exerciseFailureDetails(UiStyle.HYPER)
 
+    @Test fun failureSummaryExtractsJsonBeforeTerminalMetadata() {
+        val error = "Shizuku is not running or permission has not been granted"
+        val raw = """
+            [structured JSON]
+            {"mode":"shizuku","stdout":"","stderr":"","timedOut":false,"cancelled":false,"truncated":false,"error":"$error"}
+            mode=shizuku exit=none
+            error: $error
+        """.trimIndent()
+        assertEquals(error, toolFailureSummary(raw))
+        assertEquals(error, toolFailureSummary(raw.substringBefore("\nerror:")))
+        assertEquals(error, toolFailureSummary(raw.substringBefore("\nerror:") + "\nerror: Less specific fallback"))
+    }
+
+    @Test fun failureSummaryExtractsAndUnescapesTruncatedJson() {
+        val raw = """
+            [structured JSON]
+            {"mode":"shizuku","error":"Cannot open \"C:\\work\"","debug":"truncated
+        """.trimIndent()
+        assertEquals("Cannot open \"C:\\work\"", toolFailureSummary(raw))
+    }
+
+    @Test fun failureSummaryExtractsNonBlankTextPrefixesIgnoringCase() {
+        listOf("error", "message", "reason", "detail").forEach { prefix ->
+            val raw = "mode=shizuku exit=none\nerror:   \n  ${prefix.uppercase()}: Permission denied: grant access  "
+            assertEquals("Permission denied: grant access", toolFailureSummary(raw))
+        }
+    }
+
+    @Test fun failureSummaryPrefersTextPrefixOverTruncatedJson() {
+        val raw = """
+            {"error":"Less specific fallback","debug":"truncated
+            error: Grant Shizuku permission
+        """.trimIndent()
+        assertEquals("Grant Shizuku permission", toolFailureSummary(raw))
+    }
+
+    @Test fun failureSummaryPreservesFallbackAndLengthLimit() {
+        assertEquals("Permission denied", toolFailureSummary("[structured JSON]\n{\n}\n[\n]\n  Permission denied\nTrace"))
+        assertEquals("x".repeat(240), toolFailureSummary("error: " + "x".repeat(300)))
+        assertEquals("x".repeat(240), toolFailureSummary("x".repeat(300)))
+        assertNull(toolFailureSummary("[structured JSON]\n{\n}\n[\n]"))
+    }
+
     private fun exerciseFailureDetails(style: UiStyle) = withActivity(style) { activity, view ->
         val binding = callBinding("one", "request", "response", 0, "wire")
         val call = toolCallPart(binding, "Read", "{\"path\":\"/example\"}")

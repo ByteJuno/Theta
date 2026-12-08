@@ -1,18 +1,27 @@
 package io.github.bytejuno.thetacore.ui.theme
 
+import android.app.Activity
+import android.content.ContextWrapper
 import android.os.Build
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import top.yukonga.miuix.kmp.squircle.LocalSquircleEnabled
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -101,6 +110,19 @@ internal fun ThetaTheme(systemDark: Boolean = isSystemInDarkTheme(), manager: io
     val context = LocalContext.current
     val state = rememberThemePreferenceState(manager)
     val dark = state.preference.isDark(systemDark)
+    val view = LocalView.current
+    SideEffect {
+        if (!view.isInEditMode) {
+            val activity = generateSequence(view.context) { (it as? ContextWrapper)?.baseContext }
+                .filterIsInstance<Activity>().firstOrNull()
+            activity?.window?.let { window ->
+                WindowCompat.getInsetsController(window, view).apply {
+                    isAppearanceLightStatusBars = !dark
+                    isAppearanceLightNavigationBars = !dark
+                }
+            }
+        }
+    }
     val choices = rememberPluginThemeChoices(manager)
     fun base(isDark: Boolean, dynamic: Boolean): ColorScheme = if (dynamic && Build.VERSION.SDK_INT >= 31) {
         if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)

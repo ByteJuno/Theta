@@ -73,7 +73,7 @@ internal fun ChatCodeBlockCard(block: MarkdownBlock.Code) {
                     )
                 }
             }
-            Column(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 10.dp)) {
                 chunks.forEach { chunk ->
                     Text(chunk, fontFamily = FontFamily.Monospace,
                         style = MaterialTheme.typography.bodySmall, fontSize = 13.sp, lineHeight = 19.sp, softWrap = false)

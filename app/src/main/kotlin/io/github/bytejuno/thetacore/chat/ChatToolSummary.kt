@@ -12,7 +12,19 @@ internal fun toolFailureSummary(text: String): String? {
     }
     val raw = text.trim().removePrefix("[structured JSON]").trim()
     val structured = runCatching { message(Json.parseToJsonElement(raw)) }.getOrNull()
-    return (structured ?: raw).lineSequence().map(String::trim)
+        ?: raw.lineSequence().map(String::trim).filter { it.startsWith("{") }
+            .mapNotNull { line -> runCatching { message(Json.parseToJsonElement(line)) }.getOrNull() }
+            .firstOrNull()
+    val summary = structured
+        ?: raw.lineSequence().map(String::trim).mapNotNull { line ->
+            listOf("error:", "message:", "reason:", "detail:")
+                .firstOrNull { line.startsWith(it, ignoreCase = true) }
+                ?.let { line.substringAfter(':').trim().takeIf(String::isNotBlank) }
+        }.firstOrNull()
+        ?: Regex(""""(?:message|error|detail|reason)"\s*:\s*"((?:[^"\\]|\\.)+)"""")
+            .findAll(raw).map { it.groupValues[1].replace("\\\"", "\"").replace("\\\\", "\\") }
+            .firstOrNull(String::isNotBlank)
+    return (summary ?: raw).lineSequence().map(String::trim)
         .firstOrNull { it.isNotBlank() && it !in setOf("{", "}", "[", "]", "[structured JSON]") }
         ?.take(240)
 }
