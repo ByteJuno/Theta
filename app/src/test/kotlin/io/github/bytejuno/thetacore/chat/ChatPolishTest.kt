@@ -109,7 +109,7 @@ class ChatPolishTest {
             rule.runOnIdle { state = state.copy(messages = emptyList(), records = emptyMap()) }
             rule.onNodeWithContentDescription(text(R.string.chat_open_drawer)).performClick()
             rule.onNodeWithText(text(R.string.chat_new_wait_for_run)).assertIsDisplayed()
-            rule.onNodeWithText(text(R.string.chat_new)).assertIsNotEnabled()
+            rule.onNodeWithContentDescription(text(R.string.chat_drawer_new_chat)).assertIsNotEnabled()
             capture("drawer-running")
             rule.runOnIdle { state = state.copy(active = false, pending = true) }
             rule.onNodeWithText(text(R.string.chat_new_wait_for_run)).assertIsDisplayed()
@@ -127,7 +127,7 @@ class ChatPolishTest {
             rule.onNodeWithText("A long session title with details that remain searchable").assertIsDisplayed()
             capture("drawer-search")
             rule.onNodeWithText(text(R.string.cancel)).performClick()
-            rule.onNodeWithText(text(R.string.chat_new)).assertIsEnabled().performClick()
+            rule.onNodeWithContentDescription(text(R.string.chat_drawer_new_chat)).assertIsEnabled().performClick()
             rule.runOnIdle { assertEquals(1, created) }
         } finally { controller.pause().stop().destroy() }
     }

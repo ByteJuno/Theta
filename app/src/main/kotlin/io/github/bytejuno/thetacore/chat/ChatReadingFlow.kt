@@ -84,7 +84,7 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
     }
     val timelineEntries = remember(state.messages, visibleIndices, state.records, state.toolInputs, state.recoveries, qaOnly, tokens.uiStyle, snapshot.messagePartRenderers) {
         buildTimelineEntries(visibleIndices, state, qaOnly,
-            compactThinking = tokens.uiStyle == UiStyle.MATERIAL3 && snapshot.messagePartRenderers.isEmpty())
+            compactThinking = snapshot.messagePartRenderers.isEmpty())
     }
     val turns = remember(state.messages, state.messageOffset) {
         buildConversationTurns(state.messages, state.messageOffset)

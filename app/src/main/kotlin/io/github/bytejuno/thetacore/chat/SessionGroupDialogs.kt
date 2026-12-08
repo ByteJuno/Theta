@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.chat
 
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -22,7 +23,6 @@ import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaChoiceIndicator
 import io.github.bytejuno.thetacore.ui.theme.ThetaConfirmDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
-import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.uiStrings
 
@@ -35,19 +35,24 @@ internal fun SessionGroupFilters(state: ChatState, enabled: Boolean, select: (Se
             SessionGroupFilter.Ungrouped to strings.get(R.string.session_group_ungrouped)) +
             state.groups.map { SessionGroupFilter.Group(it.id) to it.name }
         choices.forEach { (filter, name) ->
-            ThetaFilterChip(
-                selected = state.selectedGroup == filter,
-                onClick = { select(filter) },
-                label = name,
-                enabled = enabled,
-                maxLabelWidth = 200.dp,
-            )
+            val selected = state.selectedGroup == filter
+            val colors = MaterialTheme.colorScheme
+            Surface(shape = CircleShape,
+                color = if (selected) colors.secondaryContainer else colors.surfaceContainerLow,
+                contentColor = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant) {
+                Box(Modifier.selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = { select(filter) })
+                    .height(32.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                    Text(name, Modifier.widthIn(max = 200.dp), style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
         }
     }
 }
 
 @Composable
-internal fun SessionGroupManager(groups: List<SessionGroup>, enabled: Boolean, actions: ChatUiActions) {
+internal fun SessionGroupManager(groups: List<SessionGroup>, enabled: Boolean, actions: ChatUiActions,
+    trigger: (@Composable (() -> Unit) -> Unit)? = null) {
     val strings = uiStrings()
     var managing by rememberSaveable { mutableStateOf(false) }
     var creating by rememberSaveable { mutableStateOf(false) }
@@ -55,7 +60,8 @@ internal fun SessionGroupManager(groups: List<SessionGroup>, enabled: Boolean, a
     var deletingId by rememberSaveable { mutableStateOf<String?>(null) }
     val editing = groups.find { it.id == editingId }
     val deleting = groups.find { it.id == deletingId }
-    IconButton(onClick = { managing = true }, enabled = enabled) {
+    if (trigger != null) trigger { managing = true }
+    else IconButton(onClick = { managing = true }, enabled = enabled) {
         Icon(painterResource(R.drawable.ic_session_groups), strings.get(R.string.session_group_manage))
     }
     if (!managing) return

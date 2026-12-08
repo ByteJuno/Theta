@@ -23,10 +23,10 @@ internal fun Md3ChatShell(snapshot: ChatUiSnapshot, actions: ChatUiActions, auto
             .semantics { contentDescription = strings.get(R.string.chat_shell_md3) }) {
             ChatWindowLayout(horizontalPadding = false) { compact ->
                 Md3ChatTopBar(snapshot, actions, openDrawer, openModel, compact)
-                Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)) {
-                    ChatReadingFlow(snapshot, actions)
+                Column(Modifier.weight(1f).fillMaxWidth()) {
+                    ChatReadingFlow(snapshot, actions, chromePadding = PaddingValues(horizontal = 16.dp))
                     Md3ComposerIsland(compact, snapshot, actions, autoStartVoiceToken, openModel,
-                        Modifier.padding(bottom = 8.dp))
+                        Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp))
                 }
             }
         }
