@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -10,6 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,13 +24,19 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
 import io.github.bytejuno.thetacore.browser.BrowserRuntime
 import io.github.bytejuno.thetacore.terminal.DEFAULT_LINUX_PROFILES
+import io.github.bytejuno.thetacore.terminal.LINUX_SELF_TEST_COMMAND
+import io.github.bytejuno.thetacore.terminal.LinuxRuntimeMode
 import io.github.bytejuno.thetacore.terminal.TerminalRuntime
+import io.github.bytejuno.thetacore.terminal.isValidProotSha256
+import io.github.bytejuno.thetacore.sdk.TerminalMode
+import io.github.bytejuno.thetacore.sdk.terminalExecRequest
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.workspace.WorkspaceManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
@@ -52,6 +60,49 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
     var workspaceError by remember { mutableStateOf<String?>(null) }
     var selectedProfile by remember { mutableStateOf(DEFAULT_LINUX_PROFILES.first()) }
     var archiveUrlInput by remember(selectedProfile.id) { mutableStateOf(selectedProfile.defaultArchiveUrl) }
+    var rootReady by remember { mutableStateOf<Boolean?>(null) }
+    var rootProbing by remember { mutableStateOf(false) }
+    var prootPathInput by remember(linuxState.configuredProotPath) { mutableStateOf(linuxState.configuredProotPath.orEmpty()) }
+    var prootError by remember { mutableStateOf<String?>(null) }
+    var prootDownloadOpen by remember { mutableStateOf(false) }
+    var prootDownloadUrl by remember { mutableStateOf("") }
+    var prootSha256 by remember { mutableStateOf("") }
+    var customArchiveOpen by remember { mutableStateOf(false) }
+    var selfTestResult by remember(linuxState.installed, linuxState.runtimeMode, linuxState.prootPath) {
+        mutableStateOf<String?>(null)
+    }
+    var linuxActionBusy by remember { mutableStateOf(false) }
+    var linuxActionError by remember { mutableStateOf<String?>(null) }
+    val linuxControlsEnabled = !linuxActionBusy && !linuxState.installing
+
+    fun runLinuxAction(onError: (String) -> Unit = { linuxActionError = it }, action: suspend () -> Unit) {
+        linuxActionBusy = true
+        linuxActionError = null
+        scope.launch {
+            try {
+                action()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                onError(error.message ?: error.javaClass.simpleName)
+            } finally {
+                linuxActionBusy = false
+            }
+        }
+    }
+
+    suspend fun recheckRoot() {
+        rootProbing = true
+        try {
+            rootReady = terminalRuntime.probeRootAvailable()
+        } finally {
+            rootProbing = false
+        }
+    }
+
+    LaunchedEffect(terminalRuntime) {
+        recheckRoot()
+    }
 
     SettingsPage(strings.get(R.string.host_cap_title), back) {
         // 1. Shared Workspace Card
@@ -107,6 +158,116 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                val effectiveMode = when (linuxState.runtimeMode) {
+                    LinuxRuntimeMode.ROOT_CHROOT -> LinuxRuntimeMode.ROOT_CHROOT
+                    LinuxRuntimeMode.NO_ROOT_PROOT -> LinuxRuntimeMode.NO_ROOT_PROOT
+                    LinuxRuntimeMode.AUTO -> if (rootReady == true) LinuxRuntimeMode.ROOT_CHROOT else LinuxRuntimeMode.NO_ROOT_PROOT
+                }
+                Text(strings.get(R.string.host_cap_runtime_mode_title), style = MaterialTheme.typography.titleSmall)
+                Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.medium)) {
+                    SettingsRadioRow(
+                        label = strings.get(R.string.host_cap_runtime_root),
+                        selected = effectiveMode == LinuxRuntimeMode.ROOT_CHROOT,
+                        enabled = linuxControlsEnabled,
+                        subtitle = when {
+                            rootProbing -> strings.get(R.string.host_cap_runtime_root_probing)
+                            rootReady == true -> strings.get(R.string.host_cap_runtime_root_ready)
+                            else -> strings.get(R.string.host_cap_runtime_root_missing)
+                        },
+                        onClick = {
+                            runLinuxAction { terminalRuntime.linuxEnvironment.setRuntimeMode(LinuxRuntimeMode.ROOT_CHROOT) }
+                        },
+                    )
+                    SettingsCardDivider()
+                    SettingsRadioRow(
+                        label = strings.get(R.string.host_cap_runtime_proot),
+                        selected = effectiveMode == LinuxRuntimeMode.NO_ROOT_PROOT,
+                        enabled = linuxControlsEnabled,
+                        subtitle = linuxState.prootPath?.let { strings.get(R.string.host_cap_runtime_proot_ready, it) }
+                            ?: strings.get(R.string.host_cap_runtime_proot_missing),
+                        onClick = {
+                            runLinuxAction { terminalRuntime.linuxEnvironment.setRuntimeMode(LinuxRuntimeMode.NO_ROOT_PROOT) }
+                        },
+                    )
+                }
+                if (effectiveMode == LinuxRuntimeMode.ROOT_CHROOT) {
+                    Text(
+                        strings.get(when {
+                            rootProbing -> R.string.host_cap_runtime_root_probing
+                            rootReady == true -> R.string.host_cap_root_context_ready
+                            else -> R.string.host_cap_root_context_missing
+                        }),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = when {
+                            rootProbing -> MaterialTheme.colorScheme.onSurfaceVariant
+                            rootReady == true -> MaterialTheme.colorScheme.primary
+                            else -> MaterialTheme.colorScheme.error
+                        },
+                    )
+                    ThetaSecondaryButton(enabled = !rootProbing, onClick = {
+                        scope.launch { recheckRoot() }
+                    }) { Text(strings.get(R.string.host_cap_root_recheck)) }
+                } else {
+                    OutlinedTextField(
+                        value = prootPathInput,
+                        onValueChange = { prootPathInput = it; prootError = null },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        enabled = linuxControlsEnabled,
+                        isError = prootError != null,
+                        label = { Text(strings.get(R.string.host_cap_proot_path_label)) },
+                    )
+                    prootError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ThetaSecondaryButton(enabled = linuxControlsEnabled && prootPathInput.isNotBlank(), onClick = {
+                            prootError = null
+                            runLinuxAction(onError = { prootError = it }) {
+                                terminalRuntime.linuxEnvironment.configureProot(prootPathInput)
+                            }
+                        }) { Text(strings.get(R.string.host_cap_proot_save)) }
+                        if (linuxState.configuredProotPath != null) {
+                            ThetaSecondaryButton(enabled = linuxControlsEnabled, onClick = {
+                                prootError = null
+                                runLinuxAction(onError = { prootError = it }) {
+                                    terminalRuntime.linuxEnvironment.clearProotConfiguration()
+                                    prootPathInput = ""
+                                }
+                            }) { Text(strings.get(R.string.host_cap_proot_clear)) }
+                        }
+                    }
+                    SettingsSwitchRow(
+                        title = strings.get(R.string.host_cap_proot_download_toggle),
+                        checked = prootDownloadOpen,
+                        onCheckedChange = { prootDownloadOpen = it },
+                        enabled = linuxControlsEnabled,
+                    )
+                    if (prootDownloadOpen) {
+                        OutlinedTextField(
+                            value = prootDownloadUrl,
+                            onValueChange = { prootDownloadUrl = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            enabled = linuxControlsEnabled,
+                            label = { Text(strings.get(R.string.host_cap_proot_download_url)) },
+                        )
+                        OutlinedTextField(
+                            value = prootSha256,
+                            onValueChange = { prootSha256 = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            enabled = linuxControlsEnabled,
+                            label = { Text(strings.get(R.string.host_cap_proot_sha256)) },
+                        )
+                        ThetaSecondaryButton(enabled = linuxControlsEnabled && !linuxState.recoverySuspended &&
+                            prootDownloadUrl.isNotBlank() && isValidProotSha256(prootSha256.trim()), onClick = {
+                            prootError = null
+                            runLinuxAction(onError = { prootError = it }) {
+                                terminalRuntime.linuxEnvironment.installProot(prootDownloadUrl.trim(), prootSha256.trim())
+                            }
+                        }) { Text(strings.get(R.string.host_cap_proot_download)) }
+                        Text(strings.get(R.string.host_cap_proot_wx_note), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
                 if (linuxState.recoverySuspended) {
                     Text(
                         strings.get(R.string.host_cap_recovery_suspended),
@@ -114,55 +275,51 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
-                if (linuxState.installed) {
-                    val detectedToolsText = linuxState.availableTools
-                        .takeIf { it.isNotEmpty() }
-                        ?.joinToString()
-                        ?: strings.get(R.string.none)
-                    Text(
-                        strings.get(R.string.host_cap_linux_tools, detectedToolsText),
-                        style = MaterialTheme.typography.bodySmall,
+                SettingsCardDivider(insetStart = 0.dp)
+                Text(strings.get(R.string.host_cap_linux_profile_title), style = MaterialTheme.typography.titleSmall)
+                DEFAULT_LINUX_PROFILES.forEachIndexed { index, profile ->
+                    if (index > 0) SettingsCardDivider()
+                    SettingsRadioRow(
+                        label = profile.displayName,
+                        selected = selectedProfile.id == profile.id,
+                        enabled = linuxControlsEnabled,
+                        subtitle = strings.get(if (index == 0)
+                            R.string.host_cap_linux_alpine_license else R.string.host_cap_linux_ubuntu_license),
+                        onClick = { selectedProfile = profile },
                     )
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    DEFAULT_LINUX_PROFILES.forEach { profile ->
-                        val active = selectedProfile.id == profile.id
-                        if (active) {
-                            ThetaPrimaryButton(onClick = { selectedProfile = profile }) { Text(profile.displayName) }
-                        } else {
-                            ThetaSecondaryButton(onClick = { selectedProfile = profile }) { Text(profile.displayName) }
-                        }
-                    }
-                }
-                Text(
-                    selectedProfile.licenseNotice,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                SettingsSwitchRow(
+                    title = strings.get(R.string.host_cap_linux_custom_url_toggle),
+                    checked = customArchiveOpen,
+                    onCheckedChange = { customArchiveOpen = it },
+                    enabled = linuxControlsEnabled,
                 )
-                OutlinedTextField(
+                if (customArchiveOpen) OutlinedTextField(
                     value = archiveUrlInput,
                     onValueChange = { archiveUrlInput = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
+                    enabled = linuxControlsEnabled,
                     label = { Text(strings.get(R.string.host_cap_linux_url_label)) },
                 )
-                if (linuxState.installing) {
+                if (linuxState.installing || linuxActionBusy) {
                     ThetaLinearProgress(Modifier.fillMaxWidth())
                     linuxState.progressMessage?.let {
                         Text(it, style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                linuxState.lastError?.let {
+                (linuxActionError ?: linuxState.lastError)?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ThetaPrimaryButton(
-                        enabled = !linuxState.installing && !linuxState.recoverySuspended,
+                        enabled = linuxControlsEnabled && !linuxState.recoverySuspended &&
+                            (!customArchiveOpen || archiveUrlInput.isNotBlank()),
                         onClick = {
-                            scope.launch {
-                                runCatching {
-                                    terminalRuntime.linuxEnvironment.installFromUrl(selectedProfile.id, archiveUrlInput)
-                                }
+                            selfTestResult = null
+                            runLinuxAction {
+                                terminalRuntime.linuxEnvironment.installFromUrl(selectedProfile.id,
+                                    if (customArchiveOpen) archiveUrlInput else selectedProfile.defaultArchiveUrl)
                             }
                         },
                     ) {
@@ -170,11 +327,40 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
                     }
                     if (linuxState.installed) {
                         ThetaSecondaryButton(
-                            enabled = !linuxState.installing,
-                            onClick = { scope.launch { terminalRuntime.linuxEnvironment.remove() } },
+                            enabled = linuxControlsEnabled,
+                            onClick = { runLinuxAction { terminalRuntime.linuxEnvironment.remove() } },
                         ) { Text(strings.get(R.string.host_cap_linux_remove)) }
                     }
                 }
+                if (linuxState.installed) {
+                    SettingsCardDivider(insetStart = 0.dp)
+                    Text(
+                        strings.get(R.string.host_cap_linux_tools, linuxState.availableTools.sorted().joinToString()
+                            .ifEmpty { strings.get(R.string.none) }),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    ThetaSecondaryButton(enabled = linuxControlsEnabled && !linuxState.recoverySuspended, onClick = {
+                        selfTestResult = null
+                        runLinuxAction(onError = { selfTestResult = it }) {
+                            val result = terminalRuntime.executor.exec(terminalExecRequest(LINUX_SELF_TEST_COMMAND) {
+                                mode = TerminalMode.LINUX
+                                timeoutMs = 10_000
+                            })
+                            selfTestResult = listOf(
+                                result.stdout.trim(), result.stderr.trim(), result.error.orEmpty().trim(),
+                                when {
+                                    result.timedOut -> strings.get(R.string.host_cap_linux_test_timeout)
+                                    result.cancelled -> strings.get(R.string.host_cap_linux_test_cancelled)
+                                    else -> strings.get(R.string.host_cap_linux_test_exit, result.exitCode?.toString().orEmpty())
+                                },
+                            ).filter { it.isNotBlank() }.joinToString(System.lineSeparator())
+                        }
+                    }) { Text(strings.get(R.string.host_cap_linux_self_test)) }
+                    selfTestResult?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                SettingsCardDivider(insetStart = 0.dp)
                 Text(
                     strings.get(R.string.host_cap_terminal_sessions, activeSessions),
                     style = MaterialTheme.typography.bodySmall,
@@ -182,7 +368,15 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
                 )
                 if (activeSessions > 0) {
                     ThetaSecondaryButton(onClick = {
-                        scope.launch { terminalRuntime.executor.stopAllSessions() }
+                        scope.launch {
+                            try {
+                                terminalRuntime.executor.stopAllSessions()
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                linuxActionError = error.message ?: error.javaClass.simpleName
+                            }
+                        }
                     }) { Text(strings.get(R.string.host_cap_terminal_stop_all)) }
                 }
             }

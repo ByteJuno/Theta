@@ -544,7 +544,8 @@ internal class HostTerminalExecutor(
 
     private suspend fun linuxStartSpec(request: TerminalExecRequest, workDir: File, interactive: Boolean): TerminalStartSpec {
         check(!mutableRecoverySuspended.value) { "Linux environment is suspended in crash recovery mode" }
-        check(linuxManager.refresh().installed) { "On-demand Linux environment is not installed. Install it from Settings -> Host Capabilities first." }
+        val mode = linuxManager.refresh().runtimeMode
+        check(linuxManager.state.value.installed) { "On-demand Linux environment is not installed. Install it from Settings -> Host Capabilities first." }
         val workspace = workspaceProvider().canonicalFile.also { it.mkdirs() }
         val requestedPath = workDir.canonicalFile.toPath()
         val workspacePath = workspace.toPath()
@@ -562,15 +563,27 @@ internal class HostTerminalExecutor(
             else -> "/usr/bin/env sh"
         }
         val inner = "cd ${shellSingleQuote(containerDir)} || exit 126\n${request.command}"
-        val root = rootBridgeProvider()?.execute("id -u", 10_000)
+        val root = if (mode == LinuxRuntimeMode.NO_ROOT_PROOT) null else try {
+            rootBridgeProvider()?.execute("id -u", 10_000)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            if (mode == LinuxRuntimeMode.AUTO) throw error
+            null
+        }
         val rootAvailable = root?.outcome == RootOutcome.COMPLETED && root.exitCode == 0 && root.stdout.trim() == "0"
         if (rootAvailable) {
             val command = buildLinuxMountScript(rootfs, workspace) + "\n" +
                 "exec chroot ${shellSingleQuote(rootfs.absolutePath)} /usr/bin/env -i $envArgs $shell -c ${shellSingleQuote(inner)}"
             return TerminalStartSpec(command, TerminalMode.LINUX, workspace, emptyMap(), interactive, privileged = true)
         }
+        check(mode != LinuxRuntimeMode.ROOT_CHROOT) {
+            "Root chroot mode is selected, but Root access (uid=0) is unavailable. Grant Root permission or switch to Non-Root (proot) mode in Settings."
+        }
         val proot = linuxManager.findProotBinary() ?: throw IllegalStateException(
-            "Linux rootfs requires Root permission for a native chroot container, or an external proot runtime. " +
+            if (mode == LinuxRuntimeMode.NO_ROOT_PROOT) {
+                "Non-Root (proot) mode is selected, but no executable proot binary is configured. Configure a host proot path or install proot on demand in Settings (Android 10+ W^X may require an executable external binary path)."
+            } else "Linux rootfs requires Root permission for a native chroot container, or an external proot runtime. " +
                 "Grant Root or installProot(url, expectedSha256) / configure THETA_PROOT_PATH. " +
                 "Android 10+ W^X may prohibit executing downloaded binaries in app data; use an executable external proot path or Root.",
         )
