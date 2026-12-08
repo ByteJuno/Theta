@@ -1,7 +1,7 @@
 package io.github.bytejuno.thetacore.chat
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -15,7 +15,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -29,18 +28,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.uiStrings
-import io.github.bytejuno.thetacore.agent.ledger.ApprovalMode
-import io.github.bytejuno.thetacore.sdk.ExternalSessionGroup
 import io.github.bytejuno.thetacore.sdk.ExternalSessionItem
-import io.github.bytejuno.thetacore.settings.SettingsCard
-import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
-import io.github.bytejuno.thetacore.ui.theme.ThetaConfirmDialog
-import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.ArrowRight
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import kotlinx.coroutines.Dispatchers
@@ -112,13 +103,18 @@ internal fun ColumnScope.ChatSessionDrawer(
             }
         }
     }
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (!searchActive) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(34.dp), tint = Color.Unspecified)
-                Text(strings.get(R.string.app_name), style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(28.dp), tint = Color.Unspecified)
+            Text(strings.get(R.string.app_name), style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            IconButton(enabled = enabled, onClick = { closeDrawer(actions.newSession) }, modifier = Modifier.size(40.dp)) {
+                Surface(shape = CircleShape, color = colors.surfaceContainerHigh, modifier = Modifier.size(32.dp)) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(painterResource(R.drawable.ic_chat_new), strings.get(R.string.chat_drawer_new_chat), Modifier.size(18.dp))
+                    }
+                }
             }
         }
         DrawerSearch(
@@ -134,34 +130,6 @@ internal fun ColumnScope.ChatSessionDrawer(
             },
         )
         if (!searchActive) {
-            if (tokens.hyper) {
-                ThetaPrimaryButton(
-                    onClick = { closeDrawer(actions.newSession) },
-                    enabled = enabled,
-                    cornerRadius = 16.dp,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(painterResource(R.drawable.ic_chat_new), null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(strings.get(R.string.chat_new), style = MaterialTheme.typography.labelLarge)
-                }
-            } else {
-                FilledTonalButton(
-                    onClick = { closeDrawer(actions.newSession) },
-                    enabled = enabled,
-                    shape = CircleShape,
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = colors.primaryContainer,
-                        contentColor = colors.onPrimaryContainer,
-                    ),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                ) {
-                    Icon(painterResource(R.drawable.ic_chat_new), null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(strings.get(R.string.chat_new), style = MaterialTheme.typography.labelLarge)
-                }
-            }
             SessionGroupFilters(state, enabled, actions.selectGroup)
             if (!enabled) Text(
                 strings.get(if (state.active || state.pending) R.string.chat_new_wait_for_run else R.string.chat_new_wait_for_ready),
@@ -182,6 +150,54 @@ internal fun ColumnScope.ChatSessionDrawer(
         val externalGroups = snapshot.externalSessionGroups.takeIf {
             state.selectedGroup == io.github.bytejuno.thetacore.agent.ledger.SessionGroupFilter.All
         }.orEmpty()
+        val sections = drawerSessionSections(state.sessions, state.groups, query,
+            System.currentTimeMillis(), ZoneId.systemDefault())
+        val externalMatch = externalGroups.any { group ->
+            val status = externalStates[ExternalGroupKey(System.identityHashCode(group), group.id)]
+            status == null || status.loading || status.failed || status.items.any {
+                filter.isEmpty() || group.groupTitle.contains(filter, true) ||
+                    it.title.contains(filter, true) || it.subtitle.contains(filter, true)
+            }
+        }
+        if (sections.isEmpty() && !externalMatch) item {
+            Text(strings.get(if (filter.isEmpty()) R.string.chat_no_sessions else R.string.chat_search_empty),
+                Modifier.padding(horizontal = 12.dp, vertical = 20.dp),
+                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+        }
+        sections.forEach { section ->
+            val sessions = section.sessions
+            if (section.title == null || state.selectedGroup == io.github.bytejuno.thetacore.agent.ledger.SessionGroupFilter.All) item(key = section.key) {
+                val label = section.title ?: strings.get(when {
+                    section.pinned -> R.string.session_pinned
+                    section.bucket == DrawerTimeBucket.TODAY -> R.string.chat_today
+                    section.bucket == DrawerTimeBucket.RECENT -> R.string.chat_recent_days
+                    else -> R.string.chat_earlier
+                })
+                if (tokens.hyper) MiuixSmallTitle(text = label, textColor = colors.onSurfaceVariant,
+                    insideMargin = PaddingValues(start = 12.dp, top = 10.dp, bottom = 4.dp))
+                else Text(label, Modifier.padding(start = 12.dp, top = 10.dp, bottom = 4.dp),
+                    style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+            }
+            items(sessions, key = { it.sessionId }) { entry ->
+                val resolvedTitle = entry.title ?: strings.get(R.string.chat_session_number, state.sessions.indexOf(entry) + 1)
+                val duplicateTitle = entry.title != null && (titleCounts[entry.title.orEmpty()] ?: 0) > 1
+                ChatSessionRow(
+                    entry = entry,
+                    title = resolvedTitle,
+                    selected = entry.sessionId == state.sessionId, enabled = enabled, actions = actions,
+                    select = { closeDrawer { actions.selectSession(entry.sessionId) } },
+                    delete = { delete(entry.sessionId) },
+                    groups = state.groups,
+                    showGroupName = section.title == null && state.selectedGroup == io.github.bytejuno.thetacore.agent.ledger.SessionGroupFilter.All,
+                    duplicateTitle = duplicateTitle,
+                )
+            }
+        }
+        if (state.moreSessionsAvailable) item {
+            TextButton(enabled = enabled, onClick = actions.moreSessions, modifier = Modifier.padding(horizontal = 4.dp)) {
+                Text(strings.get(R.string.chat_more_sessions))
+            }
+        }
         externalGroups.forEach { group ->
             val groupKey = ExternalGroupKey(System.identityHashCode(group), group.id)
             val groupState = externalStates[groupKey] ?: ExternalGroupState(loading = open)
@@ -361,55 +377,8 @@ internal fun ColumnScope.ChatSessionDrawer(
                 )
             }
         }
-        val sections = drawerSessionSections(state.sessions, state.groups, query,
-            System.currentTimeMillis(), ZoneId.systemDefault())
-        val externalMatch = externalGroups.any { group ->
-            val status = externalStates[ExternalGroupKey(System.identityHashCode(group), group.id)]
-            status == null || status.loading || status.failed || status.items.any {
-                filter.isEmpty() || group.groupTitle.contains(filter, true) ||
-                    it.title.contains(filter, true) || it.subtitle.contains(filter, true)
-            }
-        }
-        if (sections.isEmpty() && !externalMatch) item {
-            Text(strings.get(if (filter.isEmpty()) R.string.chat_no_sessions else R.string.chat_search_empty),
-                Modifier.padding(horizontal = 12.dp, vertical = 20.dp),
-                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-        }
-        sections.forEach { section ->
-            val sessions = section.sessions
-            if (section.title == null || state.selectedGroup == io.github.bytejuno.thetacore.agent.ledger.SessionGroupFilter.All) item(key = section.key) {
-                val label = section.title ?: strings.get(when {
-                    section.pinned -> R.string.session_pinned
-                    section.bucket == DrawerTimeBucket.TODAY -> R.string.chat_today
-                    section.bucket == DrawerTimeBucket.RECENT -> R.string.chat_recent_days
-                    else -> R.string.chat_earlier
-                })
-                if (tokens.hyper) MiuixSmallTitle(text = label, textColor = colors.onSurfaceVariant,
-                    insideMargin = PaddingValues(start = 12.dp, top = 10.dp, bottom = 4.dp))
-                else Text(label, Modifier.padding(start = 12.dp, top = 10.dp, bottom = 4.dp),
-                    style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-            }
-            items(sessions, key = { it.sessionId }) { entry ->
-                val resolvedTitle = entry.title ?: strings.get(R.string.chat_session_number, state.sessions.indexOf(entry) + 1)
-                val duplicateTitle = entry.title != null && (titleCounts[entry.title.orEmpty()] ?: 0) > 1
-                ChatSessionRow(
-                    entry = entry,
-                    title = resolvedTitle,
-                    selected = entry.sessionId == state.sessionId, enabled = enabled, actions = actions,
-                    select = { closeDrawer { actions.selectSession(entry.sessionId) } },
-                    delete = { delete(entry.sessionId) },
-                    groups = state.groups,
-                    showGroupName = state.selectedGroup == io.github.bytejuno.thetacore.agent.ledger.SessionGroupFilter.All,
-                    duplicateTitle = duplicateTitle,
-                )
-            }
-        }
-        if (state.moreSessionsAvailable) item {
-            TextButton(enabled = enabled, onClick = actions.moreSessions, modifier = Modifier.padding(horizontal = 4.dp)) {
-                Text(strings.get(R.string.chat_more_sessions))
-            }
-        }
     }
+    HorizontalDivider(thickness = 0.5.dp, color = colors.outlineVariant.copy(alpha = 0.4f))
     Row(
         Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -420,9 +389,10 @@ internal fun ColumnScope.ChatSessionDrawer(
         DrawerShortcut(R.drawable.ic_drawer_plugins, strings.get(R.string.chat_plugins),
             Modifier.weight(1f), badge = snapshot.enabledPlugins.takeIf { it > 0 },
             onClick = { closeDrawer(actions.plugins) })
-        SessionGroupManager(state.groups, enabled, actions)
-        IconButton(enabled = enabled, onClick = { closeDrawer(actions.newSession) }) {
-            Icon(painterResource(R.drawable.ic_chat_new), strings.get(R.string.chat_drawer_new_chat))
+        SessionGroupManager(state.groups, enabled, actions) { manage ->
+            DrawerShortcut(R.drawable.ic_session_groups, strings.get(R.string.chat_drawer_groups),
+                Modifier.weight(1f).semantics { contentDescription = strings.get(R.string.session_group_manage) },
+                enabled = enabled, onClick = manage)
         }
     }
 
@@ -449,28 +419,27 @@ private fun DrawerSearch(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = onChange,
-                modifier = Modifier.weight(1f).focusRequester(requester),
-                placeholder = { Text(label) },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp)) },
-                trailingIcon = if (query.isNotEmpty()) {
-                    {
-                        IconButton(onClick = { onChange(String()) }) {
-                            Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.chat_search_clear), Modifier.size(18.dp))
-                        }
+            Surface(shape = CircleShape, color = fieldColor, modifier = Modifier.weight(1f)) {
+                Row(Modifier.height(42.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+                    BasicTextField(
+                        value = query, onValueChange = onChange, singleLine = true,
+                        modifier = Modifier.weight(1f).focusRequester(requester),
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface),
+                        cursorBrush = SolidColor(colors.primary),
+                        decorationBox = { field ->
+                            Box {
+                                if (query.isEmpty()) Text(label, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                                field()
+                            }
+                        },
+                    )
+                    if (query.isNotEmpty()) IconButton(onClick = { onChange(String()) }, modifier = Modifier.size(32.dp)) {
+                        Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.chat_search_clear), Modifier.size(18.dp))
                     }
-                } else null,
-                shape = if (tokens.hyper) RoundedCornerShape(16.dp) else CircleShape,
-                singleLine = true,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = fieldColor,
-                    unfocusedContainerColor = fieldColor,
-                    focusedBorderColor = if (tokens.hyper) colors.primary else Color.Transparent,
-                    unfocusedBorderColor = Color.Transparent,
-                ),
-            )
+                }
+            }
             TextButton(onClick = onCancel) {
                 Text(strings.get(R.string.cancel))
             }
@@ -484,8 +453,8 @@ private fun DrawerSearch(
                     .squircleSurface(color = fieldColor, cornerRadius = 16.dp)
                     .clickable(enabled = open, role = SemanticsRole.Button, onClick = { onEditingChange(true) })
                     .semantics { if (query.isNotEmpty()) contentDescription = label }
-                    .heightIn(min = 48.dp)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .height(42.dp)
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -508,7 +477,7 @@ private fun DrawerSearch(
             modifier = Modifier.fillMaxWidth().semantics { if (query.isNotEmpty()) contentDescription = label },
         ) {
             Row(
-                Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+                Modifier.height(42.dp).padding(horizontal = 14.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -526,10 +495,10 @@ private fun DrawerSearch(
 }
 
 @Composable
-private fun DrawerShortcut(icon: Int, label: String, modifier: Modifier, badge: Int? = null, onClick: () -> Unit) {
+private fun DrawerShortcut(icon: Int, label: String, modifier: Modifier, badge: Int? = null, enabled: Boolean = true, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
-    Column(modifier.hyperPressScale(true, source).clickable(
-        role = SemanticsRole.Button, interactionSource = source, indication = null, onClick = onClick,
+    Column(modifier.hyperPressScale(enabled, source).clickable(
+        enabled = enabled, role = SemanticsRole.Button, interactionSource = source, indication = null, onClick = onClick,
     ).heightIn(min = 48.dp).padding(horizontal = 2.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Row(verticalAlignment = Alignment.CenterVertically) {

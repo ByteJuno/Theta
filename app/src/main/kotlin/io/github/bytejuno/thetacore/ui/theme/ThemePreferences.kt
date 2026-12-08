@@ -59,16 +59,16 @@ internal fun thetaBrandScheme(dark: Boolean): ColorScheme = if (dark) darkColorS
     onTertiary = Color.White,
     tertiaryContainer = brandColor("#CCFBF1"),
     onTertiaryContainer = brandColor("#134E4A"),
-    background = brandColor("#F7F8FA"),
+    background = brandColor("#F8F9FC"),
     onBackground = brandColor("#111827"),
     surface = brandColor("#F7F8FA"),
     onSurface = brandColor("#111827"),
     surfaceVariant = brandColor("#ECEFF5"),
     onSurfaceVariant = brandColor("#4B5568"),
     surfaceContainerLowest = Color.White,
-    surfaceContainerLow = brandColor("#EEF1F6"),
-    surfaceContainer = brandColor("#ECEFF5"),
-    surfaceContainerHigh = brandColor("#E4E8F1"),
+    surfaceContainerLow = brandColor("#F7F8FA"),
+    surfaceContainer = brandColor("#F3F5F8"),
+    surfaceContainerHigh = brandColor("#EEF1F6"),
     surfaceContainerHighest = brandColor("#DCE1EC"),
     outline = brandColor("#7A8599"),
     outlineVariant = brandColor("#ADB5C3"),
@@ -78,7 +78,7 @@ internal fun thetaBrandScheme(dark: Boolean): ColorScheme = if (dark) darkColorS
 /** Keep the host error roles when changing only the built-in brand palette. */
 internal fun hyperBrandScheme(dark: Boolean): ColorScheme {
     fun tone(light: String, night: String) = brandColor(if (dark) night else light)
-    val canvas = tone("#F2F2F2", "#000000")
+    val canvas = tone("#F5F6F8", "#000000")
     val text = tone("#111111", "#F5F5F5")
     return thetaBrandScheme(dark).copy(
         primary = tone("#0B57D0", "#87BAFF"), onPrimary = tone("#FFFFFF", "#001E4D"),
@@ -199,7 +199,7 @@ internal fun thetaTokens(colors: ColorScheme): ThetaThemeTokens {
     val isDark = colors.surface.luminance() < 0.5f
     val elevated = if (isDark) colors.surfaceContainer else colors.surfaceContainerLowest
     return ThetaThemeTokens(
-        canvas = colors.surface,
+        canvas = colors.background,
         userBubbleContainer = colors.primaryContainer,
         onUserBubble = colors.onPrimaryContainer,
         composerContainer = elevated,

@@ -1,0 +1,5 @@
+<resources>
+    <string name="chat_tool_details">详情</string>
+    <string name="chat_tool_hide_details">收起详情</string>
+    <string name="chat_drawer_groups">分组</string>
+</resources>

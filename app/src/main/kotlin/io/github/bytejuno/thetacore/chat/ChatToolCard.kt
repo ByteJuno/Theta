@@ -1,6 +1,16 @@
 package io.github.bytejuno.thetacore.chat
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -20,8 +30,6 @@ import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
-import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
-import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 internal fun toolState(record: InvocationRecord?): Int = when {
     record == null -> R.string.chat_tool_pending
@@ -78,13 +86,45 @@ internal fun ToolCard(
         }
         return
     }
+    val attention = record?.let { it.pending != null || it.result?.effect == Effect.UNKNOWN || it.recoveryPending ||
+        it.state in setOf(Status.FAILED, Status.TIMED_OUT, Status.LOST, Status.REJECTED) } == true ||
+        inputRequest != null || recovery != null
+    val actionRequired = record?.pending != null || record?.result?.effect == Effect.UNKNOWN ||
+        record?.recoveryPending == true || inputRequest != null || recovery != null
+    var rawExpanded by rememberSaveable(call.binding.callId) { mutableStateOf(false) }
+    val showRaw = !attention || rawExpanded || expandedByGroup || actionRequired
+    val summary = remember(record?.result?.text) { record?.result?.text?.let(::toolFailureSummary) }
+    val tokens = LocalThetaThemeTokens.current
+    val colors = MaterialTheme.colorScheme
     val details: @Composable () -> Unit = {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val imageCall = record?.input?.definition?.toolKey == IMAGE_TOOL_KEY
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            if (title != call.name) SelectionContainer { Text(call.name, style = MaterialTheme.typography.bodySmall) }
-            if (record == null || !record.state.terminal || record.pending != null) ChatRunIndicator(toolState(record))
-            else Text(strings.get(toolState(record)))
+            if (attention) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.size(6.dp).background(colors.error, CircleShape))
+                    Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(strings.get(toolState(record)), style = MaterialTheme.typography.labelSmall,
+                        color = colors.error, maxLines = 1)
+                    if (!expandedByGroup && !actionRequired) {
+                        Text(strings.get(if (showRaw) R.string.chat_tool_hide_details else R.string.chat_tool_details),
+                            Modifier.clickable(role = Role.Button) { rawExpanded = !rawExpanded }
+                                .padding(horizontal = 6.dp, vertical = 8.dp),
+                            style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                    }
+                }
+                if (!actionRequired && summary != null) Text(summary, style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            } else {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                if (record == null || !record.state.terminal || record.pending != null) ChatRunIndicator(toolState(record))
+                else Text(strings.get(toolState(record)), style = MaterialTheme.typography.labelSmall)
+            }
+            if (title != call.name) SelectionContainer {
+                Text(call.name, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             ScreenPermissionReminder(record, actions.devicePermissions)
             if (visible && record?.state == Status.RUNNING && progress != null) {
                 if (progress.text.isNotBlank()) {
@@ -146,32 +186,20 @@ internal fun ToolCard(
                 }
             }
             if (!forced && !expandedByGroup) TextButton(onClick = { expanded = !expanded }) { Text(strings.get(if (expanded) R.string.chat_collapse else R.string.chat_expand)) }
-            if (visible) {
-                Text(strings.get(R.string.chat_arguments), style = MaterialTheme.typography.labelLarge)
-                SelectionContainer { Text(call.argsJson) }
+            if (showRaw) {
+                Text(strings.get(R.string.chat_arguments), style = MaterialTheme.typography.labelSmall)
+                ToolRawDetail(call.argsJson)
                 record?.result?.let {
-                    Text(strings.get(R.string.chat_result), style = MaterialTheme.typography.labelLarge)
-                    SelectionContainer { Text(if (imageCall) strings.get(imageResultLabel(record) ?: R.string.chat_image_failed) else it.text) }
+                    Text(strings.get(R.string.chat_result), style = MaterialTheme.typography.labelSmall)
+                    ToolRawDetail(if (imageCall) strings.get(imageResultLabel(record) ?: R.string.chat_image_failed) else it.text)
                 }
             }
         }
     }
-    val attention = record?.let { it.pending != null || it.result?.effect == Effect.UNKNOWN || it.recoveryPending ||
-        it.state in setOf(Status.FAILED, Status.TIMED_OUT, Status.LOST, Status.REJECTED) } == true ||
-        inputRequest != null || recovery != null
-    val tokens = LocalThetaThemeTokens.current
-    val colors = MaterialTheme.colorScheme
-    if (attention && tokens.hyper) {
-        WithSafeSquircle {
-            Box(Modifier.fillMaxWidth().squircleSurface(color = colors.errorContainer, cornerRadius = tokens.cardCorner)) {
-                CompositionLocalProvider(LocalContentColor provides colors.onErrorContainer) { details() }
-            }
-        }
-    } else if (attention) {
-        OutlinedCard(modifier = Modifier.fillMaxWidth(),
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-            colors = CardDefaults.outlinedCardColors(containerColor = colors.errorContainer,
-                contentColor = colors.onErrorContainer)) { details() }
+    if (attention) {
+        Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+            color = colors.errorContainer.copy(alpha = 0.28f), contentColor = colors.onSurface,
+            border = BorderStroke(0.8.dp, colors.error.copy(alpha = 0.36f))) { details() }
     } else if (tokens.hyper) {
         SettingsCard { details() }
     } else Surface(
@@ -181,4 +209,15 @@ internal fun ToolCard(
         shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
         border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.outlineVariant.copy(alpha = 0.75f)),
     ) { details() }
+}
+
+@Composable
+private fun ToolRawDetail(text: String) {
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface) {
+        SelectionContainer {
+            Text(text, Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 18.sp)
+        }
+    }
 }

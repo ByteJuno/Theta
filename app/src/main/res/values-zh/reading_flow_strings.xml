@@ -3,7 +3,7 @@
     <string name="reading_welcome">想做什么，交给 Theta。</string>
     <string name="reading_welcome_detail">聊一聊，分享一份资料，或让我帮你完成一件事。</string>
     <string name="reading_welcome_setup">连接一个模型，就可以开始对话和处理任务。</string>
-    <string name="reading_balanced_mode">省心模式</string>
-    <string name="reading_strict_mode">严格模式</string>
+    <string name="reading_balanced_mode">平衡</string>
+    <string name="reading_strict_mode">严格</string>
     <string name="reading_auto_mode">全自动</string>
 </resources>

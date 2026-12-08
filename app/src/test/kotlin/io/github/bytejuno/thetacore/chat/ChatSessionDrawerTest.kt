@@ -71,10 +71,16 @@ class ChatSessionDrawerTest {
             }
             fun text(id: Int) = rule.onNodeWithText(activity.getString(id))
             fun icon(id: Int) = rule.onNodeWithContentDescription(activity.getString(id))
+            rule.onAllNodesWithContentDescription(activity.getString(R.string.chat_drawer_new_chat)).assertCountEquals(1)
+            assertTrue(icon(R.string.chat_drawer_new_chat).fetchSemanticsNode().boundsInRoot.bottom <=
+                text(R.string.chat_search_sessions).fetchSemanticsNode().boundsInRoot.top)
+            rule.onAllNodesWithContentDescription(activity.getString(R.string.chat_new)).assertCountEquals(0)
+            text(R.string.chat_drawer_groups).assertIsDisplayed()
             text(R.string.chat_today).assertIsDisplayed()
             text(R.string.chat_recent_days).performScrollTo().assertIsDisplayed()
             text(R.string.chat_earlier).performScrollTo().assertIsDisplayed()
             val footerY = text(R.string.chat_settings).fetchSemanticsNode().boundsInRoot.top
+            assertEquals(footerY, text(R.string.chat_drawer_groups).fetchSemanticsNode().boundsInRoot.top, 1f)
             text(R.string.chat_search_sessions).performClick()
             val editor = rule.onNode(hasSetTextAction())
             editor.performTextReplacement("NEEDLE")

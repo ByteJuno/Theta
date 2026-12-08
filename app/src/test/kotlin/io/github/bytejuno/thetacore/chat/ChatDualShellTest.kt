@@ -144,6 +144,26 @@ class ChatDualShellTest {
         rule.onNodeWithText("Tool output").assertIsDisplayed()
     }
 
+    @Test fun failedToolKeepsSummaryVisibleAndRawDetailsCollapsedInMaterial() = exerciseFailureDetails(UiStyle.MATERIAL3)
+    @Test fun failedToolKeepsSummaryVisibleAndRawDetailsCollapsedInMiuix() = exerciseFailureDetails(UiStyle.HYPER)
+
+    private fun exerciseFailureDetails(style: UiStyle) = withActivity(style) { activity, view ->
+        val binding = callBinding("one", "request", "response", 0, "wire")
+        val call = toolCallPart(binding, "Read", "{\"path\":\"/example\"}")
+        val raw = "[structured JSON]\n{\"error\":{\"message\":\"Permission denied\"},\"debug\":\"long trace\"}"
+        val failed = record(binding, Status.FAILED).let { it.copy(result = it.result!!.copy(text = raw)) }
+        view.setContent { ThetaTheme { ToolCard(call, failed, null, null, null, false, actions()) } }
+        rule.onNodeWithText("Permission denied").assertIsDisplayed()
+        rule.onNodeWithText(activity.getString(R.string.chat_tool_failed)).assertIsDisplayed()
+        rule.onNodeWithText(raw).assertDoesNotExist()
+        rule.onNodeWithText(call.argsJson).assertDoesNotExist()
+        rule.onNodeWithText(activity.getString(R.string.chat_tool_details)).performClick()
+        rule.onNodeWithText(raw).assertIsDisplayed()
+        rule.onNodeWithText(call.argsJson).assertIsDisplayed()
+        rule.onNodeWithText(activity.getString(R.string.chat_tool_hide_details)).performClick()
+        rule.onNodeWithText(raw).assertDoesNotExist()
+    }
+
     @Test fun fencedCodeCopiesExactPayloadAndShowsLanguage() = withActivity { activity, view ->
         val code = "println(42)\n"
         val fence = "\u0060\u0060\u0060"

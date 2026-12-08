@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -31,7 +32,6 @@ internal fun MiuixChatTopBar(snapshot: ChatUiSnapshot, enabled: Boolean, openDra
     openModel: () -> Unit, newSession: () -> Unit, modeAction: @Composable () -> Unit) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
-    val tokens = LocalThetaThemeTokens.current
     val model = snapshot.models.catalog.model(snapshot.models.catalog.bindings.activeChatModelRef)
     CenterAlignedTopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
@@ -39,9 +39,10 @@ internal fun MiuixChatTopBar(snapshot: ChatUiSnapshot, enabled: Boolean, openDra
         title = {
             val source = remember { MutableInteractionSource() }
             val enabledModel = !snapshot.models.saving && !snapshot.persona.busy
-            WithSafeSquircle {
+            Surface(shape = CircleShape,
+                color = if (colors.surface.luminance() < 0.5f) colors.surfaceContainerHigh.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.88f),
+                border = BorderStroke(0.5.dp, colors.outlineVariant.copy(alpha = 0.25f))) {
                 Row(Modifier.hyperPressScale(enabledModel, source)
-                    .squircleSurface(color = tokens.composerContainer.copy(alpha = 0.75f), cornerRadius = 22.dp)
                     .clickable(enabled = enabledModel, role = Role.Button, interactionSource = source, indication = null, onClick = openModel)
                     .widthIn(max = 220.dp).heightIn(min = 48.dp).padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -69,7 +70,10 @@ private fun MiuixChromeButton(icon: Int, label: String, enabled: Boolean, click:
     val source = remember { MutableInteractionSource() }
     IconButton(onClick = click, enabled = enabled, interactionSource = source,
         modifier = Modifier.hyperPressScale(enabled, source)) {
-        Surface(shape = CircleShape, color = LocalThetaThemeTokens.current.composerContainer.copy(alpha = 0.75f), modifier = Modifier.size(40.dp)) {
+        val colors = MaterialTheme.colorScheme
+        Surface(shape = CircleShape,
+            color = if (colors.surface.luminance() < 0.5f) colors.surfaceContainerHigh.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.88f),
+            border = BorderStroke(0.5.dp, colors.outlineVariant.copy(alpha = 0.25f)), modifier = Modifier.size(40.dp)) {
             Box(contentAlignment = Alignment.Center) { Icon(painterResource(icon), label, Modifier.size(20.dp)) }
         }
     }
@@ -90,7 +94,7 @@ internal fun ChatAssistantLabel(modelLabel: String? = null) {
 }
 
 @Composable
-internal fun ChatComposerMode(mode: ApprovalMode, open: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ChatComposerMode(mode: ApprovalMode, open: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val tokens = LocalThetaThemeTokens.current
@@ -108,7 +112,7 @@ internal fun ChatComposerMode(mode: ApprovalMode, open: () -> Unit, modifier: Mo
         val source = remember { MutableInteractionSource() }
         Box(
             modifier = modifier
-                .heightIn(min = 48.dp)
+                .heightIn(min = if (compact) 40.dp else 48.dp)
                 .hyperPressScale(true, source)
                 .clickable(role = Role.Button, interactionSource = source, indication = null, onClick = open)
                 .padding(horizontal = 2.dp),
@@ -131,7 +135,7 @@ internal fun ChatComposerMode(mode: ApprovalMode, open: () -> Unit, modifier: Mo
     }
     Box(
         modifier = modifier
-            .heightIn(min = 48.dp)
+            .heightIn(min = if (compact) 40.dp else 48.dp)
             .clickable(role = Role.Button, onClick = open)
             .padding(horizontal = 2.dp),
         contentAlignment = Alignment.Center,
