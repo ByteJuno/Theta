@@ -1,0 +1,101 @@
+package io.github.bytejuno.thetacore.chat
+
+import android.app.Application
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.agent.ledger.*
+import io.github.bytejuno.thetacore.agent.run.SessionPreview
+import io.github.bytejuno.thetacore.provider.ModelSelectionState
+import io.github.bytejuno.thetacore.ui.theme.*
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.LocalDate
+import java.time.ZoneId
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [33], qualifiers = "en-w360dp-h760dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ChatSessionDrawerTest {
+    @get:Rule val rule = createEmptyComposeRule()
+    private fun actions() = ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
+        { _, _, _ -> }, { _, _, _ -> }, { _, _, _, _ -> }, { _, _, _ -> }, { _, _ -> null }, { _, _ -> null })
+
+    @Test fun materialDrawerSearchGroupsAndFixedActions() = exercise(UiStyle.MATERIAL3)
+    @Test fun hyperDrawerSearchGroupsAndFixedActions() = exercise(UiStyle.HYPER)
+
+    private fun exercise(style: UiStyle) {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val view = ComposeView(activity)
+            activity.setContentView(view)
+            val zone = ZoneId.systemDefault()
+            fun time(days: Long) = LocalDate.now(zone).minusDays(days).atStartOfDay(zone).toInstant().toEpochMilli()
+            val rows = listOf(SessionPreview("today", "Preview needle", "Alpha", updatedAtMillis = time(0)),
+                SessionPreview("week", "Week", updatedAtMillis = time(6)),
+                SessionPreview("old", "Old", updatedAtMillis = time(30)))
+            var selected: String? = null
+            var settings = 0
+            var plugins = 0
+            var created = 0
+            var folder: String? = null
+            var searched: String? = null
+            val callbacks = actions().copy(selectSession = { selected = it }, settings = { settings++ },
+                plugins = { plugins++ }, newSession = { created++ }, createGroup = { name, _ -> folder = name },
+                searchSessions = { searched = it })
+            view.setContent {
+                ThetaTheme {
+                    CompositionLocalProvider(LocalThetaThemeTokens provides LocalThetaThemeTokens.current.copy(uiStyle = style)) {
+                        val content: @Composable ColumnScope.() -> Unit = {
+                            ChatSessionDrawer(ChatUiSnapshot(ChatState(loading = false, sessions = rows), ModelSelectionState(),
+                                ChatApprovalSettings(), ChatPersonaState(busy = false), "",
+                                ChatDraftSnapshot("", emptyList(), null), 2), callbacks, true, { it() }, {})
+                        }
+                        when (style) {
+                            UiStyle.HYPER -> MiuixSessionDrawer(content)
+                            UiStyle.MATERIAL3 -> Md3SessionDrawer(content)
+                        }
+                    }
+                }
+            }
+            fun text(id: Int) = rule.onNodeWithText(activity.getString(id))
+            fun icon(id: Int) = rule.onNodeWithContentDescription(activity.getString(id))
+            text(R.string.chat_today).assertIsDisplayed()
+            text(R.string.chat_recent_days).performScrollTo().assertIsDisplayed()
+            text(R.string.chat_earlier).performScrollTo().assertIsDisplayed()
+            val footerY = text(R.string.chat_settings).fetchSemanticsNode().boundsInRoot.top
+            text(R.string.chat_search_sessions).performClick()
+            val editor = rule.onNode(hasSetTextAction())
+            editor.performTextReplacement("NEEDLE")
+            rule.onNodeWithText("Alpha").assertIsDisplayed().performClick()
+            rule.runOnIdle { assertEquals("today", selected); assertEquals("NEEDLE", searched) }
+            rule.onNodeWithText("Week").assertDoesNotExist()
+            editor.performTextReplacement("nothing matches")
+            text(R.string.chat_search_empty).assertIsDisplayed()
+            assertEquals(footerY, text(R.string.chat_settings).fetchSemanticsNode().boundsInRoot.top, 1f)
+            text(R.string.chat_settings).performClick()
+            text(R.string.chat_plugins).performClick()
+            icon(R.string.chat_drawer_new_chat).performClick()
+            rule.runOnIdle { assertEquals(1, settings); assertEquals(1, plugins); assertEquals(1, created) }
+            icon(R.string.chat_search_clear).performClick()
+            rule.onNodeWithText("Alpha").assertIsDisplayed()
+            text(R.string.cancel).performClick()
+            icon(R.string.session_group_manage).performClick()
+            text(R.string.session_group_create).performClick()
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement("Folder")
+            text(R.string.session_save).performClick()
+            rule.runOnIdle { assertEquals("Folder", folder) }
+        } finally { controller.pause().stop().destroy() }
+    }
+}

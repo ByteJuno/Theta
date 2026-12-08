@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_drawer_new_chat">快捷新建</string>
+    <string name="chat_recent_days">近 7 天</string>
+    <string name="chat_search_empty">没有找到匹配的会话，请尝试其他标题、预览或文件夹名称。</string>
+</resources>

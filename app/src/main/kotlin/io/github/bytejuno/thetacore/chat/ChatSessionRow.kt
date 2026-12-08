@@ -40,7 +40,7 @@ internal fun ChatSessionRow(entry: SessionPreview, title: String, selected: Bool
                 modifier = Modifier
                     .fillMaxWidth()
                     .hyperPressScale(enabled, source)
-                    .then(if (selected) Modifier.squircleSurface(color = selectedBg, cornerRadius = 14.dp) else Modifier)
+                    .squircleSurface(color = if (selected) selectedBg else colors.surfaceContainerLow, cornerRadius = 14.dp)
                     .selectable(
                         selected = selected,
                         enabled = enabled,
@@ -77,10 +77,10 @@ internal fun ChatSessionRow(entry: SessionPreview, title: String, selected: Bool
         return
     }
     Row(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
             .background(if (selected) colors.secondaryContainer else Color.Transparent)
             .selectable(selected = selected, enabled = enabled, onClick = select)
-            .heightIn(min = 56.dp).padding(start = 16.dp),
+            .heightIn(min = 52.dp).padding(start = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
