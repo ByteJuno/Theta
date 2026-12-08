@@ -21,10 +21,12 @@ internal fun ChatVoicePlayback(state: ChatState, visible: Boolean,
     createOutput: (() -> SpeechOutput)? = null, content: @Composable () -> Unit) {
     val context = LocalContext.current.applicationContext
     val preference = voicePreference(voiceStore())
-    val playback = if (visible && preference?.enabled == true && !state.active && !state.loading && state.sessionId != null) {
-        key(context, state.sessionId, state.executionId, state.acceptedMessages) {
-            val reader = remember { ReplyReader(createOutput ?: { AndroidSpeechOutput(context) }) }
-            ReleaseVoiceOnExit(reader::close)
+    val config = remoteVoiceState()
+    val playback = if (visible && preference?.enabled == true && (createOutput != null || config.loaded) &&
+        !state.active && !state.loading && state.sessionId != null) {
+        key(context, if (createOutput == null) config else null, state.sessionId, state.executionId, state.acceptedMessages) {
+            val reader = remember { ReplyReader(createOutput ?: { voiceSpeechOutput(context, config) }) }
+            ReleaseVoiceOnExit(reader, reader::close)
             Playback(reader, preference.ratePercent / 100f)
         }
     } else null
@@ -37,7 +39,7 @@ internal fun ChatVoicePlayback(state: ChatState, visible: Boolean,
             onConfirm = playback.reader::close,
             dismissLabel = null,
             onDismiss = null,
-        ) { Text(strings.get(R.string.voice_read_failed)) }
+        ) { Text(strings.get(playback.reader.error ?: R.string.voice_read_failed)) }
     }
 }
 
@@ -48,7 +50,7 @@ internal fun ReadAloudAction(message: Message) {
     val strings = uiStrings()
     val active = playback.reader.current === message
     IconButton(onClick = {
-        val spoken = if (active) "" else spokenReply(message, strings.get(R.string.voice_code))
+        val spoken = if (active) strings.get(R.string.voice_empty_value) else spokenReply(message, strings.get(R.string.voice_code))
         playback.reader.toggle(message, spoken, playback.rate)
     }, modifier = androidx.compose.ui.Modifier.size(40.dp)) {
         Icon(painterResource(if (active) R.drawable.ic_chat_stop else R.drawable.ic_chat_speaker),

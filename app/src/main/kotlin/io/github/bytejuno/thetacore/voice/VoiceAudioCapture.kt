@@ -1,0 +1,87 @@
+package io.github.bytejuno.thetacore.voice
+
+import android.annotation.SuppressLint
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+internal const val VOICE_SAMPLE_RATE = 16000
+internal const val MAX_VOICE_PCM_BYTES = VOICE_SAMPLE_RATE * 2 * 60
+
+internal fun pcmToWav(pcm: ByteArray): ByteArray {
+    require(pcm.size <= MAX_VOICE_PCM_BYTES && pcm.size % 2 == 0)
+    return ByteBuffer.allocate(44 + pcm.size).order(ByteOrder.LITTLE_ENDIAN)
+        .put("RIFF".toByteArray(Charsets.US_ASCII)).putInt(36 + pcm.size)
+        .put("WAVEfmt ".toByteArray(Charsets.US_ASCII)).putInt(16)
+        .putShort(1).putShort(1).putInt(VOICE_SAMPLE_RATE).putInt(VOICE_SAMPLE_RATE * 2)
+        .putShort(2).putShort(16).put("data".toByteArray(Charsets.US_ASCII)).putInt(pcm.size).put(pcm).array()
+}
+
+internal fun hasVoiceSamples(pcm: ByteArray): Boolean = pcm.indices.step(2).any { i ->
+    if (i + 1 >= pcm.size) false else {
+        val sample = ((pcm[i].toInt() and 255) or (pcm[i + 1].toInt() shl 8)).toShort().toInt()
+        kotlin.math.abs(sample) >= 64
+    }
+}
+
+internal interface AudioCaptureSession {
+    /** Blocking, bounded capture on an IO worker; stop must also work before capture starts. */
+    fun record(): ByteArray
+    fun stop()
+    fun close()
+}
+
+internal class AndroidAudioCaptureSession : AudioCaptureSession {
+    private val lock = Any()
+    @Volatile private var stopped = false
+    private var recorder: AudioRecord? = null
+
+    @SuppressLint("MissingPermission") // Dictation checks RECORD_AUDIO; revocation is reported by the backend.
+    override fun record(): ByteArray {
+        val current = synchronized(lock) {
+            if (stopped) return ByteArray(0)
+            val minimum = AudioRecord.getMinBufferSize(VOICE_SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+            check(minimum > 0)
+            try {
+                AudioRecord(MediaRecorder.AudioSource.MIC, VOICE_SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT, maxOf(minimum, 4096)).also {
+                    recorder = it
+                    check(it.state == AudioRecord.STATE_INITIALIZED)
+                    it.startRecording()
+                    check(it.recordingState == AudioRecord.RECORDSTATE_RECORDING)
+                }
+            } catch (failure: Exception) { close(); throw failure }
+        }
+        try {
+            val buffer = ShortArray(2048)
+            val bytes = ByteArrayOutputStream()
+            val deadline = System.nanoTime() + 60_000_000_000L
+            while (!stopped && bytes.size() < MAX_VOICE_PCM_BYTES && System.nanoTime() < deadline) {
+                val count = current.read(buffer, 0, minOf(buffer.size, (MAX_VOICE_PCM_BYTES - bytes.size()) / 2))
+                if (stopped) break
+                check(count > 0)
+                for (i in 0 until count) {
+                    bytes.write(buffer[i].toInt() and 255)
+                    bytes.write(buffer[i].toInt() shr 8 and 255)
+                }
+            }
+            return bytes.toByteArray()
+        } finally { close() }
+    }
+
+    override fun stop() {
+        synchronized(lock) {
+            stopped = true
+            try { recorder?.stop() } catch (_: IllegalStateException) { }
+        }
+    }
+
+    override fun close() = synchronized(lock) {
+        stop()
+        recorder?.release()
+        recorder = null
+    }
+}

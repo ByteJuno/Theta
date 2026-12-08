@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="voice_empty_value"></string>
+    <string name="voice_engines_title">语音引擎</string>
+    <string name="voice_asr_engine">语音输入（ASR）</string>
+    <string name="voice_tts_engine">语音朗读（TTS）</string>
+    <string name="voice_engine_system">系统语音引擎</string>
+    <string name="voice_engine_openai">OpenAI 兼容接口</string>
+    <string name="voice_base_url">接口地址（Base URL）</string>
+    <string name="voice_api_key">语音 API Key</string>
+    <string name="voice_key_retained">已保存密钥，留空可保留。</string>
+    <string name="voice_clear_key">清除已存密钥</string>
+    <string name="voice_key_will_clear">保存时将清除密钥</string>
+    <string name="voice_no_auth">不使用 API Key 连接</string>
+    <string name="voice_no_auth_hint">仅在网关无需身份验证时开启。</string>
+    <string name="voice_asr_model">ASR 模型（Whisper）</string>
+    <string name="voice_asr_language">ASR 语言（可选，如 zh 或 en）</string>
+    <string name="voice_tts_model">TTS 模型</string>
+    <string name="voice_tts_voice">TTS 音色</string>
+    <string name="voice_save_config">保存语音配置</string>
+    <string name="voice_invalid_config">请检查 HTTP/HTTPS 地址、模型、音色和语言字段。</string>
+    <string name="voice_config_failed">无法读取或保存语音配置。</string>
+    <string name="voice_endpoint_key_changed">接口地址已更改，请输入新密钥或明确清除已存密钥。</string>
+    <string name="voice_key_required">请输入语音 API Key，或明确启用免鉴权网关。</string>
+    <string name="voice_auth_failed">语音鉴权失败，请检查语音 API Key。</string>
+    <string name="voice_remote_failed">语音请求失败，请检查网络、接口地址和模型后重试。</string>
+</resources>

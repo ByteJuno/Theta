@@ -36,6 +36,7 @@ internal fun spokenReply(message: Message, codeLabel: String): String {
 }
 
 internal interface SpeechOutput {
+    val error: Int? get() = null
     fun speak(text: String, rate: Float, finished: (Boolean) -> Unit)
     fun close()
 }
@@ -45,6 +46,8 @@ internal class ReplyReader(private val create: () -> SpeechOutput) {
     var current by mutableStateOf<Any?>(null, referentialEqualityPolicy())
         private set
     var failed by mutableStateOf(false)
+        private set
+    var error by mutableStateOf<Int?>(null)
         private set
 
     fun toggle(key: Any, text: String, rate: Float) {
@@ -57,9 +60,15 @@ internal class ReplyReader(private val create: () -> SpeechOutput) {
             output = engine
             current = key
             engine.speak(text, rate) { success ->
-                if (output === engine) { close(); failed = !success }
+                if (output === engine) {
+                    val reason = engine.error
+                    close()
+                    failed = !success
+                    error = if (success) null else reason
+                }
             }
-        } catch (_: RuntimeException) { close(); failed = true }
+        } catch (failure: VoiceFailure) { close(); failed = true; error = failure.resource }
+        catch (_: RuntimeException) { close(); failed = true }
     }
 
     fun close() {
@@ -67,6 +76,7 @@ internal class ReplyReader(private val create: () -> SpeechOutput) {
         output = null
         current = null
         failed = false
+        error = null
         engine?.close()
     }
 }

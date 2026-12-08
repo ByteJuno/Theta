@@ -17,13 +17,12 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.uiStrings
 
 @Composable
-internal fun ReleaseVoiceOnExit(release: () -> Unit) {
+internal fun ReleaseVoiceOnExit(owner: Any, release: () -> Unit) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val latest by rememberUpdatedState(release)
-    DisposableEffect(lifecycle) {
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) latest() }
+    DisposableEffect(lifecycle, owner) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) release() }
         lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer); latest() }
+        onDispose { lifecycle.removeObserver(observer); release() }
     }
 }
 
@@ -31,8 +30,9 @@ internal fun ReleaseVoiceOnExit(release: () -> Unit) {
 internal fun rememberDictation(append: (String) -> Unit): Dictation {
     val context = LocalContext.current
     val currentAppend by rememberUpdatedState(append)
-    val control = remember(context) { Dictation({ SystemDictation(context) }) { currentAppend(it) } }
-    ReleaseVoiceOnExit(control::close)
+    val config = remoteVoiceState()
+    val control = remember(context, config) { Dictation({ voiceDictation(context, config) }) { currentAppend(it) } }
+    ReleaseVoiceOnExit(control, control::close)
     return control
 }
 
