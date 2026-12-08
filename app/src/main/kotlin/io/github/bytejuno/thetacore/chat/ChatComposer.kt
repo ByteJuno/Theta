@@ -136,11 +136,11 @@ internal fun ChatComposerContent(
                             disabledContainerColor = colors.surfaceContainerHigh,
                             disabledContentColor = colors.onSurfaceVariant.copy(alpha = 0.5f),
                         ),
-                        modifier = Modifier.size(composerButtonSize).hyperPressScale(send, sendSource),
+                        modifier = Modifier.size(composerButtonSize).hyperPressScale(send, sendSource).semantics { contentDescription = strings.get(R.string.chat_send) },
                     ) {
                         Icon(
                             painterResource(R.drawable.ic_chat_send),
-                            strings.get(R.string.chat_send),
+                            null,
                             Modifier.size(20.dp),
                         )
                     }
