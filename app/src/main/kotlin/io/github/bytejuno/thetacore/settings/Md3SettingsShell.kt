@@ -47,10 +47,8 @@ internal fun Md3SettingsShell(
 ) {
     val colors = MaterialTheme.colorScheme
     val topBarColor = lerp(colors.surface, colors.surfaceContainer, (scroll.value / 24f).coerceIn(0f, 1f) * .65f)
-    Scaffold(
-        modifier = Modifier.fillMaxSize().imePadding(),
-        containerColor = colors.surface,
-        topBar = {
+    Surface(Modifier.fillMaxSize(), color = colors.surface) {
+        Column(Modifier.fillMaxSize().imePadding()) {
             Surface(color = topBarColor) {
                 Column {
                     TopAppBar(
@@ -71,8 +69,7 @@ internal fun Md3SettingsShell(
                     headerContent()
                 }
             }
-        },
-    ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding), content = content)
+            Column(Modifier.weight(1f).fillMaxWidth(), content = content)
+        }
     }
 }

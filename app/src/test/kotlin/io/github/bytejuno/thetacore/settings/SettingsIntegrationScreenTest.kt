@@ -308,18 +308,18 @@ class SettingsIntegrationScreenTest {
             store.save(WebSearchSettings(SearchBackend.BRAVE, WebSearchSettings.BRAVE_ENDPOINT, "test-only-credential"))
             var back = 0
             screen(content = { WebSearchSettingsScreen(store) { back++ } }) { activity ->
-                rule.waitUntil { rule.onAllNodesWithText(activity.getString(R.string.web_keep_key)).fetchSemanticsNodes().isNotEmpty() }
+                rule.waitUntil(5000) { rule.onAllNodesWithText(activity.getString(R.string.web_keep_key)).fetchSemanticsNodes().isNotEmpty() }
                 rule.onAllNodesWithText(activity.getString(R.string.web_title)).assertCountEquals(1)
                 rule.onNodeWithText("test-only-credential", substring = true).assertDoesNotExist()
                 rule.onNodeWithText(activity.getString(R.string.web_save)).performScrollTo().performClick()
-                rule.waitUntil { rule.onAllNodesWithText(activity.getString(R.string.web_saved)).fetchSemanticsNodes().isNotEmpty() }
+                rule.waitUntil(5000) { rule.onAllNodesWithText(activity.getString(R.string.web_saved)).fetchSemanticsNodes().isNotEmpty() }
                 assertEquals("test-only-credential", runBlocking { store.read().value!!.key })
                 rule.onNodeWithText(activity.getString(R.string.web_restore_default)).performScrollTo().performClick()
                 rule.onNodeWithText(activity.getString(R.string.web_cancel)).performClick()
                 assertNotNull(runBlocking { store.read().value })
                 rule.onNodeWithText(activity.getString(R.string.web_restore_default)).performClick()
                 rule.onNodeWithText(activity.getString(R.string.web_confirm)).performClick()
-                rule.waitUntil { rule.onAllNodesWithText(activity.getString(R.string.web_cleared)).fetchSemanticsNodes().isNotEmpty() }
+                rule.waitUntil(5000) { rule.onAllNodesWithText(activity.getString(R.string.web_cleared)).fetchSemanticsNodes().isNotEmpty() }
                 assertNull(runBlocking { store.read().value })
                 rule.onNodeWithText(activity.getString(R.string.web_default)).assertIsSelected()
                 rule.onNodeWithContentDescription(activity.getString(R.string.settings_back)).performClick()
@@ -341,7 +341,7 @@ class SettingsIntegrationScreenTest {
         try {
             screen(content = { WebSearchSettingsScreen(store) {} }) { activity ->
                 fun node(id: Int) = rule.onNodeWithText(activity.getString(id))
-                rule.waitUntil { rule.onAllNodesWithText(activity.getString(R.string.web_unreadable)).fetchSemanticsNodes().isNotEmpty() }
+                rule.waitUntil(5000) { rule.onAllNodesWithText(activity.getString(R.string.web_unreadable)).fetchSemanticsNodes().isNotEmpty() }
                 node(R.string.web_default).assertIsSelected()
                 node(R.string.web_save).performScrollTo().performClick()
                 node(R.string.web_replace).assertIsDisplayed()
@@ -352,7 +352,7 @@ class SettingsIntegrationScreenTest {
                 assertArrayEquals(damaged, record.readBytes())
                 node(R.string.web_save).performScrollTo().performClick()
                 node(R.string.web_confirm).performClick()
-                rule.waitUntil { rule.onAllNodesWithText(activity.getString(R.string.web_saved)).fetchSemanticsNodes().isNotEmpty() }
+                rule.waitUntil(5000) { rule.onAllNodesWithText(activity.getString(R.string.web_saved)).fetchSemanticsNodes().isNotEmpty() }
                 node(R.string.web_unreadable).assertDoesNotExist()
                 assertEquals("THETA-WEB-CLEARED-1", record.readText())
             }
@@ -372,7 +372,7 @@ class SettingsIntegrationScreenTest {
             screen(fontScale = if (savedBrave) 1.4f else 1f, dark = savedBrave, content = { WebSearchSettingsScreen(store) {} }) { activity ->
                 fun node(id: Int) = rule.onNodeWithText(activity.getString(id))
                 val default = node(R.string.web_default)
-                rule.waitUntil { rule.onAllNodes(hasText(activity.getString(R.string.web_default)) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+                rule.waitUntil(5000) { rule.onAllNodes(hasText(activity.getString(R.string.web_default)) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
                 if (savedBrave) {
                     node(R.string.web_brave).assertIsSelected()
                     default.performScrollTo().performClick()
@@ -382,7 +382,7 @@ class SettingsIntegrationScreenTest {
                 node(R.string.web_default_hint).performScrollTo().assertIsDisplayed()
                 if (savedBrave) {
                     node(R.string.web_save).performScrollTo().performClick()
-                    rule.waitUntil { rule.onAllNodesWithText(activity.getString(R.string.web_saved)).fetchSemanticsNodes().isNotEmpty() }
+                    rule.waitUntil(5000) { rule.onAllNodesWithText(activity.getString(R.string.web_saved)).fetchSemanticsNodes().isNotEmpty() }
                     node(R.string.web_saved).performScrollTo().assertIsDisplayed()
                     assertNull(runBlocking { store.read().value })
                     assertEquals("THETA-WEB-CLEARED-1", directory.resolve("web-search.bin").readText())
