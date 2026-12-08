@@ -1,0 +1,169 @@
+package io.github.bytejuno.thetacore.settings
+
+import android.app.Application
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.unit.dp
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.ui.theme.*
+import io.github.bytejuno.thetacore.uiStrings
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [33], qualifiers = "en-w360dp-h640dp-mdpi")
+class SettingsDualShellTest {
+    @get:Rule val rule = createEmptyComposeRule()
+
+    private fun screen(style: UiStyle, content: @Composable () -> Unit, check: (ComponentActivity) -> Unit) {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            activity.setContentView(ComposeView(activity).apply {
+                setContent {
+                    val colors = thetaBrandScheme(false)
+                    MaterialTheme(colorScheme = colors) {
+                        CompositionLocalProvider(LocalThetaThemeTokens provides thetaTokens(colors).copy(uiStyle = style)) {
+                            if (style == UiStyle.HYPER) {
+                                MiuixTheme(colors = miuixColorsFrom(colors, false), content = content)
+                            } else content()
+                        }
+                    }
+                }
+            })
+            rule.waitForIdle()
+            check(activity)
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun miuixSettingsPreserveInteractionsAndDisabledSemantics() = interactions(UiStyle.HYPER)
+    @Test fun md3SettingsPreserveInteractionsAndDisabledSemantics() = interactions(UiStyle.MATERIAL3)
+
+    private fun interactions(style: UiStyle) {
+        var back = 0
+        var links = 0
+        var toggles = 0
+        var choices = 0
+        var checked by mutableStateOf(false)
+        var selected by mutableStateOf(false)
+        var enabled by mutableStateOf(true)
+        screen(style, {
+            val strings = uiStrings()
+            SettingsPage(strings.get(R.string.chat_settings), { back++ }) {
+                SettingsItemGroup(3) { index ->
+                    when (index) {
+                        0 -> SettingsLink(strings.get(R.string.providers_title), strings.get(R.string.chat_settings),
+                            icon = R.drawable.ic_settings_back, enabled = enabled) { links++ }
+                        1 -> SettingsSwitchRow(strings.get(R.string.import_code), checked, { checked = it; toggles++ },
+                            subtitle = strings.get(R.string.import_data), enabled = enabled,
+                            switchModifier = Modifier.testTag(strings.get(R.string.import_code)))
+                        2 -> SettingsRadioRow(strings.get(R.string.web_title), selected, enabled,
+                            subtitle = strings.get(R.string.plugin_env_advisory_notice)) { selected = true; choices++ }
+                    }
+                }
+            }
+        }) { activity ->
+            fun node(id: Int) = rule.onNodeWithText(activity.getString(id))
+            node(R.string.providers_title).performScrollTo().performClick()
+            assertEquals(1, links)
+            node(R.string.import_code).performScrollTo().assertIsOff().performClick().assertIsOn()
+            assertEquals(1, toggles)
+            rule.onNodeWithTag(activity.getString(R.string.import_code), useUnmergedTree = true).assertExists()
+            node(R.string.web_title).performScrollTo().performClick().assertIsSelected()
+            assertEquals(1, choices)
+            rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)).assertCountEquals(1)
+            rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)).assertCountEquals(1)
+            rule.runOnIdle { enabled = false }
+            for (id in listOf(R.string.providers_title, R.string.import_code, R.string.web_title)) {
+                node(id).performScrollTo().assertIsNotEnabled().performTouchInput { click() }
+            }
+            assertEquals(1, links); assertEquals(1, toggles); assertEquals(1, choices)
+            rule.onNodeWithContentDescription(activity.getString(R.string.settings_back)).performClick()
+            assertEquals(1, back)
+            rule.runOnIdle { activity.onBackPressedDispatcher.onBackPressed() }
+            assertEquals(2, back)
+        }
+    }
+
+    @Test fun nativeMiuixHeaderCollapsesWhileMd3HeaderStaysCompact() {
+        scrollHeader(UiStyle.HYPER, collapses = true)
+    }
+
+    @Test fun md3HeaderStaysCompactWhenScrolled() = scrollHeader(UiStyle.MATERIAL3, collapses = false)
+
+    private fun scrollHeader(style: UiStyle, collapses: Boolean) {
+        screen(style, {
+            SettingsPage(uiStrings().get(R.string.chat_settings), {}) {
+                repeat(20) { Text(uiStrings().get(R.string.web_title), Modifier.height(70.dp)) }
+            }
+        }) { activity ->
+            val scroller = rule.onNode(hasScrollAction())
+            val before = scroller.fetchSemanticsNode().boundsInRoot.top
+            scroller.performTouchInput { swipeUp() }
+            rule.waitForIdle()
+            val after = scroller.fetchSemanticsNode().boundsInRoot.top
+            if (collapses) assertTrue("Native app bar must release space after an upward gesture", after < before - 10f)
+            else assertEquals(before, after, .5f)
+            rule.onAllNodesWithText(activity.getString(R.string.chat_settings)).assertCountEquals(1)
+            rule.onNodeWithContentDescription(activity.getString(R.string.settings_back)).assertIsDisplayed()
+        }
+    }
+
+    @Test fun md3SegmentedRowsHaveTwoDpGapsAndEmptyGroupsEmitNothing() {
+        screen(UiStyle.MATERIAL3, {
+            Column {
+                SettingsItemGroup(0) { error("Empty groups must not compose an item") }
+                SettingsItemGroup(2) { index ->
+                    SettingsLink(uiStrings().get(if (index == 0) R.string.providers_title else R.string.web_title), null) {}
+                }
+            }
+        }) { activity ->
+            val first = rule.onNodeWithText(activity.getString(R.string.providers_title)).fetchSemanticsNode().boundsInRoot
+            val last = rule.onNodeWithText(activity.getString(R.string.web_title)).fetchSemanticsNode().boundsInRoot
+            assertEquals(2f, last.top - first.bottom, .1f)
+        }
+    }
+
+    @Test fun miuixWindowsRenderAndDisposeWithTheirPage() = windows(UiStyle.HYPER)
+    @Test fun md3WindowsRenderAndDisposeWithTheirPage() = windows(UiStyle.MATERIAL3)
+
+    private fun windows(style: UiStyle) {
+        var active by mutableStateOf(true)
+        var sheet by mutableStateOf(true)
+        var confirms = 0
+        screen(style, {
+            CompositionLocalProvider(LocalThetaPageActive provides active) {
+                val strings = uiStrings()
+                if (sheet) ThetaBottomSheet(onDismissRequest = { sheet = false }) {
+                    Text(strings.get(R.string.import_code))
+                } else ThetaDialog(
+                    title = strings.get(R.string.chat_settings), onDismissRequest = {},
+                    confirmLabel = strings.get(R.string.web_save), onConfirm = { confirms++ },
+                ) { Text(strings.get(R.string.import_data)) }
+            }
+        }) { activity ->
+            rule.onNodeWithText(activity.getString(R.string.import_code)).assertIsDisplayed()
+            rule.runOnIdle { sheet = false }
+            rule.onNodeWithText(activity.getString(R.string.web_save)).performClick()
+            assertEquals(1, confirms)
+            rule.runOnIdle { active = false }
+            rule.onNodeWithText(activity.getString(R.string.import_data)).assertDoesNotExist()
+        }
+    }
+}

@@ -1,6 +1,6 @@
 package io.github.bytejuno.thetacore.chat
 
-import io.github.bytejuno.thetacore.ui.theme.ThetaPageWindow
+import io.github.bytejuno.thetacore.ui.theme.ThetaBottomSheet
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -46,10 +46,8 @@ internal fun ChatOutlineSheet(
     var query by remember { mutableStateOf("") }
     val filtered = remember(turns, query) { filterConversationTurns(turns, query) }
 
-    ThetaPageWindow { ModalBottomSheet(
+    ThetaBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = if (tokens.hyper) tokens.canvas else colors.surface,
-        shape = tokens.sheetShape,
     ) {
         Column(
             Modifier
@@ -162,7 +160,7 @@ internal fun ChatOutlineSheet(
                 }
             }
         }
-    } }
+    }
 }
 
 @Composable
