@@ -43,11 +43,13 @@ internal fun chatComposerAvailability(state: ChatState, savingModel: Boolean, dr
 }
 
 @Composable
-internal fun ChatComposerSurface(
+internal fun ChatComposerContent(
     compact: Boolean,
     snapshot: ChatUiSnapshot,
     actions: ChatUiActions,
     autoStartVoiceToken: Int = 0,
+    layered: Boolean = false,
+    openModel: (() -> Unit)? = null,
 ) {
     val strings = uiStrings()
     val tokens = io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens.current
@@ -73,15 +75,7 @@ internal fun ChatComposerSurface(
                 ),
                 modifier = Modifier.size(composerButtonSize).hyperPressScale(attach, attachSource),
             ) {
-                if (tokens.hyper) {
-                    Surface(shape = CircleShape, color = colors.surfaceContainerHigh, modifier = Modifier.size(36.dp)) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(painterResource(R.drawable.ic_chat_attach), strings.get(R.string.chat_add_attachment), Modifier.size(18.dp))
-                        }
-                    }
-                } else {
-                    Icon(painterResource(R.drawable.ic_chat_attach), strings.get(R.string.chat_add_attachment), Modifier.size(20.dp))
-                }
+                Icon(painterResource(R.drawable.ic_chat_attach), strings.get(R.string.chat_add_attachment), Modifier.size(20.dp))
             }
             ThetaDropdownMenu(
                 expanded = attachments && attach,
@@ -147,7 +141,7 @@ internal fun ChatComposerSurface(
                         Icon(
                             painterResource(R.drawable.ic_chat_send),
                             strings.get(R.string.chat_send),
-                            Modifier.size(24.dp),
+                            Modifier.size(20.dp),
                         )
                     }
                 }
@@ -164,8 +158,7 @@ internal fun ChatComposerSurface(
         disabledIndicatorColor = Color.Transparent,
     )
 
-    val composerBody: @Composable () -> Unit = {
-        Column(Modifier.padding(horizontal = if (tokens.hyper) 10.dp else 8.dp, vertical = if (tokens.hyper) 6.dp else 4.dp)) {
+    Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
             io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayChatStatus(state.executionId)
             ThetaExpandable(state.queued != null, Modifier.weight(1f, fill = false)) {
                 Column(Modifier.heightIn(max = if (compact) 120.dp else 240.dp)
@@ -292,7 +285,7 @@ internal fun ChatComposerSurface(
             // IME insets can switch layout while editing. Keep the field and controls mounted.
             Box(Modifier.fillMaxWidth()) {
                 val gap = if (compact) 4.dp else 6.dp
-                val inlineControls = compact && !stop
+                val inlineControls = compact && !stop && !layered
                 val fieldInset = if (inlineControls)
                     PaddingValues(start = composerButtonSize + gap, end = (composerButtonSize + gap) * 2)
                 else PaddingValues(bottom = composerButtonSize + 2.dp)
@@ -314,6 +307,22 @@ internal fun ChatComposerSurface(
                     horizontalArrangement = Arrangement.spacedBy(gap),
                 ) {
                     attachmentControl()
+                    if (layered) {
+                        val source = remember { MutableInteractionSource() }
+                        IconButton(onClick = { actions.edit(strings.get(R.string.chat_shell_command_prefix)) }, enabled = edit,
+                            interactionSource = source,
+                            modifier = Modifier.size(composerButtonSize).hyperPressScale(edit, source)) {
+                            Icon(painterResource(R.drawable.ic_chat_slash), strings.get(R.string.chat_shell_commands), Modifier.size(20.dp))
+                        }
+                        if (openModel != null && !compact) {
+                            val modelSource = remember { MutableInteractionSource() }
+                            IconButton(onClick = openModel, enabled = !snapshot.models.saving && !snapshot.persona.busy,
+                                interactionSource = modelSource,
+                                modifier = Modifier.size(composerButtonSize).hyperPressScale(true, modelSource)) {
+                                Icon(painterResource(R.drawable.ic_chat_model), strings.get(R.string.providers_chat_binding), Modifier.size(20.dp))
+                            }
+                        }
+                    }
                     if (!compact && !stop) ChatComposerMode(snapshot.approval.mode, actions.approvalSettings,
                         Modifier.weight(1f, fill = false))
                     Spacer(Modifier.weight(1f))
@@ -322,24 +331,5 @@ internal fun ChatComposerSurface(
                 }
             }
         }
-    }
-    if (tokens.hyper) {
-        WithSafeSquircle {
-            Box(
-                Modifier.fillMaxWidth()
-                    .squircleSurface(color = tokens.composerContainer, cornerRadius = 24.dp),
-            ) {
-                CompositionLocalProvider(LocalContentColor provides colors.onSurface) { composerBody() }
-            }
-        }
-    } else {
-        val isDark = colors.surface.luminance() < 0.5f
-        Surface(
-            color = tokens.composerContainer,
-            shape = RoundedCornerShape(28.dp),
-            border = BorderStroke(0.8.dp, colors.outlineVariant.copy(alpha = if (isDark) 0.36f else 0.45f)),
-            shadowElevation = if (isDark) 0.dp else 2.dp,
-            modifier = Modifier.fillMaxWidth(),
-        ) { composerBody() }
-    }
 }
+

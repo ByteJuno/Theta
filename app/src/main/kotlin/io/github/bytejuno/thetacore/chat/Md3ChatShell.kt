@@ -1,0 +1,67 @@
+package io.github.bytejuno.thetacore.chat
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.uiStrings
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+
+@Composable
+internal fun Md3ChatShell(snapshot: ChatUiSnapshot, actions: ChatUiActions, autoStartVoiceToken: Int = 0) {
+    val strings = uiStrings()
+    ChatNavigationHost(snapshot, actions) { openDrawer, openModel ->
+        Surface(color = LocalThetaThemeTokens.current.canvas, modifier = Modifier.fillMaxSize()
+            .semantics { contentDescription = strings.get(R.string.chat_shell_md3) }) {
+            ChatWindowLayout(horizontalPadding = false) { compact ->
+                Md3ChatTopBar(snapshot, actions, openDrawer, openModel, compact)
+                Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)) {
+                    ChatReadingFlow(snapshot, actions)
+                    Md3ComposerIsland(compact, snapshot, actions, autoStartVoiceToken, openModel,
+                        Modifier.padding(bottom = 8.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Md3ChatTopBar(snapshot: ChatUiSnapshot, actions: ChatUiActions, openDrawer: () -> Unit,
+    openModel: () -> Unit, compact: Boolean) {
+    val strings = uiStrings()
+    val colors = MaterialTheme.colorScheme
+    val model = snapshot.models.catalog.model(snapshot.models.catalog.bindings.activeChatModelRef)
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = openDrawer) {
+            Icon(painterResource(R.drawable.ic_chat_menu), strings.get(R.string.chat_open_drawer), Modifier.size(20.dp))
+        }
+        Surface(onClick = openModel, enabled = !snapshot.models.saving && !snapshot.persona.busy,
+            color = colors.surface.copy(alpha = 0f), shape = CircleShape, modifier = Modifier.weight(1f)) {
+            Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                Text(snapshot.persona.label ?: strings.get(R.string.reading_default_assistant),
+                    style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(model?.label ?: strings.get(R.string.chat_profile_unconfigured),
+                        modifier = Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Icon(painterResource(R.drawable.ic_chat_chevron_down), null, Modifier.size(12.dp))
+                }
+            }
+        }
+        if (compact || snapshot.chat.active || snapshot.chat.pending) ChatComposerMode(snapshot.approval.mode, actions.approvalSettings)
+        IconButton(onClick = actions.newSession, enabled = chatShellSessionEnabled(snapshot)) {
+            Icon(painterResource(R.drawable.ic_chat_new), strings.get(R.string.chat_new), Modifier.size(20.dp))
+        }
+    }
+}
+
+internal fun chatShellSessionEnabled(snapshot: ChatUiSnapshot): Boolean =
+    !snapshot.chat.active && !snapshot.chat.pending && !snapshot.chat.loading && !snapshot.models.saving && !snapshot.persona.busy

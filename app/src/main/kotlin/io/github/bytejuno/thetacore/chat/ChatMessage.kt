@@ -121,7 +121,8 @@ internal fun ChatMessage(
         if (showActions) ChatMessageActions(message, snapshot, actions)
     } else ChatAssistantBody {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (showAssistantLabel && message.role == Role.ASSISTANT) ChatAssistantLabel()
+            if (showAssistantLabel && message.role == Role.ASSISTANT) ChatAssistantLabel(
+                snapshot.models.catalog.model(snapshot.models.catalog.bindings.activeChatModelRef)?.label)
             body()
             if (showActions) ChatMessageActions(message, snapshot, actions)
         }

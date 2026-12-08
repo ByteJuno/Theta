@@ -51,11 +51,12 @@ internal fun ToolCard(
     recovery: RecoveryRequest?,
     allowRootLongTerm: Boolean,
     actions: ChatUiActions,
+    expandedByGroup: Boolean = false,
 ) {
     val strings = uiStrings()
     var expanded by rememberSaveable(call.binding.callId) { mutableStateOf(false) }
     val forced = forceToolExpanded(record, inputRequest != null) || recovery != null
-    val visible = expanded || forced
+    val visible = expanded || forced || expandedByGroup
     val title = builtinToolTitle(call.name, record)?.let { strings.get(it) } ?: call.name
     if (!visible) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -144,7 +145,7 @@ internal fun ToolCard(
                     }
                 }
             }
-            if (!forced) TextButton(onClick = { expanded = !expanded }) { Text(strings.get(if (expanded) R.string.chat_collapse else R.string.chat_expand)) }
+            if (!forced && !expandedByGroup) TextButton(onClick = { expanded = !expanded }) { Text(strings.get(if (expanded) R.string.chat_collapse else R.string.chat_expand)) }
             if (visible) {
                 Text(strings.get(R.string.chat_arguments), style = MaterialTheme.typography.labelLarge)
                 SelectionContainer { Text(call.argsJson) }

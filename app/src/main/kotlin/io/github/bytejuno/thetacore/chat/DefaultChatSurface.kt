@@ -78,6 +78,15 @@ private data class ExternalGroupState(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions, autoStartVoiceToken: Int = 0) {
+    when (LocalThetaThemeTokens.current.uiStyle) {
+        io.github.bytejuno.thetacore.ui.theme.UiStyle.HYPER -> MiuixChatShell(snapshot, actions, autoStartVoiceToken)
+        io.github.bytejuno.thetacore.ui.theme.UiStyle.MATERIAL3 -> Md3ChatShell(snapshot, actions, autoStartVoiceToken)
+    }
+}
+
+@Composable
+internal fun ChatNavigationHost(snapshot: ChatUiSnapshot, actions: ChatUiActions,
+    content: @Composable (openDrawer: () -> Unit, openModel: () -> Unit) -> Unit) {
     val state = snapshot.chat
     val strings = uiStrings()
     val tokens = LocalThetaThemeTokens.current
@@ -469,26 +478,7 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
             }
         }
     }) {
-        Surface(color = tokens.canvas, modifier = Modifier.fillMaxSize()) {
-            ChatWindowLayout(horizontalPadding = false) { compact ->
-                ChatReadingTopBar(snapshot, enabled, openDrawer = { scope.launch { drawer.open() } },
-                    openModel = { modelSheet = true }, newSession = actions.newSession) {
-                    if (compact || state.active || state.pending) {
-                        ChatComposerMode(snapshot.approval.mode, actions.approvalSettings)
-                    }
-                }
-                val inset = if (compact) 8.dp else 16.dp
-                Column(
-                    Modifier.weight(1f).fillMaxWidth().padding(horizontal = inset),
-                    verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp),
-                ) {
-                    ChatReadingFlow(snapshot, actions)
-                    Box(Modifier.padding(bottom = if (compact) 4.dp else 8.dp)) {
-                        ChatComposerSurface(compact, snapshot, actions, autoStartVoiceToken = autoStartVoiceToken)
-                    }
-                }
-            }
-        }
+        content({ scope.launch { drawer.open() } }, { modelSheet = true })
     }
     if (modelSheet) ChatModelSheet(snapshot, actions) { modelSheet = false }
     deleting?.let { id ->

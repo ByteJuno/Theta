@@ -1,0 +1,12 @@
+<resources>
+    <string name="chat_shell_md3">Material chat</string>
+    <string name="chat_shell_miuix">Miuix chat</string>
+    <string name="chat_shell_island">Message composer island</string>
+    <string name="chat_shell_glass_top">Floating model toolbar</string>
+    <string name="chat_shell_glass_bottom">Floating message composer</string>
+    <string name="chat_shell_commands">Commands</string>
+    <string name="chat_shell_command_prefix">/</string>
+    <string name="chat_shell_assistant_model">%1$s · %2$s</string>
+    <string name="chat_shell_steps">Thinking and tools · %1$d steps</string>
+    <string name="chat_shell_working">Working · %1$d steps</string>
+</resources>

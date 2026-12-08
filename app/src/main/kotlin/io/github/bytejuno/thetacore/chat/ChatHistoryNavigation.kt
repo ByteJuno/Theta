@@ -34,6 +34,12 @@ internal sealed interface ReadingTimelineEntry {
         override fun stableKey(messageOffset: Long): Long = (messageOffset + messageIndices.first()) * 2L + 1L
         override fun containsMessageIndex(index: Int): Boolean = index in messageIndices
     }
+
+    data class WorkGroup(val messageIndices: List<Int>) : ReadingTimelineEntry {
+        override val role: Role get() = Role.ASSISTANT
+        override fun stableKey(messageOffset: Long): Long = (messageOffset + messageIndices.first()) * 2L + 1L
+        override fun containsMessageIndex(index: Int): Boolean = index in messageIndices
+    }
 }
 
 internal data class ConversationTurnSummary(
@@ -65,6 +71,9 @@ private fun isCollapsibleCompletedToolMessage(message: Message, state: ChatState
 }
 
 private fun isHiddenInQaOnlyMode(entry: ReadingTimelineEntry, state: ChatState): Boolean = when (entry) {
+    is ReadingTimelineEntry.WorkGroup -> entry.messageIndices.all {
+        isHiddenInQaOnlyMode(ReadingTimelineEntry.Single(it, Role.ASSISTANT), state)
+    }
     is ReadingTimelineEntry.CompletedToolGroup -> true
     is ReadingTimelineEntry.Single -> {
         val message = state.messages[entry.messageIndex]
@@ -93,7 +102,9 @@ internal fun buildTimelineEntries(
     visibleIndices: List<Int>,
     state: ChatState,
     qaOnly: Boolean = false,
+    compactThinking: Boolean = false,
 ): List<ReadingTimelineEntry> {
+    if (compactThinking) return buildCompactTimeline(visibleIndices, state, qaOnly)
     val raw = buildList {
         var cursor = 0
         while (cursor < visibleIndices.size) {
@@ -117,6 +128,37 @@ internal fun buildTimelineEntries(
         }
     }
     return if (!qaOnly) raw else raw.filterNot { isHiddenInQaOnlyMode(it, state) }
+}
+
+private fun compactWorkMessage(message: Message, state: ChatState): Boolean {
+    if (message.role != Role.ASSISTANT) return false
+    val parts = message.parts.filter(ContentPart::isTimelineContent)
+    if (parts.isEmpty() || parts.any { it !is ContentPart.ToolCall && it !is ContentPart.Reasoning }) return false
+    return parts.filterIsInstance<ContentPart.ToolCall>().all { call ->
+        val record = state.records[call.binding.callId]
+        !forceToolExpanded(record, state.toolInputs[call.binding.callId] != null) &&
+            state.recoveries[call.binding.callId] == null &&
+            (record == null || record.state == Status.SUCCEEDED || !record.state.terminal)
+    }
+}
+
+private fun buildCompactTimeline(indices: List<Int>, state: ChatState, qaOnly: Boolean): List<ReadingTimelineEntry> {
+    val entries = buildList {
+        var cursor = 0
+        while (cursor < indices.size) {
+            val start = cursor
+            while (cursor < indices.size && compactWorkMessage(state.messages[indices[cursor]], state)) cursor++
+            val run = indices.subList(start, cursor)
+            val parts = run.flatMap { state.messages[it].parts }.filter(ContentPart::isTimelineContent)
+            if (parts.size >= 2) add(ReadingTimelineEntry.WorkGroup(run.toList()))
+            else if (run.isNotEmpty()) add(ReadingTimelineEntry.Single(run.first(), Role.ASSISTANT))
+            else {
+                val index = indices[cursor++]
+                add(ReadingTimelineEntry.Single(index, state.messages[index].role))
+            }
+        }
+    }
+    return if (qaOnly) entries.filterNot { isHiddenInQaOnlyMode(it, state) } else entries
 }
 
 internal fun buildConversationTurns(

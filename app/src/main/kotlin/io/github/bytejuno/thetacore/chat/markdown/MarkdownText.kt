@@ -72,7 +72,7 @@ private fun MarkdownBlocks(blocks: List<MarkdownBlock>, depth: Int = 0) {
     val colors = MaterialTheme.colorScheme
     blocks.forEachIndexed { index, block -> when (block) {
         is MarkdownBlock.Paragraph -> MarkdownParagraph(block, isFirst = index == 0 && depth == 0)
-        is MarkdownBlock.Code -> MarkdownCode(block)
+        is MarkdownBlock.Code -> io.github.bytejuno.thetacore.chat.ChatCodeBlockCard(block)
         is MarkdownBlock.Table -> MarkdownTable(block)
         is MarkdownBlock.Quote -> Surface(
             color = colors.surfaceContainerLow,
@@ -261,54 +261,3 @@ private fun TableColumnAlignment.toTextAlign(): TextAlign = when (this) {
     TableColumnAlignment.RIGHT -> TextAlign.End
 }
 
-@Composable
-private fun MarkdownCode(block: MarkdownBlock.Code) {
-    val strings = uiStrings()
-    val colors = MaterialTheme.colorScheme
-    val context = LocalContext.current
-    var copied by remember(block.text) { mutableStateOf(false) }
-    val copyLabel = strings.get(R.string.markdown_copy_code)
-    val copyFailed = strings.get(R.string.markdown_copy_failed)
-    val chunks = remember(block.text) { markdownCodeChunks(block.text) }
-    Surface(
-        Modifier.fillMaxWidth(),
-        color = colors.surfaceContainerLow,
-        shape = RoundedCornerShape(20.dp),
-    ) {
-        Column {
-            Row(
-                Modifier.fillMaxWidth().background(colors.surfaceContainerHigh.copy(alpha = 0.55f))
-                    .padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    block.language.ifBlank { strings.get(R.string.markdown_code) },
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = colors.onSurfaceVariant,
-                )
-                DisableSelection {
-                    TextButton(
-                        onClick = {
-                            copied = runCatching {
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                clipboard.setPrimaryClip(ClipData.newPlainText(copyLabel, block.text))
-                            }.isSuccess
-                            if (!copied) Toast.makeText(context, copyFailed, Toast.LENGTH_SHORT).show()
-                        },
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    ) { Text(strings.get(if (copied) R.string.markdown_copied else R.string.markdown_copy_code),
-                        style = MaterialTheme.typography.labelSmall) }
-                }
-            }
-            Column(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(12.dp)) {
-                chunks.forEach { chunk ->
-                    Text(chunk, fontFamily = FontFamily.Monospace,
-                        style = MaterialTheme.typography.bodySmall, softWrap = false)
-                }
-            }
-        }
-    }
-}

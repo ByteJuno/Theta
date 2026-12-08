@@ -15,6 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -55,6 +57,7 @@ internal fun ProviderModelSheet(
     catalog: ProviderCatalog, purpose: ModelPurpose, enabled: Boolean, busy: Boolean, error: Int?,
     close: () -> Unit, select: (ModelRef?) -> Unit, manage: (() -> Unit)? = null, sessionWindow: Long? = null,
     header: (@Composable () -> Unit)? = null,
+    groupByProvider: Boolean = false,
 ) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
@@ -101,12 +104,19 @@ internal fun ProviderModelSheet(
                 if (purpose == ModelPurpose.IMAGE && query.isBlank()) item {
                     ModelChoiceRow(strings.get(R.string.providers_image_none), null, active == null, enabled) { select(null) }
                 }
-                items(choices) { model ->
-                    val selected = active == model.ref
-                    val metadata = if (selected && sessionWindow != null)
-                        strings.get(R.string.picker_provider_session_window, model.provider, sessionWindow)
-                    else model.provider
-                    ModelChoiceRow(model.label, metadata, selected, enabled) { select(model.ref) }
+                val groups = if (groupByProvider) choices.groupBy { it.ref.providerId }.values.toList() else listOf(choices)
+                groups.forEach { group ->
+                    if (groupByProvider && groups.size > 1 && group.isNotEmpty()) item {
+                        Text(group.first().provider, Modifier.padding(top = 8.dp, start = 4.dp).semantics { heading() },
+                            style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+                    }
+                    items(group) { model ->
+                        val selected = active == model.ref
+                        val metadata = if (selected && sessionWindow != null)
+                            strings.get(R.string.picker_provider_session_window, model.provider, sessionWindow)
+                        else model.provider
+                        ModelChoiceRow(model.label, metadata, selected, enabled) { select(model.ref) }
+                    }
                 }
                 if (choices.isEmpty()) item {
                     Text(strings.get(R.string.providers_no_matches),
