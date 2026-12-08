@@ -80,6 +80,11 @@
                 android:value="User-started interactive agent inference and local tool execution; stops while awaiting user input" />
         </service>
         <receiver android:name=".chat.ChatTaskStopReceiver" android:exported="false" />
+        <receiver android:name=".entry.ThetaQuickWidgetProvider" android:exported="false"
+            android:label="@string/quick_widget_title">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/theta_quick_widget_info" />
+        </receiver>
         <receiver android:name=".remote.RemoteControlReceiver" android:exported="true" tools:ignore="ExportedReceiver">
             <intent-filter>
                 <action android:name="io.github.bytejuno.thetacore.action.SEND_MESSAGE" />

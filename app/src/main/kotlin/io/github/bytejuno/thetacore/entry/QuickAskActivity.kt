@@ -35,6 +35,8 @@ class QuickAskActivity : ComponentActivity() {
     private var entrySession by mutableStateOf<String?>(null)
     private var shareRequestId = restoredShareRequestId(null)
     private var pendingWakeup by mutableStateOf<WakeupRequest?>(null)
+    private var shortcutConsumed = false
+    private var shortcutCaptureConsumed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -74,6 +76,11 @@ class QuickAskActivity : ComponentActivity() {
         entrySession = savedInstanceState?.getString("entry_session")
         expandedPendingShare = savedInstanceState?.getBoolean("share_expanded_pending") == true
         retryShare = expandedPendingShare && savedInstanceState?.getBoolean("share_retry") == true
+        shortcutConsumed = savedInstanceState?.getBoolean(QuickEntryContract.SAVED_SHORTCUT_CONSUMED) == true
+        shortcutCaptureConsumed = savedInstanceState?.getBoolean(QuickEntryContract.SAVED_CAPTURE_CONSUMED) == true
+        if (QuickEntryContract.isPrivateShortcut(intent) && !shortcutConsumed) {
+            pendingWakeup = QuickEntryContract.extractWakeupRequest(intent, 1)?.copy(autoSend = false, autoStartVoice = false)
+        }
         setContent {
             val drafts = rememberChatComposerDrafts(host.chat)
             LaunchedEffect(host) {
@@ -84,6 +91,14 @@ class QuickAskActivity : ComponentActivity() {
             ThetaTheme(manager = host.plugins) {
                 Surface(Modifier.fillMaxSize()) {
                     val current by host.chat.state.collectAsState()
+                    LaunchedEffect(current.sessionId, current.loading, resumed, pendingWakeup) {
+                        if (resumed && !current.loading && current.sessionId != null && pendingWakeup == null &&
+                            !shortcutCaptureConsumed && QuickEntryContract.wantsScreenshot(intent)) {
+                            shortcutCaptureConsumed = true
+                            capture()
+                            if (!capturing) message = R.string.quick_capture_failed
+                        }
+                    }
                     val misplaced = message == R.string.quick_share_ready && entrySession != current.sessionId
                     ChatRoute(
                         host,
@@ -94,7 +109,7 @@ class QuickAskActivity : ComponentActivity() {
                             if ((retryShare || misplaced) && !receiving) ::receiveShare else null, receiving),
                         ::expand,
                         wakeupRequest = pendingWakeup,
-                        onWakeupConsumed = { pendingWakeup = null },
+                        onWakeupConsumed = { shortcutConsumed = true; pendingWakeup = null },
                     )
                 }
             }
@@ -106,6 +121,8 @@ class QuickAskActivity : ComponentActivity() {
     override fun onPause() { resumed = false; super.onPause() }
     override fun onStop() { captureJob?.cancel(); super.onStop() }
     override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean(QuickEntryContract.SAVED_SHORTCUT_CONSUMED, shortcutConsumed)
+        outState.putBoolean(QuickEntryContract.SAVED_CAPTURE_CONSUMED, shortcutCaptureConsumed)
         outState.putBoolean("share_consumed", consumed)
         outState.putString("share_request_id", shareRequestId)
         outState.putInt("entry_message", message ?: 0)

@@ -9,6 +9,9 @@ object QuickEntryContract {
     const val EXTRA_INITIAL_TEXT = "io.github.bytejuno.thetacore.extra.INITIAL_TEXT"
     const val EXTRA_AUTO_SEND = "io.github.bytejuno.thetacore.extra.AUTO_SEND"
     const val EXTRA_AUTO_START_VOICE = "io.github.bytejuno.thetacore.extra.AUTO_START_VOICE"
+    internal const val EXTRA_ATTACH_SCREENSHOT = "io.github.bytejuno.thetacore.extra.ATTACH_SCREENSHOT"
+    internal const val SAVED_SHORTCUT_CONSUMED = "shortcut_consumed"
+    internal const val SAVED_CAPTURE_CONSUMED = "shortcut_capture_consumed"
     internal const val ACTION_INTERNAL = "io.github.bytejuno.thetacore.action.INTERNAL_QUICK_ASK"
     internal const val ACTION_FULL_CHAT = "io.github.bytejuno.thetacore.action.FULL_CHAT"
     internal const val SAVED_FULL_CHAT_REQUEST = "full_chat_request"
@@ -17,6 +20,17 @@ object QuickEntryContract {
     internal const val CAPTURE_TOOL = "host/screen_capture"
 
     internal fun internalIntent(context: Context) = Intent(context, QuickAskActivity::class.java).setAction(ACTION_INTERNAL)
+
+    internal fun shortcutIntent(context: Context, prompt: String? = null, attachScreenshot: Boolean = false) =
+        internalIntent(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra(EXTRA_INITIAL_TEXT, prompt?.take(QuickWorkflowPresets.MAX_PROMPT))
+            .putExtra(EXTRA_ATTACH_SCREENSHOT, attachScreenshot)
+
+    internal fun isPrivateShortcut(intent: Intent?): Boolean = intent?.action == ACTION_INTERNAL &&
+        intent.component?.className == QuickAskActivity::class.java.name
+
+    internal fun wantsScreenshot(intent: Intent?): Boolean = isPrivateShortcut(intent) &&
+        intent?.getBooleanExtra(EXTRA_ATTACH_SCREENSHOT, false) == true
 
     internal fun extractWakeupRequest(
         intent: Intent?,

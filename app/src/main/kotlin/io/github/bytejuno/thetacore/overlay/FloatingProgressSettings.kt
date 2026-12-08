@@ -18,6 +18,8 @@ import io.github.bytejuno.thetacore.settings.SystemSettingsButton
 import io.github.bytejuno.thetacore.settings.SettingsHintText
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.uiStrings
+import io.github.bytejuno.thetacore.entry.QuickWorkflowPreset
+import io.github.bytejuno.thetacore.entry.QuickWorkflowPresets
 
 @Composable
 internal fun FloatingProgressSettings(host: ThetaApplication, back: () -> Unit) {
@@ -26,18 +28,21 @@ internal fun FloatingProgressSettings(host: ThetaApplication, back: () -> Unit) 
     val permission by runtime.permission.collectAsState()
     var failed by remember { mutableStateOf(false) }
     FloatingProgressSettingsContent(enabled, permission, failed, runtime::setEnabled,
-        { failed = !openFloatingPermissionSettings(host) }, back)
+        { failed = !openFloatingPermissionSettings(host) }, back,
+        quickSettings = { QuickBallSettings(host) })
 }
 
 @Composable
 internal fun FloatingProgressSettingsContent(enabled: Boolean, permission: Boolean, failed: Boolean,
     setEnabled: (Boolean) -> Unit, openPermission: () -> Unit, back: () -> Unit,
+    quickSettings: @Composable () -> Unit = {},
 ) {
     val strings = uiStrings()
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
     val title = strings.get(R.string.floating_progress_title)
     SettingsPage(title, back) {
+        quickSettings()
         SettingsCard {
             SettingsSwitchRow(
                 title = strings.get(R.string.system_settings_overlay_feature), checked = enabled,
@@ -130,4 +135,91 @@ internal fun FloatingProgressSettingsContent(enabled: Boolean, permission: Boole
             }
         }
     }
+}
+
+@Composable
+private fun QuickBallSettings(host: ThetaApplication) {
+    val strings = uiStrings()
+    val ball = host.quickFloatingBall
+    val enabled by ball.enabled.collectAsState()
+    val permission by ball.permission.collectAsState()
+    val store = remember(host) { QuickWorkflowPresets(host) }
+    var items by remember { mutableStateOf(store.read()) }
+    var editing by remember { mutableStateOf<QuickWorkflowPreset?>(null) }
+    var adding by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    fun update(action: () -> List<QuickWorkflowPreset>) {
+        runCatching { action() }.onSuccess { items = it; ball.refresh(); failed = false }.onFailure { failed = true }
+    }
+    SettingsCard {
+        SettingsSwitchRow(strings.get(R.string.quick_ball_title), enabled, ball::setEnabled,
+            strings.get(R.string.quick_ball_description))
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!permission) {
+                SettingsHintText(strings.get(R.string.quick_ball_permission))
+                SystemSettingsButton(strings.get(R.string.floating_progress_grant)) {
+                    failed = !openFloatingPermissionSettings(host)
+                }
+            }
+            SettingsHintText(strings.get(R.string.quick_ball_recovery))
+            if (failed) Text(strings.get(R.string.quick_workflow_failed), color = MaterialTheme.colorScheme.error)
+        }
+    }
+    SettingsCard {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(strings.get(R.string.quick_workflow_title), style = MaterialTheme.typography.titleSmall)
+            SettingsHintText(strings.get(R.string.quick_workflow_hint))
+            items.forEachIndexed { index, item ->
+                Text(item.title, style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { editing = item }) { Text(strings.get(R.string.quick_workflow_edit)) }
+                    TextButton(onClick = { update { store.pin(item.id) } }, enabled = index != 0) {
+                        Text(strings.get(if (index == 0) R.string.quick_workflow_pinned else R.string.quick_workflow_pin))
+                    }
+                    TextButton(onClick = { update { store.remove(item.id) } }) { Text(strings.get(R.string.quick_workflow_delete)) }
+                }
+            }
+            TextButton(onClick = { adding = true }, enabled = items.size < QuickWorkflowPresets.MAX_ITEMS) {
+                Text(strings.get(R.string.quick_workflow_add))
+            }
+        }
+    }
+    if (adding || editing != null) {
+        QuickWorkflowEditor(editing, dismiss = { adding = false; editing = null }) { title, prompt, screenshot ->
+            val previous = editing
+            runCatching {
+                if (previous == null) store.add(title, prompt, screenshot)
+                else store.edit(previous.copy(title = title, prompt = prompt, attachScreenshot = screenshot))
+            }.onSuccess { items = it; adding = false; editing = null; failed = false; ball.refresh() }
+                .onFailure { failed = true }
+        }
+    }
+}
+
+@Composable
+private fun QuickWorkflowEditor(item: QuickWorkflowPreset?, dismiss: () -> Unit,
+    save: (String, String, Boolean) -> Unit,
+) {
+    val strings = uiStrings()
+    var title by remember(item?.id) { mutableStateOf(item?.title.orEmpty()) }
+    var prompt by remember(item?.id) { mutableStateOf(item?.prompt.orEmpty()) }
+    var screenshot by remember(item?.id) { mutableStateOf(item?.attachScreenshot ?: false) }
+    AlertDialog(onDismissRequest = dismiss,
+        title = { Text(strings.get(if (item == null) R.string.quick_workflow_add else R.string.quick_workflow_edit)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(title, { if (it.length <= QuickWorkflowPresets.MAX_TITLE) title = it },
+                    label = { Text(strings.get(R.string.quick_workflow_name)) }, singleLine = true)
+                OutlinedTextField(prompt, { if (it.length <= QuickWorkflowPresets.MAX_PROMPT) prompt = it },
+                    label = { Text(strings.get(R.string.quick_workflow_prompt)) }, maxLines = 5)
+                SettingsSwitchRow(strings.get(R.string.quick_workflow_screenshot), screenshot, { screenshot = it })
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { save(title.trim(), prompt, screenshot) }, enabled = title.isNotBlank()) {
+                Text(strings.get(R.string.quick_workflow_save))
+            }
+        },
+        dismissButton = { TextButton(onClick = dismiss) { Text(strings.get(R.string.quick_workflow_cancel)) } },
+    )
 }
