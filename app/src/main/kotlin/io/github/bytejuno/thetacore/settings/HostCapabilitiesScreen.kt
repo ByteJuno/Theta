@@ -1,6 +1,5 @@
 package io.github.bytejuno.thetacore.settings
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -147,6 +146,11 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
 
         // 2. Local Terminal & On-Demand Linux Environment Card
         SettingsCard {
+            val effectiveMode = when (linuxState.runtimeMode) {
+                LinuxRuntimeMode.ROOT_CHROOT -> LinuxRuntimeMode.ROOT_CHROOT
+                LinuxRuntimeMode.NO_ROOT_PROOT -> LinuxRuntimeMode.NO_ROOT_PROOT
+                LinuxRuntimeMode.AUTO -> if (rootReady == true) LinuxRuntimeMode.ROOT_CHROOT else LinuxRuntimeMode.NO_ROOT_PROOT
+            }
             Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 PermissionStatusHeading(
                     strings.get(R.string.host_cap_linux_title),
@@ -158,39 +162,36 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                val effectiveMode = when (linuxState.runtimeMode) {
-                    LinuxRuntimeMode.ROOT_CHROOT -> LinuxRuntimeMode.ROOT_CHROOT
-                    LinuxRuntimeMode.NO_ROOT_PROOT -> LinuxRuntimeMode.NO_ROOT_PROOT
-                    LinuxRuntimeMode.AUTO -> if (rootReady == true) LinuxRuntimeMode.ROOT_CHROOT else LinuxRuntimeMode.NO_ROOT_PROOT
-                }
                 Text(strings.get(R.string.host_cap_runtime_mode_title), style = MaterialTheme.typography.titleSmall)
-                Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.medium)) {
-                    SettingsRadioRow(
-                        label = strings.get(R.string.host_cap_runtime_root),
-                        selected = effectiveMode == LinuxRuntimeMode.ROOT_CHROOT,
-                        enabled = linuxControlsEnabled,
-                        subtitle = when {
-                            rootProbing -> strings.get(R.string.host_cap_runtime_root_probing)
-                            rootReady == true -> strings.get(R.string.host_cap_runtime_root_ready)
-                            else -> strings.get(R.string.host_cap_runtime_root_missing)
-                        },
-                        onClick = {
-                            runLinuxAction { terminalRuntime.linuxEnvironment.setRuntimeMode(LinuxRuntimeMode.ROOT_CHROOT) }
-                        },
-                    )
-                    SettingsCardDivider()
-                    SettingsRadioRow(
-                        label = strings.get(R.string.host_cap_runtime_proot),
-                        selected = effectiveMode == LinuxRuntimeMode.NO_ROOT_PROOT,
-                        enabled = linuxControlsEnabled,
-                        subtitle = linuxState.prootPath?.let { strings.get(R.string.host_cap_runtime_proot_ready, it) }
-                            ?: strings.get(R.string.host_cap_runtime_proot_missing),
-                        onClick = {
-                            runLinuxAction { terminalRuntime.linuxEnvironment.setRuntimeMode(LinuxRuntimeMode.NO_ROOT_PROOT) }
-                        },
-                    )
-                }
-                if (effectiveMode == LinuxRuntimeMode.ROOT_CHROOT) {
+            }
+            SettingsCardDivider(insetStart = 0.dp)
+            SettingsRadioRow(
+                label = strings.get(R.string.host_cap_runtime_root),
+                selected = effectiveMode == LinuxRuntimeMode.ROOT_CHROOT,
+                enabled = linuxControlsEnabled,
+                subtitle = when {
+                    rootProbing -> strings.get(R.string.host_cap_runtime_root_probing)
+                    rootReady == true -> strings.get(R.string.host_cap_runtime_root_ready)
+                    else -> strings.get(R.string.host_cap_runtime_root_missing)
+                },
+                onClick = {
+                    runLinuxAction { terminalRuntime.linuxEnvironment.setRuntimeMode(LinuxRuntimeMode.ROOT_CHROOT) }
+                },
+            )
+            SettingsCardDivider()
+            SettingsRadioRow(
+                label = strings.get(R.string.host_cap_runtime_proot),
+                selected = effectiveMode == LinuxRuntimeMode.NO_ROOT_PROOT,
+                enabled = linuxControlsEnabled,
+                subtitle = linuxState.prootPath?.let { strings.get(R.string.host_cap_runtime_proot_ready, it) }
+                    ?: strings.get(R.string.host_cap_runtime_proot_missing),
+                onClick = {
+                    runLinuxAction { terminalRuntime.linuxEnvironment.setRuntimeMode(LinuxRuntimeMode.NO_ROOT_PROOT) }
+                },
+            )
+            SettingsCardDivider(insetStart = 0.dp)
+            if (effectiveMode == LinuxRuntimeMode.ROOT_CHROOT) {
+                Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         strings.get(when {
                             rootProbing -> R.string.host_cap_runtime_root_probing
@@ -207,7 +208,9 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
                     ThetaSecondaryButton(enabled = !rootProbing, onClick = {
                         scope.launch { recheckRoot() }
                     }) { Text(strings.get(R.string.host_cap_root_recheck)) }
-                } else {
+                }
+            } else {
+                Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = prootPathInput,
                         onValueChange = { prootPathInput = it; prootError = null },
@@ -235,13 +238,17 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
                             }) { Text(strings.get(R.string.host_cap_proot_clear)) }
                         }
                     }
-                    SettingsSwitchRow(
-                        title = strings.get(R.string.host_cap_proot_download_toggle),
-                        checked = prootDownloadOpen,
-                        onCheckedChange = { prootDownloadOpen = it },
-                        enabled = linuxControlsEnabled,
-                    )
-                    if (prootDownloadOpen) {
+                }
+                SettingsCardDivider(insetStart = 0.dp)
+                SettingsSwitchRow(
+                    title = strings.get(R.string.host_cap_proot_download_toggle),
+                    checked = prootDownloadOpen,
+                    onCheckedChange = { prootDownloadOpen = it },
+                    enabled = linuxControlsEnabled,
+                )
+                if (prootDownloadOpen) {
+                    SettingsCardDivider(insetStart = 0.dp)
+                    Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedTextField(
                             value = prootDownloadUrl,
                             onValueChange = { prootDownloadUrl = it },
@@ -268,32 +275,40 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
                         Text(strings.get(R.string.host_cap_proot_wx_note), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                if (linuxState.recoverySuspended) {
+            }
+            if (linuxState.recoverySuspended) {
+                Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         strings.get(R.string.host_cap_recovery_suspended),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
-                SettingsCardDivider(insetStart = 0.dp)
-                Text(strings.get(R.string.host_cap_linux_profile_title), style = MaterialTheme.typography.titleSmall)
-                DEFAULT_LINUX_PROFILES.forEachIndexed { index, profile ->
-                    if (index > 0) SettingsCardDivider()
-                    SettingsRadioRow(
-                        label = profile.displayName,
-                        selected = selectedProfile.id == profile.id,
-                        enabled = linuxControlsEnabled,
-                        subtitle = strings.get(if (index == 0)
-                            R.string.host_cap_linux_alpine_license else R.string.host_cap_linux_ubuntu_license),
-                        onClick = { selectedProfile = profile },
-                    )
-                }
-                SettingsSwitchRow(
-                    title = strings.get(R.string.host_cap_linux_custom_url_toggle),
-                    checked = customArchiveOpen,
-                    onCheckedChange = { customArchiveOpen = it },
+            }
+            SettingsCardDivider(insetStart = 0.dp)
+            Text(strings.get(R.string.host_cap_linux_profile_title), Modifier.padding(tokens.pageInset),
+                style = MaterialTheme.typography.titleSmall)
+            SettingsCardDivider(insetStart = 0.dp)
+            DEFAULT_LINUX_PROFILES.forEachIndexed { index, profile ->
+                if (index > 0) SettingsCardDivider()
+                SettingsRadioRow(
+                    label = profile.displayName,
+                    selected = selectedProfile.id == profile.id,
                     enabled = linuxControlsEnabled,
+                    subtitle = strings.get(if (index == 0)
+                        R.string.host_cap_linux_alpine_license else R.string.host_cap_linux_ubuntu_license),
+                    onClick = { selectedProfile = profile },
                 )
+            }
+            SettingsCardDivider()
+            SettingsSwitchRow(
+                title = strings.get(R.string.host_cap_linux_custom_url_toggle),
+                checked = customArchiveOpen,
+                onCheckedChange = { customArchiveOpen = it },
+                enabled = linuxControlsEnabled,
+            )
+            SettingsCardDivider(insetStart = 0.dp)
+            Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (customArchiveOpen) OutlinedTextField(
                     value = archiveUrlInput,
                     onValueChange = { archiveUrlInput = it },
@@ -332,8 +347,10 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
                         ) { Text(strings.get(R.string.host_cap_linux_remove)) }
                     }
                 }
-                if (linuxState.installed) {
-                    SettingsCardDivider(insetStart = 0.dp)
+            }
+            if (linuxState.installed) {
+                SettingsCardDivider(insetStart = 0.dp)
+                Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         strings.get(R.string.host_cap_linux_tools, linuxState.availableTools.sorted().joinToString()
                             .ifEmpty { strings.get(R.string.none) }),
@@ -360,7 +377,9 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
                         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                SettingsCardDivider(insetStart = 0.dp)
+            }
+            SettingsCardDivider(insetStart = 0.dp)
+            Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     strings.get(R.string.host_cap_terminal_sessions, activeSessions),
                     style = MaterialTheme.typography.bodySmall,

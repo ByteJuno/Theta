@@ -9,10 +9,13 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.settings.SettingsCard
+import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsRadioRow
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.settings.SettingsSwitchRow
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -49,6 +52,7 @@ internal fun OpenAiVoiceSettings(state: VoiceConfigState) {
 internal fun OpenAiVoiceSettingsContent(state: VoiceConfigState, saving: Boolean = false, failure: Int? = null,
     save: (OpenAiVoiceConfig, String?) -> Unit) {
     val strings = uiStrings()
+    val tokens = LocalThetaThemeTokens.current
     val empty = strings.get(R.string.voice_empty_value)
     var config by remember(state) { mutableStateOf(state.config) }
     // Credentials must never enter saved-instance state or be read back into an editable field.
@@ -57,16 +61,23 @@ internal fun OpenAiVoiceSettingsContent(state: VoiceConfigState, saving: Boolean
     val enabled = state.loaded && state.error == null && !saving
     SettingsSectionTitle(strings.get(R.string.voice_engines_title))
     SettingsCard {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(strings.get(R.string.voice_asr_engine), style = MaterialTheme.typography.titleSmall)
-            EngineChoices(config.asrEngine, enabled) { config = config.copy(asrEngine = it) }
-            Text(strings.get(R.string.voice_tts_engine), style = MaterialTheme.typography.titleSmall)
-            EngineChoices(config.ttsEngine, enabled) { config = config.copy(ttsEngine = it) }
+        Text(strings.get(R.string.voice_asr_engine), Modifier.padding(horizontal = tokens.pageInset, vertical = 10.dp),
+            style = MaterialTheme.typography.titleSmall)
+        EngineChoices(config.asrEngine, enabled) { config = config.copy(asrEngine = it) }
+        SettingsCardDivider(insetStart = 0.dp)
+        Text(strings.get(R.string.voice_tts_engine), Modifier.padding(horizontal = tokens.pageInset, vertical = 10.dp),
+            style = MaterialTheme.typography.titleSmall)
+        EngineChoices(config.ttsEngine, enabled) { config = config.copy(ttsEngine = it) }
+        SettingsCardDivider(insetStart = 0.dp)
+        if (config.remote) {
+            SettingsSwitchRow(title = strings.get(R.string.voice_no_auth),
+                subtitle = strings.get(R.string.voice_no_auth_hint), checked = config.noAuth, enabled = enabled,
+                onCheckedChange = { if (enabled) config = config.copy(noAuth = it) })
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = tokens.pageInset, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (config.remote) {
                 VoiceConfigField(config.baseUrl, R.string.voice_base_url, enabled) { config = config.copy(baseUrl = it) }
-                SettingsSwitchRow(title = strings.get(R.string.voice_no_auth),
-                    subtitle = strings.get(R.string.voice_no_auth_hint), checked = config.noAuth,
-                    onCheckedChange = { if (enabled) config = config.copy(noAuth = it) })
                 if (!config.noAuth) {
                     OutlinedTextField(value = key, onValueChange = { key = it; clearKey = false },
                         modifier = Modifier.fillMaxWidth(), enabled = enabled, singleLine = true,
@@ -83,7 +94,7 @@ internal fun OpenAiVoiceSettingsContent(state: VoiceConfigState, saving: Boolean
                 VoiceConfigField(config.ttsVoice, R.string.voice_tts_voice, enabled) { config = config.copy(ttsVoice = it) }
             }
             (failure ?: state.error)?.let { Text(strings.get(it), color = MaterialTheme.colorScheme.error) }
-            ThetaSecondaryButton(enabled = enabled, onClick = {
+            ThetaPrimaryButton(modifier = Modifier.fillMaxWidth(), enabled = enabled, onClick = {
                 save(config, if (clearKey || key.isNotEmpty()) key else null)
             }) { Text(strings.get(R.string.voice_save_config)) }
         }
