@@ -365,6 +365,27 @@ class TerminalAndLinuxEnvTest {
     }
 
     @Test
+    fun tarHardLinksFallBackToRegularFileCopyWhenHardLinkIsDenied() {
+        val archive = File(tempFolder.root, "android-hardlink-fallback.tar")
+        createTar(archive, listOf(
+            TarEntry("usr/bin/perl", content = "perl-binary"),
+            TarEntry("usr/bin/perl5.38.2", '1', link = "usr/bin/perl"),
+            TarEntry("usr/bin/perl-alias", '1', link = "usr/bin/perl5.38.2"),
+        ), false)
+        val root = tempFolder.newFolder("android-hardlink-fallback").toPath()
+        var linkAttempts = 0
+        LinuxEnvironmentManager.extractTarArchive(archive, root.toFile()) { dst, src ->
+            linkAttempts++
+            throw java.nio.file.AccessDeniedException(dst.toString(), src.toString(), null)
+        }
+        assertEquals(2, linkAttempts)
+        assertEquals("perl-binary", root.resolve("usr/bin/perl5.38.2").toFile().readText())
+        assertEquals("perl-binary", root.resolve("usr/bin/perl-alias").toFile().readText())
+        assertTrue(root.resolve("usr/bin/perl5.38.2").toFile().canExecute())
+        assertTrue(root.resolve("usr/bin/perl-alias").toFile().canExecute())
+    }
+
+    @Test
     fun tarRejectsTraversalLinkEscapesAndMalformedPayloads() {
         val cases = listOf(
             listOf(TarEntry("../escape", content = "bad")),
