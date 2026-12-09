@@ -69,16 +69,16 @@ internal fun OpenAiVoiceSettingsContent(state: VoiceConfigState, saving: Boolean
         Text(strings.get(R.string.voice_tts_engine), Modifier.padding(horizontal = tokens.pageInset, vertical = 10.dp),
             style = MaterialTheme.typography.titleSmall)
         EngineChoices(config.ttsEngine, enabled) { config = config.copy(ttsEngine = it) }
-        SettingsCardDivider(insetStart = 0.dp)
-        if (config.remote) {
+    }
+    if (config.remote) {
+        SettingsSectionTitle(strings.get(R.string.batch_d_voice_connection))
+        SettingsCard {
             SettingsSwitchRow(title = strings.get(R.string.voice_no_auth),
                 subtitle = strings.get(R.string.voice_no_auth_hint), checked = config.noAuth, enabled = enabled,
                 onCheckedChange = { if (enabled) config = config.copy(noAuth = it) })
-            SettingsCardDivider()
-        }
-        Column(Modifier.fillMaxWidth().padding(horizontal = tokens.pageInset, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (config.remote) {
+            SettingsCardDivider(insetStart = 0.dp)
+            Column(Modifier.fillMaxWidth().padding(horizontal = tokens.pageInset, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 VoiceConfigField(config.baseUrl, R.string.voice_base_url, enabled) { config = config.copy(baseUrl = it) }
                 if (!config.noAuth) {
                     ThetaTextField(value = key, onValueChange = { key = it; clearKey = false },
@@ -90,16 +90,23 @@ internal fun OpenAiVoiceSettingsContent(state: VoiceConfigState, saving: Boolean
                         Text(strings.get(if (clearKey) R.string.voice_key_will_clear else R.string.voice_clear_key))
                     }
                 }
-                VoiceConfigField(config.asrModel, R.string.voice_asr_model, enabled) { config = config.copy(asrModel = it) }
-                VoiceConfigField(config.asrLanguage, R.string.voice_asr_language, enabled) { config = config.copy(asrLanguage = it) }
-                VoiceConfigField(config.ttsModel, R.string.voice_tts_model, enabled) { config = config.copy(ttsModel = it) }
-                VoiceConfigField(config.ttsVoice, R.string.voice_tts_voice, enabled) { config = config.copy(ttsVoice = it) }
+                if (config.asrEngine == VoiceEngineMode.OPENAI_COMPATIBLE) {
+                    VoiceConfigField(config.asrModel, R.string.voice_asr_model, enabled) { config = config.copy(asrModel = it) }
+                    VoiceConfigField(config.asrLanguage, R.string.voice_asr_language, enabled) { config = config.copy(asrLanguage = it) }
+                }
+                if (config.ttsEngine == VoiceEngineMode.OPENAI_COMPATIBLE) {
+                    VoiceConfigField(config.ttsModel, R.string.voice_tts_model, enabled) { config = config.copy(ttsModel = it) }
+                    VoiceConfigField(config.ttsVoice, R.string.voice_tts_voice, enabled) { config = config.copy(ttsVoice = it) }
+                }
             }
-            (failure ?: state.error)?.let { Text(strings.get(it), color = MaterialTheme.colorScheme.error) }
-            ThetaPrimaryButton(modifier = Modifier.fillMaxWidth(), enabled = enabled, onClick = {
-                save(config, if (clearKey || key.isNotEmpty()) key else null)
-            }) { Text(strings.get(R.string.voice_save_config)) }
         }
+    }
+    (failure ?: state.error)?.let { Text(strings.get(it), color = MaterialTheme.colorScheme.error) }
+    // Keep a way to commit a pending switch back to System without showing remote fields.
+    if (config.remote || config != state.config) {
+        ThetaPrimaryButton(modifier = Modifier.fillMaxWidth(), enabled = enabled, onClick = {
+            save(config, if (clearKey || key.isNotEmpty()) key else null)
+        }) { Text(strings.get(R.string.voice_save_config)) }
     }
 }
 

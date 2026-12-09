@@ -49,16 +49,20 @@ private fun Md3ChatTopBar(snapshot: ChatUiSnapshot, actions: ChatUiActions, open
         }
         Surface(onClick = openModel, enabled = !snapshot.models.saving && !snapshot.persona.busy,
             color = colors.surface.copy(alpha = 0f), shape = CircleShape, modifier = Modifier.weight(1f)) {
-            Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
-                Text(snapshot.persona.label ?: strings.get(R.string.reading_default_assistant),
-                    style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    if (model != null) LlmBrandBadge(resolveModelBrand(snapshot.models.catalog, activeRef), size = 15.dp, framed = false)
-                    Text(model?.label ?: strings.get(R.string.chat_profile_unconfigured),
-                        modifier = Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelSmall,
-                        color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Icon(painterResource(R.drawable.ic_chat_chevron_down), null, Modifier.size(12.dp))
+            Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (model != null) LlmBrandBadge(resolveModelBrand(snapshot.models.catalog, activeRef), size = 18.dp, framed = false)
+                        Text(model?.label ?: strings.get(R.string.chat_profile_unconfigured),
+                            modifier = Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Text(snapshot.persona.label ?: strings.get(R.string.reading_default_assistant),
+                        style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                Icon(painterResource(R.drawable.ic_chat_chevron_down), null, Modifier.size(14.dp), tint = colors.onSurfaceVariant)
             }
         }
         if (compact || snapshot.chat.active || snapshot.chat.pending) ChatComposerMode(snapshot.approval.mode, actions.approvalSettings)

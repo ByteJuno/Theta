@@ -9,4 +9,7 @@ import okhttp3.OkHttpClient
 class GeminiModelsClient {
     private val delegate = OpenAiModelsClient(OkHttpClient(), ModelAuthentication.GEMINI)
     suspend fun fetch(baseUrl: String, credentials: Credentials) = delegate.fetch(baseUrl, credentials)
+    suspend fun fetch(baseUrl: String, credentials: Credentials,
+        customHeaders: Map<String, String> = emptyMap(), anthropicVersion: String? = null) =
+        delegate.fetch(baseUrl, credentials, customHeaders, anthropicVersion)
 }

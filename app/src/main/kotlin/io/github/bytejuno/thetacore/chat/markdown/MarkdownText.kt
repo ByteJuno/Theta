@@ -7,6 +7,10 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -74,11 +78,7 @@ private fun MarkdownBlocks(blocks: List<MarkdownBlock>, depth: Int = 0) {
         is MarkdownBlock.Paragraph -> MarkdownParagraph(block, isFirst = index == 0 && depth == 0)
         is MarkdownBlock.Code -> io.github.bytejuno.thetacore.chat.ChatCodeBlockCard(block)
         is MarkdownBlock.Table -> MarkdownTable(block)
-        is MarkdownBlock.Quote -> Surface(
-            color = colors.surfaceContainerLow,
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
+        is MarkdownBlock.Quote -> MarkdownCard {
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
                 Box(Modifier.width(3.dp).fillMaxHeight().background(colors.primary.copy(alpha = 0.65f)))
                 Column(Modifier.weight(1f).padding(horizontal = if (depth < 4) 12.dp else 4.dp, vertical = 10.dp),
@@ -89,7 +89,8 @@ private fun MarkdownBlocks(blocks: List<MarkdownBlock>, depth: Int = 0) {
             Modifier.fillMaxWidth().padding(start = if (depth == 0) 2.dp else 0.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (depth < 4) Text(block.marker, style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
+            if (depth < 4) Text(block.marker, Modifier.widthIn(min = 20.dp),
+                style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (depth >= 4) Text(block.marker, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                 MarkdownBlocks(block.blocks, depth + 1)
@@ -113,7 +114,8 @@ private fun rememberMarkdownAnnotatedString(runs: List<MarkdownRun>): AnnotatedS
                     fontStyle = if (run.style.italic) FontStyle.Italic else null,
                     fontFamily = if (run.style.code) FontFamily.Monospace else null,
                     fontSize = if (run.style.code) 13.5.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
-                    background = if (run.style.code) colors.surfaceContainerHigh else Color.Unspecified,
+                    background = if (run.style.code) colors.surfaceContainerHighest.copy(alpha = 0.72f) else Color.Unspecified,
+                    color = if (run.style.code) colors.onSurface else Color.Unspecified,
                     textDecoration = if (run.style.strike) TextDecoration.LineThrough else null,
                 )
                 withStyle(style) {
@@ -199,11 +201,7 @@ private fun MarkdownTable(block: MarkdownBlock.Table) {
     val isDark = colors.surface.luminance() < 0.5f
     val totalWidth = widths.fold(0.dp) { acc, w -> acc + w }
     val bodyColor = if (isDark) colors.onSurface.copy(alpha = 0.91f) else colors.onSurface
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = colors.surfaceContainerLow,
-    ) {
+    MarkdownCard {
         Column(Modifier.horizontalScroll(rememberScrollState())) {
             if (block.headers.isNotEmpty()) {
                 Row(
@@ -233,7 +231,7 @@ private fun MarkdownTable(block: MarkdownBlock.Table) {
                 }
                 Row(
                     Modifier.width(totalWidth)
-                        .background(if (rowIndex % 2 == 1) colors.surfaceContainerLow.copy(alpha = 0.4f) else Color.Transparent),
+                        .background(if (rowIndex % 2 == 1) colors.surfaceContainer.copy(alpha = if (isDark) 0.5f else 0.55f) else Color.Transparent),
                 ) {
                     widths.forEachIndexed { col, width ->
                         val cell = row.getOrNull(col)
@@ -253,6 +251,22 @@ private fun MarkdownTable(block: MarkdownBlock.Table) {
             }
         }
     }
+}
+
+@Composable
+private fun MarkdownCard(content: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val tokens = LocalThetaThemeTokens.current
+    val isDark = colors.surface.luminance() < 0.5f
+    val background = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest
+    if (tokens.hyper) {
+        WithSafeSquircle {
+            Box(Modifier.fillMaxWidth().squircleSurface(color = background, cornerRadius = 16.dp)) {
+                CompositionLocalProvider(LocalContentColor provides colors.onSurface) { content() }
+            }
+        }
+    } else Surface(Modifier.fillMaxWidth(), color = background, shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.7f)), content = content)
 }
 
 private fun TableColumnAlignment.toTextAlign(): TextAlign = when (this) {

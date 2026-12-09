@@ -4,14 +4,13 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import io.github.bytejuno.thetacore.settings.AddAction
 import io.github.bytejuno.thetacore.settings.ItemAction
 import io.github.bytejuno.thetacore.settings.ItemMenu
 import io.github.bytejuno.thetacore.settings.SettingsCard
+import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsEmptyStateCard
 import androidx.compose.material3.*
@@ -29,7 +28,6 @@ import io.github.bytejuno.thetacore.settings.SettingsPage
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.settings.SettingsSwitchRow
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
-import io.github.bytejuno.thetacore.ui.theme.ThetaCheckbox
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
@@ -170,20 +168,12 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
                     ThetaTextField(editCategory, { if (it.length <= 64) editCategory = it },
                         Modifier.fillMaxWidth().testTag(MemoryUiKeys.CATEGORY), enabled = !busy, singleLine = true,
                         label = { Text(strings.get(R.string.memory_category)) })
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                            .toggleable(value = pinned, enabled = !busy, role = Role.Checkbox, onValueChange = { pinned = it }),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            ThetaCheckbox(pinned, onCheckedChange = null, enabled = !busy)
-                            Text(strings.get(R.string.memory_pinned), Modifier.weight(1f))
-                        }
-                        Text(
-                            strings.get(R.string.memory_pinned_help),
-                            Modifier.padding(start = 12.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant,
-                        )
-                    }
+                }
+                SettingsCardDivider(insetStart = 0.dp)
+                SettingsSwitchRow(strings.get(R.string.memory_pinned), pinned, { pinned = it },
+                    subtitle = strings.get(R.string.memory_pinned_help), enabled = !busy)
+                SettingsCardDivider(insetStart = 0.dp)
+                Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     error?.let { Text(strings.get(it), color = colors.error, style = MaterialTheme.typography.bodySmall) }
                     ThetaPrimaryButton(onClick = { mutate { store.save(content, storedCategory(editCategory), pinned, id = editingId) } },
                         enabled = !busy && content.isNotBlank() && editCategory.isNotBlank(),
@@ -250,33 +240,41 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
                 if (index > 0) SettingsCardDivider()
                 val block = page?.blocks?.firstOrNull { it.key == key }
                 val blockSource = remember { MutableInteractionSource() }
-                Column(Modifier.fillMaxWidth().hyperPressScale(!busy && page != null, blockSource)
+                Row(Modifier.fillMaxWidth().hyperPressScale(!busy && page != null, blockSource)
                     .clickable(interactionSource = blockSource, indication = if (tokens.hyper) null else LocalIndication.current, enabled = !busy && page != null) {
                     blockKey = key; blockText = block?.content.orEmpty(); error = null
-                }.padding(tokens.pageInset).testTag(MemoryUiKeys.BLOCK_PREFIX + key), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(blockTitle(key), style = MaterialTheme.typography.bodyLarge)
-                    Text(block?.content?.takeIf { it.isNotBlank() } ?: strings.get(R.string.memory_block_empty),
-                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }.heightIn(min = 48.dp).padding(tokens.pageInset).testTag(MemoryUiKeys.BLOCK_PREFIX + key),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(blockTitle(key), style = MaterialTheme.typography.bodyLarge)
+                        Text(block?.content?.takeIf { it.isNotBlank() } ?: strings.get(R.string.memory_block_empty),
+                            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
+                    Icon(painterResource(R.drawable.ic_settings_chevron), null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
                 }
             }
         }
         SettingsSectionTitle(strings.get(R.string.memory_maintenance))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ThetaSecondaryButton(onClick = { maintain { extractRecent?.invoke() ?: MemoryMaintenanceResult(unavailable = true) } }, enabled = !busy && page != null) {
-                Text(strings.get(R.string.memory_extract_recent))
+        SettingsCard {
+            Column(Modifier.padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThetaSecondaryButton(onClick = { maintain { extractRecent?.invoke() ?: MemoryMaintenanceResult(unavailable = true) } }, enabled = !busy && page != null) {
+                        Text(strings.get(R.string.memory_extract_recent))
+                    }
+                    ThetaSecondaryButton(onClick = { maintain { consolidate?.invoke() ?: MemoryExtractor(store).consolidateMemories() } }, enabled = !busy && page != null) {
+                        Text(strings.get(R.string.memory_consolidate))
+                    }
+                }
+                if (busy) ThetaLinearProgress(Modifier.fillMaxWidth())
+                maintenance?.let { result ->
+                    Text(when {
+                        result.failed -> strings.get(R.string.memory_maintenance_failed)
+                        result.unavailable -> strings.get(R.string.memory_maintenance_unavailable)
+                        else -> strings.get(R.string.memory_maintenance_done, result.changed)
+                    }, Modifier.testTag(MemoryUiKeys.MAINTENANCE_FEEDBACK), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
             }
-            ThetaSecondaryButton(onClick = { maintain { consolidate?.invoke() ?: MemoryExtractor(store).consolidateMemories() } }, enabled = !busy && page != null) {
-                Text(strings.get(R.string.memory_consolidate))
-            }
-        }
-        if (busy) ThetaLinearProgress(Modifier.fillMaxWidth())
-        maintenance?.let { result ->
-            Text(when {
-                result.failed -> strings.get(R.string.memory_maintenance_failed)
-                result.unavailable -> strings.get(R.string.memory_maintenance_unavailable)
-                else -> strings.get(R.string.memory_maintenance_done, result.changed)
-            }, Modifier.testTag(MemoryUiKeys.MAINTENANCE_FEEDBACK), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
         SettingsSectionTitle(strings.get(R.string.memory_episodic))
         if (!loading && !hasAnyMemories && query.isBlank() && category.isBlank() && page != null) {
@@ -298,6 +296,9 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
                 singleLine = true,
                 leadingIcon = { Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp)) },
                 label = { Text(strings.get(R.string.memory_search)) },
+                trailingIcon = if (query.isNotEmpty()) { { IconButton(onClick = { query = String(); offset = 0 }) {
+                    Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.chat_search_clear), Modifier.size(18.dp))
+                } } } else null,
             )
         }
         page?.categories?.takeIf { it.isNotEmpty() }?.let { categories ->
@@ -358,16 +359,22 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
                                 editingId = item.id; content = item.content; editCategory = displayCategory(item.category)
                                 pinned = item.pinned; error = null; editing = true
                             }.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(displayCategory(item.category), style = MaterialTheme.typography.labelLarge, color = colors.primary)
-                                Text(item.content, style = MaterialTheme.typography.bodyLarge)
-                                if (item.pinned) Text(strings.get(R.string.memory_pinned_badge), style = MaterialTheme.typography.labelSmall, color = colors.primary)
-                                Text(strings.get(R.string.memory_importance, item.importance), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-                                item.expiresAt?.let { expires ->
-                                    Text(strings.get(R.string.memory_expires_days, ((expires - System.currentTimeMillis()).coerceAtLeast(0) + 86_399_999) / 86_400_000),
-                                        style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    SettingsStatusBadge(displayCategory(item.category), positive = false)
+                                    if (item.pinned) SettingsStatusBadge(strings.get(R.string.memory_pinned_badge), positive = true)
                                 }
-                                Text(strings.get(R.string.memory_source, page?.sessionTitles?.get(item.sourceSessionId) ?: strings.get(R.string.memory_manual)),
-                                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                Text(item.content, style = MaterialTheme.typography.bodyLarge)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(strings.get(R.string.memory_source, page?.sessionTitles?.get(item.sourceSessionId) ?: strings.get(R.string.memory_manual)),
+                                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                    Text(strings.get(R.string.batch_d_metadata_separator), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                    Text(strings.get(R.string.memory_importance, item.importance), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                    item.expiresAt?.let { expires ->
+                                        Text(strings.get(R.string.batch_d_metadata_separator), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                        Text(strings.get(R.string.memory_expires_days, ((expires - System.currentTimeMillis()).coerceAtLeast(0) + 86_399_999) / 86_400_000),
+                                            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                    }
+                                }
                             }
                             ItemMenu(strings.get(R.string.item_actions, displayCategory(item.category)), listOf(
                                 ItemAction(if (item.pinned) R.string.memory_unpin else R.string.memory_pin, !busy) { mutate { store.pin(item.id, !item.pinned) } },
@@ -388,8 +395,10 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
                 if (page?.more == true) ThetaSecondaryButton(onClick = { offset += 20 }, enabled = !loading && !busy) { Text(strings.get(R.string.memory_next)) }
             }
         }
-        if ((page?.usage?.count ?: 0) > 0) TextButton(onClick = { clear = true }, enabled = !busy,
-            modifier = Modifier.fillMaxWidth()) { Text(strings.get(R.string.memory_clear), color = colors.error) }
+        if ((page?.usage?.count ?: 0) > 0) FilledTonalButton(onClick = { clear = true }, enabled = !busy,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.filledTonalButtonColors(containerColor = colors.errorContainer, contentColor = colors.onErrorContainer),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(strings.get(R.string.memory_clear)) }
     }
     if (clear || deleteId != null) ThetaDialog(
         title = strings.get(if (clear) R.string.memory_clear else R.string.memory_delete),

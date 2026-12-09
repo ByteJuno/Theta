@@ -11,7 +11,6 @@ import io.github.bytejuno.thetacore.chat.rememberChatPersonaSelection
 import io.github.bytejuno.thetacore.plugin.PluginPromptData
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
-import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -93,7 +92,8 @@ internal fun PersonaSettingsContent(state: io.github.bytejuno.thetacore.chat.Cha
                 SettingsCardDivider()
                 SettingsRadioRow(
                     label = item.name,
-                    subtitle = item.id,
+                    subtitle = item.systemPrompt.lineSequence().firstOrNull { it.isNotBlank() }
+                        ?.take(160) ?: strings.get(R.string.chat_persona_next_run),
                     selected = state.selection.id == item.id,
                     enabled = enabled && !state.busy,
                     onClick = { select(item.id) },
@@ -130,8 +130,9 @@ internal fun PersonaSettingsContent(state: io.github.bytejuno.thetacore.chat.Cha
         }
         SettingsHintText(strings.get(R.string.settings_skills_detail))
         if (onPlugins != null) {
-            ThetaSecondaryButton(onClick = onPlugins) {
-                Text(strings.get(R.string.settings_open_extensions))
+            SettingsCard {
+                SettingsLink(strings.get(R.string.settings_open_extensions),
+                    summary = strings.get(R.string.settings_skills_detail), onClick = onPlugins)
             }
         }
     }

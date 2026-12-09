@@ -1,0 +1,177 @@
+package io.github.bytejuno.thetacore.provider
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.agent.provider.openai.*
+import io.github.bytejuno.thetacore.plugin.ProviderTemplateProtocol
+import io.github.bytejuno.thetacore.settings.*
+import io.github.bytejuno.thetacore.uiStrings
+import io.github.bytejuno.thetacore.ui.theme.*
+import kotlinx.coroutines.*
+import top.yukonga.miuix.kmp.utils.overScrollVertical
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ModelEditSheet(original: EnabledModel, protocol: String, providerName: String, endpoint: String,
+    defaults: OpenAiChatConfig.Compat, enabled: Boolean, canProbe: Boolean,
+    probe: suspend (EnabledModel) -> ModelProbeResult, close: () -> Unit, save: (EnabledModel) -> Unit, remove: () -> Unit) {
+    val strings = uiStrings()
+    val hyper = LocalThetaThemeTokens.current.hyper
+    val scope = rememberCoroutineScope()
+    var model by remember(original.modelId) { mutableStateOf(original) }
+    var alias by remember { mutableStateOf(original.alias.orEmpty()) }
+    var context by remember { mutableStateOf(original.contextWindow?.toString().orEmpty()) }
+    var output by remember { mutableStateOf(original.parameters.maxOutputTokens?.toString().orEmpty()) }
+    var generation by remember { mutableStateOf(ModelGenerationDraft.from(original)) }
+    var expanded by remember { mutableStateOf(false) }
+    var nativeValid by remember { mutableStateOf(true) }
+    var probing by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<ModelProbeResult?>(null) }
+    val aliasValid = alias.isBlank() || validProfileDisplayName(alias)
+    val contextValid = validContextDraft(context)
+    val outputValid = isNativeProtocol(protocol) || validOutputDraft(output)
+    val candidate = if (aliasValid && contextValid && outputValid && nativeValid) generation.resolved(model, protocol)?.copy(
+        alias = alias.takeIf { it.isNotBlank() }, contextWindow = context.toIntOrNull(),
+    ) else null
+    val editable = enabled && !probing
+    LaunchedEffect(model, alias, context, output, generation) { result = null }
+    ThetaBottomSheet(onDismissRequest = close, skipPartiallyExpanded = true) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f, fill = false).then(if (hyper) Modifier.overScrollVertical() else Modifier)
+                .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LlmBrandBadge(resolveModelBrand(model.modelId, model.label, providerName, endpoint, protocol), size = 32.dp)
+                    Column {
+                        Text(strings.get(R.string.model_edit_title), style = MaterialTheme.typography.titleLarge)
+                        Text(model.modelId, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                ThetaTextField(alias, { alias = it }, enabled = editable, isError = !aliasValid, modifier = Modifier.fillMaxWidth(),
+                    label = { Text(strings.get(R.string.providers_alias)) })
+                if (!isNativeProtocol(protocol)) {
+                    ProviderCheck(strings.get(R.string.providers_chat_use), model.chat, editable && (model.image || !model.chat)) { model = model.copy(chat = it) }
+                    ProviderCheck(strings.get(R.string.providers_image_use), model.image, editable && (model.chat || !model.image)) { model = model.copy(image = it) }
+                }
+                ThetaTextField(context, { context = it }, enabled = editable, isError = !contextValid, singleLine = true,
+                    modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    label = { Text(strings.get(R.string.model_context_window)) },
+                    supportingText = { Text(strings.get(R.string.model_context_window_hint)) })
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    contextPresets.forEach { (label, tokens) ->
+                        ThetaFilterChip(context.toIntOrNull() == tokens, { context = tokens.toString() }, strings.get(label), enabled = editable)
+                    }
+                }
+                when (protocol) {
+                    ProviderTemplateProtocol.ANTHROPIC.wire -> AnthropicModelOptions(model, editable, { model = it }, { nativeValid = it })
+                    ProviderTemplateProtocol.GEMINI.wire -> GeminiModelOptions(model, editable, { model = it }, { nativeValid = it })
+                    else -> {
+                        ThetaTextField(output, { value ->
+                            output = value
+                            if (validOutputDraft(value)) model = model.copy(parameters = anthropicParameters(model.parameters, maxTokens = value.toIntOrNull()))
+                        }, enabled = editable, isError = !outputValid, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), label = { Text(strings.get(R.string.model_max_output_tokens)) })
+                        Text(strings.get(R.string.anthropic_effort), style = MaterialTheme.typography.titleSmall)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AnthropicEffort.entries.forEach { effort ->
+                                ThetaFilterChip(model.parameters.reasoningLevel == effort.wire, { model = model.withSelectedReasoningLevel(effort.wire) },
+                                    strings.get(effort.label), enabled = editable)
+                            }
+                        }
+                    }
+                }
+                ProviderExpandRow(strings.get(R.string.model_generation_parameters), expanded, editable) { expanded = !expanded }
+                ThetaExpandable(expanded, spacing = 8.dp) {
+                    ModelGenerationFields(generation, protocol, editable) { generation = it }
+                    if (hasCompatOptions(protocol)) {
+                        ProviderCheck(strings.get(R.string.providers_override), model.compat != null, editable) { model = model.copy(compat = if (it) defaults else null) }
+                        model.compat?.let { compat ->
+                            if (protocol == ProviderTemplateProtocol.OPENAI_CHAT.wire) ProviderCompat(compat, editable) { model = model.copy(compat = it) }
+                            else ResponsesCompat(compat, editable) { model = model.copy(compat = it) }
+                        }
+                    }
+                }
+                ThetaSecondaryButton(enabled = editable && canProbe && candidate != null, onClick = {
+                    val draft = candidate ?: return@ThetaSecondaryButton
+                    probing = true; result = null
+                    scope.launch {
+                        try { result = withContext(Dispatchers.IO) { probe(draft) } }
+                        catch (cancelled: CancellationException) { throw cancelled }
+                        catch (_: Exception) { result = failedProbeResult() }
+                        finally { probing = false }
+                    }
+                }) { Text(strings.get(if (probing) R.string.model_probe_testing else R.string.model_probe_test)) }
+                result?.let { ProbeResultCard(it) }
+                TextButton(enabled = editable, onClick = remove, modifier = Modifier.heightIn(min = 48.dp),
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+                    Text(strings.get(R.string.providers_remove_model))
+                }
+            }
+            ThetaTonalButton(enabled = editable && candidate != null, onClick = { candidate?.let(save) },
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) { Text(strings.get(R.string.chat_save)) }
+        }
+    }
+}
+
+@Composable
+private fun ModelGenerationFields(value: ModelGenerationDraft, protocol: String, enabled: Boolean, change: (ModelGenerationDraft) -> Unit) {
+    val strings = uiStrings()
+    val temperatureMax = if (protocol == ProviderTemplateProtocol.ANTHROPIC.wire) 1.0 else 2.0
+    ThetaTextField(value.temperature, { change(value.copy(temperature = it)) }, enabled = enabled,
+        isError = !validDecimalDraft(value.temperature, temperatureMax), singleLine = true, modifier = Modifier.fillMaxWidth(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), label = { Text(strings.get(R.string.model_temperature)) })
+    ThetaTextField(value.topP, { change(value.copy(topP = it)) }, enabled = enabled, isError = !validDecimalDraft(value.topP, 1.0),
+        singleLine = true, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        label = { Text(strings.get(R.string.model_top_p)) })
+    ProviderCheck(strings.get(R.string.model_parallel_tool_calls), value.parallel == true, enabled) { change(value.copy(parallel = it)) }
+    if (protocol != ProviderTemplateProtocol.OPENAI_RESPONSES.wire) ThetaTextField(value.stops, { change(value.copy(stops = it)) },
+        enabled = enabled, isError = !validStops(value.stops), minLines = 2, maxLines = 5, modifier = Modifier.fillMaxWidth(),
+        label = { Text(strings.get(R.string.model_stop_sequences)) }, supportingText = { Text(strings.get(R.string.model_stop_sequences_hint)) })
+    ThetaTextField(value.levels, { change(value.copy(levels = it)) }, enabled = enabled, isError = !validLevels(value.levels),
+        modifier = Modifier.fillMaxWidth(), label = { Text(strings.get(R.string.model_reasoning_levels)) },
+        supportingText = { Text(strings.get(R.string.model_reasoning_levels_hint)) })
+    ThetaTextField(value.system, { change(value.copy(system = it)) }, enabled = enabled, isError = value.system.length > MAX_SYSTEM_PROMPT_CHARS,
+        minLines = 2, maxLines = 6, modifier = Modifier.fillMaxWidth(), label = { Text(strings.get(R.string.chat_system_prompt)) })
+    val validJson = validExtraBodyDraft(value.extra)
+    ThetaTextField(value.extra, { change(value.copy(extra = it)) }, enabled = enabled, isError = !validJson, minLines = 2, maxLines = 6,
+        modifier = Modifier.fillMaxWidth(), label = { Text(strings.get(R.string.model_extra_body_json)) },
+        supportingText = { Text(strings.get(if (validJson) R.string.model_extra_body_hint else R.string.model_invalid_json)) })
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ResponsesCompat(value: OpenAiChatConfig.Compat, enabled: Boolean, change: (OpenAiChatConfig.Compat) -> Unit) {
+    val strings = uiStrings()
+    ProviderCheck(strings.get(R.string.chat_compat_image_input), value.supportsImageInput, enabled) { change(value.withCapabilities(images = it)) }
+    Text(strings.get(R.string.providers_schema))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SchemaProfile.entries.forEach { schema ->
+            ThetaFilterChip(value.schemaProfile == schema, { change(value.withCapabilities(schema = schema)) }, strings.get(schema.label), enabled = enabled)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ProbeResultCard(result: ModelProbeResult) {
+    val strings = uiStrings()
+    SettingsCard {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(R.string.model_probe_text to result.text, R.string.model_probe_tools to result.tools, R.string.model_probe_vision to result.vision).forEach { (label, status) ->
+                    SettingsStatusBadge(strings.get(R.string.model_probe_badge, strings.get(label), strings.get(status.label)), status == ProbeStatus.PASS)
+                }
+            }
+            Text(strings.get(R.string.model_probe_latency, result.latencyMs), style = MaterialTheme.typography.bodySmall)
+            result.errorMessage?.let { Text(strings.get(probeErrorLabel(it)), color = MaterialTheme.colorScheme.error) }
+        }
+    }
+}

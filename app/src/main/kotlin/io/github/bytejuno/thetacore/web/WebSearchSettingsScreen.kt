@@ -9,6 +9,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.VisualTransformation
+import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
@@ -40,6 +43,7 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
     var endpoint by remember { mutableStateOf("") }
     // Never persist an API key in saved instance state or display an existing key in cleartext.
     var key by remember { mutableStateOf("") }
+    var keyVisible by remember { mutableStateOf(false) }
     var original by remember { mutableStateOf<WebSearchSettings?>(null) }
     var notice by remember { mutableStateOf<Int?>(null) }
     var confirmReplace by remember { mutableStateOf(false) }
@@ -96,6 +100,7 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
                 )
             }
         }
+        SettingsSectionTitle(strings.get(R.string.batch_d_web_backend))
         SettingsCard {
             SearchBackend.entries.forEachIndexed { index, option ->
                 SettingsRadioRow(
@@ -118,6 +123,7 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
                 if (index < SearchBackend.entries.lastIndex) SettingsCardDivider()
             }
         }
+        SettingsSectionTitle(strings.get(R.string.batch_d_web_configuration))
         SettingsCard {
             Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (backend == SearchBackend.DUCKDUCKGO) Text(
@@ -136,7 +142,7 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
                             Text(strings.get(R.string.system_settings_search_endpoint_example))
                         }
                     },
-                    singleLine = false,
+                    singleLine = true,
                 )
                 else ThetaTextField(
                     value = key,
@@ -144,7 +150,11 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
                     enabled = !busy && !loading,
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text(strings.get(R.string.web_key)) },
-                    visualTransformation = PasswordVisualTransformation(),
+                    visualTransformation = if (keyVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = { IconButton(onClick = { keyVisible = !keyVisible }) {
+                        Icon(painterResource(if (keyVisible) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
+                            strings.get(if (keyVisible) R.string.provider_key_hide else R.string.provider_key_show))
+                    } },
                     supportingText = {
                         Text(strings.get(if (original?.backend == backend && !unreadable) R.string.web_keep_key else R.string.web_key_hint))
                     },
@@ -168,7 +178,7 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
                         cornerRadius = 14.dp,
                     ) { Text(strings.get(R.string.web_save)) }
                     TextButton(
-                        enabled = !busy && !loading && (original != null || unreadable),
+                        enabled = (original != null || unreadable) && !busy && !loading,
                         onClick = { confirmClear = true },
                         shape = RoundedCornerShape(14.dp),
                     ) { Text(strings.get(R.string.web_restore_default)) }

@@ -1,13 +1,14 @@
 package io.github.bytejuno.thetacore.ui.plugins
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import io.github.bytejuno.thetacore.settings.SettingsCardDivider
+import io.github.bytejuno.thetacore.ui.theme.ThetaConfirmDialog
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -31,6 +32,18 @@ internal fun ScriptPluginsSection(
     if (entries.isEmpty()) return
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
+    var deleting by remember { mutableStateOf<ManagedScriptEntry?>(null) }
+    deleting?.let { entry ->
+        ThetaConfirmDialog(
+            title = strings.get(R.string.batch_d_script_delete_title),
+            message = strings.get(R.string.batch_d_script_delete_message, entry.name),
+            confirmLabel = strings.get(R.string.script_plugins_delete),
+            dismissLabel = strings.get(R.string.cancel),
+            destructive = true,
+            onConfirm = { deleting = null; onDelete(entry) },
+            onDismiss = { deleting = null },
+        )
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -43,33 +56,8 @@ internal fun ScriptPluginsSection(
     }
     entries.forEach { entry ->
         PluginCard {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = entry.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = entry.toolKey,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                PluginBadge(
-                    strings.get(
-                        if (entry.isZipPackage) R.string.script_plugins_kind_zip
-                        else R.string.script_plugins_kind_local,
-                    ),
-                )
-            }
+            PluginPackageHeading(entry.name, entry.toolKey)
+            PluginBadge(strings.get(if (entry.isZipPackage) R.string.script_plugins_kind_zip else R.string.script_plugins_kind_local))
             if (entry.description.isNotBlank()) {
                 Text(
                     text = entry.description,
@@ -84,6 +72,7 @@ internal fun ScriptPluginsSection(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+            SettingsCardDivider(insetStart = 0.dp)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -96,7 +85,7 @@ internal fun ScriptPluginsSection(
                         ),
                     )
                 }
-                TextButton(onClick = { onDelete(entry) }) {
+                TextButton(onClick = { deleting = entry }) {
                     Text(
                         strings.get(R.string.script_plugins_delete),
                         color = colors.error,

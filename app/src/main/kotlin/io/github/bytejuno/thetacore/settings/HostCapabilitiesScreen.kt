@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.settings
 
+import io.github.bytejuno.thetacore.ui.theme.ThetaConfirmDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -70,6 +71,8 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
     var selfTestResult by remember(linuxState.installed, linuxState.runtimeMode, linuxState.prootPath) {
         mutableStateOf<String?>(null)
     }
+    var confirmRemoveLinux by remember { mutableStateOf(false) }
+    val shaInvalid = prootSha256.isNotEmpty() && !isValidProotSha256(prootSha256.trim())
     var linuxActionBusy by remember { mutableStateOf(false) }
     var linuxActionError by remember { mutableStateOf<String?>(null) }
     val linuxControlsEnabled = !linuxActionBusy && !linuxState.installing
@@ -103,11 +106,31 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
         recheckRoot()
     }
 
+    val effectiveMode = when (linuxState.runtimeMode) {
+        LinuxRuntimeMode.ROOT_CHROOT -> LinuxRuntimeMode.ROOT_CHROOT
+        LinuxRuntimeMode.NO_ROOT_PROOT -> LinuxRuntimeMode.NO_ROOT_PROOT
+        LinuxRuntimeMode.AUTO -> if (rootReady == true) LinuxRuntimeMode.ROOT_CHROOT else LinuxRuntimeMode.NO_ROOT_PROOT
+    }
+    if (confirmRemoveLinux) ThetaConfirmDialog(
+        title = strings.get(R.string.host_cap_linux_remove),
+        message = strings.get(R.string.host_cap_linux_remove_confirm),
+        confirmLabel = strings.get(R.string.host_cap_linux_remove),
+        dismissLabel = strings.get(R.string.cancel),
+        confirmEnabled = linuxControlsEnabled && linuxState.installed,
+        destructive = true,
+        onConfirm = {
+            confirmRemoveLinux = false
+            if (linuxControlsEnabled && linuxState.installed) {
+                selfTestResult = null
+                runLinuxAction { terminalRuntime.linuxEnvironment.remove() }
+            }
+        },
+        onDismiss = { confirmRemoveLinux = false },
+    )
     SettingsPage(strings.get(R.string.host_cap_title), back) {
-        // 1. Shared Workspace Card
+        SettingsSectionTitle(strings.get(R.string.host_cap_workspace_title))
         SettingsCard {
             Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(strings.get(R.string.host_cap_workspace_title), style = MaterialTheme.typography.titleMedium)
                 Text(
                     strings.get(R.string.host_cap_workspace_desc),
                     style = MaterialTheme.typography.bodySmall,
@@ -131,7 +154,7 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ThetaPrimaryButton(onClick = {
+                    ThetaSecondaryButton(onClick = {
                         runCatching { workspaceManager.setCustomRoot(customWorkspaceInput) }
                             .onFailure { workspaceError = it.message }
                     }) { Text(strings.get(R.string.host_cap_workspace_save)) }
@@ -145,13 +168,8 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
             }
         }
 
-        // 2. Local Terminal & On-Demand Linux Environment Card
+        SettingsSectionTitle(strings.get(R.string.host_cap_runtime_mode_title))
         SettingsCard {
-            val effectiveMode = when (linuxState.runtimeMode) {
-                LinuxRuntimeMode.ROOT_CHROOT -> LinuxRuntimeMode.ROOT_CHROOT
-                LinuxRuntimeMode.NO_ROOT_PROOT -> LinuxRuntimeMode.NO_ROOT_PROOT
-                LinuxRuntimeMode.AUTO -> if (rootReady == true) LinuxRuntimeMode.ROOT_CHROOT else LinuxRuntimeMode.NO_ROOT_PROOT
-            }
             Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 PermissionStatusHeading(
                     strings.get(R.string.host_cap_linux_title),
@@ -163,7 +181,6 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Text(strings.get(R.string.host_cap_runtime_mode_title), style = MaterialTheme.typography.titleSmall)
             }
             SettingsCardDivider(insetStart = 0.dp)
             SettingsRadioRow(
@@ -193,19 +210,6 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
             SettingsCardDivider(insetStart = 0.dp)
             if (effectiveMode == LinuxRuntimeMode.ROOT_CHROOT) {
                 Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        strings.get(when {
-                            rootProbing -> R.string.host_cap_runtime_root_probing
-                            rootReady == true -> R.string.host_cap_root_context_ready
-                            else -> R.string.host_cap_root_context_missing
-                        }),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = when {
-                            rootProbing -> MaterialTheme.colorScheme.onSurfaceVariant
-                            rootReady == true -> MaterialTheme.colorScheme.primary
-                            else -> MaterialTheme.colorScheme.error
-                        },
-                    )
                     ThetaSecondaryButton(enabled = !rootProbing, onClick = {
                         scope.launch { recheckRoot() }
                     }) { Text(strings.get(R.string.host_cap_root_recheck)) }
@@ -260,6 +264,8 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
                         )
                         ThetaTextField(
                             value = prootSha256,
+                            isError = shaInvalid,
+                            supportingText = if (shaInvalid) ({ Text(strings.get(R.string.host_cap_sha256_invalid)) }) else null,
                             onValueChange = { prootSha256 = it },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
@@ -286,10 +292,9 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
                     )
                 }
             }
-            SettingsCardDivider(insetStart = 0.dp)
-            Text(strings.get(R.string.host_cap_linux_profile_title), Modifier.padding(tokens.pageInset),
-                style = MaterialTheme.typography.titleSmall)
-            SettingsCardDivider(insetStart = 0.dp)
+        }
+        SettingsSectionTitle(strings.get(R.string.host_cap_distribution_install_title))
+        SettingsCard {
             DEFAULT_LINUX_PROFILES.forEachIndexed { index, profile ->
                 if (index > 0) SettingsCardDivider()
                 SettingsRadioRow(
@@ -344,13 +349,16 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
                     if (linuxState.installed) {
                         ThetaSecondaryButton(
                             enabled = linuxControlsEnabled,
-                            onClick = { runLinuxAction { terminalRuntime.linuxEnvironment.remove() } },
-                        ) { Text(strings.get(R.string.host_cap_linux_remove)) }
+                            onClick = { confirmRemoveLinux = true },
+                        ) { Text(strings.get(R.string.host_cap_linux_remove),
+                            color = MaterialTheme.colorScheme.error.copy(alpha = if (linuxControlsEnabled) 1f else 0.38f)) }
                     }
                 }
             }
+        }
+        SettingsSectionTitle(strings.get(R.string.host_cap_tools_test_title))
+        SettingsCard {
             if (linuxState.installed) {
-                SettingsCardDivider(insetStart = 0.dp)
                 Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         strings.get(R.string.host_cap_linux_tools, linuxState.availableTools.sorted().joinToString()
@@ -375,11 +383,11 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
                         }
                     }) { Text(strings.get(R.string.host_cap_linux_self_test)) }
                     selfTestResult?.let {
-                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        SettingsCodeBlock(it)
                     }
                 }
+                SettingsCardDivider(insetStart = 0.dp)
             }
-            SettingsCardDivider(insetStart = 0.dp)
             Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     strings.get(R.string.host_cap_terminal_sessions, activeSessions),
@@ -402,10 +410,9 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
             }
         }
 
-        // 3. Built-In Shared Browser Card
+        SettingsSectionTitle(strings.get(R.string.host_cap_browser_title))
         SettingsCard {
             Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(strings.get(R.string.host_cap_browser_title), style = MaterialTheme.typography.titleMedium)
                 Text(
                     strings.get(R.string.host_cap_browser_desc),
                     style = MaterialTheme.typography.bodySmall,
@@ -418,7 +425,7 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
                     ),
                     style = MaterialTheme.typography.bodySmall,
                 )
-                ThetaPrimaryButton(
+                ThetaSecondaryButton(
                     enabled = !browserState.recoverySuspended,
                     onClick = {
                         scope.launch {

@@ -114,6 +114,11 @@ private fun SettingsGroup(title: Int, entries: List<SettingsEntry>, navigate: (S
             }
             else -> null
         }
-        SettingsLink(strings.get(label), resolvedSummary ?: summaries[destination], icon) { navigate(destination) }
+        SettingsLink(
+            title = strings.get(label),
+            summary = (resolvedSummary ?: summaries[destination])?.takeIf { it.isNotBlank() },
+            icon = icon,
+            onClick = { navigate(destination) },
+        )
     }
 }

@@ -8,12 +8,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.Alignment
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.root.RootRuntime
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
-import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
+import io.github.bytejuno.thetacore.settings.SettingsSwitchRow
+import io.github.bytejuno.thetacore.settings.SettingsCardDivider
+import io.github.bytejuno.thetacore.settings.PermissionStatusHeading
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.launch
 
@@ -61,10 +63,10 @@ internal fun VirtualDisplayContent(enabled: Boolean, state: VirtualDisplayState,
     rootRecheckReady: Boolean = false) {
     val strings = uiStrings()
     val label = strings.get(R.string.virtual_display_prefer)
+    val tokens = LocalThetaThemeTokens.current
     SettingsCard {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(strings.get(R.string.virtual_display_title), style = MaterialTheme.typography.titleMedium)
-            Text(when {
+        Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            PermissionStatusHeading(strings.get(R.string.virtual_display_title), when {
                 state.closing -> strings.get(R.string.virtual_display_closing)
                 state.displayId != null -> strings.get(R.string.virtual_display_running, state.displayId)
                 !enabled -> strings.get(R.string.virtual_display_disabled)
@@ -72,12 +74,14 @@ internal fun VirtualDisplayContent(enabled: Boolean, state: VirtualDisplayState,
                 !root && rootRecheckReady -> strings.get(R.string.virtual_display_root_recheck_ready)
                 !root -> strings.get(R.string.virtual_display_failed)
                 else -> strings.get(R.string.virtual_display_ready)
-            }, style = MaterialTheme.typography.bodyMedium)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                ThetaSwitch(enabled, change, enabled = !saving && !state.closing,
-                    modifier = Modifier.semantics { contentDescription = label })
-            }
+            }, ready = enabled && !state.closing && state.failure == null && (state.displayId != null || root))
+        }
+        SettingsCardDivider(insetStart = 0.dp)
+        SettingsSwitchRow(title = label, checked = enabled, onCheckedChange = change,
+            enabled = !saving && !state.closing,
+            switchModifier = Modifier.semantics { contentDescription = label })
+        SettingsCardDivider(insetStart = 0.dp)
+        Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (state.failure == VIRTUAL_RESTRICTED_BY_OS) Text(strings.get(R.string.virtual_restricted), color = MaterialTheme.colorScheme.error)
             Text(strings.get(R.string.virtual_shizuku_permission), style = MaterialTheme.typography.bodySmall)
             Text(strings.get(R.string.virtual_display_secure), style = MaterialTheme.typography.bodySmall)

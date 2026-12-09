@@ -9,7 +9,6 @@ import io.github.bytejuno.thetacore.settings.SettingsRadioRow
 import io.github.bytejuno.thetacore.settings.SettingsSwitchRow
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.ui.theme.ThetaConfirmDialog
-import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -17,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.painterResource
 import io.github.bytejuno.thetacore.settings.SettingsPage
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
@@ -79,13 +79,13 @@ internal fun ToolApprovalDialog(host: ThetaApplication, onClose: () -> Unit) {
     SettingsPage(
         onBack = onClose, canGoBack = !busy,
         title = strings.get(R.string.tool_rules_title),
+        headerAction = { TextButton(onClick = { update() }, enabled = !busy) { Text(strings.get(R.string.tool_rules_refresh)) } },
         content = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(strings.get(R.string.tool_rules_explanation), style = MaterialTheme.typography.bodySmall)
                 if (busy) ThetaLinearProgress(Modifier.fillMaxWidth())
                 if (error || saved.rulesUnavailable) Text(strings.get(R.string.tool_rules_failed), color = MaterialTheme.colorScheme.error)
                 if (completed) Text(strings.get(R.string.tool_rules_saved))
-                TextButton(onClick = { update() }, enabled = !busy) { Text(strings.get(R.string.tool_rules_refresh)) }
                 snapshot?.let { data ->
                     ToolRulesContent(data, saved, busy, revoke = { key ->
                         update { service ->
@@ -136,6 +136,10 @@ internal fun ToolRulesContent(data: ToolApprovalSnapshot, saved: ChatApprovalSet
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,
         label = { Text(strings.get(R.string.tool_rules_search)) },
+        leadingIcon = { Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp)) },
+        trailingIcon = if (search.isNotEmpty()) { { IconButton(onClick = { search = String() }) {
+            Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.chat_search_clear), Modifier.size(18.dp))
+        } } } else null,
     )
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ToolRuleFilter.entries.forEach { option ->
@@ -167,12 +171,12 @@ internal fun ToolRulesContent(data: ToolApprovalSnapshot, saved: ChatApprovalSet
                         strings.get(riskLabel(grants.maxOf { it.risk })), key.second.take(12)))
                     TextButton(enabled = !busy && !saved.rulesUnavailable, onClick = {
                         revoke(key)
-                    }) { Text(strings.get(R.string.tool_rules_revoke)) }
+                    }) { Text(strings.get(R.string.tool_rules_revoke), color = colors.error) }
                 }
             }
         }
         if (data.hasRevocableGrants) TextButton(enabled = !busy && !saved.rulesUnavailable, onClick = { confirmRevokeAll = true }) {
-            Text(strings.get(R.string.tool_rules_revoke_all))
+            Text(strings.get(R.string.tool_rules_revoke_all), color = colors.error)
         }
         if (confirmRevokeAll && data.hasRevocableGrants && !saved.rulesUnavailable) {
             ThetaConfirmDialog(
@@ -243,18 +247,21 @@ internal fun ToolRulesContent(data: ToolApprovalSnapshot, saved: ChatApprovalSet
                 SettingsStatusBadge(strings.get(riskLabel(effectiveRisk)), positive = false)
                 ThetaExpandChevron(expandedTool == tool.toolKey)
             }
-            ThetaExpandable(expandedTool == tool.toolKey) { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(tool.toolKey, style = MaterialTheme.typography.bodySmall)
-                Text(strings.get(R.string.tool_rules_declared, strings.get(riskLabel(tool.declaredRisk))))
+            if (expandedTool == tool.toolKey) {
+                SettingsCardDivider(insetStart = 0.dp)
+                Text(strings.get(R.string.tool_rules_declared, strings.get(riskLabel(tool.declaredRisk))),
+                    Modifier.padding(horizontal = 16.dp, vertical = 10.dp), color = colors.onSurfaceVariant)
                 SettingsSwitchRow(strings.get(R.string.tool_rules_deny), checked = tool.toolKey in saved.deniedTools,
                     enabled = !busy && !saved.rulesUnavailable, onCheckedChange = { deny(tool.toolKey, it) })
-                SettingsCardDivider()
+                SettingsCardDivider(insetStart = 0.dp)
                 SettingsSwitchRow(strings.get(R.string.open_autonomy_tool_ask), checked = askBeforeRun,
                     enabled = !busy && !saved.rulesUnavailable, onCheckedChange = { ask(tool.toolKey, it) })
-                Text(strings.get(R.string.tool_rules_minimum_risk), style = MaterialTheme.typography.labelLarge)
+                SettingsCardDivider(insetStart = 0.dp)
+                Text(strings.get(R.string.tool_rules_minimum_risk), Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    style = MaterialTheme.typography.labelLarge)
                 val choices = listOf<Risk?>(null) + Risk.entries.filter { it >= tool.declaredRisk }
                 choices.forEachIndexed { index, risk ->
-                    if (index > 0) SettingsCardDivider()
+                    if (index > 0) SettingsCardDivider(insetStart = 0.dp)
                     SettingsRadioRow(
                         label = strings.get(risk?.let(::riskLabel) ?: R.string.tool_rules_default),
                         selected = saved.riskOverrides[tool.toolKey] == risk,
@@ -262,7 +269,7 @@ internal fun ToolRulesContent(data: ToolApprovalSnapshot, saved: ChatApprovalSet
                         onClick = { setRisk(tool.toolKey, risk) },
                     )
                 }
-            } }
+            }
         }
     }
 }

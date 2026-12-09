@@ -35,6 +35,8 @@ import io.github.bytejuno.thetacore.settings.SettingsPage
 import io.github.bytejuno.thetacore.settings.SettingsRadioRow
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.settings.SettingsSwitchRow
+import io.github.bytejuno.thetacore.settings.SettingsLink
+import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
@@ -226,21 +228,15 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
             var assistantSettingsFailed by remember { mutableStateOf(false) }
             SettingsSectionTitle(strings.get(R.string.wakeup_settings_section))
             SettingsCard {
-                Column(
-                    Modifier.fillMaxWidth().padding(horizontal = tokens.pageInset, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ThetaSecondaryButton(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = { assistantSettingsFailed = !openDefaultAssistantSettings(context) },
-                    ) {
-                        Text(strings.get(R.string.voice_default_assistant_settings))
-                    }
-                    if (assistantSettingsFailed) Text(
-                        strings.get(R.string.voice_default_assistant_settings_unavailable),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
+                SettingsLink(
+                    title = strings.get(R.string.voice_default_assistant_settings),
+                    summary = null,
+                    onClick = { assistantSettingsFailed = !openDefaultAssistantSettings(context) },
+                )
+                if (assistantSettingsFailed) {
+                    Text(strings.get(R.string.voice_default_assistant_settings_unavailable),
+                        Modifier.fillMaxWidth().padding(horizontal = tokens.pageInset, vertical = 10.dp),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
                 SettingsCardDivider()
                 Text(
@@ -274,10 +270,9 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
                     Modifier.fillMaxWidth().padding(horizontal = tokens.pageInset, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
+                    SettingsStatusBadge(
                         strings.get(if (micGranted) R.string.voice_mic_status_granted else R.string.voice_mic_status_denied),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (micGranted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        positive = micGranted,
                     )
                     if (!micGranted) {
                         ThetaSecondaryButton(onClick = { requestMic.launch(Manifest.permission.RECORD_AUDIO) }) {

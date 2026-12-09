@@ -1,5 +1,11 @@
 package io.github.bytejuno.thetacore.settings
 
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
@@ -27,7 +33,6 @@ import io.github.bytejuno.thetacore.remote.RemoteControlRuntime
 import io.github.bytejuno.thetacore.remote.RemoteControlUiState
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
-import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.uiStrings
 
 @Composable
@@ -64,10 +69,15 @@ internal fun RemoteControlSettingsContent(
     val strings = uiStrings()
     val tokens = LocalThetaThemeTokens.current
     val cfg = state.config
+    var tokenVisible by remember { mutableStateOf(false) }
+    var passphraseVisible by remember { mutableStateOf(false) }
 
     var portText by remember(cfg.port) { mutableStateOf(cfg.port.toString()) }
     var tokenText by remember(cfg.bearerToken) { mutableStateOf(cfg.bearerToken) }
     var passphraseText by remember(cfg.intentPassphrase) { mutableStateOf(cfg.intentPassphrase) }
+
+    val parsedPort = portText.trim().toIntOrNull()
+    val portInvalid = parsedPort == null || parsedPort !in 1024..65535
 
     SettingsPage(strings.get(R.string.remote_ctrl_title), back) {
         if (state.recoverySuspended) {
@@ -102,52 +112,62 @@ internal fun RemoteControlSettingsContent(
                 checked = cfg.httpEnabled,
                 onCheckedChange = { enabled -> onUpdate { it.copy(httpEnabled = enabled) } },
             )
-            SettingsCardDivider()
-            SettingsSwitchRow(
-                title = strings.get(R.string.remote_ctrl_bind_lan_label),
-                subtitle = strings.get(if (cfg.bindLan) R.string.remote_ctrl_bind_lan_on else R.string.remote_ctrl_bind_lan_off),
-                checked = cfg.bindLan,
-                onCheckedChange = { lan -> onUpdate { it.copy(bindLan = lan) } },
-            )
-            SettingsCardDivider(insetStart = 0.dp)
-            Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                state.lanIp?.let { ip ->
-                    Text(
-                        strings.get(R.string.remote_ctrl_lan_ip, ip),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
+            ThetaExpandable(cfg.httpEnabled) {
+                SettingsCardDivider()
+                SettingsSwitchRow(
+                    title = strings.get(R.string.remote_ctrl_bind_lan_label),
+                    subtitle = strings.get(if (cfg.bindLan) R.string.remote_ctrl_bind_lan_on else R.string.remote_ctrl_bind_lan_off),
+                    checked = cfg.bindLan,
+                    onCheckedChange = { lan -> onUpdate { it.copy(bindLan = lan) } },
+                )
+                SettingsCardDivider(insetStart = 0.dp)
+                Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    state.lanIp?.let { ip ->
+                        Text(
+                            strings.get(R.string.remote_ctrl_lan_ip, ip),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    SettingsCodeBlock(
+                        text = strings.get(R.string.remote_ctrl_mcp_url, state.mcpUrl),
+                        copyLabel = strings.get(if (copiedNotice) R.string.remote_ctrl_mcp_copied else R.string.remote_ctrl_copy_mcp),
+                        onCopy = { onCopyMcpUrl(state.mcpUrl) },
                     )
+                    ThetaTextField(
+                        value = portText,
+                        isError = portInvalid,
+                        supportingText = if (portInvalid) ({ Text(strings.get(R.string.remote_ctrl_port_invalid)) }) else null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        onValueChange = { portText = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text(strings.get(R.string.remote_ctrl_port_label)) },
+                    )
+                    ThetaTextField(
+                        value = tokenText,
+                        visualTransformation = if (tokenVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        trailingIcon = {
+                            IconButton(onClick = { tokenVisible = !tokenVisible }) {
+                                Icon(painterResource(if (tokenVisible) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
+                                    strings.get(if (tokenVisible) R.string.remote_ctrl_hide_token else R.string.remote_ctrl_show_token))
+                            }
+                        },
+                        onValueChange = { tokenText = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text(strings.get(R.string.remote_ctrl_token_label)) },
+                        placeholder = { Text(strings.get(R.string.remote_ctrl_token_placeholder)) },
+                    )
+                    state.lastError?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                    ThetaPrimaryButton(modifier = Modifier.fillMaxWidth(), enabled = !portInvalid, onClick = {
+                        val validPort = portText.trim().toIntOrNull()?.takeIf { it in 1024..65535 }
+                        if (validPort != null) onUpdate { it.copy(port = validPort, bearerToken = tokenText.trim()) }
+                    }) { Text(strings.get(R.string.remote_ctrl_save_http)) }
                 }
-                Text(
-                    strings.get(R.string.remote_ctrl_mcp_url, state.mcpUrl),
-                    style = MaterialTheme.typography.labelMedium,
-                )
-                ThetaSecondaryButton(onClick = { onCopyMcpUrl(state.mcpUrl) }) {
-                    Text(strings.get(if (copiedNotice) R.string.remote_ctrl_mcp_copied else R.string.remote_ctrl_copy_mcp))
-                }
-                ThetaTextField(
-                    value = portText,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    onValueChange = { portText = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = { Text(strings.get(R.string.remote_ctrl_port_label)) },
-                )
-                ThetaTextField(
-                    value = tokenText,
-                    onValueChange = { tokenText = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = { Text(strings.get(R.string.remote_ctrl_token_label)) },
-                    placeholder = { Text(strings.get(R.string.remote_ctrl_token_placeholder)) },
-                )
-                state.lastError?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                }
-                ThetaPrimaryButton(modifier = Modifier.fillMaxWidth(), onClick = {
-                    val parsedPort = portText.trim().toIntOrNull() ?: cfg.port
-                    onUpdate { it.copy(port = parsedPort, bearerToken = tokenText.trim()) }
-                }) { Text(strings.get(R.string.remote_ctrl_save_http)) }
             }
         }
 
@@ -167,19 +187,29 @@ internal fun RemoteControlSettingsContent(
                 checked = cfg.intentEnabled,
                 onCheckedChange = { enabled -> onUpdate { it.copy(intentEnabled = enabled) } },
             )
-            SettingsCardDivider(insetStart = 0.dp)
-            Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                ThetaTextField(
-                    value = passphraseText,
-                    onValueChange = { passphraseText = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = { Text(strings.get(R.string.remote_ctrl_passphrase_label)) },
-                    placeholder = { Text(strings.get(R.string.remote_ctrl_passphrase_placeholder)) },
-                )
-                ThetaPrimaryButton(modifier = Modifier.fillMaxWidth(), onClick = {
-                    onUpdate { it.copy(intentPassphrase = passphraseText.trim()) }
-                }) { Text(strings.get(R.string.remote_ctrl_save_intent)) }
+            ThetaExpandable(cfg.intentEnabled) {
+                SettingsCardDivider(insetStart = 0.dp)
+                Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ThetaTextField(
+                        value = passphraseText,
+                        visualTransformation = if (passphraseVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        trailingIcon = {
+                            IconButton(onClick = { passphraseVisible = !passphraseVisible }) {
+                                Icon(painterResource(if (passphraseVisible) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
+                                    strings.get(if (passphraseVisible) R.string.remote_ctrl_hide_passphrase else R.string.remote_ctrl_show_passphrase))
+                            }
+                        },
+                        onValueChange = { passphraseText = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text(strings.get(R.string.remote_ctrl_passphrase_label)) },
+                        placeholder = { Text(strings.get(R.string.remote_ctrl_passphrase_placeholder)) },
+                    )
+                    ThetaPrimaryButton(modifier = Modifier.fillMaxWidth(), onClick = {
+                        onUpdate { it.copy(intentPassphrase = passphraseText.trim()) }
+                    }) { Text(strings.get(R.string.remote_ctrl_save_intent)) }
+                }
             }
         }
     }

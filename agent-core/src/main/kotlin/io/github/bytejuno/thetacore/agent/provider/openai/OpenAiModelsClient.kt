@@ -3,6 +3,8 @@ package io.github.bytejuno.thetacore.agent.provider.openai
 import io.github.bytejuno.thetacore.agent.protocol.Credentials
 import io.github.bytejuno.thetacore.agent.transport.ModelAuthentication
 import io.github.bytejuno.thetacore.agent.transport.modelAuthentication
+import io.github.bytejuno.thetacore.agent.transport.validateCustomHeaders
+import io.github.bytejuno.thetacore.agent.transport.validateAnthropicVersion
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -27,7 +29,11 @@ class OpenAiModelsClient internal constructor(client: OkHttpClient, private val 
         .retryOnConnectionFailure(false).connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS).callTimeout(30, TimeUnit.SECONDS).build()
 
-    suspend fun fetch(baseUrl: String, credentials: Credentials): List<String> {
+    suspend fun fetch(baseUrl: String, credentials: Credentials): List<String> =
+        fetch(baseUrl, credentials, emptyMap(), null)
+
+    suspend fun fetch(baseUrl: String, credentials: Credentials,
+        customHeaders: Map<String, String> = emptyMap(), anthropicVersion: String? = null): List<String> {
         try {
             if (baseUrl.length > 4096) fail(ModelsRequestException.Failure.INVALID_SETTINGS)
             // Reuse the exact provider URL validation and path normalization, without requiring a model.
@@ -39,7 +45,8 @@ class OpenAiModelsClient internal constructor(client: OkHttpClient, private val 
             if (authentication != ModelAuthentication.BEARER && token.isEmpty()) fail(ModelsRequestException.Failure.INVALID_SETTINGS)
             if (token.isNotEmpty() && !validApiKey(token)) fail(ModelsRequestException.Failure.INVALID_SETTINGS)
             val builder = Request.Builder().url(endpoint).get().header("Accept", "application/json")
-            builder.modelAuthentication(token, authentication)
+            validateCustomHeaders(customHeaders).forEach { (name, value) -> builder.header(name, value) }
+            builder.modelAuthentication(token, authentication, validateAnthropicVersion(anthropicVersion))
             val request = builder.build()
             // OkHttp cannot deliver its timeout callback until a blocking DNS lookup returns.
             // Bound the caller's wait independently; cancellation also cancels the underlying call.

@@ -41,7 +41,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
 import java.time.ZoneId
-import top.yukonga.miuix.kmp.basic.SmallTitle as MiuixSmallTitle
 
 private data class ExternalGroupKey(val identity: Int, val id: String)
 private enum class ExternalRowKind { HEADER, LOADING, FAILED, EMPTY, DIVIDER }
@@ -178,9 +177,7 @@ internal fun ColumnScope.ChatSessionDrawer(
                     section.bucket == DrawerTimeBucket.RECENT -> R.string.chat_recent_days
                     else -> R.string.chat_earlier
                 })
-                if (tokens.hyper) MiuixSmallTitle(text = label, textColor = colors.onSurfaceVariant,
-                    insideMargin = PaddingValues(start = 12.dp, top = 10.dp, bottom = 4.dp))
-                else Text(label, Modifier.padding(start = 12.dp, top = 10.dp, bottom = 4.dp),
+                Text(label, Modifier.padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 4.dp),
                     style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             }
             items(sessions, key = { it.sessionId }) { entry ->
@@ -217,15 +214,15 @@ internal fun ColumnScope.ChatSessionDrawer(
             if (filter.isNotEmpty() && visibleItems.isEmpty() && !groupState.loading && !groupState.failed) return@forEach
             item(key = externalRowKey(groupKey, ExternalRowKind.HEADER)) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 2.dp),
+                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
                         group.groupTitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.primary,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.onSurfaceVariant,
                     )
                     TextButton(
                         onClick = { externalRefreshSeq++ },
@@ -279,7 +276,6 @@ internal fun ColumnScope.ChatSessionDrawer(
                         else -> colors.onSurfaceVariant
                     }
                     if (tokens.hyper) {
-                        val isDark = colors.surface.luminance() < 0.5f
                         val source = remember { MutableInteractionSource() }
                         WithSafeSquircle {
                             Row(
@@ -287,7 +283,7 @@ internal fun ColumnScope.ChatSessionDrawer(
                                     .fillMaxWidth()
                                     .hyperPressScale(true, source)
                                     .squircleSurface(
-                                        color = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest,
+                                        color = Color.Transparent,
                                         cornerRadius = 14.dp,
                                     )
                                     .clickable(
@@ -517,10 +513,13 @@ private fun DrawerShortcut(icon: Int, label: String, modifier: Modifier, badge: 
         indication = if (tokens.hyper) null else ripple(), onClick = onClick,
     ).heightIn(min = 48.dp).padding(horizontal = 2.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.fillMaxWidth().height(24.dp), contentAlignment = Alignment.Center) {
             Icon(painterResource(icon), null, Modifier.size(20.dp), tint = tint)
-            if (badge != null) Text(badge.toString(), Modifier.padding(start = 4.dp),
-                style = MaterialTheme.typography.labelSmall, color = tint)
+            if (badge != null) Surface(Modifier.align(Alignment.TopEnd).padding(end = 6.dp),
+                shape = CircleShape, color = colors.surfaceContainerHigh) {
+                Text(badge.toString(), Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                    style = MaterialTheme.typography.labelSmall, color = tint)
+            }
         }
         Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = tint)
     }

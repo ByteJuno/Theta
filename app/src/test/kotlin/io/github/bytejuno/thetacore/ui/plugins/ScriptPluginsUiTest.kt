@@ -10,6 +10,10 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.plugin.script.ManagedScriptEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -81,8 +85,14 @@ class ScriptPluginsUiTest {
             composeRule.waitForIdle()
             assertEquals(1, refreshCount)
 
-            // Delete
+            // Opening and dismissing the confirmation must not mutate the installed scripts.
             composeRule.onNodeWithText("Delete script").performClick()
+            composeRule.waitForIdle()
+            assertEquals(1, entries.size)
+            composeRule.onNodeWithText(activity.getString(R.string.cancel)).performClick()
+            assertEquals(1, entries.size)
+            composeRule.onNodeWithText("Delete script").performClick()
+            composeRule.onNode(hasText("Delete script") and hasAnyAncestor(isDialog())).performClick()
             composeRule.waitForIdle()
             assertEquals(0, entries.size)
         } finally {

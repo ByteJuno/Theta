@@ -25,6 +25,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -64,9 +65,7 @@ internal fun ChatCodeBlockCard(block: MarkdownBlock.Code) {
                     color = colors.onSurfaceVariant,
                 )
                 DisableSelection {
-                    Text(
-                        strings.get(if (copied) R.string.markdown_copied else R.string.markdown_copy_code),
-                        style = MaterialTheme.typography.labelSmall, color = colors.primary,
+                    Row(
                         modifier = Modifier.hyperPressScale(true, copySource).clip(RoundedCornerShape(8.dp))
                             .clickable(role = Role.Button, interactionSource = copySource,
                                 indication = if (tokens.hyper) null else ripple()) {
@@ -75,8 +74,14 @@ internal fun ChatCodeBlockCard(block: MarkdownBlock.Code) {
                                 clipboard.setPrimaryClip(ClipData.newPlainText(copyLabel, block.text))
                             }.isSuccess
                             if (!copied) Toast.makeText(context, copyFailed, Toast.LENGTH_SHORT).show()
-                        }.sizeIn(minWidth = 48.dp, minHeight = 44.dp).padding(horizontal = 8.dp, vertical = 14.dp),
-                    )
+                        }.sizeIn(minWidth = 48.dp, minHeight = 44.dp).padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(painterResource(R.drawable.ic_chat_copy), null, Modifier.size(14.dp), tint = colors.primary)
+                        Text(strings.get(if (copied) R.string.markdown_copied else R.string.markdown_copy_code),
+                            style = MaterialTheme.typography.labelSmall, color = colors.primary)
+                    }
                 }
             }
             Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 10.dp)) {
@@ -94,7 +99,7 @@ internal fun ChatCodeBlockCard(block: MarkdownBlock.Code) {
                 cornerRadius = 16.dp)) { content() }
         }
     } else Surface(Modifier.fillMaxWidth(),
-        color = if (isDark) colors.surfaceContainer else colors.surfaceContainerLowest,
+        color = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest,
         shape = RoundedCornerShape(14.dp),
         border = BorderStroke(0.7.dp, colors.outlineVariant.copy(alpha = if (isDark) 0.36f else 0.5f))) { content() }
 

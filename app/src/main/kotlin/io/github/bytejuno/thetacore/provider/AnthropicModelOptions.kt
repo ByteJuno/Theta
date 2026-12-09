@@ -19,15 +19,17 @@ import io.github.bytejuno.thetacore.uiStrings
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun AnthropicModelOptions(model: EnabledModel, enabled: Boolean, change: (EnabledModel) -> Unit) {
+internal fun AnthropicModelOptions(model: EnabledModel, enabled: Boolean, change: (EnabledModel) -> Unit, validity: (Boolean) -> Unit) {
     val strings = uiStrings()
     var tokens by remember(model.modelId, model.parameters.maxOutputTokens) {
         mutableStateOf(model.parameters.maxOutputTokens?.toString().orEmpty())
     }
     val invalid = tokens.isNotEmpty() && tokens.toIntOrNull()?.let { it > 0 } != true
+    LaunchedEffect(invalid) { validity(!invalid) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ThetaTextField(tokens, { input ->
             tokens = input
+            validity(input.isEmpty() || input.toIntOrNull()?.let { it > 0 } == true)
             if (input.isEmpty() || input.toIntOrNull()?.let { it > 0 } == true)
                 change(model.copy(parameters = anthropicParameters(model.parameters, maxTokens = input.toIntOrNull())))
         }, enabled = enabled, isError = invalid, modifier = Modifier.fillMaxWidth(),
@@ -49,3 +51,7 @@ internal fun AnthropicModelOptions(model: EnabledModel, enabled: Boolean, change
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
+
+@Composable
+internal fun AnthropicModelOptions(model: EnabledModel, enabled: Boolean, change: (EnabledModel) -> Unit) =
+    AnthropicModelOptions(model, enabled, change, {})

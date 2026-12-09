@@ -1,36 +1,26 @@
 package io.github.bytejuno.thetacore.chat
 
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
-import io.github.bytejuno.thetacore.ui.theme.disabledContentColor
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import io.github.bytejuno.thetacore.settings.SettingsSwitchRow
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.ui.semantics.Role
-import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SettingsLink
 import io.github.bytejuno.thetacore.settings.SettingsPage
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
-import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
-import io.github.bytejuno.thetacore.ui.theme.ThetaChoiceIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import io.github.bytejuno.thetacore.settings.SettingsRadioRow
+import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
@@ -103,28 +93,16 @@ internal fun ChatApprovalDialog(host: ThetaApplication, onClose: () -> Unit, onT
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                ApprovalModeOptionCard(
-                    selected = saved.mode == ApprovalMode.FULL_AUTO,
-                    recommended = false,
-                    enabled = !busy,
-                    title = strings.get(R.string.chat_approval_mode_full_auto),
-                    description = strings.get(R.string.open_autonomy_mode_full_auto_desc),
-                    onClick = { applyMode(ApprovalMode.FULL_AUTO) },
-                )
-                ApprovalModeOptionCard(
-                    selected = saved.mode == ApprovalMode.BALANCED,
-                    enabled = !busy,
-                    title = strings.get(R.string.settings_balanced_label),
-                    description = strings.get(R.string.chat_approval_mode_balanced_desc),
-                    onClick = { applyMode(ApprovalMode.BALANCED) },
-                )
-                ApprovalModeOptionCard(
-                    selected = saved.mode == ApprovalMode.STRICT,
-                    enabled = !busy,
-                    title = strings.get(R.string.chat_approval_mode_strict),
-                    description = strings.get(R.string.chat_approval_mode_strict_desc),
-                    onClick = { applyMode(ApprovalMode.STRICT) },
-                )
+                SettingsCard {
+                    SettingsRadioRow(strings.get(R.string.chat_approval_mode_full_auto), saved.mode == ApprovalMode.FULL_AUTO,
+                        enabled = !busy, subtitle = strings.get(R.string.open_autonomy_mode_full_auto_desc)) { applyMode(ApprovalMode.FULL_AUTO) }
+                    SettingsCardDivider(insetStart = 0.dp)
+                    SettingsRadioRow(strings.get(R.string.settings_balanced_label), saved.mode == ApprovalMode.BALANCED,
+                        enabled = !busy, subtitle = strings.get(R.string.chat_approval_mode_balanced_desc)) { applyMode(ApprovalMode.BALANCED) }
+                    SettingsCardDivider(insetStart = 0.dp)
+                    SettingsRadioRow(strings.get(R.string.chat_approval_mode_strict), saved.mode == ApprovalMode.STRICT,
+                        enabled = !busy, subtitle = strings.get(R.string.chat_approval_mode_strict_desc)) { applyMode(ApprovalMode.STRICT) }
+                }
                 SettingsSectionTitle(strings.get(R.string.approval_section_exceptions))
                 SettingsCard {
                     SettingsSwitchRow(
@@ -134,18 +112,17 @@ internal fun ChatApprovalDialog(host: ThetaApplication, onClose: () -> Unit, onT
                         onCheckedChange = ::applyRootLongTerm,
                         enabled = !busy,
                     )
-                }
-                val rulesSummary = if (saved.deniedTools.isEmpty() && saved.askTools.isEmpty() && saved.riskOverrides.isEmpty()) {
-                    strings.get(R.string.approval_rules_summary_none)
-                } else {
-                    strings.get(
-                        R.string.approval_rules_summary,
-                        saved.deniedTools.size,
-                        saved.askTools.size,
-                        saved.riskOverrides.size,
-                    )
-                }
-                SettingsCard {
+                    SettingsCardDivider(insetStart = 0.dp)
+                    val rulesSummary = if (saved.deniedTools.isEmpty() && saved.askTools.isEmpty() && saved.riskOverrides.isEmpty()) {
+                        strings.get(R.string.approval_rules_summary_none)
+                    } else {
+                        strings.get(
+                            R.string.approval_rules_summary,
+                            saved.deniedTools.size,
+                            saved.askTools.size,
+                            saved.riskOverrides.size,
+                        )
+                    }
                     SettingsLink(
                         title = strings.get(R.string.tool_rules_title),
                         summary = rulesSummary,
@@ -163,37 +140,4 @@ internal fun ChatApprovalDialog(host: ThetaApplication, onClose: () -> Unit, onT
             }
         },
     )
-}
-
-@Composable
-private fun ApprovalModeOptionCard(
-    selected: Boolean,
-    enabled: Boolean,
-    title: String,
-    description: String,
-    recommended: Boolean = false,
-    warning: Boolean = false,
-    onClick: () -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    val tokens = LocalThetaThemeTokens.current
-    val source = remember { MutableInteractionSource() }
-    SettingsCard {
-        Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).hyperPressScale(enabled, source)
-                .selectable(selected, enabled = enabled, role = Role.RadioButton, interactionSource = source,
-                    indication = if (tokens.hyper) null else LocalIndication.current, onClick = onClick).padding(tokens.pageInset),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = if (tokens.hyper) Alignment.CenterVertically else Alignment.Top,
-        ) {
-            ThetaChoiceIndicator(selected = selected, enabled = enabled)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(title, style = MaterialTheme.typography.titleSmall,
-                    color = if (!enabled) colors.disabledContentColor else if (tokens.hyper && selected) colors.primary else colors.onSurface)
-                if (recommended) SettingsStatusBadge(uiStrings().get(R.string.settings_recommended), positive = false)
-                Text(description, style = MaterialTheme.typography.bodySmall,
-                    color = if (!enabled) colors.disabledContentColor else if (warning) colors.error else colors.onSurfaceVariant)
-            }
-        }
-    }
 }

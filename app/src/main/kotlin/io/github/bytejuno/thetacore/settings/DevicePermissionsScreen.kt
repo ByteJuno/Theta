@@ -126,8 +126,8 @@ internal fun DevicePermissionsContent(status: DevicePermissionsStatus, checkStat
         PermissionCard(R.string.device_accessibility_title,
             if (status.accessibility) R.string.system_settings_ready else R.string.system_settings_not_ready, status.accessibility) {
             SystemSettingsButton(strings.get(R.string.device_accessibility_open), openAccessibility)
-            accessibilityContent()
         }
+        accessibilityContent()
         PermissionCard(R.string.device_overlay_title, when (status.overlay) {
             true -> R.string.system_settings_granted
             false -> R.string.system_settings_not_granted

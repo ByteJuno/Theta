@@ -23,6 +23,7 @@ internal fun AppearanceSettingsScreen(back: () -> Unit) {
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
     SettingsPage(strings.get(R.string.settings_appearance), back, canGoBack = !state.saving) {
+        ThemeChatPreview()
         if (state.loading || state.saving) ThetaLinearProgress(Modifier.fillMaxWidth())
         if (state.failed) {
             SettingsCard {
@@ -59,7 +60,6 @@ internal fun AppearanceSettingsScreen(back: () -> Unit) {
             }
         }
         SettingsSectionTitle(strings.get(R.string.settings_theme_palette))
-        ThemeChatPreview()
         val selected = choices.themes.any { it.key == state.preference.themeKey }
         SettingsCard {
             SettingsRadioRow(
@@ -96,16 +96,23 @@ internal fun AppearanceSettingsScreen(back: () -> Unit) {
             }
             choices.themes.forEachIndexed { index, theme ->
                 SettingsRadioRow(
-                    strings.get(R.string.plugin_theme_label, theme.displayName, theme.selection.manifest.name, theme.selection.manifest.id),
+                    theme.displayName,
                     state.preference.themeKey == theme.key,
                     enabled && !choices.loading,
+                    subtitle = theme.selection.manifest.name,
                 ) { state.setTheme(theme.key) }
                 if (index < choices.themes.lastIndex) SettingsCardDivider()
             }
         }
         SettingsHintText(strings.get(R.string.plugin_theme_safety))
-        SettingsSectionTitle(strings.get(R.string.settings_future_chat))
-        SettingsHintText(strings.get(R.string.settings_future_chat_detail))
+        SettingsCard {
+            Column(Modifier.padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(strings.get(R.string.settings_future_chat), style = MaterialTheme.typography.labelLarge,
+                    color = colors.onSurfaceVariant)
+                Text(strings.get(R.string.settings_future_chat_detail), style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant)
+            }
+        }
     }
 }
 
@@ -161,7 +168,7 @@ internal fun ThemeChatPreview() {
             if (tokens.hyper) {
                 WithSafeSquircle {
                     Box(
-                        Modifier.squircleSurface(color = colors.primary, cornerRadius = 14.dp)
+                        Modifier.squircleSurface(color = colors.primary, cornerRadius = 16.dp)
                             .padding(horizontal = 16.dp, vertical = 7.dp),
                     ) {
                         Text(
@@ -172,7 +179,7 @@ internal fun ThemeChatPreview() {
                     }
                 }
             } else {
-                Surface(shape = tokens.capsule, color = colors.primary, contentColor = colors.onPrimary) {
+                Surface(shape = RoundedCornerShape(16.dp), color = colors.primary, contentColor = colors.onPrimary) {
                     Text(
                         strings.get(R.string.settings_preview_review),
                         Modifier.padding(horizontal = 16.dp, vertical = 7.dp),

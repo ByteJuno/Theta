@@ -3,6 +3,13 @@ package io.github.bytejuno.thetacore.settings
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.font.FontFamily
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -29,4 +36,33 @@ internal fun PermissionStatusHeading(title: String, state: String, ready: Boolea
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
         Box(Modifier.widthIn(max = 120.dp)) { SettingsStatusBadge(state, ready) }
     }
+}
+
+/** Wrapping technical output with an optional, labelled inline copy action. */
+@Composable
+internal fun SettingsCodeBlock(text: String, copyLabel: String? = null, onCopy: (() -> Unit)? = null) {
+    val colors = MaterialTheme.colorScheme
+    val tokens = LocalThetaThemeTokens.current
+    val background = if (colors.surface.luminance() < 0.5f) colors.surfaceContainerLow else colors.surfaceContainerLowest
+    val content: @Composable () -> Unit = {
+        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SelectionContainer(Modifier.weight(1f)) {
+                Text(text, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace,
+                    color = colors.onSurface, softWrap = true)
+            }
+            if (onCopy != null && copyLabel != null) {
+                TextButton(onClick = onCopy, modifier = Modifier.widthIn(max = 112.dp)) {
+                    Icon(painterResource(R.drawable.ic_chat_copy), null, Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(copyLabel, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+    }
+    if (tokens.hyper) {
+        WithSafeSquircle {
+            Box(Modifier.fillMaxWidth().squircleSurface(color = background, cornerRadius = 12.dp)) { content() }
+        }
+    } else Surface(Modifier.fillMaxWidth(), color = background, shape = RoundedCornerShape(12.dp), content = content)
 }

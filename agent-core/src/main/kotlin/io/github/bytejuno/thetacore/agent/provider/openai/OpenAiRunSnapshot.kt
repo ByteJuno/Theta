@@ -5,13 +5,16 @@ import io.github.bytejuno.thetacore.agent.run.ModelTarget
 import io.github.bytejuno.thetacore.agent.transport.ModelTransport
 import io.github.bytejuno.thetacore.agent.transport.OkHttpModelTransport
 import io.github.bytejuno.thetacore.agent.transport.ModelAuthentication
+import io.github.bytejuno.thetacore.agent.transport.validateCustomHeaders
+import io.github.bytejuno.thetacore.agent.transport.validateAnthropicVersion
 import io.github.bytejuno.thetacore.agent.provider.anthropic.*
 import io.github.bytejuno.thetacore.agent.provider.gemini.*
 import java.util.Collections
+import kotlinx.serialization.json.JsonObject
 
 const val MAX_SYSTEM_PROMPT_CHARS = 32_000
 
-/** Non-secret settings. No credentials, headers or arbitrary JSON credential fields. */
+/** Model settings. Credentials are held separately; toString never exposes configuration. */
 class OpenAiProviderSettings(
     val providerId: String,
     val baseUrl: String,
@@ -20,6 +23,7 @@ class OpenAiProviderSettings(
     val compat: OpenAiChatConfig.Compat = OpenAiChatConfig.Compat(),
     systemPrompt: String? = null,
     reasoningLevels: List<String>? = null,
+    val extraBody: JsonObject = JsonObject(emptyMap()),
 ) {
     val systemPrompt: String? = systemPrompt?.trim()?.takeIf { it.isNotEmpty() }
     val reasoningLevels: List<String>? = reasoningLevels?.let { Collections.unmodifiableList(ArrayList(it)) }
@@ -94,7 +98,11 @@ class OpenAiRunSnapshot(
     private val onReasoningUnsupported: () -> Unit = {},
     private val customProvider: ((MediaContentReader?) -> ModelProvider)? = null,
     private val customByteEstimator: ((ChatRequest) -> Long)? = null,
+    customHeaders: Map<String, String> = emptyMap(),
+    anthropicVersion: String? = null,
 ) {
+    val customHeaders: Map<String, String> = validateCustomHeaders(customHeaders)
+    val anthropicVersion: String? = validateAnthropicVersion(anthropicVersion)
     private val requestedSettings = settings
     val settings: OpenAiProviderSettings = settings.resolveReasoning()
     val reasoningAdjustment: ReasoningLevelAdjustment? = settings.parameters.reasoningLevel
@@ -109,14 +117,20 @@ class OpenAiRunSnapshot(
 
     fun withImageSnapshot(image: OpenAiRunSnapshot?) = OpenAiRunSnapshot(
         requestedSettings, credentials, protocol, image, onReasoningUnsupported, customProvider, customByteEstimator,
+        customHeaders, anthropicVersion,
     )
     fun withReasoningCapabilityRecorder(record: () -> Unit) = OpenAiRunSnapshot(
         requestedSettings, credentials, protocol, imageSnapshot, record, customProvider, customByteEstimator,
+        customHeaders, anthropicVersion,
     )
     fun recordUnsupportedReasoning() = onReasoningUnsupported()
 
     fun target(
-        transport: ModelTransport = OkHttpModelTransport(if (protocol == "anthropic") ModelAuthentication.ANTHROPIC else ModelAuthentication.BEARER),
+        transport: ModelTransport = OkHttpModelTransport(when (protocol) {
+            "anthropic" -> ModelAuthentication.ANTHROPIC
+            "gemini" -> ModelAuthentication.GEMINI
+            else -> ModelAuthentication.BEARER
+        }, customHeaders, anthropicVersion),
         mediaReader: MediaContentReader? = null,
     ): ModelTarget = customProvider?.let { factory ->
         ModelTarget(settings.providerId, factory(mediaReader), credentials)
@@ -128,7 +142,8 @@ class OpenAiRunSnapshot(
         else -> error("Protocol is not enabled")
     }
 
-    private fun responsesConfig() = OpenAiResponsesConfig(settings.providerId, settings.baseUrl, setOf(settings.model))
+    internal fun responsesConfig() = OpenAiResponsesConfig(settings.providerId, settings.baseUrl, setOf(settings.model),
+        schemaProfile = settings.compat.schemaProfile, supportsImageInput = settings.compat.supportsImageInput)
     private fun geminiConfig() = GeminiConfig(settings.providerId, settings.baseUrl, setOf(settings.model))
     private fun anthropicConfig() = AnthropicConfig(settings.providerId, settings.baseUrl, setOf(settings.model))
 
@@ -144,6 +159,7 @@ class OpenAiRunSnapshot(
 
     fun request(configure: ChatRequestBuilder.() -> Unit = {}): ChatRequest = chatRequest(settings.model) {
         settings.systemPrompt?.let { system = it }
+        if (settings.extraBody.isNotEmpty()) extraBody = settings.extraBody
         configure()
         settings.parameters.applyTo(this)
     }
