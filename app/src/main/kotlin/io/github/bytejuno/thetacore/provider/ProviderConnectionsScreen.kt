@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.provider
 
+import io.github.bytejuno.thetacore.settings.SettingsSwitchRow
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SettingsLink
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
@@ -18,6 +19,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.*
@@ -74,7 +76,16 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
     var selectedModel by remember { mutableStateOf<String?>(null) }
     var fetched by remember { mutableStateOf<List<String>>(emptyList()) }
     var custom by remember { mutableStateOf("") }
-    var filter by remember { mutableStateOf("") }
+    var showSecret by remember { mutableStateOf(false) }
+    var providerEnabled by remember { mutableStateOf(true) }
+    var headers by remember { mutableStateOf(emptyList<HeaderDraft>()) }
+    var version by remember { mutableStateOf(String()) }
+    var remoteSheet by remember { mutableStateOf(false) }
+    var deleteConfirmation by remember { mutableStateOf(false) }
+    var testingConnection by remember { mutableStateOf(false) }
+    var testCount by remember { mutableStateOf<Int?>(null) }
+    var testLatency by remember { mutableStateOf(0L) }
+    var testFailure by remember { mutableStateOf<Int?>(null) }
     var templateSource by remember { mutableStateOf<ProviderTemplate?>(null) }
 
     suspend fun reload() {
@@ -105,9 +116,14 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
         tab = EditorTab.CONNECTION
         error = null
         saved = false
-        editor = provider; custom = ""; secret = ""; fetched = emptyList(); filter = ""; selectedModel = null; templateSource = null
+        editor = provider; custom = ""; secret = ""; fetched = emptyList(); selectedModel = null; templateSource = null
         protocol = provider?.connection?.protocol ?: ProviderTemplateProtocol.OPENAI_CHAT.wire
         models = provider?.models.orEmpty()
+        showSecret = false; remoteSheet = false; deleteConfirmation = false
+        testCount = null; testFailure = null
+        providerEnabled = provider?.connection?.enabled ?: true
+        headers = provider?.connection?.customHeaders?.map { HeaderDraft(key = it.key, value = it.value) }.orEmpty()
+        version = provider?.connection?.anthropicVersion.orEmpty()
         form = provider?.let { p ->
             val c = p.connection
             val m = p.models.first()
@@ -116,15 +132,38 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
         } ?: ProviderSettingsForm()
     }
     fun home() {
-        secret = ""
+        secret = ""; showSecret = false; headers = emptyList(); selectedModel = null; remoteSheet = false
         page = ProviderPage.DIRECTORY
         replacing = false
         saved = false
         error = null
     }
-    val editable = !loading && !busy && (!unreadable || replacing)
+    val editable = !loading && !busy && !testingConnection && (!unreadable || replacing)
+    val headerValidation = validateHeaderDrafts(headers)
+    val versionValid = validVersionDraft(version)
+    val connectionValid = headerValidation.headers != null && versionValid && form.canTest(secret)
+    LaunchedEffect(form.endpoint, secret, protocol, headers, version, form.noAuth) {
+        testCount = null; testFailure = null
+    }
+    fun fetchRemote(openSheet: Boolean) {
+        val validated = headerValidation.headers ?: return
+        testingConnection = true; testCount = null; testFailure = null
+        scope.launch {
+            val start = System.nanoTime()
+            try {
+                fetched = store.fetchModels(form.endpoint, secret, form.profileId, form.noAuth, protocol, validated, version)
+                testLatency = (System.nanoTime() - start) / 1_000_000
+                testCount = fetched.size
+                remoteSheet = openSheet
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: ProviderSettingsException) { testFailure = providerFailureText(failure.failure) }
+            catch (failure: ModelsRequestException) { testFailure = modelsFailureText(failure.failure) }
+            catch (_: Exception) { testFailure = R.string.chat_provider_failed }
+            finally { testingConnection = false }
+        }
+    }
     key(page, tab) { SettingsPage(
-        onBack = { if (page == ProviderPage.DIRECTORY) onClose() else home() }, canGoBack = !busy,
+        onBack = { if (page == ProviderPage.DIRECTORY) onClose() else home() }, canGoBack = !busy && !testingConnection,
         title = when (page) {
             ProviderPage.DIRECTORY -> strings.get(R.string.providers_title)
             ProviderPage.ADD -> strings.get(R.string.providers_add)
@@ -137,16 +176,15 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
             if (page == ProviderPage.EDIT) {
                 if (models.isEmpty() && tab != EditorTab.MODELS) {
                     TextButton(enabled = editable, onClick = { tab = EditorTab.MODELS }) {
-                        Text(strings.get(R.string.chat_profile_unconfigured))
+                        Text(strings.get(R.string.provider_open_models))
                     }
                 } else {
                     val canSave = editable && models.isNotEmpty() && form.endpoint.isNotBlank() &&
-                        form.profileName.isNotBlank() && (form.noAuth || secret.isNotEmpty() || form.canReuseKey)
+                        form.profileName.isNotBlank() && connectionValid
                     TextButton(enabled = canSave, onClick = {
                         operate {
-                            val connection = ProviderConnection(form.profileId ?: UUID.randomUUID().toString(),
-                                form.profileName.trim(), form.endpoint.trim(), protocol = protocol,
-                                noAuth = form.noAuth, compat = form.providerCompat())
+                            val connection = form.draftConnection(protocol, requireNotNull(headerValidation.headers), version, providerEnabled)
+                                .copy(providerId = form.profileId ?: UUID.randomUUID().toString())
                             catalog = withContext(Dispatchers.IO) {
                                 store.saveProvider(connection, models, if (connection.noAuth) "" else secret, replacing)
                             }
@@ -195,7 +233,7 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                         )
                         SettingsItemGroup(catalog.providers.size) { index ->
                             val p = catalog.providers[index]
-                            SettingsLink(p.connection.displayName,
+                            SettingsLink(if (p.connection.enabled) p.connection.displayName else strings.get(R.string.provider_disabled_name, p.connection.displayName),
                                 strings.get(R.string.providers_count, android.net.Uri.parse(p.connection.baseUrl).host.orEmpty(), p.models.size),
                                 leadingContent = { LlmBrandBadge(resolveProviderBrand(p.connection), size = 36.dp) },
                                 enabled = editable) { edit(p) }
@@ -203,6 +241,23 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                     }
                     ProviderPage.ADD -> {
                         ThetaSecondaryButton(enabled = editable, onClick = { edit(null) }) { Text(strings.get(R.string.providers_custom)) }
+                        SettingsSectionTitle(strings.get(R.string.provider_presets_title))
+                        BuiltinProviderCategory.entries.forEach { category ->
+                            val presets = BuiltinProviderPresets.all.filter { it.category == category }
+                            SettingsSectionTitle(strings.get(category.label))
+                            SettingsItemGroup(presets.size) { index ->
+                                val preset = presets[index]
+                                SettingsLink(strings.get(preset.displayNameRes),
+                                    strings.get(R.string.providers_count, android.net.Uri.parse(preset.baseUrl).host.orEmpty(), preset.starterModels.size),
+                                    leadingContent = { LlmBrandBadge(preset.brand, size = 34.dp) }, enabled = editable) {
+                                    edit(null)
+                                    protocol = preset.protocol
+                                    form = ProviderSettingsForm(profileName = strings.get(preset.displayNameRes), endpoint = preset.baseUrl, noAuth = preset.noAuth).withCompat(preset.compat)
+                                    models = preset.models()
+                                }
+                            }
+                        }
+                        if (templates.isNotEmpty()) SettingsSectionTitle(strings.get(R.string.provider_plugin_templates))
                         templates.forEach { t ->
                             SettingsCard {
                                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -230,16 +285,17 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                         }
                     }
                     ProviderPage.EDIT -> {
-                        val tabs = EditorTab.entries.filter { it != EditorTab.ADVANCED || protocol == ProviderTemplateProtocol.OPENAI_CHAT.wire }
+                        val tabs = EditorTab.entries.filter { it != EditorTab.ADVANCED || hasCompatOptions(protocol) }
                         ThetaSegmentedTabs(
                             labels = tabs.map { strings.get(it.title) },
                             selectedIndex = tabs.indexOf(tab).coerceAtLeast(0),
                             onSelect = { tab = tabs[it] },
-                            enabled = !busy,
+                            enabled = editable,
                             contentPadding = PaddingValues(vertical = 4.dp),
                         )
                         when (tab) {
                             EditorTab.CONNECTION -> {
+                                SettingsCard { SettingsSwitchRow(strings.get(R.string.provider_enabled), providerEnabled, { providerEnabled = it }, enabled = editable) }
                                 ThetaTextField(form.profileName, { form = form.withProfileName(it) }, enabled = editable,
                                     label = { Text(strings.get(R.string.providers_name)) }, modifier = Modifier.fillMaxWidth())
                                 ProviderProtocolChoice(protocol, editable) {
@@ -264,9 +320,10 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                                     if (it.authorUnverified) Text(strings.get(R.string.chat_provider_template_unverified), color = MaterialTheme.colorScheme.error)
                                 }
                                 if (protocol !in setOf(ProviderTemplateProtocol.ANTHROPIC.wire, ProviderTemplateProtocol.GEMINI.wire))
-                                    ProviderCheck(strings.get(R.string.chat_provider_no_auth), form.noAuth, editable) { form = form.copy(noAuth = it); secret = "" }
-                                if (!form.noAuth) ThetaTextField(secret, { secret = it }, enabled = editable,
-                                    visualTransformation = PasswordVisualTransformation(), label = { Text(strings.get(R.string.chat_key)) },
+                                    ProviderCheck(strings.get(R.string.chat_provider_no_auth), form.noAuth, editable) { form = form.copy(noAuth = it); secret = ""; showSecret = false; fetched = emptyList() }
+                                if (!form.noAuth) ThetaTextField(secret, { secret = it; fetched = emptyList() }, enabled = editable,
+                                    visualTransformation = if (showSecret) VisualTransformation.None else PasswordVisualTransformation(),
+                                    trailingIcon = { SecretVisibilityButton(showSecret, editable) { showSecret = !showSecret } }, label = { Text(strings.get(R.string.chat_key)) },
                                     supportingText = {
                                         Text(strings.get(when {
                                             form.canReuseKey -> R.string.providers_key_reuse
@@ -275,78 +332,42 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                                         }))
                                     },
                                     modifier = Modifier.fillMaxWidth())
+                                if (protocol == ProviderTemplateProtocol.ANTHROPIC.wire) ThetaTextField(version, { version = it; fetched = emptyList() },
+                                    enabled = editable, isError = !versionValid, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                                    label = { Text(strings.get(R.string.provider_anthropic_version)) },
+                                    supportingText = { Text(strings.get(if (versionValid) R.string.provider_anthropic_version_hint else R.string.provider_version_invalid)) })
+                                ProviderHeadersSection(headers, editable) { headers = it; fetched = emptyList() }
+                                ThetaSecondaryButton(enabled = editable && connectionValid, onClick = { fetchRemote(false) }) {
+                                    Text(strings.get(if (testingConnection) R.string.provider_test_testing else R.string.provider_test_connection))
+                                }
+                                testCount?.let {
+                                    Text(strings.get(R.string.provider_test_success, it), color = MaterialTheme.colorScheme.primary)
+                                    Text(strings.get(R.string.model_probe_latency, testLatency), style = MaterialTheme.typography.bodySmall)
+                                }
+                                testFailure?.let { Text(strings.get(R.string.provider_test_failure, strings.get(it)), color = MaterialTheme.colorScheme.error) }
                                 if (editor != null) TextButton(enabled = editable,
-                                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error), onClick = { operate {
-                                    catalog = withContext(Dispatchers.IO) { store.deleteProvider(requireNotNull(editor).connection.providerId) }
-                                    home()
-                                } }) { Text(strings.get(R.string.providers_delete)) }
+                                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                    onClick = { deleteConfirmation = true }) { Text(strings.get(R.string.providers_delete)) }
                             }
                             EditorTab.ADVANCED -> {
-                                if (protocol == ProviderTemplateProtocol.OPENAI_CHAT.wire) {
-                                    Text(strings.get(R.string.providers_defaults), style = MaterialTheme.typography.titleSmall)
-                                    ProviderCompat(form.providerCompat(), editable) { c ->
-                                        form = form.copy(maxTokensField = c.maxTokensField, reasoningField = c.reasoningField.orEmpty(), replayReasoning = c.replayReasoning,
-                                            streamUsage = c.streamUsage, explicitCacheControl = c.explicitCacheControl, supportsImageInput = c.supportsImageInput, schemaProfile = c.schemaProfile)
-                                    }
-                                }
+                                Text(strings.get(R.string.providers_defaults), style = MaterialTheme.typography.titleSmall)
+                                if (protocol == ProviderTemplateProtocol.OPENAI_CHAT.wire) ProviderCompat(form.providerCompat(), editable) { form = form.withCompat(it) }
+                                else ResponsesCompat(form.providerCompat(), editable) { form = form.withCompat(it) }
                             }
                             EditorTab.MODELS -> {
                                 SettingsSectionTitle(strings.get(R.string.providers_fetch_section_title))
-                                ThetaSecondaryButton(enabled = editable && form.targetHost != null && (form.noAuth || secret.isNotEmpty() || form.canReuseKey), onClick = {
-                                    operate { fetched = store.fetchModels(form.endpoint, secret, form.profileId, form.noAuth, protocol) }
-                                }) { Text(strings.get(R.string.chat_models_fetch)) }
-                                if (fetched.isNotEmpty()) {
-                                    ThetaTextField(filter, { filter = it }, label = { Text(strings.get(R.string.chat_models_filter)) }, modifier = Modifier.fillMaxWidth())
-                                    fetched.filter { it.contains(filter, true) }.forEach { id ->
-                                        ProviderCheck(id, models.any { it.modelId == id }, editable) { checked ->
-                                            models = if (checked) models + anthropicTemplateModel(templateSource, id) else models.filterNot { it.modelId == id }
-                                        }
-                                    }
-                                }
+                                ThetaSecondaryButton(enabled = editable && connectionValid, onClick = { fetchRemote(true) }) { Text(strings.get(R.string.chat_models_fetch)) }
+                                if (testingConnection) ThetaLinearProgress(Modifier.fillMaxWidth())
+                                testFailure?.let { Text(strings.get(R.string.provider_test_failure, strings.get(it)), color = MaterialTheme.colorScheme.error) }
+                                if (fetched.isNotEmpty()) ThetaSecondaryButton(enabled = editable, onClick = { remoteSheet = true }) { Text(strings.get(R.string.model_remote_title)) }
                                 SettingsSectionTitle(strings.get(R.string.providers_manual_add_title))
                                 ThetaTextField(custom, { custom = it }, enabled = editable, label = { Text(strings.get(R.string.providers_model_id_label)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                                 ThetaTonalButton(enabled = editable && custom.isNotBlank() && custom.length <= 256, onClick = {
                                     if (models.none { it.modelId == custom.trim() }) models = models + EnabledModel(custom.trim())
                                     selectedModel = custom.trim(); custom = ""
                                 }) { Text(strings.get(R.string.providers_add_model)) }
-                                models.forEach { model ->
-                                    val isDefaultChat = editor != null && catalog.bindings.activeChatModelRef == ModelRef(editor!!.connection.providerId, model.modelId)
-                                    val isDefaultImage = editor != null && catalog.bindings.activeImageModelRef == ModelRef(editor!!.connection.providerId, model.modelId)
-                                    SettingsCard {
-                                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            ProviderExpandRow(model.label, selectedModel == model.modelId, editable,
-                                                brand = resolveModelBrand(model.modelId, model.label, form.profileName, form.endpoint, protocol, form.noAuth)) {
-                                                selectedModel = if (selectedModel == model.modelId) null else model.modelId
-                                            }
-                                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                if (model.chat) io.github.bytejuno.thetacore.settings.SettingsStatusBadge(strings.get(R.string.providers_badge_chat), positive = true)
-                                                if (model.image) io.github.bytejuno.thetacore.settings.SettingsStatusBadge(strings.get(R.string.providers_badge_image), positive = true)
-                                                if (isDefaultChat) io.github.bytejuno.thetacore.settings.SettingsStatusBadge(strings.get(R.string.providers_badge_default_chat), positive = true)
-                                                if (isDefaultImage) io.github.bytejuno.thetacore.settings.SettingsStatusBadge(strings.get(R.string.providers_badge_default_image), positive = true)
-                                            }
-                                            fun change(next: EnabledModel) { models = models.map { if (it.modelId == model.modelId) next else it } }
-                                            if (protocol !in setOf(ProviderTemplateProtocol.ANTHROPIC.wire, ProviderTemplateProtocol.GEMINI.wire)) {
-                                                ProviderCheck(strings.get(R.string.providers_chat_use), model.chat, editable && (model.image || !model.chat)) { change(model.copy(chat = it)) }
-                                                ProviderCheck(strings.get(R.string.providers_image_use), model.image, editable && (model.chat || !model.image)) { change(model.copy(image = it)) }
-                                            }
-                                            if (selectedModel == model.modelId) {
-                                                if (protocol == ProviderTemplateProtocol.ANTHROPIC.wire) AnthropicModelOptions(model, editable, ::change)
-                                                if (protocol == ProviderTemplateProtocol.GEMINI.wire) GeminiModelOptions(model, editable, ::change)
-                                                ThetaTextField(model.alias.orEmpty(), { if (it.isBlank() || validProfileDisplayName(it)) change(model.copy(alias = it.takeIf(String::isNotBlank))) },
-                                                    enabled = editable, label = { Text(strings.get(R.string.providers_alias)) }, modifier = Modifier.fillMaxWidth())
-                                                ThetaTextField(model.systemPrompt.orEmpty(), { if (it.length <= MAX_SYSTEM_PROMPT_CHARS) change(model.copy(systemPrompt = it)) },
-                                                    enabled = editable, minLines = 2, maxLines = 6, label = { Text(strings.get(R.string.chat_system_prompt)) }, modifier = Modifier.fillMaxWidth())
-                                                if (protocol == ProviderTemplateProtocol.OPENAI_CHAT.wire) {
-                                                    ProviderCheck(strings.get(R.string.providers_override), model.compat != null, editable) { change(model.copy(compat = if (it) form.providerCompat() else null)) }
-                                                    model.compat?.let { ProviderCompat(it, editable) { c -> change(model.copy(compat = c)) } }
-                                                }
-                                                TextButton(enabled = editable,
-                                                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                                                    onClick = { models = models.filterNot { it.modelId == model.modelId } }) { Text(strings.get(R.string.providers_remove_model)) }
-                                            }
-                                        }
-                                    }
-                                }
+                                ConfiguredModelRows(models, catalog, editor?.connection?.providerId, protocol, form.profileName, form.endpoint, form.noAuth, editable,
+                                    edit = { selectedModel = it }, change = { models = it })
                             }
                         }
                     }
@@ -364,6 +385,29 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
             }
         })
     }
+    if (remoteSheet) RemoteModelImportSheet(fetched, models.map { it.modelId }.toSet(), protocol, form.profileName, form.endpoint, editable,
+        close = { remoteSheet = false }, add = { ids ->
+            models = models + ids.filter { id -> models.none { it.modelId == id } }.map { anthropicTemplateModel(templateSource, it) }
+            remoteSheet = false
+        })
+    selectedModel?.let { id -> models.firstOrNull { it.modelId == id }?.let { model -> key(id) {
+        ModelEditSheet(model, protocol, form.profileName, form.endpoint, form.providerCompat(), editable,
+            canProbe = connectionValid && form.profileName.isNotBlank(),
+            probe = { draft -> ModelCapabilityProbe.probe(store.snapshotForModelProbe(
+                form.draftConnection(protocol, requireNotNull(headerValidation.headers), version, providerEnabled), draft, secret, form.profileId)) },
+            close = { selectedModel = null },
+            save = { next -> models = models.map { if (it.modelId == id) next else it }; selectedModel = null },
+            remove = { models = models.filterNot { it.modelId == id }; selectedModel = null })
+    } } }
+    if (deleteConfirmation) editor?.let { current -> ThetaConfirmDialog(
+        title = strings.get(R.string.provider_delete_title),
+        message = strings.get(R.string.provider_delete_message, current.connection.displayName),
+        confirmLabel = strings.get(R.string.provider_delete_confirm), dismissLabel = strings.get(R.string.chat_close),
+        destructive = true, confirmEnabled = editable,
+        onConfirm = { deleteConfirmation = false; operate {
+            catalog = withContext(Dispatchers.IO) { store.deleteProvider(current.connection.providerId) }; home()
+        } }, onDismiss = { deleteConfirmation = false },
+    ) }
     if (consent) ThetaConfirmDialog(
         title = strings.get(R.string.chat_provider_reenter),
         message = strings.get(R.string.providers_replace_warning),
@@ -376,7 +420,7 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
 }
 
 @Composable
-private fun ProviderExpandRow(label: String, expanded: Boolean, enabled: Boolean, brand: LlmBrand? = null, onClick: () -> Unit) {
+internal fun ProviderExpandRow(label: String, expanded: Boolean, enabled: Boolean, brand: LlmBrand? = null, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val hyper = LocalThetaThemeTokens.current.hyper
     val strings = uiStrings()
@@ -397,7 +441,7 @@ private fun ProviderExpandRow(label: String, expanded: Boolean, enabled: Boolean
 }
 
 @Composable
-private fun ProviderCheck(label: String, checked: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
+internal fun ProviderCheck(label: String, checked: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp)
             .toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = change)
@@ -412,7 +456,7 @@ private fun ProviderCheck(label: String, checked: Boolean, enabled: Boolean, cha
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ProviderCompat(value: OpenAiChatConfig.Compat, enabled: Boolean, change: (OpenAiChatConfig.Compat) -> Unit) {
+internal fun ProviderCompat(value: OpenAiChatConfig.Compat, enabled: Boolean, change: (OpenAiChatConfig.Compat) -> Unit) {
     val strings = uiStrings()
     fun next(maxTokensField: String = value.maxTokensField, reasoningField: String? = value.reasoningField,
         replayReasoning: Boolean = value.replayReasoning, streamUsage: Boolean = value.streamUsage,
@@ -460,7 +504,7 @@ internal fun ProviderBindingChoices(catalog: ProviderCatalog, enabled: Boolean, 
     Text(strings.get(if (image) R.string.providers_image_binding else R.string.providers_chat_binding), style = MaterialTheme.typography.titleSmall)
     val active = if (image) catalog.bindings.activeImageModelRef else catalog.bindings.activeChatModelRef
     if (image) ThetaFilterChip(active == null, { select(null) }, strings.get(R.string.providers_image_none), enabled = enabled)
-    catalog.providers.forEach { p ->
+    catalog.providers.filter { it.connection.enabled }.forEach { p ->
         val candidates = p.models.filter { if (image) it.image else it.chat }
         if (candidates.isNotEmpty()) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -477,10 +521,5 @@ internal fun ProviderBindingChoices(catalog: ProviderCatalog, enabled: Boolean, 
         }
     }
 }
-
-private fun ProviderSettingsForm.providerCompat() = OpenAiChatConfig.Compat(
-    maxTokensField = maxTokensField, reasoningField = reasoningField.ifEmpty { null }, replayReasoning = replayReasoning,
-    streamUsage = streamUsage, explicitCacheControl = explicitCacheControl, supportsImageInput = supportsImageInput, schemaProfile = schemaProfile,
-)
 
 private fun validReasoningField(value: String): Boolean = runCatching { OpenAiChatConfig.Compat(reasoningField = value) }.isSuccess

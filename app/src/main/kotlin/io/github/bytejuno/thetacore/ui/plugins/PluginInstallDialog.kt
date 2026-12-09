@@ -1,5 +1,12 @@
 package io.github.bytejuno.thetacore.ui.plugins
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.padding
+import io.github.bytejuno.thetacore.settings.SettingsCard
+import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
+import io.github.bytejuno.thetacore.settings.SettingsCardDivider
+import io.github.bytejuno.thetacore.settings.SettingsCodeBlock
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.unit.dp
@@ -13,10 +20,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import io.github.bytejuno.thetacore.R
@@ -58,37 +63,53 @@ internal fun CodePluginInstallDialog(
         onDismiss = onDismiss,
     ) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(strings.get(R.string.install_activation_notice, plugin.manifest.id))
-            Text(strings.get(R.string.plugin_install_version_code, plugin.manifest.version, plugin.manifest.versionCode))
-            Text(strings.get(R.string.plugin_install_source_label, sourceLabel))
-            PluginManifestEnvironmentSummary(
-                manifest = plugin.manifest,
-                environment = hostEnvironment,
-                onOpenAccessibility = onOpenAccessibility,
-            )
-            Text(strings.get(R.string.rollback_data_boundary))
-            if (isUpdate) {
-                Text(strings.get(R.string.observation_start_notice))
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .toggleable(value = allowCodeOnlyRollback, role = Role.Checkbox, onValueChange = { allowCodeOnlyRollback = it }),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ThetaCheckbox(checked = allowCodeOnlyRollback, onCheckedChange = null)
-                    Text(strings.get(R.string.allow_code_only_rollback))
-                }
-                if (allowCodeOnlyRollback) {
-                    Text(strings.get(R.string.code_only_warning), color = MaterialTheme.colorScheme.error)
+            SettingsSectionTitle(strings.get(R.string.batch_d_install_package))
+            SettingsCard {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(strings.get(R.string.install_activation_notice, plugin.manifest.id))
+                    Text(strings.get(R.string.plugin_install_version_code, plugin.manifest.version, plugin.manifest.versionCode))
+                    Text(strings.get(R.string.plugin_install_source_label, sourceLabel))
                 }
             }
-            if (plugin.signers.isSigned) {
-                Text(strings.get(R.string.integrity_notice))
-                Text(strings.get(R.string.signer_digest_title))
-                plugin.signers.sha256.forEach { Text(it) }
-                Text(strings.get(R.string.open_signer_update_notice))
-            } else {
-                Text(strings.get(R.string.open_signer_status_unsigned_title))
-                Text(strings.get(R.string.open_signer_unsigned_notice))
+            SettingsSectionTitle(strings.get(R.string.batch_d_install_access))
+            SettingsCard {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PluginManifestEnvironmentSummary(
+                        manifest = plugin.manifest,
+                        environment = hostEnvironment,
+                        onOpenAccessibility = onOpenAccessibility,
+                    )
+                    Text(strings.get(R.string.rollback_data_boundary))
+                    if (isUpdate) {
+                        Text(strings.get(R.string.observation_start_notice))
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .toggleable(value = allowCodeOnlyRollback, role = Role.Checkbox, onValueChange = { allowCodeOnlyRollback = it }),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            ThetaCheckbox(checked = allowCodeOnlyRollback, onCheckedChange = null)
+                            Text(strings.get(R.string.allow_code_only_rollback))
+                        }
+                        if (allowCodeOnlyRollback) {
+                            Text(strings.get(R.string.code_only_warning), color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
             }
-            MarketAuthorityConsent(importSession, authority) { authority = it }
+            SettingsSectionTitle(strings.get(R.string.batch_d_install_integrity))
+            SettingsCard {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (plugin.signers.isSigned) {
+                        Text(strings.get(R.string.integrity_notice))
+                        Text(strings.get(R.string.signer_digest_title))
+                        plugin.signers.sha256.forEach { SettingsCodeBlock(it) }
+                        Text(strings.get(R.string.open_signer_update_notice))
+                    } else {
+                        Text(strings.get(R.string.open_signer_status_unsigned_title))
+                        Text(strings.get(R.string.open_signer_unsigned_notice))
+                    }
+                    SettingsCardDivider(insetStart = 0.dp)
+                    MarketAuthorityConsent(importSession, authority) { authority = it }
+                }
+            }
         }
     }
 }

@@ -19,7 +19,7 @@ import io.github.bytejuno.thetacore.screen.*
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
-import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -99,29 +99,36 @@ internal fun AccessibilityEnhancementContent(granted: Boolean, enabled: Boolean,
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
     val keepAliveLabel = strings.get(R.string.accessibility_enhancer_keep_alive)
-    PermissionStatusHeading(strings.get(R.string.system_settings_accessibility_enhancement),
-        strings.get(if (granted) R.string.system_settings_granted else R.string.system_settings_not_granted), granted)
-    if (granted) {
-        ThetaPrimaryButton(onClick = restart, enabled = !busy) { Text(strings.get(R.string.accessibility_enhancer_restart)) }
-    } else {
-        Text(strings.get(R.string.accessibility_enhancer_grant_help), style = MaterialTheme.typography.bodySmall)
-        ThetaSecondaryButton(onClick = grant, enabled = !busy) { Text(strings.get(R.string.accessibility_enhancer_grant_root)) }
-        Text(adbCommand, style = MaterialTheme.typography.bodySmall)
-        TextButton(onClick = { clipboard.setText(AnnotatedString(adbCommand)); copied = true }) {
-            Text(strings.get(if (copied) R.string.accessibility_enhancer_copied else R.string.accessibility_enhancer_copy))
+    val tokens = LocalThetaThemeTokens.current
+    SettingsCard {
+        Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            PermissionStatusHeading(strings.get(R.string.system_settings_accessibility_enhancement),
+                strings.get(if (granted) R.string.system_settings_granted else R.string.system_settings_not_granted), granted)
+            if (granted) {
+                ThetaPrimaryButton(onClick = restart, enabled = !busy) { Text(strings.get(R.string.accessibility_enhancer_restart)) }
+            } else {
+                Text(strings.get(R.string.accessibility_enhancer_grant_help), style = MaterialTheme.typography.bodySmall)
+                ThetaSecondaryButton(onClick = grant, enabled = !busy) { Text(strings.get(R.string.accessibility_enhancer_grant_root)) }
+                SettingsCodeBlock(adbCommand,
+                    copyLabel = strings.get(if (copied) R.string.accessibility_enhancer_copied else R.string.accessibility_enhancer_copy),
+                    onCopy = { clipboard.setText(AnnotatedString(adbCommand)); copied = true })
+            }
+        }
+        if (granted || enabled) {
+            SettingsCardDivider(insetStart = 0.dp)
+            SettingsSwitchRow(title = keepAliveLabel, checked = enabled, onCheckedChange = toggle,
+                enabled = !saving && (granted || enabled),
+                subtitle = strings.get(R.string.accessibility_enhancer_keep_alive_help),
+                switchModifier = Modifier.semantics { contentDescription = keepAliveLabel })
+        }
+        if (busy || saving || message != null) {
+            SettingsCardDivider(insetStart = 0.dp)
+            Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (busy || saving) ThetaLinearProgress(Modifier.fillMaxWidth())
+                message?.let { Text(strings.get(it), style = MaterialTheme.typography.bodyMedium) }
+            }
         }
     }
-    if (granted || enabled) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text(keepAliveLabel, Modifier.weight(1f))
-            ThetaSwitch(checked = enabled, onCheckedChange = toggle, enabled = !saving && (granted || enabled),
-                modifier = Modifier.semantics { contentDescription = keepAliveLabel })
-        }
-        Text(strings.get(R.string.accessibility_enhancer_keep_alive_help), style = MaterialTheme.typography.bodySmall)
-    }
-    if (busy || saving) ThetaLinearProgress(Modifier.fillMaxWidth())
-    message?.let { Text(strings.get(it), style = MaterialTheme.typography.bodyMedium) }
 }
 
 private val AccessibilityEnhancementResult.message: Int get() = when (this) {

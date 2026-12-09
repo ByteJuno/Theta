@@ -94,7 +94,7 @@ internal fun ToolCard(
     val actionRequired = record?.pending != null || record?.result?.effect == Effect.UNKNOWN ||
         record?.recoveryPending == true || inputRequest != null || recovery != null
     var rawExpanded by rememberSaveable(call.binding.callId) { mutableStateOf(false) }
-    val showRaw = !attention || rawExpanded || expandedByGroup || actionRequired
+    val showRaw = if (attention) rawExpanded || expandedByGroup || actionRequired else !rawExpanded
     val summary = remember(record?.result?.text) { record?.result?.text?.let(::toolFailureSummary) }
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
@@ -108,28 +108,36 @@ internal fun ToolCard(
                     Box(Modifier.size(6.dp).background(colors.error, CircleShape))
                     Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(strings.get(toolState(record)), style = MaterialTheme.typography.labelSmall,
-                        color = colors.error, maxLines = 1)
+                    Surface(color = colors.errorContainer, shape = CircleShape) {
+                        Text(strings.get(toolState(record)), Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelSmall, color = colors.onErrorContainer)
+                    }
                     if (!expandedByGroup && !actionRequired) {
-                        Text(strings.get(if (showRaw) R.string.chat_tool_hide_details else R.string.chat_tool_details),
-                            Modifier.clickable(role = Role.Button) { rawExpanded = !rawExpanded }
-                                .heightIn(min = 48.dp).padding(horizontal = 6.dp, vertical = 8.dp),
-                            style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                        Box(Modifier.clickable(role = Role.Button) { rawExpanded = !rawExpanded }
+                            .heightIn(min = 48.dp).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+                            Text(strings.get(if (showRaw) R.string.chat_tool_hide_details else R.string.chat_tool_details),
+                                style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                        }
                     }
                 }
                 if (!actionRequired && summary != null) Text(summary, style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             } else {
-                Text(title, style = MaterialTheme.typography.titleSmall)
-                if (record == null || !record.state.terminal || record.pending != null) ChatRunIndicator(toolState(record))
-                else Text(strings.get(toolState(record)), style = MaterialTheme.typography.labelSmall)
+                Row(Modifier.fillMaxWidth().clickable(role = Role.Button) {
+                    if (!forced && !expandedByGroup) expanded = false else rawExpanded = !rawExpanded
+                }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    if (record == null || !record.state.terminal || record.pending != null) ChatRunIndicator(toolState(record))
+                    else Text(strings.get(toolState(record)), style = MaterialTheme.typography.labelSmall)
+                }
             }
             if (title != call.name) SelectionContainer {
                 Text(call.name, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             ScreenPermissionReminder(record, actions.devicePermissions)
-            if (visible && record?.state == Status.RUNNING && progress != null) {
+            if (record?.state == Status.RUNNING && progress != null) {
                 if (progress.text.isNotBlank()) {
                     Text(if (record.input.definition?.source == Source.MCP && progress.text == MCP_PROGRESS_RUNNING)
                         strings.get(R.string.mcp_running) else progress.text, style = MaterialTheme.typography.bodySmall)
@@ -141,25 +149,29 @@ internal fun ToolCard(
             if (record?.state == Status.RUNNING && inputRequest != null) {
                 ToolInputForm(inputRequest) { answer -> actions.input(call.binding.callId, inputRequest.id, answer) }
             }
-            if (visible && imageCall && record != null) {
+            if (imageCall) {
                 imageResultLabel(record)?.let { Text(strings.get(it)) }
                 if (shouldLoadChatImage(record)) ChatImage(record, actions.generatedImage)
             }
             if (record != null && showApproval(record)) {
                 val approval = requireNotNull(record.pending)
                 val canGrantMultiCall = canGrantMultiCallApproval(approval, allowRootLongTerm)
-                Text(strings.get(R.string.chat_approval_warning))
-                Text(strings.get(when (approval.risk) {
-                    Risk.READ -> R.string.chat_risk_read
-                    Risk.WRITE -> R.string.chat_risk_write
-                    Risk.DEVICE_CONTROL -> R.string.chat_risk_device
-                    Risk.ROOT -> R.string.chat_risk_root
-                }))
+                Text(strings.get(R.string.chat_approval_warning), style = MaterialTheme.typography.titleSmall)
+                Surface(color = colors.errorContainer, shape = RoundedCornerShape(8.dp)) {
+                    Text(strings.get(when (approval.risk) {
+                        Risk.READ -> R.string.chat_risk_read
+                        Risk.WRITE -> R.string.chat_risk_write
+                        Risk.DEVICE_CONTROL -> R.string.chat_risk_device
+                        Risk.ROOT -> R.string.chat_risk_root
+                    }), Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelMedium, color = colors.onErrorContainer)
+                }
                 SelectionContainer { Text(approval.summary.ifBlank { call.argsJson }) }
                 if (approval.unknownCalls.isNotEmpty()) Text(strings.get(R.string.chat_unknown_warning), color = MaterialTheme.colorScheme.error)
                 if (approval.risk == Risk.ROOT && !allowRootLongTerm) {
                     Text(strings.get(R.string.chat_root_long_term_hint), style = MaterialTheme.typography.bodySmall)
                 }
+                HorizontalDivider(color = colors.error.copy(alpha = 0.18f))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
                     itemVerticalAlignment = Alignment.CenterVertically) {
                     ThetaPrimaryButton(onClick = { actions.decide(record.callId, approval.id, Decision.ALLOW_ONCE) }) {
@@ -173,7 +185,8 @@ internal fun ToolCard(
                             Text(strings.get(R.string.chat_allow_always))
                         }
                     }
-                    TextButton(onClick = { actions.decide(record.callId, approval.id, Decision.DENY) }) {
+                    TextButton(onClick = { actions.decide(record.callId, approval.id, Decision.DENY) },
+                        colors = ButtonDefaults.textButtonColors(contentColor = colors.error)) {
                         Text(strings.get(R.string.chat_deny))
                     }
                 }

@@ -48,20 +48,24 @@ internal fun DataPackages(
     dataInventory.forEach { plugin ->
         PluginCard {
             val manifest = plugin.record.selection?.manifest
-            Text(manifest?.let { strings.get(R.string.package_name_version, it.name, it.version) }
-                ?: strings.get(R.string.recorded_version, plugin.id, plugin.state.version), style = MaterialTheme.typography.titleMedium)
-            Text(plugin.id)
+            PluginPackageHeading(
+                manifest?.let { strings.get(R.string.package_name_version, it.name, it.version) }
+                    ?: strings.get(R.string.recorded_version, plugin.id, plugin.state.version),
+                plugin.id,
+            )
             if (manifest != null) {
                 Text(strings.get(
                     R.string.package_capabilities,
                     manifest.provides.takeIf { it.isNotEmpty() }?.joinToString() ?: strings.get(R.string.none),
                     manifest.declares.takeIf { it.isNotEmpty() }?.joinToString() ?: strings.get(R.string.none),
-                ))
+                ), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 PluginBadge(strings.get(R.string.plugin_env_none_required))
             }
             PluginBadge(strings.get(plugin.status))
-            if (manifest == null) Text(strings.get(R.string.recorded_digest, plugin.state.sha256))
-            FlowRow {
+            if (manifest == null) Text(strings.get(R.string.recorded_digest, plugin.state.sha256),
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            SettingsCardDivider(insetStart = 0.dp)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 TextButton(enabled = !plugin.state.pendingDelete && (plugin.state.enabled || (!dataRecoveryBlocked && plugin.canEnable)),
                     colors = ButtonDefaults.textButtonColors(disabledContentColor = colors.disabledContentColor),
                     onClick = { onToggleData(plugin) }) {
@@ -94,7 +98,7 @@ internal fun CodePackages(
     }
     plugins.forEach { plugin ->
         PluginCard {
-            Text(strings.get(R.string.package_name_version, plugin.manifest.name, plugin.manifest.version), style = MaterialTheme.typography.titleMedium)
+            PluginPackageHeading(strings.get(R.string.package_name_version, plugin.manifest.name, plugin.manifest.version), plugin.manifest.id)
             PluginManifestEnvironmentSummary(
                 manifest = plugin.manifest,
                 environment = hostEnvironment,
@@ -102,6 +106,7 @@ internal fun CodePackages(
                 showAdvisoryNotice = false,
             )
             PluginBadge(strings.get(plugin.status))
+            SettingsCardDivider(insetStart = 0.dp)
             var moreMenu by remember(plugin.manifest.id) { mutableStateOf(false) }
             Row(
                 Modifier.fillMaxWidth(),
@@ -178,6 +183,15 @@ internal fun CodePackages(
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun PluginPackageHeading(title: String, subtitle: String) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SystemSettingsButton
 import io.github.bytejuno.thetacore.settings.SettingsHintText
@@ -62,14 +63,13 @@ internal fun BackgroundDiagnosticsContent(exempt: Boolean?, settingsUnavailable:
     Column(verticalArrangement = Arrangement.spacedBy(tokens.contentGap)) {
         SettingsCard {
             Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
+                SettingsStatusBadge(
                     strings.get(when (exempt) {
                         true -> R.string.system_settings_background_exempt
                         false -> R.string.system_settings_background_restricted
                         null -> R.string.background_unknown
                     }),
-                    Modifier.fillMaxWidth(),
-                    style = MaterialTheme.typography.titleSmall,
+                    positive = exempt == true,
                 )
                 if (exempt == true) {
                     Text(
@@ -87,25 +87,21 @@ internal fun BackgroundDiagnosticsContent(exempt: Boolean?, settingsUnavailable:
                         color = colors.error,
                     )
                 }
+                val description = strings.get(if (expanded) R.string.system_settings_expanded else R.string.system_settings_collapsed)
+                TextButton(onClick = { expanded = !expanded }, modifier = Modifier.heightIn(min = 48.dp)
+                    .semantics { stateDescription = description }) {
+                    Text(strings.get(R.string.system_settings_background_help), Modifier.weight(1f, fill = false),
+                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    Spacer(Modifier.width(8.dp))
+                    ThetaExpandChevron(expanded, Modifier.size(18.dp))
+                }
+                ThetaExpandable(expanded) { SettingsHintText(strings.get(R.string.background_vendor_hint)) }
             }
         }
-        val description = strings.get(if (expanded) R.string.system_settings_expanded else R.string.system_settings_collapsed)
-        TextButton(onClick = { expanded = !expanded }, modifier = Modifier.heightIn(min = 48.dp)
-            .semantics { stateDescription = description }) {
-            Text(strings.get(R.string.system_settings_background_help), Modifier.weight(1f, fill = false),
-                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-            Spacer(Modifier.width(8.dp))
-            ThetaExpandChevron(expanded, Modifier.size(18.dp))
-        }
-        ThetaExpandable(expanded) { SettingsHintText(strings.get(R.string.background_vendor_hint)) }
         if (!notificationsGranted) {
             SettingsCard {
                 Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        strings.get(R.string.chat_notifications_denied),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                    )
+                    SettingsStatusBadge(strings.get(R.string.chat_notifications_denied), positive = false)
                     ThetaSecondaryButton(onClick = requestNotifications) {
                         Text(strings.get(R.string.background_enable_notifications))
                     }

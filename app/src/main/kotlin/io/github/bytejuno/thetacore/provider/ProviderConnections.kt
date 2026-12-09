@@ -1,6 +1,8 @@
 package io.github.bytejuno.thetacore.provider
 
 import io.github.bytejuno.thetacore.agent.provider.openai.*
+import io.github.bytejuno.thetacore.agent.transport.validateCustomHeaders
+import io.github.bytejuno.thetacore.agent.transport.validateAnthropicVersion
 import kotlinx.serialization.json.*
 
 /** Public editing projection. Saved credentials never leave the encrypted store. */
@@ -11,12 +13,17 @@ data class ProviderConnection(
     val protocol: String = "openai-chat",
     val noAuth: Boolean = false,
     val compat: OpenAiChatConfig.Compat = OpenAiChatConfig.Compat(),
+    val customHeaders: Map<String, String> = emptyMap(),
+    val anthropicVersion: String? = null,
+    val enabled: Boolean = true,
 ) {
     init {
         require(validProfileId(providerId) && validProfileDisplayName(displayName))
         require(protocol in setOf("openai-chat", "openai-responses", "anthropic", "gemini", "plugin")) { "Protocol is not enabled" }
         require(protocol !in setOf("anthropic", "gemini") || !noAuth) { "Native protocol requires an API key" }
         if (protocol != "plugin") OpenAiChatConfig(providerId, baseUrl, compat = compat)
+        if (protocol != "plugin") validateCustomHeaders(customHeaders)
+        validateAnthropicVersion(anthropicVersion)
     }
 }
 
@@ -32,12 +39,23 @@ data class EnabledModel(
     val runtimeProviderId: String? = null,
     val legacyImageSettings: OpenAiProviderSettings? = null,
     val reasoningLevels: List<String>? = null,
+    val contextWindow: Int? = null,
+    val extraBodyJson: String? = null,
 ) {
     init {
         require(modelId.isNotBlank() && modelId.length <= 256)
         require(alias == null || validProfileDisplayName(alias))
         require(chat || image)
         require(systemPrompt == null || systemPrompt.length <= MAX_SYSTEM_PROMPT_CHARS)
+        require(contextWindow == null || contextWindow in 1_024..10_000_000)
+        require(extraBodyJson == null || extraBodyJson.length <= 16_384) { "Extra body exceeds size limit" }
+        parsedExtraBody()
+    }
+    fun parsedExtraBody(): JsonObject {
+        if (extraBodyJson.isNullOrBlank()) return JsonObject(emptyMap())
+        return try { Json.parseToJsonElement(extraBodyJson) as? JsonObject
+            ?: throw IllegalArgumentException()
+        } catch (_: IllegalArgumentException) { throw IllegalArgumentException("Extra body must be a JSON object") }
     }
     val label: String get() = alias ?: modelId
 }
@@ -61,17 +79,20 @@ internal class ConnectionRecord(val connection: ProviderConnection, val models: 
     fun settings(model: EnabledModel) = OpenAiProviderSettings(
         model.runtimeProviderId ?: connection.providerId, connection.baseUrl, model.modelId,
         model.parameters, model.compat ?: connection.compat, model.systemPrompt, model.reasoningLevels,
+        extraBody = model.parsedExtraBody(),
     )
     fun snapshot(model: EnabledModel, image: Boolean = false): OpenAiRunSnapshot {
         val imageSettings = model.legacyImageSettings?.takeIf { image }
         val resolved = if (imageSettings == null) settings(model) else OpenAiProviderSettings(
             imageSettings.providerId, connection.baseUrl, model.modelId, imageSettings.parameters,
-            imageSettings.compat, imageSettings.systemPrompt, imageSettings.reasoningLevels)
-        val effective = if (connection.protocol == "openai-chat") resolved else OpenAiProviderSettings(
+            imageSettings.compat, imageSettings.systemPrompt, imageSettings.reasoningLevels, imageSettings.extraBody)
+        val effective = if (connection.protocol in setOf("openai-chat", "openai-responses")) resolved else OpenAiProviderSettings(
             resolved.providerId, resolved.baseUrl, resolved.model, resolved.parameters, systemPrompt = resolved.systemPrompt,
-            reasoningLevels = resolved.reasoningLevels)
+            reasoningLevels = resolved.reasoningLevels, extraBody = resolved.extraBody)
         return OpenAiRunSnapshot(effective,
-        if (connection.noAuth) NoAuthCredentials else ApiKeyCredentials(key), protocol = connection.protocol)
+        if (connection.noAuth) NoAuthCredentials else ApiKeyCredentials(key), protocol = connection.protocol,
+            customHeaders = validateCustomHeaders(connection.customHeaders),
+            anthropicVersion = validateAnthropicVersion(connection.anthropicVersion))
     }
     override fun toString() = "ConnectionRecord([REDACTED])"
 }
@@ -119,10 +140,17 @@ internal object ProviderConnectionsCodec {
                 val c = p.connection
                 put("id", c.providerId); put("name", c.displayName); put("protocol", c.protocol)
                 put("base", c.baseUrl); put("noAuth", c.noAuth)
+                if (!c.enabled) put("enabled", false)
+                c.anthropicVersion?.let { put("anthropicVersion", it) }
+                if (c.customHeaders.isNotEmpty()) putJsonObject("headers") {
+                    c.customHeaders.forEach { (name, value) -> put(name, value) }
+                }
                 if (!c.noAuth) put("key", p.key)
                 put("defaults", settingsJson(OpenAiProviderSettings(c.providerId, c.baseUrl, p.models.first().modelId, compat = c.compat)))
                 putJsonArray("models") { p.models.forEach { m -> addJsonObject {
                     put("id", m.modelId); m.alias?.let { put("alias", it) }
+                    m.contextWindow?.let { put("contextWindow", it) }
+                    m.extraBodyJson?.let { put("extraBody", it) }
                     put("chat", m.chat); put("image", m.image); put("overrideCompat", m.compat != null)
                     m.runtimeProviderId?.let { put("runtimeProvider", it) }
                     put("settings", settingsJson(p.settings(m)))
@@ -154,7 +182,12 @@ internal object ProviderConnectionsCodec {
             val defaults = ProviderSettingsCodec.decodeSettings(p.getValue("defaults").jsonObject, null)
             val c = ProviderConnection(p.getValue("id").jsonPrimitive.content, p.getValue("name").jsonPrimitive.content,
                 p.getValue("base").jsonPrimitive.content, p.getValue("protocol").jsonPrimitive.content,
-                p.getValue("noAuth").jsonPrimitive.boolean, defaults.compat)
+                p.getValue("noAuth").jsonPrimitive.boolean, defaults.compat,
+                customHeaders = p["headers"]?.jsonObject?.mapValues { (_, value) ->
+                    value.jsonPrimitive.also { require(it.isString) }.content
+                } ?: emptyMap(),
+                anthropicVersion = p["anthropicVersion"]?.jsonPrimitive?.also { require(it.isString) }?.content,
+                enabled = p["enabled"]?.jsonPrimitive?.boolean ?: true)
             val models = p.getValue("models").jsonArray.map { item ->
                 val m = item.jsonObject
                 val settings = ProviderSettingsCodec.decodeSettings(m.getValue("settings").jsonObject, m["system"]?.jsonPrimitive?.content)
@@ -163,7 +196,8 @@ internal object ProviderConnectionsCodec {
                     if (m.getValue("overrideCompat").jsonPrimitive.boolean) settings.compat else null,
                     m["system"]?.jsonPrimitive?.content, settings.parameters, m["runtimeProvider"]?.jsonPrimitive?.content,
                     m["legacyImage"]?.jsonObject?.let { ProviderSettingsCodec.decodeSettings(it, m["imageSystem"]?.jsonPrimitive?.content) },
-                    settings.reasoningLevels)
+                    settings.reasoningLevels, contextWindow = m["contextWindow"]?.jsonPrimitive?.int,
+                    extraBodyJson = m["extraBody"]?.jsonPrimitive?.also { require(it.isString) }?.content)
             }
             if (c.noAuth) require(p["key"] == null || p["key"]?.jsonPrimitive?.content == "")
             ConnectionRecord(c, models, if (c.noAuth) "" else p.getValue("key").jsonPrimitive.content)

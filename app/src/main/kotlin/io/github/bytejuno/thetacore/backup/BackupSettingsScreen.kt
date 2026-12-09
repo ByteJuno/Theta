@@ -80,6 +80,7 @@ internal fun BackupSettingsContent(
 ) {
     val strings = uiStrings()
     val tokens = LocalThetaThemeTokens.current
+    val context = LocalContext.current
     SettingsPage(strings.get(R.string.backup_title), back, canGoBack = !busy) {
         SettingsCard {
             Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -89,6 +90,7 @@ internal fun BackupSettingsContent(
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        SettingsSectionTitle(strings.get(R.string.batch_d_backup_sections))
         SettingsItemGroup(BackupSection.entries.size) { index ->
             val section = BackupSection.entries[index]
             SettingsSwitchRow(strings.get(section.label()), section in selected, { checked ->
@@ -98,6 +100,7 @@ internal fun BackupSettingsContent(
         ThetaPrimaryButton(onClick = onExport, enabled = !busy && selected.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
             Text(strings.get(R.string.backup_export))
         }
+        SettingsSectionTitle(strings.get(R.string.batch_d_restore_sections))
         ThetaSecondaryButton(onClick = onOpen, enabled = !busy && selected.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
             Text(strings.get(R.string.backup_open))
         }
@@ -129,11 +132,29 @@ internal fun BackupSettingsContent(
             destructive = true,
         ) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(strings.get(R.string.backup_preview, DateFormat.getDateTimeInstance().format(Date(preview.createdAtEpochMs)),
-                    preview.fileCount, preview.totalBytes))
-                preview.sections.sortedBy { it.ordinal }.forEach { Text(strings.get(it.label())) }
-                Text(strings.get(R.string.backup_replace_warning), color = MaterialTheme.colorScheme.error)
-                restoring.sortedBy { it.ordinal }.forEach { Text(strings.get(R.string.backup_selected_section, strings.get(it.label()))) }
+                SettingsCard {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(strings.get(R.string.batch_d_backup_created, DateFormat.getDateTimeInstance().format(Date(preview.createdAtEpochMs))),
+                            style = MaterialTheme.typography.bodyMedium)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            SettingsStatusBadge(strings.get(R.string.batch_d_backup_files, preview.fileCount), positive = false)
+                            SettingsStatusBadge(android.text.format.Formatter.formatShortFileSize(context, preview.totalBytes), positive = false)
+                        }
+                    }
+                }
+                SettingsSectionTitle(strings.get(R.string.batch_d_backup_available))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    preview.sections.sortedBy { it.ordinal }.forEach { SettingsStatusBadge(strings.get(it.label()), positive = it in restoring) }
+                }
+                Surface(color = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(strings.get(R.string.backup_replace_warning), style = MaterialTheme.typography.bodyMedium)
+                        restoring.sortedBy { it.ordinal }.forEach {
+                            Text(strings.get(R.string.backup_selected_section, strings.get(it.label())), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
             }
         }
     }

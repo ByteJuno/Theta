@@ -1,5 +1,7 @@
 package io.github.bytejuno.thetacore.hook
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.R
@@ -23,11 +25,9 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -73,8 +73,8 @@ fun HookDiagnosticsPanel() {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (busy) ThetaLinearProgress(Modifier.fillMaxWidth())
         Text(strings.get(R.string.hook_open_title), style = MaterialTheme.typography.titleSmall)
-        Text(strings.get(status), style = MaterialTheme.typography.bodySmall)
-        Text(strings.get(R.string.hook_trust_notice), style = MaterialTheme.typography.bodySmall)
+        Text(strings.get(status), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(strings.get(R.string.hook_trust_notice), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ThetaPrimaryButton(enabled = !busy, onClick = { picker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) }) {
                 Text(strings.get(R.string.inspect_hook_apk))
@@ -86,8 +86,10 @@ fun HookDiagnosticsPanel() {
         }
         reviewed?.let { value ->
             val signerLabel = value.signers.ifBlank { strings.get(R.string.hook_signer_unsigned) }
-            Text(strings.get(R.string.hook_package_metadata, value.descriptor.id, value.descriptor.version, value.descriptor.target, signerLabel))
-            Text(strings.get(R.string.hook_publish_notice))
+            SettingsCardDivider(insetStart = 0.dp)
+            Text(strings.get(R.string.hook_package_metadata, value.descriptor.id, value.descriptor.version, value.descriptor.target, signerLabel),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(strings.get(R.string.hook_publish_notice), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             ThetaPrimaryButton(enabled = !busy, onClick = {
                 busy = true
                 val action = HookHost.beginAction()
@@ -103,9 +105,10 @@ fun HookDiagnosticsPanel() {
                 }
             }) { Text(strings.get(R.string.publish_hook_apk)) }
         }
+        SettingsCardDivider(insetStart = 0.dp)
         Text(strings.get(R.string.hook_published_title), style = MaterialTheme.typography.titleSmall)
         if (published.isEmpty()) {
-            Text(strings.get(R.string.hook_published_empty), style = MaterialTheme.typography.bodySmall)
+            Text(strings.get(R.string.hook_published_empty), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             published.forEachIndexed { index, item ->
                 if (index > 0) SettingsCardDivider(insetStart = 0.dp)
@@ -151,6 +154,7 @@ fun HookDiagnosticsPanel() {
         targetSettingsError?.let { missing ->
             Text(strings.get(R.string.hook_target_settings_unavailable, missing), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
+        SettingsCardDivider(insetStart = 0.dp)
         // Disable remains available during scope wait/publication. Capture intent on Main
         // without taking the remote-IO lock; an older approval cannot re-enable afterward.
         ThetaSecondaryButton(onClick = {
@@ -162,6 +166,6 @@ fun HookDiagnosticsPanel() {
         TextButton(onClick = {
             targetSettingsError = if (openTargetAppSettings(context, HOOK_TARGET)) null else HOOK_TARGET
         }) { Text(strings.get(R.string.target_settings)) }
-        Text(strings.get(R.string.hook_recovery_notice), style = MaterialTheme.typography.bodySmall)
+        Text(strings.get(R.string.hook_recovery_notice), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

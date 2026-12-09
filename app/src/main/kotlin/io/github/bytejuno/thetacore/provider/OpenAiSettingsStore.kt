@@ -274,7 +274,27 @@ class OpenAiSettingsStore internal constructor(
         profileId: String? = null,
         noAuth: Boolean = false,
         protocol: String = "openai-chat",
-    ): List<String> = fetchModels(endpoint, apiKey, profileId, noAuth, providerModelsFetcher(protocol))
+        customHeaders: Map<String, String> = emptyMap(),
+        anthropicVersion: String? = null,
+    ): List<String> = fetchModels(endpoint, apiKey, profileId, noAuth,
+        providerModelsFetcher(protocol, customHeaders, anthropicVersion))
+
+    /** IO-worker API. Draft credentials and saved secrets never enter the public editing projection. */
+    internal fun snapshotForModelProbe(connection: ProviderConnection, model: EnabledModel,
+        apiKeyDraft: String, savedProviderId: String?): OpenAiRunSnapshot = synchronized(lock) {
+        val key = when {
+            connection.noAuth -> ""
+            apiKeyDraft.isNotEmpty() -> apiKeyDraft.also { require(validApiKey(it)) { "Invalid API key" } }
+            else -> {
+                val saved = readConnections().providers.firstOrNull { it.connection.providerId == savedProviderId }
+                    ?: throw ProviderSettingsException(ProviderSettingsException.Failure.NOT_CONFIGURED)
+                if (saved.connection.noAuth) throw ProviderSettingsException(ProviderSettingsException.Failure.INVALID_DATA)
+                checkSavedEndpoint(connection.baseUrl, saved.connection.baseUrl)
+                saved.key
+            }
+        }
+        ConnectionRecord(connection, listOf(model), key).snapshot(model)
+    }
 
     /** Credentials are constructed and consumed in IO, never returned to a UI caller. */
     internal suspend fun fetchModels(

@@ -6,6 +6,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaBottomSheet
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
@@ -26,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
 import io.github.bytejuno.thetacore.ui.theme.ThetaChoiceIndicator
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
@@ -47,15 +49,17 @@ internal enum class ModelPurpose(val title: Int) {
 internal data class ModelChoice(
     val ref: ModelRef, val label: String, val provider: String,
     val protocol: String, val baseUrl: String, val noAuth: Boolean = false,
+    val contextWindow: Int? = null, val hasReasoning: Boolean = false,
 )
 
-internal fun ProviderCatalog.choices(purpose: ModelPurpose, query: String): List<ModelChoice> {
+internal fun ProviderCatalog.choices(purpose: ModelPurpose, query: String, providerIdFilter: String? = null): List<ModelChoice> {
     val search = query.trim()
-    return providers.flatMap { (connection, models) ->
+    return providers.filter { it.connection.enabled && (providerIdFilter == null || it.connection.providerId == providerIdFilter) }.flatMap { (connection, models) ->
         models.filter { if (purpose == ModelPurpose.CHAT) it.chat else it.image }
             .filter { model -> listOf(connection.displayName, model.label, model.modelId).any { it.contains(search, ignoreCase = true) } }
             .map { ModelChoice(ModelRef(connection.providerId, it.modelId), it.label, connection.displayName,
-                connection.protocol, connection.baseUrl, connection.noAuth) }
+                connection.protocol, connection.baseUrl, connection.noAuth, it.contextWindow,
+                it.parameters.reasoningLevel != null || !it.reasoningLevels.isNullOrEmpty()) }
     }.sortedByDescending { it.ref == purpose.active(this) }
 }
 
@@ -71,7 +75,10 @@ internal fun ProviderModelSheet(
     val colors = MaterialTheme.colorScheme
     val tokens = LocalThetaThemeTokens.current
     var query by rememberSaveable { mutableStateOf(String()) }
-    val choices = remember(catalog, purpose, query) { catalog.choices(purpose, query) }
+    var providerFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    val enabledProviders = catalog.providers.filter { it.connection.enabled && it.models.any { model -> if (purpose == ModelPurpose.CHAT) model.chat else model.image } }
+    val effectiveFilter = providerFilter?.takeIf { id -> enabledProviders.any { it.connection.providerId == id } }
+    val choices = remember(catalog, purpose, query, effectiveFilter) { catalog.choices(purpose, query, effectiveFilter) }
     val active = purpose.active(catalog)
     ThetaBottomSheet(
         onDismissRequest = close,
@@ -107,6 +114,7 @@ internal fun ProviderModelSheet(
                             } else null,
                         )
                     }
+                    if (enabledProviders.size > 1) ProviderFilterRow(enabledProviders, effectiveFilter, enabled) { providerFilter = it }
                     if (busy) run { ThetaLinearProgress(Modifier.fillMaxWidth()) }
                     error?.let { run { Text(strings.get(it), color = colors.error, style = MaterialTheme.typography.bodySmall) } }
                     if (purpose == ModelPurpose.IMAGE && query.isBlank()) run {
@@ -124,9 +132,21 @@ internal fun ProviderModelSheet(
                         }
                         group.forEach { model ->
                             val selected = active == model.ref
-                            val metadata = if (selected && sessionWindow != null)
-                                strings.get(R.string.picker_provider_session_window, model.provider, sessionWindow)
-                            else model.provider
+                            val metadata = if (groupByProvider && enabledProviders.size > 1) {
+                                val session = if (selected) sessionWindow else null
+                                when {
+                                    session != null && model.contextWindow != null -> strings.get(
+                                        R.string.batch_d_model_windows, session, formatContextWindowShort(model.contextWindow))
+                                    session != null -> strings.get(R.string.batch_d_session_window, session)
+                                    model.contextWindow != null -> strings.get(R.string.batch_d_context_window, formatContextWindowShort(model.contextWindow))
+                                    else -> null
+                                }
+                            } else {
+                                val provider = if (selected && sessionWindow != null)
+                                    strings.get(R.string.picker_provider_session_window, model.provider, sessionWindow)
+                                else model.provider
+                                model.contextWindow?.let { strings.get(R.string.model_picker_context, provider, formatContextWindowShort(it)) } ?: provider
+                            }
                             ModelChoiceRow(model.label, metadata, selected, enabled,
                                 brand = resolveModelBrand(model.ref.modelId, model.label, model.provider, model.baseUrl, model.protocol, model.noAuth)) {
                                 select(model.ref)
@@ -163,6 +183,7 @@ internal fun ProviderModelSheet(
                             } else null,
                         )
                     }
+                    if (enabledProviders.size > 1) item { ProviderFilterRow(enabledProviders, effectiveFilter, enabled) { providerFilter = it } }
                     if (busy) item { ThetaLinearProgress(Modifier.fillMaxWidth()) }
                     error?.let { item { Text(strings.get(it), color = colors.error, style = MaterialTheme.typography.bodySmall) } }
                     if (purpose == ModelPurpose.IMAGE && query.isBlank()) item {
@@ -180,9 +201,21 @@ internal fun ProviderModelSheet(
                         }
                         items(group) { model ->
                             val selected = active == model.ref
-                            val metadata = if (selected && sessionWindow != null)
-                                strings.get(R.string.picker_provider_session_window, model.provider, sessionWindow)
-                            else model.provider
+                            val metadata = if (groupByProvider && enabledProviders.size > 1) {
+                                val session = if (selected) sessionWindow else null
+                                when {
+                                    session != null && model.contextWindow != null -> strings.get(
+                                        R.string.batch_d_model_windows, session, formatContextWindowShort(model.contextWindow))
+                                    session != null -> strings.get(R.string.batch_d_session_window, session)
+                                    model.contextWindow != null -> strings.get(R.string.batch_d_context_window, formatContextWindowShort(model.contextWindow))
+                                    else -> null
+                                }
+                            } else {
+                                val provider = if (selected && sessionWindow != null)
+                                    strings.get(R.string.picker_provider_session_window, model.provider, sessionWindow)
+                                else model.provider
+                                model.contextWindow?.let { strings.get(R.string.model_picker_context, provider, formatContextWindowShort(it)) } ?: provider
+                            }
                             ModelChoiceRow(model.label, metadata, selected, enabled,
                                 brand = resolveModelBrand(model.ref.modelId, model.label, model.provider, model.baseUrl, model.protocol, model.noAuth)) {
                                 select(model.ref)
@@ -293,6 +326,18 @@ private fun ModelChoiceRow(label: String, provider: String?, selected: Boolean, 
                 }
             }
             ThetaChoiceIndicator(selected, enabled)
+        }
+    }
+}
+
+@Composable
+private fun ProviderFilterRow(providers: List<ConfiguredProvider>, selected: String?, enabled: Boolean, change: (String?) -> Unit) {
+    val strings = uiStrings()
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        item { ThetaFilterChip(selected == null, { change(null) }, strings.get(R.string.provider_filter_all), enabled = enabled) }
+        items(providers, key = { it.connection.providerId }) { provider ->
+            ThetaFilterChip(selected == provider.connection.providerId, { change(provider.connection.providerId) }, provider.connection.displayName,
+                enabled = enabled, leadingIcon = { LlmBrandBadge(resolveProviderBrand(provider.connection), size = 16.dp, framed = false) })
         }
     }
 }

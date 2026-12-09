@@ -65,6 +65,7 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
     val strings = uiStrings()
     val state = snapshot.chat
     val pageActive = LocalThetaPageActive.current
+    val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
     val colors = MaterialTheme.colorScheme
     val tokens = io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens.current
     val scope = rememberCoroutineScope()
@@ -181,8 +182,8 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
                 end = chromePadding.calculateEndPadding(androidx.compose.ui.platform.LocalLayoutDirection.current)),
             verticalArrangement = Arrangement.spacedBy(tokens.messageGap),
         ) {
-            if (state.personaUnavailable) item(key = -1) { Text(strings.get(R.string.chat_persona_unavailable)) }
-            if (state.personaRecovered) item(key = -2) { Text(strings.get(R.string.chat_persona_recovered)) }
+            if (state.personaUnavailable) item(key = -1) { TimelineNotice(strings.get(R.string.chat_persona_unavailable)) }
+            if (state.personaRecovered) item(key = -2) { TimelineNotice(strings.get(R.string.chat_persona_recovered)) }
             if (state.older != null || state.loadingOlder) item(key = -3) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     if (state.loadingOlder) {
@@ -269,20 +270,19 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
             state.reasoningAdjustment?.let { adjustment -> item(key = -15) { ChatReasoningNotice(adjustment) } }
             if (state.notice != null || chatDiagnostic(state) != null) item(key = -16) {
                 Column {
-                    state.notice?.let { Text(strings.get(it), style = MaterialTheme.typography.bodyMedium) }
+                    state.notice?.let { TimelineNotice(strings.get(it)) }
                     ChatDiagnostics(state)
                 }
             }
             if (entryFeedback != null) item(key = -17) { entryFeedback() }
             chatRunIndicatorLabel(state)?.let { label -> item(key = -18) { ChatRunIndicator(label) } }
-            state.error?.let { error -> item(key = -19) { Text(strings.get(error), color = MaterialTheme.colorScheme.error) } }
+            state.error?.let { error -> item(key = -19) { TimelineNotice(strings.get(error), error = true) } }
             if (state.pending && !state.active && state.records.values.none { it.pending != null }) item(key = -20) {
-                if (state.pendingUnattended) Text(strings.get(R.string.automation_pending_session))
+                if (state.pendingUnattended) TimelineNotice(strings.get(R.string.automation_pending_session))
                 else TextButton(onClick = { actions.continueSavedStep() }) { Text(strings.get(R.string.chat_finish_saved)) }
             }
             snapshot.draft.error?.let { error -> item(key = -21) {
-                Text(if (error == R.string.chat_image_limit) strings.get(error, MAX_USER_IMAGES_PER_MESSAGE) else strings.get(error),
-                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                TimelineNotice(if (error == R.string.chat_image_limit) strings.get(error, MAX_USER_IMAGES_PER_MESSAGE) else strings.get(error), error = true)
             } }
         }
 
@@ -301,7 +301,7 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
             Row(
                 Modifier
                     .align(Alignment.BottomEnd).padding(bottom = chromePadding.calculateBottomPadding())
-                    .padding(end = 2.dp, bottom = 8.dp),
+                    .padding(end = maxOf(16.dp, chromePadding.calculateEndPadding(layoutDirection)), bottom = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -587,4 +587,20 @@ private fun ReadingNavigationPill(onClick: () -> Unit, modifier: Modifier = Modi
     } else Surface(onClick = onClick, modifier = modifier.heightIn(min = 48.dp), shape = CircleShape,
         color = colors.surfaceContainerHigh, contentColor = colors.onSurface,
         border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.55f)), shadowElevation = 2.dp) { content() }
+}
+
+@Composable
+private fun TimelineNotice(text: String, error: Boolean = false) {
+    val colors = MaterialTheme.colorScheme
+    val tokens = LocalThetaThemeTokens.current
+    val background = if (error) colors.errorContainer.copy(alpha = 0.35f) else colors.surfaceContainerHigh.copy(alpha = 0.65f)
+    val content: @Composable () -> Unit = {
+        Text(text, Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            style = MaterialTheme.typography.bodySmall, color = if (error) colors.error else colors.onSurfaceVariant)
+    }
+    if (tokens.hyper) {
+        WithSafeSquircle {
+            Box(Modifier.squircleSurface(color = background, cornerRadius = 12.dp)) { content() }
+        }
+    } else Surface(color = background, shape = RoundedCornerShape(12.dp), content = content)
 }

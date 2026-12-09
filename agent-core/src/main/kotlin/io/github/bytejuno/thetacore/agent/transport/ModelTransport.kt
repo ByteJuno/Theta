@@ -36,22 +36,56 @@ object SharedHttpClient {
 /** Fixed by the adapter, never inferred from a URL or a credential's contents. */
 enum class ModelAuthentication { BEARER, ANTHROPIC, GEMINI }
 
-internal fun Request.Builder.modelAuthentication(token: String, authentication: ModelAuthentication): Request.Builder = apply {
+private val reservedHeaders = setOf(
+    "authorization", "x-api-key", "x-goog-api-key", "host", "content-length", "content-type",
+    "transfer-encoding", "connection", "accept-encoding", "accept", "anthropic-version",
+)
+
+/** Validate before trimming so CR/LF and other controls cannot disappear at the boundary. */
+fun validateCustomHeaders(headers: Map<String, String>): Map<String, String> {
+    require(headers.size <= 32) { "Too many custom headers" }
+    val result = linkedMapOf<String, String>()
+    val names = mutableSetOf<String>()
+    headers.forEach { (rawKey, rawValue) ->
+        require(rawKey.none { it.isISOControl() } && rawValue.none { it.isISOControl() }) { "Invalid custom header" }
+        val key = rawKey.trim(); val value = rawValue.trim()
+        require(key.length in 1..128 && value.length in 1..4096) { "Invalid custom header length" }
+        require(key.all { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' || it in "!#$%&'*+-.^_`|~" }) { "Invalid header name" }
+        val name = key.lowercase(java.util.Locale.ROOT)
+        require(name !in reservedHeaders && names.add(name)) { "Reserved or duplicate header" }
+        result[key] = value
+    }
+    return java.util.Collections.unmodifiableMap(result)
+}
+
+fun validateAnthropicVersion(version: String?): String? = version?.trim()?.takeIf { it.isNotEmpty() }?.also {
+    require(it.matches(Regex("[A-Za-z0-9._-]{1,64}"))) { "Invalid Anthropic version" }
+}
+
+internal fun Request.Builder.modelAuthentication(
+    token: String, authentication: ModelAuthentication, anthropicVersion: String? = null,
+): Request.Builder = apply {
     when (authentication) {
         ModelAuthentication.BEARER -> if (token.isNotEmpty()) header("Authorization", "Bearer $token")
         ModelAuthentication.GEMINI -> { require(token.isNotEmpty()); header("x-goog-api-key", token) }
         ModelAuthentication.ANTHROPIC -> {
             require(token.isNotEmpty())
             header("x-api-key", token)
-            header("anthropic-version", "2023-06-01")
+            header("anthropic-version", validateAnthropicVersion(anthropicVersion) ?: "2023-06-01")
         }
     }
 }
 
-class OkHttpModelTransport(private val authentication: ModelAuthentication = ModelAuthentication.BEARER) : ModelTransport {
+class OkHttpModelTransport(
+    private val authentication: ModelAuthentication = ModelAuthentication.BEARER,
+    customHeaders: Map<String, String> = emptyMap(),
+    anthropicVersion: String? = null,
+) : ModelTransport {
+    private val customHeaders = validateCustomHeaders(customHeaders)
+    private val anthropicVersion = validateAnthropicVersion(anthropicVersion)
     private val client = SharedHttpClient.instance
     fun withAuthentication(value: ModelAuthentication): OkHttpModelTransport =
-        if (value == authentication) this else OkHttpModelTransport(value)
+        if (value == authentication) this else OkHttpModelTransport(value, customHeaders, anthropicVersion)
 
     override fun exchange(url: String, body: String, token: String): Flow<TransportEvent> = callbackFlow {
         val parsed = url.toHttpUrl()
@@ -68,7 +102,8 @@ class OkHttpModelTransport(private val authentication: ModelAuthentication = Mod
         }
         val request = Request.Builder().url(url)
             .header("Accept", "text/event-stream")
-            .modelAuthentication(token, authentication)
+            .apply { customHeaders.forEach { (name, value) -> header(name, value) } }
+            .modelAuthentication(token, authentication, anthropicVersion)
             .post(oneShotBody).build()
         val call = client.newCall(request)
         call.enqueue(object : Callback {

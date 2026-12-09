@@ -149,6 +149,8 @@ internal fun Md3Link(
                 color = if (enabled) colors.onSurface else colors.disabledContentColor)
             if (summary != null) Text(
                 summary,
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodySmall,
                 color = if (enabled) colors.onSurfaceVariant else colors.disabledContentColor,
             )

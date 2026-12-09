@@ -33,6 +33,10 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import androidx.compose.foundation.clickable
+import io.github.bytejuno.thetacore.settings.SettingsCardDivider
+import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
+import io.github.bytejuno.thetacore.settings.SettingsLink
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
 import io.github.bytejuno.thetacore.R
@@ -153,8 +157,7 @@ internal fun AutomationScreen(
                                     Text(strings.get(R.string.automation_next, formattedInstant(it, task.schedule.zone)),
                                         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                                 }
-                                Text(strings.get(scheduledStatusLabel(task.status)), style = MaterialTheme.typography.labelLarge,
-                                    color = colors.primary)
+                                SettingsStatusBadge(strings.get(scheduledStatusLabel(task.status)), positive = task.enabled)
                             }
                             ItemMenu(strings.get(R.string.item_actions, task.name), listOf(
                                 ItemAction(R.string.automation_edit, !busy && task.activeToken == null) { editId = task.id; editing = true },
@@ -167,14 +170,16 @@ internal fun AutomationScreen(
                                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         }
                         if (task.summary.isNotBlank()) Text(task.summary, style = MaterialTheme.typography.bodySmall)
-                        SettingsSwitchRow(strings.get(R.string.automation_enabled), task.enabled,
-                            enabled = !busy, onCheckedChange = { enabled -> mutate { runtime.tasks.enable(task.id, enabled) } })
+
                         task.sessionId?.let { session ->
                             TextButton(onClick = { host.startActivity(automationSessionIntent(host, session).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }) {
                                 Text(strings.get(R.string.automation_result))
                             }
                         }
                     }
+                    SettingsCardDivider(insetStart = 0.dp)
+                    SettingsSwitchRow(strings.get(R.string.automation_enabled), task.enabled,
+                        enabled = !busy, onCheckedChange = { enabled -> mutate { runtime.tasks.enable(task.id, enabled) } })
                 }
             }
         }
@@ -267,15 +272,9 @@ internal fun AutomationEditor(
                     ScheduleKind.DAILY -> R.string.automation_daily
                     ScheduleKind.WEEKLY -> R.string.automation_weekly
                 }) }, !busy) { kind = it }
-                Text(strings.get(R.string.automation_pick_time), style = MaterialTheme.typography.labelLarge)
-                ThetaSecondaryButton(onClick = { showTimePicker = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                    Text(time)
-                }
+                AutomationSelector(strings.get(R.string.automation_pick_time), time, !busy) { showTimePicker = true }
                 if (kind == ScheduleKind.ONCE.name) {
-                    Text(strings.get(R.string.automation_pick_date), style = MaterialTheme.typography.labelLarge)
-                    ThetaSecondaryButton(onClick = { showDatePicker = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                        Text(date)
-                    }
+                    AutomationSelector(strings.get(R.string.automation_pick_date), date, !busy) { showDatePicker = true }
                 }
                 if (kind == ScheduleKind.WEEKLY.name) AutomationChoice(strings.get(R.string.automation_weekday), weekday.toString(),
                     automationWeekdays.mapIndexed { i, label -> (i + 1).toString() to strings.get(label) }, !busy) { weekday = it.toInt() }
@@ -390,7 +389,7 @@ internal fun AutomationEditor(
             onDismiss = { showDatePicker = false },
         ) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                DatePicker(state = pickerState)
+                DatePicker(state = pickerState, title = null, headline = null, showModeToggle = false)
             }
         } else ThetaPageWindow {
             DatePickerDialog(
@@ -425,11 +424,10 @@ private fun AutomationEffectivePolicyCard(mode: ApprovalMode, onOpenApproval: ((
         Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(strings.get(R.string.automation_policy_title), style = MaterialTheme.typography.titleSmall)
             Text(description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-            if (onOpenApproval != null) {
-                TextButton(onClick = onOpenApproval) {
-                    Text(strings.get(R.string.automation_open_approval))
-                }
-            }
+        }
+        if (onOpenApproval != null) {
+            SettingsCardDivider(insetStart = 0.dp)
+            SettingsLink(strings.get(R.string.automation_open_approval), summary = null, onClick = onOpenApproval)
         }
     }
 }
@@ -438,13 +436,24 @@ private fun AutomationEffectivePolicyCard(mode: ApprovalMode, onOpenApproval: ((
 private fun AutomationChoice(label: String, selected: String, choices: List<Pair<String, String>>, enabled: Boolean,
     select: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
-    Text(label, style = MaterialTheme.typography.labelLarge)
     Box {
-        ThetaSecondaryButton(onClick = { expanded = true }, enabled = enabled && choices.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
-            Text(choices.firstOrNull { it.first == selected }?.second ?: uiStrings().get(R.string.automation_select))
-        }
+        AutomationSelector(label, choices.firstOrNull { it.first == selected }?.second ?: uiStrings().get(R.string.automation_select),
+            enabled && choices.isNotEmpty()) { expanded = true }
         ThetaDropdownMenu(expanded, { expanded = false }) { choices.forEach { (id, name) ->
             DropdownMenuItem(text = { Text(name) }, onClick = { select(id); expanded = false })
         } }
+    }
+}
+
+@Composable
+private fun AutomationSelector(label: String, value: String, enabled: Boolean, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled = enabled, onClick = onClick)
+        .padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Text(value, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+        Icon(painterResource(R.drawable.ic_settings_chevron), null, Modifier.size(16.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

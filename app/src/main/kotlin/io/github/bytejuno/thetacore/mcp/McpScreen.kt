@@ -1,5 +1,10 @@
 package io.github.bytejuno.thetacore.mcp
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.VisualTransformation
+import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
+import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.toggleable
 import io.github.bytejuno.thetacore.settings.SettingsLink
@@ -123,7 +128,14 @@ internal fun McpScreen(host: ThetaApplication, close: () -> Unit) {
                                 ItemAction(R.string.mcp_delete, !busy) { action { host.mcp.delete(c.id) } },
                             ))
                         }
-                        Text(strings.get(c.stateText(), c.tools), style = MaterialTheme.typography.labelLarge, color = colors.primary)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween) {
+                            SettingsStatusBadge(strings.get(c.stateText(), c.tools), positive = c.enabled)
+                            val toggleLabel = strings.get(if (c.enabled) R.string.mcp_disable else R.string.mcp_enable)
+                            ThetaSwitch(checked = c.enabled, enabled = !busy && (!recoveryBlocked || c.enabled),
+                                modifier = Modifier.semantics { contentDescription = toggleLabel },
+                                onCheckedChange = { checked -> action { host.mcp.enable(c.id, checked) } })
+                        }
                         if (c.authorized) Text(strings.get(R.string.mcp_oauth_connected), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (c.usesOAuth()) {
@@ -138,9 +150,6 @@ internal fun McpScreen(host: ThetaApplication, close: () -> Unit) {
                                     Text(strings.get(R.string.mcp_oauth_logout))
                                 }
                             }
-                            TextButton(enabled = !busy && (!recoveryBlocked || c.enabled), onClick = { action { host.mcp.enable(c.id, !c.enabled) } }) {
-                                Text(strings.get(if (c.enabled) R.string.mcp_disable else R.string.mcp_enable))
-                            }
                         }
                     }
                 }
@@ -151,8 +160,8 @@ internal fun McpScreen(host: ThetaApplication, close: () -> Unit) {
                     presets.forEachIndexed { index, p ->
                         if (index > 0) SettingsCardDivider()
                         SettingsLink(
-                            title = strings.get(R.string.mcp_import, p.name, URI(p.url).host),
-                            summary = null,
+                            title = p.name,
+                            summary = URI(p.url).host,
                             enabled = canAdd,
                             onClick = { selected = null; preset = p; editing = true },
                         )
@@ -171,6 +180,7 @@ private fun McpEditor(host: ThetaApplication, selected: McpConnectionView?, pres
     var name by remember { mutableStateOf(selected?.name ?: preset?.name.orEmpty()) }
     var url by remember { mutableStateOf(selected?.url ?: preset?.url.orEmpty()) }
     var token by remember { mutableStateOf("") }
+    var tokenVisible by remember { mutableStateOf(false) }
     var oauth by remember { mutableStateOf(selected?.usesOAuth() == true || preset?.requiresOAuth() == true) }
     var clientId by remember { mutableStateOf(selected?.oauthClient.orEmpty()) }
     var noAuth by remember { mutableStateOf(selected?.let { !it.hasToken } ?: (preset?.isNoAuth() == true || preset == null)) }
@@ -186,13 +196,15 @@ private fun McpEditor(host: ThetaApplication, selected: McpConnectionView?, pres
         canGoBack = !busy,
         title = strings.get(if (selected == null) R.string.mcp_create_title else R.string.mcp_edit),
         content = {
-            if (replacing) {
-                Text(strings.get(R.string.mcp_replace_notice), color = MaterialTheme.colorScheme.error)
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .toggleable(value = confirmed, enabled = !busy, role = Role.Checkbox, onValueChange = { confirmed = it }),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ThetaCheckbox(confirmed, onCheckedChange = null, enabled = !busy)
-                    Text(strings.get(R.string.mcp_replace_confirm))
+            if (replacing) SettingsCard {
+                Column(Modifier.padding(LocalThetaThemeTokens.current.pageInset), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(strings.get(R.string.mcp_replace_notice), color = MaterialTheme.colorScheme.error)
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .toggleable(value = confirmed, enabled = !busy, role = Role.Checkbox, onValueChange = { confirmed = it }),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        ThetaCheckbox(confirmed, onCheckedChange = null, enabled = !busy)
+                        Text(strings.get(R.string.mcp_replace_confirm))
+                    }
                 }
             }
             SettingsCard {
@@ -251,7 +263,11 @@ private fun McpEditor(host: ThetaApplication, selected: McpConnectionView?, pres
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (!oauth && !noAuth) {
-                        ThetaTextField(token, { token = it }, enabled = !busy, visualTransformation = PasswordVisualTransformation(),
+                        ThetaTextField(token, { token = it }, enabled = !busy, visualTransformation = if (tokenVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                            trailingIcon = { IconButton(onClick = { tokenVisible = !tokenVisible }) {
+                                Icon(painterResource(if (tokenVisible) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
+                                    strings.get(if (tokenVisible) R.string.batch_d_hide_secret else R.string.batch_d_show_secret))
+                            } },
                             singleLine = true,
                             label = { Text(strings.get(R.string.mcp_token)) },
                             supportingText = { Text(strings.get(if (canReuse) R.string.mcp_reuse else R.string.mcp_new_token)) },
@@ -263,11 +279,11 @@ private fun McpEditor(host: ThetaApplication, selected: McpConnectionView?, pres
                 Text(strings.get(R.string.mcp_save_notice), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            SettingsHintText(strings.get(R.string.mcp_notice))
             if (busy) ThetaLinearProgress(Modifier.fillMaxWidth())
             if (error) Text(strings.get(if (oauth) R.string.mcp_oauth_failed else R.string.mcp_error), color = MaterialTheme.colorScheme.error)
         },
         actions = {
-        SettingsHintText(strings.get(R.string.mcp_notice))
         ThetaPrimaryButton(
             modifier = Modifier.fillMaxWidth(),
             enabled = !busy && (!replacing || confirmed) && name.isNotBlank() && destination.isNotBlank() && (oauth || noAuth || token.isNotBlank() || canReuse),

@@ -19,5 +19,5 @@ internal fun OpenAiProviderSettings.resolveReasoning(): OpenAiProviderSettings {
     val p = parameters
     return OpenAiProviderSettings(providerId, baseUrl, model,
         OpenAiParameters(p.maxOutputTokens, p.temperature, p.topP, effective, p.parallelToolCalls, p.stopSequences),
-        compat, systemPrompt, reasoningLevels)
+        compat, systemPrompt, reasoningLevels, extraBody)
 }

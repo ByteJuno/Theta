@@ -17,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role as SemanticsRole
@@ -82,6 +83,7 @@ internal fun ChatMessage(
                     style = MaterialTheme.typography.labelMedium,
                     color = LocalContentColor.current.copy(alpha = 0.85f),
                     modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
                         .clickable(role = SemanticsRole.Button) { userExpanded = !userExpanded }
                         .heightIn(min = 44.dp)
                         .padding(horizontal = 4.dp, vertical = 12.dp),

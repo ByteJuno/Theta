@@ -22,6 +22,10 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
 import io.github.bytejuno.thetacore.settings.SettingsCard
+import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
+import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
+import io.github.bytejuno.thetacore.settings.ItemMenu
+import io.github.bytejuno.thetacore.settings.ItemAction
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsPage
 import io.github.bytejuno.thetacore.settings.SettingsSwitchRow
@@ -74,7 +78,7 @@ internal fun FloatingProgressSettingsContent(enabled: Boolean, permission: Boole
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
-                if (enabled && !permission) {
+                if (!permission) {
                     SystemSettingsButton(strings.get(R.string.floating_progress_grant), openPermission)
                 }
                 if (failed) {
@@ -86,9 +90,9 @@ internal fun FloatingProgressSettingsContent(enabled: Boolean, permission: Boole
                 }
             }
         }
+        SettingsSectionTitle(strings.get(R.string.floating_guide_title))
         SettingsCard {
             Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(strings.get(R.string.floating_guide_title), style = MaterialTheme.typography.titleSmall)
                 Surface(
                     shape = CircleShape,
                     color = colors.surfaceContainerHigh,
@@ -115,7 +119,7 @@ internal fun FloatingProgressSettingsContent(enabled: Boolean, permission: Boole
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(
                         R.string.floating_guide_tap to R.string.floating_guide_tap_desc,
                         R.string.floating_guide_drag to R.string.floating_guide_drag_desc,
@@ -134,9 +138,9 @@ internal fun FloatingProgressSettingsContent(enabled: Boolean, permission: Boole
                         }
                         val tileColor = if (isDark) colors.surfaceContainerHigh else colors.surfaceContainer
                         if (tokens.hyper) WithSafeSquircle {
-                            Box(Modifier.weight(1f).squircleSurface(color = tileColor, cornerRadius = 14.dp)) { tileContent() }
+                            Box(Modifier.weight(1f).fillMaxHeight().squircleSurface(color = tileColor, cornerRadius = 14.dp)) { tileContent() }
                         } else Surface(
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
                             shape = tokens.cardShape,
                             color = tileColor,
                             border = BorderStroke(0.6.dp, colors.outlineVariant.copy(alpha = 0.5f)),
@@ -164,7 +168,6 @@ private fun QuickBallSettings(host: ThetaApplication) {
     val tokens = LocalThetaThemeTokens.current
     val ball = host.quickFloatingBall
     val enabled by ball.enabled.collectAsState()
-    val permission by ball.permission.collectAsState()
     val store = remember(host) { QuickWorkflowPresets(host) }
     var items by remember { mutableStateOf(store.read()) }
     var editing by remember { mutableStateOf<QuickWorkflowPreset?>(null) }
@@ -173,26 +176,20 @@ private fun QuickBallSettings(host: ThetaApplication) {
     fun update(action: () -> List<QuickWorkflowPreset>) {
         runCatching { action() }.onSuccess { items = it; ball.refresh(); failed = false }.onFailure { failed = true }
     }
+    SettingsSectionTitle(strings.get(R.string.quick_ball_title))
     SettingsCard {
         SettingsSwitchRow(strings.get(R.string.quick_ball_title), enabled, ball::setEnabled,
             strings.get(R.string.quick_ball_description))
         SettingsCardDivider()
         Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (!permission) {
-                Text(strings.get(R.string.quick_ball_permission), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                SystemSettingsButton(strings.get(R.string.floating_progress_grant)) {
-                    failed = !openFloatingPermissionSettings(host)
-                }
-            }
             Text(strings.get(R.string.quick_ball_recovery), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (failed) Text(strings.get(R.string.quick_workflow_failed), color = MaterialTheme.colorScheme.error)
         }
     }
+    SettingsSectionTitle(strings.get(R.string.quick_workflow_title))
     SettingsCard {
         Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(strings.get(R.string.quick_workflow_title), style = MaterialTheme.typography.titleSmall)
             Text(strings.get(R.string.quick_workflow_hint), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -200,13 +197,22 @@ private fun QuickBallSettings(host: ThetaApplication) {
             SettingsCardDivider()
             Column(Modifier.fillMaxWidth().padding(horizontal = tokens.pageInset, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(item.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TextButton(onClick = { editing = item }) { Text(strings.get(R.string.quick_workflow_edit)) }
-                    TextButton(onClick = { update { store.pin(item.id) } }, enabled = index != 0) {
-                        Text(strings.get(if (index == 0) R.string.quick_workflow_pinned else R.string.quick_workflow_pin))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(item.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                        if (item.prompt.isNotBlank()) Text(item.prompt, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (index == 0) SettingsStatusBadge(strings.get(R.string.quick_workflow_pinned), positive = true)
+                            if (item.attachScreenshot) SettingsStatusBadge(strings.get(R.string.quick_workflow_screenshot), positive = false)
+                        }
                     }
-                    TextButton(onClick = { update { store.remove(item.id) } }) { Text(strings.get(R.string.quick_workflow_delete), color = MaterialTheme.colorScheme.error) }
+                    ItemMenu(strings.get(R.string.item_actions, item.title), listOf(
+                        ItemAction(R.string.quick_workflow_edit, true) { editing = item },
+                        ItemAction(R.string.quick_workflow_pin, index != 0) { update { store.pin(item.id) } },
+                        ItemAction(R.string.quick_workflow_delete, true) { update { store.remove(item.id) } },
+                    ))
                 }
             }
         }

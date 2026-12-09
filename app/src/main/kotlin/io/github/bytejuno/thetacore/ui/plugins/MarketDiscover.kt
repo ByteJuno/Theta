@@ -1,5 +1,8 @@
 package io.github.bytejuno.thetacore.ui.plugins
 
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Alignment
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -23,7 +26,6 @@ import io.github.bytejuno.thetacore.plugin.market.*
 import io.github.bytejuno.thetacore.sdk.THETA_API_LEVEL
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
-import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
@@ -93,10 +95,12 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
                 ThetaTonalButton(onClick = configure) { Text(stringResource(R.string.market_configure)) }
             }
         } else item {
-            Column {
+            PluginCard {
                 Text(stringResource(if (isCustomSource) R.string.market_custom else R.string.market_official),
-                    style = MaterialTheme.typography.titleMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
+                    Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleSmall)
+                FlowRow(Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = configure, enabled = !staging) { Text(stringResource(R.string.market_configure)) }
                     TextButton(onClick = refresh, enabled = !loading && !staging) { Text(stringResource(R.string.market_refresh)) }
                 }
@@ -135,13 +139,19 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ThetaTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
+                        containerColor = if (tokens.hyper && MaterialTheme.colorScheme.surface.luminance() >= 0.5f)
+                            MaterialTheme.colorScheme.surfaceContainerLowest else null,
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp)) },
+                        trailingIcon = if (query.isNotEmpty()) { { IconButton(onClick = { query = String() }) {
+                            Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.chat_search_clear), Modifier.size(18.dp))
+                        } } } else null,
                         label = { Text(stringResource(R.string.market_search)) })
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(tokens.smallGap),
                         verticalArrangement = Arrangement.spacedBy(tokens.smallGap),
                     ) {
                         (listOf(null) + MarketPluginType.entries).forEach { type ->
-                            ThetaFilterChip(filter == type, { filter = type }, stringResource(type.label()))
+                            PluginFilterItem(filter == type, stringResource(type.label())) { filter = type }
                         }
                     }
                 }
@@ -182,18 +192,20 @@ private fun MarketListing(entry: MarketPluginEntry, model: MarketReviewModel, in
     }
     var linkFailed by remember(entry) { mutableStateOf(false) }
     PluginCard {
-        Text(entry.name, style = MaterialTheme.typography.titleMedium)
+        Text(entry.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(entry.summary, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             PluginBadge(stringResource(entry.type.label()))
-            Text(stringResource(R.string.market_by, entry.author), style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.market_by, entry.author), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Text(entry.summary)
         if (version != null) {
-            Text(stringResource(R.string.market_version, version.version), style = MaterialTheme.typography.labelLarge)
-            Text(stringResource(R.string.market_reviewed), style = MaterialTheme.typography.bodyMedium)
-            val single = model == MarketReviewModel.SINGLE_MAINTAINER || entry.type == MarketPluginType.DATA
-            Text(stringResource(if (single) R.string.market_single else R.string.market_dual), style = MaterialTheme.typography.labelMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(R.string.market_version, version.version), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.market_reviewed), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val single = model == MarketReviewModel.SINGLE_MAINTAINER || entry.type == MarketPluginType.DATA
+                Text(stringResource(if (single) R.string.market_single else R.string.market_dual), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         withdrawal?.reason?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         ThetaPrimaryButton(onClick = { version?.let { stage(entry.id, it.versionCode) } },

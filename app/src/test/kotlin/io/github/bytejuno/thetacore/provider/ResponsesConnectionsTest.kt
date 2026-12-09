@@ -22,7 +22,7 @@ class ResponsesConnectionsTest {
     private val compat = OpenAiChatConfig.Compat(maxTokensField = "max_tokens", reasoningField = "reasoning_content",
         replayReasoning = true, schemaProfile = SchemaProfile.BASIC, supportsImageInput = false)
 
-    @Test fun nativeProtocolPersistsBindsSwitchesAndFreezesWhileChatOnlyCompatNeverApplies() = runBlocking {
+    @Test fun nativeProtocolPersistsBindsSwitchesAndFreezesWithSharedCapabilityFlags() = runBlocking {
         val root = temp.newFolder(); val c = cipher(); val store = OpenAiSettingsStore(root, c)
         val connection = ProviderConnection("native", "Responses", "https://example.invalid/v1", "openai-responses", compat = compat)
         store.saveProvider(connection, listOf(EnabledModel("m1", compat = compat), EnabledModel("m2")), "old-key")
@@ -33,8 +33,8 @@ class ResponsesConnectionsTest {
         val frozen = cold.snapshotForNewRun()
         assertEquals("openai-responses", frozen.protocol); assertEquals("m2", frozen.settings.model)
         assertTrue(frozen.target().provider is OpenAiResponsesProvider)
-        assertTrue(frozen.target().provider.supportsMediaInput(MediaKind.IMAGE, "m2"))
-        assertEquals(SchemaProfile.FULL, frozen.settings.compat.schemaProfile)
+        assertFalse(frozen.target().provider.supportsMediaInput(MediaKind.IMAGE, "m2"))
+        assertEquals(SchemaProfile.BASIC, frozen.settings.compat.schemaProfile)
         var requestUrl = ""; var requestBody = ""; var requestKey = ""
         val t = ModelTransport { url, body, token -> flow {
             requestUrl = url; requestBody = body; requestKey = token

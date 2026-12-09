@@ -9,7 +9,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.bytejuno.thetacore.R
-import io.github.bytejuno.thetacore.settings.PermissionCard
+import androidx.compose.ui.unit.dp
+import io.github.bytejuno.thetacore.settings.SettingsCard
+import io.github.bytejuno.thetacore.settings.SettingsCardDivider
+import io.github.bytejuno.thetacore.settings.PermissionStatusHeading
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.settings.SystemSettingsButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
@@ -50,31 +54,39 @@ internal fun NotificationPermissionContent(state: NotificationAccessState, busy:
 ) {
     val strings = uiStrings()
     val toggleAvailable = !busy && !state.disablePending
-    PermissionCard(R.string.notification_access_title,
-        if (state.granted) R.string.notification_access_ready else R.string.notification_access_off, state.granted) {
-        Text(strings.get(R.string.notification_privacy), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (!state.disablePending) {
-            SystemSettingsButton(strings.get(R.string.notification_open_settings), openSettings)
+    val tokens = LocalThetaThemeTokens.current
+    SettingsCard {
+        Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            PermissionStatusHeading(strings.get(R.string.notification_access_title),
+                strings.get(if (state.granted) R.string.notification_access_ready else R.string.notification_access_off), state.granted)
+            Text(strings.get(R.string.notification_privacy), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (!state.disablePending) {
+                SystemSettingsButton(strings.get(R.string.notification_open_settings), openSettings)
+            }
         }
+        SettingsCardDivider(insetStart = 0.dp)
         SettingsSwitchRow(strings.get(R.string.notification_history_toggle), state.enabled,
             onCheckedChange = setEnabled, enabled = toggleAvailable)
-        if (state.disablePending) {
-            Text(strings.get(R.string.notification_disable_pending), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            ThetaPrimaryButton(onClick = { setEnabled(false) }, enabled = !busy) {
-                Text(strings.get(R.string.notification_retry_disable))
+        SettingsCardDivider(insetStart = 0.dp)
+        Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (state.disablePending) {
+                Text(strings.get(R.string.notification_disable_pending), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                ThetaPrimaryButton(onClick = { setEnabled(false) }, enabled = !busy) {
+                    Text(strings.get(R.string.notification_retry_disable))
+                }
+                SystemSettingsButton(strings.get(R.string.notification_revoke_access), openSettings)
+            } else {
+                Text(strings.get(if (state.readable) R.string.notification_reading_enabled else R.string.notification_reading_disabled),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            SystemSettingsButton(strings.get(R.string.notification_revoke_access), openSettings)
-        } else {
-            Text(strings.get(if (state.readable) R.string.notification_reading_enabled else R.string.notification_reading_disabled),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (busy) ThetaLinearProgress(Modifier.fillMaxWidth())
-        ThetaSecondaryButton(onClick = clear, enabled = state.count > 0 && !busy) {
-            Text(strings.get(R.string.notification_clear))
-        }
-        feedback?.let {
-            Text(strings.get(it), style = MaterialTheme.typography.bodySmall, color = if (it == R.string.notification_cleared) MaterialTheme.colorScheme.onSurfaceVariant
-                else MaterialTheme.colorScheme.error)
+            if (busy) ThetaLinearProgress(Modifier.fillMaxWidth())
+            ThetaSecondaryButton(onClick = clear, enabled = state.count > 0 && !busy) {
+                Text(strings.get(R.string.notification_clear))
+            }
+            feedback?.let {
+                Text(strings.get(it), style = MaterialTheme.typography.bodySmall, color = if (it == R.string.notification_cleared) MaterialTheme.colorScheme.onSurfaceVariant
+                    else MaterialTheme.colorScheme.error)
+            }
         }
     }
 }
