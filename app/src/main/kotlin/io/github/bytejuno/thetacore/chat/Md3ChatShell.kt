@@ -23,6 +23,7 @@ internal fun Md3ChatShell(snapshot: ChatUiSnapshot, actions: ChatUiActions, auto
             .semantics { contentDescription = strings.get(R.string.chat_shell_md3) }) {
             ChatWindowLayout(horizontalPadding = false) { compact ->
                 Md3ChatTopBar(snapshot, actions, openDrawer, openModel, compact)
+                LocalMemoryNoticeContent.current()
                 Column(Modifier.weight(1f).fillMaxWidth()) {
                     ChatReadingFlow(snapshot, actions, chromePadding = PaddingValues(horizontal = 16.dp))
                     Md3ComposerIsland(compact, snapshot, actions, autoStartVoiceToken, openModel,

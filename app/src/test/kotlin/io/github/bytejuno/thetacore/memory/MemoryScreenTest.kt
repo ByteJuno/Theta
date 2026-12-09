@@ -92,16 +92,50 @@ class MemoryScreenTest {
         repeat(21) { store.save("New fact $it", "newer") }
         val chip = hasText("older") and isSelectable()
         rule.waitUntil(10_000) { rule.onAllNodes(chip).fetchSemanticsNodes().isNotEmpty() }
-        rule.onNode(chip).performClick()
+        rule.onNode(chip).performScrollTo().performClick()
         rule.waitUntil(10_000) { rule.onAllNodesWithText("Oldest fact").fetchSemanticsNodes().isNotEmpty() }
         rule.onAllNodesWithTag(MemoryUiKeys.ENTRY).assertCountEquals(1)
-        rule.onNode(chip).assertIsSelected().performClick()
+        rule.onNode(chip).performScrollTo().assertIsSelected().performClick()
         rule.waitUntil(10_000) { rule.onAllNodesWithTag(MemoryUiKeys.ENTRY).fetchSemanticsNodes().size == 20 }
-        rule.onNode(chip).performClick()
+        rule.onNode(chip).performScrollTo().performClick()
         rule.waitUntil(10_000) { rule.onAllNodesWithText("Oldest fact").fetchSemanticsNodes().isNotEmpty() }
         store.delete(oldest.id)
         rule.waitUntil(10_000) { rule.onAllNodesWithTag(MemoryUiKeys.ENTRY).fetchSemanticsNodes().size == 20 }
         rule.onNode(chip).assertDoesNotExist()
         rule.onNodeWithText(activity.getString(R.string.memory_next)).performScrollTo().assertIsEnabled()
+    }
+
+    @Test fun coreBlockEditingAndAutoExtractionToggle() = screen { activity, store ->
+        rule.onNodeWithTag(MemoryUiKeys.BLOCK_PREFIX + "user_profile").performScrollTo().performClick()
+        rule.onNodeWithTag(MemoryUiKeys.BLOCK_CONTENT).performTextInput("Prefers concise explanations")
+        click(activity, R.string.memory_save); saved()
+        assertEquals("Prefers concise explanations", store.getBlock("user_profile")!!.content)
+        rule.onNodeWithText(activity.getString(R.string.memory_auto_extract)).performScrollTo().performClick(); saved()
+        assertFalse(store.autoExtractEnabled())
+        rule.onNodeWithTag(MemoryUiKeys.BLOCK_PREFIX + "user_profile").performScrollTo().performClick()
+        rule.onNodeWithTag(MemoryUiKeys.BLOCK_CONTENT).performTextClearance()
+        click(activity, R.string.memory_save); saved(); assertNull(store.getBlock("user_profile"))
+    }
+
+    @Test fun maintenanceAndResolvedSessionTitlesAreVisible() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        val store = openTestStore(Files.createTempDirectory("memory-ui-v2").toFile())
+        try {
+            store.memories.save("User likes tea", sourceSessionId = "raw-session-id")
+            var extracted = false; var consolidated = false
+            val activity = controller.get(); val view = ComposeView(activity); activity.setContentView(view)
+            view.setContent { MaterialTheme {
+                MemoryContent(store.memories, {}, resolveSessionTitle = { "Tea discussion" },
+                    extractRecent = { extracted = true; MemoryMaintenanceResult(1) },
+                    consolidate = { consolidated = true; MemoryMaintenanceResult(2) })
+            } }
+            rule.waitUntil(10_000) { rule.onAllNodesWithTag(MemoryUiKeys.ENTRY).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNodeWithText(activity.getString(R.string.memory_source, "Tea discussion")).performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText("raw-session-id", substring = true).assertDoesNotExist()
+            click(activity, R.string.memory_extract_recent)
+            rule.waitUntil(10_000) { extracted }
+            rule.waitUntil(10_000) { rule.onAllNodesWithTag(MemoryUiKeys.MAINTENANCE_FEEDBACK).fetchSemanticsNodes().isNotEmpty() }
+            click(activity, R.string.memory_consolidate); rule.waitUntil(10_000) { consolidated }
+        } finally { controller.pause().stop().destroy(); store.close() }
     }
 }

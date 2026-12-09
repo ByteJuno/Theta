@@ -40,6 +40,8 @@ internal fun builtinTitleForKey(key: String): Int? = when (key) {
     "host/memory_search" -> R.string.chat_builtin_memory_search
     "host/memory_save" -> R.string.chat_builtin_memory_save
     "host/memory_delete" -> R.string.chat_builtin_memory_delete
+    "host/memory_update" -> R.string.chat_builtin_memory_update
+    "host/memory_block_update" -> R.string.chat_builtin_memory_block_update
     "host/clipboard_read" -> R.string.chat_builtin_clipboard_read
     "host/notifications_recent" -> R.string.chat_builtin_notifications_recent
     "host/clipboard_write" -> R.string.chat_builtin_clipboard_write

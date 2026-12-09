@@ -38,6 +38,7 @@ internal class AndroidAgentStore private constructor(
     fun sessionIds(before: String? = null) = database.sessionIds(before)
     fun sessionPreviews(before: String? = null) = database.sessionPreviews(before)
     fun sessionPreview(sessionId: String) = database.sessionPreview(sessionId)
+    fun recentSessionPreviews(limit: Int = 5) = database.recentSessionPreviews(limit)
     fun createHistory(sessionId: String) = io.github.bytejuno.thetacore.agent.run.SqliteRunHistory.create(database, sessionId)
     fun openHistory(sessionId: String) = io.github.bytejuno.thetacore.agent.run.SqliteRunHistory.open(database, sessionId)
     override fun close() = synchronized(database) {

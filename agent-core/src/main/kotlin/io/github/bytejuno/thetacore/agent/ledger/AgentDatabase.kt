@@ -132,9 +132,19 @@ class AgentDatabase private constructor(
 
     fun sessionPreview(sessionId: String): SessionPreview = readSessionPreview(sessionId)
 
+    /** Maintenance selects actual activity recency across the entire non-deleted session index. */
+    fun recentSessionPreviews(limit: Int = 5): List<SessionPreview> = access {
+        require(limit in 1..100)
+        connection.prepare("""SELECT session_id FROM sessions WHERE session_id NOT IN (SELECT session_id FROM deleted_sessions)
+            ORDER BY updated_at DESC,session_id DESC LIMIT ?""").use { rows ->
+            rows.bindLong(1, limit.toLong())
+            buildList { while (rows.step()) add(readSessionPreview(rows.getText(0))) }
+        }
+    }
+
     companion object {
         const val FILE_NAME = "agent.db"
-        const val SCHEMA_VERSION = 14
+        const val SCHEMA_VERSION = 15
         private const val APPLICATION_ID = 0x54485441
         // On POSIX, closing ANY descriptor of a locked file can drop this process's lock.
         // Reject duplicate instances before even opening a second descriptor.
@@ -206,6 +216,7 @@ class AgentDatabase private constructor(
             if (oldVersion < 9) io.github.bytejuno.thetacore.agent.memory.createMemorySchema(connection)
             if (oldVersion < 10) createSharedImportSchema(connection)
             if (oldVersion < 13) createSdkBlobSchema(connection)
+            if (oldVersion < 15) io.github.bytejuno.thetacore.agent.memory.upgradeMemorySchemaToV15(connection)
             createSessionMetadataSchema(connection)
             connection.execute("PRAGMA user_version=$SCHEMA_VERSION")
         }

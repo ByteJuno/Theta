@@ -1,7 +1,10 @@
 package io.github.bytejuno.thetacore.chat
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import io.github.bytejuno.thetacore.ThetaApplication
+
+internal val LocalMemoryNoticeContent = staticCompositionLocalOf<@Composable () -> Unit> { {} }
 
 @Composable
 internal fun ChatScreen(

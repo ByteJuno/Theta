@@ -18,10 +18,37 @@ internal fun createMemorySchema(db: SQLiteConnection) {
     db.execute("CREATE INDEX memory_recency ON memories(pinned DESC, updated_at DESC, id)")
     db.execute("CREATE TABLE memory_settings (id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL CHECK(enabled IN (0,1)))")
     db.execute("INSERT INTO memory_settings VALUES(1,1)")
+    upgradeMemorySchemaToV15(db)
+}
+
+val CORE_BLOCK_KEYS = listOf("user_profile", "preferences", "active_context")
+data class MemoryBlock(val key: String, val title: String, val content: String, val updatedAt: Long, val sourceSessionId: String? = null)
+
+/** Idempotent because upgrades from pre-memory schemas create the latest schema first. */
+internal fun upgradeMemorySchemaToV15(db: SQLiteConnection) {
+    fun extend(table: String, columns: Map<String, String>) {
+        val existing = db.prepare("PRAGMA table_info($table)").use { rows ->
+            buildSet { while (rows.step()) add(rows.getText(1)) }
+        }
+        columns.filterKeys { it !in existing }.forEach { (name, type) -> db.execute("ALTER TABLE $table ADD COLUMN $name $type") }
+    }
+    extend("memories", linkedMapOf(
+        "importance" to "INTEGER NOT NULL DEFAULT 3 CHECK(importance BETWEEN 1 AND 5)",
+        "access_count" to "INTEGER NOT NULL DEFAULT 0", "last_accessed_at" to "INTEGER NOT NULL DEFAULT 0",
+        "expires_at" to "INTEGER", "archived" to "INTEGER NOT NULL DEFAULT 0 CHECK(archived IN (0,1))"))
+    extend("memory_settings", linkedMapOf("auto_extract" to "INTEGER NOT NULL DEFAULT 1 CHECK(auto_extract IN (0,1))",
+        "last_extracted_at" to "INTEGER NOT NULL DEFAULT 0"))
+    db.execute("""CREATE TABLE IF NOT EXISTS memory_blocks (
+        block_key TEXT PRIMARY KEY NOT NULL CHECK(block_key IN ('user_profile','preferences','active_context')),
+        title TEXT NOT NULL, content TEXT NOT NULL CHECK(length(content)<=1200), updated_at INTEGER NOT NULL, source_session_id TEXT)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS memory_extraction_cursors (session_id TEXT PRIMARY KEY NOT NULL,
+        last_extracted_message_count INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL)""")
 }
 
 data class MemoryEntry(val id: String, val category: String, val content: String, val pinned: Boolean,
-    val createdAt: Long, val updatedAt: Long, val sourceSessionId: String?)
+    val createdAt: Long, val updatedAt: Long, val sourceSessionId: String?, val importance: Int = 3,
+    val accessCount: Long = 0, val lastAccessedAt: Long = 0, val expiresAt: Long? = null, val archived: Boolean = false)
+internal fun MemoryEntry.active(nowMs: Long) = !archived && (expiresAt == null || expiresAt > nowMs)
 data class MemoryUsage(val count: Int, val bytes: Long)
 class MemoryCapacityException : IllegalArgumentException("Memory capacity reached")
 class MemoryDisabledException : IllegalStateException("Memory is disabled")
@@ -41,14 +68,13 @@ class MemoryStore(private val database: AgentDatabase, private val clock: () -> 
         changed()
     }
     fun usage(): MemoryUsage = database.access {
-        db.prepare("SELECT count(*), coalesce(sum(length(CAST(content AS BLOB))+length(CAST(category AS BLOB))+coalesce(length(CAST(source_session_id AS BLOB)),0)),0) FROM memories").use {
-            check(it.step()); MemoryUsage(it.getLong(0).toInt(), it.getLong(1))
-        }
+        val now = clock(); val entries = allEntries().filter { it.active(now) }
+        MemoryUsage(entries.size, entries.sumOf { it.bytes() })
     }
     fun categories(): List<String> = database.access {
-        db.prepare("SELECT DISTINCT category FROM memories ORDER BY category COLLATE NOCASE, category").use { rows ->
-            buildList { while (rows.step()) add(rows.getText(0)) }
-        }
+        val now = clock()
+        allEntries().filter { it.active(now) }.map { it.category }.distinct()
+            .sortedWith(compareBy<String> { it.lowercase() }.thenBy { it })
     }
     fun get(id: String): MemoryEntry? = database.access {
         requireId(id)
@@ -62,22 +88,25 @@ class MemoryStore(private val database: AgentDatabase, private val clock: () -> 
         val keyword = normalize(query)
         val filter = category?.let(::category)
         if (requireEnabled) checkEnabled()
-        db.prepare("""SELECT * FROM memories WHERE (instr(lower(content),lower(?))>0 OR instr(lower(category),lower(?))>0)
-            AND (? IS NULL OR category=?) ORDER BY pinned DESC, updated_at DESC, id LIMIT ? OFFSET ?""").use {
-            it.bindText(1, keyword); it.bindText(2, keyword)
-            if (filter == null) { it.bindNull(3); it.bindNull(4) } else { it.bindText(3, filter); it.bindText(4, filter) }
-            it.bindLong(5, limit.toLong()); it.bindLong(6, offset.toLong())
-            buildList { while (it.step()) add(it.entry()) }
+        val now = clock()
+        val entries = allEntries().filter { it.active(now) && (filter == null || it.category == filter) }
+        val matches = if (keyword.isBlank()) entries else {
+            val literal = entries.filter { it.content.contains(keyword, true) || it.category.contains(keyword, true) }
+            if (MemoryRanker.semanticQuery(keyword)) (MemoryRanker.rank(entries, keyword, now) + literal).distinctBy { it.id }
+            else literal
         }
+        matches.drop(offset).take(limit)
     }
 
     /** Same normalized category/content updates the existing ID. Omitted pinned preserves it.
      * An explicit edit cannot silently overwrite a second entry with matching content. */
     fun save(content: String, category: String = "general", pinned: Boolean? = null,
-        sourceSessionId: String? = null, id: String? = null, requireEnabled: Boolean = false): MemoryEntry = database.access {
+        sourceSessionId: String? = null, id: String? = null, requireEnabled: Boolean = false,
+        importance: Int? = null, expiresAt: Long? = null, archived: Boolean? = null): MemoryEntry = database.access {
         val text = normalize(content)
         require(text.isNotBlank() && text.length <= MAX_CONTENT_CHARS && HistoryCodec.isUtf8(text) && '\u0000' !in text)
         val group = category(category)
+        importance?.let { require(it in 1..5) }; expiresAt?.let { require(it >= 0) }
         sourceSessionId?.let { require(it.isNotBlank() && it.length <= 256 && HistoryCodec.isUtf8(it) && '\u0000' !in it) }
         if (requireEnabled) checkEnabled()
         val editing = id?.let { requireNotNull(get(it)) { "Memory no longer exists" } }
@@ -89,20 +118,11 @@ class MemoryStore(private val database: AgentDatabase, private val clock: () -> 
         val now = maxOf(0, clock(), previous?.updatedAt ?: 0)
         val entry = MemoryEntry(previous?.id ?: UUID.randomUUID().toString(), group, text,
             pinned ?: previous?.pinned ?: false, previous?.createdAt ?: now, now,
-            if (editing != null) editing.sourceSessionId else sourceSessionId ?: previous?.sourceSessionId)
-        val usage = usage()
-        if ((previous == null && usage.count >= MAX_ENTRIES) ||
-            usage.bytes - (previous?.bytes() ?: 0) + entry.bytes() > MAX_TOTAL_BYTES) throw MemoryCapacityException()
-        database.transaction {
-            db.prepare("""INSERT INTO memories VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
-                category=excluded.category,content=excluded.content,pinned=excluded.pinned,
-                updated_at=excluded.updated_at,source_session_id=excluded.source_session_id""").use {
-                it.bindText(1, entry.id); it.bindText(2, entry.category); it.bindText(3, entry.content)
-                it.bindLong(4, if (entry.pinned) 1 else 0); it.bindLong(5, entry.createdAt); it.bindLong(6, entry.updatedAt)
-                if (entry.sourceSessionId == null) it.bindNull(7) else it.bindText(7, entry.sourceSessionId)
-                it.step()
-            }
-        }
+            if (editing != null) editing.sourceSessionId else sourceSessionId ?: previous?.sourceSessionId,
+            importance ?: previous?.importance ?: 3, previous?.accessCount ?: 0, previous?.lastAccessedAt ?: 0,
+            expiresAt ?: previous?.expiresAt, archived ?: previous?.archived ?: false)
+        checkCapacity(entry, previous)
+        database.transaction { writeEntry(entry) }
         changed(); entry
     }
     fun pin(id: String, pinned: Boolean) = database.access {
@@ -115,22 +135,173 @@ class MemoryStore(private val database: AgentDatabase, private val clock: () -> 
         database.transaction { db.prepare("DELETE FROM memories WHERE id=?").use { it.bindText(1, id); it.step() } }
         changed(); true
     }
-    fun clear() = database.access { database.transaction { db.execute("DELETE FROM memories") }; changed() }
+    fun clear() = database.access { database.transaction {
+        db.execute("DELETE FROM memories"); db.execute("DELETE FROM memory_blocks")
+    }; changed() }
 
     /** A consistent enabled/content snapshot; search itself never changes recency. */
     fun promptEntries(): List<MemoryEntry> = database.access {
         if (!enabled()) emptyList() else search(limit = 100)
     }
+    /** Enabled state, core blocks and retrieval are read under the same database monitor. */
+    fun promptSnapshot(queryHint: String? = null): MemoryPrompt.TieredSnapshot = database.access {
+        if (!enabled()) return@access MemoryPrompt.TieredSnapshot("", emptyList())
+        val hint = queryHint?.take(MAX_QUERY_CHARS)?.dropLastWhile { it.isHighSurrogate() }
+        val entries = if (hint.isNullOrBlank()) promptEntries() else
+            (search(limit = 100).filter { it.pinned } + rankForQuery(hint, 30)).distinctBy { it.id }
+        MemoryPrompt.tieredSnapshot(blocks(), entries)
+    }
+    fun findDuplicate(content: String, category: String = "general"): MemoryEntry? = database.access {
+        val text = normalize(content); val group = category(category)
+        allEntries().firstOrNull { it.content == text && it.category == group }
+    }
+    private fun allEntries(): List<MemoryEntry> = db.prepare("SELECT * FROM memories ORDER BY pinned DESC,updated_at DESC,id").use {
+        buildList { while (it.step()) add(it.entry()) }
+    }
+    fun rankForQuery(query: String, limit: Int = 20, nowMs: Long = clock(), category: String? = null,
+        requireEnabled: Boolean = false): List<MemoryEntry> = database.access {
+        require(query.length <= MAX_QUERY_CHARS && HistoryCodec.isUtf8(query) && limit in 1..100)
+        if (requireEnabled) checkEnabled()
+        val filter = category?.let(::category)
+        MemoryRanker.rank(allEntries().filter { filter == null || it.category == filter }, normalize(query), nowMs).take(limit)
+    }
+    fun update(id: String, content: String? = null, category: String? = null, pinned: Boolean? = null,
+        importance: Int? = null, expiresAt: Long? = null, clearExpiry: Boolean = false,
+        requireEnabled: Boolean = false): MemoryEntry = database.access {
+        if (requireEnabled) checkEnabled()
+        val old = requireNotNull(get(id)) { "Memory no longer exists" }
+        require(!clearExpiry || expiresAt == null)
+        val entry = old.copy(content = content?.let(::normalize) ?: old.content,
+            category = category?.let(::category) ?: old.category, pinned = pinned ?: old.pinned,
+            importance = importance ?: old.importance, expiresAt = if (clearExpiry) null else expiresAt ?: old.expiresAt,
+            updatedAt = maxOf(old.updatedAt, clock()))
+        validateEntry(entry); checkCapacity(entry, old)
+        database.transaction { writeEntry(entry) }; changed(); entry
+    }
+    fun archive(id: String, archived: Boolean = true): MemoryEntry = database.access {
+        val old = requireNotNull(get(id)); val entry = old.copy(archived = archived)
+        checkCapacity(entry, old); database.transaction { writeEntry(entry) }; changed(); entry
+    }
+    fun unarchive(id: String) = archive(id, false)
+    fun recordAccess(ids: Collection<String>, nowMs: Long = clock()) = database.access {
+        ids.forEach(::requireId); require(nowMs >= 0)
+        if (ids.isNotEmpty()) database.transaction { ids.distinct().forEach { id ->
+            db.prepare("UPDATE memories SET access_count=access_count+1,last_accessed_at=? WHERE id=?").use {
+                it.bindLong(1, nowMs); it.bindText(2, id); it.step()
+            }
+        } }
+    }
+    fun pruneExpired(nowMs: Long = clock()): Int = database.access {
+        val ids = allEntries().filter { it.expiresAt != null && it.expiresAt <= nowMs }.map { it.id }
+        if (ids.isNotEmpty()) { database.transaction { ids.forEach(::removeEntry) }; changed() }; ids.size
+    }
+    fun autoExtractEnabled(): Boolean = database.access { db.longValue("SELECT auto_extract FROM memory_settings WHERE id=1") == 1L }
+    fun setAutoExtractEnabled(value: Boolean) = database.access {
+        database.transaction { db.prepare("UPDATE memory_settings SET auto_extract=? WHERE id=1").use {
+            it.bindLong(1, if (value) 1 else 0); it.step()
+        } }; changed()
+    }
+    fun blocks(): List<MemoryBlock> = database.access { CORE_BLOCK_KEYS.mapNotNull(::getBlock) }
+    fun getBlock(key: String): MemoryBlock? = database.access {
+        require(key in CORE_BLOCK_KEYS)
+        db.prepare("SELECT * FROM memory_blocks WHERE block_key=?").use {
+            it.bindText(1, key)
+            if (!it.step()) null else MemoryBlock(it.getText(0), it.getText(1), it.getText(2), it.getLong(3), if (it.isNull(4)) null else it.getText(4))
+        }
+    }
+    fun saveBlock(key: String, content: String, title: String? = null, sourceSessionId: String? = null,
+        requireEnabled: Boolean = false): MemoryBlock = database.access {
+        require(key in CORE_BLOCK_KEYS); if (requireEnabled) checkEnabled()
+        val text = normalize(content)
+        require(text.length <= MAX_BLOCK_CHARS && HistoryCodec.isUtf8(text) && ' ' !in text)
+        validateSource(sourceSessionId)
+        val old = getBlock(key); val label = title?.let(::normalize) ?: old?.title ?: key
+        require(label.isNotBlank() && label.length <= 120 && HistoryCodec.isUtf8(label) && label.none(Char::isISOControl))
+        val block = MemoryBlock(key, label, text, maxOf(0, clock(), old?.updatedAt ?: 0), sourceSessionId ?: old?.sourceSessionId)
+        database.transaction { writeBlock(block) }; changed(); block
+    }
+    fun clearBlock(key: String, requireEnabled: Boolean = false) = database.access {
+        require(key in CORE_BLOCK_KEYS); if (requireEnabled) checkEnabled()
+        database.transaction { removeBlock(key) }; changed()
+    }
+    fun extractionCursor(sessionId: String): Int = database.access {
+        validateSource(sessionId)
+        db.prepare("SELECT last_extracted_message_count FROM memory_extraction_cursors WHERE session_id=?").use {
+            it.bindText(1, sessionId); if (it.step()) it.getLong(0).toInt() else 0
+        }
+    }
+    fun setExtractionCursor(sessionId: String, messageCount: Int) = database.access {
+        validateSource(sessionId); require(messageCount >= 0)
+        database.transaction {
+            db.prepare("""INSERT INTO memory_extraction_cursors VALUES(?,?,?) ON CONFLICT(session_id) DO UPDATE SET
+                last_extracted_message_count=max(last_extracted_message_count,excluded.last_extracted_message_count),updated_at=excluded.updated_at""").use {
+                it.bindText(1, sessionId); it.bindLong(2, messageCount.toLong()); it.bindLong(3, clock()); it.step()
+            }
+            db.prepare("UPDATE memory_settings SET last_extracted_at=? WHERE id=1").use { it.bindLong(1, clock()); it.step() }
+        }
+    }
+    /** Undo compares the saved state before restoring, so it cannot clobber a subsequent edit. */
+    fun restoreEntry(expected: MemoryEntry?, previous: MemoryEntry?): Boolean = database.access {
+        val id = requireNotNull(expected?.id ?: previous?.id); val current = get(id)
+        if (current?.copy(accessCount = 0, lastAccessedAt = 0) != expected?.copy(accessCount = 0, lastAccessedAt = 0)) return@access false
+        previous?.let { validateEntry(it); checkCapacity(it, current) }
+        database.transaction { if (previous == null) removeEntry(id) else writeEntry(previous) }; changed(); true
+    }
+    fun restoreBlock(key: String, expected: MemoryBlock?, previous: MemoryBlock?): Boolean = database.access {
+        if (getBlock(key) != expected) return@access false
+        database.transaction { if (previous == null) removeBlock(key) else writeBlock(previous) }; changed(); true
+    }
+    private fun validateSource(value: String?) { value?.let {
+        require(it.isNotBlank() && it.length <= 256 && HistoryCodec.isUtf8(it) && ' ' !in it)
+    } }
+    private fun validateEntry(entry: MemoryEntry) {
+        requireId(entry.id); category(entry.category); validateSource(entry.sourceSessionId)
+        require(entry.content.isNotBlank() && entry.content.length <= MAX_CONTENT_CHARS && HistoryCodec.isUtf8(entry.content) && ' ' !in entry.content)
+        require(entry.importance in 1..5 && (entry.expiresAt == null || entry.expiresAt >= 0))
+        require(allEntries().none { it.id != entry.id && it.content == entry.content && it.category == entry.category }) { "Duplicate memory" }
+    }
+    private fun checkCapacity(entry: MemoryEntry, previous: MemoryEntry?) {
+        val now = clock(); val entries = allEntries().filter { it.active(now) }
+        val usage = MemoryUsage(entries.size, entries.sumOf { it.bytes() })
+        val oldActive = previous?.takeIf { it.active(now) }; val newActive = entry.takeIf { it.active(now) }
+        if (usage.count - (if (oldActive == null) 0 else 1) + (if (newActive == null) 0 else 1) > MAX_ENTRIES ||
+            usage.bytes - (oldActive?.bytes() ?: 0) + (newActive?.bytes() ?: 0) > MAX_TOTAL_BYTES) throw MemoryCapacityException()
+    }
+    private fun writeEntry(entry: MemoryEntry) {
+        db.prepare("""INSERT INTO memories(id,category,content,pinned,created_at,updated_at,source_session_id,importance,access_count,last_accessed_at,expires_at,archived)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET category=excluded.category,content=excluded.content,
+            pinned=excluded.pinned,created_at=excluded.created_at,updated_at=excluded.updated_at,source_session_id=excluded.source_session_id,
+            importance=excluded.importance,access_count=excluded.access_count,last_accessed_at=excluded.last_accessed_at,expires_at=excluded.expires_at,archived=excluded.archived""").use {
+            it.bindText(1, entry.id); it.bindText(2, entry.category); it.bindText(3, entry.content); it.bindLong(4, if (entry.pinned) 1 else 0)
+            it.bindLong(5, entry.createdAt); it.bindLong(6, entry.updatedAt); it.nullableText(7, entry.sourceSessionId)
+            it.bindLong(8, entry.importance.toLong()); it.bindLong(9, entry.accessCount); it.bindLong(10, entry.lastAccessedAt)
+            if (entry.expiresAt == null) it.bindNull(11) else it.bindLong(11, entry.expiresAt)
+            it.bindLong(12, if (entry.archived) 1 else 0); it.step()
+        }
+    }
+    private fun writeBlock(block: MemoryBlock) {
+        db.prepare("""INSERT INTO memory_blocks VALUES(?,?,?,?,?) ON CONFLICT(block_key) DO UPDATE SET
+            title=excluded.title,content=excluded.content,updated_at=excluded.updated_at,source_session_id=excluded.source_session_id""").use {
+            it.bindText(1, block.key); it.bindText(2, block.title); it.bindText(3, block.content); it.bindLong(4, block.updatedAt)
+            it.nullableText(5, block.sourceSessionId); it.step()
+        }
+    }
+    private fun removeEntry(id: String) { db.prepare("DELETE FROM memories WHERE id=?").use { it.bindText(1, id); it.step() } }
+    private fun removeBlock(key: String) { db.prepare("DELETE FROM memory_blocks WHERE block_key=?").use { it.bindText(1, key); it.step() } }
+    private fun SQLiteStatement.nullableText(index: Int, value: String?) { if (value == null) bindNull(index) else bindText(index, value) }
     private fun checkEnabled() { if (!enabled()) throw MemoryDisabledException() }
     private fun changed() { revision.value += 1 }
     private fun SQLiteStatement.entry() = MemoryEntry(getText(0), getText(1), getText(2), getLong(3) == 1L,
-        getLong(4), getLong(5), if (isNull(6)) null else getText(6))
+        getLong(4), getLong(5), if (isNull(6)) null else getText(6), getLong(7).toInt(), getLong(8), getLong(9),
+        if (isNull(10)) null else getLong(10), getLong(11) == 1L)
     private fun MemoryEntry.bytes(): Long = listOf(category, content, sourceSessionId.orEmpty()).sumOf { it.toByteArray(Charsets.UTF_8).size.toLong() }
     companion object {
         const val MAX_CONTENT_CHARS = 2000
         const val MAX_QUERY_CHARS = 200
-        const val MAX_ENTRIES = 500
-        const val MAX_TOTAL_BYTES = 512 * 1024L
+        const val MAX_BLOCK_CHARS = 1200
+        const val MAX_ENTRIES = 1000
+        const val MAX_TOTAL_BYTES = 1024 * 1024L
+        val CORE_BLOCK_KEYS = io.github.bytejuno.thetacore.agent.memory.CORE_BLOCK_KEYS
         fun normalize(value: String): String = Normalizer.normalize(value.trim().replace("\r\n", "\n"), Normalizer.Form.NFC)
         private fun category(value: String): String = normalize(value).also {
             require(it.isNotBlank() && it.length <= 64 && HistoryCodec.isUtf8(it) && it.none(Char::isISOControl))

@@ -100,6 +100,8 @@ internal class ChatSessionOwner(
     private val autoCompactByDefault: Boolean = false,
     private val hooks: AgentRunHooks = AgentRunHooks.NONE,
     private val onBeforeStepToolsRefresh: (() -> Unit)? = null,
+    private val queryPromptSnapshot: (suspend (String?) -> ChatPromptSnapshot)? = null,
+    private val onAssistantTurnCompleted: (suspend (String, List<Message>) -> Unit)? = null,
 ) {
     init { require(attendedStepBudget == null || attendedStepBudget >= 0) }
     private val mutable = MutableStateFlow(ChatState())
@@ -800,7 +802,11 @@ internal class ChatSessionOwner(
             val context = requireNotNull(disk.chatContext())
             val window = context.contextWindowTokens
             val definitions = (tools!!.catalog.frozen(id.runId) ?: tools!!.catalog.freeze(id.runId)).values.toList()
-            val prompts = runOverrides.prompts(promptSnapshot)
+            val prompts = runOverrides.prompts {
+                val query = disk.page(null, 40).messages.lastOrNull { it.role == Role.USER }?.parts
+                    ?.filterIsInstance<ContentPart.Text>()?.joinToString("\n") { it.text }
+                queryPromptSnapshot?.invoke(query) ?: promptSnapshot()
+            }
             tools!!.bindSkills(id.runId, prompts.data)
             mutable.update { it.copy(personaUnavailable = prompts.unavailable, personaRecovered = prompts.recovered) }
             val request = configuredRequest(config, prompts, definitions, window)
@@ -885,11 +891,34 @@ internal class ChatSessionOwner(
                     if (updatedThought != null) liveThoughtState.value = updatedThought
                 }).runChatTask()
             disk.saveChatResult(result)
+            if (result.state == RunState.COMPLETED && onAssistantTurnCompleted != null) {
+                // Capture before the owner can switch sessions; extraction is independent of the send lifecycle.
+                try {
+                    val completedMessages = disk.snapshot().messages
+                    scope.launch(Dispatchers.IO) {
+                        try { onAssistantTurnCompleted.invoke(disk.sessionId, completedMessages) }
+                        catch (cancelled: CancellationException) { throw cancelled }
+                        catch (_: Exception) { /* Memory maintenance must not fail the chat. */ }
+                    }
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { /* A maintenance snapshot failure cannot change a completed chat result. */ }
+            }
             return when (result.state) {
                 RunState.COMPLETED -> R.string.chat_complete
                 RunState.PAUSED -> R.string.chat_paused
                 RunState.FAILED -> R.string.chat_model_failed
             }
+        }
+    }
+
+    internal suspend fun memoryConversation(sessionId: String): io.github.bytejuno.thetacore.memory.MemoryConversation? = gate.withLock {
+        val store = (tools ?: service()).sessionStore ?: return@withLock null
+        if (sessionId == history?.sessionId) {
+            if (active != null || mutable.value.pending) null else history?.let {
+                io.github.bytejuno.thetacore.memory.MemoryConversation(sessionId, it.snapshot().messages)
+            }
+        } else store.openHistory(sessionId).use {
+            io.github.bytejuno.thetacore.memory.MemoryConversation(sessionId, it.snapshot().messages)
         }
     }
 

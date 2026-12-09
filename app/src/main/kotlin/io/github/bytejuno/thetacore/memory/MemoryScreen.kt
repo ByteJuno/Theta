@@ -1,8 +1,6 @@
 package io.github.bytejuno.thetacore.memory
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import io.github.bytejuno.thetacore.settings.AddAction
@@ -24,6 +22,8 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
 import io.github.bytejuno.thetacore.agent.memory.*
 import io.github.bytejuno.thetacore.settings.SettingsPage
+import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
+import io.github.bytejuno.thetacore.settings.SettingsSwitchRow
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaCheckbox
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
@@ -46,16 +46,26 @@ internal fun MemoryScreen(host: ThetaApplication, back: () -> Unit) {
         catch (_: Exception) { failed = true }
     }
     val current = store
-    if (current != null) MemoryContent(current, back)
+    if (current != null) MemoryContent(current, back,
+        resolveSessionTitle = { id -> requireNotNull(host.hostTools().sessionStore).sessionPreview(id).title },
+        extractRecent = { host.memoriesExtractor().extractFromRecentSessions() },
+        consolidate = { host.memoriesExtractor().consolidateMemories() })
     else SettingsPage(uiStrings().get(R.string.memory_title), back) {
         if (failed) Text(uiStrings().get(R.string.memory_storage_error)) else CircularProgressIndicator()
     }
 }
 
-private data class MemoryPage(val enabled: Boolean, val usage: MemoryUsage, val items: List<MemoryEntry>, val more: Boolean, val categories: List<String>)
+private data class MemoryPage(val enabled: Boolean, val usage: MemoryUsage, val items: List<MemoryEntry>, val more: Boolean,
+    val categories: List<String>, val blocks: List<MemoryBlock>, val autoExtract: Boolean, val sessionTitles: Map<String, String>)
 
 @Composable
-internal fun MemoryContent(store: MemoryStore, back: () -> Unit) {
+internal fun MemoryContent(store: MemoryStore, back: () -> Unit) = MemoryContent(store, back, resolveSessionTitle = { null })
+
+@Composable
+internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
+    resolveSessionTitle: suspend (String) -> String?,
+    extractRecent: (suspend () -> MemoryMaintenanceResult)? = null,
+    consolidate: (suspend () -> MemoryMaintenanceResult)? = null) {
     val strings = uiStrings()
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
@@ -75,6 +85,9 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit) {
     var deleteId by remember { mutableStateOf<String?>(null) }
     var clear by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
+    var blockKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var blockText by rememberSaveable { mutableStateOf("") }
+    var maintenance by remember { mutableStateOf<MemoryMaintenanceResult?>(null) }
     val revision by store.changes.collectAsState()
 
     LaunchedEffect(store, query, category, offset, revision, reload) {
@@ -83,7 +96,13 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit) {
         try {
             val result = withContext(Dispatchers.IO) {
                 val entries = store.search(query, category.ifBlank { null }, 21, offset)
-                MemoryPage(store.enabled(), store.usage(), entries.take(20), entries.size > 20, store.categories())
+                val titles = entries.mapNotNull { it.sourceSessionId }.distinct().mapNotNull { id ->
+                    try { resolveSessionTitle(id)?.takeIf { it.isNotBlank() }?.let { id to it } }
+                    catch (cancelled: CancellationException) { throw cancelled }
+                    catch (_: Exception) { null }
+                }.toMap()
+                MemoryPage(store.enabled(), store.usage(), entries.take(20), entries.size > 20, store.categories(),
+                    store.blocks(), store.autoExtractEnabled(), titles)
             }
             if (category.isNotEmpty() && category !in result.categories) {
                 category = ""
@@ -102,7 +121,7 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit) {
         scope.launch {
             try {
                 withContext(Dispatchers.IO) { action() }
-                feedback = success; editing = false; deleteId = null; clear = false; reload++
+                feedback = success; editing = false; deleteId = null; clear = false; blockKey = null; reload++
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: MemoryCapacityException) { error = R.string.memory_capacity_error }
             catch (_: IllegalArgumentException) { error = R.string.memory_input_error }
@@ -116,6 +135,21 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit) {
         if (input.trim() == generalLabel) MemoryUiKeys.GENERAL else input.trim()
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
+    fun blockTitle(key: String) = strings.get(when (key) {
+        MemoryUiKeys.USER_PROFILE -> R.string.memory_user_profile
+        MemoryUiKeys.PREFERENCES -> R.string.memory_preferences
+        else -> R.string.memory_active_context
+    })
+    fun maintain(action: suspend () -> MemoryMaintenanceResult) {
+        if (busy) return
+        busy = true; maintenance = null; feedback = null; error = null
+        scope.launch {
+            try { maintenance = withContext(Dispatchers.IO) { action() }; reload++ }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { maintenance = MemoryMaintenanceResult(failed = true) }
+            finally { busy = false }
+        }
+    }
     if (editing) {
         SettingsPage(strings.get(if (editingId == null) R.string.memory_add else R.string.memory_edit),
             { editing = false; error = null }, canGoBack = !busy) {
@@ -153,6 +187,25 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit) {
         }
         return
     }
+    blockKey?.let { key ->
+        SettingsPage(blockTitle(key), { blockKey = null; error = null }, canGoBack = !busy) {
+            SettingsCard {
+                Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ThetaTextField(blockText, { if (it.length <= MemoryStore.MAX_BLOCK_CHARS) blockText = it },
+                        Modifier.fillMaxWidth().testTag(MemoryUiKeys.BLOCK_CONTENT), enabled = !busy,
+                        shape = RoundedCornerShape(14.dp), minLines = 5,
+                        label = { Text(blockTitle(key)) },
+                        supportingText = { Text(strings.get(R.string.memory_length, blockText.length, MemoryStore.MAX_BLOCK_CHARS)) })
+                    error?.let { Text(strings.get(it), color = colors.error, style = MaterialTheme.typography.bodySmall) }
+                    ThetaPrimaryButton(onClick = { mutate { if (blockText.isBlank()) store.clearBlock(key) else store.saveBlock(key, blockText) } },
+                        enabled = !busy, cornerRadius = 14.dp, modifier = Modifier.fillMaxWidth()) {
+                        Text(strings.get(R.string.memory_save))
+                    }
+                }
+            }
+        }
+        return
+    }
     fun startAdd() {
         editingId = null; content = ""; editCategory = generalLabel; pinned = false; error = null; editing = true
     }
@@ -162,16 +215,6 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit) {
             AddAction(R.string.memory_add, enabled = page != null && !busy, onClick = ::startAdd)
         }
     }) {
-        if (!loading && !hasAnyMemories && query.isBlank() && category.isBlank() && page != null) {
-            SettingsEmptyStateCard(
-                icon = R.drawable.ic_settings_memory,
-                title = strings.get(R.string.settings_memory_empty_title),
-                message = strings.get(R.string.settings_memory_empty_hint),
-                actionLabel = strings.get(R.string.memory_add),
-                actionEnabled = !busy,
-                onAction = ::startAdd,
-            )
-        }
         SettingsCard {
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = tokens.pageInset, vertical = 12.dp),
@@ -181,11 +224,8 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(strings.get(R.string.memory_enabled), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                     page?.let {
-                        val usageLabel = if (it.usage.count == 0) {
-                            strings.get(R.string.memory_usage_simple, it.usage.count, MemoryStore.MAX_ENTRIES)
-                        } else {
-                            strings.get(R.string.memory_usage, it.usage.count, MemoryStore.MAX_ENTRIES, (it.usage.bytes + 1023) / 1024)
-                        }
+                        val usageLabel = strings.get(R.string.memory_tier_usage, it.blocks.count { block -> block.content.isNotBlank() },
+                            it.usage.count, (it.usage.bytes + 1023) / 1024)
                         Text(
                             usageLabel,
                             style = MaterialTheme.typography.bodySmall,
@@ -197,11 +237,58 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit) {
                     enabled = page != null && !busy && !loading, modifier = Modifier.testTag(MemoryUiKeys.ENABLED))
             }
             SettingsCardDivider()
+            SettingsSwitchRow(strings.get(R.string.memory_auto_extract), page?.autoExtract ?: true,
+                { value -> mutate { store.setAutoExtractEnabled(value) } }, enabled = page != null && !busy && !loading,
+                switchModifier = Modifier.testTag(MemoryUiKeys.AUTO_EXTRACT))
+            SettingsCardDivider()
             Text(
                 strings.get(R.string.memory_description),
                 Modifier.fillMaxWidth().padding(tokens.pageInset),
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
+            )
+        }
+        SettingsSectionTitle(strings.get(R.string.memory_core_profile))
+        SettingsCard {
+            CORE_BLOCK_KEYS.forEachIndexed { index, key ->
+                if (index > 0) SettingsCardDivider()
+                val block = page?.blocks?.firstOrNull { it.key == key }
+                Column(Modifier.fillMaxWidth().clickable(enabled = !busy && page != null) {
+                    blockKey = key; blockText = block?.content.orEmpty(); error = null
+                }.padding(tokens.pageInset).testTag(MemoryUiKeys.BLOCK_PREFIX + key), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(blockTitle(key), style = MaterialTheme.typography.bodyLarge)
+                    Text(block?.content?.takeIf { it.isNotBlank() } ?: strings.get(R.string.memory_block_empty),
+                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
+            }
+        }
+        SettingsSectionTitle(strings.get(R.string.memory_maintenance))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ThetaSecondaryButton(onClick = { maintain { extractRecent?.invoke() ?: MemoryMaintenanceResult(unavailable = true) } }, enabled = !busy && page != null) {
+                Text(strings.get(R.string.memory_extract_recent))
+            }
+            ThetaSecondaryButton(onClick = { maintain { consolidate?.invoke() ?: MemoryExtractor(store).consolidateMemories() } }, enabled = !busy && page != null) {
+                Text(strings.get(R.string.memory_consolidate))
+            }
+        }
+        if (busy) ThetaLinearProgress(Modifier.fillMaxWidth())
+        maintenance?.let { result ->
+            Text(when {
+                result.failed -> strings.get(R.string.memory_maintenance_failed)
+                result.unavailable -> strings.get(R.string.memory_maintenance_unavailable)
+                else -> strings.get(R.string.memory_maintenance_done, result.changed)
+            }, Modifier.testTag(MemoryUiKeys.MAINTENANCE_FEEDBACK), style = MaterialTheme.typography.bodySmall)
+        }
+        SettingsSectionTitle(strings.get(R.string.memory_episodic))
+        if (!loading && !hasAnyMemories && query.isBlank() && category.isBlank() && page != null) {
+            SettingsEmptyStateCard(
+                icon = R.drawable.ic_settings_memory,
+                title = strings.get(R.string.settings_memory_empty_title),
+                message = strings.get(R.string.settings_memory_empty_hint),
+                actionLabel = strings.get(R.string.memory_add),
+                actionEnabled = !busy,
+                onAction = ::startAdd,
             )
         }
         if (hasAnyMemories || query.isNotBlank() || category.isNotBlank()) {
@@ -216,12 +303,17 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit) {
             )
         }
         page?.categories?.takeIf { it.isNotEmpty() }?.let { categories ->
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(categories, key = { it }) { name ->
-                    ThetaFilterChip(selected = category == name, onClick = {
-                        category = if (category == name) "" else name
-                        offset = 0
-                    }, label = displayCategory(name))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                categories.forEach { name ->
+                    key(name) {
+                        ThetaFilterChip(selected = category == name, onClick = {
+                            category = if (category == name) "" else name
+                            offset = 0
+                        }, label = displayCategory(name))
+                    }
                 }
             }
         }
@@ -269,11 +361,20 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit) {
                                 Text(displayCategory(item.category), style = MaterialTheme.typography.labelLarge, color = colors.primary)
                                 Text(item.content, style = MaterialTheme.typography.bodyLarge)
                                 if (item.pinned) Text(strings.get(R.string.memory_pinned_badge), style = MaterialTheme.typography.labelSmall, color = colors.primary)
-                                Text(strings.get(R.string.memory_source, item.sourceSessionId ?: strings.get(R.string.memory_manual)),
+                                Text(strings.get(R.string.memory_importance, item.importance), style = MaterialTheme.typography.labelSmall)
+                                item.expiresAt?.let { expires ->
+                                    Text(strings.get(R.string.memory_expires_days, ((expires - System.currentTimeMillis()).coerceAtLeast(0) + 86_399_999) / 86_400_000),
+                                        style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                                }
+                                Text(strings.get(R.string.memory_source, page?.sessionTitles?.get(item.sourceSessionId) ?: strings.get(R.string.memory_manual)),
                                     style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                             }
                             ItemMenu(strings.get(R.string.item_actions, displayCategory(item.category)), listOf(
                                 ItemAction(if (item.pinned) R.string.memory_unpin else R.string.memory_pin, !busy) { mutate { store.pin(item.id, !item.pinned) } },
+                                ItemAction(R.string.memory_edit, !busy) {
+                                    editingId = item.id; content = item.content; editCategory = displayCategory(item.category)
+                                    pinned = item.pinned; error = null; editing = true
+                                },
                                 ItemAction(R.string.memory_delete, !busy) { deleteId = item.id },
                             ))
                         }
