@@ -11,12 +11,15 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
 import io.github.bytejuno.thetacore.settings.SettingsCard
+import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsPage
 import io.github.bytejuno.thetacore.settings.SettingsSwitchRow
 import io.github.bytejuno.thetacore.settings.PermissionStatusHeading
 import io.github.bytejuno.thetacore.settings.SystemSettingsButton
 import io.github.bytejuno.thetacore.settings.SettingsHintText
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
+import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.entry.QuickWorkflowPreset
 import io.github.bytejuno.thetacore.entry.QuickWorkflowPresets
@@ -140,6 +143,7 @@ internal fun FloatingProgressSettingsContent(enabled: Boolean, permission: Boole
 @Composable
 private fun QuickBallSettings(host: ThetaApplication) {
     val strings = uiStrings()
+    val tokens = LocalThetaThemeTokens.current
     val ball = host.quickFloatingBall
     val enabled by ball.enabled.collectAsState()
     val permission by ball.permission.collectAsState()
@@ -154,24 +158,32 @@ private fun QuickBallSettings(host: ThetaApplication) {
     SettingsCard {
         SettingsSwitchRow(strings.get(R.string.quick_ball_title), enabled, ball::setEnabled,
             strings.get(R.string.quick_ball_description))
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SettingsCardDivider()
+        Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!permission) {
-                SettingsHintText(strings.get(R.string.quick_ball_permission))
+                Text(strings.get(R.string.quick_ball_permission), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                 SystemSettingsButton(strings.get(R.string.floating_progress_grant)) {
                     failed = !openFloatingPermissionSettings(host)
                 }
             }
-            SettingsHintText(strings.get(R.string.quick_ball_recovery))
+            Text(strings.get(R.string.quick_ball_recovery), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (failed) Text(strings.get(R.string.quick_workflow_failed), color = MaterialTheme.colorScheme.error)
         }
     }
     SettingsCard {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(strings.get(R.string.quick_workflow_title), style = MaterialTheme.typography.titleSmall)
-            SettingsHintText(strings.get(R.string.quick_workflow_hint))
-            items.forEachIndexed { index, item ->
-                Text(item.title, style = MaterialTheme.typography.titleSmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(strings.get(R.string.quick_workflow_hint), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        items.forEachIndexed { index, item ->
+            SettingsCardDivider()
+            Column(Modifier.fillMaxWidth().padding(horizontal = tokens.pageInset, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(item.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = { editing = item }) { Text(strings.get(R.string.quick_workflow_edit)) }
                     TextButton(onClick = { update { store.pin(item.id) } }, enabled = index != 0) {
                         Text(strings.get(if (index == 0) R.string.quick_workflow_pinned else R.string.quick_workflow_pin))
@@ -179,7 +191,11 @@ private fun QuickBallSettings(host: ThetaApplication) {
                     TextButton(onClick = { update { store.remove(item.id) } }) { Text(strings.get(R.string.quick_workflow_delete)) }
                 }
             }
-            TextButton(onClick = { adding = true }, enabled = items.size < QuickWorkflowPresets.MAX_ITEMS) {
+        }
+        SettingsCardDivider()
+        Column(Modifier.fillMaxWidth().padding(tokens.pageInset)) {
+            ThetaSecondaryButton(onClick = { adding = true }, enabled = items.size < QuickWorkflowPresets.MAX_ITEMS,
+                modifier = Modifier.fillMaxWidth()) {
                 Text(strings.get(R.string.quick_workflow_add))
             }
         }
@@ -204,22 +220,21 @@ private fun QuickWorkflowEditor(item: QuickWorkflowPreset?, dismiss: () -> Unit,
     var title by remember(item?.id) { mutableStateOf(item?.title.orEmpty()) }
     var prompt by remember(item?.id) { mutableStateOf(item?.prompt.orEmpty()) }
     var screenshot by remember(item?.id) { mutableStateOf(item?.attachScreenshot ?: false) }
-    AlertDialog(onDismissRequest = dismiss,
-        title = { Text(strings.get(if (item == null) R.string.quick_workflow_add else R.string.quick_workflow_edit)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(title, { if (it.length <= QuickWorkflowPresets.MAX_TITLE) title = it },
-                    label = { Text(strings.get(R.string.quick_workflow_name)) }, singleLine = true)
-                OutlinedTextField(prompt, { if (it.length <= QuickWorkflowPresets.MAX_PROMPT) prompt = it },
-                    label = { Text(strings.get(R.string.quick_workflow_prompt)) }, maxLines = 5)
-                SettingsSwitchRow(strings.get(R.string.quick_workflow_screenshot), screenshot, { screenshot = it })
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { save(title.trim(), prompt, screenshot) }, enabled = title.isNotBlank()) {
-                Text(strings.get(R.string.quick_workflow_save))
-            }
-        },
-        dismissButton = { TextButton(onClick = dismiss) { Text(strings.get(R.string.quick_workflow_cancel)) } },
-    )
+    ThetaDialog(
+        title = strings.get(if (item == null) R.string.quick_workflow_add else R.string.quick_workflow_edit),
+        onDismissRequest = dismiss,
+        confirmLabel = strings.get(R.string.quick_workflow_save),
+        onConfirm = { save(title.trim(), prompt, screenshot) },
+        confirmEnabled = title.isNotBlank(),
+        dismissLabel = strings.get(R.string.quick_workflow_cancel),
+        onDismiss = dismiss,
+    ) {
+        OutlinedTextField(title, { if (it.length <= QuickWorkflowPresets.MAX_TITLE) title = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(strings.get(R.string.quick_workflow_name)) }, singleLine = true)
+        OutlinedTextField(prompt, { if (it.length <= QuickWorkflowPresets.MAX_PROMPT) prompt = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(strings.get(R.string.quick_workflow_prompt)) }, maxLines = 5)
+        SettingsSwitchRow(strings.get(R.string.quick_workflow_screenshot), screenshot, { screenshot = it })
+    }
 }

@@ -4,12 +4,10 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -17,7 +15,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -96,37 +93,22 @@ internal fun RemoteControlSettingsContent(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(strings.get(R.string.remote_ctrl_http_enable), style = MaterialTheme.typography.bodyLarge)
-                    Switch(
-                        checked = cfg.httpEnabled,
-                        onCheckedChange = { enabled -> onUpdate { it.copy(httpEnabled = enabled) } },
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(strings.get(R.string.remote_ctrl_bind_lan_label), style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            strings.get(
-                                if (cfg.bindLan) R.string.remote_ctrl_bind_lan_on else R.string.remote_ctrl_bind_lan_off,
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(
-                        checked = cfg.bindLan,
-                        onCheckedChange = { lan -> onUpdate { it.copy(bindLan = lan) } },
-                    )
-                }
+            }
+            SettingsCardDivider(insetStart = 0.dp)
+            SettingsSwitchRow(
+                title = strings.get(R.string.remote_ctrl_http_enable),
+                checked = cfg.httpEnabled,
+                onCheckedChange = { enabled -> onUpdate { it.copy(httpEnabled = enabled) } },
+            )
+            SettingsCardDivider()
+            SettingsSwitchRow(
+                title = strings.get(R.string.remote_ctrl_bind_lan_label),
+                subtitle = strings.get(if (cfg.bindLan) R.string.remote_ctrl_bind_lan_on else R.string.remote_ctrl_bind_lan_off),
+                checked = cfg.bindLan,
+                onCheckedChange = { lan -> onUpdate { it.copy(bindLan = lan) } },
+            )
+            SettingsCardDivider(insetStart = 0.dp)
+            Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 state.lanIp?.let { ip ->
                     Text(
                         strings.get(R.string.remote_ctrl_lan_ip, ip),
@@ -159,7 +141,7 @@ internal fun RemoteControlSettingsContent(
                 state.lastError?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
-                ThetaPrimaryButton(onClick = {
+                ThetaPrimaryButton(modifier = Modifier.fillMaxWidth(), onClick = {
                     val parsedPort = portText.trim().toIntOrNull() ?: cfg.port
                     onUpdate { it.copy(port = parsedPort, bearerToken = tokenText.trim()) }
                 }) { Text(strings.get(R.string.remote_ctrl_save_http)) }
@@ -175,17 +157,15 @@ internal fun RemoteControlSettingsContent(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(strings.get(R.string.remote_ctrl_intent_enable), style = MaterialTheme.typography.bodyLarge)
-                    Switch(
-                        checked = cfg.intentEnabled,
-                        onCheckedChange = { enabled -> onUpdate { it.copy(intentEnabled = enabled) } },
-                    )
-                }
+            }
+            SettingsCardDivider(insetStart = 0.dp)
+            SettingsSwitchRow(
+                title = strings.get(R.string.remote_ctrl_intent_enable),
+                checked = cfg.intentEnabled,
+                onCheckedChange = { enabled -> onUpdate { it.copy(intentEnabled = enabled) } },
+            )
+            SettingsCardDivider(insetStart = 0.dp)
+            Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = passphraseText,
                     onValueChange = { passphraseText = it },
@@ -194,7 +174,7 @@ internal fun RemoteControlSettingsContent(
                     label = { Text(strings.get(R.string.remote_ctrl_passphrase_label)) },
                     placeholder = { Text(strings.get(R.string.remote_ctrl_passphrase_placeholder)) },
                 )
-                ThetaPrimaryButton(onClick = {
+                ThetaPrimaryButton(modifier = Modifier.fillMaxWidth(), onClick = {
                     onUpdate { it.copy(intentPassphrase = passphraseText.trim()) }
                 }) { Text(strings.get(R.string.remote_ctrl_save_intent)) }
             }

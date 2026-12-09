@@ -13,6 +13,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.uiStrings
 import top.yukonga.miuix.kmp.basic.Icon
@@ -59,16 +60,17 @@ internal fun MiuixSettingsShell(
     }
     val largeTitlePlaceholder = 0x200B.toChar().toString()
     val colors = MaterialTheme.colorScheme
+    val tokens = LocalThetaThemeTokens.current
     WithSafeSquircle {
         Scaffold(
             modifier = Modifier.fillMaxSize().imePadding().nestedScroll(scrollBehavior.nestedScrollConnection),
-            containerColor = colors.surface,
+            containerColor = tokens.canvas,
             topBar = {
                 TopAppBar(
                     title = if (collapsed) title else "",
                     largeTitle = if (collapsed) largeTitlePlaceholder else title,
                     subtitle = subtitle.orEmpty(),
-                    color = colors.surface,
+                    color = tokens.canvas,
                     titleColor = colors.onSurface,
                     largeTitleColor = colors.onSurface,
                     subtitleColor = colors.onSurfaceVariant,
