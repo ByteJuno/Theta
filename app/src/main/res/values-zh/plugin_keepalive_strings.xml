@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plugin_keepalive_channel">插件后台运行</string>
+    <string name="plugin_keepalive_title">Theta 插件</string>
+    <string name="plugin_keepalive_restoring">正在恢复插件后台运行</string>
+    <plurals name="plugin_keepalive_connections">
+        <item quantity="other">%d 个后台租约生效中</item>
+    </plurals>
+</resources>

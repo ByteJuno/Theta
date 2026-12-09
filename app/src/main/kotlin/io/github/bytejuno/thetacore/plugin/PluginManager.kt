@@ -133,6 +133,9 @@ internal class PluginManager(context: Context,
         io.github.bytejuno.thetacore.plugin.script.ScriptRuntime.get(context.applicationContext).manager
     }) {
     private val app = context.applicationContext
+    internal val keepAliveRegistry by lazy {
+        (app as? io.github.bytejuno.thetacore.ThetaApplication)?.pluginKeepAlive ?: PluginKeepAliveRegistry(app)
+    }
     private val scriptManager by lazy(scriptManagerProvider)
     private val localePreference by lazy { LocalePackPreference(app) }
     val selectedLocalePackKey get() = localePreference.selected
@@ -377,6 +380,7 @@ internal class PluginManager(context: Context,
         dataRecoveryBlocked = policy?.skipData == true
         skipDataLoading = skipPlugins || dataRecoveryBlocked
         val recoveryActive = skipLoading || skipDataLoading
+        if (recoveryActive) keepAliveRegistry.suspendForCrashRecovery()
         io.github.bytejuno.thetacore.terminal.TerminalRuntime.get(app).setRecoverySuspended(recoveryActive)
         io.github.bytejuno.thetacore.browser.BrowserRuntime.get(app).setRecoverySuspended(recoveryActive)
         // Keep scripts out of the runtime catalog until pending withdrawals have been replayed.
@@ -1256,6 +1260,7 @@ internal class PluginManager(context: Context,
                 onExtensionsUpdated = { modelProviders.refreshAsync() },
                 openEntrySession = chatEntrySessionFactory(app),
                 outputRouter = outputSurfaces,
+                keepAlive = keepAliveRegistry.bridgeFor(manifest.id),
             ) { faultContext ->
                 // Enqueue only: load/restore already holds operations. Never wait here.
                 postPluginOperation(host, Dispatchers.Main, operations, ::logHostFailure) {
@@ -1366,6 +1371,7 @@ internal class PluginManager(context: Context,
     }
 
     private suspend fun close(plugin: ManagedPlugin) {
+        keepAliveRegistry.revokeAllForPlugin(plugin.manifest.id)
         val runtime = plugin.runtime ?: return
         runtime.active = false
         if (runtime.closing != null) return
@@ -1427,6 +1433,8 @@ internal class HostPluginContext(
     private val onExtensionsUpdated: () -> Unit = {},
     private val openEntrySession: suspend (io.github.bytejuno.thetacore.sdk.EntryRequest, () -> Boolean) -> io.github.bytejuno.thetacore.sdk.EntrySession = { _, _ -> throw io.github.bytejuno.thetacore.sdk.EntryUnavailableException() },
     outputRouter: PluginOutputSurfaces? = null,
+    override val keepAlive: io.github.bytejuno.thetacore.sdk.KeepAliveBridge =
+        io.github.bytejuno.thetacore.sdk.UnsupportedKeepAliveBridge,
     onFault: (HostPluginContext) -> Unit,
 ) : PluginContext {
     private val toolFailures = PluginToolFailureWindow()

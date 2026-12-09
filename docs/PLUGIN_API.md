@@ -70,6 +70,7 @@ interface PluginContext {
     val screen: ScreenBridge      // 屏幕观测、控屏与后台虚拟屏桥（API 等级 2，带默认桩实现）
     val browser: BrowserBridge    // 内置共享浏览器桥，含主线程底层 WebView 访问（API 等级 2，带默认桩实现）
     val sessions: SessionBridge   // 会话与多子 Agent 编排桥（API 等级 2，带默认桩实现）
+    val keepAlive: KeepAliveBridge // 宿主管理的插件后台运行租约
     val log: PluginLog
 
     fun register(extension: Extension): Registration
@@ -265,6 +266,28 @@ interface SubagentTemplate : Extension {
 | `ctx.screen` | `ScreenBridge` | 查询控屏与后台虚拟屏就绪状态（`status`），直接调用屏幕观测（`observe`）、截图（`capture`）、无障碍节点树（`uiTree`）、任意控屏动作（`executeAction`）及后台虚拟屏生命周期控制（`virtualDisplayStatus` / `setVirtualDisplayPreferred` / `stopVirtualDisplay`）。 |
 | `ctx.browser` | `BrowserBridge` | 控制宿主共享离屏浏览器：打开网页（`open`）、读取正文与交互元素树及截图（`snapshot`）、点击/输入/滚动/导航（`act`）、直接执行任意 JS（`evalJs`）、读写原生持久化 Cookie（`cookies` / `setCookie`）、一键唤起或结束前台手动接管面板（`requestManualTakeover` / `finishManualTakeover`），并通过 `webViewOrNull()` / `withWebView { ... }` 在主线程直接访问底层 `android.webkit.WebView` 实例。 |
 | `ctx.sessions` | `SessionBridge` | 创建/列出会话、发送消息、派生单个或并发多个子 Agent 运行，并通过 `ctx.blobs` 在父子运行间传递大对象结果。 |
+
+#### 6. 插件后台运行租约（`KeepAliveBridge`）
+
+启用的 Dex 插件可以通过 `ctx.keepAlive` 为用户开启的长连接或持续后台任务申请租约。Theta 为所有租约共用一个前台服务和一条静默通知，无需 Root。SDK 的默认实现返回 `supported = false` 和空租约集合，申请、更新和释放均可安全调用。
+
+```kotlin
+val bridge = ctx.keepAlive
+if (bridge.supported) {
+    val lease = bridge.acquire("connection", "设备连接", "正在连接")
+    try {
+        lease.updateStatus("设备连接", "已连接")
+        runConnectionUntilClosed()
+    } finally {
+        lease.release()
+    }
+}
+```
+
+- `activeLeaseIds()` 返回当前插件持有的租约 ID。不同插件可以使用相同 ID。同一插件再次申请同一 ID 时，新租约替换旧租约，旧句柄的更新或释放不会影响新租约。
+- 状态会显示在系统通知中，请使用适合公开展示的简短文字。插件停用、卸载或初始化失败时宿主会撤销其租约。最后一个租约释放时，前台服务退出。
+- 宿主仅保存是否有活动租约。重启或宿主更新后，系统广播可触发后台插件恢复。仍启用的插件应在 `onEnable(ctx)` 读取自己的持久化设置，重新建立连接并申请租约。15 秒内没有租约时，启动服务会退出。故障恢复模式会停止租约并阻止后台恢复。
+- `supported` 表示宿主提供该桥。服务启动仍受 Android 后台限制约束，插件应自行处理网络中断和重连。
 
 ## 5. Hook 插件
 

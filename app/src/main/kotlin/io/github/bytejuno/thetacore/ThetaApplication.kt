@@ -13,6 +13,7 @@ import io.github.bytejuno.thetacore.plugin.PLUGIN_STABLE_WINDOW_MS
 import io.github.bytejuno.thetacore.plugin.PluginCrashRecovery
 import io.github.bytejuno.thetacore.plugin.PluginExitHistory
 import io.github.bytejuno.thetacore.plugin.PluginExitReason
+import io.github.bytejuno.thetacore.plugin.PluginKeepAliveRegistry
 import io.github.bytejuno.thetacore.plugin.PluginManager
 import io.github.bytejuno.thetacore.plugin.PluginProcessExit
 import io.github.bytejuno.thetacore.plugin.PluginRecoveryClock
@@ -29,6 +30,7 @@ import kotlinx.coroutines.async
 class ThetaApplication : Application(), androidx.work.Configuration.Provider {
     override val workManagerConfiguration get() = androidx.work.Configuration.Builder().build()
     internal val automation by lazy { io.github.bytejuno.thetacore.automation.AutomationRuntime(this) }
+    internal val pluginKeepAlive by lazy { PluginKeepAliveRegistry(this) }
     internal val plugins by lazy { PluginManager(this) }
     internal val approvalSettings by lazy { io.github.bytejuno.thetacore.chat.ChatApprovalSettingsStore.android(this) }
     internal val providerSettings by lazy { io.github.bytejuno.thetacore.provider.OpenAiSettingsStore.android(this) }
@@ -114,6 +116,7 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
                 } else emptyList()
             },
             Process.myPid(),
+            onRecoveryRequired = { pluginKeepAlive.suspendForCrashRecovery() },
         )
         Thread.setDefaultUncaughtExceptionHandler(PluginRecoveryUncaughtHandler(
             crashRecovery, Thread.getDefaultUncaughtExceptionHandler(),

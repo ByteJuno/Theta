@@ -45,6 +45,9 @@ interface PluginContext {
     /** 会话与多子 Agent 编排桥（API 等级 2）。默认桩实现以保持 API 等级 1 二进制兼容。 */
     val sessions: SessionBridge get() = UnsupportedSessionBridge
 
+    /** Optional host-managed foreground execution for ongoing plugin work. */
+    val keepAlive: KeepAliveBridge get() = UnsupportedKeepAliveBridge
+
     fun register(extension: Extension): Registration
 
     /** 登记自己开的线程、广播接收器等。 */
