@@ -10,8 +10,12 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.net.URL
+import java.nio.file.AccessDeniedException
+import java.nio.file.FileAlreadyExistsException
+import java.nio.file.FileSystemException
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.PosixFileAttributeView
@@ -437,7 +441,11 @@ internal class LinuxEnvironmentManager(
          * Pure-JVM TAR / TAR.GZ extractor (USTAR + POSIX) with zero third-party dependencies.
          * Safely rejects path traversal entries (`..`) outside [destDir].
          */
-        internal fun extractTarArchive(archiveFile: File, destDir: File) {
+        internal fun extractTarArchive(
+            archiveFile: File,
+            destDir: File,
+            linkCreator: (Path, Path) -> Unit = { destination, source -> Files.createLink(destination, source) },
+        ) {
             Files.createDirectories(destDir.toPath())
             val root = destDir.canonicalFile.toPath()
             val hardLinks = linkedMapOf<Path, String>()
@@ -536,7 +544,7 @@ internal class LinuxEnvironmentManager(
                     safeArchivePath(root, root.relativize(destination).toString().replace(File.separatorChar, '/'))
                     if (Files.isSymbolicLink(source)) throw IOException("TAR hard link targets symbolic link: $name")
                     if (!Files.isRegularFile(source, NOFOLLOW_LINKS)) continue
-                    Files.createLink(destination, source)
+                    createHardLinkOrCopy(destination, source, linkCreator)
                     iterator.remove()
                     progress = true
                 }
@@ -546,6 +554,38 @@ internal class LinuxEnvironmentManager(
                 safeArchivePath(root, root.relativize(path).toString().replace(File.separatorChar, '/'))
                 if (Files.isSymbolicLink(path)) throw IOException("TAR directory replaced by symbolic link")
                 setTarPermissions(path.toFile(), mode)
+            }
+        }
+
+        private fun createHardLinkOrCopy(
+            destination: Path,
+            source: Path,
+            linkCreator: (Path, Path) -> Unit,
+        ) {
+            try {
+                linkCreator(destination, source)
+            } catch (error: Exception) {
+                val linkRestricted = error is AccessDeniedException ||
+                    error is UnsupportedOperationException ||
+                    error is SecurityException ||
+                    (error is FileSystemException && error !is FileAlreadyExistsException && error !is NoSuchFileException)
+                if (!linkRestricted) throw error
+                // Android SELinux (untrusted_app) denies link(2) with EACCES inside app data directories.
+                // Fall back to copying the verified regular file while preserving permissions.
+                Files.newInputStream(source, NOFOLLOW_LINKS).use { input ->
+                    FileOutputStream(destination.toFile()).use { output -> input.copyTo(output) }
+                }
+                copyFilePermissions(source, destination)
+            }
+        }
+
+        private fun copyFilePermissions(source: Path, destination: Path) {
+            val srcPosix = Files.getFileAttributeView(source, PosixFileAttributeView::class.java, NOFOLLOW_LINKS)
+            val dstPosix = Files.getFileAttributeView(destination, PosixFileAttributeView::class.java, NOFOLLOW_LINKS)
+            if (srcPosix != null && dstPosix != null) {
+                dstPosix.setPermissions(srcPosix.readAttributes().permissions())
+            } else if (source.toFile().canExecute()) {
+                destination.toFile().setExecutable(true, false)
             }
         }
 
