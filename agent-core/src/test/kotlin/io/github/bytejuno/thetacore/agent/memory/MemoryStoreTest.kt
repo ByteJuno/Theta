@@ -46,6 +46,118 @@ class MemoryStoreTest {
         }
     }
 
+    @Test fun versionFourteenUpgradePreservesFactsAndSettings() {
+        val file = Files.createTempDirectory("memory-v14").resolve(AgentDatabase.FILE_NAME)
+        var id = ""
+        AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            val store = MemoryStore(db); id = store.save("legacy fact", "preferences", true, "source").id; store.setEnabled(false)
+            db.connection.execute("ALTER TABLE memories RENAME TO memory_v15_fixture")
+            db.connection.execute("""CREATE TABLE memories (id TEXT PRIMARY KEY NOT NULL,category TEXT NOT NULL,content TEXT NOT NULL,
+                pinned INTEGER NOT NULL CHECK(pinned IN (0,1)),created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL,source_session_id TEXT,UNIQUE(category,content))""")
+            db.connection.execute("INSERT INTO memories SELECT id,category,content,pinned,created_at,updated_at,source_session_id FROM memory_v15_fixture")
+            db.connection.execute("DROP TABLE memory_v15_fixture")
+            db.connection.execute("CREATE INDEX memory_recency ON memories(pinned DESC,updated_at DESC,id)")
+            db.connection.execute("DROP TABLE memory_settings")
+            db.connection.execute("CREATE TABLE memory_settings (id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER NOT NULL CHECK(enabled IN (0,1)))")
+            db.connection.execute("INSERT INTO memory_settings VALUES(1,0)")
+            db.connection.execute("DROP TABLE memory_blocks"); db.connection.execute("DROP TABLE memory_extraction_cursors")
+            db.connection.execute("PRAGMA user_version=14")
+        }
+        AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            val store = MemoryStore(db); val entry = store.get(id)!!
+            assertEquals(15L, db.connection.longValue("PRAGMA user_version")); assertFalse(store.enabled())
+            assertEquals("legacy fact", entry.content); assertEquals("source", entry.sourceSessionId); assertTrue(entry.pinned)
+            assertEquals(3, entry.importance); assertEquals(0L, entry.accessCount); assertNull(entry.expiresAt); assertFalse(entry.archived)
+            assertTrue(store.autoExtractEnabled()); assertEquals(0, store.extractionCursor("source"))
+            store.saveBlock("user_profile", "profile"); store.setExtractionCursor("source", 2)
+        }
+    }
+
+    @Test fun blocksUpdatesExpiryArchiveAndUndoPreserveMetadata() = database().use { db ->
+        var now = 100L; val store = MemoryStore(db) { now }
+        val block = store.saveBlock("preferences", "  tea  ", sourceSessionId = "chat")
+        assertEquals("tea", block.content); assertEquals(listOf(block), store.blocks())
+        assertFailsWith<IllegalArgumentException> { store.saveBlock("other", "x") }
+        assertFailsWith<IllegalArgumentException> { store.saveBlock("preferences", "x".repeat(1201)) }
+        assertFailsWith<IllegalArgumentException> { store.saveBlock("preferences", "\uD800") }
+        store.clearBlock("preferences"); assertNull(store.getBlock("preferences"))
+        val first = store.save("fact", importance = 5, expiresAt = 200)
+        store.recordAccess(listOf(first.id, first.id), 120)
+        assertEquals(first.updatedAt, store.get(first.id)!!.updatedAt); assertEquals(1L, store.get(first.id)!!.accessCount)
+        assertEquals(120L, store.get(first.id)!!.lastAccessedAt)
+        now = 150
+        val updated = store.update(first.id, content = "edited", importance = 2, pinned = true)
+        assertEquals(200L, updated.expiresAt); assertEquals(first.createdAt, updated.createdAt)
+        assertTrue(store.restoreEntry(updated, first)); assertEquals(first, store.get(first.id))
+        store.archive(first.id); assertTrue(store.search().isEmpty()); assertEquals(0, store.usage().count)
+        store.unarchive(first.id); assertEquals(1, store.usage().count)
+        now = 200
+        assertTrue(store.search().isEmpty()); assertTrue(store.rankForQuery("fact").isEmpty()); assertTrue(store.promptEntries().isEmpty())
+        assertEquals(0, store.usage().count); assertEquals(1, store.pruneExpired()); assertNull(store.get(first.id))
+        val noExpiry = store.save("forever", expiresAt = 250)
+        assertNull(store.update(noExpiry.id, clearExpiry = true).expiresAt)
+        assertFailsWith<IllegalArgumentException> { store.update(noExpiry.id, importance = 6) }
+        db.ready()
+    }
+
+    @Test fun portableRankerSupportsCjkLatinAndStableBoosts() {
+        assertEquals(listOf("中", "文", "中文", "茶", "文茶", "café", "123"), MemoryRanker.tokenize("中文茶 CAFÉ 123"))
+        val old = MemoryEntry("a", "general", "green tea", false, 0, 0, null)
+        val recent = old.copy(id = "b", updatedAt = 2_592_000_000)
+        val important = recent.copy(id = "c", importance = 5)
+        val chinese = old.copy(id = "d", content = "喜欢中文和绿茶")
+        assertEquals(listOf("c", "b", "a"), MemoryRanker.rank(listOf(old, recent, important), "green tea", 2_592_000_000).map { it.id })
+        assertEquals(listOf(chinese), MemoryRanker.rank(listOf(old, chinese), "中文 绿茶", 100))
+        assertTrue(MemoryRanker.rank(listOf(old.copy(archived = true), recent.copy(expiresAt = 100)), "tea", 100).isEmpty())
+    }
+
+    @Test fun tieredPromptEscapesWholeJsonAndKeepsSurrogatesWithinBudget() = database().use { db ->
+        val store = MemoryStore(db)
+        CORE_BLOCK_KEYS.forEach { store.saveBlock(it, "\"😀\n".repeat(250)) }
+        store.save("Pinned fact", pinned = true, importance = 5)
+        for (budget in listOf(0, 1, 150, 600, 4000)) {
+            val snapshot = MemoryPrompt.tieredSnapshot(store.blocks(), store.promptEntries(), budget)
+            assertTrue(snapshot.section.length <= budget)
+            assertTrue(io.github.bytejuno.thetacore.agent.run.HistoryCodec.isUtf8(snapshot.section))
+            if (snapshot.section.isNotEmpty()) {
+                assertTrue(snapshot.section.endsWith("End remembered facts."))
+                val lines = snapshot.section.lines().drop(1).dropLast(1)
+                lines.forEach { kotlinx.serialization.json.Json.parseToJsonElement(it) }
+                assertTrue(lines.filter { it.contains("\"block\"") }.sumOf { it.length + 1 } <= 1600)
+            }
+        }
+        assertTrue(MemoryPrompt.tieredSection(store.blocks(), store.promptEntries()).contains("Pinned fact"))
+    }
+
+    @Test fun querySnapshotIncludesCorePinnedAndMatchingFactsOnlyWhenEnabled() = database().use { db ->
+        val store = MemoryStore(db)
+        store.saveBlock("preferences", "Uses Chinese")
+        val pinned = store.save("Always relevant", pinned = true)
+        val matching = store.save("Enjoys green tea")
+        store.save("Owns a bicycle")
+        val snapshot = store.promptSnapshot("green tea")
+        assertEquals(setOf(pinned.id, matching.id), snapshot.entryIds.toSet())
+        assertTrue(snapshot.section.contains("Uses Chinese")); assertFalse(snapshot.section.contains("bicycle"))
+        store.recordAccess(snapshot.entryIds)
+        assertEquals(matching.updatedAt, store.get(matching.id)!!.updatedAt)
+        store.setEnabled(false)
+        assertEquals(MemoryPrompt.TieredSnapshot("", emptyList()), store.promptSnapshot("tea"))
+    }
+
+    @Test fun recentExtractionSessionsUseActivityAcrossEntireIndexAndSkipDeleted() = database().use { db ->
+        repeat(55) { index ->
+            SqliteRunHistory.create(db, "session-" + index.toString().padStart(2, '0')).use {
+                it.append(0, listOf(message(Role.USER, textPart("hello"))))
+            }
+        }
+        db.connection.execute("UPDATE sessions SET updated_at=1")
+        db.connection.execute("UPDATE sessions SET updated_at=100 WHERE session_id='session-00'")
+        db.connection.execute("UPDATE sessions SET updated_at=200 WHERE session_id='session-01'")
+        db.connection.execute("INSERT INTO deleted_sessions VALUES('session-01')")
+        assertEquals("session-00", db.recentSessionPreviews(1).single().sessionId)
+        assertFalse(db.recentSessionPreviews(100).any { it.sessionId == "session-01" })
+    }
+
     @Test fun crudDedupLiteralSearchPagingAndRecency() = database().use { db ->
         var time = 100L
         val memories = MemoryStore(db) { time++ }

@@ -11,8 +11,9 @@ import kotlinx.coroutines.withContext
 
 internal fun memoryTools(context: android.content.Context, store: InvocationStore): List<io.github.bytejuno.thetacore.sdk.Tool> {
     val memories = (store as? AndroidAgentStore)?.memories ?: return emptyList()
-    return listOf("memory_search", "memory_save", "memory_delete").map { id ->
-        MemoryTool(id, memories) { context.getString(memoryErrorResource(it)) }
+    val notices = (context.applicationContext as? ThetaApplication)?.memoryNotices
+    return listOf("memory_search", "memory_save", "memory_update", "memory_block_update", "memory_delete").map { id ->
+        MemoryTool(id, memories, notices) { context.getString(memoryErrorResource(it)) }
     }
 }
 
@@ -23,9 +24,12 @@ internal fun memoryErrorResource(error: MemoryError): Int = when (error) {
     MemoryError.STORAGE -> R.string.memory_storage_error
 }
 
-internal suspend fun memoryPromptSnapshot(host: ThetaApplication): ChatPromptSnapshot = withContext(Dispatchers.IO) {
-    host.personaSettings.resolve(host.plugins.activePromptData()).copy(memorySection =
-        MemoryPrompt.section(requireNotNull(host.hostTools().sessionStore).memories.promptEntries()))
+internal suspend fun memoryPromptSnapshot(host: ThetaApplication, queryHint: String? = null): ChatPromptSnapshot = withContext(Dispatchers.IO) {
+    val store = requireNotNull(host.hostTools().sessionStore).memories
+    val base = host.personaSettings.resolve(host.plugins.activePromptData())
+    val snapshot = store.promptSnapshot(queryHint)
+    host.recordMemoryAccess(store, snapshot.entryIds)
+    base.copy(memorySection = snapshot.section)
 }
 
 internal fun systemWithMemory(prompts: ChatPromptSnapshot, base: String?, reader: String?): String? =
@@ -39,4 +43,11 @@ internal object MemoryUiKeys {
     const val SEARCH = "memory-search"
     const val FEEDBACK = "memory-feedback"
     const val ENTRY = "memory-entry"
+    const val AUTO_EXTRACT = "memory-auto-extract"
+    const val BLOCK_PREFIX = "memory-block-"
+    const val BLOCK_CONTENT = "memory-block-content"
+    const val MAINTENANCE_FEEDBACK = "memory-maintenance-feedback"
+    const val NOTICE = "memory-notice"
+    const val USER_PROFILE = "user_profile"
+    const val PREFERENCES = "preferences"
 }

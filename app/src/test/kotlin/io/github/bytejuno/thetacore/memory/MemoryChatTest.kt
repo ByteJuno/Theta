@@ -14,6 +14,37 @@ import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 
 class MemoryChatTest {
+    @Test fun querySnapshotReceivesActiveUserTextAndExtractionNeverBlocksChatCompletion() = runBlocking<Unit> {
+        val store = openTestStore(Files.createTempDirectory("memory-query-chat").toFile())
+        val budget = PluginExecutionBudget(); val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val errors = CopyOnWriteArrayList<Throwable>(); val queries = CopyOnWriteArrayList<String?>()
+        val extracted = CompletableDeferred<Pair<String, List<Message>>>()
+        val release = CompletableDeferred<Unit>()
+        try {
+            val host = HostToolBridgeRoot(budget).initialize { store }
+            val provider = object : ModelProvider {
+                override fun executionMode(request: ChatRequest) = ModelExecutionMode.GENERATION_ONLY
+                override fun chat(request: ChatRequest, auth: Credentials) = flow {
+                    assertTrue(request.system.orEmpty().contains("Matched fact"))
+                    emit(Events.started("reply", "model")); emit(Events.text(0, "Done")); emit(Events.end(0))
+                    emit(Events.finished(FinishReason.STOP))
+                }
+            }
+            val settings = OpenAiProviderSettings("chat", "https://example.invalid/v1", "model")
+            val owner = ChatSessionOwner(scope, { host }, { OpenAiRunSnapshot(settings, NoAuthCredentials) },
+                diagnostic = { errors += it }, targetForRun = { ModelTarget("chat", provider, NoAuthCredentials) },
+                queryPromptSnapshot = { query -> queries += query; ChatPromptSnapshot(memorySection = "Matched fact") },
+                onAssistantTurnCompleted = { id, messages -> extracted.complete(id to messages); release.await(); error("isolated") })
+            owner.open().join(); owner.send("中文 绿茶").join()
+            withTimeout(10_000) { extracted.await(); while (owner.state.value.active) delay(10) }
+            assertEquals(listOf("中文 绿茶"), queries)
+            assertEquals(owner.state.value.sessionId, extracted.await().first)
+            assertEquals(listOf(Role.USER, Role.ASSISTANT), extracted.await().second.map { it.role })
+            assertTrue(errors.toString(), errors.isEmpty()); assertNull(owner.state.value.error)
+            release.complete(Unit)
+        } finally { scope.coroutineContext[Job]!!.cancelAndJoin(); budget.close(); store.close() }
+    }
+
     @Test fun newRunsAndColdSessionsUseMemoryWithoutChangingUserConfiguration() = runBlocking {
         val root = Files.createTempDirectory("memory-chat").toFile()
         val prompts = CopyOnWriteArrayList<String?>()

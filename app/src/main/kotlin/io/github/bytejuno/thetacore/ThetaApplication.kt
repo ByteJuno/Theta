@@ -26,6 +26,8 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 
 class ThetaApplication : Application(), androidx.work.Configuration.Provider {
     override val workManagerConfiguration get() = androidx.work.Configuration.Builder().build()
@@ -51,7 +53,29 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
     internal val sessionBridge by lazy { io.github.bytejuno.thetacore.plugin.createSdkSessionBridge(this) }
     internal val capabilityBridges by lazy { io.github.bytejuno.thetacore.plugin.HostCapabilityBridges.create(this) }
 
-    internal val chat by lazy {
+    internal val memoryNotices = io.github.bytejuno.thetacore.memory.MemoryNotices()
+    private val memoryExtractor: Deferred<io.github.bytejuno.thetacore.memory.MemoryExtractor> by lazy { hostToolsOwner.async {
+        val store = requireNotNull(hostTools().sessionStore)
+        io.github.bytejuno.thetacore.memory.MemoryExtractor(store.memories,
+            complete = { input -> io.github.bytejuno.thetacore.memory.completeMemory(this@ThetaApplication, input) },
+            recentSessions = { limit ->
+                store.recentSessionPreviews(limit).mapNotNull { preview ->
+                    try { chat.memoryConversation(preview.sessionId) }
+                    catch (cancelled: CancellationException) { throw cancelled }
+                    catch (_: Exception) { null }
+                }
+            }, notices = memoryNotices)
+    } }
+    internal suspend fun memoriesExtractor(): io.github.bytejuno.thetacore.memory.MemoryExtractor = memoryExtractor.await()
+    internal fun recordMemoryAccess(store: io.github.bytejuno.thetacore.agent.memory.MemoryStore, ids: List<String>) {
+        hostToolsOwner.launch {
+            try { store.recordAccess(ids) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { /* Telemetry must not delay or fail send. */ }
+        }
+    }
+
+    internal val chat: io.github.bytejuno.thetacore.chat.ChatSessionOwner by lazy {
         io.github.bytejuno.thetacore.chat.ChatSessionOwner(hostToolsOwner, ::hostTools,
             { io.github.bytejuno.thetacore.plugin.resolveModelSnapshot(null, null, plugins.modelProviders, providerSettings) },
             diagnostic = { error ->
@@ -59,6 +83,8 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
         }, targetForRun = io.github.bytejuno.thetacore.chat.sharedTargetFactory(modelTransport),
             presence = chatTaskPresence,
             promptSnapshot = { io.github.bytejuno.thetacore.memory.memoryPromptSnapshot(this) },
+            queryPromptSnapshot = { query -> io.github.bytejuno.thetacore.memory.memoryPromptSnapshot(this, query) },
+            onAssistantTurnCompleted = { session, messages -> memoriesExtractor().afterAssistantTurn(session, messages); Unit },
             targetWithMediaForRun = io.github.bytejuno.thetacore.chat.sharedTargetWithMediaFactory(modelTransport),
             userImageValidator = { bytes ->
                 io.github.bytejuno.thetacore.chat.validateAndDecodeAndroidUserImage(bytes)

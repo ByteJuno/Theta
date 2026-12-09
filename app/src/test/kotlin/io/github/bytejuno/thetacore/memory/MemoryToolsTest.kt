@@ -90,6 +90,52 @@ class MemoryToolsTest {
         }
     }
 
+    @Test fun v2ToolsValidateRetentionRankBlocksAndUndo() = runBlocking {
+        AgentDatabase.open(Files.createTempDirectory("memory-v2-tools").resolve(AgentDatabase.FILE_NAME), BundledSQLiteDriver()).use { db ->
+            val store = MemoryStore(db) { 1000 }; val notices = MemoryNotices()
+            val save = MemoryTool("memory_save", store, notices, clock = { 1000 }) { it.name }
+            val update = MemoryTool("memory_update", store, notices, clock = { 1000 }) { it.name }
+            val block = MemoryTool("memory_block_update", store, notices) { it.name }
+            val search = MemoryTool("memory_search", store) { it.name }
+            for (bad in listOf("""{"content":"tea","importance":0}""", """{"content":"tea","importance":6}""",
+                """{"content":"tea","importance":"3"}""", """{"content":"tea","ttl_days":0}""", """{"content":"tea","ttl_days":3651}""")) {
+                assertTrue(save.call(args(bad), env).isError)
+            }
+            val created = save.call(args("""{"content":"偏好中文绿茶","importance":5,"ttl_days":3650}"""), env)
+            assertFalse(created.isError)
+            val entry = store.findDuplicate("偏好中文绿茶")!!
+            assertEquals(5, entry.importance); assertEquals(1000L + 3650 * 86_400_000L, entry.expiresAt)
+            val edited = update.call(buildJsonObject { put("id", entry.id); put("content", "偏好英文红茶"); put("importance", 2); put("pinned", true) }, env)
+            assertFalse(edited.isError); assertEquals(2, store.get(entry.id)!!.importance)
+            assertEquals(entry.expiresAt, store.get(entry.id)!!.expiresAt)
+            assertTrue(notices.undo(notices.events.value.last().id, store)); assertEquals(entry, store.get(entry.id))
+            assertEquals(ToolRisk.WRITE, update.spec.risk); assertEquals("host/memory", block.spec.exclusiveResource)
+            assertFalse(block.call(args("""{"block_key":"preferences","content":"偏好中文"}"""), env).isError)
+            assertEquals("偏好中文", store.getBlock("preferences")!!.content)
+            assertTrue(block.call(args("""{"block_key":"invalid","content":"x"}"""), env).isError)
+            assertTrue(block.call(args("""{"block_key":"preferences","content":false}"""), env).isError)
+            val found = search.call(args("""{"query":"中文 绿茶","include_core":true}"""), env).structured!!.jsonObject
+            assertEquals(1, found["memories"]!!.jsonArray.size); assertEquals(1, found["core_blocks"]!!.jsonArray.size)
+            assertEquals(5, found["memories"]!!.jsonArray[0].jsonObject["importance"]!!.jsonPrimitive.int)
+            assertFalse(block.call(args("""{"block_key":"preferences","content":""}"""), env).isError)
+            assertNull(store.getBlock("preferences"))
+            store.setEnabled(false)
+            assertEquals("DISABLED", update.call(buildJsonObject { put("id", entry.id); put("pinned", true) }, env).text)
+            assertEquals("DISABLED", block.call(args("""{"block_key":"preferences","content":"blocked"}"""), env).text)
+        }
+    }
+
+    @Test fun noticeUndoDoesNotOverwriteLaterEditsAndRestoresDeletedIds() {
+        AgentDatabase.open(Files.createTempDirectory("memory-undo").resolve(AgentDatabase.FILE_NAME), BundledSQLiteDriver()).use { db ->
+            val store = MemoryStore(db); val notices = MemoryNotices(); val first = store.save("first")
+            val second = store.update(first.id, content = "second"); notices.entry("session", first, second)
+            store.update(first.id, content = "third")
+            assertFalse(notices.undo(notices.events.value.last().id, store)); assertEquals("third", store.get(first.id)!!.content)
+            val old = store.get(first.id)!!; store.delete(old.id); notices.entry("session", old, null)
+            assertTrue(notices.undo(notices.events.value.last().id, store)); assertEquals(old, store.get(first.id))
+        }
+    }
+
     @Test fun memoryIsIndependentFromPersonaAndUserSystemText() {
         val persona = DataPersona("test/guide", "Guide", "Original persona")
         val prompt = ChatPromptSnapshot(persona = persona, memorySection = "Remembered facts")
