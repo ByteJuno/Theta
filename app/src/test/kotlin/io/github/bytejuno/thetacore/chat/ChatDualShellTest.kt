@@ -14,6 +14,9 @@ import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.chat.markdown.MarkdownText
 import io.github.bytejuno.thetacore.provider.*
+import io.github.bytejuno.thetacore.sdk.SlashCommand
+import io.github.bytejuno.thetacore.sdk.SlashCommandContext
+import io.github.bytejuno.thetacore.sdk.SlashCommandResult
 import io.github.bytejuno.thetacore.ui.theme.*
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -80,6 +83,17 @@ class ChatDualShellTest {
         rule.runOnIdle { assertEquals(1, sent); current = current.copy(chat = current.chat.copy(active = true)) }
         rule.onNodeWithContentDescription(activity.getString(R.string.chat_stop)).performClick()
         rule.runOnIdle { assertEquals(1, stopped); current = current.copy(chat = current.chat.copy(active = false)) }
+        // Slash command shortcut stays hidden when no plugin registers slash commands.
+        rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_commands)).assertDoesNotExist()
+        val sampleCmd = object : SlashCommand {
+            override val id = "ping"
+            override val name = "ping"
+            override val description = "Ping"
+            override suspend fun execute(args: String, ctx: SlashCommandContext) = SlashCommandResult.Handled
+        }
+        rule.runOnIdle { current = current.copy(slashCommands = listOf(sampleCmd)) }
+        rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_commands)).performClick()
+        rule.runOnIdle { assertEquals("/Send this", current.draft.text); current = current.copy(draft = current.draft.copy(text = "")) }
         rule.onNodeWithContentDescription(activity.getString(R.string.chat_shell_commands)).performClick()
         rule.runOnIdle { assertEquals("/", current.draft.text) }
         rule.onNodeWithContentDescription(activity.getString(R.string.chat_add_attachment)).performClick()

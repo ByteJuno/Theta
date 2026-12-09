@@ -295,11 +295,19 @@ internal fun ChatComposerContent(
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     attachmentControl()
-                    if (layered) {
+                    if (layered && snapshot.slashCommands.isNotEmpty()) {
+                        val prefix = strings.get(R.string.chat_shell_command_prefix)
                         val source = remember { MutableInteractionSource() }
-                        IconButton(onClick = { actions.edit(strings.get(R.string.chat_shell_command_prefix)) }, enabled = edit,
+                        IconButton(
+                            onClick = {
+                                if (!draft.text.startsWith(prefix)) {
+                                    actions.edit(if (draft.text.isEmpty()) prefix else prefix + draft.text)
+                                }
+                            },
+                            enabled = edit,
                             interactionSource = source,
-                            modifier = Modifier.size(composerButtonSize).hyperPressScale(edit, source)) {
+                            modifier = Modifier.size(composerButtonSize).hyperPressScale(edit, source),
+                        ) {
                             Icon(painterResource(R.drawable.ic_chat_slash), strings.get(R.string.chat_shell_commands), Modifier.size(20.dp))
                         }
                     }
