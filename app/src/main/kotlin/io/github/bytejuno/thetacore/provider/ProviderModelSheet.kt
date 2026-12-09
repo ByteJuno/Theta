@@ -1,7 +1,10 @@
 package io.github.bytejuno.thetacore.provider
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import io.github.bytejuno.thetacore.ui.theme.ThetaBottomSheet
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -26,7 +29,8 @@ import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaChoiceIndicator
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
-import androidx.compose.ui.graphics.Color
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
+import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 import top.yukonga.miuix.kmp.basic.CardDefaults as MiuixCardDefaults
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -40,14 +44,18 @@ internal enum class ModelPurpose(val title: Int) {
     }
 }
 
-internal data class ModelChoice(val ref: ModelRef, val label: String, val provider: String)
+internal data class ModelChoice(
+    val ref: ModelRef, val label: String, val provider: String,
+    val protocol: String, val baseUrl: String, val noAuth: Boolean = false,
+)
 
 internal fun ProviderCatalog.choices(purpose: ModelPurpose, query: String): List<ModelChoice> {
     val search = query.trim()
     return providers.flatMap { (connection, models) ->
         models.filter { if (purpose == ModelPurpose.CHAT) it.chat else it.image }
             .filter { model -> listOf(connection.displayName, model.label, model.modelId).any { it.contains(search, ignoreCase = true) } }
-            .map { ModelChoice(ModelRef(connection.providerId, it.modelId), it.label, connection.displayName) }
+            .map { ModelChoice(ModelRef(connection.providerId, it.modelId), it.label, connection.displayName,
+                connection.protocol, connection.baseUrl, connection.noAuth) }
     }.sortedByDescending { it.ref == purpose.active(this) }
 }
 
@@ -61,10 +69,8 @@ internal fun ProviderModelSheet(
 ) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
-    val isDark = colors.surface.luminance() < 0.5f
     val tokens = LocalThetaThemeTokens.current
-    val fieldBg = if (isDark) colors.surfaceContainer else colors.surfaceContainerLowest
-    var query by rememberSaveable { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf(String()) }
     val choices = remember(catalog, purpose, query) { catalog.choices(purpose, query) }
     val active = purpose.active(catalog)
     ThetaBottomSheet(
@@ -72,75 +78,130 @@ internal fun ProviderModelSheet(
         skipPartiallyExpanded = true,
     ) {
         Column(
-            Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(horizontal = 16.dp),
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            LazyColumn(
-                Modifier.weight(1f, fill = false).then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier),
-                verticalArrangement = Arrangement.spacedBy(if (tokens.hyper) 12.dp else 8.dp),
-                contentPadding = PaddingValues(vertical = 2.dp),
-            ) {
-                if (header != null) item { header() }
-                item { Text(strings.get(purpose.title), style = MaterialTheme.typography.titleLarge) }
-                item {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        shape = CircleShape,
-                        leadingIcon = { Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp)) },
-                        placeholder = { Text(strings.get(R.string.providers_search)) },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = fieldBg,
-                            unfocusedContainerColor = fieldBg,
-                            focusedBorderColor = if (tokens.hyper) colors.primary else colors.primary,
-                            unfocusedBorderColor = if (tokens.hyper) Color.Transparent else colors.outlineVariant,
-                        ),
-                    )
-                }
-                if (busy) item { ThetaLinearProgress(Modifier.fillMaxWidth()) }
-                error?.let { item { Text(strings.get(it), color = colors.error, style = MaterialTheme.typography.bodySmall) } }
-                if (purpose == ModelPurpose.IMAGE && query.isBlank()) item {
-                    ModelChoiceRow(strings.get(R.string.providers_image_none), null, active == null, enabled) { select(null) }
-                }
-                val groups = if (groupByProvider) choices.groupBy { it.ref.providerId }.values.toList() else listOf(choices)
-                groups.forEach { group ->
-                    if (groupByProvider && groups.size > 1 && group.isNotEmpty()) item {
-                        Text(group.first().provider, Modifier.padding(top = 8.dp, start = 4.dp).semantics { heading() },
-                            style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+            if (choices.size <= 40) {
+                Column(
+                    Modifier.weight(1f, fill = false)
+                        .then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(if (tokens.hyper) 12.dp else 8.dp),
+                ) {
+                    if (header != null) header()
+                    run { Text(strings.get(purpose.title), style = MaterialTheme.typography.titleLarge) }
+                    run {
+                        ThetaTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            shape = CircleShape,
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp)) },
+                            placeholder = { Text(strings.get(R.string.providers_search)) },
+                            trailingIcon = if (query.isNotEmpty()) {
+                                { IconButton(onClick = { query = String() }) {
+                                    Icon(painterResource(R.drawable.ic_chat_remove_image),
+                                        strings.get(R.string.chat_search_clear), Modifier.size(18.dp))
+                                } }
+                            } else null,
+                        )
                     }
-                    items(group) { model ->
-                        val selected = active == model.ref
-                        val metadata = if (selected && sessionWindow != null)
-                            strings.get(R.string.picker_provider_session_window, model.provider, sessionWindow)
-                        else model.provider
-                        ModelChoiceRow(model.label, metadata, selected, enabled) { select(model.ref) }
+                    if (busy) run { ThetaLinearProgress(Modifier.fillMaxWidth()) }
+                    error?.let { run { Text(strings.get(it), color = colors.error, style = MaterialTheme.typography.bodySmall) } }
+                    if (purpose == ModelPurpose.IMAGE && query.isBlank()) run {
+                        ModelChoiceRow(strings.get(R.string.providers_image_none), null, active == null, enabled) { select(null) }
+                    }
+                    val groups = if (groupByProvider) choices.groupBy { it.ref.providerId }.values.toList() else listOf(choices)
+                    groups.forEach { group ->
+                        if (groupByProvider && group.isNotEmpty()) run {
+                            val first = group.first()
+                            Row(Modifier.padding(top = 8.dp, start = 4.dp).semantics { heading() },
+                                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                LlmBrandBadge(resolveProviderBrand(first.protocol, first.baseUrl, first.provider, first.noAuth), size = 22.dp)
+                                Text(first.provider, style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+                            }
+                        }
+                        group.forEach { model ->
+                            val selected = active == model.ref
+                            val metadata = if (selected && sessionWindow != null)
+                                strings.get(R.string.picker_provider_session_window, model.provider, sessionWindow)
+                            else model.provider
+                            ModelChoiceRow(model.label, metadata, selected, enabled,
+                                brand = resolveModelBrand(model.ref.modelId, model.label, model.provider, model.baseUrl, model.protocol, model.noAuth)) {
+                                select(model.ref)
+                            }
+                        }
+                    }
+                    if (choices.isEmpty()) run {
+                        Text(strings.get(R.string.providers_no_matches),
+                            Modifier.padding(vertical = 20.dp), color = colors.onSurfaceVariant)
                     }
                 }
-                if (choices.isEmpty()) item {
-                    Text(strings.get(R.string.providers_no_matches),
-                        Modifier.padding(vertical = 20.dp), color = colors.onSurfaceVariant)
+            } else {
+                LazyColumn(
+                    Modifier.weight(1f, fill = false).then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier),
+                    verticalArrangement = Arrangement.spacedBy(if (tokens.hyper) 12.dp else 8.dp),
+                    contentPadding = PaddingValues(vertical = 2.dp),
+                ) {
+                    if (header != null) item { header() }
+                    item { Text(strings.get(purpose.title), style = MaterialTheme.typography.titleLarge) }
+                    item {
+                        ThetaTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            shape = CircleShape,
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp)) },
+                            placeholder = { Text(strings.get(R.string.providers_search)) },
+                            trailingIcon = if (query.isNotEmpty()) {
+                                { IconButton(onClick = { query = String() }) {
+                                    Icon(painterResource(R.drawable.ic_chat_remove_image),
+                                        strings.get(R.string.chat_search_clear), Modifier.size(18.dp))
+                                } }
+                            } else null,
+                        )
+                    }
+                    if (busy) item { ThetaLinearProgress(Modifier.fillMaxWidth()) }
+                    error?.let { item { Text(strings.get(it), color = colors.error, style = MaterialTheme.typography.bodySmall) } }
+                    if (purpose == ModelPurpose.IMAGE && query.isBlank()) item {
+                        ModelChoiceRow(strings.get(R.string.providers_image_none), null, active == null, enabled) { select(null) }
+                    }
+                    val groups = if (groupByProvider) choices.groupBy { it.ref.providerId }.values.toList() else listOf(choices)
+                    groups.forEach { group ->
+                        if (groupByProvider && group.isNotEmpty()) item {
+                            val first = group.first()
+                            Row(Modifier.padding(top = 8.dp, start = 4.dp).semantics { heading() },
+                                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                LlmBrandBadge(resolveProviderBrand(first.protocol, first.baseUrl, first.provider, first.noAuth), size = 22.dp)
+                                Text(first.provider, style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+                            }
+                        }
+                        items(group) { model ->
+                            val selected = active == model.ref
+                            val metadata = if (selected && sessionWindow != null)
+                                strings.get(R.string.picker_provider_session_window, model.provider, sessionWindow)
+                            else model.provider
+                            ModelChoiceRow(model.label, metadata, selected, enabled,
+                                brand = resolveModelBrand(model.ref.modelId, model.label, model.provider, model.baseUrl, model.protocol, model.noAuth)) {
+                                select(model.ref)
+                            }
+                        }
+                    }
+                    if (choices.isEmpty()) item {
+                        Text(strings.get(R.string.providers_no_matches),
+                            Modifier.padding(vertical = 20.dp), color = colors.onSurfaceVariant)
+                    }
                 }
             }
             if (manage != null) {
-                if (tokens.hyper) {
-                    ThetaTonalButton(
-                        enabled = !busy,
-                        onClick = manage,
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                    ) {
-                        Text(strings.get(R.string.chat_profile_manage))
-                    }
-                } else {
-                    FilledTonalButton(
-                        enabled = !busy,
-                        onClick = manage,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                    ) {
-                        Text(strings.get(R.string.chat_profile_manage))
-                    }
+                ThetaTonalButton(
+                    enabled = !busy,
+                    onClick = manage,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                ) {
+                    Text(strings.get(R.string.chat_profile_manage))
                 }
             } else {
                 Spacer(Modifier.height(8.dp))
@@ -150,14 +211,20 @@ internal fun ProviderModelSheet(
 }
 
 @Composable
-private fun ModelChoiceRow(label: String, provider: String?, selected: Boolean, enabled: Boolean, select: () -> Unit) {
+private fun ModelChoiceRow(label: String, provider: String?, selected: Boolean, enabled: Boolean,
+    brand: LlmBrand? = null, select: () -> Unit) {
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
-    val unselectedBg = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest
+    val unselectedBg = if (tokens.hyper) {
+        if (isDark) colors.surfaceContainerHigh else colors.surfaceContainerLow
+    } else {
+        if (isDark) colors.surfaceContainer else colors.surfaceContainerLowest
+    }
     if (tokens.hyper) {
+        val source = remember { MutableInteractionSource() }
         MiuixCard(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().hyperPressScale(enabled, source),
             cornerRadius = tokens.cardCorner,
             colors = MiuixCardDefaults.defaultColors(
                 color = unselectedBg,
@@ -166,11 +233,13 @@ private fun ModelChoiceRow(label: String, provider: String?, selected: Boolean, 
         ) {
             Row(
                 Modifier.fillMaxWidth()
-                    .selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = select)
+                    .selectable(selected, enabled = enabled, role = Role.RadioButton,
+                        interactionSource = source, indication = null, onClick = select)
                     .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                brand?.let { LlmBrandBadge(it, size = 30.dp) }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         label,
@@ -207,6 +276,7 @@ private fun ModelChoiceRow(label: String, provider: String?, selected: Boolean, 
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            brand?.let { LlmBrandBadge(it, size = 30.dp) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     label,

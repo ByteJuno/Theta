@@ -1,6 +1,10 @@
 package io.github.bytejuno.thetacore.chat
 
-import androidx.compose.foundation.shape.CircleShape
+import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -36,16 +40,9 @@ internal fun SessionGroupFilters(state: ChatState, enabled: Boolean, select: (Se
             state.groups.map { SessionGroupFilter.Group(it.id) to it.name }
         choices.forEach { (filter, name) ->
             val selected = state.selectedGroup == filter
-            val colors = MaterialTheme.colorScheme
-            Surface(shape = CircleShape,
-                color = if (selected) colors.secondaryContainer else colors.surfaceContainerLow,
-                contentColor = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant) {
-                Box(Modifier.selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = { select(filter) })
-                    .height(32.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                    Text(name, Modifier.widthIn(max = 200.dp), style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
+            ThetaFilterChip(selected = selected, onClick = { select(filter) }, label = name,
+                enabled = enabled, maxLabelWidth = 200.dp,
+                modifier = Modifier.semantics { role = Role.RadioButton })
         }
     }
 }
@@ -120,7 +117,7 @@ internal fun SessionGroupMove(entry: SessionPreview, groups: List<SessionGroup>,
     val hyper = LocalThetaThemeTokens.current.hyper
     val colors = MaterialTheme.colorScheme
     var creating by rememberSaveable { mutableStateOf(false) }
-    var name by rememberSaveable { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf(String()) }
     val valid = validGroupName(name, groups, null)
     ThetaDialog(
         title = strings.get(R.string.session_group_move),
@@ -144,7 +141,10 @@ internal fun SessionGroupMove(entry: SessionPreview, groups: List<SessionGroup>,
                 val choices = listOf(null to strings.get(R.string.session_group_ungrouped)) + groups.map { it.id to it.name }
                 choices.forEach { (id, choiceName) ->
                     val selected = entry.groupId == id
-                    Row(Modifier.fillMaxWidth().selectable(selected, enabled = enabled, role = Role.RadioButton,
+                    val source = remember { MutableInteractionSource() }
+                    Row(Modifier.fillMaxWidth().hyperPressScale(enabled, source)
+                        .selectable(selected, enabled = enabled, role = Role.RadioButton,
+                        interactionSource = source, indication = if (hyper) null else ripple(),
                         onClick = { actions.assignSessionGroup(entry.sessionId, id); dismiss() }).heightIn(min = 48.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (!hyper) ThetaChoiceIndicator(selected, enabled = enabled)

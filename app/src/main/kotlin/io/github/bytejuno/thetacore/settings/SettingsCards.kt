@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.UiStyle
 
@@ -41,10 +42,13 @@ internal fun SettingsHintText(text: String) {
 }
 
 @Composable
-internal fun SettingsCardDivider(insetStart: Dp = LocalThetaThemeTokens.current.pageInset) {
+internal fun SettingsCardDivider(
+    insetStart: Dp = LocalThetaThemeTokens.current.pageInset,
+    insetEnd: Dp = if (insetStart == 0.dp) 0.dp else 16.dp,
+) {
     when (LocalThetaThemeTokens.current.uiStyle) {
-        UiStyle.HYPER -> MiuixCardDivider(insetStart)
-        UiStyle.MATERIAL3 -> Md3CardDivider(insetStart)
+        UiStyle.HYPER -> MiuixCardDivider(insetStart, insetEnd)
+        UiStyle.MATERIAL3 -> Md3CardDivider(insetStart, insetEnd)
     }
 }
 
@@ -106,10 +110,11 @@ internal fun SettingsLink(
     summary: String?,
     icon: Int? = null,
     enabled: Boolean = true,
+    leadingContent: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     when (LocalThetaThemeTokens.current.uiStyle) {
-        UiStyle.HYPER -> MiuixLink(title, summary, icon, enabled, onClick)
-        UiStyle.MATERIAL3 -> Md3Link(title, summary, icon, enabled, onClick)
+        UiStyle.HYPER -> MiuixLink(title, summary, icon, enabled, leadingContent, onClick)
+        UiStyle.MATERIAL3 -> Md3Link(title, summary, icon, enabled, leadingContent, onClick)
     }
 }

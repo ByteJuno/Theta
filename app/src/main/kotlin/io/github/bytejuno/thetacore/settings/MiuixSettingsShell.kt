@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
+import io.github.bytejuno.thetacore.ui.theme.disabledContentColor
 import io.github.bytejuno.thetacore.uiStrings
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -77,7 +78,8 @@ internal fun MiuixSettingsShell(
                     scrollBehavior = scrollBehavior,
                     navigationIcon = {
                         IconButton(onClick = onBack, enabled = canGoBack) {
-                            Icon(painterResource(R.drawable.ic_settings_back), backDescription, tint = colors.onSurface)
+                            Icon(painterResource(R.drawable.ic_settings_back), backDescription,
+                                tint = if (canGoBack) colors.onSurface else colors.disabledContentColor)
                         }
                     },
                     actions = { headerAction() },

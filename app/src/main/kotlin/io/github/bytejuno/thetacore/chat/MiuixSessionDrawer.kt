@@ -10,11 +10,12 @@ import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 
 @Composable
 internal fun MiuixSessionDrawer(content: @Composable ColumnScope.() -> Unit) {
+    val tokens = LocalThetaThemeTokens.current
     BoxWithConstraints {
         ModalDrawerSheet(
             modifier = Modifier.width(minOf(316.dp, maxWidth * .84f)).fillMaxHeight(),
             drawerContainerColor = LocalThetaThemeTokens.current.canvas,
-            drawerShape = RoundedCornerShape(topEnd = 32.dp, bottomEnd = 32.dp),
+            drawerShape = RoundedCornerShape(topEnd = tokens.drawerCorner, bottomEnd = tokens.drawerCorner),
             content = content,
         )
     }

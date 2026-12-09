@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.chat
 
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.clickable
@@ -78,6 +79,8 @@ internal fun ColumnScope.ChatSessionDrawer(
     val strings = uiStrings()
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
+    val isDark = colors.surface.luminance() < 0.5f
+    val dividerAlpha = if (tokens.hyper) { if (isDark) 0.45f else 0.32f } else 0.5f
     val focus = LocalFocusManager.current
     var query by rememberSaveable { mutableStateOf(String()) }
     var searching by remember(open) { mutableStateOf(false) }
@@ -109,7 +112,9 @@ internal fun ColumnScope.ChatSessionDrawer(
             Icon(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(28.dp), tint = Color.Unspecified)
             Text(strings.get(R.string.app_name), style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            IconButton(enabled = enabled, onClick = { closeDrawer(actions.newSession) }, modifier = Modifier.size(40.dp)) {
+            val newSource = remember { MutableInteractionSource() }
+            IconButton(enabled = enabled, onClick = { closeDrawer(actions.newSession) }, interactionSource = newSource,
+                modifier = Modifier.size(48.dp).hyperPressScale(enabled, newSource)) {
                 Surface(shape = CircleShape, color = colors.surfaceContainerHigh, modifier = Modifier.size(32.dp)) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(painterResource(R.drawable.ic_chat_new), strings.get(R.string.chat_drawer_new_chat), Modifier.size(18.dp))
@@ -225,7 +230,7 @@ internal fun ColumnScope.ChatSessionDrawer(
                     TextButton(
                         onClick = { externalRefreshSeq++ },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                        modifier = Modifier.heightIn(min = 32.dp),
+                        modifier = Modifier.heightIn(min = 44.dp),
                     ) {
                         Text(
                             strings.get(R.string.external_sessions_refresh),
@@ -373,12 +378,12 @@ internal fun ColumnScope.ChatSessionDrawer(
             item(key = externalRowKey(groupKey, ExternalRowKind.DIVIDER)) {
                 HorizontalDivider(
                     Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                    color = colors.outlineVariant.copy(alpha = 0.5f),
+                    color = colors.outlineVariant.copy(alpha = dividerAlpha),
                 )
             }
         }
     }
-    HorizontalDivider(thickness = 0.5.dp, color = colors.outlineVariant.copy(alpha = 0.4f))
+    HorizontalDivider(thickness = 0.5.dp, color = colors.outlineVariant.copy(alpha = if (tokens.hyper) dividerAlpha else 0.4f))
     Row(
         Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -419,8 +424,8 @@ private fun DrawerSearch(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Surface(shape = CircleShape, color = fieldColor, modifier = Modifier.weight(1f)) {
-                Row(Modifier.height(42.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
+            val field: @Composable () -> Unit = {
+                Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
                     BasicTextField(
@@ -435,25 +440,32 @@ private fun DrawerSearch(
                             }
                         },
                     )
-                    if (query.isNotEmpty()) IconButton(onClick = { onChange(String()) }, modifier = Modifier.size(32.dp)) {
+                    if (query.isNotEmpty()) IconButton(onClick = { onChange(String()) }, modifier = Modifier.size(44.dp)) {
                         Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.chat_search_clear), Modifier.size(18.dp))
                     }
                 }
             }
+            if (tokens.hyper) {
+                WithSafeSquircle {
+                    Box(Modifier.weight(1f).squircleSurface(color = fieldColor, cornerRadius = 16.dp)) { field() }
+                }
+            } else Surface(shape = CircleShape, color = fieldColor, modifier = Modifier.weight(1f)) { field() }
             TextButton(onClick = onCancel) {
                 Text(strings.get(R.string.cancel))
             }
         }
         LaunchedEffect(requester, editing) { if (editing) requester.requestFocus() }
     } else if (tokens.hyper) {
+        val source = remember { MutableInteractionSource() }
         WithSafeSquircle {
             Row(
                 Modifier
-                    .fillMaxWidth()
+                    .fillMaxWidth().hyperPressScale(open, source)
                     .squircleSurface(color = fieldColor, cornerRadius = 16.dp)
-                    .clickable(enabled = open, role = SemanticsRole.Button, onClick = { onEditingChange(true) })
+                    .clickable(enabled = open, role = SemanticsRole.Button, interactionSource = source, indication = null,
+                        onClick = { onEditingChange(true) })
                     .semantics { if (query.isNotEmpty()) contentDescription = label }
-                    .height(42.dp)
+                    .heightIn(min = 48.dp)
                     .padding(horizontal = 14.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -477,7 +489,7 @@ private fun DrawerSearch(
             modifier = Modifier.fillMaxWidth().semantics { if (query.isNotEmpty()) contentDescription = label },
         ) {
             Row(
-                Modifier.height(42.dp).padding(horizontal = 14.dp, vertical = 6.dp),
+                Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -497,14 +509,19 @@ private fun DrawerSearch(
 @Composable
 private fun DrawerShortcut(icon: Int, label: String, modifier: Modifier, badge: Int? = null, enabled: Boolean = true, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
-    Column(modifier.hyperPressScale(enabled, source).clickable(
-        enabled = enabled, role = SemanticsRole.Button, interactionSource = source, indication = null, onClick = onClick,
+    val tokens = LocalThetaThemeTokens.current
+    val colors = MaterialTheme.colorScheme
+    val tint = colors.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.38f)
+    Column(modifier.hyperPressScale(enabled, source).clip(RoundedCornerShape(12.dp)).clickable(
+        enabled = enabled, role = SemanticsRole.Button, interactionSource = source,
+        indication = if (tokens.hyper) null else ripple(), onClick = onClick,
     ).heightIn(min = 48.dp).padding(horizontal = 2.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(icon), null, Modifier.size(20.dp))
-            if (badge != null) Text(badge.toString(), Modifier.padding(start = 4.dp), style = MaterialTheme.typography.labelSmall)
+            Icon(painterResource(icon), null, Modifier.size(20.dp), tint = tint)
+            if (badge != null) Text(badge.toString(), Modifier.padding(start = 4.dp),
+                style = MaterialTheme.typography.labelSmall, color = tint)
         }
-        Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = tint)
     }
 }

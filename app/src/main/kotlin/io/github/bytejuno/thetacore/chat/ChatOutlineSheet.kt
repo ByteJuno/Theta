@@ -1,5 +1,8 @@
 package io.github.bytejuno.thetacore.chat
 
+import io.github.bytejuno.thetacore.ui.theme.ThetaCircularProgress
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.foundation.BorderStroke
 import io.github.bytejuno.thetacore.ui.theme.ThetaBottomSheet
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -12,7 +15,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role as SemanticsRole
 import androidx.compose.ui.text.font.FontWeight
@@ -42,8 +44,9 @@ internal fun ChatOutlineSheet(
 ) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
+    val isDark = colors.surface.luminance() < 0.5f
     val tokens = LocalThetaThemeTokens.current
-    var query by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf(String()) }
     val filtered = remember(turns, query) { filterConversationTurns(turns, query) }
 
     ThetaBottomSheet(
@@ -75,57 +78,32 @@ internal fun ChatOutlineSheet(
                 )
             }
 
-            if (tokens.hyper) {
-                ThetaTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text(strings.get(R.string.chat_nav_search_hint), style = MaterialTheme.typography.bodyMedium) },
-                    leadingIcon = {
-                        Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
-                    },
-                    trailingIcon = {
-                        if (query.isNotEmpty()) {
-                            TextButton(onClick = { query = "" }) {
-                                Text(strings.get(R.string.chat_nav_clear_search), style = MaterialTheme.typography.labelMedium)
-                            }
+            ThetaTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text(strings.get(R.string.chat_nav_search_hint), style = MaterialTheme.typography.bodyMedium) },
+                leadingIcon = {
+                    Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+                },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        TextButton(onClick = { query = String() }) {
+                            Text(strings.get(R.string.chat_nav_clear_search), style = MaterialTheme.typography.labelMedium)
                         }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                )
-            } else {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text(strings.get(R.string.chat_nav_search_hint), style = MaterialTheme.typography.bodyMedium) },
-                    leadingIcon = {
-                        Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
-                    },
-                    trailingIcon = {
-                        if (query.isNotEmpty()) {
-                            TextButton(onClick = { query = "" }) {
-                                Text(strings.get(R.string.chat_nav_clear_search), style = MaterialTheme.typography.labelMedium)
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = CircleShape,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = colors.surfaceContainerHigh,
-                        unfocusedContainerColor = colors.surfaceContainerHigh,
-                        focusedBorderColor = Color.Transparent,
-                        unfocusedBorderColor = Color.Transparent,
-                    ),
-                )
-            }
+                    }
+                },
+                singleLine = true,
+                shape = if (tokens.hyper) RoundedCornerShape(16.dp) else CircleShape,
+                containerColor = if (tokens.hyper && !isDark) colors.surfaceContainerLow else null,
+            )
 
             if (hasOlder) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                     TextButton(enabled = !loadingOlder, onClick = onLoadOlder) {
                         if (loadingOlder) {
-                            CircularProgressIndicator(Modifier.size(14.dp).padding(end = 6.dp), strokeWidth = 2.dp)
+                            ThetaCircularProgress(size = 14.dp, strokeWidth = 2.dp)
+                            Spacer(Modifier.width(6.dp))
                         }
                         Text(
                             strings.get(if (loadingOlder) R.string.chat_nav_loading_older else R.string.chat_nav_load_older_search),
@@ -167,6 +145,7 @@ internal fun ChatOutlineSheet(
 private fun OutlineTurnRow(turn: ConversationTurnSummary, onClick: () -> Unit) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
+    val isDark = colors.surface.luminance() < 0.5f
     val tokens = LocalThetaThemeTokens.current
     val content: @Composable () -> Unit = {
         Row(
@@ -240,7 +219,8 @@ private fun OutlineTurnRow(turn: ConversationTurnSummary, onClick: () -> Unit) {
         Surface(
             onClick = onClick,
             shape = RoundedCornerShape(14.dp),
-            color = colors.surfaceContainerLow,
+            color = if (isDark) colors.surfaceContainer else colors.surfaceContainerLowest,
+            border = BorderStroke(0.7.dp, colors.outlineVariant.copy(alpha = if (isDark) 0.38f else 0.5f)),
             modifier = Modifier.fillMaxWidth(),
         ) { content() }
     }

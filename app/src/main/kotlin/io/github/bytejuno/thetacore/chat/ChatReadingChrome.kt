@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.chat
 
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -12,13 +13,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.provider.LlmBrandBadge
+import io.github.bytejuno.thetacore.provider.resolveModelBrand
 import io.github.bytejuno.thetacore.agent.ledger.ApprovalMode
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
@@ -32,23 +34,28 @@ internal fun MiuixChatTopBar(snapshot: ChatUiSnapshot, enabled: Boolean, openDra
     openModel: () -> Unit, newSession: () -> Unit, modeAction: @Composable () -> Unit) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
-    val model = snapshot.models.catalog.model(snapshot.models.catalog.bindings.activeChatModelRef)
+    val activeRef = snapshot.models.catalog.bindings.activeChatModelRef
+    val model = snapshot.models.catalog.model(activeRef)
     CenterAlignedTopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
         navigationIcon = { MiuixChromeButton(R.drawable.ic_chat_menu, strings.get(R.string.chat_open_drawer), true, openDrawer) },
         title = {
             val source = remember { MutableInteractionSource() }
             val enabledModel = !snapshot.models.saving && !snapshot.persona.busy
-            Surface(shape = CircleShape,
-                color = if (colors.surface.luminance() < 0.5f) colors.surfaceContainerHigh.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.88f),
+            Surface(modifier = Modifier.hyperPressScale(enabledModel, source), shape = CircleShape,
+                color = if (colors.surface.luminance() < 0.5f) colors.surfaceContainerHigh.copy(alpha = 0.85f) else colors.surfaceContainerLowest.copy(alpha = 0.88f),
                 border = BorderStroke(0.5.dp, colors.outlineVariant.copy(alpha = 0.25f))) {
-                Row(Modifier.hyperPressScale(enabledModel, source)
+                Row(Modifier
                     .clickable(enabled = enabledModel, role = Role.Button, interactionSource = source, indication = null, onClick = openModel)
                     .widthIn(max = 220.dp).heightIn(min = 48.dp).padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(model?.label ?: strings.get(R.string.chat_profile_unconfigured),
-                            style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (model != null) LlmBrandBadge(resolveModelBrand(snapshot.models.catalog, activeRef), size = 18.dp, framed = false)
+                            Text(model?.label ?: strings.get(R.string.chat_profile_unconfigured),
+                                modifier = Modifier.weight(1f, fill = false),
+                                style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                         Text(snapshot.persona.label ?: strings.get(R.string.reading_default_assistant),
                             style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -68,13 +75,17 @@ internal fun MiuixChatTopBar(snapshot: ChatUiSnapshot, enabled: Boolean, openDra
 @Composable
 private fun MiuixChromeButton(icon: Int, label: String, enabled: Boolean, click: () -> Unit) {
     val source = remember { MutableInteractionSource() }
-    IconButton(onClick = click, enabled = enabled, interactionSource = source,
-        modifier = Modifier.hyperPressScale(enabled, source)) {
+    Box(Modifier.size(48.dp).hyperPressScale(enabled, source)
+        .clickable(enabled = enabled, role = Role.Button, interactionSource = source, indication = null, onClick = click),
+        contentAlignment = Alignment.Center) {
         val colors = MaterialTheme.colorScheme
         Surface(shape = CircleShape,
-            color = if (colors.surface.luminance() < 0.5f) colors.surfaceContainerHigh.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.88f),
+            color = if (colors.surface.luminance() < 0.5f) colors.surfaceContainerHigh.copy(alpha = 0.85f) else colors.surfaceContainerLowest.copy(alpha = 0.88f),
             border = BorderStroke(0.5.dp, colors.outlineVariant.copy(alpha = 0.25f)), modifier = Modifier.size(40.dp)) {
-            Box(contentAlignment = Alignment.Center) { Icon(painterResource(icon), label, Modifier.size(20.dp)) }
+            Box(contentAlignment = Alignment.Center) {
+                Icon(painterResource(icon), label, Modifier.size(20.dp),
+                    tint = colors.onSurface.copy(alpha = if (enabled) 1f else 0.38f))
+            }
         }
     }
 }
@@ -112,7 +123,7 @@ internal fun ChatComposerMode(mode: ApprovalMode, open: () -> Unit, modifier: Mo
         val source = remember { MutableInteractionSource() }
         Box(
             modifier = modifier
-                .heightIn(min = if (compact) 40.dp else 48.dp)
+                .heightIn(min = 48.dp)
                 .hyperPressScale(true, source)
                 .clickable(role = Role.Button, interactionSource = source, indication = null, onClick = open)
                 .padding(horizontal = 2.dp),
@@ -135,7 +146,8 @@ internal fun ChatComposerMode(mode: ApprovalMode, open: () -> Unit, modifier: Mo
     }
     Box(
         modifier = modifier
-            .heightIn(min = if (compact) 40.dp else 48.dp)
+            .heightIn(min = 48.dp)
+            .clip(CircleShape)
             .clickable(role = Role.Button, onClick = open)
             .padding(horizontal = 2.dp),
         contentAlignment = Alignment.Center,

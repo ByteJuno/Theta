@@ -1,5 +1,9 @@
 package io.github.bytejuno.thetacore.browser
 
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import androidx.compose.material3.ButtonDefaults
+import io.github.bytejuno.thetacore.ui.theme.disabledContentColor
+import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -24,7 +28,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.bytejuno.thetacore.R
-import io.github.bytejuno.thetacore.sdk.browserAction
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.launch
@@ -43,10 +46,10 @@ internal fun BrowserTakeoverOverlay(controller: SharedBrowserController) {
         scope.launch { controller.finishManualTakeover() }
     }
     Surface(
-        modifier = Modifier.fillMaxSize().safeDrawingPadding(),
+        modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.surface,
     ) {
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -86,17 +89,21 @@ internal fun BrowserTakeoverOverlay(controller: SharedBrowserController) {
             ) {
                 TextButton(
                     enabled = state.canGoBack,
+                    colors = ButtonDefaults.textButtonColors(disabledContentColor = MaterialTheme.colorScheme.disabledContentColor),
                     onClick = { scope.launch { runCatching { controller.navigateBack() } } },
                 ) { Text(strings.get(R.string.host_cap_browser_back)) }
                 TextButton(
                     enabled = state.canGoForward,
+                    colors = ButtonDefaults.textButtonColors(disabledContentColor = MaterialTheme.colorScheme.disabledContentColor),
                     onClick = { scope.launch { runCatching { controller.navigateForward() } } },
                 ) { Text(strings.get(R.string.host_cap_browser_forward)) }
                 TextButton(
                     onClick = { scope.launch { runCatching { controller.reloadPage() } } },
                 ) { Text(strings.get(R.string.host_cap_browser_reload)) }
             }
-            HorizontalDivider()
+            if (state.loading) ThetaLinearProgress(Modifier.fillMaxWidth())
+            HorizontalDivider(thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (LocalThetaThemeTokens.current.hyper) 0.35f else 0.5f))
             AndroidView(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 factory = { ctx ->

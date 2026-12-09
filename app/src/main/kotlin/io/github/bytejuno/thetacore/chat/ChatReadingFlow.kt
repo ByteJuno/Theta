@@ -1,5 +1,8 @@
 package io.github.bytejuno.thetacore.chat
 
+import io.github.bytejuno.thetacore.settings.SettingsCardDivider
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
@@ -188,7 +191,7 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                            ThetaCircularProgress(size = 14.dp, strokeWidth = 2.dp)
                             Text(
                                 strings.get(R.string.chat_nav_loading_older),
                                 style = MaterialTheme.typography.labelMedium,
@@ -259,7 +262,7 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
                 }
             }
             if (stream.isNotEmpty()) item(key = -13) {
-                if (visibleIndices.lastOrNull()?.let { state.messages[it].role } != Role.ASSISTANT) ChatAssistantLabel()
+                if (visibleIndices.lastOrNull()?.let { state.messages[it].role } != Role.ASSISTANT) ChatAssistantLabel(snapshot.models.catalog.model(snapshot.models.catalog.bindings.activeChatModelRef)?.label)
                 ChatAssistantBody { MarkdownText(stream) }
             }
             if (!state.active && state.scheduledRecoveries.isNotEmpty()) item(key = -14) { ScheduledRecoveryCards(state, actions.resolve) }
@@ -308,16 +311,11 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
                     } else {
                         strings.get(R.string.chat_nav_outline)
                     }
-                    Surface(
+                    ReadingNavigationPill(
                         onClick = { showOutline = true },
-                        shape = CircleShape,
-                        color = if (tokens.hyper) tokens.composerContainer.copy(alpha = 0.96f) else colors.surfaceContainerHigh,
-                        contentColor = colors.onSurface,
-                        border = if (tokens.hyper) null else BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.55f)),
-                        shadowElevation = if (tokens.hyper) 3.dp else 2.dp,
                     ) {
                         Row(
-                            Modifier.heightIn(min = 38.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+                            Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
@@ -328,19 +326,14 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
                 }
                 AnimatedVisibility(visible = showJumpBottom, enter = thetaFloatingEnter(tokens.uiStyle), exit = thetaFloatingExit(tokens.uiStyle)) {
                     val jumpDesc = strings.get(R.string.chat_nav_jump_bottom)
-                    Surface(
+                    ReadingNavigationPill(
                         onClick = {
                             scope.launch {
                                 val target = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
                                 listState.animateScrollToItem(target)
                             }
                         },
-                        shape = CircleShape,
-                        color = if (tokens.hyper) tokens.composerContainer.copy(alpha = 0.96f) else colors.surfaceContainerHigh,
-                        contentColor = colors.onSurface,
-                        border = if (tokens.hyper) null else BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.55f)),
-                        shadowElevation = if (tokens.hyper) 3.dp else 2.dp,
-                        modifier = Modifier.size(40.dp).semantics { contentDescription = jumpDesc },
+                        modifier = Modifier.size(48.dp).semantics { contentDescription = jumpDesc },
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(painterResource(R.drawable.ic_chat_chevron_down), null, Modifier.size(18.dp))
@@ -390,12 +383,14 @@ private fun CompletedToolGroupRow(
     showAssistantLabel: Boolean,
 ) {
     val strings = uiStrings()
+    val colors = MaterialTheme.colorScheme
+    val isDark = colors.surface.luminance() < 0.5f
     val tokens = io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens.current
     val state = snapshot.chat
     var expanded by rememberSaveable(state.sessionId, entry.messageIndices.first()) { mutableStateOf(false) }
     ChatAssistantBody {
         Column(verticalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
-            if (showAssistantLabel) ChatAssistantLabel()
+            if (showAssistantLabel) ChatAssistantLabel(snapshot.models.catalog.model(snapshot.models.catalog.bindings.activeChatModelRef)?.label)
             val summaryRow: @Composable () -> Unit = {
                 Row(
                     Modifier.heightIn(min = 48.dp).padding(horizontal = if (tokens.hyper) 14.dp else 12.dp, vertical = 8.dp),
@@ -411,11 +406,12 @@ private fun CompletedToolGroupRow(
                 }
             }
             if (tokens.hyper) {
+                val source = remember { MutableInteractionSource() }
                 WithSafeSquircle {
                     Box(
-                        Modifier
+                        Modifier.hyperPressScale(true, source)
                             .squircleSurface(color = tokens.capsuleContainer, cornerRadius = tokens.statusCorner)
-                            .clickable(role = SemanticsRole.Button, onClick = { expanded = !expanded }),
+                            .clickable(role = SemanticsRole.Button, interactionSource = source, indication = null, onClick = { expanded = !expanded }),
                     ) {
                         CompositionLocalProvider(LocalContentColor provides tokens.onCapsule) { summaryRow() }
                     }
@@ -424,7 +420,8 @@ private fun CompletedToolGroupRow(
                 Surface(
                     onClick = { expanded = !expanded },
                     shape = tokens.capsule,
-                    color = tokens.capsuleContainer,
+                    color = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest,
+                    border = BorderStroke(0.7.dp, colors.outlineVariant.copy(alpha = if (isDark) 0.36f else 0.5f)),
                     contentColor = tokens.onCapsule,
                 ) { summaryRow() }
             }
@@ -457,10 +454,11 @@ private fun CompletedToolGroupRow(
 private fun ChatReplyArchiveCard(state: ChatState, actions: ChatUiActions) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
+    val isDark = colors.surface.luminance() < 0.5f
     val tokens = LocalThetaThemeTokens.current
     var expanded by rememberSaveable(state.sessionId) { mutableStateOf(false) }
     val content: @Composable () -> Unit = {
-        Column(Modifier.animateContentSize(thetaContentSizeSpec(tokens.uiStyle)).padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.animateContentSize(thetaContentSizeSpec(tokens.uiStyle)).heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -496,7 +494,7 @@ private fun ChatReplyArchiveCard(state: ChatState, actions: ChatUiActions) {
                     }
                 }
                 state.journal.forEachIndexed { index, reply ->
-                    if (index > 0) HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.55f))
+                    if (index > 0) SettingsCardDivider(insetStart = 0.dp)
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
                             strings.get(replyReason(reply.reason)),
@@ -516,19 +514,21 @@ private fun ChatReplyArchiveCard(state: ChatState, actions: ChatUiActions) {
         }
     }
     if (tokens.hyper) {
+        val source = remember { MutableInteractionSource() }
         WithSafeSquircle {
             Box(
                 Modifier
-                    .fillMaxWidth()
+                    .fillMaxWidth().hyperPressScale(true, source)
                     .squircleSurface(color = tokens.composerContainer, cornerRadius = tokens.cardCorner)
-                    .clickable(role = SemanticsRole.Button, onClick = { expanded = !expanded }),
+                    .clickable(role = SemanticsRole.Button, interactionSource = source, indication = null, onClick = { expanded = !expanded }),
             ) { content() }
         }
     } else {
         Surface(
             onClick = { expanded = !expanded },
             shape = RoundedCornerShape(24.dp),
-            color = colors.surfaceContainerLow,
+            color = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest,
+            border = BorderStroke(0.7.dp, colors.outlineVariant.copy(alpha = if (isDark) 0.36f else 0.5f)),
             modifier = Modifier.fillMaxWidth(),
         ) { content() }
     }
@@ -549,36 +549,42 @@ private fun QaOnlyTopBanner(
             enter = thetaFloatingEnter(tokens.uiStyle),
             exit = thetaFloatingExit(tokens.uiStyle),
         ) {
+            val source = remember { MutableInteractionSource() }
             if (tokens.hyper) {
                 WithSafeSquircle {
-                    Box(
-                        Modifier
-                            .squircleSurface(color = colors.primary, cornerRadius = 14.dp)
-                            .clickable(role = SemanticsRole.Button, onClick = onExit),
-                    ) {
-                        Text(
-                            text,
-                            Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.onPrimary,
-                        )
+                    Box(Modifier.heightIn(min = 48.dp).hyperPressScale(true, source)
+                        .squircleSurface(color = colors.primary, cornerRadius = 14.dp)
+                        .clickable(role = SemanticsRole.Button, interactionSource = source, indication = null, onClick = onExit)
+                        .padding(horizontal = 14.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
+                        Text(text, style = MaterialTheme.typography.labelMedium, color = colors.onPrimary)
                     }
                 }
             } else {
-                Surface(
-                    onClick = onExit,
-                    shape = CircleShape,
-                    color = colors.primaryContainer,
-                    contentColor = colors.onPrimaryContainer,
-                    tonalElevation = 2.dp,
-                ) {
-                    Text(
-                        text,
-                        Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                    )
+                Surface(onClick = onExit, shape = CircleShape, color = colors.primaryContainer,
+                    contentColor = colors.onPrimaryContainer, tonalElevation = 2.dp) {
+                    Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center) {
+                        Text(text, style = MaterialTheme.typography.labelMedium)
+                    }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun ReadingNavigationPill(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val tokens = LocalThetaThemeTokens.current
+    val colors = MaterialTheme.colorScheme
+    if (tokens.hyper) {
+        val source = remember { MutableInteractionSource() }
+        WithSafeSquircle {
+            Box(modifier.heightIn(min = 48.dp).hyperPressScale(true, source)
+                .squircleSurface(color = tokens.composerContainer.copy(alpha = 0.96f), cornerRadius = 24.dp)
+                .clickable(role = SemanticsRole.Button, interactionSource = source, indication = null, onClick = onClick),
+                contentAlignment = Alignment.Center) { content() }
+        }
+    } else Surface(onClick = onClick, modifier = modifier.heightIn(min = 48.dp), shape = CircleShape,
+        color = colors.surfaceContainerHigh, contentColor = colors.onSurface,
+        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.55f)), shadowElevation = 2.dp) { content() }
 }

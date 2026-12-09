@@ -1,5 +1,8 @@
 package io.github.bytejuno.thetacore.chat
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Arrangement
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -37,9 +40,10 @@ internal fun ScreenPermissionReminder(record: InvocationRecord?, devicePermissio
 
     val strings = uiStrings()
     var launchFailed by remember(record.callId) { mutableStateOf(false) }
-    Column {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(strings.get(R.string.chat_screen_permission_hint), style = MaterialTheme.typography.bodyMedium)
-        FlowRow {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically) {
             ThetaSecondaryButton(onClick = { launchFailed = !openAccessibilitySettings(context) }) {
                 Text(strings.get(R.string.device_accessibility_open))
             }

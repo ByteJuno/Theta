@@ -88,13 +88,13 @@ internal fun DevicePermissionsContent(status: DevicePermissionsStatus, checkStat
                 style = MaterialTheme.typography.bodySmall,
                 color = if (controlReady) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
             )
-            if (controlReady) Text(strings.get(status.control.label), style = MaterialTheme.typography.bodySmall)
+            if (controlReady) Text(strings.get(status.control.label), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(strings.get(R.string.device_permissions_advisory), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         PermissionCard(R.string.device_root_title,
             if (status.root) R.string.system_settings_ready else R.string.system_settings_not_ready, status.root) {
-            Text(strings.get(R.string.device_root_explicit), style = MaterialTheme.typography.bodySmall)
+            Text(strings.get(R.string.device_root_explicit), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             val rootActionLabel = strings.get(when {
                 checkState.checking -> R.string.device_root_checking
                 checkState.cleanupPending -> R.string.device_root_cleanup_waiting
@@ -114,13 +114,13 @@ internal fun DevicePermissionsContent(status: DevicePermissionsStatus, checkStat
                     RootPermissionCheck.FAILED -> R.string.device_root_failed
                     RootPermissionCheck.TIMED_OUT -> R.string.device_root_timeout
                     RootPermissionCheck.CANCELLED -> R.string.device_root_cancelled
-                }), color = if (it == RootPermissionCheck.CONFIRMED) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
+                }), style = MaterialTheme.typography.bodySmall, color = if (it == RootPermissionCheck.CONFIRMED) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
             }
             if (checkState.cleanupPending) {
-                Text(strings.get(R.string.device_root_cleanup_blocked), color = MaterialTheme.colorScheme.error)
-                Text(strings.get(R.string.device_root_cleanup_recovery), style = MaterialTheme.typography.bodySmall)
+                Text(strings.get(R.string.device_root_cleanup_blocked), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                Text(strings.get(R.string.device_root_cleanup_recovery), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else if (checkState.result in setOf(RootPermissionCheck.TIMED_OUT, RootPermissionCheck.CANCELLED)) {
-                Text(strings.get(R.string.device_root_cleanup_complete))
+                Text(strings.get(R.string.device_root_cleanup_complete), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         PermissionCard(R.string.device_accessibility_title,
@@ -137,7 +137,7 @@ internal fun DevicePermissionsContent(status: DevicePermissionsStatus, checkStat
                 true -> R.string.device_overlay_granted
                 false -> R.string.device_overlay_denied
                 null -> R.string.device_overlay_unknown
-            }), style = MaterialTheme.typography.bodySmall)
+            }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             SystemSettingsButton(strings.get(R.string.device_overlay_open), openOverlay)
         }
         virtualDisplayContent()

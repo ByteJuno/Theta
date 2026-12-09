@@ -1,5 +1,10 @@
 package io.github.bytejuno.thetacore.voice
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.disabledContentColor
+import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -69,7 +74,14 @@ internal fun voicePreference(store: DataStore<VoicePreference>): VoicePreference
 internal fun VoiceSettings(back: () -> Unit) {
     val context = LocalContext.current.applicationContext
     val store = voiceStore()
-    val preference = voicePreference(store)
+    var preference by remember(store) { mutableStateOf<VoicePreference?>(null) }
+    var loading by remember(store) { mutableStateOf(true) }
+    var loadFailed by remember(store) { mutableStateOf(false) }
+    LaunchedEffect(store) {
+        try {
+            store.data.collect { preference = it; loading = false; loadFailed = false }
+        } catch (error: IOException) { loading = false; loadFailed = true }
+    }
     val wakeupStore = remember(context) { WakeupPreferences.inDirectory(context.noBackupFilesDir) }
     val wakeupPreference by wakeupStore.state.collectAsState()
     val scope = rememberCoroutineScope()
@@ -92,7 +104,8 @@ internal fun VoiceSettings(back: () -> Unit) {
     }
     VoiceSettingsContent(
         preference = preference,
-        failed = failed,
+        failed = failed || loadFailed,
+        loading = loading,
         update = ::update,
         back = back,
         wakeupPreference = wakeupPreference,
@@ -106,6 +119,7 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
     createOutput: (() -> SpeechOutput)? = null,
     wakeupPreference: WakeupPreference? = null,
     onWakeupChange: ((WakeupPreference) -> Unit)? = null,
+    loading: Boolean = false,
 ) {
     val strings = uiStrings()
     val context = LocalContext.current.applicationContext
@@ -118,8 +132,11 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
     ReleaseVoiceOnExit(reader, reader::close)
     LaunchedEffect(preference?.enabled, preference?.ratePercent) { reader.close() }
     val tokens = LocalThetaThemeTokens.current
+    val colors = MaterialTheme.colorScheme
+    val techSource = remember { MutableInteractionSource() }
     SettingsPage(strings.get(R.string.voice_title), back) {
-        if (preference == null || failed) {
+        if (loading) ThetaLinearProgress(Modifier.fillMaxWidth())
+        if (!loading && (preference == null || failed)) {
             SettingsCard {
                 Text(
                     strings.get(R.string.voice_preferences_unavailable),
@@ -152,9 +169,11 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Text(strings.get(R.string.system_settings_voice_rate), Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium,
+                            color = if (preference.enabled) colors.onSurface else colors.disabledContentColor)
                         Text(strings.get(R.string.system_settings_voice_multiplier, multiplier),
-                            style = MaterialTheme.typography.labelLarge)
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (preference.enabled) colors.onSurface else colors.disabledContentColor)
                     }
                     ThetaSlider(
                         value = rate,
@@ -170,11 +189,14 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
                     // Separate wrapping areas keep 100% centered one third along the 50–200% range.
                     Row(Modifier.fillMaxWidth()) {
                         Text(strings.get(R.string.system_settings_voice_slow), Modifier.weight(1f),
-                            style = MaterialTheme.typography.labelSmall)
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (preference.enabled) colors.onSurfaceVariant else colors.disabledContentColor)
                         Text(strings.get(R.string.system_settings_voice_standard), Modifier.weight(2f),
-                            textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall)
+                            textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall,
+                            color = if (preference.enabled) colors.onSurfaceVariant else colors.disabledContentColor)
                         Text(strings.get(R.string.system_settings_voice_fast), Modifier.weight(3f),
-                            textAlign = TextAlign.End, style = MaterialTheme.typography.labelSmall)
+                            textAlign = TextAlign.End, style = MaterialTheme.typography.labelSmall,
+                            color = if (preference.enabled) colors.onSurfaceVariant else colors.disabledContentColor)
                     }
                     val sample = strings.get(R.string.system_settings_voice_sample)
                     ThetaSecondaryButton(enabled = preference.enabled, onClick = {
@@ -263,7 +285,8 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
                         }
                     }
                     Row(
-                        Modifier.fillMaxWidth().clickable { techExpanded = !techExpanded }.padding(vertical = 2.dp),
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).hyperPressScale(true, techSource)
+                            .clickable(interactionSource = techSource, indication = if (tokens.hyper) null else LocalIndication.current) { techExpanded = !techExpanded }.padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {

@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.chat
 
+import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.ui.theme.ThetaBottomSheet
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -8,7 +9,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.uiStrings
@@ -94,7 +94,7 @@ internal fun ChatPersonaSheet(snapshot: ChatUiSnapshot, actions: ChatUiActions, 
             if (persona.selection.recovered) item { Text(strings.get(R.string.chat_persona_recovered)) }
             item { Text(strings.get(R.string.chat_persona_next_run), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
             item {
-                HorizontalDivider(Modifier.padding(top = 2.dp), color = colors.outlineVariant.copy(alpha = 0.6f))
+                SettingsCardDivider(insetStart = 0.dp)
                 TextButton(
                     onClick = { close(); actions.personas() },
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),

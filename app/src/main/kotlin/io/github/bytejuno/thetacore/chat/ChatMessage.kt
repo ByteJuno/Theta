@@ -1,5 +1,7 @@
 package io.github.bytejuno.thetacore.chat
 
+import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import io.github.bytejuno.thetacore.ui.theme.*
@@ -81,7 +83,8 @@ internal fun ChatMessage(
                     color = LocalContentColor.current.copy(alpha = 0.85f),
                     modifier = Modifier
                         .clickable(role = SemanticsRole.Button) { userExpanded = !userExpanded }
-                        .padding(top = 2.dp),
+                        .heightIn(min = 44.dp)
+                        .padding(horizontal = 4.dp, vertical = 12.dp),
                 )
             }
         }
@@ -133,6 +136,7 @@ internal fun ChatMessage(
 internal fun ChatReasoning(summary: String) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
+    val isDark = colors.surface.luminance() < 0.5f
     val tokens = LocalThetaThemeTokens.current
     var expanded by rememberSaveable { mutableStateOf(false) }
     val inner: @Composable () -> Unit = {
@@ -157,11 +161,12 @@ internal fun ChatReasoning(summary: String) {
         }
     }
     if (tokens.hyper) {
+        val source = remember { MutableInteractionSource() }
         WithSafeSquircle {
             Box(
-                Modifier
+                Modifier.hyperPressScale(true, source)
                     .squircleSurface(color = tokens.capsuleContainer, cornerRadius = tokens.cardCorner)
-                    .clickable(role = SemanticsRole.Button, onClick = { expanded = !expanded }),
+                    .clickable(role = SemanticsRole.Button, interactionSource = source, indication = null, onClick = { expanded = !expanded }),
             ) {
                 CompositionLocalProvider(LocalContentColor provides tokens.onCapsule) { inner() }
             }
@@ -170,7 +175,8 @@ internal fun ChatReasoning(summary: String) {
         Surface(
             onClick = { expanded = !expanded },
             shape = tokens.capsule,
-            color = tokens.capsuleContainer,
+            color = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest,
+            border = BorderStroke(0.7.dp, colors.outlineVariant.copy(alpha = if (isDark) 0.36f else 0.5f)),
         ) { inner() }
     }
 }

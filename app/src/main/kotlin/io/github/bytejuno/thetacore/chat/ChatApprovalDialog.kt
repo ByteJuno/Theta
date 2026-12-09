@@ -1,5 +1,10 @@
 package io.github.bytejuno.thetacore.chat
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.disabledContentColor
+import io.github.bytejuno.thetacore.settings.SettingsSwitchRow
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
 import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
@@ -15,15 +20,8 @@ import io.github.bytejuno.thetacore.settings.SettingsPage
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaChoiceIndicator
-import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -34,7 +32,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
@@ -130,26 +127,13 @@ internal fun ChatApprovalDialog(host: ThetaApplication, onClose: () -> Unit, onT
                 )
                 SettingsSectionTitle(strings.get(R.string.approval_section_exceptions))
                 SettingsCard {
-                    val tokens = LocalThetaThemeTokens.current
-                    Row(
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = tokens.pageInset, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(strings.get(R.string.chat_approval_root_long_term), style = MaterialTheme.typography.bodyLarge)
-                            Text(
-                                strings.get(R.string.chat_approval_root_long_term_desc),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        ThetaSwitch(
-                            checked = saved.allowRootLongTerm,
-                            onCheckedChange = ::applyRootLongTerm,
-                            enabled = !busy,
-                        )
-                    }
+                    SettingsSwitchRow(
+                        title = strings.get(R.string.chat_approval_root_long_term),
+                        subtitle = strings.get(R.string.chat_approval_root_long_term_desc),
+                        checked = saved.allowRootLongTerm,
+                        onCheckedChange = ::applyRootLongTerm,
+                        enabled = !busy,
+                    )
                 }
                 val rulesSummary = if (saved.deniedTools.isEmpty() && saved.askTools.isEmpty() && saved.riskOverrides.isEmpty()) {
                     strings.get(R.string.approval_rules_summary_none)
@@ -193,21 +177,23 @@ private fun ApprovalModeOptionCard(
 ) {
     val colors = MaterialTheme.colorScheme
     val tokens = LocalThetaThemeTokens.current
+    val source = remember { MutableInteractionSource() }
     SettingsCard {
         Row(
-            modifier = Modifier.fillMaxWidth().selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onClick).padding(14.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).hyperPressScale(enabled, source)
+                .selectable(selected, enabled = enabled, role = Role.RadioButton, interactionSource = source,
+                    indication = if (tokens.hyper) null else LocalIndication.current, onClick = onClick).padding(tokens.pageInset),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = if (tokens.hyper) Alignment.CenterVertically else Alignment.Top,
         ) {
-            if (!tokens.hyper) ThetaChoiceIndicator(selected = selected, enabled = enabled)
+            ThetaChoiceIndicator(selected = selected, enabled = enabled)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(title, style = MaterialTheme.typography.titleSmall,
-                    color = if (tokens.hyper && selected) colors.primary else colors.onSurface)
+                    color = if (!enabled) colors.disabledContentColor else if (tokens.hyper && selected) colors.primary else colors.onSurface)
                 if (recommended) SettingsStatusBadge(uiStrings().get(R.string.settings_recommended), positive = false)
                 Text(description, style = MaterialTheme.typography.bodySmall,
-                    color = if (warning) colors.error else colors.onSurfaceVariant)
+                    color = if (!enabled) colors.disabledContentColor else if (warning) colors.error else colors.onSurfaceVariant)
             }
-            if (tokens.hyper) ThetaChoiceIndicator(selected = selected, enabled = enabled)
         }
     }
 }

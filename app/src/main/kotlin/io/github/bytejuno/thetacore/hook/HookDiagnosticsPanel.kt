@@ -1,5 +1,7 @@
 package io.github.bytejuno.thetacore.hook
 
+import io.github.bytejuno.thetacore.settings.SettingsCardDivider
+import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
 import io.github.bytejuno.thetacore.uiStrings
@@ -69,6 +71,7 @@ fun HookDiagnosticsPanel() {
         catch (error: Throwable) { HookHost.fail(error) }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (busy) ThetaLinearProgress(Modifier.fillMaxWidth())
         Text(strings.get(R.string.hook_open_title), style = MaterialTheme.typography.titleSmall)
         Text(strings.get(status), style = MaterialTheme.typography.bodySmall)
         Text(strings.get(R.string.hook_trust_notice), style = MaterialTheme.typography.bodySmall)
@@ -104,11 +107,12 @@ fun HookDiagnosticsPanel() {
         if (published.isEmpty()) {
             Text(strings.get(R.string.hook_published_empty), style = MaterialTheme.typography.bodySmall)
         } else {
-            published.forEach { item ->
+            published.forEachIndexed { index, item ->
+                if (index > 0) SettingsCardDivider(insetStart = 0.dp)
                 Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(
                         Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(

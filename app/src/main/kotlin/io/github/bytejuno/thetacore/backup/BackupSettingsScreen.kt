@@ -1,5 +1,7 @@
 package io.github.bytejuno.thetacore.backup
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -124,12 +126,15 @@ internal fun BackupSettingsContent(
             dismissLabel = strings.get(R.string.backup_cancel),
             onDismiss = onDismiss,
             dismissEnabled = !busy,
+            destructive = true,
         ) {
-            Text(strings.get(R.string.backup_preview, DateFormat.getDateTimeInstance().format(Date(preview.createdAtEpochMs)),
-                preview.fileCount, preview.totalBytes))
-            preview.sections.sortedBy { it.ordinal }.forEach { Text(strings.get(it.label())) }
-            Text(strings.get(R.string.backup_replace_warning))
-            restoring.sortedBy { it.ordinal }.forEach { Text(strings.get(R.string.backup_selected_section, strings.get(it.label()))) }
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(strings.get(R.string.backup_preview, DateFormat.getDateTimeInstance().format(Date(preview.createdAtEpochMs)),
+                    preview.fileCount, preview.totalBytes))
+                preview.sections.sortedBy { it.ordinal }.forEach { Text(strings.get(it.label())) }
+                Text(strings.get(R.string.backup_replace_warning), color = MaterialTheme.colorScheme.error)
+                restoring.sortedBy { it.ordinal }.forEach { Text(strings.get(R.string.backup_selected_section, strings.get(it.label()))) }
+            }
         }
     }
 }

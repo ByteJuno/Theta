@@ -1,5 +1,10 @@
 package io.github.bytejuno.thetacore.chat
 
+import top.yukonga.miuix.kmp.squircle.squircleSurface
+import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaCircularProgress
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -94,18 +99,33 @@ internal fun rememberDocumentPicker(drafts: ChatComposerDrafts, session: String?
 @Composable
 internal fun DocumentDraftPreview(draft: ChatDraftSnapshot, enabled: Boolean, remove: (String) -> Unit) {
     val strings = uiStrings()
+    val colors = MaterialTheme.colorScheme
+    val tokens = LocalThetaThemeTokens.current
     if (draft.importing) Row(verticalAlignment = Alignment.CenterVertically) {
-        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        ThetaCircularProgress(size = 20.dp, strokeWidth = 2.dp)
         Text(strings.get(R.string.document_importing), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodySmall)
     }
-    for (document in draft.documents) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(start = 8.dp)) {
-            Text(document.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-            Text(strings.get(R.string.document_size, document.size, document.text.codePointCount(0, document.text.length)),
-                style = MaterialTheme.typography.bodySmall)
-        }
-        TextButton(onClick = { remove(document.id) }, enabled = enabled, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
-            Text(strings.get(R.string.document_remove))
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (document in draft.documents) {
+            val content: @Composable () -> Unit = {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(start = 12.dp, top = 6.dp, bottom = 6.dp)) {
+                        Text(document.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                        Text(strings.get(R.string.document_size, document.size, document.text.codePointCount(0, document.text.length)),
+                            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant.copy(alpha = 0.78f))
+                    }
+                    TextButton(onClick = { remove(document.id) }, enabled = enabled,
+                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
+                        Text(strings.get(R.string.document_remove))
+                    }
+                }
+            }
+            if (tokens.hyper) {
+                WithSafeSquircle {
+                    Box(Modifier.fillMaxWidth().squircleSurface(color = colors.surfaceContainerHigh, cornerRadius = 12.dp)) { content() }
+                }
+            } else Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
+                color = colors.surfaceContainerHigh) { content() }
         }
     }
 }
@@ -117,6 +137,7 @@ internal fun SentDocumentText(text: String) {
     if (presentation.text.isNotEmpty()) androidx.compose.foundation.text.selection.SelectionContainer { Text(presentation.text) }
     for (document in presentation.documents) Column {
         Text(document.name, style = MaterialTheme.typography.bodyMedium)
-        Text(strings.get(R.string.document_size, document.bytes, document.characters), style = MaterialTheme.typography.bodySmall)
+        Text(strings.get(R.string.document_size, document.bytes, document.characters), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f))
     }
 }

@@ -1,5 +1,10 @@
 package io.github.bytejuno.thetacore.ui.plugins
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import top.yukonga.miuix.kmp.squircle.squircleSurface
+import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.ThetaSelectionFade
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
@@ -161,10 +166,12 @@ internal fun PluginsScreen(
                             onRefreshEnvironment, onOpenAccessibility)
                         PluginCard {
                             val state = strings.get(if (hookExpanded) R.string.plugins_expanded else R.string.plugins_collapsed)
+                            val hookSource = remember { MutableInteractionSource() }
                             Row(
                                 Modifier.fillMaxWidth()
-                                    .clickable { hookExpanded = !hookExpanded }
-                                    .heightIn(min = 44.dp)
+                                    .hyperPressScale(true, hookSource)
+                                    .clickable(interactionSource = hookSource, indication = if (tokens.hyper) null else LocalIndication.current) { hookExpanded = !hookExpanded }
+                                    .heightIn(min = 48.dp)
                                     .semantics { stateDescription = state },
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -219,9 +226,10 @@ internal enum class PluginFilter(val label: Int, val code: Boolean, val data: Bo
 private fun PluginRecoveryBanner(policy: PluginRestorePolicy, recovery: Boolean, resumeRequested: Boolean, onResume: () -> Unit) {
     val strings = uiStrings()
     if (policy.skipCode || policy.skipData || policy.suspects.isNotEmpty()) {
-        Surface(shape = LocalThetaThemeTokens.current.capsule, color = MaterialTheme.colorScheme.errorContainer,
-            contentColor = MaterialTheme.colorScheme.onErrorContainer) {
-            Column(Modifier.fillMaxWidth().padding(LocalThetaThemeTokens.current.pageInset)) {
+        val tokens = LocalThetaThemeTokens.current
+        val colors = MaterialTheme.colorScheme
+        val content: @Composable () -> Unit = {
+            Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(strings.get(when {
                     policy.skipData -> R.string.safe_mode_all
                     policy.skipCode -> R.string.safe_mode_code
@@ -229,10 +237,17 @@ private fun PluginRecoveryBanner(policy: PluginRestorePolicy, recovery: Boolean,
                 }), style = MaterialTheme.typography.titleSmall)
                 if (policy.suspects.isNotEmpty()) Text(strings.get(R.string.suspect_plugins, policy.suspects.sorted().joinToString()))
                 TextButton(enabled = !resumeRequested, onClick = onResume,
-                    colors = ButtonDefaults.textButtonColors(disabledContentColor = MaterialTheme.colorScheme.disabledContentColor)) {
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.onErrorContainer, disabledContentColor = colors.disabledContentColor)) {
                     Text(strings.get(if (resumeRequested) R.string.resume_saved else R.string.resume_next_start))
                 }
             }
+        }
+        if (tokens.hyper) WithSafeSquircle {
+            Box(Modifier.fillMaxWidth().squircleSurface(color = colors.errorContainer, cornerRadius = tokens.cardCorner)) {
+                CompositionLocalProvider(LocalContentColor provides colors.onErrorContainer) { content() }
+            }
+        } else Surface(shape = tokens.capsule, color = colors.errorContainer, contentColor = colors.onErrorContainer) {
+            content()
         }
     }
     if (recovery) Text(strings.get(R.string.recovery_requested))
@@ -243,12 +258,15 @@ private fun EnvironmentCard(environment: HostEnvironmentStatus, expanded: Boolea
     onRefresh: () -> Unit, onOpenAccessibility: () -> Unit) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
+    val tokens = LocalThetaThemeTokens.current
+    val source = remember { MutableInteractionSource() }
     PluginCard {
         val state = strings.get(if (expanded) R.string.plugins_expanded else R.string.plugins_collapsed)
         Row(
             Modifier.fillMaxWidth()
-                .clickable(onClick = onToggle)
-                .heightIn(min = 44.dp)
+                .hyperPressScale(true, source)
+                .clickable(interactionSource = source, indication = if (tokens.hyper) null else LocalIndication.current, onClick = onToggle)
+                .heightIn(min = 48.dp)
                 .semantics { stateDescription = state },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -282,6 +300,7 @@ private fun EnvironmentCard(environment: HostEnvironmentStatus, expanded: Boolea
             FlowRow(
                 Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
                 horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(strings.get(label), Modifier.padding(end = 8.dp), style = MaterialTheme.typography.bodyMedium)
@@ -289,7 +308,7 @@ private fun EnvironmentCard(environment: HostEnvironmentStatus, expanded: Boolea
             }
         }
         ThetaExpandable(expanded) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = onRefresh) { Text(strings.get(R.string.plugin_env_refresh)) }
                 if (!environment.accessibilityEnabled) TextButton(onClick = onOpenAccessibility) {
                     Text(strings.get(R.string.plugin_env_open_accessibility))

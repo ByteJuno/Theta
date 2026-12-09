@@ -1,5 +1,8 @@
 package io.github.bytejuno.thetacore.settings
 
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.layout.Arrangement
@@ -7,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -123,14 +125,15 @@ internal fun RemoteControlSettingsContent(
                 ThetaSecondaryButton(onClick = { onCopyMcpUrl(state.mcpUrl) }) {
                     Text(strings.get(if (copiedNotice) R.string.remote_ctrl_mcp_copied else R.string.remote_ctrl_copy_mcp))
                 }
-                OutlinedTextField(
+                ThetaTextField(
                     value = portText,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     onValueChange = { portText = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     label = { Text(strings.get(R.string.remote_ctrl_port_label)) },
                 )
-                OutlinedTextField(
+                ThetaTextField(
                     value = tokenText,
                     onValueChange = { tokenText = it },
                     modifier = Modifier.fillMaxWidth(),
@@ -166,7 +169,7 @@ internal fun RemoteControlSettingsContent(
             )
             SettingsCardDivider(insetStart = 0.dp)
             Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
+                ThetaTextField(
                     value = passphraseText,
                     onValueChange = { passphraseText = it },
                     modifier = Modifier.fillMaxWidth(),

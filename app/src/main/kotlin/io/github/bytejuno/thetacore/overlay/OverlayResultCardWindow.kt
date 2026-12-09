@@ -142,11 +142,13 @@ internal class OverlayResultCardView(
 
         titleView.apply {
             text = payload.title
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
             textSize = 15.5f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setTextColor(if (dark) Color.rgb(240, 242, 248) else Color.rgb(20, 24, 34))
         }
-        header.addView(titleView, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(titleView, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = context.dp(8) })
 
         stylePillButton(
             button = copyButton,
@@ -206,8 +208,8 @@ internal class OverlayResultCardView(
             textColor = Color.WHITE,
             onClick = onOpen,
         )
-        footer.addView(doneButton, LayoutParams(0, context.dp(44), 1f).apply { marginEnd = context.dp(10) })
-        footer.addView(openButton, LayoutParams(0, context.dp(44), 1f))
+        footer.addView(doneButton, LayoutParams(0, context.dp(48), 1f).apply { marginEnd = context.dp(10) })
+        footer.addView(openButton, LayoutParams(0, context.dp(48), 1f))
         addView(footer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     }
 
@@ -251,7 +253,7 @@ internal class OverlayResultCardView(
             gravity = Gravity.CENTER
             stateListAnimator = null
             elevation = 0f
-            minHeight = context.dp(44); minimumHeight = context.dp(44)
+            minHeight = context.dp(48); minimumHeight = context.dp(48)
             setPadding(context.dp(14), 0, context.dp(14), 0)
             setTextColor(textColor)
             background = RippleDrawable(ColorStateList.valueOf(ripple), content, mask)

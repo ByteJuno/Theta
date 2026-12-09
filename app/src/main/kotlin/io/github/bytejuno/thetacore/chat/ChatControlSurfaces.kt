@@ -1,5 +1,7 @@
 package io.github.bytejuno.thetacore.chat
 
+import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -70,20 +72,24 @@ internal fun ChatMessageActions(message: Message, snapshot: ChatUiSnapshot, acti
     var copied by remember(message) { mutableStateOf(false) }
     var menu by remember(message) { mutableStateOf(false) }
     val copyLabel = strings.get(if (copied) R.string.chat_controls_copied else R.string.chat_controls_copy)
+    val copySource = remember { MutableInteractionSource() }
+    val moreSource = remember { MutableInteractionSource() }
     val subtleIconTint = colors.onSurfaceVariant.copy(alpha = 0.72f)
     fun copyText() {
-        scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("", text))); copied = true }
+        scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(String(), text))); copied = true }
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         if (message.role == Role.ASSISTANT && text.isNotEmpty()) IconButton(
             onClick = ::copyText,
-            modifier = Modifier.size(40.dp),
+            interactionSource = copySource,
+            modifier = Modifier.size(40.dp).hyperPressScale(true, copySource),
         ) {
             Icon(painterResource(R.drawable.ic_chat_copy), copyLabel, Modifier.size(18.dp), tint = subtleIconTint)
         }
         if (message.role == Role.ASSISTANT) io.github.bytejuno.thetacore.voice.ReadAloudAction(message)
         Box {
-            IconButton(onClick = { menu = true }, modifier = Modifier.size(40.dp)) {
+            IconButton(onClick = { menu = true }, interactionSource = moreSource,
+                modifier = Modifier.size(40.dp).hyperPressScale(true, moreSource)) {
                 Icon(painterResource(R.drawable.ic_session_more), strings.get(R.string.chat_message_actions),
                     Modifier.size(18.dp), tint = subtleIconTint)
             }

@@ -12,6 +12,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.provider.LlmBrandBadge
+import io.github.bytejuno.thetacore.provider.resolveModelBrand
 import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 
@@ -39,7 +41,8 @@ private fun Md3ChatTopBar(snapshot: ChatUiSnapshot, actions: ChatUiActions, open
     openModel: () -> Unit, compact: Boolean) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
-    val model = snapshot.models.catalog.model(snapshot.models.catalog.bindings.activeChatModelRef)
+    val activeRef = snapshot.models.catalog.bindings.activeChatModelRef
+    val model = snapshot.models.catalog.model(activeRef)
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = openDrawer) {
             Icon(painterResource(R.drawable.ic_chat_menu), strings.get(R.string.chat_open_drawer), Modifier.size(20.dp))
@@ -49,7 +52,8 @@ private fun Md3ChatTopBar(snapshot: ChatUiSnapshot, actions: ChatUiActions, open
             Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
                 Text(snapshot.persona.label ?: strings.get(R.string.reading_default_assistant),
                     style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    if (model != null) LlmBrandBadge(resolveModelBrand(snapshot.models.catalog, activeRef), size = 15.dp, framed = false)
                     Text(model?.label ?: strings.get(R.string.chat_profile_unconfigured),
                         modifier = Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelSmall,
                         color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)

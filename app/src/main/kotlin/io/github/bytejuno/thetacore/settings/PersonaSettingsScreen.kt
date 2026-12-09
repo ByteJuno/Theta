@@ -70,20 +70,10 @@ internal fun PersonaSettingsContent(state: io.github.bytejuno.thetacore.chat.Cha
             }
         }
         if (state.selection.unavailable) {
-            Text(
-                strings.get(R.string.chat_persona_unavailable),
-                Modifier.padding(horizontal = 6.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant,
-            )
+            SettingsHintText(strings.get(R.string.chat_persona_unavailable))
         }
         if (state.selection.recovered) {
-            Text(
-                strings.get(R.string.chat_persona_recovered),
-                Modifier.padding(horizontal = 6.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant,
-            )
+            SettingsHintText(strings.get(R.string.chat_persona_recovered))
         }
         if (isEmptyState) {
             SettingsEmptyStateCard(R.drawable.ic_settings_persona, strings.get(R.string.settings_personas_empty_title),
@@ -119,14 +109,9 @@ internal fun PersonaSettingsContent(state: io.github.bytejuno.thetacore.chat.Cha
                 )
             }
         }
-        Text(
-            strings.get(R.string.chat_persona_next_run),
-            Modifier.padding(horizontal = 6.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.onSurfaceVariant,
-        )
+        SettingsHintText(strings.get(R.string.chat_persona_next_run))
         SettingsSectionTitle(strings.get(R.string.settings_skills))
-        SettingsCard {
+        if (!loading || data.skills.isNotEmpty()) SettingsCard {
             if (!loading && data.skills.isEmpty()) {
                 Text(
                     strings.get(R.string.settings_skills_empty),
@@ -143,12 +128,7 @@ internal fun PersonaSettingsContent(state: io.github.bytejuno.thetacore.chat.Cha
                 }
             }
         }
-        Text(
-            strings.get(R.string.settings_skills_detail),
-            Modifier.padding(horizontal = 6.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.onSurfaceVariant,
-        )
+        SettingsHintText(strings.get(R.string.settings_skills_detail))
         if (onPlugins != null) {
             ThetaSecondaryButton(onClick = onPlugins) {
                 Text(strings.get(R.string.settings_open_extensions))

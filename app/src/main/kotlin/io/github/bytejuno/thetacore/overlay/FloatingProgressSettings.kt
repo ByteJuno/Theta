@@ -1,5 +1,16 @@
 package io.github.bytejuno.thetacore.overlay
 
+import top.yukonga.miuix.kmp.squircle.squircleSurface
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.BorderStroke
+import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
+import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -43,6 +54,7 @@ internal fun FloatingProgressSettingsContent(enabled: Boolean, permission: Boole
     val strings = uiStrings()
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
+    val isDark = colors.surface.luminance() < 0.5f
     val title = strings.get(R.string.floating_progress_title)
     SettingsPage(title, back) {
         quickSettings()
@@ -109,20 +121,26 @@ internal fun FloatingProgressSettingsContent(enabled: Boolean, permission: Boole
                         R.string.floating_guide_drag to R.string.floating_guide_drag_desc,
                         R.string.floating_guide_stop to R.string.floating_guide_stop_desc,
                     ).forEach { (actionLabel, resultLabel) ->
-                        Surface(
-                            modifier = Modifier.weight(1f),
-                            shape = tokens.cardShape,
-                            color = colors.surfaceContainerLow,
-                        ) {
+                        val tileContent: @Composable () -> Unit = {
                             Column(
-                                Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 Text(strings.get(actionLabel), style = MaterialTheme.typography.labelMedium, color = colors.primary)
-                                Text(strings.get(resultLabel), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                Text(strings.get(resultLabel), style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
                             }
                         }
+                        val tileColor = if (isDark) colors.surfaceContainerHigh else colors.surfaceContainer
+                        if (tokens.hyper) WithSafeSquircle {
+                            Box(Modifier.weight(1f).squircleSurface(color = tileColor, cornerRadius = 14.dp)) { tileContent() }
+                        } else Surface(
+                            modifier = Modifier.weight(1f),
+                            shape = tokens.cardShape,
+                            color = tileColor,
+                            border = BorderStroke(0.6.dp, colors.outlineVariant.copy(alpha = 0.5f)),
+                        ) { tileContent() }
                     }
                 }
             }
@@ -183,12 +201,12 @@ private fun QuickBallSettings(host: ThetaApplication) {
             Column(Modifier.fillMaxWidth().padding(horizontal = tokens.pageInset, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(item.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     TextButton(onClick = { editing = item }) { Text(strings.get(R.string.quick_workflow_edit)) }
                     TextButton(onClick = { update { store.pin(item.id) } }, enabled = index != 0) {
                         Text(strings.get(if (index == 0) R.string.quick_workflow_pinned else R.string.quick_workflow_pin))
                     }
-                    TextButton(onClick = { update { store.remove(item.id) } }) { Text(strings.get(R.string.quick_workflow_delete)) }
+                    TextButton(onClick = { update { store.remove(item.id) } }) { Text(strings.get(R.string.quick_workflow_delete), color = MaterialTheme.colorScheme.error) }
                 }
             }
         }
@@ -229,12 +247,19 @@ private fun QuickWorkflowEditor(item: QuickWorkflowPreset?, dismiss: () -> Unit,
         dismissLabel = strings.get(R.string.quick_workflow_cancel),
         onDismiss = dismiss,
     ) {
-        OutlinedTextField(title, { if (it.length <= QuickWorkflowPresets.MAX_TITLE) title = it },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text(strings.get(R.string.quick_workflow_name)) }, singleLine = true)
-        OutlinedTextField(prompt, { if (it.length <= QuickWorkflowPresets.MAX_PROMPT) prompt = it },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text(strings.get(R.string.quick_workflow_prompt)) }, maxLines = 5)
-        SettingsSwitchRow(strings.get(R.string.quick_workflow_screenshot), screenshot, { screenshot = it })
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ThetaTextField(title, { if (it.length <= QuickWorkflowPresets.MAX_TITLE) title = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(strings.get(R.string.quick_workflow_name)) }, singleLine = true)
+            ThetaTextField(prompt, { if (it.length <= QuickWorkflowPresets.MAX_PROMPT) prompt = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(strings.get(R.string.quick_workflow_prompt)) }, maxLines = 5)
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .toggleable(value = screenshot, role = Role.Switch, onValueChange = { screenshot = it }),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(strings.get(R.string.quick_workflow_screenshot), Modifier.weight(1f))
+                ThetaSwitch(screenshot, onCheckedChange = null)
+            }
+        }
     }
 }

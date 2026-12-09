@@ -5,10 +5,16 @@ import io.github.bytejuno.thetacore.settings.SettingsLink
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.settings.SettingsItemGroup
 import io.github.bytejuno.thetacore.settings.SettingsHintText
+import io.github.bytejuno.thetacore.settings.SettingsEmptyStateCard
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -28,6 +34,10 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSegmentedTabs
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
+import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
+import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import kotlinx.coroutines.*
 import java.util.UUID
 import io.github.bytejuno.thetacore.settings.SettingsPage
@@ -168,14 +178,26 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                             SettingsLink(strings.get(purpose.title),
                                 provider?.let { strings.get(R.string.providers_model_source, catalog.model(ref)?.label.orEmpty(), it.connection.displayName) }
                                     ?: strings.get(if (purpose == ModelPurpose.IMAGE) R.string.providers_image_none else R.string.chat_profile_unconfigured),
+                                icon = if (catalog.model(ref) == null) R.drawable.ic_chat_model else null,
+                                leadingContent = if (catalog.model(ref) != null) {
+                                    { LlmBrandBadge(resolveModelBrand(catalog, ref), size = 34.dp) }
+                                } else null,
                                 enabled = editable && catalog.providers.isNotEmpty()) { picker = purpose }
                         }
                         SettingsSectionTitle(strings.get(R.string.providers_saved))
-                        if (catalog.providers.isEmpty()) SettingsHintText(strings.get(R.string.providers_empty))
+                        if (catalog.providers.isEmpty()) SettingsEmptyStateCard(
+                            icon = R.drawable.ic_chat_model,
+                            title = strings.get(R.string.providers_saved),
+                            message = strings.get(R.string.providers_empty),
+                            actionLabel = strings.get(R.string.providers_add),
+                            actionEnabled = editable,
+                            onAction = { page = ProviderPage.ADD; saved = false },
+                        )
                         SettingsItemGroup(catalog.providers.size) { index ->
                             val p = catalog.providers[index]
                             SettingsLink(p.connection.displayName,
                                 strings.get(R.string.providers_count, android.net.Uri.parse(p.connection.baseUrl).host.orEmpty(), p.models.size),
+                                leadingContent = { LlmBrandBadge(resolveProviderBrand(p.connection), size = 36.dp) },
                                 enabled = editable) { edit(p) }
                         }
                     }
@@ -184,7 +206,10 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                         templates.forEach { t ->
                             SettingsCard {
                                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(t.name, style = MaterialTheme.typography.titleSmall)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        LlmBrandBadge(resolveProviderBrand(t.protocol.wire, t.host, t.name), size = 30.dp)
+                                        Text(t.name, style = MaterialTheme.typography.titleSmall)
+                                    }
                                     Text(strings.get(R.string.chat_provider_template_source, t.pluginName))
                                     Text(strings.get(R.string.chat_provider_template_host, t.host))
                                     if (t.authorUnverified) Text(strings.get(R.string.chat_provider_template_unverified), color = MaterialTheme.colorScheme.error)
@@ -211,6 +236,7 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                             selectedIndex = tabs.indexOf(tab).coerceAtLeast(0),
                             onSelect = { tab = tabs[it] },
                             enabled = !busy,
+                            contentPadding = PaddingValues(vertical = 4.dp),
                         )
                         when (tab) {
                             EditorTab.CONNECTION -> {
@@ -249,7 +275,8 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                                         }))
                                     },
                                     modifier = Modifier.fillMaxWidth())
-                                if (editor != null) TextButton(enabled = editable, onClick = { operate {
+                                if (editor != null) TextButton(enabled = editable,
+                                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error), onClick = { operate {
                                     catalog = withContext(Dispatchers.IO) { store.deleteProvider(requireNotNull(editor).connection.providerId) }
                                     home()
                                 } }) { Text(strings.get(R.string.providers_delete)) }
@@ -287,7 +314,10 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                                     val isDefaultImage = editor != null && catalog.bindings.activeImageModelRef == ModelRef(editor!!.connection.providerId, model.modelId)
                                     SettingsCard {
                                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            TextButton(enabled = editable, onClick = { selectedModel = if (selectedModel == model.modelId) null else model.modelId }) { Text(model.label) }
+                                            ProviderExpandRow(model.label, selectedModel == model.modelId, editable,
+                                                brand = resolveModelBrand(model.modelId, model.label, form.profileName, form.endpoint, protocol, form.noAuth)) {
+                                                selectedModel = if (selectedModel == model.modelId) null else model.modelId
+                                            }
                                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 if (model.chat) io.github.bytejuno.thetacore.settings.SettingsStatusBadge(strings.get(R.string.providers_badge_chat), positive = true)
                                                 if (model.image) io.github.bytejuno.thetacore.settings.SettingsStatusBadge(strings.get(R.string.providers_badge_image), positive = true)
@@ -310,7 +340,9 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                                                     ProviderCheck(strings.get(R.string.providers_override), model.compat != null, editable) { change(model.copy(compat = if (it) form.providerCompat() else null)) }
                                                     model.compat?.let { ProviderCompat(it, editable) { c -> change(model.copy(compat = c)) } }
                                                 }
-                                                TextButton(enabled = editable, onClick = { models = models.filterNot { it.modelId == model.modelId } }) { Text(strings.get(R.string.providers_remove_model)) }
+                                                TextButton(enabled = editable,
+                                                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                                    onClick = { models = models.filterNot { it.modelId == model.modelId } }) { Text(strings.get(R.string.providers_remove_model)) }
                                             }
                                         }
                                     }
@@ -344,6 +376,27 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
 }
 
 @Composable
+private fun ProviderExpandRow(label: String, expanded: Boolean, enabled: Boolean, brand: LlmBrand? = null, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val hyper = LocalThetaThemeTokens.current.hyper
+    val strings = uiStrings()
+    val description = strings.get(if (expanded) R.string.system_settings_expanded else R.string.system_settings_collapsed)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).hyperPressScale(enabled, source)
+            .semantics { stateDescription = description }
+            .clickable(enabled = enabled, role = Role.Button, interactionSource = source,
+                indication = if (hyper) null else LocalIndication.current, onClick = onClick)
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        brand?.let { LlmBrandBadge(it, size = 28.dp) }
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.38f))
+        ThetaExpandChevron(expanded)
+    }
+}
+
+@Composable
 private fun ProviderCheck(label: String, checked: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp)
@@ -368,8 +421,10 @@ private fun ProviderCompat(value: OpenAiChatConfig.Compat, enabled: Boolean, cha
         reasoningField = reasoningField, replayReasoning = replayReasoning, streamUsage = streamUsage,
         explicitCacheControl = cache, supportsImageInput = images, schemaProfile = schema)
     var expanded by remember { mutableStateOf(false) }
-    TextButton(enabled = enabled, onClick = { expanded = !expanded }) { Text(strings.get(if (expanded) R.string.chat_compat_hide else R.string.chat_compat_show)) }
-    if (expanded) {
+    ProviderExpandRow(strings.get(if (expanded) R.string.chat_compat_hide else R.string.chat_compat_show), expanded, enabled) {
+        expanded = !expanded
+    }
+    ThetaExpandable(expanded, spacing = 8.dp) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutputTokenField.entries.forEach { field ->
                 ThetaFilterChip(value.maxTokensField == field.wire, { change(next(maxTokensField = field.wire)) },
@@ -408,11 +463,15 @@ internal fun ProviderBindingChoices(catalog: ProviderCatalog, enabled: Boolean, 
     catalog.providers.forEach { p ->
         val candidates = p.models.filter { if (image) it.image else it.chat }
         if (candidates.isNotEmpty()) {
-            Text(p.connection.displayName, style = MaterialTheme.typography.labelLarge)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                LlmBrandBadge(resolveProviderBrand(p.connection), size = 20.dp)
+                Text(p.connection.displayName, style = MaterialTheme.typography.labelLarge)
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 candidates.forEach { m ->
                     val ref = ModelRef(p.connection.providerId, m.modelId)
-                    ThetaFilterChip(active == ref, { select(ref) }, m.label, enabled = enabled)
+                    ThetaFilterChip(active == ref, { select(ref) }, m.label, enabled = enabled,
+                        leadingIcon = { LlmBrandBadge(resolveModelBrand(p.connection, m), size = 16.dp, framed = false) })
                 }
             }
         }

@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.voice
 
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -73,13 +74,14 @@ internal fun OpenAiVoiceSettingsContent(state: VoiceConfigState, saving: Boolean
             SettingsSwitchRow(title = strings.get(R.string.voice_no_auth),
                 subtitle = strings.get(R.string.voice_no_auth_hint), checked = config.noAuth, enabled = enabled,
                 onCheckedChange = { if (enabled) config = config.copy(noAuth = it) })
+            SettingsCardDivider()
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = tokens.pageInset, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (config.remote) {
                 VoiceConfigField(config.baseUrl, R.string.voice_base_url, enabled) { config = config.copy(baseUrl = it) }
                 if (!config.noAuth) {
-                    OutlinedTextField(value = key, onValueChange = { key = it; clearKey = false },
+                    ThetaTextField(value = key, onValueChange = { key = it; clearKey = false },
                         modifier = Modifier.fillMaxWidth(), enabled = enabled, singleLine = true,
                         label = { Text(strings.get(R.string.voice_api_key)) },
                         visualTransformation = PasswordVisualTransformation(),
@@ -106,6 +108,7 @@ private fun EngineChoices(selected: VoiceEngineMode, enabled: Boolean, change: (
     val strings = uiStrings()
     SettingsRadioRow(label = strings.get(R.string.voice_engine_system), selected = selected == VoiceEngineMode.SYSTEM, enabled = enabled,
         onClick = { if (enabled) change(VoiceEngineMode.SYSTEM) })
+    SettingsCardDivider()
     SettingsRadioRow(label = strings.get(R.string.voice_engine_openai), selected = selected == VoiceEngineMode.OPENAI_COMPATIBLE, enabled = enabled,
         onClick = { if (enabled) change(VoiceEngineMode.OPENAI_COMPATIBLE) })
 }
@@ -113,6 +116,6 @@ private fun EngineChoices(selected: VoiceEngineMode, enabled: Boolean, change: (
 @Composable
 private fun VoiceConfigField(value: String, label: Int, enabled: Boolean, change: (String) -> Unit) {
     val strings = uiStrings()
-    OutlinedTextField(value = value, onValueChange = change, enabled = enabled, singleLine = true,
+    ThetaTextField(value = value, onValueChange = change, enabled = enabled, singleLine = true,
         label = { Text(strings.get(label)) }, modifier = Modifier.fillMaxWidth())
 }
