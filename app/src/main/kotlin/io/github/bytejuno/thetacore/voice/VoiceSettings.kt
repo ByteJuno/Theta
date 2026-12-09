@@ -1,6 +1,8 @@
 package io.github.bytejuno.thetacore.voice
 
 import android.Manifest
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -41,6 +43,13 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+internal fun openDefaultAssistantSettings(
+    context: Context,
+    launch: (Intent) -> Unit = { context.startActivity(it) },
+): Boolean = defaultAssistantSettingsIntents(context).any { intent ->
+    runCatching { launch(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+}
 
 @Composable
 internal fun voiceStore(): DataStore<VoicePreference> {
@@ -192,8 +201,26 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
                 onPauseOrDispose {}
             }
             var techExpanded by rememberSaveable { mutableStateOf(false) }
+            var assistantSettingsFailed by remember { mutableStateOf(false) }
             SettingsSectionTitle(strings.get(R.string.wakeup_settings_section))
             SettingsCard {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = tokens.pageInset, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThetaSecondaryButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { assistantSettingsFailed = !openDefaultAssistantSettings(context) },
+                    ) {
+                        Text(strings.get(R.string.voice_default_assistant_settings))
+                    }
+                    if (assistantSettingsFailed) Text(
+                        strings.get(R.string.voice_default_assistant_settings_unavailable),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                SettingsCardDivider()
                 Text(
                     strings.get(R.string.wakeup_destination_title),
                     Modifier.fillMaxWidth().padding(start = tokens.pageInset, end = tokens.pageInset, top = 12.dp, bottom = 4.dp),

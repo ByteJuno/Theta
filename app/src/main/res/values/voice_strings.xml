@@ -16,4 +16,6 @@
     <string name="voice_read">Read aloud</string>
     <string name="voice_stop_read">Stop reading</string>
     <string name="voice_draft_full">The transcript exceeds the draft length limit.</string>
+    <string name="voice_default_assistant_settings">Set Theta as the default assistant</string>
+    <string name="voice_default_assistant_settings_unavailable">Default assistant settings are unavailable on this device.</string>
 </resources>
