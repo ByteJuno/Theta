@@ -130,8 +130,13 @@ internal class FloatingProgressRuntime(private val host: Application,
         scope.launch {
             ThetaAccessibilityService.readiness.collect { refreshPermission() }
         }
+        val virtualDisplay = io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime.get(host)
+        state.virtualDisplayPreferred(virtualDisplay.preference.value)
         scope.launch {
-            io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime.get(host).session.state.collect {
+            virtualDisplay.preference.collect { state.virtualDisplayPreferred(it) }
+        }
+        scope.launch {
+            virtualDisplay.session.state.collect {
                 state.virtualDisplay(it.executionId.takeIf { _ -> it.displayId != null && !it.closing })
             }
         }

@@ -101,7 +101,14 @@ internal class VirtualDisplayRoute(
             return ScreenReply(ToolResult(structured = buildJsonObject { put("displayId", id) }, effect = ToolEffect.APPLIED))
         }
     }
-    private val controller = ScreenController(backend, backend, { "Virtual display unavailable" },
+    private val controller = ScreenController(backend, backend, {
+        val state = session.state.value
+        if (state.displayId != null && state.activePackageName == null) {
+            "Background display is ready, but no app has been launched on it yet. Call app_launch first to open the target app on the background display, then observe or capture it."
+        } else {
+            "Virtual display unavailable"
+        }
+    },
         displaySizeProvider = { session.size.width to session.size.height },
         afterActionPolicy = DefaultScreenAfterActionPolicy,
         treeCollector = { n -> session.state.value.displayId?.let { collect(it, n) } })

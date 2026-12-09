@@ -196,4 +196,31 @@ class FloatingProgressStateTest {
         assertFalse(s.glowVisible)
         assertEquals(listOf(true, false, true, false), glowEvents)
     }
+
+    @Test fun ambientGlowStaysHiddenWhenUsingVirtualDisplay() {
+        val glowEvents = mutableListOf<Boolean>()
+        val s = FloatingProgressState { it != null }.apply { onGlowVisibleChanged = { glowEvents += it } }
+        s.enabled(true); s.permission(true)
+
+        // When virtual display mode is preferred, glow never turns on for tool tasks.
+        s.virtualDisplayPreferred(true)
+        s.present(task(TaskPhase.TOOL, "app_launch"))
+        assertFalse(s.glowVisible)
+        s.virtualDisplay("run")
+        assertFalse(s.glowVisible)
+        assertTrue(glowEvents.isEmpty())
+
+        // Even if preference is off, an active virtual display session on the current task suppresses glow.
+        s.virtualDisplayPreferred(false)
+        assertFalse(s.glowVisible)
+
+        // Switching back to main-screen control restores glow for the active tool task.
+        s.virtualDisplay(null)
+        assertTrue(s.glowVisible)
+
+        // Attaching virtual display mid-task immediately hides glow.
+        s.virtualDisplay("run")
+        assertFalse(s.glowVisible)
+        assertEquals(listOf(true, false), glowEvents)
+    }
 }

@@ -1,9 +1,11 @@
 package io.github.bytejuno.thetacore.terminal
 
 import android.content.Context
+import android.os.Build
 import io.github.bytejuno.thetacore.root.RootBridge
-import io.github.bytejuno.thetacore.root.SuRootBackend
 import io.github.bytejuno.thetacore.root.RootOutcome
+import io.github.bytejuno.thetacore.root.RootRuntime
+import io.github.bytejuno.thetacore.root.SuRootBackend
 import io.github.bytejuno.thetacore.sdk.Tool
 import io.github.bytejuno.thetacore.workspace.WorkspaceManager
 import java.io.File
@@ -86,7 +88,13 @@ internal class TerminalRuntime(context: Context) {
         shizukuExecutor = AndroidShizukuCommandExecutor(app),
     )
 
-    fun tools(): List<Tool> = terminalBuiltInTools(executor, linuxEnvironment)
+    fun tools(): List<Tool> = terminalBuiltInTools(executor, linuxEnvironment) {
+        LinuxHostEnvironment(
+            supportedAbis = Build.SUPPORTED_ABIS?.toList().orEmpty(),
+            rootReady = RootRuntime.rootReady,
+            rootPreviouslyConfirmed = RootRuntime.hasPreviousConfirmation(app),
+        )
+    }
 
     suspend fun probeRootAvailable(): Boolean = withContext(Dispatchers.IO) {
         try {

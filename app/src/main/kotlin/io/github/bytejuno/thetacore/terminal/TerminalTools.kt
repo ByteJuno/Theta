@@ -24,9 +24,19 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
-internal fun terminalBuiltInTools(bridge: TerminalBridge, linuxManager: LinuxEnvironmentManager? = null): List<Tool> = listOf(
+internal data class LinuxHostEnvironment(
+    val supportedAbis: List<String> = emptyList(),
+    val rootReady: Boolean = false,
+    val rootPreviouslyConfirmed: Boolean = false,
+)
+
+internal fun terminalBuiltInTools(
+    bridge: TerminalBridge,
+    linuxManager: LinuxEnvironmentManager? = null,
+    hostEnvironmentProvider: () -> LinuxHostEnvironment = { LinuxHostEnvironment() },
+): List<Tool> = listOf(
     TerminalExecTool(bridge),
-    TerminalBgManageTool(bridge, linuxManager),
+    TerminalBgManageTool(bridge, linuxManager, hostEnvironmentProvider),
 )
 
 private fun parseTerminalMode(raw: String?): TerminalMode = when (raw?.trim()?.lowercase()) {
@@ -117,11 +127,15 @@ private class TerminalExecTool(private val bridge: TerminalBridge) : Tool {
     }
 }
 
-private class TerminalBgManageTool(private val bridge: TerminalBridge, private val linuxManager: LinuxEnvironmentManager?) : Tool {
+private class TerminalBgManageTool(
+    private val bridge: TerminalBridge,
+    private val linuxManager: LinuxEnvironmentManager?,
+    private val hostEnvironmentProvider: () -> LinuxHostEnvironment,
+) : Tool {
     override val id = "terminal_bg_manage"
     override val spec = ToolSpec(
         name = "terminal_bg_manage",
-        description = "Manage background terminal sessions (start, list, read, write, stop, stop_all), inspect Linux status (linux_status), or provision an independent external proot runtime (proot_install: url and sha256; proot_configure: path). Linux prefers Root chroot, then proot. Android 10+ W^X may prevent executing downloaded binaries; an executable external path or Root is required. proot is downloaded on demand and never bundled in the APK.",
+        description = "Manage background terminal sessions (start, list, read, write, stop, stop_all), inspect Linux status, built-in distro presets, and host runtime hints (linux_status), or provision an independent external proot runtime (proot_install: url and sha256; proot_configure: path). Linux prefers Root chroot, then proot. Android 10+ W^X may prevent executing downloaded binaries; an executable external path or Root is required. proot is downloaded on demand and never bundled in the APK.",
         inputSchema = buildJsonObject {
             put("type", "object")
             put("additionalProperties", false)
@@ -262,20 +276,61 @@ private class TerminalBgManageTool(private val bridge: TerminalBridge, private v
             }
             "linux_status" -> {
                 val info = bridge.linuxEnvironment()
+                val prootPath = linuxManager?.findProotBinary()?.absolutePath
+                val runtimeMode = (linuxManager?.state?.value?.runtimeMode ?: LinuxRuntimeMode.AUTO).name.lowercase()
+                val hostEnv = hostEnvironmentProvider()
+                val hasRootSignal = hostEnv.rootReady || hostEnv.rootPreviouslyConfirmed
+                val recommendedMode = if (hasRootSignal) "root_chroot" else "no_root_proot"
+                val arm64Supported = hostEnv.supportedAbis.any {
+                    it.equals("arm64-v8a", ignoreCase = true) || it.equals("aarch64", ignoreCase = true)
+                }
                 val structured = buildJsonObject {
                     put("installed", info.installed)
                     info.profile?.let { put("profile", it) }
                     info.rootfsPath?.let { put("rootfsPath", it) }
                     put("recoverySuspended", info.recoverySuspended)
                     put("availableTools", buildJsonArray { info.availableTools.forEach { add(JsonPrimitive(it)) } })
-                    linuxManager?.findProotBinary()?.let { put("prootPath", it.absolutePath) }
+                    prootPath?.let { put("prootPath", it) }
+                    put("prootAvailable", prootPath != null)
                     put("executionPolicy", "root_chroot_then_external_proot")
+                    put("runtimeMode", runtimeMode)
+                    put("supportedModes", buildJsonArray {
+                        LinuxRuntimeMode.entries.forEach { add(JsonPrimitive(it.name.lowercase())) }
+                    })
+                    put("recommendedMode", recommendedMode)
+                    put("rootReady", hostEnv.rootReady)
+                    put("rootPreviouslyConfirmed", hostEnv.rootPreviouslyConfirmed)
+                    put("supportedAbis", buildJsonArray { hostEnv.supportedAbis.forEach { add(JsonPrimitive(it)) } })
+                    if (hostEnv.supportedAbis.isNotEmpty()) {
+                        put("arm64Supported", arm64Supported)
+                    }
+                    put("availableProfiles", buildJsonArray {
+                        DEFAULT_LINUX_PROFILES.forEach { preset ->
+                            add(buildJsonObject {
+                                put("id", preset.id)
+                                put("displayName", preset.displayName)
+                                put("defaultArchiveUrl", preset.defaultArchiveUrl)
+                                put("arch", "arm64/aarch64")
+                                put("licenseNotice", preset.licenseNotice)
+                            })
+                        }
+                    })
                 }
-                val text = if (info.installed) {
+                val statusLine = if (info.installed) {
                     "Linux env installed (profile=${info.profile}, tools=${info.availableTools.joinToString()})"
                 } else {
                     "Linux env not installed (recoverySuspended=${info.recoverySuspended})"
                 }
+                val hostSummary = buildList {
+                    add("runtimeMode=$runtimeMode")
+                    add("recommendedMode=$recommendedMode")
+                    add("rootReady=${hostEnv.rootReady}")
+                    if (hostEnv.rootPreviouslyConfirmed && !hostEnv.rootReady) add("rootPreviouslyConfirmed=true")
+                    add("prootAvailable=${prootPath != null}")
+                    if (hostEnv.supportedAbis.isNotEmpty()) add("abis=${hostEnv.supportedAbis.joinToString(",")}")
+                }.joinToString(", ")
+                val presetsSummary = DEFAULT_LINUX_PROFILES.joinToString("; ") { "${it.id} (${it.displayName})" }
+                val text = "$statusLine\nHost: $hostSummary\nBuilt-in presets (arm64/aarch64): $presetsSummary"
                 ToolResult(text, structured = structured, effect = ToolEffect.NONE)
             }
             else -> ToolResult("Unsupported action: $action", isError = true, effect = ToolEffect.NONE)
