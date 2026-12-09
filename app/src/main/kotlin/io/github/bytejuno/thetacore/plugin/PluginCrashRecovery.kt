@@ -92,6 +92,7 @@ internal class PluginCrashRecovery(
     history: PluginExitHistory = PluginExitHistory { emptyList() },
     pid: Int,
     token: String = UUID.randomUUID().toString(),
+    private val onRecoveryRequired: () -> Unit = {},
 ) {
     private val journalLock = Any() // Only host primitives/storage under this lock; no plugin objects.
     private val crashRecorded = AtomicBoolean(false)
@@ -148,6 +149,7 @@ internal class PluginCrashRecovery(
             // cannot replay it because receipts are matched to the exact session token.
             try { storage.clearCrash() } catch (_: Exception) { storageFailed = true }
         }
+        if (policy.skipCode || policy.skipData) onRecoveryRequired()
     }
 
     /** Manual skip is honored only on the first admission decision in this cold process. */
@@ -157,6 +159,7 @@ internal class PluginCrashRecovery(
             if (skipPlugins) {
                 state = state.copy(session = checkNotNull(state.session).copy(skipCode = true, skipData = true))
                 persist()
+                onRecoveryRequired()
             }
         }
         policy
@@ -230,6 +233,7 @@ internal class PluginCrashRecovery(
         true
     } catch (_: Exception) {
         storageFailed = true
+        onRecoveryRequired()
         false
     }
 }

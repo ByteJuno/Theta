@@ -13,6 +13,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -83,6 +84,16 @@ class SdkApiLevel2ContractTest {
             // expected
         }
         assertEquals(null, legacyCtx.browser.webViewOrNull())
+        assertSame(UnsupportedKeepAliveBridge, legacyCtx.keepAlive)
+        assertFalse(legacyCtx.keepAlive.supported)
+        val lease = legacyCtx.keepAlive.acquire("connection", "Connecting")
+        assertEquals("connection", lease.id)
+        lease.updateStatus("Connected")
+        lease.release()
+        lease.release()
+        assertTrue(legacyCtx.keepAlive.activeLeaseIds().isEmpty())
+        assertTrue("Legacy JVM implementations must inherit getKeepAlive",
+            PluginContext::class.java.getMethod("getKeepAlive").isDefault)
     }
 
     @Test
@@ -121,6 +132,9 @@ class SdkApiLevel2ContractTest {
             SubagentTaskBuilder::class.java,
             SubagentRunResult::class.java,
             SessionBridge::class.java,
+            KeepAliveBridge::class.java,
+            KeepAliveLease::class.java,
+            UnsupportedKeepAliveBridge::class.java,
             SlashCommand::class.java,
             SlashCommandContext::class.java,
             SlashCommandResult::class.java,

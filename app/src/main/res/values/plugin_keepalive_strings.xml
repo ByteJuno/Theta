@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plugin_keepalive_channel">Plugin background activity</string>
+    <string name="plugin_keepalive_title">Theta plugins</string>
+    <string name="plugin_keepalive_restoring">Restoring plugin background activity</string>
+    <plurals name="plugin_keepalive_connections">
+        <item quantity="one">%d active background lease</item>
+        <item quantity="other">%d active background leases</item>
+    </plurals>
+</resources>
