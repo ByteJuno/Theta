@@ -104,6 +104,13 @@
                 <action android:name="io.github.bytejuno.thetacore.action.STOP_RUN" />
             </intent-filter>
         </receiver>
+        <service android:name=".entry.ThetaVoiceInteractionService" android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <intent-filter><action android:name="android.service.voice.VoiceInteractionService" /></intent-filter>
+            <meta-data android:name="android.voice_interaction" android:resource="@xml/voice_interaction_service" />
+        </service>
+        <service android:name=".entry.ThetaVoiceInteractionSessionService" android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
         <service android:name=".entry.QuickAskTileService" android:exported="true"
             android:icon="@drawable/ic_chat_task" android:label="@string/quick_label"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">

@@ -16,4 +16,6 @@
     <string name="voice_read">朗读</string>
     <string name="voice_stop_read">停止朗读</string>
     <string name="voice_draft_full">听写结果超过草稿长度限制。</string>
+    <string name="voice_default_assistant_settings">将 Theta 设为默认数字助理</string>
+    <string name="voice_default_assistant_settings_unavailable">此设备没有可用的默认数字助理设置。</string>
 </resources>
