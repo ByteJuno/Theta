@@ -69,10 +69,10 @@ internal fun SettingsHome(navigate: (SettingsDestination) -> Unit, back: () -> U
             SettingsEntry(R.string.language_title, SettingsDestination.LANGUAGE, R.drawable.ic_settings_language),
             SettingsEntry(R.string.voice_title, SettingsDestination.VOICE, R.drawable.ic_voice_mic)), navigate, summaries, mode = mode, uiStyle = uiStyle)
         SettingsGroup(R.string.settings_device_group, listOf(
-            SettingsEntry(R.string.backup_title, SettingsDestination.BACKUP, R.drawable.ic_settings_memory),
+            SettingsEntry(R.string.backup_title, SettingsDestination.BACKUP, R.drawable.ic_settings_backup),
             SettingsEntry(R.string.device_permissions_title, SettingsDestination.DEVICE_PERMISSIONS, R.drawable.ic_settings_device),
-            SettingsEntry(R.string.host_cap_title, SettingsDestination.HOST_CAPABILITIES, R.drawable.ic_settings_device),
-            SettingsEntry(R.string.remote_ctrl_title, SettingsDestination.REMOTE_CONTROL, R.drawable.ic_settings_mcp),
+            SettingsEntry(R.string.host_cap_title, SettingsDestination.HOST_CAPABILITIES, R.drawable.ic_settings_workspace),
+            SettingsEntry(R.string.remote_ctrl_title, SettingsDestination.REMOTE_CONTROL, R.drawable.ic_settings_remote),
             SettingsEntry(R.string.floating_progress_title, SettingsDestination.FLOATING_PROGRESS, R.drawable.ic_settings_overlay),
             SettingsEntry(R.string.background_title, SettingsDestination.BACKGROUND, R.drawable.ic_settings_background)), navigate, summaries)
     }

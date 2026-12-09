@@ -86,7 +86,7 @@ internal fun AppearanceSettingsScreen(back: () -> Unit) {
                     TextButton(onClick = choices.reload, enabled = enabled && !choices.loading) { Text(strings.get(R.string.chat_provider_reload)) }
                 }
             }
-            if (!choices.loading && choices.themes.isEmpty()) {
+            if (!choices.loading && !choices.failed && choices.themes.isEmpty()) {
                 Text(
                     strings.get(R.string.plugin_theme_empty),
                     Modifier.fillMaxWidth().padding(tokens.pageInset),
@@ -150,7 +150,12 @@ internal fun ThemeChatPreview() {
                 }
             }
             Text(strings.get(R.string.settings_preview_reply), color = tokens.assistantText)
-            Surface(color = colors.errorContainer, contentColor = colors.onErrorContainer, shape = tokens.statusShape) {
+            if (tokens.hyper) WithSafeSquircle {
+                Box(Modifier.squircleSurface(color = colors.errorContainer, cornerRadius = 14.dp)) {
+                    Text(strings.get(R.string.settings_preview_warning), Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.bodySmall, color = colors.onErrorContainer)
+                }
+            } else Surface(color = colors.errorContainer, contentColor = colors.onErrorContainer, shape = tokens.statusShape) {
                 Text(strings.get(R.string.settings_preview_warning), Modifier.padding(horizontal = 10.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall)
             }
             if (tokens.hyper) {

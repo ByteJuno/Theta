@@ -1,5 +1,11 @@
 package io.github.bytejuno.thetacore.chat
 
+import top.yukonga.miuix.kmp.squircle.squircleSurface
+import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -33,20 +39,18 @@ import io.github.bytejuno.thetacore.chat.markdown.markdownCodeChunks
 internal fun ChatCodeBlockCard(block: MarkdownBlock.Code) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
+    val tokens = LocalThetaThemeTokens.current
+    val isDark = colors.surface.luminance() < 0.5f
+    val copySource = remember { MutableInteractionSource() }
     val context = LocalContext.current
     var copied by remember(block.text) { mutableStateOf(false) }
     val copyLabel = strings.get(R.string.markdown_copy_code)
     val copyFailed = strings.get(R.string.markdown_copy_failed)
     val chunks = remember(block.text) { markdownCodeChunks(block.text) }
-    Surface(
-        Modifier.fillMaxWidth(),
-        color = colors.surfaceContainerLow,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(0.7.dp, colors.outlineVariant.copy(alpha = 0.45f)),
-    ) {
+    val content: @Composable () -> Unit = {
         Column {
             Row(
-                Modifier.fillMaxWidth().height(36.dp).background(colors.surfaceContainerHigh.copy(alpha = 0.55f))
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).background(colors.surfaceContainerHigh.copy(alpha = 0.55f))
                     .padding(horizontal = 12.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -63,13 +67,15 @@ internal fun ChatCodeBlockCard(block: MarkdownBlock.Code) {
                     Text(
                         strings.get(if (copied) R.string.markdown_copied else R.string.markdown_copy_code),
                         style = MaterialTheme.typography.labelSmall, color = colors.primary,
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) {
+                        modifier = Modifier.hyperPressScale(true, copySource).clip(RoundedCornerShape(8.dp))
+                            .clickable(role = Role.Button, interactionSource = copySource,
+                                indication = if (tokens.hyper) null else ripple()) {
                             copied = runCatching {
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 clipboard.setPrimaryClip(ClipData.newPlainText(copyLabel, block.text))
                             }.isSuccess
                             if (!copied) Toast.makeText(context, copyFailed, Toast.LENGTH_SHORT).show()
-                        }.padding(horizontal = 8.dp, vertical = 4.dp),
+                        }.sizeIn(minWidth = 48.dp, minHeight = 44.dp).padding(horizontal = 8.dp, vertical = 14.dp),
                     )
                 }
             }
@@ -81,4 +87,15 @@ internal fun ChatCodeBlockCard(block: MarkdownBlock.Code) {
             }
         }
     }
+    if (tokens.hyper) {
+        WithSafeSquircle {
+            Box(Modifier.fillMaxWidth().squircleSurface(
+                color = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest,
+                cornerRadius = 16.dp)) { content() }
+        }
+    } else Surface(Modifier.fillMaxWidth(),
+        color = if (isDark) colors.surfaceContainer else colors.surfaceContainerLowest,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(0.7.dp, colors.outlineVariant.copy(alpha = if (isDark) 0.36f else 0.5f))) { content() }
+
 }

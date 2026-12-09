@@ -36,7 +36,7 @@ internal fun ChatSessionMenu(entry: SessionPreview, enabled: Boolean, actions: C
             DropdownMenuItem(text = { Text(strings.get(if (entry.pinned) R.string.session_unpin else R.string.session_pin)) },
                 onClick = { expanded = false; actions.pinSession(entry.sessionId, !entry.pinned) })
             DropdownMenuItem(text = { Text(strings.get(R.string.session_export)) }, onClick = { expanded = false; actions.exportSession(entry.sessionId) })
-            DropdownMenuItem(text = { Text(strings.get(R.string.chat_delete_session)) }, onClick = { expanded = false; delete() })
+            DropdownMenuItem(text = { Text(strings.get(R.string.chat_delete_session), color = MaterialTheme.colorScheme.error) }, onClick = { expanded = false; delete() })
         }
     }
     if (renaming) SessionRenameDialog(entry, enabled, { renaming = false }) { title ->
@@ -63,7 +63,7 @@ internal fun SessionRenameDialog(entry: SessionPreview, enabled: Boolean, dismis
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ThetaTextField(text, { if (it.length <= SESSION_TITLE_LIMIT * 2) text = it },
                 modifier = Modifier.fillMaxWidth(), label = { Text(strings.get(R.string.session_title)) },
-                singleLine = true, isError = !valid,
+                singleLine = true, isError = text.isNotEmpty() && !valid,
                 supportingText = { Text(strings.get(R.string.session_title_hint, SESSION_TITLE_LIMIT)) })
             TextButton(enabled = enabled, onClick = { save(null) }) { Text(strings.get(R.string.session_title_reset)) }
         }

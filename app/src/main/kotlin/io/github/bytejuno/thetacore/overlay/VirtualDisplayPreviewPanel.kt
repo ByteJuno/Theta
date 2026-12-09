@@ -1,5 +1,11 @@
 package io.github.bytejuno.thetacore.overlay
 
+import android.view.Gravity
+import android.graphics.drawable.RippleDrawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.Color
+import android.content.res.Configuration
+import android.content.res.ColorStateList
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -20,6 +26,7 @@ import kotlinx.coroutines.*
 internal class VirtualDisplayPreviewPanel(context: Context) : LinearLayout(context) {
     private val runtime = VirtualDisplayRuntime.get(context)
     private val image = ImageView(context).apply {
+        visibility = View.GONE
         scaleType = ImageView.ScaleType.FIT_CENTER
         contentDescription = context.getString(R.string.virtual_preview_label)
     }
@@ -30,7 +37,27 @@ internal class VirtualDisplayPreviewPanel(context: Context) : LinearLayout(conte
         setTextColor(if (dark) android.graphics.Color.rgb(237, 237, 244) else android.graphics.Color.rgb(24, 27, 36))
     }
     internal val takeover = Button(context).apply {
-        text = context.getString(R.string.virtual_takeover); isAllCaps = false; minHeight = context.dp(48)
+        val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        text = context.getString(R.string.virtual_takeover)
+        isAllCaps = false
+        minHeight = context.dp(48)
+        minimumHeight = context.dp(48)
+        gravity = Gravity.CENTER
+        stateListAnimator = null
+        elevation = 0f
+        setPadding(context.dp(16), 0, context.dp(16), 0)
+        val foreground = if (dark) Color.rgb(224, 228, 240) else Color.rgb(42, 48, 62)
+        setTextColor(ColorStateList(
+            arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
+            intArrayOf(Color.argb(97, Color.red(foreground), Color.green(foreground), Color.blue(foreground)), foreground),
+        ))
+        val content = GradientDrawable().apply {
+            cornerRadius = context.dp(24).toFloat()
+            setColor(if (dark) Color.rgb(50, 54, 66) else Color.rgb(236, 239, 247))
+        }
+        val mask = GradientDrawable().apply { cornerRadius = context.dp(24).toFloat(); setColor(Color.WHITE) }
+        background = RippleDrawable(ColorStateList.valueOf(
+            if (dark) Color.argb(48, 255, 255, 255) else Color.argb(32, 24, 32, 54)), content, mask)
     }
     private var bitmap: Bitmap? = null
     private var scope: CoroutineScope? = null
@@ -47,8 +74,8 @@ internal class VirtualDisplayPreviewPanel(context: Context) : LinearLayout(conte
         orientation = VERTICAL
         setPadding(context.dp(12), context.dp(8), context.dp(12), context.dp(8))
         addView(image, LayoutParams(LayoutParams.MATCH_PARENT, context.dp(180)))
-        addView(notice, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        addView(takeover, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        addView(notice, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = context.dp(8) })
+        addView(takeover, LayoutParams(LayoutParams.MATCH_PARENT, context.dp(48)).apply { topMargin = context.dp(8) })
         takeover.setOnClickListener {
             val expected = state
             if (!busy && expected.executionId == runId) {
@@ -100,6 +127,7 @@ internal class VirtualDisplayPreviewPanel(context: Context) : LinearLayout(conte
             }
             BitmapFactory.decodeByteArray(it.jpeg, 0, it.jpeg.size, options)
         }
+        image.visibility = if (next == null) View.GONE else View.VISIBLE
         if (next == null) image.setImageDrawable(null) else image.setImageBitmap(next)
         val previous = bitmap
         bitmap = next

@@ -1,5 +1,14 @@
 package io.github.bytejuno.thetacore.chat
 
+import top.yukonga.miuix.kmp.squircle.squircleSurface
+import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -30,6 +39,8 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
     val working = calls.any { state.records[it.binding.callId]?.state?.terminal != true }
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
+    val tokens = LocalThetaThemeTokens.current
+    val isDark = colors.surface.luminance() < 0.5f
     var expanded by rememberSaveable(state.sessionId, state.messageOffset + indices.first()) { mutableStateOf(false) }
     val summary = when {
         working -> strings.get(R.string.chat_shell_working, parts.size)
@@ -39,16 +50,31 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
     ChatAssistantBody {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (showAssistantLabel) ChatAssistantLabel(snapshot.models.catalog.model(snapshot.models.catalog.bindings.activeChatModelRef)?.label)
-            Surface(onClick = { expanded = !expanded }, color = colors.surfaceContainerLow,
-                shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().semantics {
-                    stateDescription = strings.get(if (expanded) R.string.chat_collapse else R.string.chat_expand)
-                }) {
+            val content: @Composable () -> Unit = {
                 Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ThinkingPulse(working)
                     Text(summary, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
                     ThetaExpandChevron(expanded, Modifier.size(16.dp))
                 }
+            }
+            val cardModifier = Modifier.fillMaxWidth().semantics {
+                stateDescription = strings.get(if (expanded) R.string.chat_collapse else R.string.chat_expand)
+            }
+            if (tokens.hyper) {
+                val source = remember { MutableInteractionSource() }
+                WithSafeSquircle {
+                    Box(cardModifier.hyperPressScale(true, source)
+                        .squircleSurface(color = tokens.capsuleContainer, cornerRadius = tokens.cardCorner)
+                        .clickable(role = Role.Button, interactionSource = source, indication = null) { expanded = !expanded }) {
+                        content()
+                    }
+                }
+            } else {
+                val container = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest
+                Surface(onClick = { expanded = !expanded }, color = container,
+                    border = BorderStroke(0.7.dp, colors.outlineVariant.copy(alpha = if (isDark) 0.36f else 0.5f)),
+                    shape = RoundedCornerShape(16.dp), modifier = cardModifier) { content() }
             }
             ThetaExpandable(expanded) {
                 Column(Modifier.padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -11,7 +11,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -32,15 +31,14 @@ internal fun ChatSessionRow(entry: SessionPreview, title: String, selected: Bool
     val groupName = if (showGroupName) groups.find { it.id == entry.groupId }?.name else null
     val subtitle = sessionDisambiguationSubtitle(entry, title, groupName, duplicateTitle)
     if (tokens.hyper) {
-        val isDark = colors.surface.luminance() < 0.5f
-        val selectedBg = if (isDark) colors.surfaceContainerHigh else colors.surfaceContainerLowest
+        val selectedBg = colors.primaryContainer.copy(alpha = 0.65f)
         val source = remember { MutableInteractionSource() }
         WithSafeSquircle {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .hyperPressScale(enabled, source)
-                    .squircleSurface(color = if (selected) selectedBg else colors.surfaceContainerLow, cornerRadius = 14.dp)
+                    .squircleSurface(color = if (selected) selectedBg else Color.Transparent, cornerRadius = 14.dp)
                     .selectable(
                         selected = selected,
                         enabled = enabled,

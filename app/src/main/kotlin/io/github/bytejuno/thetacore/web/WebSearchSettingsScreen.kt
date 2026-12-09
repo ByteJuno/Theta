@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.web
 
+import io.github.bytejuno.thetacore.settings.SettingsHintText
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -83,12 +84,7 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
             SearchBackend.TAVILY -> R.string.settings_web_tavily_short
         })
         if (!loading && !unreadable) {
-            Text(
-                strings.get(R.string.web_active_label, activeBackendName),
-                Modifier.padding(horizontal = 6.dp),
-                style = MaterialTheme.typography.labelLarge,
-                color = colors.primary,
-            )
+            SettingsHintText(strings.get(R.string.web_active_label, activeBackendName))
         }
         if (unreadable) {
             SettingsCard {
@@ -133,7 +129,6 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
                     onValueChange = { if (it.length <= 8192) endpoint = it },
                     enabled = !busy && !loading,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
                     label = { Text(strings.get(R.string.web_endpoint)) },
                     supportingText = {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -148,7 +143,6 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
                     onValueChange = { if (it.length <= 4096) key = it },
                     enabled = !busy && !loading,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
                     label = { Text(strings.get(R.string.web_key)) },
                     visualTransformation = PasswordVisualTransformation(),
                     supportingText = {
@@ -181,12 +175,7 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
                 }
             }
         }
-        Text(
-            strings.get(R.string.web_notice),
-            Modifier.padding(horizontal = 6.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.onSurfaceVariant,
-        )
+        SettingsHintText(strings.get(R.string.web_notice))
     }
     if (confirmReplace || confirmClear) ThetaConfirmDialog(
         title = strings.get(if (confirmClear) R.string.web_restore_default else R.string.web_replace),

@@ -1,9 +1,13 @@
 package io.github.bytejuno.thetacore.ui.plugins
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import androidx.compose.ui.text.style.TextOverflow
+import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -63,7 +67,7 @@ internal fun DataPackages(
                     onClick = { onToggleData(plugin) }) {
                     Text(if (plugin.state.enabled) strings.get(R.string.disable_data) else strings.get(R.string.enable_data))
                 }
-                TextButton(onClick = { onUninstallData(plugin) }) {
+                TextButton(onClick = { onUninstallData(plugin) }, colors = ButtonDefaults.textButtonColors(contentColor = colors.error)) {
                     Text(if (plugin.state.pendingDelete) strings.get(R.string.retry_data_uninstall) else strings.get(R.string.uninstall_data))
                 }
             }
@@ -106,9 +110,10 @@ internal fun CodePackages(
             ) {
                 TextButton(
                     onClick = { onToggle(plugin) },
+                    modifier = Modifier.weight(1f, fill = false),
                     colors = actionColors,
                     enabled = !plugin.busy && !plugin.pendingDelete,
-                ) { Text(strings.get(R.string.toggle_plugin, if (plugin.enabled) strings.get(R.string.disable) else strings.get(R.string.enable), plugin.manifest.name)) }
+                ) { Text(strings.get(R.string.toggle_plugin, if (plugin.enabled) strings.get(R.string.disable) else strings.get(R.string.enable), plugin.manifest.name), maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 Box {
                     IconButton(
                         onClick = { moreMenu = true },
@@ -125,7 +130,7 @@ internal fun CodePackages(
                     ) {
                         if (plugin.canRollback) {
                             DropdownMenuItem(
-                                text = { Text(strings.get(R.string.rollback_plugin_named, plugin.manifest.name)) },
+                                text = { Text(strings.get(R.string.rollback_plugin_named, plugin.manifest.name), maxLines = 2, overflow = TextOverflow.Ellipsis) },
                                 onClick = { moreMenu = false; onRollback(plugin) },
                             )
                         }
@@ -148,7 +153,7 @@ internal fun CodePackages(
             entries.forEachIndexed { index, entry -> HostEntryState(entry, index) }
             val registered = plugin.registeredTools
             val toolPairs = if (registered.size == plugin.tools.size) registered else plugin.tools.map { "" to it }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 toolPairs.forEachIndexed { index, (toolId, tool) ->
                     // Never call Tool.id/spec (or any plugin getter) on Main; toolId is captured by the host during registration.
                     val label = toolId.takeIf { it.isNotBlank() } ?: strings.get(R.string.invoke_tool, index + 1)
@@ -161,11 +166,16 @@ internal fun CodePackages(
                 }
             }
             plugin.pages.forEach { page ->
-                Text(
-                    text = page.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onOpen(page) }.padding(vertical = LocalThetaThemeTokens.current.contentGap),
-                )
+                SettingsCardDivider(insetStart = 0.dp)
+                val tokens = LocalThetaThemeTokens.current
+                val source = remember { MutableInteractionSource() }
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).hyperPressScale(true, source)
+                    .clickable(interactionSource = source, indication = if (tokens.hyper) null else LocalIndication.current) { onOpen(page) }
+                    .padding(vertical = tokens.contentGap),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(page.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    Icon(painterResource(R.drawable.ic_settings_chevron), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }

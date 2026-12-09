@@ -1,5 +1,9 @@
 package io.github.bytejuno.thetacore.chat
 
+import top.yukonga.miuix.kmp.squircle.squircleSurface
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.AnimatedContent
 import io.github.bytejuno.thetacore.ui.theme.*
 import androidx.compose.foundation.clickable
@@ -130,7 +134,7 @@ internal fun ChatComposerContent(
                         colors = IconButtonDefaults.filledIconButtonColors(
                             containerColor = colors.primary,
                             contentColor = colors.onPrimary,
-                            disabledContainerColor = colors.surfaceContainerHigh,
+                            disabledContainerColor = colors.surfaceContainerHighest,
                             disabledContentColor = colors.onSurfaceVariant.copy(alpha = 0.5f),
                         ),
                         modifier = Modifier.size(composerButtonSize).hyperPressScale(send, sendSource).semantics { contentDescription = strings.get(R.string.chat_send) },
@@ -184,8 +188,8 @@ internal fun ChatComposerContent(
             }
             io.github.bytejuno.thetacore.voice.DictationFeedback(dictation)
             snapshot.pluginNotice?.let { noticeText ->
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
+                ComposerPanel(
+                    corner = 14.dp,
                     color = colors.secondaryContainer,
                     modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
                 ) {
@@ -200,7 +204,15 @@ internal fun ChatComposerContent(
                             color = colors.onSecondaryContainer,
                             modifier = Modifier.weight(1f),
                         )
-                        TextButton(onClick = actions.dismissPluginNotice) {
+                        val dismissSource = remember { MutableInteractionSource() }
+                        if (tokens.hyper) {
+                            Box(Modifier.heightIn(min = 48.dp).hyperPressScale(true, dismissSource)
+                                .clickable(role = Role.Button, interactionSource = dismissSource, indication = null,
+                                    onClick = actions.dismissPluginNotice).padding(horizontal = 12.dp),
+                                contentAlignment = Alignment.Center) {
+                                Text(strings.get(R.string.chat_close), color = colors.onSecondaryContainer)
+                            }
+                        } else TextButton(onClick = actions.dismissPluginNotice) {
                             Text(strings.get(R.string.chat_close))
                         }
                     }
@@ -210,10 +222,9 @@ internal fun ChatComposerContent(
                 matchSlashSuggestions(draft.text, snapshot.slashCommands)
             }
             if (edit && slashSuggestions.isNotEmpty()) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
+                ComposerPanel(
+                    corner = 16.dp,
                     color = colors.surfaceContainerHigh,
-                    tonalElevation = 2.dp,
                     modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
                 ) {
                     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
@@ -227,12 +238,15 @@ internal fun ChatComposerContent(
                             val labelText = cmd.usageHint?.takeIf { it.isNotBlank() }?.let { hint ->
                                 strings.get(R.string.sdk_v2_slash_command_usage, cmd.name, hint)
                             } ?: strings.get(R.string.sdk_v2_slash_command_prefix, cmd.name)
+                            val source = remember { MutableInteractionSource() }
                             Column(
                                 Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
+                                    .fillMaxWidth().heightIn(min = 48.dp)
+                                    .hyperPressScale(true, source)
+                                    .clickable(role = Role.Button, interactionSource = source,
+                                        indication = if (tokens.hyper) null else ripple()) {
                                         if (cmd.usageHint.isNullOrBlank()) {
-                                            actions.runSlashCommand(cmd, "")
+                                            actions.runSlashCommand(cmd, String())
                                         } else {
                                             actions.edit(buildSlashDraftText(cmd))
                                         }
@@ -262,7 +276,21 @@ internal fun ChatComposerContent(
                 ) {
                     items(visiblePluginActions, key = { it.key }) { bound ->
                         val pluginAction = bound.action
-                        AssistChip(
+                        if (tokens.hyper) {
+                            val source = remember { MutableInteractionSource() }
+                            WithSafeSquircle {
+                                Row(Modifier.heightIn(min = 48.dp).hyperPressScale(true, source)
+                                    .squircleSurface(color = tokens.capsuleContainer, cornerRadius = 12.dp)
+                                    .clickable(role = Role.Button, interactionSource = source, indication = null) {
+                                        runCatching { pluginAction.onClick(actionContext) }
+                                    }.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    pluginAction.Icon()
+                                    Text(pluginAction.label, color = tokens.onCapsule)
+                                }
+                            }
+                        } else AssistChip(
                             onClick = { runCatching { pluginAction.onClick(actionContext) } },
                             label = { Text(pluginAction.label) },
                             leadingIcon = { pluginAction.Icon() },
@@ -311,4 +339,13 @@ internal fun ChatComposerContent(
                 }
             }
         }
+}
+
+@Composable
+private fun ComposerPanel(color: Color, corner: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    if (LocalThetaThemeTokens.current.hyper) {
+        WithSafeSquircle {
+            Box(modifier.squircleSurface(color = color, cornerRadius = corner)) { content() }
+        }
+    } else Surface(modifier = modifier, shape = RoundedCornerShape(corner), color = color) { content() }
 }

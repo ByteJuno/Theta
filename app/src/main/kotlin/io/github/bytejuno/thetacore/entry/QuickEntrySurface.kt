@@ -38,14 +38,14 @@ internal fun QuickEntrySurface(
         chatComposerAvailability(snapshot.chat, snapshot.models.saving || snapshot.persona.busy, snapshot.draft).edit &&
         snapshot.draft.images.size < MAX_USER_IMAGES_PER_MESSAGE
     val captureLabel = strings.get(if (controls.capturing) R.string.quick_capturing else R.string.quick_capture)
-    Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 12.dp)) {
+    Column(Modifier.fillMaxSize().imePadding().navigationBarsPadding().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onClick = controls.expand, enabled = !controls.capturing && !controls.receiving && !snapshot.draft.importing) { Text(strings.get(R.string.quick_expand)) }
             TextButton(onClick = controls.close, enabled = !controls.capturing) { Text(strings.get(R.string.chat_close)) }
         }
         if (tokens.hyper) {
             val isDark = colors.surface.luminance() < 0.5f
-            val bg = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest
+            val bg = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerHigh
             val source = remember { MutableInteractionSource() }
             WithSafeSquircle {
                 Box(
@@ -53,7 +53,7 @@ internal fun QuickEntrySurface(
                         .hyperPressScale(canCapture, source)
                         .squircleSurface(color = if (canCapture) bg else bg.copy(alpha = 0.55f), cornerRadius = 14.dp)
                         .clickable(enabled = canCapture, role = Role.Button, interactionSource = source, indication = null, onClick = controls.capture)
-                        .heightIn(min = 40.dp)
+                        .heightIn(min = 48.dp)
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -66,7 +66,7 @@ internal fun QuickEntrySurface(
         }
         // Feedback belongs in the scrollable reading area, leaving the composer usable with IME/large text.
         ChatReadingFlow(if (controls.message != null) snapshot.copy(chat = snapshot.chat.copy(notice = controls.message)) else snapshot, actions,
-            entryFeedback = controls.retry?.let { retry -> { FlowRow {
+            entryFeedback = controls.retry?.let { retry -> { FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = retry) { Text(strings.get(R.string.quick_share_retry)) }
                 TextButton(onClick = controls.close) { Text(strings.get(R.string.quick_share_dismiss)) }
             } } })

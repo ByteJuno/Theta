@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -28,9 +31,12 @@ internal fun AnthropicModelOptions(model: EnabledModel, enabled: Boolean, change
             if (input.isEmpty() || input.toIntOrNull()?.let { it > 0 } == true)
                 change(model.copy(parameters = anthropicParameters(model.parameters, maxTokens = input.toIntOrNull())))
         }, enabled = enabled, isError = invalid, modifier = Modifier.fillMaxWidth(),
+            singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             label = { Text(strings.get(R.string.anthropic_max_tokens)) },
-            supportingText = { Text(strings.get(if (invalid) R.string.anthropic_tokens_invalid else R.string.anthropic_tokens_hint)) })
-        Text(strings.get(R.string.anthropic_effort))
+            supportingText = { Text(strings.get(if (invalid) R.string.anthropic_tokens_invalid else R.string.anthropic_tokens_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (invalid) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) })
+        Text(strings.get(R.string.anthropic_effort), style = MaterialTheme.typography.titleSmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             AnthropicEffort.entries.forEach { choice ->
                 val effort = choice.wire; val label = choice.label
@@ -39,6 +45,7 @@ internal fun AnthropicModelOptions(model: EnabledModel, enabled: Boolean, change
                     strings.get(label), enabled = enabled)
             }
         }
-        Text(strings.get(R.string.anthropic_effort_hint))
+        Text(strings.get(R.string.anthropic_effort_hint), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

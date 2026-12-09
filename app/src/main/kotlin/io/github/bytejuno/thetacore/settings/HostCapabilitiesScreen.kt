@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.settings
 
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -7,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -118,8 +118,9 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )
-                OutlinedTextField(
+                ThetaTextField(
                     value = customWorkspaceInput,
+                    isError = workspaceError != null,
                     onValueChange = { customWorkspaceInput = it; workspaceError = null },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
@@ -211,7 +212,7 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
                 }
             } else {
                 Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
+                    ThetaTextField(
                         value = prootPathInput,
                         onValueChange = { prootPathInput = it; prootError = null },
                         modifier = Modifier.fillMaxWidth(),
@@ -221,7 +222,7 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
                         label = { Text(strings.get(R.string.host_cap_proot_path_label)) },
                     )
                     prootError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         ThetaSecondaryButton(enabled = linuxControlsEnabled && prootPathInput.isNotBlank(), onClick = {
                             prootError = null
                             runLinuxAction(onError = { prootError = it }) {
@@ -249,7 +250,7 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
                 if (prootDownloadOpen) {
                     SettingsCardDivider(insetStart = 0.dp)
                     Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedTextField(
+                        ThetaTextField(
                             value = prootDownloadUrl,
                             onValueChange = { prootDownloadUrl = it },
                             modifier = Modifier.fillMaxWidth(),
@@ -257,7 +258,7 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
                             enabled = linuxControlsEnabled,
                             label = { Text(strings.get(R.string.host_cap_proot_download_url)) },
                         )
-                        OutlinedTextField(
+                        ThetaTextField(
                             value = prootSha256,
                             onValueChange = { prootSha256 = it },
                             modifier = Modifier.fillMaxWidth(),
@@ -309,7 +310,7 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
             )
             SettingsCardDivider(insetStart = 0.dp)
             Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (customArchiveOpen) OutlinedTextField(
+                if (customArchiveOpen) ThetaTextField(
                     value = archiveUrlInput,
                     onValueChange = { archiveUrlInput = it },
                     modifier = Modifier.fillMaxWidth(),
@@ -326,7 +327,7 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
                 (linuxActionError ?: linuxState.lastError)?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ThetaPrimaryButton(
                         enabled = linuxControlsEnabled && !linuxState.recoverySuspended &&
                             (!customArchiveOpen || archiveUrlInput.isNotBlank()),

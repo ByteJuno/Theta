@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.settings
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -12,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -86,6 +88,7 @@ internal fun Md3SwitchRow(
                 indication = LocalIndication.current,
                 onValueChange = onCheckedChange,
             )
+            .then(switchModifier)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -97,7 +100,7 @@ internal fun Md3SwitchRow(
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = if (enabled) colors.onSurfaceVariant else colors.disabledContentColor)
             }
         }
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled, modifier = switchModifier)
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 
@@ -107,6 +110,7 @@ internal fun Md3Link(
     summary: String?,
     icon: Int? = null,
     enabled: Boolean = true,
+    leadingContent: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -121,11 +125,13 @@ internal fun Md3Link(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) {
+        if (leadingContent != null) {
+            Box(if (enabled) Modifier else Modifier.alpha(0.45f)) { leadingContent() }
+        } else if (icon != null) {
             val isDark = colors.surface.luminance() < 0.5f
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = colors.primaryContainer.copy(alpha = if (isDark) 0.38f else 0.58f),
+                color = colors.primaryContainer.copy(alpha = if (!enabled) 0.12f else if (isDark) 0.38f else 0.58f),
                 modifier = Modifier.size(36.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -133,7 +139,7 @@ internal fun Md3Link(
                         painterResource(icon),
                         null,
                         Modifier.size(19.dp),
-                        tint = if (isDark) colors.primary else colors.onPrimaryContainer,
+                        tint = if (!enabled) colors.disabledContentColor else if (isDark) colors.primary else colors.onPrimaryContainer,
                     )
                 }
             }
@@ -147,14 +153,12 @@ internal fun Md3Link(
                 color = if (enabled) colors.onSurfaceVariant else colors.disabledContentColor,
             )
         }
-        if (enabled) {
-            Icon(
-                painterResource(R.drawable.ic_settings_chevron),
-                null,
-                Modifier.size(16.dp),
-                tint = colors.onSurfaceVariant.copy(alpha = 0.7f),
-            )
-        }
+        Icon(
+            painterResource(R.drawable.ic_settings_chevron),
+            null,
+            Modifier.size(16.dp),
+            tint = if (enabled) colors.onSurfaceVariant.copy(alpha = 0.7f) else colors.disabledContentColor,
+        )
     }
 }
 
@@ -167,12 +171,17 @@ internal fun md3SettingsItemShape(index: Int, size: Int): RoundedCornerShape = R
 
 @Composable
 internal fun Md3ItemGroup(size: Int, item: @Composable (Int) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val isDark = colors.surface.luminance() < 0.5f
+    val container = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         repeat(size) { index ->
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = md3SettingsItemShape(index, size),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = container,
+                contentColor = contentColorFor(container),
+                border = BorderStroke(0.6.dp, colors.outlineVariant.copy(alpha = if (isDark) 0.34f else 0.44f)),
             ) { item(index) }
         }
     }
@@ -180,10 +189,15 @@ internal fun Md3ItemGroup(size: Int, item: @Composable (Int) -> Unit) {
 
 @Composable
 internal fun Md3SettingsCard(content: @Composable ColumnScope.() -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val isDark = colors.surface.luminance() < 0.5f
+    val container = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        color = container,
+        contentColor = contentColorFor(container),
+        border = BorderStroke(0.6.dp, colors.outlineVariant.copy(alpha = if (isDark) 0.34f else 0.44f)),
     ) { Column(content = content) }
 }
 
@@ -205,11 +219,11 @@ internal fun Md3EmptyStateCard(
         ) {
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = colors.primaryContainer.copy(alpha = 0.55f),
+                color = colors.primaryContainer,
                 modifier = Modifier.size(48.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(painterResource(icon), null, Modifier.size(24.dp), tint = colors.primary)
+                    Icon(painterResource(icon), null, Modifier.size(24.dp), tint = colors.onPrimaryContainer)
                 }
             }
             Text(title, style = MaterialTheme.typography.titleMedium)
@@ -244,9 +258,9 @@ internal fun Md3HintText(text: String) {
 }
 
 @Composable
-internal fun Md3CardDivider(insetStart: Dp) {
+internal fun Md3CardDivider(insetStart: Dp, insetEnd: Dp = if (insetStart == 0.dp) 0.dp else 16.dp) {
     val colors = MaterialTheme.colorScheme
-    HorizontalDivider(Modifier.padding(start = insetStart, end = 16.dp), thickness = .5.dp,
+    HorizontalDivider(Modifier.padding(start = insetStart, end = insetEnd), thickness = .5.dp,
         color = colors.outlineVariant.copy(alpha = if (colors.surface.luminance() < .5f) .45f else .5f))
 }
 

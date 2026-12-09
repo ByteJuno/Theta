@@ -1,5 +1,13 @@
 package io.github.bytejuno.thetacore.chat
 
+import top.yukonga.miuix.kmp.squircle.squircleSurface
+import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -74,6 +82,7 @@ internal fun UserChatImage(blob: BlobRef, sessionId: String?, load: suspend (Str
     bitmap?.let { image ->
         Image(image.asImageBitmap(), strings.get(R.string.chat_image_user_description),
             modifier = Modifier.sizeIn(maxWidth = 200.dp, maxHeight = 160.dp).aspectRatio(image.width.toFloat() / image.height)
+                .clip(RoundedCornerShape(8.dp))
                 .clickable(onClickLabel = strings.get(R.string.chat_preview_image)) { preview = true }, contentScale = ContentScale.Fit)
         if (preview) ThetaDialog(
             onDismissRequest = { preview = false },
@@ -95,34 +104,48 @@ internal fun PendingImagePreview(item: PendingUserImage, enabled: Boolean, compa
     LaunchedEffect(item.localId) {
         bitmap = withContext(Dispatchers.IO) { runCatching { decodeImage(item.bytes) }.getOrNull() }
     }
+    val removeSource = remember { MutableInteractionSource() }
     if (compact) {
-        OutlinedCard {
+        DraftImageSurface {
             Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(48.dp)) {
                     bitmap?.let { image ->
                         Image(image.asImageBitmap(), strings.get(R.string.chat_image_user_description),
-                            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop)
                     }
                 }
-                IconButton(onClick = onRemove, enabled = enabled) {
+                IconButton(onClick = onRemove, enabled = enabled, interactionSource = removeSource,
+                    modifier = Modifier.size(48.dp).hyperPressScale(enabled, removeSource)) {
                     Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.chat_image_remove))
                 }
             }
         }
-    } else OutlinedCard(Modifier.width(96.dp)) {
+    } else DraftImageSurface(Modifier.width(96.dp)) {
         Column(Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             bitmap?.let { image ->
                 Image(
                     image.asImageBitmap(),
                     contentDescription = strings.get(R.string.chat_image_user_description),
-                    modifier = Modifier.fillMaxWidth().height(72.dp),
+                    modifier = Modifier.fillMaxWidth().height(72.dp).clip(RoundedCornerShape(8.dp)),
                     contentScale = ContentScale.Crop,
                 )
             }
-            TextButton(onClick = onRemove, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+            TextButton(onClick = onRemove, enabled = enabled, interactionSource = removeSource,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).hyperPressScale(enabled, removeSource)) {
                 Text(strings.get(R.string.chat_image_remove))
             }
         }
     }
 }
 
+
+@Composable
+private fun DraftImageSurface(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    if (LocalThetaThemeTokens.current.hyper) {
+        WithSafeSquircle {
+            Box(modifier.squircleSurface(color = colors.surfaceContainerHigh, cornerRadius = 12.dp)) { content() }
+        }
+    } else Surface(modifier = modifier, shape = RoundedCornerShape(12.dp), color = colors.surfaceContainerHigh,
+        border = BorderStroke(0.7.dp, colors.outlineVariant.copy(alpha = 0.5f))) { content() }
+}

@@ -10,13 +10,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
@@ -37,6 +37,8 @@ import top.yukonga.miuix.kmp.basic.Button as MiuixButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
 import top.yukonga.miuix.kmp.basic.Checkbox as MiuixCheckbox
 import top.yukonga.miuix.kmp.basic.CheckboxDefaults as MiuixCheckboxDefaults
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator as MiuixCircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator as MiuixInfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator as MiuixLinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults as MiuixProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.RadioButton as MiuixRadioButton
@@ -105,6 +107,7 @@ internal fun ThetaSwitch(
         Box(
             modifier = modifier
                 .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                .hyperPressScale(enabled, source)
                 .toggleable(
                     value = checked,
                     interactionSource = source,
@@ -168,6 +171,7 @@ internal fun ThetaCheckbox(
         Box(
             modifier = modifier
                 .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                .hyperPressScale(enabled, source)
                 .toggleable(
                     value = checked,
                     interactionSource = source,
@@ -260,6 +264,40 @@ internal fun ThetaSlider(
 }
 
 @Composable
+internal fun ThetaCircularProgress(
+    modifier: Modifier = Modifier,
+    size: Dp = 20.dp,
+    strokeWidth: Dp = 2.dp,
+    color: Color = MaterialTheme.colorScheme.primary,
+) {
+    if (!LocalThetaThemeTokens.current.hyper) {
+        CircularProgressIndicator(modifier = modifier.size(size), strokeWidth = strokeWidth, color = color)
+        return
+    }
+    val motionScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
+    if (motionScale == 0f) {
+        MiuixCircularProgressIndicator(
+            progress = 0.65f,
+            modifier = modifier,
+            size = size,
+            strokeWidth = strokeWidth,
+            colors = MiuixProgressIndicatorDefaults.progressIndicatorColors(
+                foregroundColor = color,
+                backgroundColor = color.copy(alpha = 0.2f),
+            ),
+        )
+    } else {
+        MiuixInfiniteProgressIndicator(
+            modifier = modifier,
+            color = color,
+            size = size,
+            strokeWidth = strokeWidth,
+            orbitingDotSize = (size * 0.2f).coerceIn(2.5.dp, 4.5.dp),
+        )
+    }
+}
+
+@Composable
 internal fun ThetaLinearProgress(
     modifier: Modifier = Modifier,
     progress: (() -> Float)? = null,
@@ -330,7 +368,7 @@ internal fun ThetaTonalButton(
     val colors = MaterialTheme.colorScheme
     if (!LocalThetaThemeTokens.current.hyper) {
         FilledTonalButton(
-            onClick = onClick, modifier = modifier, enabled = enabled, shape = CircleShape,
+            onClick = onClick, modifier = modifier, enabled = enabled, shape = RoundedCornerShape(cornerRadius),
             colors = ButtonDefaults.filledTonalButtonColors(disabledContentColor = colors.disabledContentColor),
             content = content,
         )
@@ -390,10 +428,12 @@ internal fun ThetaFilterChip(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     maxLabelWidth: Dp = Dp.Unspecified,
+    leadingIcon: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     if (!LocalThetaThemeTokens.current.hyper) {
         FilterChip(
+            leadingIcon = leadingIcon,
             selected = selected,
             onClick = onClick,
             enabled = enabled,
@@ -439,7 +479,6 @@ internal fun ThetaFilterChip(
         Box(
             modifier = modifier
                 .hyperPressScale(enabled, source)
-                .squircleSurface(color = bg, cornerRadius = 14.dp)
                 .selectable(
                     selected = selected,
                     enabled = enabled,
@@ -448,19 +487,30 @@ internal fun ThetaFilterChip(
                     indication = null,
                     onClick = onClick,
                 )
-                .heightIn(min = 40.dp)
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+                .sizeIn(minWidth = 48.dp, minHeight = 48.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                label,
-                modifier = if (maxLabelWidth != Dp.Unspecified) Modifier.widthIn(max = maxLabelWidth) else Modifier,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = fg,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                modifier = Modifier
+                    .squircleSurface(color = bg, cornerRadius = 14.dp)
+                    .heightIn(min = 40.dp)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CompositionLocalProvider(LocalContentColor provides fg) {
+                    leadingIcon?.invoke()
+                    Text(
+                        label,
+                        modifier = if (maxLabelWidth != Dp.Unspecified) Modifier.widthIn(max = maxLabelWidth) else Modifier,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = fg,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }
@@ -472,6 +522,7 @@ internal fun ThetaSegmentedTabs(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
 ) {
     val colors = MaterialTheme.colorScheme
     val count = labels.size.coerceAtLeast(1)
@@ -524,13 +575,13 @@ internal fun ThetaSegmentedTabs(
         return
     }
     val isDark = colors.surface.luminance() < 0.5f
-    val trackBg = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerHigh
+    val trackBg = if (isDark) colors.surfaceContainerLowest else colors.surfaceContainerHigh
     val activeBg = if (isDark) colors.surfaceContainerHighest else colors.surfaceContainerLowest
     WithSafeSquircle {
         BoxWithConstraints(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .padding(contentPadding)
                 .squircleSurface(color = trackBg, cornerRadius = 14.dp)
                 .padding(4.dp),
         ) {
@@ -540,53 +591,55 @@ internal fun ThetaSegmentedTabs(
                 targetValue = (itemWidth + gap) * clampedIndex,
                 animationSpec = folmeSpring(damping = 0.92f, response = 0.26f),
             )
-            Box(
-                Modifier
-                    .offset(x = indicatorOffset)
-                    .width(itemWidth)
-                    .height(40.dp)
-                    .squircleSurface(color = activeBg, cornerRadius = 11.dp),
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth().selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(gap),
-            ) {
-                labels.forEachIndexed { index, label ->
-                    val selected = clampedIndex == index
-                    val source = remember { MutableInteractionSource() }
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 40.dp)
-                            .hyperPressScale(enabled, source)
-                            .selectable(
-                                selected = selected,
-                                enabled = enabled,
-                                role = Role.Tab,
-                                interactionSource = source,
-                                indication = null,
-                                onClick = { onSelect(index) },
+            Box(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                Box(
+                    Modifier
+                        .offset(x = indicatorOffset)
+                        .width(itemWidth)
+                        .fillMaxHeight()
+                        .squircleSurface(color = activeBg, cornerRadius = 11.dp),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(gap),
+                ) {
+                    labels.forEachIndexed { index, label ->
+                        val selected = clampedIndex == index
+                        val source = remember { MutableInteractionSource() }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .hyperPressScale(enabled, source)
+                                .selectable(
+                                    selected = selected,
+                                    enabled = enabled,
+                                    role = Role.Tab,
+                                    interactionSource = source,
+                                    indication = null,
+                                    onClick = { onSelect(index) },
+                                )
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = when {
+                                    !enabled -> colors.disabledContentColor
+                                    selected -> colors.onSurface
+                                    else -> colors.onSurfaceVariant
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            label,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = when {
-                                !enabled -> colors.disabledContentColor
-                                selected -> colors.onSurface
-                                else -> colors.onSurfaceVariant
-                            },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        }
                     }
                 }
             }
         }
-    }
+}
 }
 
 @Composable
@@ -608,12 +661,13 @@ internal fun ThetaTextField(
     minLines: Int = 1,
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     shape: Shape? = null,
+    containerColor: Color? = null,
 ) {
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
     if (!tokens.hyper) {
-        val mdContainer = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest
+        val mdContainer = containerColor ?: if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
@@ -645,7 +699,7 @@ internal fun ThetaTextField(
         )
         return
     }
-    val container = if (isDark) colors.surfaceContainer else colors.surfaceContainerLow
+    val container = containerColor ?: if (isDark) colors.surfaceContainerHigh else colors.surfaceContainerLow
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
@@ -954,12 +1008,13 @@ private fun MiuixBottomSheet(
     onDismissRequest: () -> Unit, modifier: Modifier, content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val isDark = colors.surface.luminance() < 0.5f
     ThetaPageWindow {
         WithSafeSquircle {
             top.yukonga.miuix.kmp.window.WindowBottomSheet(
                 show = true,
                 modifier = modifier,
-                backgroundColor = colors.surfaceContainerLow,
+                backgroundColor = if (isDark) colors.surfaceContainer else colors.surfaceContainerLowest,
                 onDismissRequest = onDismissRequest,
             ) {
                 CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
@@ -982,7 +1037,8 @@ private fun Md3BottomSheet(
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = skipPartiallyExpanded),
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            content = content,
-        )
+        ) {
+            Column(Modifier.fillMaxWidth().imePadding(), content = content)
+        }
     }
 }

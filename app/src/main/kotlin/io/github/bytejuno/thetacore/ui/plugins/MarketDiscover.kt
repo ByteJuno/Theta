@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.ui.plugins
 
+import androidx.compose.ui.Alignment
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -71,7 +72,7 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
         (filter == null || item.type == filter) && listOf(item.name, item.id, item.author, item.summary).any { it.contains(query.trim(), true) }
     } }
     if (staging) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = tokens.pageInset)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = tokens.pageInset), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.market_downloading))
             ThetaLinearProgress(Modifier.fillMaxWidth())
             TextButton(onClick = cancel) { Text(stringResource(R.string.cancel)) }
@@ -102,7 +103,7 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
             }
         }
         if (loading) item {
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.market_loading))
                 ThetaLinearProgress(Modifier.fillMaxWidth())
             }
@@ -122,7 +123,7 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
                 )
                 Text(stringResource(resolvedFailure), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
-                    FilledTonalButton(onClick = refresh, enabled = !loading && !staging) {
+                    ThetaTonalButton(onClick = refresh, enabled = !loading && !staging) {
                         Text(stringResource(R.string.market_retry_action))
                     }
                 }
@@ -182,7 +183,8 @@ private fun MarketListing(entry: MarketPluginEntry, model: MarketReviewModel, in
     var linkFailed by remember(entry) { mutableStateOf(false) }
     PluginCard {
         Text(entry.name, style = MaterialTheme.typography.titleMedium)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             PluginBadge(stringResource(entry.type.label()))
             Text(stringResource(R.string.market_by, entry.author), style = MaterialTheme.typography.bodyMedium)
         }

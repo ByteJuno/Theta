@@ -1,5 +1,12 @@
 package io.github.bytejuno.thetacore.automation
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import io.github.bytejuno.thetacore.settings.SettingsSwitchRow
+import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaPageWindow
 import android.Manifest
 import android.content.pm.PackageManager
@@ -24,7 +31,6 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
-import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
@@ -119,7 +125,7 @@ internal fun AutomationScreen(
             Text(strings.get(it), Modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.bodySmall, color = colors.primary)
         }
         val current = book
-        if (current == null) { if (error == null) CircularProgressIndicator() }
+        if (current == null) { if (error == null) ThetaLinearProgress(Modifier.fillMaxWidth()) }
         else {
             if (current.recovered) {
                 SettingsCard {
@@ -161,10 +167,8 @@ internal fun AutomationScreen(
                                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         }
                         if (task.summary.isNotBlank()) Text(task.summary, style = MaterialTheme.typography.bodySmall)
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(strings.get(R.string.automation_enabled), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                            ThetaSwitch(task.enabled, enabled = !busy, onCheckedChange = { enabled -> mutate { runtime.tasks.enable(task.id, enabled) } })
-                        }
+                        SettingsSwitchRow(strings.get(R.string.automation_enabled), task.enabled,
+                            enabled = !busy, onCheckedChange = { enabled -> mutate { runtime.tasks.enable(task.id, enabled) } })
                         task.sessionId?.let { session ->
                             TextButton(onClick = { host.startActivity(automationSessionIntent(host, session).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }) {
                                 Text(strings.get(R.string.automation_result))
@@ -227,6 +231,7 @@ internal fun AutomationEditor(
     var showTimePicker by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
     var dstExpanded by rememberSaveable { mutableStateOf(false) }
+    val dstSource = remember { MutableInteractionSource() }
     LaunchedEffect(Unit) {
         try {
             val choices = loadChoices()
@@ -253,36 +258,40 @@ internal fun AutomationEditor(
     }
     SettingsPage(strings.get(if (task == null) R.string.automation_add else R.string.automation_edit), back, canGoBack = !busy) {
         AutomationEffectivePolicyCard(approvalMode, onOpenApproval)
-        ThetaTextField(name, { name = it.take(120) }, label = { Text(strings.get(R.string.automation_name)) }, modifier = Modifier.fillMaxWidth().testTag(AutomationUiKeys.NAME), enabled = !busy)
-        ThetaTextField(prompt, { prompt = it.take(32_000) }, label = { Text(strings.get(R.string.automation_prompt)) }, modifier = Modifier.fillMaxWidth().testTag(AutomationUiKeys.PROMPT), minLines = 3, enabled = !busy)
-        AutomationChoice(strings.get(R.string.automation_schedule), kind, ScheduleKind.entries.map { it.name to strings.get(when (it) {
-            ScheduleKind.ONCE -> R.string.automation_once
-            ScheduleKind.DAILY -> R.string.automation_daily
-            ScheduleKind.WEEKLY -> R.string.automation_weekly
-        }) }, !busy) { kind = it }
-        Text(strings.get(R.string.automation_pick_time), style = MaterialTheme.typography.labelLarge)
-        ThetaSecondaryButton(onClick = { showTimePicker = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-            Text(time)
-        }
-        if (kind == ScheduleKind.ONCE.name) {
-            Text(strings.get(R.string.automation_pick_date), style = MaterialTheme.typography.labelLarge)
-            ThetaSecondaryButton(onClick = { showDatePicker = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                Text(date)
+        SettingsCard {
+            Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                ThetaTextField(name, { name = it.take(120) }, label = { Text(strings.get(R.string.automation_name)) }, modifier = Modifier.fillMaxWidth().testTag(AutomationUiKeys.NAME), enabled = !busy)
+                ThetaTextField(prompt, { prompt = it.take(32_000) }, label = { Text(strings.get(R.string.automation_prompt)) }, modifier = Modifier.fillMaxWidth().testTag(AutomationUiKeys.PROMPT), minLines = 3, enabled = !busy)
+                AutomationChoice(strings.get(R.string.automation_schedule), kind, ScheduleKind.entries.map { it.name to strings.get(when (it) {
+                    ScheduleKind.ONCE -> R.string.automation_once
+                    ScheduleKind.DAILY -> R.string.automation_daily
+                    ScheduleKind.WEEKLY -> R.string.automation_weekly
+                }) }, !busy) { kind = it }
+                Text(strings.get(R.string.automation_pick_time), style = MaterialTheme.typography.labelLarge)
+                ThetaSecondaryButton(onClick = { showTimePicker = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                    Text(time)
+                }
+                if (kind == ScheduleKind.ONCE.name) {
+                    Text(strings.get(R.string.automation_pick_date), style = MaterialTheme.typography.labelLarge)
+                    ThetaSecondaryButton(onClick = { showDatePicker = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                        Text(date)
+                    }
+                }
+                if (kind == ScheduleKind.WEEKLY.name) AutomationChoice(strings.get(R.string.automation_weekday), weekday.toString(),
+                    automationWeekdays.mapIndexed { i, label -> (i + 1).toString() to strings.get(label) }, !busy) { weekday = it.toInt() }
+                val selectedZoneChoice = if (customZoneMode) CUSTOM_TIME_ZONE_KEY else zone
+                AutomationChoice(strings.get(R.string.automation_pick_zone), selectedZoneChoice, zoneChoices, !busy) { picked ->
+                    if (picked == CUSTOM_TIME_ZONE_KEY) {
+                        customZoneMode = true
+                    } else {
+                        customZoneMode = false
+                        zone = picked
+                    }
+                }
+                if (customZoneMode) {
+                    ThetaTextField(zone, { zone = it }, label = { Text(strings.get(R.string.automation_zone)) }, modifier = Modifier.fillMaxWidth(), enabled = !busy, singleLine = true)
+                }
             }
-        }
-        if (kind == ScheduleKind.WEEKLY.name) AutomationChoice(strings.get(R.string.automation_weekday), weekday.toString(),
-            automationWeekdays.mapIndexed { i, label -> (i + 1).toString() to strings.get(label) }, !busy) { weekday = it.toInt() }
-        val selectedZoneChoice = if (customZoneMode) CUSTOM_TIME_ZONE_KEY else zone
-        AutomationChoice(strings.get(R.string.automation_pick_zone), selectedZoneChoice, zoneChoices, !busy) { picked ->
-            if (picked == CUSTOM_TIME_ZONE_KEY) {
-                customZoneMode = true
-            } else {
-                customZoneMode = false
-                zone = picked
-            }
-        }
-        if (customZoneMode) {
-            ThetaTextField(zone, { zone = it }, label = { Text(strings.get(R.string.automation_zone)) }, modifier = Modifier.fillMaxWidth(), enabled = !busy, singleLine = true)
         }
         SettingsCard {
             Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -298,7 +307,8 @@ internal fun AutomationEditor(
                     color = colors.onSurfaceVariant,
                 )
                 Row(
-                    Modifier.fillMaxWidth().clickable { dstExpanded = !dstExpanded }.padding(vertical = 4.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).hyperPressScale(true, dstSource)
+                        .clickable(interactionSource = dstSource, indication = if (tokens.hyper) null else LocalIndication.current) { dstExpanded = !dstExpanded }.padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -319,14 +329,18 @@ internal fun AutomationEditor(
                 }
             }
         }
-        if (!loaded && !loadFailed) CircularProgressIndicator()
+        if (!loaded && !loadFailed) ThetaLinearProgress(Modifier.fillMaxWidth())
         if (loadFailed) Text(strings.get(R.string.automation_storage_error), color = MaterialTheme.colorScheme.error)
-        val selectedModel = models.indexOfFirst { it.first == ModelRef(provider.orEmpty(), model.orEmpty()) }.toString()
-        AutomationChoice(strings.get(R.string.automation_model), selectedModel, models.mapIndexed { i, p -> i.toString() to p.second }, !busy) {
-            val ref = models[it.toInt()].first; provider = ref.providerId; model = ref.modelId
+        SettingsCard {
+            Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val selectedModel = models.indexOfFirst { it.first == ModelRef(provider.orEmpty(), model.orEmpty()) }.toString()
+                AutomationChoice(strings.get(R.string.automation_model), selectedModel, models.mapIndexed { i, p -> i.toString() to p.second }, !busy) {
+                    val ref = models[it.toInt()].first; provider = ref.providerId; model = ref.modelId
+                }
+                AutomationChoice(strings.get(R.string.automation_persona), persona.orEmpty(),
+                    listOf("" to strings.get(R.string.automation_no_persona)) + personas.map { it.first.orEmpty() to it.second }, !busy) { persona = it.ifBlank { null } }
+            }
         }
-        AutomationChoice(strings.get(R.string.automation_persona), persona.orEmpty(),
-            listOf("" to strings.get(R.string.automation_no_persona)) + personas.map { it.first.orEmpty() to it.second }, !busy) { persona = it.ifBlank { null } }
         if (loaded && models.isEmpty()) Text(strings.get(R.string.automation_no_models))
         if (invalid) Text(strings.get(R.string.automation_invalid), color = MaterialTheme.colorScheme.error)
         error?.let { Text(strings.get(it), color = MaterialTheme.colorScheme.error) }
@@ -356,12 +370,29 @@ internal fun AutomationEditor(
             dismissLabel = strings.get(R.string.cancel),
             onDismiss = { showTimePicker = false },
         ) {
-            TimePicker(state = pickerState)
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (tokens.hyper) TimeInput(state = pickerState) else TimePicker(state = pickerState)
+            }
         }
     }
     if (showDatePicker) {
         val pickerState = rememberDatePickerState(initialSelectedDateMillis = parseDateUtcMillis(date))
-        ThetaPageWindow {
+        if (tokens.hyper) ThetaDialog(
+            title = strings.get(R.string.automation_pick_date),
+            wide = true,
+            onDismissRequest = { showDatePicker = false },
+            confirmLabel = strings.get(R.string.web_confirm),
+            onConfirm = {
+                pickerState.selectedDateMillis?.let { date = formatDateFromUtcMillis(it) }
+                showDatePicker = false
+            },
+            dismissLabel = strings.get(R.string.cancel),
+            onDismiss = { showDatePicker = false },
+        ) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                DatePicker(state = pickerState)
+            }
+        } else ThetaPageWindow {
             DatePickerDialog(
                 onDismissRequest = { showDatePicker = false },
                 confirmButton = {

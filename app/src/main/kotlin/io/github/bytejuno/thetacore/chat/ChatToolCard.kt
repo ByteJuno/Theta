@@ -1,5 +1,7 @@
 package io.github.bytejuno.thetacore.chat
 
+import top.yukonga.miuix.kmp.squircle.squircleSurface
+import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -96,6 +98,7 @@ internal fun ToolCard(
     val summary = remember(record?.result?.text) { record?.result?.text?.let(::toolFailureSummary) }
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
+    val isDark = colors.surface.luminance() < 0.5f
     val details: @Composable () -> Unit = {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val imageCall = record?.input?.definition?.toolKey == IMAGE_TOOL_KEY
@@ -110,7 +113,7 @@ internal fun ToolCard(
                     if (!expandedByGroup && !actionRequired) {
                         Text(strings.get(if (showRaw) R.string.chat_tool_hide_details else R.string.chat_tool_details),
                             Modifier.clickable(role = Role.Button) { rawExpanded = !rawExpanded }
-                                .padding(horizontal = 6.dp, vertical = 8.dp),
+                                .heightIn(min = 48.dp).padding(horizontal = 6.dp, vertical = 8.dp),
                             style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                     }
                 }
@@ -157,7 +160,8 @@ internal fun ToolCard(
                 if (approval.risk == Risk.ROOT && !allowRootLongTerm) {
                     Text(strings.get(R.string.chat_root_long_term_hint), style = MaterialTheme.typography.bodySmall)
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically) {
                     ThetaPrimaryButton(onClick = { actions.decide(record.callId, approval.id, Decision.ALLOW_ONCE) }) {
                         Text(strings.get(R.string.chat_allow))
                     }
@@ -176,7 +180,8 @@ internal fun ToolCard(
             }
             if (recovery != null && record != null && !record.input.unattended) {
                 Text(strings.get(R.string.chat_recovery_warning))
-                FlowRow {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { actions.resolve(record.callId, recovery.id, RecoveryResolution.VERIFIED_CLEAR) }) {
                         Text(strings.get(R.string.chat_verified_clear))
                     }
@@ -196,7 +201,13 @@ internal fun ToolCard(
             }
         }
     }
-    if (attention) {
+    if (attention && tokens.hyper) {
+        WithSafeSquircle {
+            Box(Modifier.fillMaxWidth().squircleSurface(
+                color = colors.errorContainer.copy(alpha = if (isDark) 0.45f else 0.38f),
+                cornerRadius = tokens.cardCorner)) { details() }
+        }
+    } else if (attention) {
         Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
             color = colors.errorContainer.copy(alpha = 0.28f), contentColor = colors.onSurface,
             border = BorderStroke(0.8.dp, colors.error.copy(alpha = 0.36f))) { details() }
@@ -213,11 +224,20 @@ internal fun ToolCard(
 
 @Composable
 private fun ToolRawDetail(text: String) {
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface) {
+    val tokens = LocalThetaThemeTokens.current
+    val colors = MaterialTheme.colorScheme
+    val content: @Composable () -> Unit = {
         SelectionContainer {
             Text(text, Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                 fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 18.sp)
         }
     }
+    if (tokens.hyper) {
+        WithSafeSquircle {
+            Box(Modifier.fillMaxWidth().squircleSurface(color = colors.surfaceContainerHigh, cornerRadius = 10.dp)) {
+                CompositionLocalProvider(LocalContentColor provides colors.onSurface) { content() }
+            }
+        }
+    } else Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp),
+        color = colors.surfaceContainerHigh, contentColor = colors.onSurface) { content() }
 }

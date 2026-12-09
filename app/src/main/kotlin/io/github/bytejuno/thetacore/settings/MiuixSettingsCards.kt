@@ -11,12 +11,16 @@ import top.yukonga.miuix.kmp.basic.HorizontalDivider as MiuixHorizontalDivider
 import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaChoiceIndicator
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.disabledContentColor
@@ -45,11 +49,19 @@ internal fun MiuixSettingsCard(content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 internal fun MiuixItemGroup(size: Int, item: @Composable (Int) -> Unit) {
-    MiuixSettingsCard { repeat(size) { item(it) } }
+    MiuixSettingsCard {
+        repeat(size) { index ->
+            if (index > 0) MiuixCardDivider()
+            item(index)
+        }
+    }
 }
 
 @Composable
-internal fun MiuixLink(title: String, summary: String?, icon: Int?, enabled: Boolean, onClick: () -> Unit) {
+internal fun MiuixLink(
+    title: String, summary: String?, icon: Int?, enabled: Boolean,
+    leadingContent: (@Composable () -> Unit)? = null, onClick: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     WithSafeSquircle {
         ArrowPreference(
@@ -62,13 +74,17 @@ internal fun MiuixLink(title: String, summary: String?, icon: Int?, enabled: Boo
             summaryColor = BasicComponentColors(colors.onSurfaceVariant, colors.disabledContentColor),
             enabled = enabled,
             onClick = onClick,
-            startAction = icon?.let { { Icon(painterResource(it), null, Modifier.size(24.dp), tint = colors.primary) } },
+            startAction = if (leadingContent != null) {
+                { Box(if (enabled) Modifier else Modifier.alpha(0.45f)) { leadingContent() } }
+            } else icon?.let { { Icon(painterResource(it), null, Modifier.size(24.dp),
+                tint = if (enabled) colors.primary else colors.disabledContentColor) } },
         )
     }
 }
 
 /** BasicComponent is the native preference row, with one accessible toggle owner.
- * Its endActions slot keeps switchModifier on the switch itself.
+ * switchModifier belongs to that interactive owner so tags remain visible in merged semantics.
+ * The endActions switch is decorative.
  */
 @Composable
 internal fun MiuixSwitchRow(
@@ -76,9 +92,10 @@ internal fun MiuixSwitchRow(
     subtitle: String?, enabled: Boolean, switchModifier: Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
+    val haptic = LocalHapticFeedback.current
     WithSafeSquircle {
         BasicComponent(
-            modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
+            modifier = Modifier.then(switchModifier).fillMaxWidth().semantics(mergeDescendants = true) {
                 role = Role.Switch
                 toggleableState = ToggleableState(checked)
                 if (!enabled) disabled()
@@ -88,10 +105,14 @@ internal fun MiuixSwitchRow(
             titleColor = BasicComponentColors(colors.onSurface, colors.disabledContentColor),
             summaryColor = BasicComponentColors(colors.onSurfaceVariant, colors.disabledContentColor),
             enabled = enabled,
-            onClick = { onCheckedChange(!checked) },
+            onClick = {
+                val next = !checked
+                haptic.performHapticFeedback(if (next) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+                onCheckedChange(next)
+            },
             role = Role.Switch,
             endActions = {
-                ThetaSwitch(checked, onCheckedChange = null, enabled = enabled, modifier = switchModifier)
+                ThetaSwitch(checked, onCheckedChange = null, enabled = enabled)
             },
         )
     }
@@ -140,10 +161,10 @@ internal fun MiuixEmptyStateCard(
         ) {
             WithSafeSquircle {
                 Box(
-                    Modifier.size(48.dp).squircleSurface(color = colors.primaryContainer.copy(alpha = 0.7f), cornerRadius = 14.dp),
+                    Modifier.size(48.dp).squircleSurface(color = colors.primaryContainer, cornerRadius = 14.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(painterResource(icon), null, Modifier.size(24.dp), tint = colors.primary)
+                    Icon(painterResource(icon), null, Modifier.size(24.dp), tint = colors.onPrimaryContainer)
                 }
             }
             Text(title, style = MaterialTheme.typography.titleMedium)
@@ -177,9 +198,12 @@ internal fun MiuixHintText(text: String) {
 }
 
 @Composable
-internal fun MiuixCardDivider(insetStart: Dp) {
+internal fun MiuixCardDivider(
+    insetStart: Dp = LocalThetaThemeTokens.current.pageInset,
+    insetEnd: Dp = if (insetStart == 0.dp) 0.dp else 16.dp,
+) {
     val colors = MaterialTheme.colorScheme
-    MiuixHorizontalDivider(modifier = Modifier.padding(start = insetStart, end = 16.dp), thickness = .5.dp,
+    MiuixHorizontalDivider(modifier = Modifier.padding(start = insetStart, end = insetEnd), thickness = .5.dp,
         color = colors.outlineVariant.copy(alpha = if (colors.surface.luminance() < .5f) .45f else .32f))
 }
 

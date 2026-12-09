@@ -1,5 +1,11 @@
 package io.github.bytejuno.thetacore.ui.plugins
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
@@ -51,7 +57,7 @@ internal fun CodePluginInstallDialog(
         dismissLabel = strings.get(R.string.cancel),
         onDismiss = onDismiss,
     ) {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(strings.get(R.string.install_activation_notice, plugin.manifest.id))
             Text(strings.get(R.string.plugin_install_version_code, plugin.manifest.version, plugin.manifest.versionCode))
             Text(strings.get(R.string.plugin_install_source_label, sourceLabel))
@@ -63,8 +69,10 @@ internal fun CodePluginInstallDialog(
             Text(strings.get(R.string.rollback_data_boundary))
             if (isUpdate) {
                 Text(strings.get(R.string.observation_start_notice))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ThetaCheckbox(checked = allowCodeOnlyRollback, onCheckedChange = { allowCodeOnlyRollback = it })
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .toggleable(value = allowCodeOnlyRollback, role = Role.Checkbox, onValueChange = { allowCodeOnlyRollback = it }),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ThetaCheckbox(checked = allowCodeOnlyRollback, onCheckedChange = null)
                     Text(strings.get(R.string.allow_code_only_rollback))
                 }
                 if (allowCodeOnlyRollback) {

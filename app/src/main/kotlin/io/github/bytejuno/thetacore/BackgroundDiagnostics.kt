@@ -9,19 +9,15 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
@@ -96,7 +92,8 @@ internal fun BackgroundDiagnosticsContent(exempt: Boolean?, settingsUnavailable:
         val description = strings.get(if (expanded) R.string.system_settings_expanded else R.string.system_settings_collapsed)
         TextButton(onClick = { expanded = !expanded }, modifier = Modifier.heightIn(min = 48.dp)
             .semantics { stateDescription = description }) {
-            Text(strings.get(R.string.system_settings_background_help), Modifier.weight(1f, fill = false))
+            Text(strings.get(R.string.system_settings_background_help), Modifier.weight(1f, fill = false),
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             Spacer(Modifier.width(8.dp))
             ThetaExpandChevron(expanded, Modifier.size(18.dp))
         }
