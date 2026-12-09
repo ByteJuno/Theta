@@ -29,6 +29,7 @@ internal class FloatingProgressState(private val render: (FloatingTask?) -> Bool
     private var captures = 0
     private var subtitle = ""
     private var virtualRun: String? = null
+    private var virtualDisplayPreferred = false
 
     fun present(progress: TaskProgress?) {
         if (task?.taskId != progress?.taskId) {
@@ -45,6 +46,11 @@ internal class FloatingProgressState(private val render: (FloatingTask?) -> Bool
     fun virtualDisplay(runId: String?) {
         virtualRun = runId
         task = task?.let { it.copy(virtualDisplay = it.taskId == runId) }
+        refresh()
+    }
+    fun virtualDisplayPreferred(value: Boolean) {
+        if (virtualDisplayPreferred == value) return
+        virtualDisplayPreferred = value
         refresh()
     }
     fun subtitle(value: String) {
@@ -67,7 +73,7 @@ internal class FloatingProgressState(private val render: (FloatingTask?) -> Bool
         val shown = eligible?.takeIf { captures == 0 }
         val attached = render(shown)
         setOwned(eligible != null && (attached || (captures > 0 && overlayOwned)))
-        setGlow(attached && shown != null && !shown.needsAttention && toolTask)
+        setGlow(attached && shown != null && !shown.needsAttention && toolTask && !shown.virtualDisplay && !virtualDisplayPreferred)
     }
 
     fun windowLost() {

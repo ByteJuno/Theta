@@ -29,8 +29,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -536,6 +538,47 @@ class TerminalAndLinuxEnvTest {
         }, testEnv)
         assertFalse(configured.isError)
         assertEquals(binary.canonicalPath, LinuxEnvironmentManager(File(tempFolder.root, "proot-install")).findProotBinary()!!.canonicalPath)
+    }
+
+    @Test
+    fun linuxStatusReportsBuiltInProfilesAndHostRecommendationHints() = runBlocking {
+        val manager = LinuxEnvironmentManager(tempFolder.newFolder("linux-status-hints"))
+        val executor = HostTerminalExecutor({ tempFolder.root }, LocalShellBackend { FakeManagedProcess() }, manager)
+        val rootTools = terminalBuiltInTools(executor, manager) {
+            LinuxHostEnvironment(
+                supportedAbis = listOf("arm64-v8a", "armeabi-v7a"),
+                rootReady = false,
+                rootPreviouslyConfirmed = true,
+            )
+        }.associateBy { it.id }
+
+        val status = rootTools.getValue("terminal_bg_manage").call(buildJsonObject {
+            put("action", "linux_status")
+        }, testEnv)
+        assertFalse(status.isError)
+        val obj = status.structured!!.jsonObject
+        assertEquals(false, obj["installed"]!!.jsonPrimitive.boolean)
+        assertEquals("auto", obj["runtimeMode"]!!.jsonPrimitive.content)
+        assertEquals("root_chroot", obj["recommendedMode"]!!.jsonPrimitive.content)
+        assertEquals(false, obj["rootReady"]!!.jsonPrimitive.boolean)
+        assertEquals(true, obj["rootPreviouslyConfirmed"]!!.jsonPrimitive.boolean)
+        assertEquals(true, obj["arm64Supported"]!!.jsonPrimitive.boolean)
+        assertEquals(false, obj["prootAvailable"]!!.jsonPrimitive.boolean)
+        val profiles = obj["availableProfiles"]!!.jsonArray
+        assertEquals(DEFAULT_LINUX_PROFILES.size, profiles.size)
+        assertEquals("alpine-minirootfs", profiles[0].jsonObject["id"]!!.jsonPrimitive.content)
+        assertEquals("debian-toolchain", profiles[1].jsonObject["id"]!!.jsonPrimitive.content)
+        assertTrue(status.text.contains("alpine-minirootfs"))
+        assertTrue(status.text.contains("debian-toolchain"))
+        assertTrue(status.text.contains("recommendedMode=root_chroot"))
+
+        val noRootTools = terminalBuiltInTools(executor, manager) {
+            LinuxHostEnvironment(supportedAbis = listOf("arm64-v8a"))
+        }.associateBy { it.id }
+        val noRootStatus = noRootTools.getValue("terminal_bg_manage").call(buildJsonObject {
+            put("action", "linux_status")
+        }, testEnv)
+        assertEquals("no_root_proot", noRootStatus.structured!!.jsonObject["recommendedMode"]!!.jsonPrimitive.content)
     }
 
     @Test

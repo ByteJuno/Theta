@@ -434,4 +434,17 @@ class VirtualDisplayTest {
         assertEquals(7, session.state.value.displayId)
         session.stop()
     }
+
+    @Test fun emptyDisplayObserveWithoutScreenshotGuidesToLaunchApp() = runTest {
+        val fake = Fake()
+        val session = VirtualDisplaySession(fake, scope = backgroundScope)
+        val route = VirtualDisplayRoute({ true }, session, { _, _ -> null }, { null })
+        val result = route.execute(ScreenAction("screen_observe", buildJsonObject { put("maxNodes", 25) }), null)!!
+        assertTrue(result.isError)
+        assertEquals(ToolEffect.NONE, result.effect)
+        assertTrue(result.text.contains("app_launch"))
+        assertFalse(result.text.contains("Virtual display unavailable"))
+        assertEquals(7, session.state.value.displayId)
+        session.stop()
+    }
 }
