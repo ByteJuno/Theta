@@ -8,16 +8,19 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -324,24 +327,31 @@ private fun ThetaCoreApp(
     // Journal BEFORE plugin Content, including a retained Activity returning from another
     // Activity. A stopped/non-owner host list must never clear the foreground journal.
     val pageAdmitted = resumed && pageLease.beforeRender(selectedOwner)
+    val pendingShare = LocalActivity.current?.intent?.getBooleanExtra(
+        io.github.bytejuno.thetacore.entry.QuickEntryContract.PENDING_SHARE, false,
+    ) == true
 
     io.github.bytejuno.thetacore.ui.theme.ThetaTheme(manager = manager) {
         Surface(modifier = Modifier.fillMaxSize()) {
-            Column(modifier = Modifier.safeDrawingPadding()) {
-                io.github.bytejuno.thetacore.entry.PendingQuickShareNotice()
+            Column(modifier = Modifier.fillMaxSize()) {
+                if (pendingShare) Box(Modifier.statusBarsPadding()) {
+                    io.github.bytejuno.thetacore.entry.PendingQuickShareNotice()
+                }
                 if ((activeDataPage != null || activePage != null || activeExternalSession != null) && !pageAdmitted) {
-                    Text(if (!resumed || !pageLease.ownsPage) strings.get(R.string.plugin_page_paused)
-                        else strings.get(R.string.plugin_page_journal_blocked))
-                    TextButton(onClick = { leavePage() }) { Text(strings.get(R.string.back_to_plugins)) }
+                    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+                        Text(if (!resumed || !pageLease.ownsPage) strings.get(R.string.plugin_page_paused)
+                            else strings.get(R.string.plugin_page_journal_blocked))
+                        TextButton(onClick = { leavePage() }) { Text(strings.get(R.string.back_to_plugins)) }
+                    }
                 } else if (activeDataPage != null) {
                     BackHandler { leavePage() }
-                    PluginDataPage(manager, activeDataPage) { leavePage() }
+                    Box(Modifier.fillMaxSize().safeDrawingPadding()) { PluginDataPage(manager, activeDataPage) { leavePage() } }
                 } else if (activePage != null) {
                     BackHandler { leavePage() }
-                    activePage.Content()
+                    Box(Modifier.fillMaxSize().safeDrawingPadding()) { activePage.Content() }
                 } else if (activeExternalSession != null) {
                     BackHandler { leavePage() }
-                    activeExternalSession.first.SessionDetail(activeExternalSession.second) { leavePage() }
+                    Box(Modifier.fillMaxSize().safeDrawingPadding()) { activeExternalSession.first.SessionDetail(activeExternalSession.second) { leavePage() } }
                 } else {
                     BackHandler(enabled = showPlugins && activePage == null && activeDataPage == null && activeExternalSession == null) { showPlugins = false }
                     io.github.bytejuno.thetacore.ui.theme.ThetaHostRoutes(showPlugins) { plugins ->

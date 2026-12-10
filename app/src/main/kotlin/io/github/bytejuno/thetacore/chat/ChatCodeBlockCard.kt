@@ -101,6 +101,6 @@ internal fun ChatCodeBlockCard(block: MarkdownBlock.Code) {
     } else Surface(Modifier.fillMaxWidth(),
         color = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest,
         shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(0.7.dp, colors.outlineVariant.copy(alpha = if (isDark) 0.36f else 0.5f))) { content() }
+        border = BorderStroke(0.5.dp, colors.outlineVariant.copy(alpha = 0.28f))) { content() }
 
 }

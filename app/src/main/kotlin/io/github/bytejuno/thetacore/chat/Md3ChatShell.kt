@@ -3,6 +3,7 @@ package io.github.bytejuno.thetacore.chat
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -17,6 +18,7 @@ import io.github.bytejuno.thetacore.provider.resolveModelBrand
 import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun Md3ChatShell(snapshot: ChatUiSnapshot, actions: ChatUiActions, autoStartVoiceToken: Int = 0) {
     val strings = uiStrings()
@@ -24,12 +26,16 @@ internal fun Md3ChatShell(snapshot: ChatUiSnapshot, actions: ChatUiActions, auto
         Surface(color = LocalThetaThemeTokens.current.canvas, modifier = Modifier.fillMaxSize()
             .semantics { contentDescription = strings.get(R.string.chat_shell_md3) }) {
             ChatWindowLayout(horizontalPadding = false) { compact ->
-                Md3ChatTopBar(snapshot, actions, openDrawer, openModel, compact)
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    Column(Modifier.fillMaxWidth().statusBarsPadding()) {
+                        Md3ChatTopBar(snapshot, actions, openDrawer, openModel, compact)
+                    }
+                }
                 LocalMemoryNoticeContent.current()
                 Column(Modifier.weight(1f).fillMaxWidth()) {
                     ChatReadingFlow(snapshot, actions, chromePadding = PaddingValues(horizontal = 16.dp))
                     Md3ComposerIsland(compact, snapshot, actions, autoStartVoiceToken, openModel,
-                        Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp))
+                        Modifier.navigationBarsPadding().padding(start = 14.dp, end = 14.dp, bottom = 8.dp))
                 }
             }
         }
@@ -37,6 +43,7 @@ internal fun Md3ChatShell(snapshot: ChatUiSnapshot, actions: ChatUiActions, auto
 }
 
 @Composable
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun Md3ChatTopBar(snapshot: ChatUiSnapshot, actions: ChatUiActions, openDrawer: () -> Unit,
     openModel: () -> Unit, compact: Boolean) {
     val strings = uiStrings()
@@ -44,11 +51,11 @@ private fun Md3ChatTopBar(snapshot: ChatUiSnapshot, actions: ChatUiActions, open
     val activeRef = snapshot.models.catalog.bindings.activeChatModelRef
     val model = snapshot.models.catalog.model(activeRef)
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = openDrawer) {
+        FilledTonalIconButton(onClick = openDrawer) {
             Icon(painterResource(R.drawable.ic_chat_menu), strings.get(R.string.chat_open_drawer), Modifier.size(20.dp))
         }
         Surface(onClick = openModel, enabled = !snapshot.models.saving && !snapshot.persona.busy,
-            color = colors.surface.copy(alpha = 0f), shape = CircleShape, modifier = Modifier.weight(1f)) {
+            color = colors.surfaceContainerHigh, shape = CircleShape, modifier = Modifier.weight(1f)) {
             Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 Column(Modifier.weight(1f)) {
@@ -66,7 +73,7 @@ private fun Md3ChatTopBar(snapshot: ChatUiSnapshot, actions: ChatUiActions, open
             }
         }
         if (compact || snapshot.chat.active || snapshot.chat.pending) ChatComposerMode(snapshot.approval.mode, actions.approvalSettings)
-        IconButton(onClick = actions.newSession, enabled = chatShellSessionEnabled(snapshot)) {
+        FilledTonalIconButton(onClick = actions.newSession, enabled = chatShellSessionEnabled(snapshot)) {
             Icon(painterResource(R.drawable.ic_chat_new), strings.get(R.string.chat_new), Modifier.size(20.dp))
         }
     }

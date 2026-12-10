@@ -21,6 +21,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -102,7 +105,6 @@ internal fun PluginsScreen(
                     Column(Modifier.fillMaxSize()
                         .then(scrollModifier)
                         .verticalScroll(scrollState)
-                        .navigationBarsPadding()
                         .padding(horizontal = tokens.pageInset, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(tokens.contentGap)) {
                         MarketNotices(notices, reenable)
@@ -188,9 +190,31 @@ internal fun PluginsScreen(
             // An anchored in-tree dropdown keeps the list stationary and its scroll owner intact.
             if (!discovering && (importing || staging)) {
                 BackHandler(enabled = importing) { importing = false }
-                Surface(Modifier.align(Alignment.TopEnd).padding(horizontal = tokens.pageInset, vertical = 4.dp)
-                    .widthIn(max = 320.dp).fillMaxWidth().zIndex(1f), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-                    color = colors.surfaceContainerHigh, shadowElevation = 8.dp) {
+                val menuModifier = Modifier.align(Alignment.TopEnd).padding(horizontal = tokens.pageInset, vertical = 4.dp)
+                    .widthIn(max = 320.dp).fillMaxWidth().zIndex(1f)
+                if (tokens.hyper) WithSafeSquircle {
+                    Box(menuModifier.shadow(4.dp, RoundedCornerShape(16.dp))
+                        .squircleSurface(
+                            color = if (colors.surface.luminance() < 0.5f) colors.surfaceContainer else colors.surfaceContainerLowest,
+                            cornerRadius = 16.dp,
+                        )) {
+                        Column {
+                            DropdownMenuItem(text = { Text(strings.get(R.string.import_code)) }, onClick = onPick,
+                                enabled = !staging, modifier = Modifier.heightIn(min = 48.dp))
+                            SettingsCardDivider(insetStart = 0.dp)
+                            DropdownMenuItem(text = { Text(strings.get(R.string.import_data)) }, onClick = onPickData,
+                                enabled = !staging && !dataRecoveryBlocked, modifier = Modifier.heightIn(min = 48.dp))
+                            SettingsCardDivider(insetStart = 0.dp)
+                            if (staging) DropdownMenuItem(text = { Text(strings.get(R.string.cancel_reading)) }, onClick = onCancelReading)
+                            DropdownMenuItem(text = { Text(strings.get(R.string.retry_import_cleanup)) }, onClick = onRetryCleanup)
+                        }
+                    }
+                } else Surface(
+                    menuModifier,
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.surfaceContainerHigh,
+                    shadowElevation = 6.dp,
+                ) {
                     Column {
                         DropdownMenuItem(text = { Text(strings.get(R.string.import_code)) }, onClick = onPick,
                             enabled = !staging, modifier = Modifier.heightIn(min = 48.dp))

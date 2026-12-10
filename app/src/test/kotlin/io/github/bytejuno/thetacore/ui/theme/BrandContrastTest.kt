@@ -3,10 +3,44 @@ package io.github.bytejuno.thetacore.ui.theme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BrandContrastTest {
+    @Test fun materialBrandSurfacesMatchExpressiveTonalTokens() {
+        val light = thetaBrandScheme(false)
+        assertEquals(Color(0xFFF7F8FA), light.surface)
+        assertEquals(Color.White, light.surfaceContainerLowest)
+        assertEquals(Color(0xFFF3F5FA), light.surfaceContainerLow)
+        assertEquals(Color(0xFFECEFF7), light.surfaceContainer)
+        assertEquals(Color(0xFFE5E9F3), light.surfaceContainerHigh)
+        assertEquals(Color(0xFFDCE1EC), light.surfaceContainerHighest)
+        val dark = thetaBrandScheme(true)
+        assertEquals(Color(0xFF0E1015), dark.surface)
+        assertEquals(Color(0xFF13161E), dark.surfaceContainerLowest)
+        assertEquals(Color(0xFF1B1F29), dark.surfaceContainerLow)
+        assertEquals(Color(0xFF202532), dark.surfaceContainer)
+        assertEquals(Color(0xFF272D3C), dark.surfaceContainerHigh)
+        assertEquals(Color(0xFF303748), dark.surfaceContainerHighest)
+    }
+
+    @Test fun hyperUserBubbleUsesVibrantWhiteTextBlueWithoutChangingBrandPrimary() {
+        for (dark in listOf(false, true)) {
+            val scheme = hyperBrandScheme(dark)
+            val (bubble, foreground) = hyperUserBubbleColors(scheme, dark, dynamic = false)
+            assertEquals(Color.White, foreground)
+            assertTrue(themeContrast(foreground, bubble) >= 4.7)
+            assertEquals(if (dark) Color(0xFF226CE8) else Color(0xFF1466EA), bubble)
+        }
+        val muted = androidx.compose.material3.lightColorScheme(primary = Color(0xFF4E5E8B))
+        val (bubble, foreground) = hyperUserBubbleColors(muted, dark = false, dynamic = true)
+        assertEquals(Color.White, foreground)
+        assertTrue(themeContrast(foreground, bubble) >= 4.5)
+        assertTrue(bubble.blue > bubble.red && bubble.blue > bubble.green)
+        assertEquals(brandColor("#0B57D0"), hyperBrandScheme(false).primary)
+    }
+
     @Test fun builtInSchemesKeepReadableRolesAndDistinctSurfaces() {
         for (dark in listOf(false, true)) {
             for ((name, scheme) in listOf("Material" to thetaBrandScheme(dark), "Hyper" to hyperBrandScheme(dark))) {

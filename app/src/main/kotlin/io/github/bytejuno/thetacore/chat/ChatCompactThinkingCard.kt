@@ -73,7 +73,6 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
             } else {
                 val container = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest
                 Surface(onClick = { expanded = !expanded }, color = container,
-                    border = BorderStroke(0.7.dp, colors.outlineVariant.copy(alpha = if (isDark) 0.36f else 0.5f)),
                     shape = RoundedCornerShape(16.dp), modifier = cardModifier) { content() }
             }
             ThetaExpandable(expanded) {

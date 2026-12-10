@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.roundToIntSize
 import dev.chrisbanes.haze.*
 
-internal data class ChatGlassStyle(val tint: Color, val blurRadius: Dp = 24.dp, val topFade: Boolean = false)
+internal data class ChatGlassStyle(val tint: Color, val blurRadius: Dp = 32.dp, val topFade: Boolean = false)
 
 private object ChatGlassFactory : HazeEffectFactory<ChatGlassStyle> {
     override fun createRenderer(): HazeEffectRenderer<ChatGlassStyle> = object : HazeEffectRenderer<ChatGlassStyle> {
@@ -51,8 +51,8 @@ private object ChatGlassFactory : HazeEffectFactory<ChatGlassStyle> {
             // Software canvases never sample GraphicsLayers or construct a native RenderEffect.
             if (style.topFade) {
                 drawRect(Brush.verticalGradient(listOf(
-                    style.tint.copy(alpha = if (hardware) 0.92f else 0.98f),
-                    style.tint.copy(alpha = if (hardware) 0.76f else 0.94f),
+                    style.tint.copy(alpha = if (hardware) 0.98f else 0.99f),
+                    style.tint.copy(alpha = if (hardware) 0.92f else 0.96f),
                 )))
             } else drawRect(style.tint.copy(alpha = if (hardware) 0.86f else 0.94f))
         }

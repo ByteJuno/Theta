@@ -18,6 +18,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ThemePreferenceStoreTest {
+    @Test fun hyperBubbleColorPolicyKeepsWhiteTextReadableForStaticAndMutedDynamicPalettes() {
+        val muted = androidx.compose.material3.lightColorScheme(primary = androidx.compose.ui.graphics.Color(0xFF4E5E8B))
+        for (dark in listOf(false, true)) {
+            val static = hyperUserBubbleColors(hyperBrandScheme(dark), dark, dynamic = false)
+            assertEquals(androidx.compose.ui.graphics.Color.White, static.second)
+            assertTrue(themeContrast(static.second, static.first) >= 4.7)
+            val dynamic = hyperUserBubbleColors(muted, dark, dynamic = true)
+            assertEquals(androidx.compose.ui.graphics.Color.White, dynamic.second)
+            assertTrue(themeContrast(dynamic.second, dynamic.first) >= 4.5)
+        }
+    }
+
     @Test fun styleReadsBothLegacyFormatsAndSurvivesThemeRevocationAndRecreation() = runBlocking {
         val directory = Files.createTempDirectory("theta-style").toFile()
         try {

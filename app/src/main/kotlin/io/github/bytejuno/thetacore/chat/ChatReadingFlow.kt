@@ -170,6 +170,18 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
     }
 
     if (state.loading) ThetaLinearProgress(Modifier.fillMaxWidth())
+    val showOutlinePill = turns.size >= 2 || qaOnly
+    val showJumpBottom = !isAtBottom && timelineEntries.isNotEmpty()
+    val bottomChrome = chromePadding.calculateBottomPadding()
+    val navigationClearance = if (showOutlinePill || showJumpBottom) 68.dp else 16.dp
+
+    LaunchedEffect(bottomChrome, showOutlinePill, state.showingOlder) {
+        withFrameNanos { }
+        if (isAtBottom && !state.showingOlder && !listState.isScrollInProgress) {
+            val last = listState.layoutInfo.totalItemsCount - 1
+            if (last >= 0) listState.scrollToItem(last)
+        }
+    }
 
     Box(Modifier.weight(1f).fillMaxWidth()) {
         LazyColumn(
@@ -177,7 +189,7 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
             state = listState,
             contentPadding = PaddingValues(
                 top = chromePadding.calculateTopPadding() + if (qaOnly) 48.dp else 8.dp,
-                bottom = chromePadding.calculateBottomPadding() + 56.dp,
+                bottom = bottomChrome + navigationClearance,
                 start = chromePadding.calculateStartPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
                 end = chromePadding.calculateEndPadding(androidx.compose.ui.platform.LocalLayoutDirection.current)),
             verticalArrangement = Arrangement.spacedBy(tokens.messageGap),
@@ -295,8 +307,6 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
         )
 
         // Bottom-end floating quick-navigation controls: Outline / Search + Jump-to-Bottom
-        val showOutlinePill = turns.size >= 2 || qaOnly
-        val showJumpBottom = !isAtBottom && timelineEntries.isNotEmpty()
         if (showOutlinePill || showJumpBottom) {
             Row(
                 Modifier
@@ -315,7 +325,7 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
                         onClick = { showOutline = true },
                     ) {
                         Row(
-                            Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+                            Modifier.height(40.dp).padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
@@ -528,7 +538,7 @@ private fun ChatReplyArchiveCard(state: ChatState, actions: ChatUiActions) {
             onClick = { expanded = !expanded },
             shape = RoundedCornerShape(24.dp),
             color = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest,
-            border = BorderStroke(0.7.dp, colors.outlineVariant.copy(alpha = if (isDark) 0.36f else 0.5f)),
+            border = if (tokens.hyper) BorderStroke(0.7.dp, colors.outlineVariant.copy(alpha = if (isDark) 0.36f else 0.5f)) else null,
             modifier = Modifier.fillMaxWidth(),
         ) { content() }
     }
@@ -579,14 +589,14 @@ private fun ReadingNavigationPill(onClick: () -> Unit, modifier: Modifier = Modi
     if (tokens.hyper) {
         val source = remember { MutableInteractionSource() }
         WithSafeSquircle {
-            Box(modifier.heightIn(min = 48.dp).hyperPressScale(true, source)
+            Box(modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).hyperPressScale(true, source)
                 .squircleSurface(color = tokens.composerContainer.copy(alpha = 0.96f), cornerRadius = 24.dp)
                 .clickable(role = SemanticsRole.Button, interactionSource = source, indication = null, onClick = onClick),
                 contentAlignment = Alignment.Center) { content() }
         }
-    } else Surface(onClick = onClick, modifier = modifier.heightIn(min = 48.dp), shape = CircleShape,
+    } else Surface(onClick = onClick, modifier = modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp), shape = CircleShape,
         color = colors.surfaceContainerHigh, contentColor = colors.onSurface,
-        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.55f)), shadowElevation = 2.dp) { content() }
+        shadowElevation = 2.dp) { content() }
 }
 
 @Composable
@@ -595,12 +605,12 @@ private fun TimelineNotice(text: String, error: Boolean = false) {
     val tokens = LocalThetaThemeTokens.current
     val background = if (error) colors.errorContainer.copy(alpha = 0.35f) else colors.surfaceContainerHigh.copy(alpha = 0.65f)
     val content: @Composable () -> Unit = {
-        Text(text, Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+        Text(text, Modifier.wrapContentWidth().padding(horizontal = 12.dp, vertical = 6.dp),
             style = MaterialTheme.typography.bodySmall, color = if (error) colors.error else colors.onSurfaceVariant)
     }
     if (tokens.hyper) {
         WithSafeSquircle {
             Box(Modifier.squircleSurface(color = background, cornerRadius = 12.dp)) { content() }
         }
-    } else Surface(color = background, shape = RoundedCornerShape(12.dp), content = content)
+    } else Surface(color = background, shape = RoundedCornerShape(12.dp), modifier = Modifier.wrapContentWidth(), content = content)
 }

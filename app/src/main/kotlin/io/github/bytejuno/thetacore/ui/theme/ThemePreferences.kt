@@ -5,6 +5,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.luminance
 import top.yukonga.miuix.kmp.theme.Colors as MiuixColors
 import top.yukonga.miuix.kmp.theme.darkColorScheme as miuixDarkColorScheme
@@ -38,11 +39,11 @@ internal fun thetaBrandScheme(dark: Boolean): ColorScheme = if (dark) darkColorS
     onSurface = brandColor("#ECEEF4"),
     surfaceVariant = brandColor("#1E222D"),
     onSurfaceVariant = brandColor("#A8B1C2"),
-    surfaceContainerLowest = brandColor("#14171F"),
+    surfaceContainerLowest = brandColor("#13161E"),
     surfaceContainerLow = brandColor("#1B1F29"),
-    surfaceContainer = brandColor("#1E222D"),
-    surfaceContainerHigh = brandColor("#252A37"),
-    surfaceContainerHighest = brandColor("#2E3444"),
+    surfaceContainer = brandColor("#202532"),
+    surfaceContainerHigh = brandColor("#272D3C"),
+    surfaceContainerHighest = brandColor("#303748"),
     outline = brandColor("#636D82"),
     outlineVariant = brandColor("#505969"),
     errorContainer = brandColor("#592328"),
@@ -66,9 +67,9 @@ internal fun thetaBrandScheme(dark: Boolean): ColorScheme = if (dark) darkColorS
     surfaceVariant = brandColor("#ECEFF5"),
     onSurfaceVariant = brandColor("#4B5568"),
     surfaceContainerLowest = Color.White,
-    surfaceContainerLow = brandColor("#F7F8FA"),
-    surfaceContainer = brandColor("#F3F5F8"),
-    surfaceContainerHigh = brandColor("#EEF1F6"),
+    surfaceContainerLow = brandColor("#F3F5FA"),
+    surfaceContainer = brandColor("#ECEFF7"),
+    surfaceContainerHigh = brandColor("#E5E9F3"),
     surfaceContainerHighest = brandColor("#DCE1EC"),
     outline = brandColor("#7A8599"),
     outlineVariant = brandColor("#ADB5C3"),
@@ -190,9 +191,53 @@ internal val squircleShaderSupported: Boolean by lazy {
     }.getOrDefault(false)
 }
 
-internal fun hyperUserBubbleColors(colors: ColorScheme, dark: Boolean, dynamic: Boolean): Pair<Color, Color> = when {
-    !dynamic && dark -> brandColor("#1E63D6") to Color.White
-    else -> colors.primary to colors.onPrimary
+internal fun hyperUserBubbleColors(colors: ColorScheme, dark: Boolean, dynamic: Boolean): Pair<Color, Color> {
+    val fallback = brandColor(if (dark) "#226CE8" else "#1466EA")
+    if (!dynamic) return fallback to Color.White
+
+    val primary = colors.primary.convert(ColorSpaces.Srgb)
+    val red = primary.red
+    val green = primary.green
+    val blue = primary.blue
+    val maximum = maxOf(red, green, blue)
+    val minimum = minOf(red, green, blue)
+    val chroma = maximum - minimum
+    val hue = when {
+        chroma == 0f -> 0f
+        maximum == red -> 60f * (((green - blue) / chroma) % 6f)
+        maximum == green -> 60f * (((blue - red) / chroma) + 2f)
+        else -> 60f * (((red - green) / chroma) + 4f)
+    }.let { if (it < 0f) it + 360f else it }
+    val hsv = floatArrayOf(hue, if (maximum == 0f) 0f else chroma / maximum, maximum)
+    if (hsv[1] < 0.5f) return fallback to Color.White
+
+    hsv[1] = hsv[1].coerceAtLeast(0.62f)
+    fun hsvColor(value: Float): Color {
+        val chroma = value * hsv[1]
+        val x = chroma * (1f - kotlin.math.abs((hsv[0] / 60f) % 2f - 1f))
+        val (r, g, b) = when {
+            hsv[0] < 60f -> Triple(chroma, x, 0f)
+            hsv[0] < 120f -> Triple(x, chroma, 0f)
+            hsv[0] < 180f -> Triple(0f, chroma, x)
+            hsv[0] < 240f -> Triple(0f, x, chroma)
+            hsv[0] < 300f -> Triple(x, 0f, chroma)
+            else -> Triple(chroma, 0f, x)
+        }
+        val offset = value - chroma
+        return Color(r + offset, g + offset, b + offset)
+    }
+    var candidate = hsvColor(hsv[2])
+    if (themeContrast(Color.White, candidate) < 4.5) {
+        var low = 0f
+        var high = hsv[2]
+        repeat(18) {
+            val value = (low + high) / 2f
+            val test = hsvColor(value)
+            if (themeContrast(Color.White, test) >= 4.5) low = value else high = value
+        }
+        candidate = hsvColor(low)
+    }
+    return (if (themeContrast(Color.White, candidate) >= 4.5) candidate else fallback) to Color.White
 }
 
 internal fun thetaTokens(colors: ColorScheme): ThetaThemeTokens {

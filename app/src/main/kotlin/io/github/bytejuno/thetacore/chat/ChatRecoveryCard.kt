@@ -117,7 +117,7 @@ internal fun ChatRecoveryCard(state: ChatState,
             modifier = Modifier.fillMaxWidth(),
             shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
             color = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest,
-            border = androidx.compose.foundation.BorderStroke(0.9.dp, colors.outlineVariant.copy(alpha = 0.8f)),
+            border = androidx.compose.foundation.BorderStroke(0.5.dp, colors.error.copy(alpha = 0.38f)),
         ) { cardContent() }
     }
     val selected = confirm

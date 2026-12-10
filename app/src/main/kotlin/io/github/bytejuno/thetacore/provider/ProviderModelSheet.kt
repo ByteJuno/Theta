@@ -3,7 +3,6 @@ package io.github.bytejuno.thetacore.provider
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import io.github.bytejuno.thetacore.ui.theme.ThetaBottomSheet
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -23,6 +22,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.uiStrings
@@ -33,6 +33,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 import top.yukonga.miuix.kmp.basic.CardDefaults as MiuixCardDefaults
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -70,6 +71,7 @@ internal fun ProviderModelSheet(
     close: () -> Unit, select: (ModelRef?) -> Unit, manage: (() -> Unit)? = null, sessionWindow: Long? = null,
     header: (@Composable () -> Unit)? = null,
     groupByProvider: Boolean = false,
+    horizontalContentPadding: Dp = 16.dp,
 ) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
@@ -85,7 +87,8 @@ internal fun ProviderModelSheet(
         skipPartiallyExpanded = true,
     ) {
         Column(
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp),
+            Modifier.fillMaxWidth().navigationBarsPadding()
+                .padding(horizontal = if (tokens.hyper) 0.dp else horizontalContentPadding),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (choices.size <= 40) {
@@ -256,7 +259,7 @@ private fun ModelChoiceRow(label: String, provider: String?, selected: Boolean, 
     }
     if (tokens.hyper) {
         val source = remember { MutableInteractionSource() }
-        MiuixCard(
+        WithSafeSquircle { MiuixCard(
             modifier = Modifier.fillMaxWidth().hyperPressScale(enabled, source),
             cornerRadius = tokens.cardCorner,
             colors = MiuixCardDefaults.defaultColors(
@@ -290,16 +293,12 @@ private fun ModelChoiceRow(label: String, provider: String?, selected: Boolean, 
                 }
                 ThetaChoiceIndicator(selected, enabled)
             }
-        }
+        } }
         return
     }
     Surface(
         shape = RoundedCornerShape((14 * tokens.cornerScale).dp),
         color = if (selected) colors.primaryContainer else unselectedBg,
-        border = BorderStroke(
-            width = if (selected) 1.2.dp else 0.7.dp,
-            color = if (selected) colors.primary else colors.outlineVariant.copy(alpha = 0.7f),
-        ),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(

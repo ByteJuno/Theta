@@ -7,7 +7,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.BorderStroke
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
@@ -143,7 +142,6 @@ internal fun FloatingProgressSettingsContent(enabled: Boolean, permission: Boole
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                             shape = tokens.cardShape,
                             color = tileColor,
-                            border = BorderStroke(0.6.dp, colors.outlineVariant.copy(alpha = 0.5f)),
                         ) { tileContent() }
                     }
                 }
