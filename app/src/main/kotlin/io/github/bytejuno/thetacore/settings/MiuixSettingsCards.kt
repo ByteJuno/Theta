@@ -29,7 +29,8 @@ import top.yukonga.miuix.kmp.basic.BasicComponentColors
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.basic.ArrowRight
 
 @Composable
 internal fun MiuixSettingsCard(content: @Composable ColumnScope.() -> Unit) {
@@ -64,8 +65,9 @@ internal fun MiuixLink(
 ) {
     val colors = MaterialTheme.colorScheme
     WithSafeSquircle {
-        ArrowPreference(
+        BasicComponent(
             modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
+                role = Role.Button
                 if (!enabled) disabled()
             },
             title = title,
@@ -74,10 +76,33 @@ internal fun MiuixLink(
             summaryColor = BasicComponentColors(colors.onSurfaceVariant, colors.disabledContentColor),
             enabled = enabled,
             onClick = onClick,
+            role = Role.Button,
             startAction = if (leadingContent != null) {
                 { Box(if (enabled) Modifier else Modifier.alpha(0.45f)) { leadingContent() } }
-            } else icon?.let { { Icon(painterResource(it), null, Modifier.size(24.dp),
-                tint = if (enabled) colors.primary else colors.disabledContentColor) } },
+            } else icon?.let { resource ->
+                {
+                    WithSafeSquircle {
+                        Box(
+                            Modifier.size(36.dp).squircleSurface(
+                                color = if (enabled) colors.primaryContainer else colors.surfaceContainerHigh,
+                                cornerRadius = 18.dp,
+                            ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painterResource(resource), null, Modifier.size(19.dp),
+                                tint = if (enabled) colors.onPrimaryContainer else colors.disabledContentColor,
+                            )
+                        }
+                    }
+                }
+            },
+            endActions = {
+                Icon(
+                    MiuixIcons.Basic.ArrowRight, null, Modifier.size(18.dp),
+                    tint = if (enabled) colors.onSurfaceVariant else colors.disabledContentColor,
+                )
+            },
         )
     }
 }

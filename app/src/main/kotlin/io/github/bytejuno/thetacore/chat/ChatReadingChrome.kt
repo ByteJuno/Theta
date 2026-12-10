@@ -43,7 +43,7 @@ internal fun MiuixChatTopBar(snapshot: ChatUiSnapshot, enabled: Boolean, openDra
             val source = remember { MutableInteractionSource() }
             val enabledModel = !snapshot.models.saving && !snapshot.persona.busy
             Surface(modifier = Modifier.hyperPressScale(enabledModel, source), shape = CircleShape,
-                color = if (colors.surface.luminance() < 0.5f) colors.surfaceContainerHigh.copy(alpha = 0.85f) else colors.surfaceContainerLowest.copy(alpha = 0.88f),
+                color = if (colors.surface.luminance() < 0.5f) colors.surfaceContainerHigh.copy(alpha = 0.94f) else colors.surfaceContainerLowest.copy(alpha = 0.94f),
                 border = BorderStroke(0.5.dp, colors.outlineVariant.copy(alpha = 0.25f))) {
                 Row(Modifier
                     .clickable(enabled = enabledModel, role = Role.Button, interactionSource = source, indication = null, onClick = openModel)
@@ -80,7 +80,7 @@ private fun MiuixChromeButton(icon: Int, label: String, enabled: Boolean, click:
         contentAlignment = Alignment.Center) {
         val colors = MaterialTheme.colorScheme
         Surface(shape = CircleShape,
-            color = if (colors.surface.luminance() < 0.5f) colors.surfaceContainerHigh.copy(alpha = 0.85f) else colors.surfaceContainerLowest.copy(alpha = 0.88f),
+            color = if (colors.surface.luminance() < 0.5f) colors.surfaceContainerHigh.copy(alpha = 0.94f) else colors.surfaceContainerLowest.copy(alpha = 0.94f),
             border = BorderStroke(0.5.dp, colors.outlineVariant.copy(alpha = 0.25f)), modifier = Modifier.size(40.dp)) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(painterResource(icon), label, Modifier.size(20.dp),

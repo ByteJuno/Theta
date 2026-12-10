@@ -45,7 +45,7 @@ internal fun ModelEditSheet(original: EnabledModel, protocol: String, providerNa
     val editable = enabled && !probing
     LaunchedEffect(model, alias, context, output, generation) { result = null }
     ThetaBottomSheet(onDismissRequest = close, skipPartiallyExpanded = true) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = if (hyper) 0.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1f, fill = false).then(if (hyper) Modifier.overScrollVertical() else Modifier)
                 .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

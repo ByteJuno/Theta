@@ -7,7 +7,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -23,7 +22,7 @@ internal fun Md3SettingsPage(
     val scroll = rememberScrollState()
     Md3SettingsShell(title, onBack, scroll, canGoBack, headerAction = headerAction) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(scroll).navigationBarsPadding()
+            Modifier.fillMaxSize().verticalScroll(scroll)
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -33,7 +32,7 @@ internal fun Md3SettingsPage(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun Md3SettingsShell(
     title: String,
@@ -47,10 +46,9 @@ internal fun Md3SettingsShell(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val topBarColor = lerp(colors.surface, colors.surfaceContainer, (scroll.value / 24f).coerceIn(0f, 1f) * .65f)
     Surface(Modifier.fillMaxSize(), color = colors.surface) {
         Column(Modifier.fillMaxSize().imePadding()) {
-            Surface(color = topBarColor) {
+            Surface(color = colors.surfaceContainerLow) {
                 Column {
                     TopAppBar(
                         title = {
@@ -62,17 +60,21 @@ internal fun Md3SettingsShell(
                             }
                         },
                         navigationIcon = {
-                            IconButton(onClick = onBack, enabled = canGoBack) {
-                                Icon(painterResource(R.drawable.ic_settings_back), backDescription)
+                            FilledTonalIconButton(onClick = onBack, enabled = canGoBack) {
+                                Icon(
+                                    painterResource(R.drawable.ic_settings_back),
+                                    backDescription,
+                                    tint = if (canGoBack) colors.onSecondaryContainer else colors.onSurfaceVariant,
+                                )
                             }
                         },
                         actions = { headerAction() },
-                        colors = TopAppBarDefaults.topAppBarColors(containerColor = topBarColor),
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.surfaceContainerLow),
                     )
                     headerContent()
                 }
             }
-            Column(Modifier.weight(1f).fillMaxWidth(), content = content)
+            Column(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding(), content = content)
         }
     }
 }

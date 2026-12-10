@@ -1,6 +1,8 @@
 package io.github.bytejuno.thetacore.chat
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -41,6 +43,7 @@ internal fun MiuixChatShell(snapshot: ChatUiSnapshot, actions: ChatUiActions, au
                     }
                     Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().onSizeChanged { topHeight = it.height }
                         .chatHazeEffect(hazeState, tokens.canvas, topFade = true)
+                        .statusBarsPadding()
                         .semantics { contentDescription = strings.get(R.string.chat_shell_glass_top) }) {
                         MiuixChatTopBar(snapshot, chatShellSessionEnabled(snapshot), openDrawer, openModel, actions.newSession) {
                             if (compact || snapshot.chat.active || snapshot.chat.pending) ChatComposerMode(snapshot.approval.mode, actions.approvalSettings)
@@ -49,10 +52,14 @@ internal fun MiuixChatShell(snapshot: ChatUiSnapshot, actions: ChatUiActions, au
                     }
                     WithSafeSquircle {
                         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { bottomHeight = it.height }
-                            .padding(horizontal = 14.dp, vertical = 8.dp).squircleClip(cornerRadius = 24.dp)
-                            .chatHazeEffect(hazeState, tokens.composerContainer)
-                            .semantics { contentDescription = strings.get(R.string.chat_shell_glass_bottom) }) {
-                            MiuixComposerCabin(compact, snapshot, actions, autoStartVoiceToken, openModel, glass = true)
+                            .chatHazeEffect(hazeState, tokens.canvas)
+                            .background(Brush.verticalGradient(listOf(tokens.canvas.copy(alpha = 0f),
+                                tokens.canvas.copy(alpha = 0.94f), tokens.canvas.copy(alpha = 0.98f))))) {
+                            Box(Modifier.navigationBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp)
+                                .squircleClip(cornerRadius = 24.dp)
+                                .semantics { contentDescription = strings.get(R.string.chat_shell_glass_bottom) }) {
+                                MiuixComposerCabin(compact, snapshot, actions, autoStartVoiceToken, openModel, glass = true)
+                            }
                         }
                     }
                 }
@@ -68,7 +75,7 @@ internal fun MiuixComposerCabin(compact: Boolean, snapshot: ChatUiSnapshot, acti
     val colors = MaterialTheme.colorScheme
     WithSafeSquircle {
         Box(Modifier.fillMaxWidth().squircleSurface(
-            color = tokens.composerContainer.copy(alpha = if (glass) 0.18f else 1f), cornerRadius = 24.dp)
+            color = if (glass) tokens.composerContainer.copy(alpha = 0.98f) else tokens.composerContainer, cornerRadius = 24.dp)
             .squircleBorder(0.5.dp, colors.outlineVariant.copy(alpha = 0.25f), cornerRadius = 24.dp)) {
             ChatComposerContent(compact, snapshot, actions, autoStartVoiceToken, layered, openModel)
         }

@@ -231,7 +231,7 @@ internal fun ToolCard(
         color = if (colors.surface.luminance() < 0.5f)
             colors.surfaceContainer else colors.surfaceContainerLowest,
         shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.outlineVariant.copy(alpha = 0.75f)),
+        border = androidx.compose.foundation.BorderStroke(0.5.dp, colors.outlineVariant.copy(alpha = 0.25f)),
     ) { details() }
 }
 

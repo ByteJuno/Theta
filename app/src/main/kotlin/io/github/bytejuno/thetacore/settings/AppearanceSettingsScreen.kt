@@ -1,6 +1,5 @@
 package io.github.bytejuno.thetacore.settings
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -199,9 +198,8 @@ internal fun ThemeChatPreview() {
                 }
             } else {
                 Surface(
-                    color = tokens.canvas,
+                    color = colors.surfaceContainerLow,
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(0.5.dp, colors.outlineVariant.copy(alpha = 0.35f)),
                     modifier = Modifier.fillMaxWidth(),
                 ) { previewContent() }
             }

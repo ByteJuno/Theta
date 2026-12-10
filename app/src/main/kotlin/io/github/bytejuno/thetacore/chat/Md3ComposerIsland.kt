@@ -1,9 +1,9 @@
 package io.github.bytejuno.thetacore.chat
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -14,6 +14,7 @@ import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.UiStyle
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun Md3ComposerIsland(compact: Boolean, snapshot: ChatUiSnapshot, actions: ChatUiActions,
     autoStartVoiceToken: Int = 0, openModel: (() -> Unit)? = null, modifier: Modifier = Modifier,
@@ -21,7 +22,6 @@ internal fun Md3ComposerIsland(compact: Boolean, snapshot: ChatUiSnapshot, actio
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     Surface(color = colors.surfaceContainerHigh, shape = RoundedCornerShape(26.dp),
-        border = BorderStroke(0.6.dp, colors.outlineVariant.copy(alpha = 0.35f)), shadowElevation = 2.dp,
         modifier = modifier.fillMaxWidth().semantics { contentDescription = strings.get(R.string.chat_shell_island) }) {
         ChatComposerContent(compact, snapshot, actions, autoStartVoiceToken, layered, openModel)
     }

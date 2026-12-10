@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +44,7 @@ internal fun chatComposerAvailability(state: ChatState, savingModel: Boolean, dr
         edit && !state.active && state.sessionId != null && (draft.text.isNotBlank() || draft.images.isNotEmpty() || draft.documents.isNotEmpty()), state.active || state.pending)
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ChatComposerContent(
     compact: Boolean,
@@ -67,7 +69,13 @@ internal fun ChatComposerContent(
     val attachmentControl: @Composable () -> Unit = {
         val attachSource = remember { MutableInteractionSource() }
         Box {
-            IconButton(
+            if (!tokens.hyper) FilledTonalIconButton(
+                onClick = { attachments = true },
+                enabled = attach,
+                modifier = Modifier.size(composerButtonSize).hyperPressScale(attach, attachSource),
+            ) {
+                Icon(painterResource(R.drawable.ic_chat_attach), strings.get(R.string.chat_add_attachment), Modifier.size(20.dp))
+            } else IconButton(
                 onClick = { attachments = true },
                 enabled = attach,
                 interactionSource = attachSource,
@@ -114,7 +122,7 @@ internal fun ChatComposerContent(
                         onClick = actions.stop,
                         enabled = stop,
                         interactionSource = stopSource,
-                        shape = CircleShape,
+                        shapes = ButtonDefaults.shapes(),
                         colors = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         modifier = Modifier.heightIn(min = composerButtonSize).hyperPressScale(stop, stopSource)
@@ -130,7 +138,7 @@ internal fun ChatComposerContent(
                         onClick = actions.send,
                         enabled = send,
                         interactionSource = sendSource,
-                        shape = CircleShape,
+                        shapes = IconButtonDefaults.shapes(),
                         colors = IconButtonDefaults.filledIconButtonColors(
                             containerColor = colors.primary,
                             contentColor = colors.onPrimary,
@@ -326,7 +334,17 @@ internal fun ChatComposerContent(
                     if (layered && snapshot.slashCommands.isNotEmpty()) {
                         val prefix = strings.get(R.string.chat_shell_command_prefix)
                         val source = remember { MutableInteractionSource() }
-                        IconButton(
+                        if (!tokens.hyper) FilledTonalIconButton(
+                            onClick = {
+                                if (!draft.text.startsWith(prefix)) {
+                                    actions.edit(if (draft.text.isEmpty()) prefix else prefix + draft.text)
+                                }
+                            },
+                            enabled = edit,
+                            modifier = Modifier.size(composerButtonSize).hyperPressScale(edit, source),
+                        ) {
+                            Icon(painterResource(R.drawable.ic_chat_slash), strings.get(R.string.chat_shell_commands), Modifier.size(20.dp))
+                        } else IconButton(
                             onClick = {
                                 if (!draft.text.startsWith(prefix)) {
                                     actions.edit(if (draft.text.isEmpty()) prefix else prefix + draft.text)

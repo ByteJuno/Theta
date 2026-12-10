@@ -21,6 +21,7 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 @Composable
 internal fun ChatModelSheet(snapshot: ChatUiSnapshot, actions: ChatUiActions, close: () -> Unit) {
     val state = snapshot.models
+    val tokens = LocalThetaThemeTokens.current
     val busy = state.saving || snapshot.persona.busy
     var requested by remember { mutableStateOf<ModelRef?>(null) }
     LaunchedEffect(requested, state) {
@@ -32,7 +33,7 @@ internal fun ChatModelSheet(snapshot: ChatUiSnapshot, actions: ChatUiActions, cl
             actions.selectModel(requireNotNull(ref))
         }, manage = { close(); actions.providers() }, sessionWindow = snapshot.chat.contextWindowTokens,
         header = { ChatPersonaChoices(snapshot, actions, !busy && !snapshot.chat.active && !snapshot.chat.pending && !snapshot.chat.loading) },
-        groupByProvider = true)
+        groupByProvider = true, horizontalContentPadding = if (tokens.hyper) 0.dp else 16.dp)
 }
 
 @Composable
@@ -73,7 +74,7 @@ internal fun ChatPersonaSheet(snapshot: ChatUiSnapshot, actions: ChatUiActions, 
     ) {
         LazyColumn(
             Modifier.fillMaxWidth().then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier).navigationBarsPadding(),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(horizontal = if (tokens.hyper) 0.dp else 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(if (tokens.hyper) 14.dp else 10.dp),
         ) {
             item { Text(strings.get(R.string.chat_persona), style = MaterialTheme.typography.titleLarge) }

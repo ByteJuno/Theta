@@ -34,7 +34,7 @@ internal fun MiuixSettingsPage(
     MiuixSettingsShell(title, onBack, canGoBack, headerAction = headerAction) {
         Column(
             Modifier.fillMaxSize().overScrollVertical().verticalScroll(scroll)
-                .navigationBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             content()
@@ -66,6 +66,7 @@ internal fun MiuixSettingsShell(
         Scaffold(
             modifier = Modifier.fillMaxSize().imePadding().nestedScroll(scrollBehavior.nestedScrollConnection),
             containerColor = tokens.canvas,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
                 TopAppBar(
                     title = if (collapsed) title else "",
@@ -87,7 +88,10 @@ internal fun MiuixSettingsShell(
                 )
             },
         ) { padding ->
-            Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding), content = content)
+            Column(
+                Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).navigationBarsPadding(),
+                content = content,
+            )
         }
     }
 }

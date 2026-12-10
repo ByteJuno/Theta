@@ -60,6 +60,54 @@ class ChatDualShellTest {
     @Test fun materialIslandEditsSendsStopsAndAttachments() = exerciseShell(UiStyle.MATERIAL3)
     @Test fun miuixSoftwareGlassEditsSendsStopsAndAttachments() = exerciseShell(UiStyle.HYPER)
 
+    @Test fun miuixLightMultiTurnRestStateKeepsNoticeAndOutlineClear() =
+        assertMiuixRestStateClearance(dark = false)
+
+    @Test fun miuixDarkMultiTurnRestStateKeepsNoticeAndOutlineClear() =
+        assertMiuixRestStateClearance(dark = true)
+
+    private fun assertMiuixRestStateClearance(dark: Boolean) = withActivity(UiStyle.HYPER) { activity, view ->
+        runBlocking { themePreferenceStore(activity).setMode(if (dark) ThemeMode.DARK else ThemeMode.LIGHT) }
+        val lastAssistant = "Last assistant reply remains above the composer."
+        val messages = listOf(
+            message(Role.USER, textPart("First question ".repeat(24))),
+            message(Role.ASSISTANT, textPart("First answer ".repeat(28))),
+            message(Role.USER, textPart("Second question ".repeat(24))),
+            message(Role.ASSISTANT, textPart(lastAssistant)),
+        )
+        val current = snapshot(ChatState(
+            loading = false,
+            sessionId = "clearance-$dark",
+            messages = messages,
+            notice = R.string.chat_complete,
+        ))
+        view.setContent { ThetaTheme { DefaultChatSurface(current, actions()) } }
+
+        val notice = activity.getString(R.string.chat_complete)
+        val outline = activity.getString(R.string.chat_nav_outline_count, 2)
+        rule.waitUntil(5000) {
+            rule.onAllNodesWithText(notice).fetchSemanticsNodes().isNotEmpty() &&
+                rule.onAllNodesWithText(outline).fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.waitForIdle()
+
+        val noticeBounds = rule.onNodeWithText(notice).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val composerBounds = rule.onNodeWithContentDescription(
+            activity.getString(R.string.chat_shell_glass_bottom),
+        ).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            (if (dark) "dark" else "light") + ": notice must clear the composer at rest: " + noticeBounds + " vs " + composerBounds,
+            noticeBounds.bottom <= composerBounds.top,
+        )
+
+        val lastTextBounds = rule.onNodeWithText(lastAssistant).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val outlineBounds = rule.onNodeWithText(outline).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            (if (dark) "dark" else "light") + ": outline pill must clear the last assistant line: " + outlineBounds + " vs " + lastTextBounds,
+            outlineBounds.top >= lastTextBounds.bottom,
+        )
+    }
+
     private fun exerciseShell(style: UiStyle) = withActivity(style) { activity, view ->
         var current by mutableStateOf(snapshot())
         var sent = 0

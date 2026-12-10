@@ -1,12 +1,12 @@
 package io.github.bytejuno.thetacore.settings
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -128,10 +128,10 @@ internal fun Md3Link(
         if (leadingContent != null) {
             Box(if (enabled) Modifier else Modifier.alpha(0.45f)) { leadingContent() }
         } else if (icon != null) {
-            val isDark = colors.surface.luminance() < 0.5f
             Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = colors.primaryContainer.copy(alpha = if (!enabled) 0.12f else if (isDark) 0.38f else 0.58f),
+                shape = CircleShape,
+                color = if (enabled) colors.primaryContainer else colors.surfaceContainerHigh,
+                contentColor = if (enabled) colors.onPrimaryContainer else colors.disabledContentColor,
                 modifier = Modifier.size(36.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -139,7 +139,7 @@ internal fun Md3Link(
                         painterResource(icon),
                         null,
                         Modifier.size(19.dp),
-                        tint = if (!enabled) colors.disabledContentColor else if (isDark) colors.primary else colors.onPrimaryContainer,
+                        tint = if (enabled) colors.onPrimaryContainer else colors.disabledContentColor,
                     )
                 }
             }
@@ -183,7 +183,6 @@ internal fun Md3ItemGroup(size: Int, item: @Composable (Int) -> Unit) {
                 shape = md3SettingsItemShape(index, size),
                 color = container,
                 contentColor = contentColorFor(container),
-                border = BorderStroke(0.6.dp, colors.outlineVariant.copy(alpha = if (isDark) 0.34f else 0.44f)),
             ) { item(index) }
         }
     }
@@ -199,7 +198,6 @@ internal fun Md3SettingsCard(content: @Composable ColumnScope.() -> Unit) {
         shape = RoundedCornerShape(20.dp),
         color = container,
         contentColor = contentColorFor(container),
-        border = BorderStroke(0.6.dp, colors.outlineVariant.copy(alpha = if (isDark) 0.34f else 0.44f)),
     ) { Column(content = content) }
 }
 
@@ -220,7 +218,7 @@ internal fun Md3EmptyStateCard(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = CircleShape,
                 color = colors.primaryContainer,
                 modifier = Modifier.size(48.dp),
             ) {
@@ -263,7 +261,7 @@ internal fun Md3HintText(text: String) {
 internal fun Md3CardDivider(insetStart: Dp, insetEnd: Dp = if (insetStart == 0.dp) 0.dp else 16.dp) {
     val colors = MaterialTheme.colorScheme
     HorizontalDivider(Modifier.padding(start = insetStart, end = insetEnd), thickness = .5.dp,
-        color = colors.outlineVariant.copy(alpha = if (colors.surface.luminance() < .5f) .45f else .5f))
+        color = colors.outlineVariant.copy(alpha = if (colors.surface.luminance() < .5f) .35f else .4f))
 }
 
 @Composable

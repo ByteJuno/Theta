@@ -82,8 +82,7 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
     }
     LazyColumn(
         Modifier.fillMaxWidth()
-            .then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier)
-            .navigationBarsPadding(),
+            .then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier),
         contentPadding = PaddingValues(horizontal = tokens.pageInset, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(tokens.contentGap),
     ) {

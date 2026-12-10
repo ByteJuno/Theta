@@ -1,0 +1,112 @@
+package io.github.bytejuno.thetacore.ui.theme
+
+import android.app.Application
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [33], qualifiers = "en-w400dp-h760dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class HyperComponentsExpressiveTest {
+    private var durationScale = 1f
+
+    @OptIn(ExperimentalTestApi::class)
+    @get:Rule val rule = createEmptyComposeRule(effectContext = object : androidx.compose.ui.MotionDurationScale {
+        override val scaleFactor: Float get() = durationScale
+    })
+
+    private fun screen(style: UiStyle, dark: Boolean, content: @Composable () -> Unit, check: (ComponentActivity) -> Unit) {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            runBlocking {
+                themePreferenceStore(activity).setUiStyle(style)
+                themePreferenceStore(activity).setMode(if (dark) ThemeMode.DARK else ThemeMode.LIGHT)
+            }
+            activity.setContentView(ComposeView(activity).apply { setContent { ThetaTheme(content = content) } })
+            rule.waitForIdle()
+            check(activity)
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test
+    fun segmentedTabsExposeSelectedTabAndDispatchInAllShells() {
+        for (style in UiStyle.entries) for (dark in listOf(false, true)) {
+            var selected by mutableIntStateOf(0)
+            screen(style, dark, {
+                ThetaSegmentedTabs(
+                    labels = listOf("Overview", "Details"),
+                    selectedIndex = selected,
+                    onSelect = { selected = it },
+                )
+            }) {
+                rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).assertCountEquals(2)
+                rule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and isSelected()).assertIsDisplayed()
+                rule.onNodeWithText("Details").performClick()
+                rule.runOnIdle { assertEquals(1, selected) }
+                rule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and isSelected()).assertIsDisplayed()
+            }
+        }
+    }
+
+    @Test
+    fun progressControlsRenderAtZeroAndNormalMotionInAllShells() {
+        for (scale in listOf(0f, 1f)) {
+            durationScale = scale
+            for (style in UiStyle.entries) for (dark in listOf(false, true)) {
+                screen(style, dark, {
+                    Column {
+                        ThetaLinearProgress(Modifier.testTag("linear-progress"), progress = { 0.5f })
+                        Spacer(Modifier.height(12.dp))
+                        ThetaCircularProgress(Modifier.testTag("circular-progress"))
+                    }
+                }) {
+                    rule.onNodeWithTag("linear-progress").assertIsDisplayed()
+                    rule.onNodeWithTag("circular-progress").assertIsDisplayed()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun primaryButtonAndBottomSheetDisplayInAllShells() {
+        for (style in UiStyle.entries) for (dark in listOf(false, true)) {
+            var clicks = 0
+            screen(style, dark, {
+                ThetaPrimaryButton(onClick = { clicks++ }) { Text("Primary action") }
+            }) {
+                rule.onNodeWithText("Primary action").assertIsDisplayed().performClick()
+                rule.runOnIdle { assertEquals(1, clicks) }
+            }
+
+            screen(style, dark, {
+                ThetaBottomSheet(onDismissRequest = {}) { Text("Sheet content") }
+            }) {
+                rule.onNodeWithText("Sheet content").assertIsDisplayed()
+                assertTrue(rule.onNodeWithText("Sheet content").fetchSemanticsNode().boundsInRoot.height > 0f)
+            }
+        }
+    }
+}

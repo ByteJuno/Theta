@@ -1,6 +1,5 @@
 package io.github.bytejuno.thetacore.provider
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -110,13 +109,9 @@ internal fun ProviderProtocolChoice(protocol: String, enabled: Boolean, select: 
                             isDark -> colors.surfaceContainerLow
                             else -> colors.surfaceContainerLowest
                         }
-                        val border = BorderStroke(
-                            if (selected) 1.5.dp else 0.7.dp,
-                            if (selected) colors.primary else colors.outlineVariant.copy(alpha = if (isDark) 0.36f else 0.48f),
-                        )
                         Surface(
                             modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 72.dp),
-                            shape = RoundedCornerShape(16.dp), color = bg, border = border,
+                            shape = RoundedCornerShape(20.dp), color = bg,
                         ) {
                             Box(Modifier.fillMaxSize().selectable(
                                 selected = selected, enabled = enabled, role = Role.RadioButton, onClick = { select(wire) },

@@ -253,7 +253,9 @@ internal fun CustomChatSurfaceHost(
         surfaceState.value = nextState
     }
     val callbacks = remember(actions) { buildChatSurfaceCallbacks(actions) }
-    surface.Content(surfaceStateFlow, callbacks)
+    Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+        surface.Content(surfaceStateFlow, callbacks)
+    }
 }
 
 internal fun backFromSettings(

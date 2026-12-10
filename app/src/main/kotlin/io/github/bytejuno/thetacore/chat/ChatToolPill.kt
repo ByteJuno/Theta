@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
+import io.github.bytejuno.thetacore.ui.theme.ThetaCircularProgress
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import io.github.bytejuno.thetacore.uiStrings
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator as MiuixCircularProgressIndicator
@@ -66,7 +67,7 @@ internal fun ChatToolPill(title: String, state: Int, expand: () -> Unit) {
                         )
                     }
                 } else {
-                    CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 2.dp, color = colors.primary)
+                    ThetaCircularProgress(Modifier, size = 13.dp, strokeWidth = 2.dp, color = colors.primary)
                 }
             } else {
                 // The localized state label carries meaning without relying on a color dot.

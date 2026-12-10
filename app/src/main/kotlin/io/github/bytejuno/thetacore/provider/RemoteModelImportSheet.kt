@@ -33,7 +33,7 @@ internal fun RemoteModelImportSheet(ids: List<String>, added: Set<String>, proto
             (!hideNonChat || !isLikelyNonChatModelId(it)) }
     }
     ThetaBottomSheet(onDismissRequest = close, skipPartiallyExpanded = true) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = if (hyper) 0.dp else 16.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(strings.get(R.string.model_remote_title), style = MaterialTheme.typography.titleLarge)
             ThetaTextField(query, { query = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text(strings.get(R.string.chat_models_filter)) },
