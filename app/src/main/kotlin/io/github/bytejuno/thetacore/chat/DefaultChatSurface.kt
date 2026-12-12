@@ -40,7 +40,7 @@ internal fun ChatNavigationHost(snapshot: ChatUiSnapshot, actions: ChatUiActions
     }
     var modelSheet by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
-    val enabled = !state.active && !state.pending && !state.loading && !snapshot.models.saving && !snapshot.persona.busy
+    val navEnabled = !state.loading && !snapshot.models.saving && !snapshot.persona.busy
     fun closeDrawer(action: () -> Unit) { scope.launch { drawer.close(); action() } }
     BackHandler(drawer.isOpen && io.github.bytejuno.thetacore.ui.theme.LocalThetaPageActive.current) { scope.launch { drawer.close() } }
     ModalNavigationDrawer(drawerState = drawer, drawerContent = {
@@ -56,12 +56,13 @@ internal fun ChatNavigationHost(snapshot: ChatUiSnapshot, actions: ChatUiActions
     }
     if (modelSheet) ChatModelSheet(snapshot, actions) { modelSheet = false }
     deleting?.let { id ->
+        val deleteEnabled = navEnabled && id !in state.activeSessionIds && !(id == state.sessionId && (state.active || state.pending))
         ThetaConfirmDialog(
             title = strings.get(R.string.chat_delete_session),
             message = strings.get(R.string.chat_delete_session_confirm),
             confirmLabel = strings.get(R.string.chat_delete_session),
             dismissLabel = strings.get(R.string.chat_close),
-            confirmEnabled = enabled,
+            confirmEnabled = deleteEnabled,
             destructive = true,
             onConfirm = { deleting = null; actions.deleteSession(id) },
             onDismiss = { deleting = null },

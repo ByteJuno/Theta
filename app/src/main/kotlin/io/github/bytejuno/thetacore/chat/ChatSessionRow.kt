@@ -25,7 +25,8 @@ import top.yukonga.miuix.kmp.squircle.squircleSurface
 @Composable
 internal fun ChatSessionRow(entry: SessionPreview, title: String, selected: Boolean, enabled: Boolean,
     actions: ChatUiActions, select: () -> Unit, delete: () -> Unit, groups: List<SessionGroup>,
-    showGroupName: Boolean, duplicateTitle: Boolean = false, status: String? = null) {
+    showGroupName: Boolean, duplicateTitle: Boolean = false, status: String? = null,
+    canExport: Boolean = enabled, canDelete: Boolean = enabled) {
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
     val groupName = if (showGroupName) groups.find { it.id == entry.groupId }?.name else null
@@ -72,7 +73,7 @@ internal fun ChatSessionRow(entry: SessionPreview, title: String, selected: Bool
                         )
                     }
                 }
-                ChatSessionMenu(entry, enabled, actions, groups, delete)
+                ChatSessionMenu(entry, enabled, actions, groups, canExport = canExport, canDelete = canDelete, delete = delete)
             }
         }
         return
@@ -94,6 +95,6 @@ internal fun ChatSessionRow(entry: SessionPreview, title: String, selected: Bool
                     style = MaterialTheme.typography.labelSmall, color = if (status != null) colors.primary else colors.onSurfaceVariant)
             }
         }
-        ChatSessionMenu(entry, enabled, actions, groups, delete)
+        ChatSessionMenu(entry, enabled, actions, groups, canExport = canExport, canDelete = canDelete, delete = delete)
     }
 }

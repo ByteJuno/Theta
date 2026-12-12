@@ -104,4 +104,60 @@ class ChatSessionDrawerTest {
             rule.runOnIdle { assertEquals("Folder", folder) }
         } finally { controller.pause().stop().destroy() }
     }
+
+    @Test fun drawerShowsRunningBadgesForBackgroundSessionsAndProtectsActiveMenuActions() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val view = ComposeView(activity)
+            activity.setContentView(view)
+            val rows = listOf(
+                SessionPreview("idle", "Idle chat", "Idle"),
+                SessionPreview("running", "Running chat", "Busy"),
+            )
+            var selected: String? = null
+            var created = 0
+            val callbacks = actions().copy(selectSession = { selected = it }, newSession = { created++ })
+            view.setContent {
+                ThetaTheme {
+                    Md3SessionDrawer {
+                        ChatSessionDrawer(
+                            ChatUiSnapshot(
+                                ChatState(
+                                    loading = false,
+                                    sessionId = "idle",
+                                    active = false,
+                                    activeSessionIds = setOf("running"),
+                                    sessions = rows,
+                                ),
+                                ModelSelectionState(),
+                                ChatApprovalSettings(),
+                                ChatPersonaState(busy = false),
+                                "",
+                                ChatDraftSnapshot("", emptyList(), null),
+                                0,
+                            ),
+                            callbacks,
+                            true,
+                            { it() },
+                            {},
+                        )
+                    }
+                }
+            }
+            rule.onNodeWithContentDescription(activity.getString(R.string.chat_drawer_new_chat))
+                .assertIsEnabled()
+                .performClick()
+            rule.runOnIdle { assertEquals(1, created) }
+            rule.onNodeWithText(activity.getString(R.string.drawer_running), substring = true).assertIsDisplayed()
+            rule.onNodeWithText("Busy").assertIsDisplayed().performClick()
+            rule.runOnIdle { assertEquals("running", selected) }
+            val menus = rule.onAllNodesWithContentDescription(activity.getString(R.string.session_more))
+            menus.assertCountEquals(2)
+            menus[1].performClick()
+            rule.onNodeWithText(activity.getString(R.string.session_rename)).assertIsEnabled()
+            rule.onNodeWithText(activity.getString(R.string.session_export)).assertIsNotEnabled()
+            rule.onNodeWithText(activity.getString(R.string.chat_delete_session)).assertIsNotEnabled()
+        } finally { controller.pause().stop().destroy() }
+    }
 }

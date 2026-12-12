@@ -21,7 +21,9 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 
 @Composable
 internal fun ChatSessionMenu(entry: SessionPreview, enabled: Boolean, actions: ChatUiActions,
-    groups: List<SessionGroup> = emptyList(), delete: () -> Unit) {
+    groups: List<SessionGroup> = emptyList(),
+    canExport: Boolean = enabled, canDelete: Boolean = enabled,
+    delete: () -> Unit) {
     val strings = uiStrings()
     var expanded by remember { mutableStateOf(false) }
     var renaming by rememberSaveable(entry.sessionId) { mutableStateOf(false) }
@@ -35,8 +37,8 @@ internal fun ChatSessionMenu(entry: SessionPreview, enabled: Boolean, actions: C
             DropdownMenuItem(text = { Text(strings.get(R.string.session_rename)) }, onClick = { expanded = false; renaming = true })
             DropdownMenuItem(text = { Text(strings.get(if (entry.pinned) R.string.session_unpin else R.string.session_pin)) },
                 onClick = { expanded = false; actions.pinSession(entry.sessionId, !entry.pinned) })
-            DropdownMenuItem(text = { Text(strings.get(R.string.session_export)) }, onClick = { expanded = false; actions.exportSession(entry.sessionId) })
-            DropdownMenuItem(text = { Text(strings.get(R.string.chat_delete_session), color = MaterialTheme.colorScheme.error) }, onClick = { expanded = false; delete() })
+            DropdownMenuItem(text = { Text(strings.get(R.string.session_export)) }, enabled = canExport, onClick = { expanded = false; actions.exportSession(entry.sessionId) })
+            DropdownMenuItem(text = { Text(strings.get(R.string.chat_delete_session), color = if (canDelete) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)) }, enabled = canDelete, onClick = { expanded = false; delete() })
         }
     }
     if (renaming) SessionRenameDialog(entry, enabled, { renaming = false }) { title ->

@@ -27,8 +27,8 @@ internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resum
     val composer = drafts[state.sessionId]
     var pickerSession by rememberSaveable { mutableStateOf<String?>(null) }
     var stream by remember { mutableStateOf("") }
-    LaunchedEffect(state.active) {
-        if (state.active) while (true) withFrameNanos { stream = owner.previewText() }
+    LaunchedEffect(state.active, state.sessionId) {
+        if (state.active) while (true) withFrameNanos { stream = owner.previewText(state.sessionId) }
         else stream = ""
     }
     val uiScope = rememberCoroutineScope()

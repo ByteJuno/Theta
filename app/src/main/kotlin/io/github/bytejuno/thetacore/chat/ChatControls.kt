@@ -16,7 +16,7 @@ internal data class QueuedChatMessage(val id: String, val sessionId: String, val
     val external: QueuedSessionSubmission? = null)
 
 internal interface QueuedSessionSubmission {
-    suspend fun send()
+    suspend fun send(disk: SqliteRunHistory? = null)
     fun held()
     fun cancelled()
 }
@@ -28,14 +28,16 @@ internal class ChatControls(
     private val operation: (suspend () -> Unit) -> Job,
     private val history: () -> SqliteRunHistory,
     private val host: () -> HostToolExecutionService,
-    private val send: suspend (String, List<PendingUserImage>, ChatDraftReceipt?, List<ComposerDocument>) -> Unit,
-    private val stop: () -> Unit,
+    private val sendOnSession: suspend (SqliteRunHistory, String, List<PendingUserImage>, ChatDraftReceipt?, List<ComposerDocument>) -> Boolean,
+    private val stopSession: (String) -> Unit,
     private val select: suspend (String) -> Unit,
-    private val start: (OpenAiRunSnapshot, RunIdentity, ChatDraftReceipt?) -> Unit,
+    private val start: (SqliteRunHistory, OpenAiRunSnapshot, RunIdentity, ChatDraftReceipt?) -> Unit,
     private val configuration: () -> OpenAiRunSnapshot,
+    private val executionOf: (String) -> String?,
 ) {
-    private val queued = mutableMapOf<String, QueuedChatMessage>()
-    fun selected() { state.update { it.copy(queued = queued[it.sessionId]) } }
+    private val queued = java.util.concurrent.ConcurrentHashMap<String, QueuedChatMessage>()
+    fun hasQueued(session: String): Boolean = queued.containsKey(session)
+    fun selected() { state.update { it.copy(queued = it.sessionId?.let { id -> queued[id] }) } }
     fun deleted(session: String) {
         queued.remove(session)?.external?.cancelled()
         selected()
@@ -45,30 +47,31 @@ internal class ChatControls(
         receipt: ChatDraftReceipt?, interrupt: Boolean, expectedExecution: String? = null) = operation {
         val current = state.value
         if (expectedExecution != null && (!current.acceptsTaskSupplement(expectedExecution) ||
-                current.sessionId != session || session in queued)) return@operation
-        check(current.sessionId == session && !current.loading && session !in queued)
+                current.sessionId != session || queued.containsKey(session))) return@operation
+        check(current.sessionId == session && !current.loading && !queued.containsKey(session))
         require(text.length <= 32_000 && (text.isNotBlank() || images.isNotEmpty() || documents.isNotEmpty()))
         require(images.size <= MAX_USER_IMAGES_PER_MESSAGE && documents.size <= DocumentLimits.PER_MESSAGE)
         require(receipt == null || receipt.sessionId == session)
+        val runningExecution = executionOf(session)
         val item = QueuedChatMessage(UUID.randomUUID().toString(), session, text,
             images.map { PendingUserImage(it.localId, it.mimeType, it.bytes) }, documents.toList(), receipt,
-            current.executionId, interrupt)
+            runningExecution, interrupt)
         queued[session] = item
         selected()
-        if (current.active) { if (interrupt) stop() else observed() }
-        else if (current.result?.state == RunState.COMPLETED && !chatControlsBlocked(history(), host())) dispatch(item)
+        if (runningExecution != null) { if (interrupt) stopSession(session) else observed() }
+        else if (current.result?.state == RunState.COMPLETED && !chatControlsBlocked(history(), host())) dispatch(history(), item)
         else hold(item)
     }
 
     /** SDK admission shares the same single-slot queue and recovery/approval hold semantics. */
     fun enqueueExternal(session: String, text: String, submission: QueuedSessionSubmission): String {
-        val current = state.value
-        check(current.sessionId == session && current.active && !current.loading && session !in queued)
+        val runningExecution = requireNotNull(executionOf(session)) { "Session is not active" }
+        check(!state.value.loading && !queued.containsKey(session))
         val item = QueuedChatMessage(UUID.randomUUID().toString(), session, text, emptyList(), emptyList(),
-            null, current.executionId, false, external = submission)
+            null, runningExecution, false, external = submission)
         queued[session] = item
         selected()
-        observed()
+        if (state.value.sessionId == session) observed()
         return item.id
     }
 
@@ -81,8 +84,13 @@ internal class ChatControls(
 
     fun observed() {
         val current = state.value
-        val item = queued[current.sessionId] ?: return
-        if (!item.interrupt && (current.records.values.any { it.pending != null } || current.toolInputs.isNotEmpty())) hold(item)
+        val sid = current.sessionId ?: return
+        observed(sid, current.records.values, current.toolInputs)
+    }
+
+    fun observed(session: String, records: Collection<InvocationRecord>, activeInputs: Map<String, *>) {
+        val item = queued[session] ?: return
+        if (!item.interrupt && (records.any { it.pending != null } || activeInputs.isNotEmpty())) hold(item)
     }
 
     fun cancel(session: String, id: String) = operation {
@@ -91,17 +99,17 @@ internal class ChatControls(
 
     fun sendHeld(session: String, id: String) = operation {
         val item = queued[session]?.takeIf { it.id == id } ?: return@operation
-        check(state.value.sessionId == session && !state.value.active)
-        if (chatControlsBlocked(history(), host(), allowInterrupted = true)) hold(item) else dispatch(item)
+        check(state.value.sessionId == session && executionOf(session) == null)
+        if (chatControlsBlocked(history(), host(), allowInterrupted = true)) hold(item) else dispatch(history(), item)
     }
 
-    suspend fun finished(session: String, execution: String, notice: Int) {
+    suspend fun finished(session: String, execution: String, notice: Int, result: RunResult?, disk: SqliteRunHistory) {
         val item = queued[session] ?: return
         if (item.held || item.executionId != execution) { hold(item); return }
-        val completed = notice == R.string.chat_complete && state.value.result?.state == RunState.COMPLETED
+        val completed = notice == R.string.chat_complete && result?.state == RunState.COMPLETED
         val interrupted = item.interrupt && notice == R.string.chat_stopped
-        if ((completed || interrupted) && !chatControlsBlocked(history(), host(), allowInterrupted = interrupted)) {
-            try { dispatch(item) }
+        if ((completed || interrupted) && !chatControlsBlocked(disk, host(), allowInterrupted = interrupted)) {
+            try { dispatch(disk, item) }
             catch (error: Exception) { hold(item); throw error }
         } else hold(item)
     }
@@ -112,21 +120,27 @@ internal class ChatControls(
         selected()
     }
 
-    private suspend fun dispatch(item: QueuedChatMessage) {
-        check(state.value.sessionId == item.sessionId && !state.value.active)
-        val accepted = state.value.acceptedMessages
+    private suspend fun dispatch(disk: SqliteRunHistory, item: QueuedChatMessage) {
+        check(disk.sessionId == item.sessionId && executionOf(item.sessionId) == null)
         // Normal admission consumes the original identities atomically with the user message.
         val reservation = item.receipt?.let { requireNotNull(host().sessionStore).composerDrafts.reserveSubmission(
             item.sessionId, it.consumption(item.text.isNotBlank())) }
-        try { if (item.external != null) item.external.send() else send(item.text, item.images, item.receipt, item.documents) } finally { reservation?.close() }
-        if (state.value.acceptedMessages > accepted) queued.remove(item.sessionId)
+        val admitted = try {
+            if (item.external != null) {
+                item.external.send(disk)
+                executionOf(item.sessionId) != null
+            } else {
+                sendOnSession(disk, item.text, item.images, item.receipt, item.documents)
+            }
+        } finally { reservation?.close() }
+        if (admitted) queued.remove(item.sessionId)
         else queued[item.sessionId] = item.copy(held = true)
         selected()
     }
 
     fun fork(point: ChatForkPoint, edited: String? = null) = operation {
         val disk = history()
-        if (state.value.active || state.value.sessionId != point.sessionId || disk.revision() != point.revision ||
+        if (executionOf(point.sessionId) != null || state.value.sessionId != point.sessionId || disk.revision() != point.revision ||
             chatControlsBlocked(disk, host())) {
             state.update { it.copy(error = R.string.chat_controls_recovery_required) }
             return@operation
@@ -134,7 +148,7 @@ internal class ChatControls(
         val config = configuration() // Fail before creating a new session if not configured.
         val fork = createChatFork(disk, host(), point, edited)
         select(fork.sessionId)
-        start(config, fork, null)
+        start(history(), config, fork, null)
     }
 }
 

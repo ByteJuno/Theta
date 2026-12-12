@@ -21,12 +21,16 @@ internal class ChatSessionManagement(
     private val store: () -> AndroidAgentStore,
     private val current: () -> SqliteRunHistory?,
     private val toolStatus: (String) -> String? = { null },
+    private val isSessionBusy: (String) -> Boolean = { id ->
+        val s = state.value
+        id in s.activeSessionIds || (id == s.sessionId && (s.active || s.pending))
+    },
 ) {
     private var query = ""
     private var selectedGroup: SessionGroupFilter = SessionGroupFilter.All
     private val searchSequence = AtomicLong()
     private var cursor: String? = null
-    private fun idle() { check(!state.value.active && !state.value.pending && !state.value.loading) }
+    private fun ready() { check(!state.value.loading) }
     fun search(value: String): Job {
         val request = searchSequence.incrementAndGet()
         return operation {
@@ -61,48 +65,48 @@ internal class ChatSessionManagement(
             groups = groups, selectedGroup = selectedGroup) }
     }
     fun selectGroup(filter: SessionGroupFilter) = operation {
-        idle()
+        ready()
         selectedGroup = filter
         reload()
     }
 
     fun createGroup(name: String, sessionId: String? = null) = operation {
-        idle()
+        ready()
         store().sessionMetadata.createGroup(name, sessionId)
         reload()
     }
 
     fun renameGroup(id: String, name: String) = operation {
-        idle()
+        ready()
         store().sessionMetadata.renameGroup(id, name)
         reload()
     }
 
     fun deleteGroup(id: String) = operation {
-        idle()
+        ready()
         store().sessionMetadata.deleteGroup(id)
         reload()
     }
 
     fun assignSessionGroup(sessionId: String, groupId: String?) = operation {
-        idle()
+        ready()
         store().sessionMetadata.assignGroup(sessionId, groupId)
         reload()
     }
 
     fun admitNewSession(history: SqliteRunHistory) {
         val group = selectedGroup as? SessionGroupFilter.Group ?: return
-        idle()
+        ready()
         store().sessionMetadata.assignGroup(history.sessionId, group.groupId)
     }
-    fun rename(id: String, title: String?) = operation { idle(); store().sessionMetadata.rename(id,title); reload() }
-    fun pin(id: String, pinned: Boolean) = operation { idle(); store().sessionMetadata.pin(id,pinned); reload() }
+    fun rename(id: String, title: String?) = operation { ready(); store().sessionMetadata.rename(id,title); reload() }
+    fun pin(id: String, pinned: Boolean) = operation { ready(); store().sessionMetadata.pin(id,pinned); reload() }
     /** Supply deleteNewDocument only when the caller created and owns this particular document. */
     fun export(id: String, redactor: () -> ExportRedactor, output: () -> Writer,
                deleteNewDocument: (() -> Unit)? = null) = operation {
         var ownsLoading = false
         try {
-            idle()
+            check(!state.value.loading && !isSessionBusy(id))
             ownsLoading = true
             state.update { it.copy(loading = true, error = null, notice = null) }
             val safe = redactor() // Credentials must be readable before creating any output.

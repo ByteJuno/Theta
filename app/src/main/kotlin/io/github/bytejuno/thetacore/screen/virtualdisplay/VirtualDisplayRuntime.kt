@@ -18,7 +18,7 @@ internal class VirtualDisplayRuntime private constructor(private val context: Co
     val channel = selected.asStateFlow()
     val session = VirtualDisplaySession(SelectingVirtualDisplayTransport({ channel.value },
         RootVirtualDisplayTransport(context), ShizukuVirtualDisplayTransport(context)), scope = scope,
-        executionId = { run -> chatExecution?.takeIf { it.first == run }?.second })
+        executionId = { run -> chatExecutions[run] })
     suspend fun setChannel(value: VirtualDisplayChannel) = withContext(Dispatchers.IO) {
         if (!channelStore.edit().putString("channel", value.name).commit()) throw java.io.IOException("Channel save failed")
         selected.value = value
@@ -37,12 +37,17 @@ internal class VirtualDisplayRuntime private constructor(private val context: Co
     )
 
     companion object {
-        @Volatile private var chatExecution: Pair<String, String>? = null
-        fun bindExecution(runId: String, executionId: String) { chatExecution = runId to executionId }
+        private val chatExecutions = java.util.concurrent.ConcurrentHashMap<String, String>()
+        fun bindExecution(runId: String, executionId: String) { chatExecutions[runId] = executionId }
         @Volatile private var instance: VirtualDisplayRuntime? = null
         fun get(context: Context) = instance ?: synchronized(this) {
             instance ?: VirtualDisplayRuntime(context.applicationContext).also { instance = it }
         }
-        fun finish(runId: String?) { if (runId != null) instance?.session?.requestStop(runId) }
+        fun finish(runId: String?) {
+            if (runId != null) {
+                chatExecutions.remove(runId)
+                instance?.session?.requestStop(runId)
+            }
+        }
     }
 }

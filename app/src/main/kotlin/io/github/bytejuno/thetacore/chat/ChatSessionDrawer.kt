@@ -86,7 +86,7 @@ internal fun ColumnScope.ChatSessionDrawer(
     val searchActive = searching || query.isNotEmpty()
     var externalStates by remember { mutableStateOf<Map<ExternalGroupKey, ExternalGroupState>>(emptyMap()) }
     var externalRefreshSeq by remember { mutableIntStateOf(0) }
-    val enabled = !state.active && !state.pending && !state.loading && !snapshot.models.saving && !snapshot.persona.busy
+    val enabled = !state.loading && !snapshot.models.saving && !snapshot.persona.busy
     LaunchedEffect(open, query) { if (open) actions.searchSessions(query) }
     LaunchedEffect(open, snapshot.externalSessionGroups, externalRefreshSeq) {
         if (!open || snapshot.externalSessionGroups.isEmpty()) return@LaunchedEffect
@@ -136,7 +136,7 @@ internal fun ColumnScope.ChatSessionDrawer(
         if (!searchActive) {
             SessionGroupFilters(state, enabled, actions.selectGroup)
             if (!enabled) Text(
-                strings.get(if (state.active || state.pending) R.string.chat_new_wait_for_run else R.string.chat_new_wait_for_ready),
+                strings.get(R.string.chat_new_wait_for_ready),
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
@@ -183,21 +183,25 @@ internal fun ColumnScope.ChatSessionDrawer(
             items(sessions, key = { it.sessionId }) { entry ->
                 val resolvedTitle = entry.title ?: strings.get(R.string.chat_session_number, state.sessions.indexOf(entry) + 1)
                 val duplicateTitle = entry.title != null && (titleCounts[entry.title.orEmpty()] ?: 0) > 1
+                val isSelected = entry.sessionId == state.sessionId
+                val rowRunning = entry.sessionId in state.activeSessionIds || (isSelected && state.active)
+                val rowWaiting = isSelected && state.pending && !rowRunning
                 ChatSessionRow(
                     entry = entry,
                     title = resolvedTitle,
-                    selected = entry.sessionId == state.sessionId, enabled = enabled, actions = actions,
+                    selected = isSelected, enabled = enabled, actions = actions,
                     select = { closeDrawer { actions.selectSession(entry.sessionId) } },
                     delete = { delete(entry.sessionId) },
                     groups = state.groups,
                     showGroupName = section.title == null && state.selectedGroup == io.github.bytejuno.thetacore.agent.ledger.SessionGroupFilter.All,
                     duplicateTitle = duplicateTitle,
                     status = when {
-                        entry.sessionId != state.sessionId -> null
-                        state.pending -> strings.get(R.string.drawer_waiting)
-                        state.active -> strings.get(R.string.drawer_running)
+                        rowWaiting -> strings.get(R.string.drawer_waiting)
+                        rowRunning -> strings.get(R.string.drawer_running)
                         else -> null
                     },
+                    canExport = enabled && !rowRunning && !rowWaiting,
+                    canDelete = enabled && !rowRunning && !rowWaiting,
                 )
             }
         }

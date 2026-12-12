@@ -6,7 +6,7 @@ import androidx.compose.material3.Text
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.uiStrings
 
-/** Open only when idle. Returns true once the displayed session can be marked as viewed. */
+/** Open once session storage is ready. Returns true once the displayed session can be marked as viewed. */
 @Composable
 internal fun AutomationSessionNavigation(owner: io.github.bytejuno.thetacore.chat.ChatSessionOwner): Boolean {
     val activity = LocalActivity.current ?: return true
@@ -14,9 +14,8 @@ internal fun AutomationSessionNavigation(owner: io.github.bytejuno.thetacore.cha
     val session = remember(request) { request.getStringExtra(AUTOMATION_SESSION) } ?: return true
     var handled by remember(request) { mutableStateOf(false) }
     var failed by remember(request) { mutableStateOf(false) }
-    val state by owner.state.collectAsState()
-    LaunchedEffect(request, session, state.active, state.loading) {
-        if (!handled && !state.active) {
+    LaunchedEffect(request, session) {
+        if (!handled) {
             owner.open().join()
             owner.select(session).join()
             failed = owner.state.value.sessionId != session

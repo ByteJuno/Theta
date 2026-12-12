@@ -281,13 +281,40 @@ class QuickEntryActivityTest {
         } finally { second.pause().stop().destroy() }
     }
 
-    @Test fun busyDifferentSessionShowsFailureAndRetryRestoresPendingShare() {
+    @Test fun busyDifferentSessionAllowsSharingIntoIdleTargetSession() {
         runBlocking { owner.newSession().join() }
         val other = requireNotNull(owner.state.value.sessionId)
         holdModel = true
         runBlocking { owner.send("busy task").join() }
         await { owner.state.value.active }
-        val saved = Bundle().apply { putString("entry_session", session); putString("share_request_id", "pending-request") }
+        val otherExec = requireNotNull(owner.state.value.executionId)
+        val saved = Bundle().apply { putString("entry_session", session); putString("share_request_id", "parallel-request") }
+        val intent = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "parallel share")
+        val controller = Robolectric.buildActivity(QuickAskActivity::class.java, intent).create(saved).start().restoreInstanceState(saved).resume().visible()
+        try {
+            await { entryMessage(controller.get()) == R.string.quick_share_ready }
+            assertEquals(session, owner.state.value.sessionId)
+            assertFalse(owner.state.value.active)
+            assertTrue(other in owner.state.value.activeSessionIds)
+            assertEquals("parallel share", owner.composerDrafts[session].input)
+            assertEquals("parallel share", store.composerDrafts.read(session).text)
+            assertEquals(session, store.composerDrafts.sharedImportSession("parallel-request"))
+        } finally {
+            controller.pause().stop().destroy()
+            runBlocking { owner.stop(otherExec).join() }
+            await { other !in owner.state.value.activeSessionIds }
+        }
+    }
+
+    @Test fun unavailableTargetSessionShowsFailureAndRetryRestoresPendingShare() {
+        runBlocking { owner.newSession().join() }
+        val other = requireNotNull(owner.state.value.sessionId)
+        holdModel = true
+        runBlocking { owner.send("busy task").join() }
+        await { owner.state.value.active }
+        val otherExec = requireNotNull(owner.state.value.executionId)
+        val target = "pending-target"
+        val saved = Bundle().apply { putString("entry_session", target); putString("share_request_id", "pending-request") }
         val intent = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "pending share")
         val controller = Robolectric.buildActivity(QuickAskActivity::class.java, intent).create(saved).start().restoreInstanceState(saved).resume().visible()
         renderedView = controller.get().window.decorView
@@ -296,7 +323,7 @@ class QuickEntryActivityTest {
             assertEquals(R.string.quick_share_session_unavailable, entryMessage(controller.get()))
             assertEquals(other, owner.state.value.sessionId)
             assertNull(store.composerDrafts.sharedImportSession("pending-request"))
-            assertEquals("", owner.composerDrafts[session].input)
+            assertEquals("", owner.composerDrafts[target].input)
             QuickAskActivity::class.java.getDeclaredMethod("expand").apply { isAccessible = true }.invoke(controller.get())
             await { importJob(controller.get())?.isCompleted == true }
             assertNull(shadowOf(controller.get()).nextStartedActivity)
@@ -304,12 +331,12 @@ class QuickEntryActivityTest {
             assertEquals(other, owner.state.value.sessionId)
             val retryState = Bundle(); controller.saveInstanceState(retryState)
             assertFalse(retryState.getBoolean("share_consumed"))
-            assertEquals(session, retryState.getString("entry_session"))
+            assertEquals(target, retryState.getString("entry_session"))
             // Saving state moves ComponentActivity's lifecycle to CREATED; resume the
             // actual window before asserting and clicking its Compose content.
             controller.pause().resume().visible()
             repeat(5) { pump() }
-            owner.stop(); await { !owner.state.value.active }
+            store.createHistory(target).close()
             // Use the same bounded frame/semantics inspection as QuickEntryLayoutTest.
             // Espresso's drain-until-idle loops on this resized Robolectric window.
             repeat(5) { pump() }
@@ -321,12 +348,17 @@ class QuickEntryActivityTest {
             while (actionNode.config.getOrNull(SemanticsActions.OnClick) == null) actionNode = requireNotNull(actionNode.parent)
             assertTrue(requireNotNull(actionNode.config.getOrNull(SemanticsActions.OnClick)?.action).invoke())
             await { entryMessage(controller.get()) == R.string.quick_share_ready }
-            assertEquals(session, owner.state.value.sessionId)
-            assertEquals("pending share", owner.composerDrafts[session].input)
-            assertEquals("pending share", store.composerDrafts.read(session).text)
-            assertEquals(session, store.composerDrafts.sharedImportSession("pending-request"))
+            assertEquals(target, owner.state.value.sessionId)
+            assertTrue(other in owner.state.value.activeSessionIds)
+            assertEquals("pending share", owner.composerDrafts[target].input)
+            assertEquals("pending share", store.composerDrafts.read(target).text)
+            assertEquals(target, store.composerDrafts.sharedImportSession("pending-request"))
             await { retryNode() == null }
-        } finally { controller.pause().stop().destroy() }
+        } finally {
+            controller.pause().stop().destroy()
+            runBlocking { owner.stop(otherExec).join() }
+            await { other !in owner.state.value.activeSessionIds }
+        }
     }
 
     @Test fun captureFailureRestoresWindowBusyStateAndFeedback() {

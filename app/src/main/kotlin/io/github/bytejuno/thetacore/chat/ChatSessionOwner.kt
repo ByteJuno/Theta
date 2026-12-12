@@ -69,6 +69,8 @@ internal data class ChatState(
     val reasoningAdjustment: io.github.bytejuno.thetacore.agent.provider.openai.ReasoningLevelAdjustment? = null,
     val groups: List<SessionGroup> = emptyList(),
     val selectedGroup: SessionGroupFilter = SessionGroupFilter.All,
+    val activeSessionIds: Set<String> = emptySet(),
+    val activeExecutionIds: Map<String, String> = emptyMap(),
 )
 
 internal fun sharedTargetFactory(transport: ModelTransport): (OpenAiRunSnapshot) -> ModelTarget =
@@ -82,8 +84,9 @@ private fun defaultTargetForRun(): (OpenAiRunSnapshot) -> ModelTarget {
     return { snapshot -> snapshot.target(shared.value) }
 }
 
-/** Application-owned, single-session writer. Activity disposal never cancels an admitted run.
- * All persistence and definition gates run on IO. UI receives copies and submits only IDs. */
+/** Application-owned, multi-session chat coordinator. Activity disposal never cancels an admitted run.
+ * Each active session owns a single SqliteRunHistory handle and isolated stream state; all persistence
+ * and definition gates run on IO. UI receives copies and submits only IDs. */
 internal class ChatSessionOwner(
     private val scope: CoroutineScope,
     private val service: suspend () -> HostToolExecutionService,
@@ -104,32 +107,86 @@ internal class ChatSessionOwner(
     private val onAssistantTurnCompleted: (suspend (String, List<Message>) -> Unit)? = null,
 ) {
     init { require(attendedStepBudget == null || attendedStepBudget >= 0) }
+    private class ActiveSessionRun(
+        val sessionId: String,
+        val history: SqliteRunHistory,
+        val runId: String,
+        val executionId: String,
+        val scheduled: ScheduledChatContext? = null,
+    ) {
+        var job: Job? = null
+        val previewLock = Any()
+        val preview = StringBuilder()
+        val thoughtTail = StringBuilder()
+        var observedRequest: String? = null
+        @Volatile var liveThought: String = ""
+        fun previewText(): String = synchronized(previewLock) { preview.toString() }
+        fun presence(fallback: ChatTaskPresence): ChatTaskPresence = scheduled?.presence ?: fallback
+        suspend fun prompts(fallback: suspend () -> ChatPromptSnapshot): ChatPromptSnapshot = scheduled?.prompts ?: fallback()
+    }
+
     private val mutable = MutableStateFlow(ChatState())
     val state = mutable.asStateFlow()
     internal val composerStore get() = tools?.sessionStore?.composerDrafts
     internal val composerDrafts by lazy { ChatComposerDrafts { composerStore } }
     private val gate = Mutex()
-    internal val controls = ChatControls(mutable, ::launchOperation, { requireNotNull(history) }, { requireNotNull(tools) }, ::sendInternal, { active?.cancel() }, { id -> selectInternal(id, requireNotNull(tools!!.sessionStore).sessionPreviews()) }, ::startAccepted, configuration)
-    internal val sdkSessions = ChatSdkSessions(gate, state, controls, { id, text, media -> bindEntry(id, text, {}, media = media, unattended = true) }, { requireNotNull(history) }, service)
-    internal val entrySessions = ChatEntrySessions(gate, scope, { mutable.value }) { id, text, admit -> bindEntry(id, text, admit) }
-    internal val sessions = ChatSessionManagement(mutable, ::launchOperation, { requireNotNull(tools!!.sessionStore) }, { history }, { id -> tools?.ledger?.get(id)?.let { "${it.state.name} / ${it.result?.effect?.name ?: "NONE"}" } })
-    private val runOverrides = ChatRunOverrides()
-    internal val scheduledRuns = ChatScheduledRuns(gate, state, { text, context, admit -> bindEntry(null, text, admit, context) }, { stop(it) })
+    private val activeRuns = linkedMapOf<String, ActiveSessionRun>()
+    private val activePreviews = java.util.concurrent.ConcurrentHashMap<String, ActiveSessionRun>()
+    internal val controls = ChatControls(
+        mutable,
+        ::launchOperation,
+        { requireNotNull(history) },
+        { requireNotNull(tools) },
+        ::sendOnHistory,
+        { sid -> activeRuns[sid]?.job?.cancel() },
+        { id -> selectInternal(id, requireNotNull(tools!!.sessionStore).sessionPreviews()) },
+        { disk, snapshot, identity, draft -> startAccepted(disk, snapshot, identity, draft) },
+        configuration,
+        { sid -> activeRuns[sid]?.executionId },
+    )
+    internal val sdkSessions = ChatSdkSessions(gate, controls, { sid -> sid in activeRuns }, ::bindSdkSession, service)
+    internal val entrySessions = ChatEntrySessions(gate, scope, ::isEntrySessionBusy) { id, text, admit -> bindEntry(id, text, admit) }
+    internal val sessions = ChatSessionManagement(
+        mutable,
+        ::launchOperation,
+        { requireNotNull(tools!!.sessionStore) },
+        { history },
+        { id -> tools?.ledger?.get(id)?.let { "${it.state.name} / ${it.result?.effect?.name ?: "NONE"}" } },
+        { sid -> sid in activeRuns || (sid == history?.sessionId && mutable.value.pending) },
+    )
+    internal val scheduledRuns = ChatScheduledRuns(
+        gate,
+        state,
+        { activeRuns.isNotEmpty() },
+        { text, context, showInUi, admit -> bindScheduled(text, context, showInUi, admit) },
+        { stop(it) },
+    )
     private var history: SqliteRunHistory? = null
     private var tools: HostToolExecutionService? = null
-    private var active: Job? = null
-    private var activeRunId: String? = null
-    private var observedRequest: String? = null
     private var cachedPageSession: String? = null
     private var cachedPage: HistoryPage? = null
     private var cachedPageLimit: Int = DEFAULT_HISTORY_PAGE_SIZE
     private var loadedPageLimit: Int = DEFAULT_HISTORY_PAGE_SIZE
-    private val previewLock = Any()
-    private val preview = StringBuilder()
-    private val thoughtTail = StringBuilder()
     private val liveThoughtState = MutableStateFlow("")
     internal val liveThought = liveThoughtState.asStateFlow()
-    fun previewText(): String = synchronized(previewLock) { preview.toString() }
+    fun previewText(sessionId: String? = mutable.value.sessionId): String =
+        sessionId?.let { activePreviews[it]?.previewText() }.orEmpty()
+    internal fun activeExecutionId(token: String?): String? =
+        token?.takeIf { target -> activePreviews.values.any { it.executionId == target } }
+    private fun currentRun(): ActiveSessionRun? = history?.sessionId?.let { activeRuns[it] }
+    private fun activeSessionSnapshot(): Pair<Set<String>, Map<String, String>> =
+        activeRuns.keys.toSet() to activeRuns.mapValues { it.value.executionId }
+
+    private fun isEntrySessionBusy(id: String?): Boolean {
+        if (id == null) return false
+        if (id in activeRuns) return true
+        if (id == history?.sessionId) {
+            val current = mutable.value
+            return current.pending || current.records.values.any { it.pending != null }
+        }
+        val store = tools?.sessionStore ?: return false
+        return store.records().any { it.input.sessionId == id && (it.pending != null || !it.state.terminal) }
+    }
 
     private fun launchOperation(action: suspend () -> Unit) = scope.launch(Dispatchers.IO) {
         gate.withLock {
@@ -138,24 +195,32 @@ internal class ChatSessionOwner(
             catch (error: Exception) { report(error) }
         }
     }
+    private fun errorLabel(error: Exception): Int = when (error) {
+        is CheckpointSettingsChangedException -> R.string.checkpoint_settings_changed
+        is UnchangedBudgetReadmissionException -> R.string.checkpoint_window_unchanged
+        is ChatTaskPresenceException -> R.string.chat_background_failed
+        is ProviderSettingsException -> when (error.failure) {
+            ProviderSettingsException.Failure.NOT_CONFIGURED -> R.string.chat_configure_first
+            ProviderSettingsException.Failure.DECRYPT_FAILED -> R.string.chat_credentials_unavailable
+            else -> R.string.chat_provider_failed
+        }
+        else -> R.string.chat_operation_failed
+    }
     private fun report(error: Exception) {
         diagnostic(error)
-        val label = when (error) {
-            is CheckpointSettingsChangedException -> R.string.checkpoint_settings_changed
-            is UnchangedBudgetReadmissionException -> R.string.checkpoint_window_unchanged
-            is ChatTaskPresenceException -> R.string.chat_background_failed
-            is ProviderSettingsException -> when (error.failure) {
-                ProviderSettingsException.Failure.NOT_CONFIGURED -> R.string.chat_configure_first
-                ProviderSettingsException.Failure.DECRYPT_FAILED -> R.string.chat_credentials_unavailable
-                else -> R.string.chat_provider_failed
-            }
-            else -> R.string.chat_operation_failed
+        mutable.update { it.copy(loading = false, error = errorLabel(error)) }
+    }
+    private fun reportRunError(sessionId: String, error: Exception): Int {
+        diagnostic(error)
+        val label = errorLabel(error)
+        if (history?.sessionId == sessionId) {
+            mutable.update { it.copy(loading = false, error = label) }
         }
-        mutable.update { it.copy(loading = false, error = label) }
+        return label
     }
     fun open() = launchOperation {
         if (history != null) {
-            if (active == null) refresh()
+            if (currentRun() == null) refresh()
             return@launchOperation
         }
         tools = service()
@@ -164,11 +229,9 @@ internal class ChatSessionOwner(
         selectInternal(sessions.firstOrNull()?.sessionId, sessions)
     }
     fun newSession() = launchOperation {
-        check(active == null)
         selectInternal(null, requireNotNull(tools!!.sessionStore).sessionPreviews(), sessions::admitNewSession)
     }
     fun select(id: String) = launchOperation {
-        check(active == null)
         selectInternal(id, requireNotNull(tools!!.sessionStore).sessionPreviews())
     }
     fun moreSessions() = sessions.more()
@@ -187,29 +250,49 @@ internal class ChatSessionOwner(
             readChatMedia(requireNotNull(tools), sessionId, blobId)
         }
     }
+    fun deleteSession(id: String) = launchOperation {
+        deleteSessionInternal(id)
+    }
     fun deleteCurrentSession(expectedSessionId: String? = null) = launchOperation {
         check(expectedSessionId == null || mutable.value.sessionId == expectedSessionId)
-        check(active == null)
-        val id = requireNotNull(mutable.value.sessionId)
+        deleteSessionInternal(requireNotNull(mutable.value.sessionId))
+    }
+    private suspend fun deleteSessionInternal(id: String) {
+        check(id !in activeRuns)
         val host = requireNotNull(tools)
-        val disk = requireNotNull(history)
-        if (mutable.value.pending || host.ledger.sessionDeletionBlocked(id) || disk.hasPendingIntent()) {
-            mutable.update { it.copy(error = R.string.chat_delete_recovery_required) }
-            return@launchOperation
+        val store = requireNotNull(host.sessionStore)
+        if (history?.sessionId == id) {
+            val disk = requireNotNull(history)
+            if (mutable.value.pending || host.ledger.sessionDeletionBlocked(id) || disk.hasPendingIntent()) {
+                mutable.update { it.copy(error = R.string.chat_delete_recovery_required) }
+                return
+            }
+            history?.close()
+            history = null
+            cachedPageSession = null
+            cachedPage = null
+            try { host.ledger.deleteSession(id) }
+            catch (error: Exception) {
+                history = store.openHistory(id)
+                throw error
+            }
+            controls.deleted(id)
+            val sessions = store.sessionPreviews()
+            selectInternal(sessions.firstOrNull()?.sessionId, sessions)
+            mutable.update { it.copy(draftSync = it.draftSync + 1) }
+        } else {
+            val blocked = host.ledger.sessionDeletionBlocked(id) || store.openHistory(id).use {
+                it.hasPendingIntent() || it.pendingStep(host.ledger) != null
+            }
+            if (blocked) {
+                mutable.update { it.copy(error = R.string.chat_delete_recovery_required) }
+                return
+            }
+            host.ledger.deleteSession(id)
+            controls.deleted(id)
+            this.sessions.reload()
+            mutable.update { it.copy(draftSync = it.draftSync + 1) }
         }
-        history?.close()
-        history = null
-        cachedPageSession = null
-        cachedPage = null
-        try { host.ledger.deleteSession(id) }
-        catch (error: Exception) {
-            history = requireNotNull(host.sessionStore).openHistory(id)
-            throw error
-        }
-        controls.deleted(id)
-        val sessions = requireNotNull(host.sessionStore).sessionPreviews()
-        selectInternal(sessions.firstOrNull()?.sessionId, sessions)
-        mutable.update { it.copy(draftSync = it.draftSync + 1) }
     }
     private suspend fun selectInternal(id: String?, sessions: List<SessionPreview>,
         admit: (SqliteRunHistory) -> Unit = {}) {
@@ -222,26 +305,33 @@ internal class ChatSessionOwner(
             return
         }
         val key = id ?: "${System.currentTimeMillis()}-${UUID.randomUUID()}"
-        val disk = if (id == null) store.createHistory(key) else store.openHistory(key)
+        val running = if (id != null) activeRuns[id] else null
+        val disk = running?.history ?: if (id == null) store.createHistory(key) else store.openHistory(key)
+        val ownsNewHandle = running == null
         loadedPageLimit = DEFAULT_HISTORY_PAGE_SIZE
         cachedPage = null
         cachedPageSession = null
         val next = try {
-            prepareSelectedHistory(disk, host)
+            if (running == null) prepareSelectedHistory(disk, host)
+            val (activeIds, executionIds) = activeSessionSnapshot()
             val initial = ChatState(loading = false, acceptedDraft = mutable.value.acceptedDraft,
+                acceptedMessages = mutable.value.acceptedMessages,
                 draftSync = mutable.value.draftSync,
                 groups = mutable.value.groups, selectedGroup = mutable.value.selectedGroup,
                 sessions = mutable.value.sessions,
-                moreSessionsAvailable = sessions.size == 50, sessionId = key)
-            pageState(disk, null)(initial).also { admit(disk) }
+                moreSessionsAvailable = sessions.size == 50, sessionId = key,
+                active = running != null, executionId = running?.executionId,
+                activeSessionIds = activeIds, activeExecutionIds = executionIds)
+            pageState(disk, null, activeForDisk = running != null)(initial).also { admit(disk) }
         } catch (error: Throwable) {
-            disk.close()
+            if (ownsNewHandle) disk.close()
             if (id == null) host.ledger.deleteSession(key)
             throw error
         }
-        previous?.close()
+        if (previous != null && previous.sessionId !in activeRuns) previous.close()
         history = disk
         mutable.value = next
+        liveThoughtState.value = running?.liveThought.orEmpty()
         this.sessions.reload()
         controls.selected()
     }
@@ -273,24 +363,43 @@ internal class ChatSessionOwner(
     }
     private suspend fun refresh(before: HistoryCursor? = null) {
         val disk = requireNotNull(history)
-        mutable.update(pageState(disk, before))
+        val running = activeRuns[disk.sessionId]
+        mutable.update(pageState(disk, before, activeForDisk = running != null))
         controls.observed()
-        val records = mutable.value.records.values.filter { it.input.runId == activeRunId }
-        entrySessions.records(disk.sessionId, records)
-        if (active != null) mutable.value.executionId?.let { executionId ->
-            runOverrides.presence(presence).update(executionId, taskProgress(records))
+        if (running != null) {
+            val records = mutable.value.records.values.filter { it.input.runId == running.runId }
+            entrySessions.records(disk.sessionId, records)
+            running.presence(presence).update(running.executionId, taskProgress(records))
         }
     }
 
-    private suspend fun pageState(disk: SqliteRunHistory, before: HistoryCursor?): (ChatState) -> ChatState {
+    private suspend fun refreshRun(run: ActiveSessionRun) {
+        val host = requireNotNull(tools)
+        if (history?.sessionId == run.sessionId) {
+            refresh()
+            return
+        }
+        val records = host.sessionStore?.records().orEmpty().filter { it.input.runId == run.runId }
+        val inputs = host.activeInputs(records.map { it.callId }.toSet())
+        controls.observed(run.sessionId, records, inputs)
+        entrySessions.records(run.sessionId, records)
+        run.presence(presence).update(run.executionId, taskProgress(records))
+    }
+
+    private suspend fun pageState(
+        disk: SqliteRunHistory,
+        before: HistoryCursor?,
+        activeForDisk: Boolean = disk.sessionId in activeRuns,
+        useCache: Boolean = true,
+    ): (ChatState) -> ChatState {
         val host = requireNotNull(tools)
         val requestedLimit = if (before == null) loadedPageLimit else DEFAULT_HISTORY_PAGE_SIZE
-        val page = if (before == null && active != null && cachedPageSession == disk.sessionId &&
+        val page = if (useCache && before == null && activeForDisk && cachedPageSession == disk.sessionId &&
             cachedPageLimit == requestedLimit && cachedPage?.revision == disk.revision()) {
             cachedPage!!
         } else {
             disk.page(before, requestedLimit).also { loaded ->
-                if (before == null) {
+                if (useCache && before == null) {
                     cachedPageSession = disk.sessionId
                     cachedPage = loaded
                     cachedPageLimit = requestedLimit
@@ -302,23 +411,25 @@ internal class ChatSessionOwner(
         val records = messages.flatMap { it.parts.filterIsInstance<ContentPart.ToolCall>() }
             .mapNotNull { host.ledger.get(it.binding.callId) }.associateBy { it.callId }
             .plus(io.github.bytejuno.thetacore.entry.quickCaptureRecoveryRecords(host.ledger, disk.sessionId))
-        val journal = disk.journalPage(includeUnfinished = active == null)
-        val checkpoint = if (active == null) disk.checkpointInfo() else null
+        val journal = disk.journalPage(includeUnfinished = !activeForDisk)
+        val checkpoint = if (!activeForDisk) disk.checkpointInfo() else null
         val settingsChanged = checkpoint?.canContinue == true && checkpointSettingsChanged(checkpoint, disk)
-        val reconciliation = if (active == null) disk.retryReconciliation() else null
+        val reconciliation = if (!activeForDisk) disk.retryReconciliation() else null
         val progress = host.activeProgressSnapshot(records.keys)
+        val runDraft = activeRuns[disk.sessionId]?.previewText().orEmpty()
         return { it.copy(historyRevision = disk.revision(), messageOffset = page.totalMessages - page.messages.size, messages = messages, records = records, toolProgress = progress,
             toolInputs = host.activeInputs(records.keys),
             recoveries = host.ledger.pendingRecoveries().filter { it.callId in records }.associateBy { it.callId }, older = page.older,
-            showingOlder = before != null, pending = pending != null, pendingUnattended = pending?.identity?.unattended == true,
-            draft = previewText(), journal = journal.replies, olderJournal = journal.older,
+            showingOlder = before != null,
+            pending = pending != null, pendingUnattended = pending?.identity?.unattended == true,
+            draft = runDraft, journal = journal.replies, olderJournal = journal.older,
             checkpoint = checkpoint?.takeUnless { it.kind in setOf("VIEW", "COMPLETE") },
             checkpointSettingsChanged = settingsChanged,
             reconciliation = reconciliation, result = disk.chatResult(),
             summaryWindowTokens = disk.chatSummaryWindow(), contextWindowTokens = disk.chatContextWindow(),
-            recovery = if (active == null) recoveryToken(disk, checkpoint, reconciliation) else null,
+            recovery = if (!activeForDisk) recoveryToken(disk, checkpoint, reconciliation) else null,
             scheduledRecoveries = scheduledToolRecoveries(host.ledger, disk.sessionId),
-            forkBlocked = active != null || chatControlsBlocked(disk, host)) }
+            forkBlocked = activeForDisk || chatControlsBlocked(disk, host)) }
     }
     private fun recoveryToken(disk: SqliteRunHistory, checkpoint: CheckpointInfo? = disk.checkpointInfo(),
         reconciliation: RetryReconciliation? = disk.retryReconciliation()): ChatRecoveryToken? {
@@ -328,7 +439,7 @@ internal class ChatSessionOwner(
         return ChatRecoveryToken(identity, disk.revision(), checkpoint, reconciliation, context)
     }
     fun olderReplies() = launchOperation {
-        check(active == null)
+        check(currentRun() == null)
         val before = mutable.value.olderJournal ?: return@launchOperation
         val page = requireNotNull(history).journalPage(before)
         mutable.update { it.copy(journal = page.replies + it.journal, olderJournal = page.older) }
@@ -407,15 +518,16 @@ internal class ChatSessionOwner(
     }
 
     fun continueSavedStep() = launchOperation {
-        check(active == null)
-        val pending = requireNotNull(history!!.pendingStep(tools!!.ledger))
+        val disk = requireNotNull(history)
+        check(disk.sessionId !in activeRuns)
+        val pending = requireNotNull(disk.pendingStep(tools!!.ledger))
         require(!pending.identity.unattended)
-        start(null, pending)
+        start(disk, null, pending)
     }
     fun send(text: String, images: List<PendingUserImage> = emptyList(), draft: ChatDraftReceipt? = null, documents: List<ComposerDocument> = emptyList()) =
-        launchOperation { withDraftSubmission(draft, text) { sendInternal(text, images, draft, documents) } }
+        launchOperation { withDraftSubmission(draft, text) { sendOnHistory(requireNotNull(history), text, images, draft, documents) } }
 
-    private suspend fun bindEntry(id: String?, text: String, admit: (String) -> Unit, scheduled: ScheduledChatContext? = null, media: List<ContentPart.Media> = emptyList(), unattended: Boolean = scheduled != null) {
+    private suspend fun bindEntry(id: String?, text: String, admit: (String) -> Unit, scheduled: ScheduledChatContext? = null, media: List<ContentPart.Media> = emptyList(), unattended: Boolean = scheduled != null): String? {
         val host = tools ?: service().also { tools = it }
         val snapshot = if (text.isEmpty() && media.isEmpty()) null else scheduled?.model ?: configuration()
         var identity: RunIdentity? = null
@@ -426,17 +538,60 @@ internal class ChatSessionOwner(
                 identity = disk.appendUserInput(text, media, unattended = unattended)
             }
         }
-        runOverrides.scheduled = scheduled
-        if (snapshot != null) startAccepted(snapshot, requireNotNull(identity), null)
+        return if (snapshot != null) startAccepted(requireNotNull(history), snapshot, requireNotNull(identity), null, scheduled) else null
     }
 
-    private suspend fun sendInternal(text: String, images: List<PendingUserImage>, draft: ChatDraftReceipt? = null, documents: List<ComposerDocument> = emptyList()) {
-        check(active == null && (text.isNotBlank() || images.isNotEmpty() || documents.isNotEmpty()) && text.length <= 32_000)
+    private suspend fun bindSdkSession(id: String, text: String, media: List<ContentPart.Media>, existing: SqliteRunHistory? = null): String {
+        val host = tools ?: service().also { tools = it }
+        if (history == null || history?.sessionId == id) {
+            return requireNotNull(bindEntry(id, text, {}, media = media, unattended = true))
+        }
+        check(id !in activeRuns)
+        val snapshot = configuration()
+        val store = requireNotNull(host.sessionStore)
+        val disk = existing ?: store.openHistory(id)
+        val ownsNewHandle = existing == null
+        val identity = try {
+            if (ownsNewHandle) prepareSelectedHistory(disk, host)
+            disk.checkChatAdmission(host)
+            disk.appendUserInput(text, media, unattended = true)
+        } catch (error: Throwable) {
+            if (ownsNewHandle) disk.close()
+            throw error
+        }
+        return startAccepted(disk, snapshot, identity, null)
+    }
+
+    private suspend fun bindScheduled(text: String, context: ScheduledChatContext, showInUi: Boolean, admit: (String) -> Unit): String {
+        if (showInUi) {
+            return requireNotNull(bindEntry(null, text, admit, scheduled = context, unattended = true))
+        }
+        val host = tools ?: service().also { tools = it }
+        val store = requireNotNull(host.sessionStore)
+        val key = "${System.currentTimeMillis()}-${UUID.randomUUID()}"
+        val disk = store.createHistory(key)
+        val identity = try {
+            admit(disk.sessionId)
+            disk.checkChatAdmission(host)
+            disk.appendUserInput(text, emptyList(), unattended = true)
+        } catch (error: Throwable) {
+            disk.close()
+            host.ledger.deleteSession(key)
+            throw error
+        }
+        sessions.reload()
+        return startAccepted(disk, context.model, identity, null, scheduled = context)
+    }
+
+    private suspend fun sendOnHistory(disk: SqliteRunHistory, text: String, images: List<PendingUserImage>,
+        draft: ChatDraftReceipt? = null, documents: List<ComposerDocument> = emptyList()): Boolean {
+        check(disk.sessionId !in activeRuns && (text.isNotBlank() || images.isNotEmpty() || documents.isNotEmpty()) && text.length <= 32_000)
         require(images.size <= MAX_USER_IMAGES_PER_MESSAGE) { "Too many attached images" }
-        val disk = requireNotNull(history)
         check(draft == null || draft.sessionId == disk.sessionId)
-        disk.checkChatAdmission(requireNotNull(tools))
-        val store = requireNotNull(tools!!.sessionStore)
+        val host = requireNotNull(tools)
+        disk.checkChatAdmission(host)
+        val store = requireNotNull(host.sessionStore)
+        val isDisplayed = history?.sessionId == disk.sessionId
         if (draft != null) {
             val submitted = draft.consumption(text.isNotBlank())
             val guard = ComposerConsumption(
@@ -447,20 +602,20 @@ internal class ChatSessionOwner(
                 submitted.documentIds, submitted.submittedDocumentIds + documents.map { it.id },
             )
             if (store.composerDrafts.isSubmittedConsumed(disk.sessionId, guard)) {
-                mutable.update { it.copy(loading = false, draftSync = it.draftSync + 1) }
-                return
+                if (isDisplayed) mutable.update { it.copy(loading = false, draftSync = it.draftSync + 1) }
+                return false
             }
         }
         val snapshot = configuration() // validate/decrypt before acknowledging a new message
         if (images.isNotEmpty() && !snapshot.settings.compat.supportsImageInput) {
-            mutable.update { it.copy(loading = false, error = R.string.chat_image_input_disabled) }
-            return
+            if (isDisplayed) mutable.update { it.copy(loading = false, error = R.string.chat_image_input_disabled) }
+            return false
         }
         val validatedImages = if (images.isEmpty()) emptyList() else try {
             images.map { userImageValidator(it.bytes) }
         } catch (_: Exception) {
-            mutable.update { it.copy(loading = false, error = R.string.chat_image_invalid) }
-            return
+            if (isDisplayed) mutable.update { it.copy(loading = false, error = R.string.chat_image_invalid) }
+            return false
         }
         val mediaParts = validatedImages.map { valid ->
             val blobId = UUID.randomUUID().toString()
@@ -468,15 +623,23 @@ internal class ChatSessionOwner(
             mediaPart(ProtocolMediaKind.IMAGE, blobRef(blobId, valid.mimeType, valid.bytes.size.toLong()))
         }
         // Attachment metadata is model input, but must not submit an empty composer's text identity.
-        startAccepted(snapshot, disk.appendUserInput(documentMessage(text, documents, store.documentBlobs, disk.sessionId),
+        startAccepted(disk, snapshot, disk.appendUserInput(documentMessage(text, documents, store.documentBlobs, disk.sessionId),
             mediaParts, draft, hasTypedText = text.isNotBlank()), draft)
+        return true
     }
 
-    private fun startAccepted(snapshot: OpenAiRunSnapshot, identity: RunIdentity, draft: ChatDraftReceipt?) {
-        mutable.update { it.copy(acceptedMessages = it.acceptedMessages + 1, acceptedDraft = draft ?: it.acceptedDraft) }
-        start(snapshot, null, identity)
+    private fun startAccepted(disk: SqliteRunHistory, snapshot: OpenAiRunSnapshot, identity: RunIdentity,
+        draft: ChatDraftReceipt?, scheduled: ScheduledChatContext? = null): String {
+        if (history?.sessionId == disk.sessionId) {
+            mutable.update { it.copy(acceptedMessages = it.acceptedMessages + 1, acceptedDraft = draft ?: it.acceptedDraft) }
+        }
+        val executionId = start(disk, snapshot, null, identity, scheduled = scheduled)
+        refreshSessionPreview(identity.sessionId)
+        return executionId
+    }
+    private fun refreshSessionPreview(sessionId: String) {
         try {
-            val entry = requireNotNull(tools?.sessionStore).sessionPreview(identity.sessionId)
+            val entry = requireNotNull(tools?.sessionStore).sessionPreview(sessionId)
             mutable.update { it.copy(sessions = it.sessions.map { saved -> if (saved.sessionId == entry.sessionId) entry else saved }) }
         } catch (error: Exception) { report(error) }
     }
@@ -486,7 +649,7 @@ internal class ChatSessionOwner(
     fun recover(expected: ChatRecoveryToken, action: ChatRecoveryAction, window: Long? = null,
         confirmed: Boolean = false) = launchOperation {
         val disk = requireNotNull(history)
-        check(active == null && !disk.hasPendingIntent())
+        check(disk.sessionId !in activeRuns && !disk.hasPendingIntent())
         check(recoveryToken(disk) == expected && !expected.identity.unattended)
         check(action in recoveryActions(mutable.value))
         when (action) {
@@ -505,8 +668,8 @@ internal class ChatSessionOwner(
     }
     private suspend fun resumeInternal(summaryWindowTokens: Long? = null, reconcileId: String? = null,
         summarize: Boolean = true) {
-        check(active == null)
         val disk = requireNotNull(history)
+        check(disk.sessionId !in activeRuns)
         check(!disk.hasPendingIntent())
         val snapshot = configuration()
         val context = requireNotNull(disk.chatContext())
@@ -529,7 +692,7 @@ internal class ChatSessionOwner(
         }
         val resumeId = checkpoint?.takeIf { it.canContinue }?.id
         val readmitId = checkpoint?.takeIf { it.kind == "PAUSED" && it.pauseClass == "BUDGET" }?.id
-        start(snapshot, null, identity, resumeId, readmitId, allowAutoSummary = summarize)
+        start(disk, snapshot, null, identity, resumeId, readmitId, allowAutoSummary = summarize)
     }
     fun respondInput(callId: String, requestId: String, answer: JsonObject?) = launchOperation {
         val host = requireNotNull(tools)
@@ -539,12 +702,15 @@ internal class ChatSessionOwner(
 
     fun decide(callId: String, requestId: String, decision: Decision) = launchOperation {
         val host = requireNotNull(tools)
+        val disk = requireNotNull(history)
         val r = requireNotNull(host.ledger.get(callId))
-        require(r.input.sessionId == history!!.sessionId && !r.input.unattended)
-        val coldToken = if (active == null && r.pending?.id == requestId) UUID.randomUUID().toString() else null
+        require(r.input.sessionId == disk.sessionId && !r.input.unattended)
+        val running = activeRuns[disk.sessionId]
+        val activePresence = running?.presence(presence) ?: presence
+        val coldToken = if (running == null && r.pending?.id == requestId) UUID.randomUUID().toString() else null
         try {
             if (r.pending?.id == requestId) {
-                presence.update(requireNotNull(coldToken ?: mutable.value.executionId), ChatTaskProgress.Model)
+                activePresence.update(requireNotNull(coldToken ?: running?.executionId), ChatTaskProgress.Model)
             }
             when (val outcome = host.decide(callId, requestId, decision)) {
                 is Mutation.Applied, is Mutation.AlreadyApplied -> Unit
@@ -559,9 +725,9 @@ internal class ChatSessionOwner(
                 else -> error("Approval changed or unavailable")
             }
             refresh()
-            if (active == null) {
-                val pending = history!!.pendingStep(host.ledger)
-                if (pending != null) start(null, pending, executionId = coldToken ?: UUID.randomUUID().toString())
+            if (running == null) {
+                val pending = disk.pendingStep(host.ledger)
+                if (pending != null) start(disk, null, pending, executionId = coldToken ?: UUID.randomUUID().toString())
                 else coldToken?.let { presence.finish(it, null) }
             }
         } catch (error: Exception) {
@@ -571,8 +737,9 @@ internal class ChatSessionOwner(
     }
     fun recover(callId: String, requestId: String, resolution: RecoveryResolution) = launchOperation {
         val host = requireNotNull(tools)
+        val disk = requireNotNull(history)
         val r = requireNotNull(host.ledger.get(callId))
-        requireToolRecovery(r, history!!.sessionId, active != null)
+        requireToolRecovery(r, disk.sessionId, disk.sessionId in activeRuns)
         when (host.decideRecovery(callId, requestId, resolution)) {
             is Mutation.Applied, is Mutation.AlreadyApplied -> Unit
             else -> error("Recovery changed or unavailable")
@@ -581,11 +748,19 @@ internal class ChatSessionOwner(
     }
     fun stop(expectedExecutionId: String? = null, expectedPendingSessionId: String? = null,
         expectedPendingRequestId: String? = null) = launchOperation {
-        if (expectedExecutionId != null && expectedExecutionId != mutable.value.executionId) return@launchOperation
-        if (expectedPendingSessionId != null && (active != null || history?.sessionId != expectedPendingSessionId)) return@launchOperation
-        active?.cancel()
-        if (active == null) {
-            val pending = history?.pendingStep(tools!!.ledger)
+        if (expectedExecutionId != null) {
+            activeRuns.values.firstOrNull { it.executionId == expectedExecutionId }?.job?.cancel()
+            return@launchOperation
+        }
+        val disk = history
+        if (expectedPendingSessionId != null && (expectedPendingSessionId in activeRuns || disk?.sessionId != expectedPendingSessionId)) return@launchOperation
+        val running = disk?.sessionId?.let { activeRuns[it] }
+        if (running != null) {
+            running.job?.cancel()
+            return@launchOperation
+        }
+        if (disk != null) {
+            val pending = disk.pendingStep(tools!!.ledger)
             if (pending != null) {
                 // The main-thread window check precedes this queued operation. Resolve the
                 // request again from the ledger so a delayed click cannot cancel its successor.
@@ -595,16 +770,15 @@ internal class ChatSessionOwner(
                         recoveries.any { it.callId == record.callId && it.id == expectedPendingRequestId }
                     }) return@launchOperation
                 }
-                stopPendingStep(pending)
+                stopPendingStep(disk, pending)
                 refresh()
                 observeLateExits(requireNotNull(tools), pending.identity.runId)
                 mutable.update { it.copy(notice = R.string.chat_stopped) }
             }
         }
     }
-    private suspend fun stopPendingStep(pending: PendingHistoryStep) {
+    private suspend fun stopPendingStep(disk: SqliteRunHistory, pending: PendingHistoryStep) {
         val host = requireNotNull(tools)
-        val disk = requireNotNull(history)
         pending.records.forEach { record ->
             when (host.cancel(record.callId)) {
                 is Mutation.Applied, is Mutation.AlreadyApplied -> Unit
@@ -620,10 +794,10 @@ internal class ChatSessionOwner(
         disk.saveChatInterruption()
         host.finishChatRun(pending.identity.runId)
     }
-    private suspend fun approval(request: ApprovalRequest): Decision? {
-        gate.withLock { controls.awaitingDecision(requireNotNull(history).sessionId) }
+    private suspend fun approval(run: ActiveSessionRun, request: ApprovalRequest): Decision? {
+        gate.withLock { controls.awaitingDecision(run.sessionId) }
         val host = requireNotNull(tools)
-        entrySessions.records(requireNotNull(history).sessionId, listOfNotNull(host.ledger.get(request.callId)))
+        entrySessions.records(run.sessionId, listOfNotNull(host.ledger.get(request.callId)))
         while (true) {
             currentCoroutineContext().ensureActive()
             check(!host.submissionsClosed) { "Host tool storage unavailable" }
@@ -633,37 +807,36 @@ internal class ChatSessionOwner(
             delay(50)
         }
     }
-    private fun executor(definitions: List<FrozenDefinition>): LedgerToolExecutor {
+    private fun executor(run: ActiveSessionRun, definitions: List<FrozenDefinition>): LedgerToolExecutor {
         val host = requireNotNull(tools)
-        val executionId = requireNotNull(mutable.value.executionId)
         val delegate = host.runBridge(beforeResume = { callId ->
             gate.withLock {
-                check(active?.isActive == true && mutable.value.executionId == executionId)
+                check(run.job?.isActive == true && activeRuns[run.sessionId] === run)
                 val record = requireNotNull(host.ledger.get(callId))
-                check(record.input.runId == activeRunId && record.input.sessionId == history!!.sessionId)
-                try { runOverrides.presence(presence).update(executionId, record.toolProgress()) }
+                check(record.input.runId == run.runId && record.input.sessionId == run.sessionId)
+                try { run.presence(presence).update(run.executionId, record.toolProgress()) }
                 catch (error: Exception) {
-                    report(error)
-                    active?.cancel(CancellationException("Tool foreground admission failed", error))
+                    reportRunError(run.sessionId, error)
+                    run.job?.cancel(CancellationException("Tool foreground admission failed", error))
                     throw error
                 }
             }
         })
-        val bridge = object : ToolExecutionBridge by entrySessions.observeTools(delegate, host, requireNotNull(history).sessionId) {
+        val bridge = object : ToolExecutionBridge by entrySessions.observeTools(delegate, host, run.sessionId) {
             override suspend fun beforeSubmit(callId: String) = gate.withLock {
                 currentCoroutineContext().ensureActive()
                 val record = requireNotNull(host.ledger.get(callId))
-                check(record.input.runId == activeRunId && record.input.sessionId == history!!.sessionId)
-                runOverrides.presence(presence).update(requireNotNull(mutable.value.executionId), ChatTaskProgress.Model)
+                check(record.input.runId == run.runId && record.input.sessionId == run.sessionId)
+                run.presence(presence).update(run.executionId, ChatTaskProgress.Model)
             }
         }
-        return LedgerToolExecutor(host.ledger, host.catalog.gate, definitions, bridge, RunApprovals(::approval), hooks)
+        return LedgerToolExecutor(host.ledger, host.catalog.gate, definitions, bridge, RunApprovals { approval(run, it) }, hooks)
     }
 
-    private suspend fun withStatusUpdates(action: suspend () -> Int): Int = coroutineScope {
+    private suspend fun withStatusUpdates(run: ActiveSessionRun, action: suspend () -> Int): Int = coroutineScope {
         val ticker = launch {
             while (isActive) {
-                gate.withLock { refresh() }
+                gate.withLock { refreshRun(run) }
                 delay(100)
             }
         }
@@ -671,28 +844,40 @@ internal class ChatSessionOwner(
     }
 
     @OptIn(ExperimentalCoroutinesApi::class, DelicateCoroutinesApi::class)
-    private fun start(snapshot: OpenAiRunSnapshot?, pending: PendingHistoryStep?, identity: RunIdentity? = null,
+    private fun start(disk: SqliteRunHistory, snapshot: OpenAiRunSnapshot?, pending: PendingHistoryStep?, identity: RunIdentity? = null,
         resumeId: String? = null, readmitId: String? = null, executionId: String = UUID.randomUUID().toString(),
-        allowAutoSummary: Boolean = true) {
-        check(active == null)
+        allowAutoSummary: Boolean = true, scheduled: ScheduledChatContext? = null): String {
+        check(disk.sessionId !in activeRuns)
         val running = requireNotNull(identity ?: pending?.identity)
-        activeRunId = running.runId
+        val run = ActiveSessionRun(disk.sessionId, disk, running.runId, executionId, scheduled)
+        activeRuns[disk.sessionId] = run
+        activePreviews[disk.sessionId] = run
         io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime.bindExecution(running.runId, executionId)
-        mutable.update { it.copy(active = true, error = null, notice = null, draft = "", executionId = executionId) }
-        mutable.update { it.withReasoningAdjustment(snapshot) }
-        active = scope.launch(runDispatcher, start = CoroutineStart.ATOMIC) {
+        val (activeIds, executionIds) = activeSessionSnapshot()
+        if (history?.sessionId == disk.sessionId) {
+            mutable.update {
+                it.copy(
+                    active = true, error = null, notice = null, draft = "", executionId = executionId,
+                    activeSessionIds = activeIds, activeExecutionIds = executionIds,
+                ).withReasoningAdjustment(snapshot)
+            }
+        } else {
+            mutable.update { it.copy(activeSessionIds = activeIds, activeExecutionIds = executionIds) }
+        }
+        run.job = scope.launch(runDispatcher, start = CoroutineStart.ATOMIC) {
             var notice = R.string.chat_complete
+            var runError: Int? = null
             try {
                 // Enter cleanup even if stopped before dispatch; publish active before any work.
                 gate.withLock { currentCoroutineContext().ensureActive() }
-                runOverrides.presence(presence).update(executionId, ChatTaskProgress.Model)
-                notice = withStatusUpdates {
-                    val result = executeChat(snapshot, pending, identity, resumeId, readmitId, allowAutoSummary)
+                run.presence(presence).update(executionId, ChatTaskProgress.Model)
+                notice = withStatusUpdates(run) {
+                    val result = executeChat(run, snapshot, pending, identity, resumeId, readmitId, allowAutoSummary)
                     // Admission can pause after submitting a parallel sibling. Keep the
                     // execution identity, approvals and foreground owner until that sibling
                     // settles; only an explicit continuation may submit the remaining calls.
                     val host = requireNotNull(tools)
-                    val saved = history!!.pendingStep(host.ledger)
+                    val saved = run.history.pendingStep(host.ledger)
                     try {
                         saved?.records?.filter { it.state == Status.RUNNING ||
                             it.state in setOf(Status.SUCCEEDED, Status.FAILED) &&
@@ -701,7 +886,7 @@ internal class ChatSessionOwner(
                     } catch (error: Exception) {
                         withContext(NonCancellable) {
                             gate.withLock {
-                                history!!.pendingStep(host.ledger)?.let { stopPendingStep(it) }
+                                run.history.pendingStep(host.ledger)?.let { stopPendingStep(run.history, it) }
                             }
                         }
                         throw error
@@ -715,60 +900,84 @@ internal class ChatSessionOwner(
                         try {
                             // Stop can arrive before executeChat, while foreground admission
                             // is pending. Reconcile the saved step at this boundary too.
-                            val saved = history?.pendingStep(requireNotNull(tools).ledger)
-                            if (saved != null) stopPendingStep(saved)
-                            else history?.saveChatInterruption()
-                        } catch (error: Exception) { report(error) }
+                            val saved = run.history.pendingStep(requireNotNull(tools).ledger)
+                            if (saved != null) stopPendingStep(run.history, saved)
+                            else run.history.saveChatInterruption()
+                        } catch (error: Exception) { runError = reportRunError(run.sessionId, error) }
                     }
                 }
             }
             catch (error: Exception) {
-                report(error)
+                runError = reportRunError(run.sessionId, error)
                 notice = R.string.chat_paused
                 if (error is ChatTaskPresenceException) {
-                    try { history?.saveChatInterruption() }
-                    catch (storageError: Exception) { report(storageError) }
+                    try { run.history.saveChatInterruption() }
+                    catch (storageError: Exception) { runError = reportRunError(run.sessionId, storageError) }
                 }
             }
             finally {
                 withContext(NonCancellable) {
                     gate.withLock {
-                        io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime.finish(activeRunId)
-                        active = null
-                        synchronized(previewLock) {
-                            preview.setLength(0)
-                            thoughtTail.setLength(0)
-                            observedRequest = null
+                        io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime.finish(run.runId)
+                        activeRuns.remove(run.sessionId)
+                        activePreviews.remove(run.sessionId)
+                        synchronized(run.previewLock) {
+                            run.preview.setLength(0)
+                            run.thoughtTail.setLength(0)
+                            run.observedRequest = null
+                            run.liveThought = ""
                         }
-                        liveThoughtState.value = ""
+                        val isDisplayed = history?.sessionId == run.sessionId
+                        if (isDisplayed) liveThoughtState.value = ""
+                        val host = requireNotNull(tools)
+                        var sessionState: ChatState = ChatState(loading = false, sessionId = run.sessionId, executionId = run.executionId, error = runError)
                         try {
-                            val host = requireNotNull(tools)
-                            val runId = requireNotNull(identity ?: pending?.identity).runId
-                            if (!requireNotNull(history).hasPendingIntent()) host.finishChatRun(runId)
-                            refresh()
-                            observeLateExits(host, runId)
-                        } catch (error: Exception) { notice = R.string.chat_paused; report(error) }
-                        val waiting = taskProgress(mutable.value.records.values.filter { it.input.runId == activeRunId })
+                            if (!run.history.hasPendingIntent()) host.finishChatRun(run.runId)
+                            if (isDisplayed) {
+                                refresh()
+                                sessionState = mutable.value.copy(executionId = run.executionId, error = mutable.value.error ?: runError)
+                            } else {
+                                sessionState = pageState(run.history, null, activeForDisk = false, useCache = false)(sessionState)
+                                    .copy(executionId = run.executionId, error = runError)
+                            }
+                            observeLateExits(host, run.runId)
+                        } catch (error: Exception) { notice = R.string.chat_paused; runError = reportRunError(run.sessionId, error) }
+                        val waiting = taskProgress(sessionState.records.values.filter { it.input.runId == run.runId })
                             .takeIf { it == ChatTaskProgress.Approval || it == ChatTaskProgress.Recovery }
-                        try { runOverrides.presence(presence).finish(executionId, waiting) }
-                        catch (error: Exception) { notice = R.string.chat_paused; report(error) }
-                        runOverrides.presence(presence).result(running.sessionId, executionId, mutable.value, notice, waiting != null)
-                        runOverrides.finished(tools, history, running, mutable.value.error)
-                        runOverrides.scheduled = null
-                        activeRunId = null
-                        sdkSessions.finished(running, mutable.value)
-                        mutable.update { it.copy(active = false, draft = "", notice = notice, executionId = null) }
-                        entrySessions.finished(running.sessionId, notice == R.string.chat_complete && !mutable.value.pending)
-                        try { controls.finished(running.sessionId, executionId, notice) } catch (error: Exception) { report(error) }
+                        try { run.presence(presence).finish(executionId, waiting) }
+                        catch (error: Exception) { notice = R.string.chat_paused; runError = reportRunError(run.sessionId, error) }
+                        val finalSnapshot = sessionState.copy(error = if (isDisplayed) mutable.value.error ?: runError else runError)
+                        run.presence(presence).result(running.sessionId, executionId, finalSnapshot, notice, waiting != null)
+                        run.scheduled?.completion?.complete(scheduledOutcome(tools, run.history, running, finalSnapshot.error))
+                        sdkSessions.finished(running, finalSnapshot, run.history)
+                        val (activeIdsAfter, executionIdsAfter) = activeSessionSnapshot()
+                        if (isDisplayed) {
+                            mutable.update {
+                                it.copy(
+                                    active = false, draft = "", notice = notice, executionId = null,
+                                    activeSessionIds = activeIdsAfter, activeExecutionIds = executionIdsAfter,
+                                )
+                            }
+                        } else {
+                            mutable.update { it.copy(activeSessionIds = activeIdsAfter, activeExecutionIds = executionIdsAfter) }
+                            refreshSessionPreview(run.sessionId)
+                        }
+                        entrySessions.finished(running.sessionId, notice == R.string.chat_complete && !finalSnapshot.pending)
+                        try { controls.finished(running.sessionId, executionId, notice, finalSnapshot.result, run.history) }
+                        catch (error: Exception) { reportRunError(run.sessionId, error) }
+                        if (history !== run.history && activeRuns[run.sessionId]?.history !== run.history) {
+                            runCatching { run.history.close() }
+                        }
                     }
                 }
             }
         }
+        return executionId
     }
 
-    private suspend fun executeChat(snapshot: OpenAiRunSnapshot?, pending: PendingHistoryStep?, identity: RunIdentity?,
+    private suspend fun executeChat(run: ActiveSessionRun, snapshot: OpenAiRunSnapshot?, pending: PendingHistoryStep?, identity: RunIdentity?,
         resumeId: String?, readmitId: String?, allowAutoSummary: Boolean = true): Int {
-        val disk = requireNotNull(history)
+        val disk = run.history
         if (pending != null) {
             val calls = pending.assistant.parts.filterIsInstance<ContentPart.ToolCall>().map { part ->
                 object : CollectedCall {
@@ -779,7 +988,7 @@ internal class ChatSessionOwner(
                     override val emptyArguments = argsJson.isBlank() || argsJson == "null"
                 }
             }
-            val executor = executor(pending.records.mapNotNull { it.input.definition }.distinctBy { it.modelName })
+            val executor = executor(run, pending.records.mapNotNull { it.input.definition }.distinctBy { it.modelName })
             var admissionPaused = false
             try { executor.execute(calls) }
             catch (pause: ToolStepPaused) {
@@ -802,13 +1011,15 @@ internal class ChatSessionOwner(
             val context = requireNotNull(disk.chatContext())
             val window = context.contextWindowTokens
             val definitions = (tools!!.catalog.frozen(id.runId) ?: tools!!.catalog.freeze(id.runId)).values.toList()
-            val prompts = runOverrides.prompts {
+            val prompts = run.prompts {
                 val query = disk.page(null, 40).messages.lastOrNull { it.role == Role.USER }?.parts
                     ?.filterIsInstance<ContentPart.Text>()?.joinToString("\n") { it.text }
                 queryPromptSnapshot?.invoke(query) ?: promptSnapshot()
             }
             tools!!.bindSkills(id.runId, prompts.data)
-            mutable.update { it.copy(personaUnavailable = prompts.unavailable, personaRecovered = prompts.recovered) }
+            if (history?.sessionId == run.sessionId) {
+                mutable.update { it.copy(personaUnavailable = prompts.unavailable, personaRecovered = prompts.recovered) }
+            }
             val request = configuredRequest(config, prompts, definitions, window)
             val mediaReader = MediaContentReader { blob ->
                 tools?.let { io.github.bytejuno.thetacore.plugin.sharedBlobBytes(it, blob.id) ?: it.sessionStore?.privateImages?.readUserImage(disk.sessionId, blob.id) }
@@ -841,7 +1052,7 @@ internal class ChatSessionOwner(
                     .toInt()
                 RunLimits(maxSteps = nextMaxSteps)
             }
-            val result = AgentRunLoop(id, target, request, disk, executor(definitions),
+            val result = AgentRunLoop(id, target, request, disk, executor(run, definitions),
                 limits = runLimits,
                 recovery = RecoveryStrategy { action, _, current, failed ->
                     if (action != RecoveryAction.INCREASE_OUTPUT) return@RecoveryStrategy null
@@ -851,7 +1062,7 @@ internal class ChatSessionOwner(
                         override val maxOutputTokens: Int = increased
                     })
                 },
-                reasoningCapabilities = chatReasoningRecovery(config, mutable),
+                reasoningCapabilities = chatReasoningRecovery(config, mutable, run.sessionId),
                 journal = entrySessions.observeAttempts(disk.sessionId, StoredRunJournal(disk)),
                 budget = requestBudget,
                 contextPolicy = ContextPolicy(
@@ -864,7 +1075,7 @@ internal class ChatSessionOwner(
                 ),
                 beforeModelSubmit = { gate.withLock {
                     currentCoroutineContext().ensureActive()
-                    runOverrides.presence(presence).update(requireNotNull(mutable.value.executionId), ChatTaskProgress.Model)
+                    run.presence(presence).update(run.executionId, ChatTaskProgress.Model)
                 } },
                 hooks = hooks,
                 refreshToolsAtStepBoundary = {
@@ -875,28 +1086,33 @@ internal class ChatSessionOwner(
                 },
                 onEvent = { requestId, event ->
                     entrySessions.modelEvent(disk.sessionId, event)
-                    val updatedThought = synchronized(previewLock) {
-                        if (requestId != observedRequest) {
-                            observedRequest = requestId
-                            preview.setLength(0)
-                            thoughtTail.setLength(0)
+                    val updatedThought = synchronized(run.previewLock) {
+                        if (requestId != run.observedRequest) {
+                            run.observedRequest = requestId
+                            run.preview.setLength(0)
+                            run.thoughtTail.setLength(0)
                         }
                         when (event) {
                             is ModelEvent.TextDelta -> {
-                                preview.append(event.text)
-                                if (preview.length > 64_000) preview.delete(0, preview.length - 64_000)
-                                appendThoughtTail(thoughtTail, event.text)
+                                run.preview.append(event.text)
+                                if (run.preview.length > 64_000) run.preview.delete(0, run.preview.length - 64_000)
+                                appendThoughtTail(run.thoughtTail, event.text)
                             }
-                            is ModelEvent.ReasoningDelta -> appendThoughtTail(thoughtTail, event.text)
+                            is ModelEvent.ReasoningDelta -> appendThoughtTail(run.thoughtTail, event.text)
                             is ModelEvent.Finished, is ModelEvent.Failed -> {
-                                preview.setLength(0)
-                                thoughtTail.setLength(0)
+                                run.preview.setLength(0)
+                                run.thoughtTail.setLength(0)
                                 ""
                             }
                             else -> null
                         }
                     }
-                    if (updatedThought != null) liveThoughtState.value = updatedThought
+                    if (updatedThought != null) {
+                        run.liveThought = updatedThought
+                        if (mutable.value.sessionId == run.sessionId) {
+                            liveThoughtState.value = updatedThought
+                        }
+                    }
                 }).runChatTask()
             disk.saveChatResult(result)
             if (result.state == RunState.COMPLETED && onAssistantTurnCompleted != null) {
@@ -920,9 +1136,10 @@ internal class ChatSessionOwner(
     }
 
     internal suspend fun memoryConversation(sessionId: String): io.github.bytejuno.thetacore.memory.MemoryConversation? = gate.withLock {
+        if (sessionId in activeRuns) return@withLock null
         val store = (tools ?: service()).sessionStore ?: return@withLock null
         if (sessionId == history?.sessionId) {
-            if (active != null || mutable.value.pending) null else history?.let {
+            if (mutable.value.pending) null else history?.let {
                 io.github.bytejuno.thetacore.memory.MemoryConversation(sessionId, it.snapshot().messages)
             }
         } else store.openHistory(sessionId).use {
