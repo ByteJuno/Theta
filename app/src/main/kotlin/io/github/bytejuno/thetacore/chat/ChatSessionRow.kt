@@ -25,11 +25,14 @@ import top.yukonga.miuix.kmp.squircle.squircleSurface
 @Composable
 internal fun ChatSessionRow(entry: SessionPreview, title: String, selected: Boolean, enabled: Boolean,
     actions: ChatUiActions, select: () -> Unit, delete: () -> Unit, groups: List<SessionGroup>,
-    showGroupName: Boolean, duplicateTitle: Boolean = false) {
+    showGroupName: Boolean, duplicateTitle: Boolean = false, status: String? = null) {
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
     val groupName = if (showGroupName) groups.find { it.id == entry.groupId }?.name else null
-    val subtitle = sessionDisambiguationSubtitle(entry, title, groupName, duplicateTitle)
+    val subtitle = remember(entry, title, groupName, duplicateTitle, status) {
+        sessionDisambiguationSubtitle(entry, title, groupName, duplicateTitle, status = status)
+    }
+    val titleLines = if (selected || duplicateTitle) 2 else 1
     if (tokens.hyper) {
         val selectedBg = colors.primaryContainer.copy(alpha = 0.65f)
         val source = remember { MutableInteractionSource() }
@@ -50,10 +53,10 @@ internal fun ChatSessionRow(entry: SessionPreview, title: String, selected: Bool
                     .padding(start = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(Modifier.weight(1f).padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         title,
-                        maxLines = 1,
+                        maxLines = titleLines,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
@@ -65,7 +68,7 @@ internal fun ChatSessionRow(entry: SessionPreview, title: String, selected: Bool
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.labelSmall,
-                            color = colors.onSurfaceVariant,
+                            color = if (status != null) colors.primary else colors.onSurfaceVariant,
                         )
                     }
                 }
@@ -81,14 +84,14 @@ internal fun ChatSessionRow(entry: SessionPreview, title: String, selected: Bool
             .heightIn(min = 52.dp).padding(start = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        Column(Modifier.weight(1f).padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, maxLines = titleLines, overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant)
             if (subtitle != null) {
                 Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                    style = MaterialTheme.typography.labelSmall, color = if (status != null) colors.primary else colors.onSurfaceVariant)
             }
         }
         ChatSessionMenu(entry, enabled, actions, groups, delete)

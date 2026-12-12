@@ -16,8 +16,8 @@ internal fun sessionDay(id: String, today: LocalDate, zone: ZoneId): SessionDay 
     return when (date) { today -> SessionDay.TODAY; today.minusDays(1) -> SessionDay.YESTERDAY; else -> SessionDay.EARLIER }
 }
 
-internal fun sessionTimestampLabel(id: String, zone: ZoneId = ZoneId.systemDefault()): String? {
-    val millis = id.substringBefore('-').toLongOrNull()?.takeIf { it > 0 } ?: return null
+private fun sessionTimestampLabel(entry: SessionPreview, zone: ZoneId): String? {
+    val millis = sessionUpdatedMillis(entry).takeIf { it > 0 } ?: return null
     return runCatching { Instant.ofEpochMilli(millis).atZone(zone).format(SESSION_TIME_FORMATTER) }.getOrNull()
 }
 
@@ -27,16 +27,14 @@ internal fun sessionDisambiguationSubtitle(
     groupName: String?,
     duplicateTitle: Boolean,
     zone: ZoneId = ZoneId.systemDefault(),
+    status: String? = null,
 ): String? {
     val parts = mutableListOf<String>()
+    if (!status.isNullOrBlank()) parts += status
+    sessionTimestampLabel(entry, zone)?.let { parts += it }
     if (!groupName.isNullOrBlank()) parts += groupName
-    if (duplicateTitle) {
-        sessionTimestampLabel(entry.sessionId, zone)?.let { parts += it }
-        val snippet = entry.text?.trim()?.takeIf { it.isNotBlank() && it != title }
-        if (snippet != null) parts += snippet
-    } else if (entry.customTitle != null) {
-        val snippet = entry.text?.trim()?.takeIf { it.isNotBlank() && it != title }
-        if (snippet != null) parts += snippet
+    if (duplicateTitle || entry.customTitle != null) {
+        entry.text?.trim()?.takeIf { it.isNotBlank() && it != title }?.let { parts += it }
     }
     return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
 }

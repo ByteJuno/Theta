@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="chat_new_wait_for_run">Finish or stop the current run to start a new chat</string>
+    <string name="chat_new_wait_for_run">Finish or stop the task to start a chat, switch chats or change groups.</string>
+    <string name="drawer_waiting">Needs attention</string>
+    <string name="drawer_running">Running</string>
     <string name="chat_new_wait_for_ready">A new chat will be available when loading or saving finishes</string>
 </resources>
