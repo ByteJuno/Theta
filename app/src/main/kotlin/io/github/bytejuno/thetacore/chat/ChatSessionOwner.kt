@@ -71,6 +71,7 @@ internal data class ChatState(
     val selectedGroup: SessionGroupFilter = SessionGroupFilter.All,
     val activeSessionIds: Set<String> = emptySet(),
     val activeExecutionIds: Map<String, String> = emptyMap(),
+    val timelineTiming: TimelineTiming? = null,
 )
 
 internal fun sharedTargetFactory(transport: ModelTransport): (OpenAiRunSnapshot) -> ModelTarget =
@@ -417,7 +418,9 @@ internal class ChatSessionOwner(
         val reconciliation = if (!activeForDisk) disk.retryReconciliation() else null
         val progress = host.activeProgressSnapshot(records.keys)
         val runDraft = activeRuns[disk.sessionId]?.previewText().orEmpty()
-        return { it.copy(historyRevision = disk.revision(), messageOffset = page.totalMessages - page.messages.size, messages = messages, records = records, toolProgress = progress,
+        val observedAt = android.os.SystemClock.elapsedRealtime()
+        return { it.copy(timelineTiming = it.timelineTiming?.observe(records.values, observedAt),
+            historyRevision = disk.revision(), messageOffset = page.totalMessages - page.messages.size, messages = messages, records = records, toolProgress = progress,
             toolInputs = host.activeInputs(records.keys),
             recoveries = host.ledger.pendingRecoveries().filter { it.callId in records }.associateBy { it.callId }, older = page.older,
             showingOlder = before != null,
@@ -853,12 +856,13 @@ internal class ChatSessionOwner(
         activeRuns[disk.sessionId] = run
         activePreviews[disk.sessionId] = run
         io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime.bindExecution(running.runId, executionId)
+        val timing = TimelineTiming(running.runId, android.os.SystemClock.elapsedRealtime())
         val (activeIds, executionIds) = activeSessionSnapshot()
         if (history?.sessionId == disk.sessionId) {
             mutable.update {
                 it.copy(
                     active = true, error = null, notice = null, draft = "", executionId = executionId,
-                    activeSessionIds = activeIds, activeExecutionIds = executionIds,
+                    activeSessionIds = activeIds, activeExecutionIds = executionIds, timelineTiming = timing,
                 ).withReasoningAdjustment(snapshot)
             }
         } else {
@@ -952,10 +956,12 @@ internal class ChatSessionOwner(
                         sdkSessions.finished(running, finalSnapshot, run.history)
                         val (activeIdsAfter, executionIdsAfter) = activeSessionSnapshot()
                         if (isDisplayed) {
+                            val endedAt = android.os.SystemClock.elapsedRealtime()
                             mutable.update {
                                 it.copy(
                                     active = false, draft = "", notice = notice, executionId = null,
                                     activeSessionIds = activeIdsAfter, activeExecutionIds = executionIdsAfter,
+                                    timelineTiming = it.timelineTiming?.copy(endedAt = endedAt),
                                 )
                             }
                         } else {

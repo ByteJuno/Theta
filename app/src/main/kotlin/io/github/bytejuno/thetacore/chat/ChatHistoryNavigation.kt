@@ -134,31 +134,53 @@ private fun compactWorkMessage(message: Message, state: ChatState): Boolean {
     if (message.role != Role.ASSISTANT) return false
     val parts = message.parts.filter(ContentPart::isTimelineContent)
     if (parts.isEmpty() || parts.any { it !is ContentPart.ToolCall && it !is ContentPart.Reasoning }) return false
-    return parts.filterIsInstance<ContentPart.ToolCall>().all { call ->
-        val record = state.records[call.binding.callId]
-        !forceToolExpanded(record, state.toolInputs[call.binding.callId] != null) &&
-            state.recoveries[call.binding.callId] == null &&
-            (record == null || record.state == Status.SUCCEEDED || !record.state.terminal)
+    // Media results must keep the standalone image viewer. All other tool cards, including
+    // approvals, retain their controls in the timeline. Blocking cards force the group open.
+    return parts.filterIsInstance<ContentPart.ToolCall>().none { call ->
+        state.records[call.binding.callId]?.input?.definition?.toolKey == IMAGE_TOOL_KEY
     }
 }
 
 private fun buildCompactTimeline(indices: List<Int>, state: ChatState, qaOnly: Boolean): List<ReadingTimelineEntry> {
-    val entries = buildList {
+    // Filter before grouping: Q&A must never reveal reasoning hidden behind a failed sibling.
+    val visible = if (!qaOnly) indices else indices.filterNot { index ->
+        isHiddenInQaOnlyMode(ReadingTimelineEntry.Single(index, state.messages[index].role), state)
+    }
+    return buildList {
         var cursor = 0
-        while (cursor < indices.size) {
+        while (cursor < visible.size) {
             val start = cursor
-            while (cursor < indices.size && compactWorkMessage(state.messages[indices[cursor]], state)) cursor++
-            val run = indices.subList(start, cursor)
+            var runId: String? = null
+            while (cursor < visible.size) {
+                val message = state.messages[visible[cursor]]
+                if (!compactWorkMessage(message, state)) {
+                    // Only bridge short assistant notes between two calls from the same run.
+                    // Never absorb a final answer, a user turn, media or an actionable mixed message.
+                    if (qaOnly || runId == null || message.role != Role.ASSISTANT || cursor + 1 >= visible.size) break
+                    val note = message.parts.filter(ContentPart::isTimelineContent).singleOrNull() as? ContentPart.Text ?: break
+                    if (note.text.length > 240) break
+                    val next = state.messages[visible[cursor + 1]]
+                    if (!compactWorkMessage(next, state) || next.parts.filterIsInstance<ContentPart.ToolCall>()
+                            .none { state.records[it.binding.callId]?.input?.runId == runId }) break
+                } else {
+                    val nextRun = message.parts.filterIsInstance<ContentPart.ToolCall>()
+                        .firstNotNullOfOrNull { state.records[it.binding.callId]?.input?.runId }
+                    if (runId != null && nextRun != null && runId != nextRun) break
+                    if (nextRun != null) runId = nextRun
+                }
+                cursor++
+            }
+            val run = visible.subList(start, cursor)
             val parts = run.flatMap { state.messages[it].parts }.filter(ContentPart::isTimelineContent)
-            if (parts.size >= 2) add(ReadingTimelineEntry.WorkGroup(run.toList()))
-            else if (run.isNotEmpty()) add(ReadingTimelineEntry.Single(run.first(), Role.ASSISTANT))
+            if (parts.size >= 2 || parts.any { it is ContentPart.ToolCall }) {
+                add(ReadingTimelineEntry.WorkGroup(run.toList()))
+            } else if (run.isNotEmpty()) add(ReadingTimelineEntry.Single(run.first(), Role.ASSISTANT))
             else {
-                val index = indices[cursor++]
+                val index = visible[cursor++]
                 add(ReadingTimelineEntry.Single(index, state.messages[index].role))
             }
         }
     }
-    return if (qaOnly) entries.filterNot { isHiddenInQaOnlyMode(it, state) } else entries
 }
 
 internal fun buildConversationTurns(
