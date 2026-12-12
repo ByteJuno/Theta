@@ -25,6 +25,14 @@ internal class FloatingProgressState(private val render: (FloatingTask?) -> Bool
     private var enabled = false
     private var permission = false
     private var foreground = false
+    var liveUpdateTaskId: String? = null; private set
+
+    fun liveUpdate(taskId: String?) {
+        if (liveUpdateTaskId == taskId) return
+        liveUpdateTaskId = taskId
+        refresh()
+    }
+
     private var toolTask = false
     private var captures = 0
     private var subtitle = ""
@@ -69,7 +77,9 @@ internal class FloatingProgressState(private val render: (FloatingTask?) -> Bool
     val hadToolTask: Boolean get() = toolTask
     val isForeground: Boolean get() = foreground
     private fun refresh() {
-        val eligible = task?.takeIf { enabled && permission && !foreground }
+        val eligible = task?.takeIf {
+            enabled && permission && !foreground && it.taskId != liveUpdateTaskId
+        }
         val shown = eligible?.takeIf { captures == 0 }
         val attached = render(shown)
         setOwned(eligible != null && (attached || (captures > 0 && overlayOwned)))
