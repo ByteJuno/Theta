@@ -42,8 +42,10 @@ internal class ChatControls(
     }
 
     fun enqueue(session: String, text: String, images: List<PendingUserImage>, documents: List<ComposerDocument>,
-        receipt: ChatDraftReceipt?, interrupt: Boolean) = operation {
+        receipt: ChatDraftReceipt?, interrupt: Boolean, expectedExecution: String? = null) = operation {
         val current = state.value
+        if (expectedExecution != null && (!current.active || current.executionId != expectedExecution ||
+                current.sessionId != session || current.loading || current.pending || session in queued)) return@operation
         check(current.sessionId == session && !current.loading && session !in queued)
         require(text.length <= 32_000 && (text.isNotBlank() || images.isNotEmpty() || documents.isNotEmpty()))
         require(images.size <= MAX_USER_IMAGES_PER_MESSAGE && documents.size <= DocumentLimits.PER_MESSAGE)

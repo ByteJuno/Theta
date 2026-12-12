@@ -1,6 +1,7 @@
 package io.github.bytejuno.thetacore.chat
 
 import android.Manifest
+import android.view.Display
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -24,6 +25,7 @@ internal fun rememberChatNotificationRequest(): () -> Unit {
 internal fun ChatSessionNavigation(owner: ChatSessionOwner, session: String?, chatVisible: Boolean) {
     if (!AutomationSessionNavigation(owner) || !chatVisible) return
     val activity = LocalActivity.current
+    if (activity != null && activity.display?.displayId != Display.DEFAULT_DISPLAY) return
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val context = LocalContext.current
     DisposableEffect(lifecycle, context, activity, session) {

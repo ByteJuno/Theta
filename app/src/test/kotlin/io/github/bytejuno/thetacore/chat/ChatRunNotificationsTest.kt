@@ -47,7 +47,8 @@ class ChatRunNotificationsTest {
             assertTrue(notification.hasPromotableCharacteristics())
             assertEquals(Notification.VISIBILITY_PRIVATE, notification.visibility)
             assertEquals(
-                listOf(app.getString(R.string.chat_task_action_open), app.getString(R.string.chat_stop)),
+                listOf(app.getString(R.string.chat_task_action_open), app.getString(R.string.floating_progress_supplement),
+                    app.getString(R.string.chat_stop)),
                 notification.actions.map { it.title.toString() },
             )
             assertEquals("token", shadowOf(notification.actions.last().actionIntent).savedIntent.getStringExtra(EXECUTION_ID))
@@ -69,6 +70,22 @@ class ChatRunNotificationsTest {
         assertTrue(resumed.extras.getBoolean("android.requestPromotedOngoing"))
         assertEquals(startedAt, resumed.`when`)
 
+    }
+
+    @Test fun supplementTargetsOnlyItsOriginalActiveExecution() {
+        val action = chatTaskSupplementAction(app, "current")
+        val intent = shadowOf(action.actionIntent).savedIntent
+        assertEquals(ChatTaskSupplementReceiver::class.java.name, intent.component?.className)
+        val input = requireNotNull(action.remoteInputs).single()
+        val state = ChatState(sessionId = "s", loading = false, active = true, executionId = "current")
+        assertNull(taskSupplement(intent, state))
+        android.app.RemoteInput.addResultsToIntent(arrayOf(input), intent, android.os.Bundle().apply {
+            putCharSequence(input.resultKey, "  more  ")
+        })
+        assertEquals("more", taskSupplement(intent, state))
+        assertNull(taskSupplement(intent, state.copy(executionId = "next")))
+        assertNull(taskSupplement(intent, state.copy(active = false)))
+        assertNull(taskSupplement(intent, state.copy(pending = true)))
     }
 
     @Test fun postsRedactedSessionResultsAndClearsOnlyTheOpenedConversation() {

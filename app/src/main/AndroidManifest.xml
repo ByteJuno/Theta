@@ -79,6 +79,7 @@
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="User-started interactive agent inference and local tool execution; stops while awaiting user input" />
         </service>
+        <receiver android:name=".chat.ChatTaskSupplementReceiver" android:exported="false" />
         <receiver android:name=".chat.ChatTaskStopReceiver" android:exported="false" />
         <service android:name=".plugin.PluginKeepAliveService" android:exported="false"
             android:foregroundServiceType="specialUse">

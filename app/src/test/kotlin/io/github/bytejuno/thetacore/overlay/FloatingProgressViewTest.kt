@@ -152,6 +152,30 @@ class FloatingProgressViewTest {
         assertEquals(listOf(true, false), focusStates)
     }
 
+    @Test fun onlyPrimaryDisplayActivitiesSuppressLiveUpdates() {
+        assertFalse(hasPrimaryActivity(emptyList()))
+        assertFalse(hasPrimaryActivity(listOf(4, 7, null)))
+        assertTrue(hasPrimaryActivity(listOf(4, android.view.Display.DEFAULT_DISPLAY)))
+    }
+
+    @Test fun longResultKeepsOpenVisibleAndClickableBeforeCopy() {
+        val app = RuntimeEnvironment.getApplication()
+        val payload = OverlayResultPayload("target", "Finished", "Long reply\n".repeat(500), false)
+        var opened = false
+        val card = OverlayResultCardView(app, payload, {}, { opened = true })
+        card.measure(View.MeasureSpec.makeMeasureSpec(app.dp(320), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(app.dp(360), View.MeasureSpec.AT_MOST))
+        card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+        val footer = card.openButton.parent as View
+        assertTrue(card.openButton.height > 0)
+        assertTrue(footer.top + card.openButton.bottom <= card.height - card.paddingBottom)
+        card.openButton.performClick()
+        assertTrue(opened)
+        val intent = floatingTaskIntent(app, payload.sessionId)
+        assertTrue(intent.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+        assertEquals(payload.sessionId, intent.getStringExtra(io.github.bytejuno.thetacore.automation.AUTOMATION_SESSION))
+    }
+
     @Test fun resultCardSupportsCopyDismissAndOpen() {
         val app = RuntimeEnvironment.getApplication()
         var dismissed = 0; var opened = 0

@@ -24,4 +24,5 @@
     <string name="floating_result_copied">已复制</string>
     <string name="floating_result_done">关闭</string>
     <string name="floating_result_open_theta">打开 Theta</string>
+    <string name="floating_open_failed">无法打开 Theta，请从桌面进入。</string>
 </resources>

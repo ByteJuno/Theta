@@ -48,11 +48,9 @@ internal class OverlayResultCardWindow(
                 context = resolved.context,
                 payload = payload,
                 onDismiss = ::dismiss,
-                onOpen = {
-                    val sid = payload.sessionId
-                    dismiss()
-                    onOpenTheta(sid)
-                },
+                // Keep the window until a primary-screen activity actually starts. A blocked
+                // background launch must not discard the result or the retry button.
+                onOpen = { onOpenTheta(payload.sessionId) },
             )
             val widthPx = (resolved.context.resources.displayMetrics.widthPixels - resolved.context.dp(24))
                 .coerceAtMost(resolved.context.dp(420))
@@ -167,7 +165,14 @@ internal class OverlayResultCardView(
 
         // Scrollable reply body (bounded height ~36% of screen height)
         val maxBodyHeight = (resources.displayMetrics.heightPixels * 0.36f).toInt().coerceAtLeast(context.dp(120))
-        val scroll = ScrollView(context).apply {
+        val scroll = object : ScrollView(context) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val available = if (View.MeasureSpec.getMode(heightMeasureSpec) == View.MeasureSpec.UNSPECIFIED) {
+                    maxBodyHeight
+                } else minOf(View.MeasureSpec.getSize(heightMeasureSpec), maxBodyHeight)
+                super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(available, View.MeasureSpec.AT_MOST))
+            }
+
             isVerticalScrollBarEnabled = true
         }
         bodyView.apply {
@@ -177,16 +182,10 @@ internal class OverlayResultCardView(
             setTextColor(if (dark) Color.rgb(218, 222, 234) else Color.rgb(42, 47, 58))
         }
         scroll.addView(bodyView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+        // Shrink only the body when space is tight. Never depend on a second layout pass.
+        addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, 1f).apply {
             bottomMargin = context.dp(14)
         })
-        scroll.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-            if (v.height > maxBodyHeight) {
-                val lp = v.layoutParams
-                lp.height = maxBodyHeight
-                v.layoutParams = lp
-            }
-        }
 
         // Footer: Done + Open Theta
         val footer = LinearLayout(context).apply {

@@ -1,6 +1,9 @@
 package io.github.bytejuno.thetacore.overlay
 
 import android.app.Activity
+import android.app.ActivityOptions
+import android.view.Display
+import android.widget.Toast
 import android.app.AppOpsManager
 import android.app.Application
 import android.content.Context
@@ -11,7 +14,6 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.view.Choreographer
-import io.github.bytejuno.thetacore.MainActivity
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
 import io.github.bytejuno.thetacore.agent.ledger.InvocationRecord
@@ -56,8 +58,14 @@ internal fun floatingTaskPresence(host: ThetaApplication): AndroidChatTaskPresen
     return presence
 }
 
-internal fun floatingTaskIntent(host: Application) = Intent(host, MainActivity::class.java)
-    .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+internal fun floatingTaskIntent(host: Context, session: String? = null): Intent =
+    automationSessionIntent(host, session?.takeIf { it.isNotBlank() }).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+internal fun primaryDisplayOptions(): Bundle =
+    ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY).toBundle()
+
+internal fun hasPrimaryActivity(displayIds: Iterable<Int?>): Boolean =
+    displayIds.any { it == Display.DEFAULT_DISPLAY }
 
 internal fun openFloatingPermissionSettings(context: Context): Boolean = runCatching {
     context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", context.packageName, null))
@@ -81,23 +89,28 @@ internal class FloatingProgressRuntime(private val host: Application,
     private val window = FloatingProgressWindow(
         context = host,
         stop = ::stop,
-        open = {
-            runCatching { host.startActivity(floatingTaskIntent(host)) }
-                .onFailure { android.util.Log.w("ThetaOverlay", "Unable to open task: ${it.javaClass.simpleName}") }
-        },
+        open = { openChat(null) },
         supplement = ::supplement,
         onWindowLost = ::windowLost,
     )
     private val glowWindow = OverlayGlowWindow(host)
-    private val resultCard = OverlayResultCardWindow(host) { targetSessionId ->
-        val intent = if (targetSessionId.isNotBlank()) {
-            automationSessionIntent(host, targetSessionId)
-        } else {
-            floatingTaskIntent(host)
+    private val resultCard = OverlayResultCardWindow(host) { openChat(it) }
+
+    private fun openChat(targetSession: String?) {
+        try {
+            host.startActivity(floatingTaskIntent(host, targetSession), primaryDisplayOptions())
+            // Some OEM background-launch policies silently ignore startActivity.
+            main.postDelayed({
+                if (resultCard.isVisible && !state.isForeground) {
+                    Toast.makeText(host, R.string.floating_open_failed, Toast.LENGTH_SHORT).show()
+                }
+            }, 2000L)
+        } catch (error: RuntimeException) {
+            android.util.Log.w("ThetaOverlay", "Unable to open chat: ${error.javaClass.simpleName}")
+            Toast.makeText(host, R.string.floating_open_failed, Toast.LENGTH_SHORT).show()
         }
-        runCatching { host.startActivity(intent) }
-            .onFailure { android.util.Log.w("ThetaOverlay", "Unable to open session: ${it.javaClass.simpleName}") }
     }
+
     var onOverlayActiveChanged: ((Boolean) -> Unit)? = null
     private val state: FloatingProgressState = FloatingProgressState(window::render).apply {
         onOverlayOwnedChanged = { owned -> onOverlayActiveChanged?.invoke(owned) }
@@ -118,7 +131,9 @@ internal class FloatingProgressRuntime(private val host: Application,
     }
 
     private fun updateForeground() {
-        val visible = started.isNotEmpty()
+        // A self-inspection run may have a resumed Theta activity on a private display.
+        val visible = hasPrimaryActivity(started.map { it.display?.displayId })
+        if (visible) resultCard.dismiss()
         if (state.isForeground == visible) return
         // Hide before demoting on entry; reserve the system slot before rendering on exit.
         if (visible) state.foreground(true)
@@ -160,6 +175,7 @@ internal class FloatingProgressRuntime(private val host: Application,
         }
         scope.launch {
             virtualDisplay.session.state.collect {
+                updateForeground()
                 state.virtualDisplay(it.executionId.takeIf { _ -> it.displayId != null && !it.closing })
             }
         }
@@ -169,11 +185,10 @@ internal class FloatingProgressRuntime(private val host: Application,
         host.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
                 started += activity
-                resultCard.dismiss()
                 updateForeground()
             }
             override fun onActivityStopped(activity: Activity) { started -= activity; updateForeground() }
-            override fun onActivityResumed(activity: Activity) { refreshPermission() }
+            override fun onActivityResumed(activity: Activity) { updateForeground(); refreshPermission() }
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
             override fun onActivityPaused(activity: Activity) = Unit
             override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
