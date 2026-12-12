@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="floating_progress_title">Screen control progress overlay</string>
-    <string name="floating_progress_description">Show a draggable progress capsule during screen control, background tasks, or when your input is needed. Drag the text to move it; tap it to open Theta. The capsule hides during screenshots and automated gestures; Stop remains available in the task notification. Stop requests cancellation immediately; an already running tool may take time to exit.</string>
+    <string name="floating_progress_description">Show the progress capsule only outside Theta while a task is running or needs your input. Returning to Theta hides it. Drag the text to move it; tap it to open Theta. The capsule hides during screenshots and automated gestures; Stop remains available in the task notification. Stop requests cancellation immediately; an already running tool may take time to exit.</string>
     <string name="floating_progress_fallback">Without overlay permission, task progress remains in notifications. Enable notifications in system settings to see it.</string>
     <string name="floating_progress_granted">Overlay permission granted. Turning this switch off removes the capsule immediately.</string>
     <string name="floating_progress_grant">Allow display over other apps</string>

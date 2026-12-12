@@ -38,7 +38,7 @@ internal class FloatingProgressState(private val render: (FloatingTask?) -> Bool
         }
         task = progress?.takeUnless { it.phase == TaskPhase.COMPLETED }
             ?.let { FloatingTask(it.taskId, it.phase, it.toolName, (it as? OutputTaskProgress)?.builtinToolKey, subtitle, virtualRun == it.taskId) }
-        // Frozen model names may be namespaced or hashed. Keep every tool chain visible,
+        // Frozen model names may be namespaced or hashed. Track every tool chain for background glow,
         // including screen tools, rather than guessing a tool identity from its alias.
         if (task?.phase == TaskPhase.TOOL) toolTask = true
         refresh()
@@ -69,7 +69,7 @@ internal class FloatingProgressState(private val render: (FloatingTask?) -> Bool
     val hadToolTask: Boolean get() = toolTask
     val isForeground: Boolean get() = foreground
     private fun refresh() {
-        val eligible = task?.takeIf { enabled && permission && (!foreground || toolTask || it.needsAttention) }
+        val eligible = task?.takeIf { enabled && permission && !foreground }
         val shown = eligible?.takeIf { captures == 0 }
         val attached = render(shown)
         setOwned(eligible != null && (attached || (captures > 0 && overlayOwned)))

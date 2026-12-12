@@ -16,13 +16,17 @@ class FloatingProgressStateTest {
     private fun state() = FloatingProgressState { visible = it; it != null }.apply { enabled(true); permission(true) }
     private fun task(phase: TaskPhase = TaskPhase.MODEL, tool: String? = null, id: String = "run") = OutputTaskProgress(id, phase, tool)
 
-    @Test fun idleAndForegroundChatStayHiddenButBackgroundAndScreenChainAreVisible() {
+    @Test fun foregroundHidesEveryPhaseIncludingToolChains() {
         val s = state(); assertNull(visible)
         s.foreground(true); s.present(task()); assertNull(visible)
         s.foreground(false); assertEquals(TaskPhase.MODEL, visible?.phase)
         s.foreground(true); assertNull(visible)
-        s.present(task(TaskPhase.TOOL, "screen_tap")); assertEquals("screen_tap", visible?.toolName)
-        s.present(task()); assertNotNull(visible)
+        s.present(task(TaskPhase.TOOL, "screen_tap")); assertNull(visible)
+        s.foreground(false); assertEquals("screen_tap", visible?.toolName)
+        assertTrue(s.overlayOwned); assertTrue(s.glowVisible)
+        s.foreground(true); assertNull(visible)
+        assertFalse(s.overlayOwned); assertFalse(s.glowVisible)
+        s.present(task()); assertNull(visible)
         s.present(task(id = "next")); assertNull(visible)
         s.foreground(false); assertNotNull(visible)
         s.present(task(TaskPhase.COMPLETED, id = "next")); assertNull(visible)
@@ -30,14 +34,33 @@ class FloatingProgressStateTest {
     }
 
     @Test fun approvalAndRecoveryAreHighlightedAndPermissionOrDisableAlwaysHide() {
-        val s = state(); s.foreground(true)
+        val s = state()
         for (phase in listOf(TaskPhase.APPROVAL, TaskPhase.RECOVERY)) {
-            s.present(task(phase)); assertTrue(visible!!.needsAttention)
+            s.foreground(true)
+            s.present(task(phase)); assertNull(visible)
+            s.foreground(false); assertTrue(visible!!.needsAttention)
             s.permission(false); assertNull(visible)
             s.permission(true); assertEquals(phase, visible?.phase)
             s.enabled(false); assertNull(visible)
             s.enabled(true); assertNotNull(visible)
         }
+    }
+
+    @Test fun returningToThetaDuringCaptureDoesNotRestoreTheOverlay() {
+        val s = state()
+        s.present(task(TaskPhase.TOOL, "screen_tap"))
+        s.beforeCapture()
+        s.foreground(true)
+        s.afterCapture()
+        assertNull(visible)
+        assertFalse(s.overlayOwned)
+        assertFalse(s.glowVisible)
+        s.foreground(false)
+        assertEquals(TaskPhase.TOOL, visible?.phase)
+        s.foreground(true)
+        s.present(null)
+        s.foreground(false)
+        assertNull(visible)
     }
 
     @Test fun captureRestoresLatestStateAndCannotReviveCompletedOrDisabledTask() {
