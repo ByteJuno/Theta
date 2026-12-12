@@ -26,6 +26,19 @@ class ChatRunNotificationsTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val manager get() = app.getSystemService(NotificationManager::class.java)
 
+    @Test @Config(sdk = [36]) fun liveMascotFollowsTaskPhaseWithoutChangingTheOpenAction() {
+        val presence = AndroidChatTaskPresence(app) {}
+        val model = presence.notification("token", ChatTaskProgress.Model, promote = true)
+        val tool = presence.notification("token", ChatTaskProgress.Tool("clock"), promote = true)
+        assertEquals(R.drawable.ic_theta_thinking, requireNotNull(model.smallIcon).resId)
+        assertEquals(R.drawable.ic_theta_working, requireNotNull(tool.smallIcon).resId)
+        assertEquals(model.contentIntent, tool.contentIntent)
+        for (icon in listOf(R.drawable.ic_theta_thinking, R.drawable.ic_theta_working,
+            R.drawable.ic_theta_waiting, R.drawable.ic_theta_done)) {
+            assertNotNull(app.getDrawable(icon))
+        }
+    }
+
     @Test @Config(sdk = [36]) fun activeRunRequestsLiveUpdateWithStopAndShortLabel() {
         val presence = AndroidChatTaskPresence(app) {}
         val startedAt = 1_700_000_000_000L

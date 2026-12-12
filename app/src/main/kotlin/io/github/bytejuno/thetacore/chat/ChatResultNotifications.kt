@@ -46,6 +46,8 @@ internal object ChatResultNotifications {
             NotificationChannel(QUIET_RESULTS, context.getString(R.string.chat_result_quiet_channel), NotificationManager.IMPORTANCE_LOW),
         ))
         val channel = if (attention && unlocked) QUIET_RESULTS else RESULTS
+        val resultIcon = if (notice == R.string.chat_complete && !attention && state.error == null)
+            R.drawable.ic_theta_done else R.drawable.ic_chat_task
         val title = context.getString(when (notice) {
             R.string.chat_complete -> R.string.chat_result_success
             R.string.chat_model_failed -> R.string.chat_result_failure
@@ -64,7 +66,7 @@ internal object ChatResultNotifications {
         val open = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val public = Notification.Builder(context, channel).setSmallIcon(R.drawable.ic_chat_task)
             .setContentTitle(title).build()
-        val notification = Notification.Builder(context, channel).setSmallIcon(R.drawable.ic_chat_task)
+        val notification = Notification.Builder(context, channel).setSmallIcon(resultIcon)
             .setContentTitle(title).setContentText(summary).setStyle(Notification.BigTextStyle().bigText(summary))
             .setContentIntent(open).setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(public)
             .setAutoCancel(true).build()
