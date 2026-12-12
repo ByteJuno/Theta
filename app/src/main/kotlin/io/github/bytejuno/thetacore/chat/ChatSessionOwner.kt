@@ -71,6 +71,7 @@ internal data class ChatState(
     val selectedGroup: SessionGroupFilter = SessionGroupFilter.All,
     val activeSessionIds: Set<String> = emptySet(),
     val activeExecutionIds: Map<String, String> = emptyMap(),
+    val timelineTiming: TimelineTiming? = null,
 )
 
 internal fun sharedTargetFactory(transport: ModelTransport): (OpenAiRunSnapshot) -> ModelTarget =
@@ -115,6 +116,7 @@ internal class ChatSessionOwner(
         val scheduled: ScheduledChatContext? = null,
     ) {
         var job: Job? = null
+        var timelineTiming: TimelineTiming = TimelineTiming(runId, timelineNowMillis())
         val previewLock = Any()
         val preview = StringBuilder()
         val thoughtTail = StringBuilder()
@@ -321,7 +323,8 @@ internal class ChatSessionOwner(
                 sessions = mutable.value.sessions,
                 moreSessionsAvailable = sessions.size == 50, sessionId = key,
                 active = running != null, executionId = running?.executionId,
-                activeSessionIds = activeIds, activeExecutionIds = executionIds)
+                activeSessionIds = activeIds, activeExecutionIds = executionIds,
+                timelineTiming = running?.timelineTiming)
             pageState(disk, null, activeForDisk = running != null)(initial).also { admit(disk) }
         } catch (error: Throwable) {
             if (ownsNewHandle) disk.close()
@@ -380,6 +383,7 @@ internal class ChatSessionOwner(
             return
         }
         val records = host.sessionStore?.records().orEmpty().filter { it.input.runId == run.runId }
+        run.timelineTiming = run.timelineTiming.observe(records, timelineNowMillis())
         val inputs = host.activeInputs(records.map { it.callId }.toSet())
         controls.observed(run.sessionId, records, inputs)
         entrySessions.records(run.sessionId, records)
@@ -416,8 +420,12 @@ internal class ChatSessionOwner(
         val settingsChanged = checkpoint?.canContinue == true && checkpointSettingsChanged(checkpoint, disk)
         val reconciliation = if (!activeForDisk) disk.retryReconciliation() else null
         val progress = host.activeProgressSnapshot(records.keys)
-        val runDraft = activeRuns[disk.sessionId]?.previewText().orEmpty()
-        return { it.copy(historyRevision = disk.revision(), messageOffset = page.totalMessages - page.messages.size, messages = messages, records = records, toolProgress = progress,
+        val activeRun = activeRuns[disk.sessionId]
+        val runDraft = activeRun?.previewText().orEmpty()
+        val observedAt = timelineNowMillis()
+        activeRun?.let { it.timelineTiming = it.timelineTiming.observe(records.values, observedAt) }
+        return { it.copy(timelineTiming = activeRun?.timelineTiming ?: it.timelineTiming?.observe(records.values, observedAt),
+            historyRevision = disk.revision(), messageOffset = page.totalMessages - page.messages.size, messages = messages, records = records, toolProgress = progress,
             toolInputs = host.activeInputs(records.keys),
             recoveries = host.ledger.pendingRecoveries().filter { it.callId in records }.associateBy { it.callId }, older = page.older,
             showingOlder = before != null,
@@ -630,10 +638,8 @@ internal class ChatSessionOwner(
 
     private fun startAccepted(disk: SqliteRunHistory, snapshot: OpenAiRunSnapshot, identity: RunIdentity,
         draft: ChatDraftReceipt?, scheduled: ScheduledChatContext? = null): String {
-        if (history?.sessionId == disk.sessionId) {
-            mutable.update { it.copy(acceptedMessages = it.acceptedMessages + 1, acceptedDraft = draft ?: it.acceptedDraft) }
-        }
-        val executionId = start(disk, snapshot, null, identity, scheduled = scheduled)
+        val executionId = start(disk, snapshot, null, identity, scheduled = scheduled,
+            acceptMessage = true, acceptDraft = draft)
         refreshSessionPreview(identity.sessionId)
         return executionId
     }
@@ -846,7 +852,8 @@ internal class ChatSessionOwner(
     @OptIn(ExperimentalCoroutinesApi::class, DelicateCoroutinesApi::class)
     private fun start(disk: SqliteRunHistory, snapshot: OpenAiRunSnapshot?, pending: PendingHistoryStep?, identity: RunIdentity? = null,
         resumeId: String? = null, readmitId: String? = null, executionId: String = UUID.randomUUID().toString(),
-        allowAutoSummary: Boolean = true, scheduled: ScheduledChatContext? = null): String {
+        allowAutoSummary: Boolean = true, scheduled: ScheduledChatContext? = null,
+        acceptMessage: Boolean = false, acceptDraft: ChatDraftReceipt? = null): String {
         check(disk.sessionId !in activeRuns)
         val running = requireNotNull(identity ?: pending?.identity)
         val run = ActiveSessionRun(disk.sessionId, disk, running.runId, executionId, scheduled)
@@ -857,8 +864,11 @@ internal class ChatSessionOwner(
         if (history?.sessionId == disk.sessionId) {
             mutable.update {
                 it.copy(
+                    acceptedMessages = if (acceptMessage) it.acceptedMessages + 1 else it.acceptedMessages,
+                    acceptedDraft = if (acceptMessage) acceptDraft ?: it.acceptedDraft else it.acceptedDraft,
                     active = true, error = null, notice = null, draft = "", executionId = executionId,
                     activeSessionIds = activeIds, activeExecutionIds = executionIds,
+                    timelineTiming = run.timelineTiming,
                 ).withReasoningAdjustment(snapshot)
             }
         } else {
@@ -951,11 +961,14 @@ internal class ChatSessionOwner(
                         run.scheduled?.completion?.complete(scheduledOutcome(tools, run.history, running, finalSnapshot.error))
                         sdkSessions.finished(running, finalSnapshot, run.history)
                         val (activeIdsAfter, executionIdsAfter) = activeSessionSnapshot()
+                        val endedAt = timelineNowMillis()
+                        run.timelineTiming = run.timelineTiming.observe(sessionState.records.values, endedAt).copy(endedAt = endedAt)
                         if (isDisplayed) {
                             mutable.update {
                                 it.copy(
                                     active = false, draft = "", notice = notice, executionId = null,
                                     activeSessionIds = activeIdsAfter, activeExecutionIds = executionIdsAfter,
+                                    timelineTiming = run.timelineTiming,
                                 )
                             }
                         } else {

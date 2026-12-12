@@ -27,7 +27,7 @@ internal fun VirtualDisplayChatStatus(runId: String?) {
     // The composer already stops the execution; its finally block releases the display.
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            strings.get(R.string.virtual_display_running, requireNotNull(state.displayId)),
+            strings.get(R.string.timeline_background),
             Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

@@ -61,6 +61,7 @@ internal fun ToolCard(
     recovery: RecoveryRequest?,
     allowRootLongTerm: Boolean,
     actions: ChatUiActions,
+    inTimeline: Boolean = false,
 ) {
     val strings = uiStrings()
     var expanded by rememberSaveable(call.binding.callId) { mutableStateOf(false) }
@@ -98,13 +99,15 @@ internal fun ToolCard(
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
+    val compactIssue = inTimeline && attention && !actionRequired && !showRaw
     val details: @Composable () -> Unit = {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(if (compactIssue) Modifier else Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compactIssue) 2.dp else 8.dp)) {
             val imageCall = record?.input?.definition?.toolKey == IMAGE_TOOL_KEY
             if (attention) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(Modifier.size(6.dp).background(colors.error, CircleShape))
+                    if (!compactIssue) Box(Modifier.size(6.dp).background(colors.error, CircleShape))
                     Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Surface(color = colors.errorContainer, shape = CircleShape) {
@@ -216,7 +219,7 @@ internal fun ToolCard(
             }
         }
     }
-    if (attention && tokens.hyper) {
+    if (compactIssue) details() else if (attention && tokens.hyper) {
         WithSafeSquircle {
             Box(Modifier.fillMaxWidth().squircleSurface(
                 color = colors.errorContainer.copy(alpha = if (isDark) 0.45f else 0.38f),

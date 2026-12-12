@@ -185,7 +185,9 @@ internal fun ColumnScope.ChatSessionDrawer(
                 val duplicateTitle = entry.title != null && (titleCounts[entry.title.orEmpty()] ?: 0) > 1
                 val isSelected = entry.sessionId == state.sessionId
                 val rowRunning = entry.sessionId in state.activeSessionIds || (isSelected && state.active)
-                val rowWaiting = isSelected && state.pending && !rowRunning
+                val rowNeedsInput = isSelected && (state.toolInputs.isNotEmpty() || state.recoveries.isNotEmpty() ||
+                    state.records.values.any { it.pending != null })
+                val rowWaiting = rowNeedsInput || (isSelected && state.pending && !rowRunning)
                 ChatSessionRow(
                     entry = entry,
                     title = resolvedTitle,

@@ -197,16 +197,19 @@ class ChatDualShellTest {
         rule.onNodeWithText("Tool output").assertDoesNotExist()
     }
 
-    @Test fun runningGroupUpdatesWithoutLosingExpandedState() = withActivity { activity, view ->
+    @Test fun runningGroupStartsOpenThenCollapsesOnCompletion() = withActivity { activity, view ->
         val binding = callBinding("one", "request", "response", 0, "wire")
         var current by mutableStateOf(snapshot(ChatState(loading = false, active = true, sessionId = "s", messages = listOf(
             message(Role.ASSISTANT, reasoningPart("Working thought", null), toolCallPart(binding, "Read", "{}"))),
             records = mapOf(binding.callId to record(binding, Status.RUNNING)))))
         view.setContent { ThetaTheme { ChatCompactThinkingCard(listOf(0), current, actions()) } }
-        rule.onNodeWithText(activity.getString(R.string.chat_shell_working, 2)).performClick()
+        rule.onNodeWithText(activity.getString(R.string.chat_shell_working, 2)).assertIsDisplayed()
         rule.onNodeWithText("Working thought").assertIsDisplayed()
         rule.runOnIdle { current = current.copy(chat = current.chat.copy(active = false, records = mapOf(binding.callId to record(binding)))) }
-        rule.onNodeWithText(activity.getString(R.string.chat_shell_steps, 2)).assertIsDisplayed()
+        val completed = rule.onNodeWithText(activity.getString(R.string.chat_shell_steps, 2))
+        completed.assertIsDisplayed()
+        rule.onNodeWithText("Working thought").assertDoesNotExist()
+        completed.performClick()
         rule.onNodeWithText("Working thought").assertIsDisplayed()
         rule.onNodeWithText("Tool output").assertDoesNotExist()
         rule.onNodeWithText(activity.getString(R.string.chat_tool_capsule, "Read",
@@ -302,10 +305,52 @@ class ChatDualShellTest {
         val state = ChatState(loading = false, sessionId = "s", messages = messages,
             records = mapOf(good.callId to record(good), bad.callId to record(bad, Status.FAILED)))
         val entries = buildTimelineEntries(messages.indices.toList(), state, compactThinking = true)
-        assertEquals(listOf(0, 1), (entries[0] as ReadingTimelineEntry.WorkGroup).messageIndices)
-        assertEquals(2, (entries[1] as ReadingTimelineEntry.Single).messageIndex)
-        assertEquals(3, (entries[2] as ReadingTimelineEntry.Single).messageIndex)
+        assertEquals(listOf(0, 1, 2), (entries[0] as ReadingTimelineEntry.WorkGroup).messageIndices)
+        assertEquals(3, (entries[1] as ReadingTimelineEntry.Single).messageIndex)
         val qa = buildTimelineEntries(messages.indices.toList(), state, qaOnly = true, compactThinking = true)
-        assertEquals(listOf(2, 3), qa.map { (it as ReadingTimelineEntry.Single).messageIndex })
+        assertEquals(listOf(2), (qa.first() as ReadingTimelineEntry.WorkGroup).messageIndices)
+        assertEquals(3, (qa.last() as ReadingTimelineEntry.Single).messageIndex)
+    }
+
+    @Test fun shortNoteBridgesCallsButNeverConsumesFinalAnswerOrNextUserTurn() {
+        val first = callBinding("one", "r1", "res1", 0, "w1")
+        val second = callBinding("one", "r2", "res2", 0, "w2")
+        val messages = listOf(
+            message(Role.ASSISTANT, toolCallPart(first, "Read", "{}")),
+            message(Role.ASSISTANT, textPart("Checking the next page")),
+            message(Role.ASSISTANT, toolCallPart(second, "Read", "{}")),
+            message(Role.ASSISTANT, textPart("Final answer")),
+            message(Role.USER, textPart("Next question")))
+        val state = ChatState(messages = messages, records = mapOf(first.callId to record(first), second.callId to record(second)))
+        val entries = buildTimelineEntries(messages.indices.toList(), state, compactThinking = true)
+        assertEquals(listOf(0, 1, 2), (entries.first() as ReadingTimelineEntry.WorkGroup).messageIndices)
+        assertEquals(listOf(3, 4), entries.drop(1).map { (it as ReadingTimelineEntry.Single).messageIndex })
+    }
+
+    @Test fun newFailureReopensManuallyCollapsedTimeline() = withActivity { activity, view ->
+        val binding = callBinding("one", "request", "response", 0, "wire")
+        var current by mutableStateOf(snapshot(ChatState(active = true, messages = listOf(
+            message(Role.ASSISTANT, reasoningPart("Checking", null), toolCallPart(binding, "Read", "{}"))),
+            records = mapOf(binding.callId to record(binding, Status.RUNNING)))))
+        view.setContent { ThetaTheme { ChatCompactThinkingCard(listOf(0), current, actions()) } }
+        rule.onNodeWithText(activity.getString(R.string.chat_shell_working, 2)).performClick()
+        rule.onNodeWithText("Checking").assertDoesNotExist()
+        rule.runOnIdle { current = current.copy(chat = current.chat.copy(active = false,
+            records = mapOf(binding.callId to record(binding, Status.FAILED)))) }
+        rule.onNodeWithText(activity.getString(R.string.chat_tool_failed)).assertIsDisplayed()
+        rule.onNodeWithText(activity.getString(R.string.chat_tool_details)).assertIsDisplayed()
+    }
+
+    @Test fun timingIgnoresRestoredCallsAndDoesNotCountRepeatedSnapshots() {
+        val binding = callBinding("one", "request", "response", 0, "wire")
+        val start = TimelineTiming("run", 100)
+        val running = record(binding, Status.RUNNING)
+        val complete = record(binding)
+        assertSame(start, start.observe(listOf(complete), 300))
+        assertSame(start, start.observe(listOf(running.copy(input = running.input.copy(runId = "other"))), 300))
+        val observed = start.observe(listOf(running), 200).observe(listOf(running), 250)
+        val done = observed.observe(listOf(complete), 550)
+        assertEquals(350L, done.durations.getValue(binding.callId))
+        assertSame(done, done.observe(listOf(complete), 800))
     }
 }

@@ -9,4 +9,9 @@
     <string name="chat_shell_assistant_model">%1$s · %2$s</string>
     <string name="chat_shell_steps">思考与工具 · %1$d 步</string>
     <string name="chat_shell_working">进行中 · %1$d 步</string>
+    <string name="timeline_action">待处理 · %1$d 个工具</string>
+    <string name="timeline_issues">%2$d 个工具中有 %1$d 个未成功</string>
+    <string name="timeline_total">任务用时 %1$.1f 秒</string>
+    <string name="timeline_duration">约 %1$.2f 秒</string>
+    <string name="timeline_background">正在后台操作设备</string>
 </resources>

@@ -246,7 +246,7 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
                 ) {
                     when (entry) {
                         is ReadingTimelineEntry.WorkGroup -> ChatCompactThinkingCard(entry.messageIndices, snapshot, actions,
-                            showAssistantLabel = previousRole != Role.ASSISTANT)
+                            showAssistantLabel = previousRole != Role.ASSISTANT, qaOnly = qaOnly)
                         is ReadingTimelineEntry.Single -> ChatMessage(
                             state.messages[entry.messageIndex],
                             snapshot,
@@ -513,7 +513,7 @@ private fun ChatReplyArchiveCard(state: ChatState, actions: ChatUiActions) {
             Box(
                 Modifier
                     .fillMaxWidth().hyperPressScale(true, source)
-                    .squircleSurface(color = tokens.composerContainer, cornerRadius = tokens.cardCorner)
+                    .squircleSurface(color = if (expanded) tokens.composerContainer else Color.Transparent, cornerRadius = tokens.cardCorner)
                     .clickable(role = SemanticsRole.Button, interactionSource = source, indication = null, onClick = { expanded = !expanded }),
             ) { content() }
         }
@@ -521,7 +521,7 @@ private fun ChatReplyArchiveCard(state: ChatState, actions: ChatUiActions) {
         Surface(
             onClick = { expanded = !expanded },
             shape = RoundedCornerShape(24.dp),
-            color = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest,
+            color = if (!expanded) Color.Transparent else if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest,
             border = if (tokens.hyper) BorderStroke(0.7.dp, colors.outlineVariant.copy(alpha = if (isDark) 0.36f else 0.5f)) else null,
             modifier = Modifier.fillMaxWidth(),
         ) { content() }
