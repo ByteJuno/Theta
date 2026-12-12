@@ -270,7 +270,9 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
             }
             if (!state.active && !state.pending && (state.checkpoint != null || state.reconciliation != null ||
                     state.result?.state in setOf(RunState.PAUSED, RunState.FAILED))) item(key = -12) {
-                ChatRecoveryCard(state) { token, action, window, confirmed ->
+                var picking by remember(state.sessionId) { mutableStateOf(false) }
+                if (picking) ChatModelSheet(snapshot, actions) { picking = false }
+                ChatRecoveryCard(state, switchModel = { picking = true }) { token, action, window, confirmed ->
                     actions.recover(token, action, window, confirmed)
                 }
             }

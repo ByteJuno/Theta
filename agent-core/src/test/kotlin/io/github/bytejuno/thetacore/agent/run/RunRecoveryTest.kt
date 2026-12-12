@@ -9,6 +9,15 @@ import org.junit.Test
 import kotlin.test.*
 
 class RunRecoveryTest {
+    @Test fun protocolConflictStopsButAnInterruptedStreamGetsOneDelayedRetry() {
+        val mode = ModelExecutionMode.GENERATION_ONLY
+        val conflict = modelError(ModelErrorCode.PROTOCOL, "Tool ID changed")
+        assertNull(recoveryDecision(conflict, mode, 0).action)
+        val eof = modelError(ModelErrorCode.PROTOCOL, "EOF without DONE or stream error")
+        assertEquals(RecoveryDecision(RecoveryAction.RETRY, 1000L), recoveryDecision(eof, mode, 0))
+        assertNull(recoveryDecision(eof, mode, 1).action)
+    }
+
     @Test fun everyErrorCodeHasBoundedGenerationOnlyPolicyAndServerGate() {
         val expected = mapOf(
             ModelErrorCode.AUTH to RecoveryAction.REFRESH_CREDENTIALS,

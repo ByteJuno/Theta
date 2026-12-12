@@ -12,6 +12,16 @@ import java.util.Locale
 import javax.xml.parsers.DocumentBuilderFactory
 
 class ChatDiagnosticsTest {
+    @Test fun protocolStagesAreAllowlistedAndNeverHideUncertainExecution() {
+        val failed = RunResult(RunState.FAILED, "Model error: PROTOCOL", 0, 1)
+        assertEquals(R.string.chat_protocol_generic, chatOutcome(failed))
+        assertEquals(R.string.chat_protocol_call, chatOutcome(failed.copy(reason = "Model error: PROTOCOL:CALL")))
+        assertEquals(R.string.chat_protocol_end, chatOutcome(failed.copy(reason = "Model error: PROTOCOL:END")))
+        assertEquals(R.string.chat_pause_reconcile, chatOutcome(failed.copy(serverExecutionUnknown = true)))
+        assertEquals(uiText(R.string.chat_diagnostic_model, "PROTOCOL:CALL"), diagnosticReason("Model error: PROTOCOL:CALL"))
+        assertFalse(diagnosticReason("Model error: PROTOCOL:CALL:secret").toString().contains("secret"))
+    }
+
     private fun state(result: RunResult) = ChatState(loading = false, sessionId = "one", result = result)
     private val failure = RunResult(RunState.FAILED, "Model error: AUTH", 3, 2)
 

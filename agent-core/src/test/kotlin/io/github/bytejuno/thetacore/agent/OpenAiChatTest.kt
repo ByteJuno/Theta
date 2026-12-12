@@ -178,6 +178,19 @@ class OpenAiChatTest {
         assertNotEquals(state.calls()[0].binding.callId, other.calls()[0].binding.callId)
         assertEquals("same", state.calls()[0].binding.wireId)
     }
+    @Test fun `nullable finish and empty continuation metadata preserve tool identity`() = runTest {
+        val first = chunk(tool(0, "{", "read", "wire"))
+        val next = chunk(tool(0, "}", "", "")).replace("\"delta\":{", "\"delta\":{\"function_call\":null,")
+        val end = chunk(finish = "tool_calls").replace("\"delta\":{}", "\"delta\":null")
+        val state = reducer(collect(sse(first, next, end), 3))
+        assertEquals("{}", state.calls().single().argsJson)
+        assertEquals("wire", state.calls().single().binding.wireId)
+        assertEquals(1, state.toolCandidates().size)
+        assertFailure(collect(sse(first, chunk(tool(0, "}", "other", "wire")), end)))
+        assertFailure(collect(sse(first, next, end, done = false)))
+        assertFailure(collect(sse(chunk().replace("\"delta\":{}", "\"delta\":null"), end)))
+    }
+
     @Test fun `STOP with complete tool becomes TOOL_CALLS`() = runTest {
         val events = collect(sse(chunk(tool(0, "{}", "read", "wire")), chunk(finish = "stop")))
         assertEquals(FinishReason.TOOL_CALLS, assertIs<ModelEvent.Finished>(events.last()).reason)

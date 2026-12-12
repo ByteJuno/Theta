@@ -34,4 +34,8 @@
     <string name="chat_summary_settings">Summary &amp; context window</string>
     <string name="chat_summary_window_hint">Use the model’s verified limit (1,024–1,000,000 tokens).</string>
     <string name="chat_summary_cost">Summarizing uses your model and may incur charges.</string>
+    <string name="chat_protocol_generic">Unexpected model response format. Retry or switch models if this persists.</string>
+    <string name="chat_protocol_call">Invalid response while receiving a tool call. Theta did not run tools from this failed response. Try a model with tool support.</string>
+    <string name="chat_protocol_end">The model response lacked an end marker. Retry or switch models.</string>
+    <string name="chat_protocol_switch">Switch model</string>
 </resources>

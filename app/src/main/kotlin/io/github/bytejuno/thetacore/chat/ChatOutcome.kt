@@ -8,6 +8,9 @@ import io.github.bytejuno.thetacore.agent.run.CheckpointInfo
 internal fun needsBudgetReadmission(checkpoint: CheckpointInfo?): Boolean = checkpoint?.pauseClass == "BUDGET"
 
 internal fun chatOutcome(result: RunResult): Int = when {
+    result.state == RunState.FAILED && !result.serverExecutionUnknown && result.reason == "Model error: PROTOCOL:CALL" -> R.string.chat_protocol_call
+    result.state == RunState.FAILED && !result.serverExecutionUnknown && result.reason == "Model error: PROTOCOL:END" -> R.string.chat_protocol_end
+    result.state == RunState.FAILED && !result.serverExecutionUnknown && result.reason == "Model error: PROTOCOL" -> R.string.chat_protocol_generic
     result.state == RunState.COMPLETED -> R.string.chat_complete
     result.serverExecutionUnknown || result.reason.contains("reconciliation", true) || result.reason.contains("uncertain", true) -> R.string.chat_pause_reconcile
     result.reason.contains("Step limit") -> R.string.chat_pause_step_limit

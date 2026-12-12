@@ -60,8 +60,16 @@ internal class OpenAiChatStream(private val config: OpenAiChatConfig, private va
             protocol(reason == null, "Choice after finish_reason")
             val choice = choices.single().jsonObject
             protocol(choice["index"]?.jsonPrimitive?.intOrNull == 0, "Choice index must be zero")
-            val delta = choice["delta"] as? JsonObject ?: throw ProtocolException("Missing delta")
-            protocol(delta["function_call"] == null, "Legacy function_call unsupported")
+            // Some compatible servers send an explicit null delta on the finish frame.
+            val delta = when (val value = choice["delta"]) {
+                is JsonObject -> value
+                JsonNull -> {
+                    protocol(!choice.string("finish_reason").isNullOrBlank(), "Missing delta")
+                    JsonObject(emptyMap())
+                }
+                else -> throw ProtocolException("Missing delta")
+            }
+            protocol(delta["function_call"].let { it == null || it == JsonNull }, "Legacy function_call unsupported")
             delta.string("role")?.let { protocol(it == "assistant", "Unexpected response role") }
             delta.string("content")?.takeIf { it.isNotEmpty() }?.let { text ->
                 val index = textIndex ?: nextPart++.also { textIndex = it }
@@ -86,8 +94,9 @@ internal class OpenAiChatStream(private val config: OpenAiChatConfig, private va
                 protocol(wireIndex >= 0, "Negative tool index")
                 call.string("type")?.let { protocol(it == "function", "Non-function tool unsupported") }
                 val function = call["function"] as? JsonObject ?: throw ProtocolException("Missing function")
-                val name = function.string("name")
-                val wireId = call.string("id")
+                // Empty placeholders on continuation chunks are not identity changes.
+                val name = function.string("name")?.takeUnless { it.isEmpty() && tools[wireIndex]?.started == true }
+                val wireId = call.string("id")?.takeUnless { it.isEmpty() && tools[wireIndex]?.started == true }
                 val tool = tools.getOrPut(wireIndex) {
                     protocol(wireIndex == tools.size, "Tool indices must be introduced in order")
                     Tool(nextPart++, wireId, name ?: "")
