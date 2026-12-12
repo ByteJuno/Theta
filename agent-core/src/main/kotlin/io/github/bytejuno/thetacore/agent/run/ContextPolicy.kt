@@ -44,6 +44,14 @@ class SummaryModel(val target: ModelTarget, request: ChatRequest, val budget: Re
     }
 }
 
+/** Sample valid only for the same run, view, provider and model. Never relax hard admission. */
+internal data class InputSample(val provider: String, val model: String, val input: Long, val estimate: Long) {
+    fun projected(nextEstimate: Long): Long {
+        val growth = (nextEstimate - estimate).coerceAtLeast(0L)
+        return input.coerceAtMost(Long.MAX_VALUE - growth) + growth
+    }
+}
+
 data class ContextPolicy(
     val goal: String,
     /** Explicit boundary BEFORE the current run's user input; never inferred from tool messages. */
@@ -56,7 +64,9 @@ data class ContextPolicy(
     /** Opt-in active-run rolling compaction at complete tool-step boundaries. */
     val autoCompactActiveRun: Boolean = false,
     /** Proactive compaction threshold as a percentage of the confirmed context window. */
-    val proactiveCompactPercent: Int = 80,
+    val proactiveCompactPercent: Int = 85,
+    /** For chat, require a measured baseline for optional work. Hard limits are independent. */
+    val measuredProactive: Boolean = false,
 ) {
     init {
         require(goal.isNotBlank() && priorMessageCount >= 0)
@@ -241,7 +251,8 @@ internal class ContextSummarizer(
         } catch (e: CancellationException) { cancelled = true; throw e }
         finally { journal.finished(ModelAttempt(req.requestId, model.target.id, mode, reducer.assistantMessage(),
             reducer.terminal, reducer.usage, cancelled)) }
-        if (!evidence.confirms(reducer.terminal)) throw UncertainSummaryResponse()
+        if (!evidence.confirms(reducer.terminal)) throw UncertainSummaryResponse(
+            evidence.closedProtocolFailure(reducer.terminal) && reducer.calls().isEmpty())
         val terminal = reducer.terminal as? ModelEvent.Finished ?: return null
         if (terminal.reason != FinishReason.STOP || reducer.calls().isNotEmpty()) return null
         val parts = reducer.assistantMessage().parts

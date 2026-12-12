@@ -265,6 +265,12 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
             }
             if (state.recoveries.isNotEmpty()) item(key = -10) { io.github.bytejuno.thetacore.entry.QuickCaptureRecoveryCards(snapshot, actions) }
 
+            val lastInput = state.lastInputTokens
+            val window = state.contextWindowTokens
+            if (!state.showingOlder && lastInput != null && window != null && window > 0) item(key = -22) {
+                TimelineNotice(strings.get(R.string.chat_context_measured, lastInput, window,
+                    (lastInput.toDouble() * 100 / window).toInt()))
+            }
             if (state.journal.isNotEmpty() || state.olderJournal != null) item(key = -11) {
                 ChatReplyArchiveCard(state, actions)
             }

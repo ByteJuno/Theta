@@ -5,6 +5,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ChatRecoveryTest {
+    @Test fun summaryLimitsRespectWindowAndUserCap() {
+        assertEquals(256, summaryOutputLimit(1024, null))
+        assertEquals(2048, summaryOutputLimit(16000, null))
+        assertEquals(4096, summaryOutputLimit(64000, null))
+        assertEquals(8192, summaryOutputLimit(128000, null))
+        assertEquals(16384, summaryOutputLimit(1000000, null))
+        assertEquals(512, summaryOutputLimit(1000000, 512))
+    }
+
     @Test fun implicitOutputCanGrowOnceWithinWindow() {
         assertEquals(8192, chatOutputLimit(400000L, null))
         assertEquals(16384, chatOutputLimit(400000L, null, 8192))

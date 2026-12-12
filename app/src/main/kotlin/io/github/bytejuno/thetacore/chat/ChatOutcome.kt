@@ -12,6 +12,7 @@ internal fun chatOutcome(result: RunResult): Int = when {
     result.state == RunState.FAILED && !result.serverExecutionUnknown && result.reason == "Model error: PROTOCOL:END" -> R.string.chat_protocol_end
     result.state == RunState.FAILED && !result.serverExecutionUnknown && result.reason == "Model error: PROTOCOL" -> R.string.chat_protocol_generic
     result.state == RunState.COMPLETED -> R.string.chat_complete
+    !result.serverExecutionUnknown && result.reason.startsWith("Summary response uncertain;") -> summaryPauseLabel(result.reason)
     result.serverExecutionUnknown || result.reason.contains("reconciliation", true) || result.reason.contains("uncertain", true) -> R.string.chat_pause_reconcile
     result.reason.contains("Step limit") -> R.string.chat_pause_step_limit
     result.reason.contains("Retry limit") -> R.string.chat_pause_budget
@@ -32,4 +33,10 @@ internal fun replyReason(reason: String): Int = when (reason) {
     "CONTEXT_EXCEEDED" -> R.string.chat_reply_context
     "EMPTY_RESPONSE" -> R.string.chat_diagnostic_empty
     else -> R.string.chat_reply_interrupted
+}
+
+internal fun summaryPauseLabel(reason: String): Int = when {
+    reason.endsWith("(memory)") -> R.string.chat_summary_memory_pause
+    reason.endsWith("(context)") -> R.string.chat_summary_budget_pause
+    else -> R.string.chat_summary_uncertain_pause
 }
