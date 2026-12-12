@@ -43,6 +43,7 @@ import kotlin.coroutines.resume
 internal fun floatingTaskPresence(host: ThetaApplication): AndroidChatTaskPresence {
     val presence = AndroidChatTaskPresence(
         context = host,
+        onLiveUpdate = host.floatingProgress::liveUpdate,
         onResult = { sessionId, executionId, state, notice, attention ->
             host.floatingProgress.presentResult(sessionId, executionId, state, notice, attention)
         },
@@ -50,8 +51,8 @@ internal fun floatingTaskPresence(host: ThetaApplication): AndroidChatTaskPresen
         host.floatingProgress.present(task)
         host.plugins.outputSurfaces.present(task)
     }
-    host.floatingProgress.onOverlayActiveChanged = { active -> presence.setSuppressLiveUpdate(active); host.quickFloatingBall.refresh() }
-    presence.setSuppressLiveUpdate(host.floatingProgress.isOverlayActive)
+    host.floatingProgress.onOverlayActiveChanged = { host.quickFloatingBall.refresh() }
+    host.floatingProgress.observeForeground(presence::setSuppressLiveUpdate)
     return presence
 }
 
@@ -102,7 +103,29 @@ internal class FloatingProgressRuntime(private val host: Application,
         onOverlayOwnedChanged = { owned -> onOverlayActiveChanged?.invoke(owned) }
         onGlowVisibleChanged = { visible -> glowWindow.render(visible) }
     }
-    val isOverlayActive: Boolean get() = state.overlayOwned
+    val isOverlayActive: Boolean get() = state.overlayOwned || state.liveUpdateTaskId != null
+    private var foregroundObserver: ((Boolean) -> Unit)? = null
+
+    fun liveUpdate(taskId: String?) {
+        if (state.liveUpdateTaskId == taskId) return
+        state.liveUpdate(taskId)
+        onOverlayActiveChanged?.invoke(isOverlayActive)
+    }
+
+    fun observeForeground(observer: (Boolean) -> Unit) {
+        foregroundObserver = observer
+        observer(state.isForeground)
+    }
+
+    private fun updateForeground() {
+        val visible = started.isNotEmpty()
+        if (state.isForeground == visible) return
+        // Hide before demoting on entry; reserve the system slot before rendering on exit.
+        if (visible) state.foreground(true)
+        foregroundObserver?.invoke(visible)
+        if (!visible) state.foreground(false)
+    }
+
     private var sessionId: String? = null
     private var progress: TaskProgress? = null
     private var latestThought: String = ""
@@ -147,14 +170,14 @@ internal class FloatingProgressRuntime(private val host: Application,
             override fun onActivityStarted(activity: Activity) {
                 started += activity
                 resultCard.dismiss()
-                state.foreground(true)
+                updateForeground()
             }
-            override fun onActivityStopped(activity: Activity) { started -= activity; state.foreground(started.isNotEmpty()) }
+            override fun onActivityStopped(activity: Activity) { started -= activity; updateForeground() }
             override fun onActivityResumed(activity: Activity) { refreshPermission() }
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
             override fun onActivityPaused(activity: Activity) = Unit
             override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
-            override fun onActivityDestroyed(activity: Activity) { started -= activity; state.foreground(started.isNotEmpty()) }
+            override fun onActivityDestroyed(activity: Activity) { started -= activity; updateForeground() }
         })
         runCatching { host.getSystemService(AppOpsManager::class.java).startWatchingMode(
             AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, host.packageName,

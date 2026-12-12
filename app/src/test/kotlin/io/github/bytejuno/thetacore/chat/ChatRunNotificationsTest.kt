@@ -57,12 +57,18 @@ class ChatRunNotificationsTest {
         assertFalse(fallback.extras.getBoolean("android.requestPromotedOngoing"))
         assertNull(fallback.shortCriticalText)
 
-        // When the floating capsule owns the top slot, Live Update is suppressed to avoid duplicate top capsules.
+        // The app already shows task progress while visible.
         presence.setSuppressLiveUpdate(true)
         val suppressed = presence.notification("token", ChatTaskProgress.Tool("host_screen_tap", "host/screen_tap"), promote = true, startedAtEpochMs = startedAt)
         assertFalse(suppressed.extras.getBoolean("android.requestPromotedOngoing"))
         assertNull(suppressed.shortCriticalText)
         assertEquals(app.getString(R.string.chat_builtin_screen_tap), suppressed.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
+        assertEquals(app.getString(R.string.chat_stop), suppressed.actions.last().title.toString())
+        presence.setSuppressLiveUpdate(false)
+        val resumed = presence.notification("token", ChatTaskProgress.Model, promote = true, startedAtEpochMs = startedAt)
+        assertTrue(resumed.extras.getBoolean("android.requestPromotedOngoing"))
+        assertEquals(startedAt, resumed.`when`)
+
     }
 
     @Test fun postsRedactedSessionResultsAndClearsOnlyTheOpenedConversation() {

@@ -170,6 +170,56 @@ class FloatingProgressStateTest {
         assertEquals(FloatingPosition(0, 0), floatingPosition(10, 20, 200, 30, 320, 60, true))
     }
 
+    @Test fun liveUpdateTakesPriorityAcrossBackgroundCaptureAndReturn() {
+        val s = state()
+        s.foreground(true)
+        s.present(task(TaskPhase.TOOL, "screen_tap"))
+        s.liveUpdate("run")
+        s.foreground(false)
+        assertNull(visible)
+        assertFalse(s.overlayOwned)
+        assertFalse(s.glowVisible)
+        s.beforeCapture(); s.afterCapture()
+        s.subtitle("updated")
+        assertNull(visible)
+        s.foreground(true)
+        s.liveUpdate(null)
+        assertNull(visible)
+    }
+
+    @Test fun failedPromotionFallsBackOnlyWithPermissionAndOutsideCapture() {
+        val s = state()
+        s.liveUpdate("run")
+        s.present(task())
+        s.beforeCapture()
+        s.liveUpdate(null)
+        assertNull(visible)
+        s.afterCapture()
+        assertTrue(s.overlayOwned)
+        s.liveUpdate("run")
+        assertNull(visible)
+        s.permission(false)
+        s.liveUpdate(null)
+        assertNull(visible)
+        s.permission(true)
+        assertEquals("run", visible?.taskId)
+        s.enabled(false)
+        s.liveUpdate("run"); s.liveUpdate(null)
+        assertNull(visible)
+    }
+
+    @Test fun staleLiveUpdateCannotHideAnotherExecution() {
+        val s = state()
+        s.liveUpdate("run")
+        s.present(task(id = "next"))
+        assertEquals("next", visible?.taskId)
+        s.liveUpdate("next")
+        assertNull(visible)
+        s.present(null)
+        s.liveUpdate(null)
+        assertNull(visible)
+    }
+
     @Test fun overlayOwnershipStaysStableAcrossTransientCaptureHides() {
         val ownedEvents = mutableListOf<Boolean>()
         val s = FloatingProgressState { it != null }.apply { onOverlayOwnedChanged = { ownedEvents += it } }

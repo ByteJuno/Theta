@@ -26,6 +26,7 @@ import kotlinx.coroutines.sync.withLock
 import android.os.PowerManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -40,6 +41,7 @@ internal const val EXECUTION_ID = "execution_id"
 
 internal class AndroidChatTaskPresence(
     private val context: Context,
+    private val onLiveUpdate: (String?) -> Unit = {},
     private val onResult: (String, String, ChatState, Int, Boolean) -> Unit = { _, _, _, _, _ -> },
     private val output: (io.github.bytejuno.thetacore.sdk.TaskProgress?) -> Unit,
 ) : ChatTaskPresence {
@@ -52,20 +54,39 @@ internal class AndroidChatTaskPresence(
     private var ready: CompletableDeferred<Unit>? = null
     private val notifications get() = context.getSystemService(NotificationManager::class.java)
 
-    /** Demote Live Update to a normal ongoing notification while the floating capsule owns the top slot. */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var verification: Job? = null
+    private var promotedToken: String? = null
+    private var fallbackToken: String? = null
+
+    private fun releasePromotion() {
+        verification?.cancel()
+        verification = null
+        if (promotedToken == null) return
+        promotedToken = null
+        onLiveUpdate(null)
+    }
+
+    /** In-app progress replaces both top surfaces. Retry promotion on the next background entry. */
     fun setSuppressLiveUpdate(suppress: Boolean) {
         if (suppressLiveUpdate == suppress) return
         suppressLiveUpdate = suppress
+        fallbackToken = null
         val current = service ?: return
         val token = executionId ?: return
         val activeProgress = progress ?: return
         if (activeProgress == ChatTaskProgress.Approval || activeProgress == ChatTaskProgress.Recovery) return
-        showActive(current, token, activeProgress)
+        // A lifecycle callback must not abort an admitted foreground service.
+        runCatching { showActive(current, token, activeProgress) }
+            .onFailure { releasePromotion() }
     }
 
     override suspend fun update(executionId: String, progress: ChatTaskProgress) = withContext(Dispatchers.Main.immediate) { gate.withLock {
         if (this@AndroidChatTaskPresence.executionId == executionId && this@AndroidChatTaskPresence.progress == progress) return@withLock
-        if (this@AndroidChatTaskPresence.executionId != executionId) startedAtEpochMs = System.currentTimeMillis()
+        if (this@AndroidChatTaskPresence.executionId != executionId) {
+            startedAtEpochMs = System.currentTimeMillis()
+            fallbackToken = null
+        }
         this@AndroidChatTaskPresence.executionId = executionId
         this@AndroidChatTaskPresence.progress = progress
         channels()
@@ -118,6 +139,7 @@ internal class AndroidChatTaskPresence(
             ready = null
             return true
         } catch (error: Exception) {
+            releasePromotion()
             ready?.completeExceptionally(error)
             return false
         }
@@ -125,6 +147,7 @@ internal class AndroidChatTaskPresence(
 
     fun detached(candidate: ChatTaskService) {
         if (service !== candidate) return
+        releasePromotion()
         service = null
         progress = null
         startedAtEpochMs = 0L
@@ -135,6 +158,7 @@ internal class AndroidChatTaskPresence(
         val current = service
         service = null
         current?.finish()
+        releasePromotion()
     }
 
     private fun channels() {
@@ -159,10 +183,52 @@ internal class AndroidChatTaskPresence(
         .setOnlyAlertOnce(true)
 
     private fun showActive(service: ChatTaskService, token: String, progress: ChatTaskProgress) {
-        if (!suppressLiveUpdate && Build.VERSION.SDK_INT >= 36 && runCatching {
-            service.show(notification(token, progress, promote = true))
-        }.isSuccess) return
+        if (!suppressLiveUpdate && fallbackToken != token && Build.VERSION.SDK_INT >= 36) {
+            val allowed = runCatching {
+                notifications.areNotificationsEnabled() && notifications.canPostPromotedNotifications()
+            }.getOrDefault(false)
+            if (allowed) {
+                if (promotedToken != token) {
+                    verification?.cancel()
+                    verification = null
+                    promotedToken = token
+                    onLiveUpdate(token)
+                }
+                if (runCatching { service.show(notification(token, progress, promote = true)) }.isSuccess) {
+                    verifyPromotion(service, token)
+                    return
+                }
+            }
+            fallbackToken = token
+        }
         service.show(notification(token, progress, promote = false))
+        releasePromotion()
+    }
+
+    // startForeground success only means admission. Check the OS flag after asynchronous posting.
+    // Keep one check across fast tool changes and never demote a replacement run.
+    private fun verifyPromotion(candidate: ChatTaskService, token: String) {
+        if (verification?.isActive == true || Build.VERSION.SDK_INT < 36) return
+        verification = scope.launch {
+            repeat(2) {
+                delay(750)
+                if (service !== candidate || executionId != token || promotedToken != token || suppressLiveUpdate) return@launch
+                val promoted = withContext(Dispatchers.IO) {
+                    runCatching {
+                        notifications.activeNotifications.any {
+                            it.id == TASK_NOTIFICATION && it.tag == null &&
+                                (it.notification.flags and Notification.FLAG_PROMOTED_ONGOING) != 0
+                        }
+                    }.getOrDefault(false)
+                }
+                if (promoted) return@launch
+            }
+            if (service !== candidate || executionId != token || promotedToken != token || suppressLiveUpdate) return@launch
+            val current = progress ?: return@launch
+            fallbackToken = token
+            runCatching { candidate.show(notification(token, current, promote = false)) }
+            releasePromotion()
+        }
     }
 
     internal fun notification(
@@ -196,7 +262,8 @@ internal class AndroidChatTaskPresence(
             .addAction(Notification.Action.Builder(null, context.getString(R.string.chat_task_action_open), open).build())
             .addAction(chatTaskStopAction(context, token))
         if (promote && !suppressLiveUpdate && Build.VERSION.SDK_INT >= 36) {
-            builder.setStyle(Notification.BigTextStyle().bigText(""))
+            builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+                .setStyle(Notification.BigTextStyle().bigText(""))
                 .setShortCriticalText(context.getString(if (progress is ChatTaskProgress.Tool)
                     R.string.chat_capsule_tool else R.string.chat_capsule_model))
             if (startedAtEpochMs > 0L) {

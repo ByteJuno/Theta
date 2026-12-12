@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="floating_progress_title">控屏悬浮进度条</string>
-    <string name="floating_progress_description">仅在离开 Theta 且有任务运行或等待你处理时显示进度胶囊。返回 Theta 后自动隐藏。拖动文字可避让，点击可回到 Theta。截屏和自动手势期间胶囊暂时隐藏，仍可通过任务通知停止。停止会立即请求取消；已在运行的工具可能仍需时间退出。</string>
-    <string name="floating_progress_fallback">未授予悬浮窗权限时，任务进度仍通过通知显示。请在系统设置中允许通知。</string>
-    <string name="floating_progress_granted">已授予悬浮窗权限。关闭此开关可立即移除胶囊。</string>
+    <string name="floating_progress_description">离开 Theta 后优先使用系统实时通知（流体云），不可用时才显示悬浮进度条。返回 Theta 后两者自动隐藏。拖动文字可避让，点击可回到 Theta。截屏和自动手势期间胶囊暂时隐藏，仍可通过任务通知停止。停止会立即请求取消；已在运行的工具可能仍需时间退出。</string>
+    <string name="floating_progress_fallback">未授予悬浮窗权限。应用外仍会优先使用流体云，不支持时使用普通任务通知。请在系统设置中允许通知。</string>
+    <string name="floating_progress_granted">已授予悬浮窗权限。应用外优先使用流体云，不可用时才显示已开启的悬浮进度条。关闭此开关不影响流体云。</string>
     <string name="floating_progress_grant">允许显示在其他应用上层</string>
     <string name="floating_progress_settings_failed">无法打开系统设置。请前往 Theta 应用设置，允许显示在其他应用上层。</string>
     <string name="floating_progress_model">思考中…</string>
