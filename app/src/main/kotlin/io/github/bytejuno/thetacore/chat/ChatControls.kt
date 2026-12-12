@@ -36,7 +36,7 @@ internal class ChatControls(
     private val executionOf: (String) -> String?,
 ) {
     private val queued = java.util.concurrent.ConcurrentHashMap<String, QueuedChatMessage>()
-    fun hasQueued(session: String): Boolean = session in queued
+    fun hasQueued(session: String): Boolean = queued.containsKey(session)
     fun selected() { state.update { it.copy(queued = it.sessionId?.let { id -> queued[id] }) } }
     fun deleted(session: String) {
         queued.remove(session)?.external?.cancelled()
@@ -47,8 +47,8 @@ internal class ChatControls(
         receipt: ChatDraftReceipt?, interrupt: Boolean, expectedExecution: String? = null) = operation {
         val current = state.value
         if (expectedExecution != null && (!current.acceptsTaskSupplement(expectedExecution) ||
-                current.sessionId != session || session in queued)) return@operation
-        check(current.sessionId == session && !current.loading && session !in queued)
+                current.sessionId != session || queued.containsKey(session))) return@operation
+        check(current.sessionId == session && !current.loading && !queued.containsKey(session))
         require(text.length <= 32_000 && (text.isNotBlank() || images.isNotEmpty() || documents.isNotEmpty()))
         require(images.size <= MAX_USER_IMAGES_PER_MESSAGE && documents.size <= DocumentLimits.PER_MESSAGE)
         require(receipt == null || receipt.sessionId == session)
@@ -66,7 +66,7 @@ internal class ChatControls(
     /** SDK admission shares the same single-slot queue and recovery/approval hold semantics. */
     fun enqueueExternal(session: String, text: String, submission: QueuedSessionSubmission): String {
         val runningExecution = requireNotNull(executionOf(session)) { "Session is not active" }
-        check(!state.value.loading && session !in queued)
+        check(!state.value.loading && !queued.containsKey(session))
         val item = QueuedChatMessage(UUID.randomUUID().toString(), session, text, emptyList(), emptyList(),
             null, runningExecution, false, external = submission)
         queued[session] = item
