@@ -42,3 +42,14 @@ internal fun estimateChatRequestTokens(
     val effectiveBytes = nonReplayBytes + weightedReplayBytes
     return TOKEN_ESTIMATE_OVERHEAD + (effectiveBytes + BYTES_PER_TOKEN_ESTIMATE - 1L) / BYTES_PER_TOKEN_ESTIMATE
 }
+
+/** Cap the independent summary request by both the window and a user-selected output ceiling. */
+internal fun summaryOutputLimit(window: Long, explicit: Int?): Int {
+    val tier = when {
+        window >= 512_000 -> 16_384
+        window >= 128_000 -> 8_192
+        window >= 32_000 -> 4_096
+        else -> 2_048
+    }
+    return minOf(tier, explicit ?: tier, (window / 4).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt())
+}

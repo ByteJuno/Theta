@@ -38,4 +38,8 @@
     <string name="chat_protocol_call">Invalid response while receiving a tool call. Theta did not run tools from this failed response. Try a model with tool support.</string>
     <string name="chat_protocol_end">The model response lacked an end marker. Retry or switch models.</string>
     <string name="chat_protocol_switch">Switch model</string>
+    <string name="chat_context_measured">Last reported main input: %1$d / %2$d tokens (%3$d%%)</string>
+    <string name="chat_summary_memory_pause">Local request memory limit exceeded. The summary was not confirmed. History is intact. Review before retrying.</string>
+    <string name="chat_summary_budget_pause">Insufficient context budget. The summary was not confirmed. History is intact. Review before retrying.</string>
+    <string name="chat_summary_uncertain_pause">History summary unconfirmed. Original history retained. Review before retrying; extra charges may apply.</string>
 </resources>

@@ -19,6 +19,11 @@ internal class ResponseEvidence {
         }
         closed = true
     }
+    // A failed, fully drained adapter stream can be discarded for OPTIONAL generation only.
+    // This does not confirm a remote response and is never used to retry the request.
+    fun closedProtocolFailure(event: ModelEvent?): Boolean = closed && terminal === event &&
+        event is ModelEvent.Failed && event.error.code == ModelErrorCode.PROTOCOL
+
     fun confirms(event: ModelEvent?): Boolean {
         if (!closed || event == null || terminal !== event) return false
         return when (event) {
@@ -38,7 +43,7 @@ internal class ResponseEvidence {
         }
     }
 }
-internal class UncertainSummaryResponse : IllegalStateException("Summary response not confirmed closed")
+internal class UncertainSummaryResponse(val discardable: Boolean = false) : IllegalStateException("Summary response not confirmed closed")
 
 /** Host-only inspection, not a model/tool capability. Confirmation permits a new attempt;
  * it does not assert remote cancellation, deduplication, or exactly-once execution. */

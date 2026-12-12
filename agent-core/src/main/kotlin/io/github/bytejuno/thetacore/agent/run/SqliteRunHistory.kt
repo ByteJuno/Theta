@@ -192,15 +192,21 @@ open class SqliteRunHistory internal constructor(
         val count = if (hasValue("journal-count")) read<Long>("journal-count") else 0L
         var sequence = minOf(before?.minus(1) ?: count, count)
         require(sequence >= 0)
+        var lastInput: Long? = null
         val replies = mutableListOf<JournalReply>()
         repeat(limit) {
             if (sequence > 0) {
                 val attempt = HistoryCodec.json.decodeFromString<StoredAttempt>(read<String>(journalPath(sequence)))
+                // Summary attempts have no disposition. Never label their usage as main input.
+                if (lastInput == null && attempt.complete && !attempt.cancelled && attempt.finish != null &&
+                    attempt.disposition == HistoryDisposition.KEEP.name) {
+                    lastInput = attempt.usage.firstOrNull()?.takeIf { it > 0 }
+                }
                 if (attempt.complete || includeUnfinished) attempt.reply()?.let(replies::add)
                 sequence--
             }
         }
-        return JournalPage(replies.reversed(), if (sequence > 0) sequence + 1 else null)
+        return JournalPage(replies.reversed(), if (sequence > 0) sequence + 1 else null, lastInput)
     }
 
     // Only a durably completed chat task rotates this pointer. Before this key existed,
