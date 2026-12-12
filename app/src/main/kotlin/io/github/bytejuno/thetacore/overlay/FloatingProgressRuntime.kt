@@ -64,6 +64,12 @@ internal fun floatingTaskIntent(host: Context, session: String? = null): Intent 
 internal fun primaryDisplayOptions(): Bundle =
     ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY).toBundle()
 
+// A window may not be attached yet at onStart, and non-visual contexts can throw
+// from Context.getDisplay(). Prefer the attached view, then the activity display.
+internal fun Activity.chatDisplayId(): Int = window?.peekDecorView()?.display?.displayId
+    ?: try { display?.displayId ?: Display.DEFAULT_DISPLAY }
+    catch (_: UnsupportedOperationException) { Display.DEFAULT_DISPLAY }
+
 internal fun hasPrimaryActivity(displayIds: Iterable<Int?>): Boolean =
     displayIds.any { it == Display.DEFAULT_DISPLAY }
 
@@ -132,7 +138,7 @@ internal class FloatingProgressRuntime(private val host: Application,
 
     private fun updateForeground() {
         // A self-inspection run may have a resumed Theta activity on a private display.
-        val visible = hasPrimaryActivity(started.map { it.display?.displayId })
+        val visible = hasPrimaryActivity(started.map { it.chatDisplayId() })
         if (visible) resultCard.dismiss()
         if (state.isForeground == visible) return
         // Hide before demoting on entry; reserve the system slot before rendering on exit.
