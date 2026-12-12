@@ -12,6 +12,22 @@ val releaseStorePassword = providers.environmentVariable("THETA_RELEASE_STORE_PA
 val releaseKeyAlias = providers.environmentVariable("THETA_RELEASE_KEY_ALIAS").orNull
 val releaseKeyPassword = providers.environmentVariable("THETA_RELEASE_KEY_PASSWORD").orNull
 
+// Read the actual checkout (manual tag builds need not match GITHUB_SHA).
+val thetaRevision = if (rootProject.file(".git").exists()) {
+    runCatching {
+        providers.exec {
+            workingDir(rootProject.projectDir)
+            commandLine("git", "rev-parse", "HEAD")
+        }.standardOutput.asText.get().trim().takeIf { it.matches(Regex("[0-9a-f]{40,64}")) }
+    }.getOrNull()
+} else null
+// Signed builds use seconds since 2024 UTC, shared across the tag and main workflows.
+// Keep unsigned CI and local builds deterministic for cache reuse and size comparisons.
+val thetaBuildEpoch = if (releaseStoreFile != null) System.currentTimeMillis() / 1000L else 0L
+val thetaVersionCode = if (thetaBuildEpoch == 0L) 1 else (thetaBuildEpoch - 1704067200L).also {
+    require(it in 2L..2100000000L)
+}.toInt()
+
 android {
     namespace = "io.github.bytejuno.thetacore"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
@@ -20,8 +36,10 @@ android {
         applicationId = "io.github.bytejuno.thetacore"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 1
+        versionCode = thetaVersionCode
         versionName = "0.1.0"
+        buildConfigField("String", "THETA_REVISION", "\"${thetaRevision.orEmpty()}\"")
+        buildConfigField("long", "THETA_BUILD_EPOCH", "${thetaBuildEpoch}L")
         testInstrumentationRunner = "io.github.bytejuno.thetacore.S1PublicationInstrumentation"
     }
 
@@ -54,6 +72,7 @@ android {
     testOptions.unitTests.isIncludeAndroidResources = true
 
     buildFeatures {
+        buildConfig = true
         compose = true
     }
 }
