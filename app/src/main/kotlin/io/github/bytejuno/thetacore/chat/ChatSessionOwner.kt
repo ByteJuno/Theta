@@ -843,6 +843,14 @@ internal class ChatSessionOwner(
             }
             val result = AgentRunLoop(id, target, request, disk, executor(definitions),
                 limits = runLimits,
+                recovery = RecoveryStrategy { action, _, current, failed ->
+                    if (action != RecoveryAction.INCREASE_OUTPUT) return@RecoveryStrategy null
+                    val increased = chatOutputLimit(window, config.settings.parameters.maxOutputTokens,
+                        failed.maxOutputTokens ?: return@RecoveryStrategy null) ?: return@RecoveryStrategy null
+                    RecoveryProposal(current, object : ChatRequest by failed {
+                        override val maxOutputTokens: Int = increased
+                    })
+                },
                 reasoningCapabilities = chatReasoningRecovery(config, mutable),
                 journal = entrySessions.observeAttempts(disk.sessionId, StoredRunJournal(disk)),
                 budget = requestBudget,
@@ -943,9 +951,10 @@ internal class ChatSessionOwner(
                 modelTool(it.modelName, it.description, Json.parseToJsonElement(it.inputSchema).jsonObject)
             }
         }
-        return if (window != null && configured.maxOutputTokens == null) object : ChatRequest by configured {
-            override val maxOutputTokens: Int = minOf(2048, (window / 4).toInt())
-        } else configured
+        val limit = chatOutputLimit(window, configured.maxOutputTokens) ?: return configured
+        return object : ChatRequest by configured {
+            override val maxOutputTokens: Int = limit
+        }
     }
 }
 
@@ -972,4 +981,12 @@ private fun appendThoughtTail(buffer: StringBuilder, delta: String): String {
         while (buffer.isNotEmpty() && buffer[0] == ' ') buffer.deleteCharAt(0)
     }
     return buffer.toString()
+}
+
+// Only adjust implicit limits. The run loop admits a fresh request after discarding
+// an incomplete turn; committed partial text and completed tools are not replayed.
+internal fun chatOutputLimit(window: Long?, explicit: Int?, truncatedAt: Int? = null): Int? {
+    if (window == null || explicit != null) return null
+    val ceiling = minOf(window / 4, if (truncatedAt == null) 8192L else 16384L)
+    return ceiling.toInt().takeIf { it > (truncatedAt ?: 0) }
 }
