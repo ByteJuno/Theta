@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.chat
 
+import io.github.bytejuno.thetacore.R
 import kotlinx.serialization.json.*
 
 /** Prefer the actionable error message over a structured transport envelope. */
@@ -29,3 +30,10 @@ internal fun toolFailureSummary(text: String): String? {
         ?.take(240)
 }
 
+/** Map transport diagnostics to localized messages without changing the raw details. */
+internal fun toolFailureMessageRes(summary: String): Int? = when {
+    summary.contains("FRAME_UNAVAILABLE") || summary.startsWith("Background display is ready") ->
+        R.string.chat_no_display_frame
+    summary.startsWith("{") || summary.startsWith("[") -> R.string.chat_check_tool_details
+    else -> null
+}

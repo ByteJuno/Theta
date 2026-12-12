@@ -121,12 +121,7 @@ internal fun ToolCard(
                     }
                 }
                 if (!actionRequired && !showRaw && summary != null) {
-                    val message = when {
-                        summary.contains("FRAME_UNAVAILABLE") || summary.startsWith("Background display is ready") ->
-                            strings.get(R.string.chat_no_display_frame)
-                        summary.startsWith("{") || summary.startsWith("[") -> strings.get(R.string.chat_check_tool_details)
-                        else -> summary
-                    }
+                    val message = toolFailureMessageRes(summary)?.let { strings.get(it) } ?: summary
                     Text(message, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
