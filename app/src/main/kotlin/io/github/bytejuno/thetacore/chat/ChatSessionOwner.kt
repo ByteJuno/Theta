@@ -116,6 +116,7 @@ internal class ChatSessionOwner(
         val scheduled: ScheduledChatContext? = null,
     ) {
         var job: Job? = null
+        var timelineTiming: TimelineTiming = TimelineTiming(runId, timelineNowMillis())
         val previewLock = Any()
         val preview = StringBuilder()
         val thoughtTail = StringBuilder()
@@ -322,7 +323,8 @@ internal class ChatSessionOwner(
                 sessions = mutable.value.sessions,
                 moreSessionsAvailable = sessions.size == 50, sessionId = key,
                 active = running != null, executionId = running?.executionId,
-                activeSessionIds = activeIds, activeExecutionIds = executionIds)
+                activeSessionIds = activeIds, activeExecutionIds = executionIds,
+                timelineTiming = running?.timelineTiming)
             pageState(disk, null, activeForDisk = running != null)(initial).also { admit(disk) }
         } catch (error: Throwable) {
             if (ownsNewHandle) disk.close()
@@ -381,6 +383,7 @@ internal class ChatSessionOwner(
             return
         }
         val records = host.sessionStore?.records().orEmpty().filter { it.input.runId == run.runId }
+        run.timelineTiming = run.timelineTiming.observe(records, timelineNowMillis())
         val inputs = host.activeInputs(records.map { it.callId }.toSet())
         controls.observed(run.sessionId, records, inputs)
         entrySessions.records(run.sessionId, records)
@@ -417,9 +420,11 @@ internal class ChatSessionOwner(
         val settingsChanged = checkpoint?.canContinue == true && checkpointSettingsChanged(checkpoint, disk)
         val reconciliation = if (!activeForDisk) disk.retryReconciliation() else null
         val progress = host.activeProgressSnapshot(records.keys)
-        val runDraft = activeRuns[disk.sessionId]?.previewText().orEmpty()
-        val observedAt = android.os.SystemClock.elapsedRealtime()
-        return { it.copy(timelineTiming = it.timelineTiming?.observe(records.values, observedAt),
+        val activeRun = activeRuns[disk.sessionId]
+        val runDraft = activeRun?.previewText().orEmpty()
+        val observedAt = timelineNowMillis()
+        activeRun?.let { it.timelineTiming = it.timelineTiming.observe(records.values, observedAt) }
+        return { it.copy(timelineTiming = activeRun?.timelineTiming ?: it.timelineTiming?.observe(records.values, observedAt),
             historyRevision = disk.revision(), messageOffset = page.totalMessages - page.messages.size, messages = messages, records = records, toolProgress = progress,
             toolInputs = host.activeInputs(records.keys),
             recoveries = host.ledger.pendingRecoveries().filter { it.callId in records }.associateBy { it.callId }, older = page.older,
@@ -856,13 +861,13 @@ internal class ChatSessionOwner(
         activeRuns[disk.sessionId] = run
         activePreviews[disk.sessionId] = run
         io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime.bindExecution(running.runId, executionId)
-        val timing = TimelineTiming(running.runId, android.os.SystemClock.elapsedRealtime())
         val (activeIds, executionIds) = activeSessionSnapshot()
         if (history?.sessionId == disk.sessionId) {
             mutable.update {
                 it.copy(
                     active = true, error = null, notice = null, draft = "", executionId = executionId,
-                    activeSessionIds = activeIds, activeExecutionIds = executionIds, timelineTiming = timing,
+                    activeSessionIds = activeIds, activeExecutionIds = executionIds,
+                    timelineTiming = run.timelineTiming,
                 ).withReasoningAdjustment(snapshot)
             }
         } else {
@@ -955,13 +960,14 @@ internal class ChatSessionOwner(
                         run.scheduled?.completion?.complete(scheduledOutcome(tools, run.history, running, finalSnapshot.error))
                         sdkSessions.finished(running, finalSnapshot, run.history)
                         val (activeIdsAfter, executionIdsAfter) = activeSessionSnapshot()
+                        val endedAt = timelineNowMillis()
+                        run.timelineTiming = run.timelineTiming.observe(sessionState.records.values, endedAt).copy(endedAt = endedAt)
                         if (isDisplayed) {
-                            val endedAt = android.os.SystemClock.elapsedRealtime()
                             mutable.update {
                                 it.copy(
                                     active = false, draft = "", notice = notice, executionId = null,
                                     activeSessionIds = activeIdsAfter, activeExecutionIds = executionIdsAfter,
-                                    timelineTiming = it.timelineTiming?.copy(endedAt = endedAt),
+                                    timelineTiming = run.timelineTiming,
                                 )
                             }
                         } else {

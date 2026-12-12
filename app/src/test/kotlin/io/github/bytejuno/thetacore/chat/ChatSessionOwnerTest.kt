@@ -21,6 +21,11 @@ import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
 
 class ChatSessionOwnerTest {
+    @Test fun timelineClockWorksWithoutAndroidRuntime() {
+        val start = timelineNowMillis()
+        assertTrue(timelineNowMillis() >= start)
+    }
+
     @Test fun sdkGeneratedImageUsesDefaultChatLoaderAfterReopen() = runBlocking {
         val root = Files.createTempDirectory("chat-sdk-image").toFile()
         val bytes = java.util.Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aMsYAAAAASUVORK5CYII=")

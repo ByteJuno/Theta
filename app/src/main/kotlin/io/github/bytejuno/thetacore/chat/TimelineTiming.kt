@@ -3,6 +3,9 @@ package io.github.bytejuno.thetacore.chat
 import io.github.bytejuno.thetacore.agent.ledger.InvocationRecord
 import io.github.bytejuno.thetacore.agent.ledger.Status
 
+// Session admission and history loading also run on the plain JVM, without Android framework stubs.
+internal fun timelineNowMillis(): Long = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime())
+
 /** In-memory, monotonic observations from the existing status ticker. Do not fabricate
  * timings for restored calls or fast calls whose RUNNING state was never observed. */
 internal data class TimelineTiming(
