@@ -173,8 +173,7 @@ internal class OverlayResultCardView(
                 super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(available, View.MeasureSpec.AT_MOST))
             }
 
-            isVerticalScrollBarEnabled = true
-        }
+        }.apply { isVerticalScrollBarEnabled = true }
         bodyView.apply {
             text = payload.body
             textSize = 14.5f

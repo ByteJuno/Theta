@@ -25,9 +25,15 @@ internal fun chatTaskSupplementAction(context: Context, token: String): Notifica
         .build()
 }
 
+// A pending history step is normal during a running tool, not necessarily a user decision.
+internal fun ChatState.acceptsTaskSupplement(token: String?): Boolean =
+    token != null && token == executionId && active && !loading && queued == null &&
+        !pendingUnattended && toolInputs.isEmpty() && recoveries.isEmpty() &&
+        (!pending || records.values.any { it.state == io.github.bytejuno.thetacore.agent.ledger.Status.RUNNING }) &&
+        records.values.none { it.pending != null || it.recoveryPending }
+
 internal fun taskSupplement(intent: Intent, current: ChatState): String? {
-    if (!current.active || current.pending || current.loading || current.queued != null ||
-        current.executionId == null || intent.action != current.executionId) return null
+    if (!current.acceptsTaskSupplement(intent.action)) return null
     return RemoteInput.getResultsFromIntent(intent)?.getCharSequence(SUPPLEMENT_TEXT)?.toString()
         ?.trim()?.takeIf { it.isNotEmpty() && it.length <= 32_000 }
 }
