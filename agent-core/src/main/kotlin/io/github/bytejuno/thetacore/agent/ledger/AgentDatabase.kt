@@ -39,8 +39,21 @@ class AgentDatabase private constructor(
     internal val composerSubmissions = mutableMapOf<Pair<String, String>, Int>()
     private var ledgerBound = false
     private var ownerPins = 0
-    @Synchronized internal fun retainOwner() { ready(); ownerPins++ }
-    @Synchronized internal fun releaseOwner() { check(ownerPins > 0); ownerPins-- }
+    private val sessionOwnerPins = mutableMapOf<String, Int>()
+    @Synchronized internal fun retainOwner(sessionId: String? = null) {
+        ready()
+        ownerPins++
+        if (sessionId != null) sessionOwnerPins[sessionId] = (sessionOwnerPins[sessionId] ?: 0) + 1
+    }
+    @Synchronized internal fun releaseOwner(sessionId: String? = null) {
+        check(ownerPins > 0)
+        ownerPins--
+        if (sessionId != null) {
+            val remaining = (sessionOwnerPins[sessionId] ?: 0) - 1
+            check(remaining >= 0)
+            if (remaining == 0) sessionOwnerPins.remove(sessionId) else sessionOwnerPins[sessionId] = remaining
+        }
+    }
 
     /** Scratch namespaces are database-local and keyed by encoded identity, never raw session IDs. */
     @Synchronized internal fun summaryDirectory(sessionId: String): Path {
@@ -84,7 +97,10 @@ class AgentDatabase private constructor(
     @Synchronized internal fun checkSessionDeletion(id: String) {
         ready()
         require(id.isNotBlank())
-        check(id !in sessions && ownerPins == 0) { "Close session handles and active runs before deletion" }
+        val unscopedPins = ownerPins - sessionOwnerPins.values.sum()
+        check(id !in sessions && (sessionOwnerPins[id] ?: 0) == 0 && unscopedPins == 0) {
+            "Close session handles and active runs before deletion"
+        }
     }
     @Synchronized internal fun releaseSession(id: String) { sessions.remove(id) }
     @Synchronized internal fun <T> access(block: () -> T): T { ready(); return block() }

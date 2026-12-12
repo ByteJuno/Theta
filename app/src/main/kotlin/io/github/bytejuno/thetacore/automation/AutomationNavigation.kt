@@ -14,9 +14,8 @@ internal fun AutomationSessionNavigation(owner: io.github.bytejuno.thetacore.cha
     val session = remember(request) { request.getStringExtra(AUTOMATION_SESSION) } ?: return true
     var handled by remember(request) { mutableStateOf(false) }
     var failed by remember(request) { mutableStateOf(false) }
-    val state by owner.state.collectAsState()
-    LaunchedEffect(request, session, state.loading) {
-        if (!handled && !state.loading) {
+    LaunchedEffect(request, session) {
+        if (!handled) {
             owner.open().join()
             owner.select(session).join()
             failed = owner.state.value.sessionId != session

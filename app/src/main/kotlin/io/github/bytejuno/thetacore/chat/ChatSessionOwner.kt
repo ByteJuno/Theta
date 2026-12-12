@@ -416,14 +416,11 @@ internal class ChatSessionOwner(
         val settingsChanged = checkpoint?.canContinue == true && checkpointSettingsChanged(checkpoint, disk)
         val reconciliation = if (!activeForDisk) disk.retryReconciliation() else null
         val progress = host.activeProgressSnapshot(records.keys)
-        val (activeIds, executionIds) = activeSessionSnapshot()
-        val runExecutionId = activeRuns[disk.sessionId]?.executionId
         val runDraft = activeRuns[disk.sessionId]?.previewText().orEmpty()
         return { it.copy(historyRevision = disk.revision(), messageOffset = page.totalMessages - page.messages.size, messages = messages, records = records, toolProgress = progress,
             toolInputs = host.activeInputs(records.keys),
             recoveries = host.ledger.pendingRecoveries().filter { it.callId in records }.associateBy { it.callId }, older = page.older,
-            showingOlder = before != null, active = activeForDisk, executionId = runExecutionId,
-            activeSessionIds = activeIds, activeExecutionIds = executionIds,
+            showingOlder = before != null,
             pending = pending != null, pendingUnattended = pending?.identity?.unattended == true,
             draft = runDraft, journal = journal.replies, olderJournal = journal.older,
             checkpoint = checkpoint?.takeUnless { it.kind in setOf("VIEW", "COMPLETE") },

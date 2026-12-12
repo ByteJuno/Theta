@@ -74,17 +74,17 @@ open class SqliteRunHistory internal constructor(
 
     @Synchronized internal fun createSummarySpool(): SummarySpool {
         ready()
-        database.retainOwner()
+        database.retainOwner(sessionId)
         try {
             val path = summaryWorkspace.create()
             summarySpools++
             return SummarySpool(path) { releaseSummarySpool(path) }
-        } catch (error: Throwable) { database.releaseOwner(); throw error }
+        } catch (error: Throwable) { database.releaseOwner(sessionId); throw error }
     }
 
     @Synchronized private fun releaseSummarySpool(path: Path) {
         try { summaryWorkspace.delete(path) }
-        finally { summarySpools--; database.releaseOwner() }
+        finally { summarySpools--; database.releaseOwner(sessionId) }
     }
 
     @Synchronized fun io() = HistoryIo(bytesRead, bytesWritten, filesRead, filesWritten, messagesDecoded)
@@ -244,10 +244,10 @@ open class SqliteRunHistory internal constructor(
     private var runActive = false
     @Synchronized internal fun beginRun() {
         ready(); check(!runActive) { "Session already has an active run" }
-        database.retainOwner(); runActive = true
+        database.retainOwner(sessionId); runActive = true
     }
     @Synchronized internal fun endRun() {
-        if (runActive) { runActive = false; database.releaseOwner() }
+        if (runActive) { runActive = false; database.releaseOwner(sessionId) }
     }
 
     private fun receiptKey(value: Any): String {
