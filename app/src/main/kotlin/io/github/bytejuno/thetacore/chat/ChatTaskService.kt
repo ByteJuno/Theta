@@ -174,7 +174,7 @@ internal class AndroidChatTaskPresence(
         primaryDisplayOptions())
 
     private fun base(channel: String, text: String) = Notification.Builder(context, channel)
-        .setSmallIcon(R.drawable.ic_chat_task)
+        .setSmallIcon(R.drawable.ic_theta_waiting)
         .setColor(BRAND_COLOR)
         .setContentTitle(context.getString(R.string.app_name))
         .setContentText(text)
@@ -251,8 +251,9 @@ internal class AndroidChatTaskPresence(
             else -> context.getString(R.string.chat_task_model)
         }
         val open = contentIntent()
+        // Let the mascot react to real phase changes without posting frames on a timer.
         val builder = Notification.Builder(context, TASK_CHANNEL)
-            .setSmallIcon(R.drawable.ic_chat_task)
+            .setSmallIcon(if (progress is ChatTaskProgress.Tool) R.drawable.ic_theta_working else R.drawable.ic_theta_thinking)
             .setColor(BRAND_COLOR)
             .setContentTitle(headline)
             .setContentIntent(open)
