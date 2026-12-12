@@ -158,15 +158,23 @@ internal fun CodePackages(
             entries.forEachIndexed { index, entry -> HostEntryState(entry, index) }
             val registered = plugin.registeredTools
             val toolPairs = if (registered.size == plugin.tools.size) registered else plugin.tools.map { "" to it }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                toolPairs.forEachIndexed { index, (toolId, tool) ->
-                    // Never call Tool.id/spec (or any plugin getter) on Main; toolId is captured by the host during registration.
-                    val label = toolId.takeIf { it.isNotBlank() } ?: strings.get(R.string.invoke_tool, index + 1)
-                    ThetaSecondaryButton(
-                        enabled = !plugin.busy && !plugin.pendingDelete,
-                        onClick = { onTool(HostToolSelection(plugin.manifest.id, index, tool)) },
-                    ) {
-                        Text(label)
+            var toolsExpanded by remember(plugin.manifest.id) { mutableStateOf(false) }
+            if (toolPairs.size > 1) {
+                TextButton(onClick = { toolsExpanded = !toolsExpanded }) {
+                    Text(strings.get(if (toolsExpanded) R.string.plugin_hide_tools else R.string.plugin_show_tools, toolPairs.size))
+                }
+            }
+            if (toolPairs.size == 1 || (toolPairs.isNotEmpty() && toolsExpanded)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    toolPairs.forEachIndexed { index, (toolId, tool) ->
+                        // Never call Tool.id/spec (or any plugin getter) on Main; toolId is captured by the host during registration.
+                        val label = toolId.takeIf { it.isNotBlank() } ?: strings.get(R.string.invoke_tool, index + 1)
+                        ThetaSecondaryButton(
+                            enabled = !plugin.busy && !plugin.pendingDelete,
+                            onClick = { onTool(HostToolSelection(plugin.manifest.id, index, tool)) },
+                        ) {
+                            Text(label)
+                        }
                     }
                 }
             }

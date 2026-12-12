@@ -646,4 +646,6 @@
     <string name="batch_d_install_package">安装包详情</string>
     <string name="batch_d_install_access">访问权限与启用</string>
     <string name="batch_d_install_integrity">完整性与信任</string>
+    <string name="plugin_show_tools">查看工具（%1$d）</string>
+    <string name="plugin_hide_tools">收起工具（%1$d）</string>
 </resources>

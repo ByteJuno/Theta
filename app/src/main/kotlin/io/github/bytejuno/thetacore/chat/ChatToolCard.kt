@@ -120,8 +120,16 @@ internal fun ToolCard(
                         }
                     }
                 }
-                if (!actionRequired && summary != null) Text(summary, style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (!actionRequired && !showRaw && summary != null) {
+                    val message = when {
+                        summary.contains("FRAME_UNAVAILABLE") || summary.startsWith("Background display is ready") ->
+                            strings.get(R.string.chat_no_display_frame)
+                        summary.startsWith("{") || summary.startsWith("[") -> strings.get(R.string.chat_check_tool_details)
+                        else -> summary
+                    }
+                    Text(message, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
             } else {
                 Row(Modifier.fillMaxWidth().clickable(role = Role.Button) {
                     if (!forced && !expandedByGroup) expanded = false else rawExpanded = !rawExpanded
@@ -132,7 +140,7 @@ internal fun ToolCard(
                     else Text(strings.get(toolState(record)), style = MaterialTheme.typography.labelSmall)
                 }
             }
-            if (title != call.name) SelectionContainer {
+            if (showRaw && title != call.name) SelectionContainer {
                 Text(call.name, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

@@ -2,4 +2,6 @@
     <string name="chat_tool_details">Details</string>
     <string name="chat_tool_hide_details">Hide details</string>
     <string name="chat_drawer_groups">Groups</string>
+    <string name="chat_no_display_frame">No background screen image is available.</string>
+    <string name="chat_check_tool_details">Open details to inspect the error.</string>
 </resources>

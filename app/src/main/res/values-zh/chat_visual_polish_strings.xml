@@ -2,4 +2,6 @@
     <string name="chat_tool_details">详情</string>
     <string name="chat_tool_hide_details">收起详情</string>
     <string name="chat_drawer_groups">分组</string>
+    <string name="chat_no_display_frame">暂时无法获取后台画面。</string>
+    <string name="chat_check_tool_details">展开详情查看错误原因。</string>
 </resources>
