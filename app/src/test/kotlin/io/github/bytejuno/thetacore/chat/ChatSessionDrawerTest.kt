@@ -154,7 +154,10 @@ class ChatSessionDrawerTest {
             rule.runOnIdle { assertEquals("running", selected) }
             val menus = rule.onAllNodesWithContentDescription(activity.getString(R.string.session_more))
             menus.assertCountEquals(2)
-            menus[1].performClick()
+            rule.onNodeWithText(activity.getString(R.string.drawer_active_section, 1)).assertIsDisplayed()
+            assertTrue(rule.onNodeWithText("Busy").fetchSemanticsNode().boundsInRoot.top <
+                rule.onNodeWithText("Idle").fetchSemanticsNode().boundsInRoot.top)
+            menus[0].performClick()
             rule.onNodeWithText(activity.getString(R.string.session_rename)).assertIsEnabled()
             rule.onNodeWithText(activity.getString(R.string.session_export)).assertIsNotEnabled()
             rule.onNodeWithText(activity.getString(R.string.chat_delete_session)).assertIsNotEnabled()
