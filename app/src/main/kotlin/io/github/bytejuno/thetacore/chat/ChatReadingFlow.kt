@@ -436,25 +436,7 @@ private fun CompletedToolGroupRow(
                 ) { summaryRow() }
             }
             ThetaExpandable(expanded, spacing = tokens.smallGap) {
-                Column(verticalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
-                    entry.messageIndices.forEach { messageIndex ->
-                        state.messages[messageIndex].parts.forEach { part ->
-                            when (part) {
-                                is ContentPart.Reasoning -> part.summary?.takeIf { it.isNotBlank() }?.let { ChatReasoning(it) }
-                                is ContentPart.ToolCall -> ToolCard(
-                                    part,
-                                    state.records[part.binding.callId],
-                                    state.toolProgress[part.binding.callId],
-                                    state.toolInputs[part.binding.callId],
-                                    state.recoveries[part.binding.callId],
-                                    snapshot.approval.allowRootLongTerm,
-                                    actions,
-                                )
-                                else -> Unit
-                            }
-                        }
-                    }
-                }
+                ChatStepTimeline(entry.messageIndices.flatMap { state.messages[it].parts }, snapshot, actions)
             }
         }
     }

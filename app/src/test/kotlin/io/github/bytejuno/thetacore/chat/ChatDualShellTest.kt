@@ -174,7 +174,7 @@ class ChatDualShellTest {
         if (status.terminal) LogicalResult(status, Effect.NONE, "Tool output", false) else null,
         emptyList(), null, false, false)
 
-    @Test fun reasoningAndToolsExpandFullDetailsThenCollapse() = withActivity { activity, view ->
+    @Test fun reasoningAndToolsShowTimelineBeforeIndividualDetails() = withActivity { activity, view ->
         val binding = callBinding("one", "request", "response", 0, "wire")
         val call = toolCallPart(binding, "Read", "{}")
         val state = ChatState(loading = false, sessionId = "s", messages = listOf(
@@ -187,6 +187,10 @@ class ChatDualShellTest {
         summary.performClick()
         rule.onNodeWithText("First thought").assertIsDisplayed()
         rule.onNodeWithText("Second thought").assertIsDisplayed()
+        rule.onNodeWithText(call.argsJson).assertDoesNotExist()
+        rule.onNodeWithText("Tool output").assertDoesNotExist()
+        rule.onNodeWithText(activity.getString(R.string.chat_tool_capsule, "Read",
+            activity.getString(R.string.chat_tool_complete))).performClick()
         rule.onNodeWithText(call.argsJson).assertIsDisplayed()
         rule.onNodeWithText("Tool output").assertIsDisplayed()
         summary.performClick()
@@ -203,6 +207,10 @@ class ChatDualShellTest {
         rule.onNodeWithText("Working thought").assertIsDisplayed()
         rule.runOnIdle { current = current.copy(chat = current.chat.copy(active = false, records = mapOf(binding.callId to record(binding)))) }
         rule.onNodeWithText(activity.getString(R.string.chat_shell_steps, 2)).assertIsDisplayed()
+        rule.onNodeWithText("Working thought").assertIsDisplayed()
+        rule.onNodeWithText("Tool output").assertDoesNotExist()
+        rule.onNodeWithText(activity.getString(R.string.chat_tool_capsule, "Read",
+            activity.getString(R.string.chat_tool_complete))).performClick()
         rule.onNodeWithText("Tool output").assertIsDisplayed()
     }
 
