@@ -94,12 +94,11 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
                 ThetaTonalButton(onClick = configure) { Text(stringResource(R.string.market_configure)) }
             }
         } else item {
-            PluginCard {
+            Column(Modifier.fillMaxWidth()) {
                 Text(stringResource(if (isCustomSource) R.string.market_custom else R.string.market_official),
-                    Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleSmall)
-                FlowRow(Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = configure, enabled = !staging) { Text(stringResource(R.string.market_configure)) }
                     TextButton(onClick = refresh, enabled = !loading && !staging) { Text(stringResource(R.string.market_refresh)) }
                 }
@@ -144,7 +143,7 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
                         trailingIcon = if (query.isNotEmpty()) { { IconButton(onClick = { query = String() }) {
                             Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.chat_search_clear), Modifier.size(18.dp))
                         } } } else null,
-                        label = { Text(stringResource(R.string.market_search)) })
+                        placeholder = { Text(stringResource(R.string.market_search)) })
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(tokens.smallGap),
                         verticalArrangement = Arrangement.spacedBy(tokens.smallGap),

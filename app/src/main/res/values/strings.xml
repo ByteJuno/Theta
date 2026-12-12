@@ -646,4 +646,6 @@
     <string name="batch_d_install_package">Package details</string>
     <string name="batch_d_install_access">Access and activation</string>
     <string name="batch_d_install_integrity">Integrity and trust</string>
+    <string name="plugin_show_tools">Show tools (%1$d)</string>
+    <string name="plugin_hide_tools">Hide tools (%1$d)</string>
 </resources>

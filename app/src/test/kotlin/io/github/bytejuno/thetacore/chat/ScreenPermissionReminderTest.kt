@@ -76,7 +76,11 @@ class ScreenPermissionReminderTest {
             val title = if (chinese) "读取屏幕界面" else "Capture screen"
             rule.onNodeWithText(activity.getString(R.string.chat_tool_failed)).assertIsDisplayed()
             rule.onNodeWithText(title).assertExists()
+            rule.onNodeWithText(definition.modelName).assertDoesNotExist()
+            rule.onNodeWithText(activity.getString(R.string.chat_tool_details)).performClick()
             rule.onNodeWithText(definition.modelName).assertExists()
+            rule.onNodeWithText(activity.getString(R.string.chat_tool_hide_details)).performClick()
+            rule.onNodeWithText(definition.modelName).assertDoesNotExist()
             rule.onNodeWithText(activity.getString(R.string.chat_collapse)).assertDoesNotExist()
             val device = rule.onNodeWithText(if (chinese) "设备权限" else "Device permissions")
             accessibility.assertIsDisplayed().performClick()
