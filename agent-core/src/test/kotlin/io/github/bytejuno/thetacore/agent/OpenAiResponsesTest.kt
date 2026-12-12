@@ -290,6 +290,47 @@ class OpenAiResponsesTest {
         assertEquals(ModelErrorCode.PROTOCOL, assertIs<ModelEvent.Failed>(result.last()).error.code)
     }
 
+    @Test fun `reasoning terminal check treats empty null and omitted encrypted content as equivalent`() = runTest {
+        val withoutEncrypted = JsonObject(reasoning("Plan", "").filterKeys { it != "encrypted_content" })
+        val emptyEncrypted = reasoning("Plan", "")
+        val nullEncrypted = JsonObject(withoutEncrypted + ("encrypted_content" to JsonNull))
+        val toolCall = call("a", "{\"q\":\"ok\"}")
+        for ((doneItem, terminalItem) in listOf(
+            emptyEncrypted to withoutEncrypted,
+            withoutEncrypted to emptyEncrypted,
+            nullEncrypted to withoutEncrypted,
+            emptyEncrypted to nullEncrypted,
+        )) {
+            val result = collect(listOf(
+                created(),
+                added(0, reasoning("", "")),
+                delta(0, "rs_1", "reasoning_summary_text", "Plan"),
+                ended(0, doneItem),
+                added(1, call("a", "")),
+                delta(1, "item_a", "function_call_arguments", "{\"q\":\"ok\"}"),
+                ended(1, toolCall),
+                terminal(listOf(terminalItem, toolCall)),
+            ))
+            assertEquals(FinishReason.TOOL_CALLS, assertIs<ModelEvent.Finished>(result.last()).reason)
+            val r = reduced(result)
+            assertEquals("{\"q\":\"ok\"}", r.calls().single().argsJson)
+            assertEquals(1, r.toolCandidates().size)
+            assertTrue(codec.canReplay(r.assistantMessage().parts.first().replay!!, "m"))
+        }
+        val opaque = reasoning("Plan", "opaque-secret")
+        for ((doneItem, terminalItem) in listOf(
+            opaque to withoutEncrypted,
+            opaque to emptyEncrypted,
+            withoutEncrypted to opaque,
+            opaque to reasoning("Plan", "other-secret"),
+        )) {
+            val result = collect(listOf(created(), added(0, reasoning("", "")),
+                delta(0, "rs_1", "reasoning_summary_text", "Plan"), ended(0, doneItem), terminal(listOf(terminalItem))))
+            assertEquals(ModelErrorCode.PROTOCOL, assertIs<ModelEvent.Failed>(result.last()).error.code)
+            assertTrue(result.none { it is ModelEvent.Finished })
+        }
+    }
+
     @Test fun `reasoning contradictions cannot be hidden by the other channel or part`() = runTest {
         val reason = rawReasoning(listOf("raw"), listOf("summary"))
         val prefixes = listOf(

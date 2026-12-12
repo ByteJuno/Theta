@@ -56,7 +56,7 @@ internal class OpenAiChatStream(private val config: OpenAiChatConfig, private va
         }
         val choices = root["choices"] as? JsonArray ?: throw ProtocolException("Missing choices")
         protocol(choices.size <= 1, "Multiple choices unsupported")
-        if (choices.isNotEmpty()) {
+        if (choices.isNotEmpty() && !isTrailingUsageChoice(root, choices)) {
             protocol(reason == null, "Choice after finish_reason")
             val choice = choices.single().jsonObject
             protocol(choice["index"]?.jsonPrimitive?.intOrNull == 0, "Choice index must be zero")
@@ -130,6 +130,15 @@ internal class OpenAiChatStream(private val config: OpenAiChatConfig, private va
                 reasoningTokens = count(usage["completion_tokens_details"] as? JsonObject, "reasoning_tokens"),
             )))
         }
+    }
+    // Some compatible gateways attach an empty-delta placeholder choice to the trailing usage chunk.
+    private fun isTrailingUsageChoice(root: JsonObject, choices: JsonArray): Boolean {
+        if (reason == null || root["usage"] !is JsonObject) return false
+        val choice = choices.single() as? JsonObject ?: return false
+        if ((choice["index"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull != 0) return false
+        if (choice.string("finish_reason") != null) return false
+        val delta = choice["delta"]
+        return delta == null || delta == JsonNull || (delta is JsonObject && delta.values.all { it == JsonNull })
     }
     private fun reasoningPartFor(fragment: String): Int {
         // Only the newest part can continue, so reasoning split by text or tools keeps its order.

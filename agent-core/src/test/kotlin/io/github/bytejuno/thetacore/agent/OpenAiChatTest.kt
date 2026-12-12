@@ -213,6 +213,32 @@ class OpenAiChatTest {
         assertNull(usage.inputTokens); assertNull(usage.cacheWriteTokens)
         assertEquals(7L, usage.outputTokens); assertEquals(3L, usage.reasoningTokens)
     }
+    @Test fun `trailing usage chunk with empty placeholder choice preserves tool call and usage`() = runTest {
+        val tailUsage = buildJsonObject {
+            put("prompt_tokens", 120); put("completion_tokens", 18)
+            putJsonObject("completion_tokens_details") { put("reasoning_tokens", 9) }
+        }
+        val callChunk = chunk(tool(0, "{\"q\":\"ok\"}", "read", "wire"))
+        val finishChunk = chunk(buildJsonObject { put("role", "assistant") }, finish = "tool_calls")
+        for (placeholder in listOf(
+            chunk(delta = buildJsonObject {}, finish = null, usage = tailUsage),
+            chunk(delta = buildJsonObject { put("content", JsonNull) }, finish = null, usage = tailUsage),
+            chunk(delta = buildJsonObject {}, finish = null, usage = tailUsage).replace("\"delta\":{}", "\"delta\":null"),
+        )) {
+            val state = reducer(collect(sse(callChunk, finishChunk, placeholder), 7))
+            assertEquals(FinishReason.TOOL_CALLS, assertIs<ModelEvent.Finished>(state.terminal).reason)
+            assertEquals("{\"q\":\"ok\"}", state.calls().single().argsJson)
+            assertEquals(1, state.toolCandidates().size)
+            assertEquals(120L, state.usage!!.inputTokens)
+            assertEquals(18L, state.usage!!.outputTokens)
+            assertEquals(9L, state.usage!!.reasoningTokens)
+        }
+        assertFailure(collect(sse(callChunk, finishChunk, chunk(delta = buildJsonObject {}, finish = null))))
+        assertFailure(collect(sse(callChunk, finishChunk, chunk(delta = text("late"), finish = null, usage = tailUsage))))
+        assertFailure(collect(sse(callChunk, finishChunk, chunk(delta = buildJsonObject { put("role", "assistant") }, finish = null, usage = tailUsage))))
+        assertFailure(collect(sse(callChunk, finishChunk, chunk(delta = buildJsonObject {}, finish = "stop", usage = tailUsage))))
+        assertFailure(collect(sse(callChunk, finishChunk, chunk(delta = buildJsonObject {}, finish = null, usage = tailUsage).replace("\"index\":0", "\"index\":1"))))
+    }
     @Test fun `reasoning replay is bound to provider endpoint model and config`() = runTest {
         val cfg = OpenAiChatConfig("test", "https://example.invalid/v1", compat = OpenAiChatConfig.Compat(reasoningField = "reasoning_content", replayReasoning = true))
         val events = collect(sse(chunk(buildJsonObject { put("reasoning_content", "raw\n思考") }), chunk(text("ok")), chunk(finish = "stop")), cfg = cfg)
