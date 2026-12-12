@@ -5,6 +5,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ChatRecoveryTest {
+    @Test fun implicitOutputCanGrowOnceWithinWindow() {
+        assertEquals(8192, chatOutputLimit(400000L, null))
+        assertEquals(16384, chatOutputLimit(400000L, null, 8192))
+        assertNull(chatOutputLimit(400000L, null, 16384))
+        assertEquals(10000, chatOutputLimit(40000L, null, 8192))
+        assertEquals(1024, chatOutputLimit(4096L, null))
+        assertNull(chatOutputLimit(4096L, null, 1024))
+    }
+
+    @Test fun explicitOrUnknownBudgetsAreNotOverridden() {
+        assertNull(chatOutputLimit(null, null))
+        assertNull(chatOutputLimit(400000L, 2048))
+        assertNull(chatOutputLimit(400000L, 2048, 2048))
+    }
+
     private val identity = RunIdentity("chain", "session", "run")
     private val checkpoint = CheckpointInfo("checkpoint", "run", null, 3, 1, "budget", false, pauseClass = "BUDGET")
     private val token = ChatRecoveryToken(identity, 1, checkpoint, null, ChatTaskContext("chain", "goal", 0, null, 4096))
