@@ -710,7 +710,15 @@ class AgentRunLoop(
                 }
                 if (checkpointRequired || terminal.error.code == ModelErrorCode.CONTEXT_TOO_LONG)
                     return pauseContext(view, if (checkpointRequired) "Replay incompatible; checkpoint required" else "Model error: CONTEXT_TOO_LONG")
-                return result(RunState.FAILED, "Model error: ${terminal.error.code}")
+                // Persist only fixed stage labels, never provider text, arguments or credentials.
+                val stage = if (terminal.error.code != ModelErrorCode.PROTOCOL) "" else when (terminal.error.message) {
+                    "EOF without DONE or stream error", "DONE without finish_reason", "EOF without terminal",
+                    "Missing terminal" -> ":END"
+                    "Tool name changed", "Tool ID changed", "Missing tool index", "Missing function",
+                    "Missing or invalid tool name" -> ":CALL"
+                    else -> if (reducer.calls().isNotEmpty()) ":CALL" else ""
+                }
+                return result(RunState.FAILED, "Model error: ${terminal.error.code}$stage")
             }
             val finish = terminal as ModelEvent.Finished
             val assistant = reducer.assistantMessage()

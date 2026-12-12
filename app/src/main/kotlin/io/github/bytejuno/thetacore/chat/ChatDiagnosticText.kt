@@ -11,6 +11,8 @@ import io.github.bytejuno.thetacore.agent.run.RunState
 internal const val MAX_DIAGNOSTIC_REASON_INPUT = 512
 internal fun diagnosticReason(reason: String): UiText {
     if (reason.length > MAX_DIAGNOSTIC_REASON_INPUT) return uiText(R.string.chat_diagnostic_omitted)
+    if (reason == "Model error: PROTOCOL:END" || reason == "Model error: PROTOCOL:CALL")
+        return uiText(R.string.chat_diagnostic_model, reason.removePrefix("Model error: "))
     val modelCode = ModelErrorCode.entries.firstOrNull { reason == "Model error: ${it.name}" }
     if (modelCode != null) return uiText(R.string.chat_diagnostic_model, modelCode.name)
     // Checkpoint identifiers and exception suffixes are intentionally never copied to the output.

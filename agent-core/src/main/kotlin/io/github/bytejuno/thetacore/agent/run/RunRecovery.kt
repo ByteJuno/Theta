@@ -28,7 +28,12 @@ fun recoveryDecision(error: ModelError, mode: ModelExecutionMode, ordinal: Int):
         ModelErrorCode.CONTEXT_TOO_LONG -> RecoveryDecision(if (ordinal == 0) RecoveryAction.SHRINK_REQUEST else null)
         ModelErrorCode.UNSUPPORTED_PARAMETER -> RecoveryDecision(if (ordinal == 0 && error.param != null) RecoveryAction.REMOVE_PARAMETER else null)
         ModelErrorCode.INVALID_REQUEST, ModelErrorCode.MODEL_NOT_FOUND -> RecoveryDecision(null)
-        ModelErrorCode.PROTOCOL, ModelErrorCode.UNKNOWN -> RecoveryDecision(if (ordinal == 0) RecoveryAction.RETRY else null)
+        ModelErrorCode.PROTOCOL -> when {
+            ordinal > 0 || error.message in setOf("Tool ID changed", "Tool name changed",
+                "Legacy function_call unsupported", "Non-function tool unsupported") -> RecoveryDecision(null)
+            else -> RecoveryDecision(RecoveryAction.RETRY, 1_000L)
+        }
+        ModelErrorCode.UNKNOWN -> RecoveryDecision(if (ordinal == 0) RecoveryAction.RETRY else null)
     }
 }
 

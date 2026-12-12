@@ -116,7 +116,7 @@ internal class OpenAiResponsesStream(private val request: ChatRequest, private v
                         val obj = raw.jsonObject
                         val item = items[n]
                         if (!item.ended) finish(item, obj, emit)
-                        else protocol(item.final == obj, "Terminal item differs from completed item")
+                        else protocol(terminalItemMatches(item.type, item.final!!, obj), "Terminal item differs from completed item")
                     }
                     protocol(status != "completed" || items.none { it.type == "function_call" && it.callStatus != "completed" },
                         "Completed response contains unfinished function call")
@@ -205,5 +205,15 @@ internal class OpenAiResponsesStream(private val request: ChatRequest, private v
             else Events.end(item.index, replay))
         item.final = obj; item.ended = true
     }
+    private fun terminalItemMatches(type: String, completed: JsonObject, terminal: JsonObject): Boolean {
+        if (completed == terminal) return true
+        if (type != "reasoning") return false
+        return normalizeEmptyEncryptedContent(completed) == normalizeEmptyEncryptedContent(terminal)
+    }
+    private fun normalizeEmptyEncryptedContent(item: JsonObject): JsonObject = JsonObject(
+        item.filterNot { (key, value) ->
+            key == "encrypted_content" && (value == JsonNull || (value is JsonPrimitive && value.isString && value.content.isEmpty()))
+        },
+    )
     override fun endOfInput() { protocol(done, "EOF without Responses terminal") }
 }

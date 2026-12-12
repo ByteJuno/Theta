@@ -34,4 +34,8 @@
     <string name="chat_summary_settings">摘要与窗口设置</string>
     <string name="chat_summary_window_hint">请输入已确认的模型窗口大小（1,024–1,000,000 token）。</string>
     <string name="chat_summary_cost">生成摘要会调用模型，可能产生费用。</string>
+    <string name="chat_protocol_generic">模型返回的格式无法识别。请重试；如果反复失败，请换一个模型。</string>
+    <string name="chat_protocol_call">收到工具调用时响应格式异常。Theta 没有执行这次响应中的工具调用。请换用支持工具调用的模型。</string>
+    <string name="chat_protocol_end">模型响应缺少结束标记，无法确认内容完整。请重试或切换模型。</string>
+    <string name="chat_protocol_switch">切换模型</string>
 </resources>

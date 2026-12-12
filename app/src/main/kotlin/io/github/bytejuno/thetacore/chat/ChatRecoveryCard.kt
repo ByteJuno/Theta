@@ -30,7 +30,7 @@ internal fun recoveryLabel(action: ChatRecoveryAction): Int = when (action) {
 }
 
 @Composable
-internal fun ChatRecoveryCard(state: ChatState,
+internal fun ChatRecoveryCard(state: ChatState, switchModel: (() -> Unit)? = null,
     recover: (ChatRecoveryToken, ChatRecoveryAction, Long?, Boolean) -> Unit) {
     val strings = uiStrings()
     val token = state.recovery
@@ -39,6 +39,8 @@ internal fun ChatRecoveryCard(state: ChatState,
     var confirm by remember(token) { mutableStateOf<ChatRecoveryAction?>(null) }
     var details by remember(state.sessionId, token) { mutableStateOf(false) }
     val outcome = state.result?.let(::chatOutcome)
+    val protocolFailure = outcome == R.string.chat_protocol_generic || outcome == R.string.chat_protocol_call ||
+        outcome == R.string.chat_protocol_end
     val requiresWindow = ChatRecoveryAction.READMIT in actions || outcome == R.string.chat_pause_context
     val hasWindow = ChatRecoveryAction.SUMMARIZE in actions && (requiresWindow || outcome != R.string.chat_pause_step_limit)
     var showSettings by rememberSaveable(state.sessionId, token) { mutableStateOf(false) }
@@ -54,6 +56,8 @@ internal fun ChatRecoveryCard(state: ChatState,
             }
             Text(strings.get(reason),
                 style = MaterialTheme.typography.titleSmall)
+            if (protocolFailure && switchModel != null && token?.identity?.unattended != true)
+                TextButton(onClick = switchModel) { Text(strings.get(R.string.chat_protocol_switch)) }
             if (token == null || token.identity.unattended) {
                 Text(strings.get(if (token?.identity?.unattended == true) R.string.automation_stopped_session
                     else R.string.checkpoint_not_attended))
@@ -93,11 +97,15 @@ internal fun ChatRecoveryCard(state: ChatState,
                     }
                 }
             }
-            val hasDetails = (hasWindow && (requiresWindow || showSettings)) || state.checkpoint != null || state.reconciliation != null
+            val hasDetails = protocolFailure || (hasWindow && (requiresWindow || showSettings)) || state.checkpoint != null || state.reconciliation != null
             if (hasDetails)
                 TextButton(onClick = { details = !details }) { Text(strings.get(R.string.checkpoint_details)) }
             if (hasDetails && details) SelectionContainer {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (protocolFailure) state.result?.let {
+                        Text(strings.get(R.string.chat_checkpoint_counts, it.steps, it.retries))
+                        Text(strings.get(R.string.checkpoint_diagnostic, strings.get(diagnosticReason(it.reason))))
+                    }
                     if (hasWindow) Text(strings.get(R.string.chat_summary_notice))
                     state.checkpoint?.let {
                         Text(strings.get(R.string.chat_checkpoint_counts, it.steps, it.retries))
