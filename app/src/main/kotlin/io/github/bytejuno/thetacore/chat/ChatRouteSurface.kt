@@ -40,9 +40,11 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
     var pluginNotice by remember { mutableStateOf<String?>(null) }
     fun locked(): Boolean = owner.state.value.let { it.active || it.pending || it.loading } ||
         operating || composer.importing || models.state.value.saving || persona.state.busy
+    fun navigationLocked(): Boolean = owner.state.value.loading ||
+        operating || composer.importing || models.state.value.saving || persona.state.busy
     fun draftLocked(): Boolean = owner.state.value.let { it.loading || it.queued != null || (it.pending && !it.active) } ||
         operating || composer.importing || models.state.value.saving || persona.state.busy
-    val exportSession = rememberSessionExporter(host, ::locked)
+    val exportSession = rememberSessionExporter(host, ::navigationLocked)
     fun backSettings() = backFromSettings(settings, { owner.latest() }, persona::load)
     val recoveryPolicy = host.crashRecovery.policy
     val inRecoveryMode = host.plugins.isSafeMode || recoveryPolicy.skipCode
@@ -95,15 +97,15 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
             completeSlashCommand(outcome, ::current, composer::edit, ::sendDirectText) { pluginNotice = it }
         }
     }
-    fun operation(block: suspend () -> Unit) {
-        if (locked()) return
+    fun navOperation(block: suspend () -> Unit) {
+        if (navigationLocked()) return
         operating = true
         scope.launch { try { block() } finally { operating = false } }
     }
     val actions = ChatUiActions(
-        newSession = { operation { owner.newSession().join() } },
-        selectSession = { id -> operation { owner.select(id).join() } },
-        deleteSession = { id -> operation { owner.select(id).join(); owner.deleteCurrentSession(id).join() } },
+        newSession = { navOperation { owner.newSession().join() } },
+        selectSession = { id -> navOperation { owner.select(id).join() } },
+        deleteSession = { id -> navOperation { owner.deleteSession(id).join() } },
         moreSessions = { owner.sessions.more() }, older = { owner.older() }, latest = { owner.latest() },
         olderReplies = { owner.olderReplies() }, continueSavedStep = { launchTask { owner.continueSavedStep() } },
         edit = composer::edit, removeImage = { id -> composer.images = composer.images.filterNot { it.localId == id }; composer.error = null },
@@ -146,13 +148,13 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         sendQueue = { state.queued?.let { launchTask { owner.controls.sendHeld(it.sessionId, it.id) } } },
         fork = { point, edited -> if (!locked()) launchTask { owner.controls.fork(point, edited) } },
         files = { if (!draftLocked()) files() }, removeDocument = { id -> if (!draftLocked()) { composer.removeDocument(id) } },
-        renameSession = { id, title -> operation { owner.sessions.rename(id, title).join() } },
-        selectGroup = { filter -> operation { owner.sessions.selectGroup(filter).join() } },
-        createGroup = { name, id -> operation { owner.sessions.createGroup(name, id).join() } },
-        renameGroup = { id, name -> operation { owner.sessions.renameGroup(id, name).join() } },
-        deleteGroup = { id -> operation { owner.sessions.deleteGroup(id).join() } },
-        assignSessionGroup = { id, group -> operation { owner.sessions.assignSessionGroup(id, group).join() } },
-        pinSession = { id, pinned -> operation { owner.sessions.pin(id, pinned).join() } },
+        renameSession = { id, title -> navOperation { owner.sessions.rename(id, title).join() } },
+        selectGroup = { filter -> navOperation { owner.sessions.selectGroup(filter).join() } },
+        createGroup = { name, id -> navOperation { owner.sessions.createGroup(name, id).join() } },
+        renameGroup = { id, name -> navOperation { owner.sessions.renameGroup(id, name).join() } },
+        deleteGroup = { id -> navOperation { owner.sessions.deleteGroup(id).join() } },
+        assignSessionGroup = { id, group -> navOperation { owner.sessions.assignSessionGroup(id, group).join() } },
+        pinSession = { id, pinned -> navOperation { owner.sessions.pin(id, pinned).join() } },
         exportSession = exportSession, searchSessions = { owner.sessions.search(it) },
         appendSpeech = { words ->
             val id = state.sessionId

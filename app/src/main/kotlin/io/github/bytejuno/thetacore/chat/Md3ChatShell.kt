@@ -80,4 +80,4 @@ private fun Md3ChatTopBar(snapshot: ChatUiSnapshot, actions: ChatUiActions, open
 }
 
 internal fun chatShellSessionEnabled(snapshot: ChatUiSnapshot): Boolean =
-    !snapshot.chat.active && !snapshot.chat.pending && !snapshot.chat.loading && !snapshot.models.saving && !snapshot.persona.busy
+    !snapshot.chat.loading && !snapshot.models.saving && !snapshot.persona.busy

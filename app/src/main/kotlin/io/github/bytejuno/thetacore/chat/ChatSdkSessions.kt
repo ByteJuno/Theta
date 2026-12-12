@@ -17,18 +17,16 @@ import io.github.bytejuno.thetacore.sdk.subagentRunResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** Borrows the chat owner and its queue. Never opens a competing history handle. */
+/** Borrows the chat owner and its per-session queues. Never opens a competing history handle. */
 internal class ChatSdkSessions(
     private val gate: Mutex,
-    private val state: StateFlow<ChatState>,
     private val controls: ChatControls,
-    private val bind: suspend (String, String, List<ContentPart.Media>) -> Unit,
-    private val history: () -> SqliteRunHistory,
+    private val isSessionActive: (String) -> Boolean,
+    private val bind: suspend (String, String, List<ContentPart.Media>, SqliteRunHistory?) -> String,
     private val service: suspend () -> HostToolExecutionService,
 ) {
     private class Pending(val session: String, val reply: CompletableDeferred<SubagentRunResult>, var execution: String? = null)
@@ -53,17 +51,17 @@ internal class ChatSdkSessions(
         var queueId: String? = null
         try {
             gate.withLock {
+                val activeForTarget = isSessionActive(session)
                 // An ancestor tool cannot finish while this caller awaits its queued reply.
                 // Use the live ledger rather than the asynchronously refreshed UI records.
-                if (state.value.active) check(ancestry?.anyCall { callId ->
+                if (activeForTarget) check(ancestry?.anyCall { callId ->
                     host.ledger.get(callId)?.let { record ->
                         record.input.sessionId == session && record.instance?.state == InstanceState.UNCONFIRMED
                     } == true
                 } != true) { "Cannot await a message to a session running an ancestor tool call" }
                 val submission = object : QueuedSessionSubmission {
-                    override suspend fun send() {
-                        bind(session, text, media)
-                        waiter.execution = requireNotNull(state.value.executionId)
+                    override suspend fun send(disk: SqliteRunHistory?) {
+                        waiter.execution = bind(session, text, media, disk)
                     }
                     override fun held() {
                         waiter.reply.complete(subagentRunResult(session, "", SubagentStatus.PAUSED, "",
@@ -74,9 +72,9 @@ internal class ChatSdkSessions(
                     }
                 }
                 pending += waiter
-                if (state.value.active) queueId = controls.enqueueExternal(session, text, submission)
+                if (activeForTarget) queueId = controls.enqueueExternal(session, text, submission)
                 else {
-                    check(state.value.queued == null) { "A message is already queued" }
+                    check(!controls.hasQueued(session)) { "A message is already queued" }
                     submission.send()
                 }
             }
@@ -92,12 +90,12 @@ internal class ChatSdkSessions(
         }
     }
 
-    suspend fun finished(identity: RunIdentity, current: ChatState) {
+    suspend fun finished(identity: RunIdentity, current: ChatState, disk: SqliteRunHistory) {
         val listeners = pending.filter { it.session == identity.sessionId && it.execution == current.executionId }
         if (listeners.isEmpty()) return
         try {
             val result = current.result
-            val messages = history().runSnapshot().messages
+            val messages = disk.runSnapshot().messages
             val blobs = messages.filter { it.role != io.github.bytejuno.thetacore.agent.protocol.Role.USER }
                 .flatMap { it.parts }.flatMap { part -> when (part) {
                     is ContentPart.Media -> listOf(part.blob)

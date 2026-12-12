@@ -26,7 +26,7 @@ import kotlinx.coroutines.withContext
 internal class ChatEntrySessions(
     private val gate: Mutex,
     private val scope: CoroutineScope,
-    private val state: () -> ChatState,
+    private val isSessionBusy: (String?) -> Boolean,
     private val bind: suspend (String?, String, (String) -> Unit) -> Unit,
 ) {
     private val lock = Any()
@@ -41,8 +41,8 @@ internal class ChatEntrySessions(
                 gate.withLock {
                     check(admitted())
                     require(request.text.length <= 32_000)
-                    checkIdle()
                     val id = request.sessionId?.takeUnless { it.isEmpty() }
+                    check(!isSessionBusy(id))
                     require(request.text.isEmpty() || request.text.isNotBlank())
                     synchronized(lock) { check(handles.size < 32) }
                     bind(id, request.text) { key ->
@@ -59,14 +59,9 @@ internal class ChatEntrySessions(
         finally { undelivered?.close() }
     }
 
-    private fun checkIdle() {
-        val current = state()
-        check(!current.active && !current.pending && current.records.values.none { it.pending != null })
-    }
-
     private suspend fun sendLocked(handle: Handle, text: String) {
         check(!handle.closed.get() && handle.accepting && handle.admitted())
-        checkIdle()
+        check(!isSessionBusy(handle.sessionId))
         require(text.isNotBlank() && text.length <= 32_000)
         bind(handle.sessionId, text) {
             check(!handle.closed.get() && handle.accepting && handle.admitted())

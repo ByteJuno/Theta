@@ -150,7 +150,7 @@ internal class FloatingProgressRuntime(private val host: Application,
     private var sessionId: String? = null
     private var progress: TaskProgress? = null
     private var latestThought: String = ""
-    private var lastToolExecutionId: String? = null
+    private val toolExecutionIds = linkedSetOf<String>()
     private val started = mutableSetOf<Activity>()
     private var installed = false
 
@@ -229,14 +229,18 @@ internal class FloatingProgressRuntime(private val host: Application,
     fun present(task: TaskProgress?) {
         sessionId = chat().state.value.sessionId
         progress = task
-        if (task?.phase == TaskPhase.TOOL) lastToolExecutionId = task.taskId
+        if (task?.phase == TaskPhase.TOOL) {
+            toolExecutionIds += task.taskId
+            while (toolExecutionIds.size > 32) toolExecutionIds.remove(toolExecutionIds.first())
+        }
         if (task != null) resultCard.dismiss()
         refreshTask(chat().state.value)
     }
 
     fun presentResult(sessionId: String, executionId: String, chatState: ChatState, notice: Int, attention: Boolean) {
+        val usedTool = toolExecutionIds.remove(executionId)
         if (attention || !enabled.value || !permission.value || state.isForeground) return
-        if (lastToolExecutionId != executionId) return
+        if (!usedTool) return
         if (notice != R.string.chat_complete && notice != R.string.chat_model_failed) return
         val failed = notice == R.string.chat_model_failed || chatState.error != null
         val title = host.getString(if (failed) R.string.floating_result_title_failed else R.string.floating_result_title_done)
@@ -252,14 +256,23 @@ internal class FloatingProgressRuntime(private val host: Application,
     }
 
     private fun refreshTask(chat: ChatState) {
-        if (sessionId != chat.sessionId || progress?.taskId != chat.executionId) progress = null
+        val activeExecutions = buildSet {
+            if (chat.active) chat.executionId?.let(::add)
+            addAll(chat.activeExecutionIds.values)
+        }
+        if (progress?.taskId !in activeExecutions) progress = null
         sessionId = chat.sessionId
-        if (chat.active) resultCard.dismiss()
+        if (chat.active || activeExecutions.isNotEmpty()) resultCard.dismiss()
         // Runtime events describe an admitted execution. Saved approvals and late exits
         // are durable chat state and can arrive without any runtime event at all.
-        state.present(if (chat.active) progress ?: chat.executionId?.let {
-            OutputTaskProgress(it, TaskPhase.MODEL, null)
-        } else floatingAttention(chat))
+        val displayedTask = when {
+            chat.active -> progress?.takeIf { it.taskId == chat.executionId }
+                ?: chat.executionId?.let { OutputTaskProgress(it, TaskPhase.MODEL, null) }
+            else -> floatingAttention(chat) ?: if (activeExecutions.isNotEmpty()) {
+                progress ?: chat.activeExecutionIds.values.lastOrNull()?.let { OutputTaskProgress(it, TaskPhase.MODEL, null) }
+            } else null
+        }
+        state.present(displayedTask)
         refreshSubtitle(chat)
     }
 

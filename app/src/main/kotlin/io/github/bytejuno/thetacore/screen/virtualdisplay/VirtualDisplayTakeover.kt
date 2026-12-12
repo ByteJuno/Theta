@@ -40,7 +40,7 @@ internal class VirtualDisplayTakeover(
 
 internal fun virtualDisplayTakeover(context: Context, session: VirtualDisplaySession): VirtualDisplayTakeover {
     val host = context.applicationContext as ThetaApplication
-    return VirtualDisplayTakeover(session, { host.chat.state.value.executionId }, { host.chat.stop(it) }) { pkg ->
+    return VirtualDisplayTakeover(session, { host.chat.activeExecutionId(session.state.value.executionId) }, { host.chat.stop(it) }) { pkg ->
         runCatching {
             val intent = requireNotNull(context.packageManager.getLaunchIntentForPackage(pkg))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

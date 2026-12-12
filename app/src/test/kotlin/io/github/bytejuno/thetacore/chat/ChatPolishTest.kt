@@ -108,11 +108,14 @@ class ChatPolishTest {
             capture("approval")
             rule.runOnIdle { state = state.copy(messages = emptyList(), records = emptyMap()) }
             rule.onNodeWithContentDescription(text(R.string.chat_open_drawer)).performClick()
-            rule.onNodeWithText(text(R.string.chat_new_wait_for_run)).assertIsDisplayed()
-            rule.onNodeWithContentDescription(text(R.string.chat_drawer_new_chat)).assertIsNotEnabled()
+            rule.onNodeWithText(text(R.string.chat_new_wait_for_run)).assertDoesNotExist()
+            rule.onNodeWithText(text(R.string.drawer_running), substring = true).assertIsDisplayed()
+            rule.onNodeWithContentDescription(text(R.string.chat_drawer_new_chat)).assertIsEnabled()
             capture("drawer-running")
             rule.runOnIdle { state = state.copy(active = false, pending = true) }
-            rule.onNodeWithText(text(R.string.chat_new_wait_for_run)).assertIsDisplayed()
+            rule.onNodeWithText(text(R.string.chat_new_wait_for_run)).assertDoesNotExist()
+            rule.onNodeWithText(text(R.string.drawer_waiting), substring = true).assertIsDisplayed()
+            rule.onNodeWithContentDescription(text(R.string.chat_drawer_new_chat)).assertIsEnabled()
             rule.runOnIdle { state = state.copy(pending = false) }
             rule.onNodeWithText(text(R.string.chat_new_wait_for_run)).assertDoesNotExist()
             val menu = rule.onNodeWithContentDescription(text(R.string.session_more))
