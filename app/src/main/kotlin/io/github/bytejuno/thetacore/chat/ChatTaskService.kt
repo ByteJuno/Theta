@@ -13,7 +13,8 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
-import io.github.bytejuno.thetacore.MainActivity
+import io.github.bytejuno.thetacore.overlay.floatingTaskIntent
+import io.github.bytejuno.thetacore.overlay.primaryDisplayOptions
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
 import kotlinx.coroutines.CancellationException
@@ -169,8 +170,8 @@ internal class AndroidChatTaskPresence(
     }
 
     private fun contentIntent(): PendingIntent = PendingIntent.getActivity(context, 83,
-        Intent(context, MainActivity::class.java).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        floatingTaskIntent(context), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        primaryDisplayOptions())
 
     private fun base(channel: String, text: String) = Notification.Builder(context, channel)
         .setSmallIcon(R.drawable.ic_chat_task)
@@ -260,6 +261,7 @@ internal class AndroidChatTaskPresence(
             .setOngoing(true)
             .setCategory(Notification.CATEGORY_SERVICE)
             .addAction(Notification.Action.Builder(null, context.getString(R.string.chat_task_action_open), open).build())
+            .addAction(chatTaskSupplementAction(context, token))
             .addAction(chatTaskStopAction(context, token))
         if (promote && !suppressLiveUpdate && Build.VERSION.SDK_INT >= 36) {
             builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)

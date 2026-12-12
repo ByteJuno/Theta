@@ -12,7 +12,8 @@ import android.net.Uri
 import android.os.PowerManager
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.protocol.Role
-import io.github.bytejuno.thetacore.automation.automationSessionIntent
+import io.github.bytejuno.thetacore.overlay.floatingTaskIntent
+import io.github.bytejuno.thetacore.overlay.primaryDisplayOptions
 
 /** Accessed on the main thread, including notification delivery and activity lifecycle events. */
 internal object ChatResultNotifications {
@@ -59,9 +60,10 @@ internal object ChatResultNotifications {
             notice == R.string.chat_model_failed -> state.result?.let { context.getString(chatOutcome(it)) }
             else -> null
         }.orEmpty().take(600).ifBlank { context.getString(R.string.chat_result_open) }
-        val intent = automationSessionIntent(context, session)
+        val intent = floatingTaskIntent(context, session)
             .setData(Uri.fromParts("theta-chat-result", session, null))
-        val open = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val open = PendingIntent.getActivity(context, 0, intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT, primaryDisplayOptions())
         val public = Notification.Builder(context, channel).setSmallIcon(R.drawable.ic_chat_task)
             .setContentTitle(title).build()
         val notification = Notification.Builder(context, channel).setSmallIcon(R.drawable.ic_chat_task)

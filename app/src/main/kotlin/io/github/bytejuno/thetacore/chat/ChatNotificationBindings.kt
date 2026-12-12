@@ -1,6 +1,8 @@
 package io.github.bytejuno.thetacore.chat
 
 import android.Manifest
+import android.view.Display
+import io.github.bytejuno.thetacore.overlay.chatDisplayId
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -33,7 +35,8 @@ internal fun ChatSessionNavigation(owner: ChatSessionOwner, session: String?, ch
                 Lifecycle.Event.ON_RESUME -> {
                     // onNewIntent may precede recomposition of the old chat surface.
                     val target = activity?.intent?.getStringExtra(AUTOMATION_SESSION)
-                    if ((target == null || target == session) && owner.state.value.sessionId == session)
+                    if ((activity == null || activity.chatDisplayId() == Display.DEFAULT_DISPLAY) &&
+                        (target == null || target == session) && owner.state.value.sessionId == session)
                         ChatResultNotifications.viewing(context, view, session)
                 }
                 Lifecycle.Event.ON_PAUSE -> ChatResultNotifications.viewing(context, view, null)
