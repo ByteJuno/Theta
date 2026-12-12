@@ -638,10 +638,8 @@ internal class ChatSessionOwner(
 
     private fun startAccepted(disk: SqliteRunHistory, snapshot: OpenAiRunSnapshot, identity: RunIdentity,
         draft: ChatDraftReceipt?, scheduled: ScheduledChatContext? = null): String {
-        if (history?.sessionId == disk.sessionId) {
-            mutable.update { it.copy(acceptedMessages = it.acceptedMessages + 1, acceptedDraft = draft ?: it.acceptedDraft) }
-        }
-        val executionId = start(disk, snapshot, null, identity, scheduled = scheduled)
+        val executionId = start(disk, snapshot, null, identity, scheduled = scheduled,
+            acceptMessage = true, acceptDraft = draft)
         refreshSessionPreview(identity.sessionId)
         return executionId
     }
@@ -854,7 +852,8 @@ internal class ChatSessionOwner(
     @OptIn(ExperimentalCoroutinesApi::class, DelicateCoroutinesApi::class)
     private fun start(disk: SqliteRunHistory, snapshot: OpenAiRunSnapshot?, pending: PendingHistoryStep?, identity: RunIdentity? = null,
         resumeId: String? = null, readmitId: String? = null, executionId: String = UUID.randomUUID().toString(),
-        allowAutoSummary: Boolean = true, scheduled: ScheduledChatContext? = null): String {
+        allowAutoSummary: Boolean = true, scheduled: ScheduledChatContext? = null,
+        acceptMessage: Boolean = false, acceptDraft: ChatDraftReceipt? = null): String {
         check(disk.sessionId !in activeRuns)
         val running = requireNotNull(identity ?: pending?.identity)
         val run = ActiveSessionRun(disk.sessionId, disk, running.runId, executionId, scheduled)
@@ -865,6 +864,8 @@ internal class ChatSessionOwner(
         if (history?.sessionId == disk.sessionId) {
             mutable.update {
                 it.copy(
+                    acceptedMessages = if (acceptMessage) it.acceptedMessages + 1 else it.acceptedMessages,
+                    acceptedDraft = if (acceptMessage) acceptDraft ?: it.acceptedDraft else it.acceptedDraft,
                     active = true, error = null, notice = null, draft = "", executionId = executionId,
                     activeSessionIds = activeIds, activeExecutionIds = executionIds,
                     timelineTiming = run.timelineTiming,
