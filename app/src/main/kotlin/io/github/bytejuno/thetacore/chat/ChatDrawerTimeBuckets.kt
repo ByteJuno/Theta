@@ -5,6 +5,8 @@ import io.github.bytejuno.thetacore.agent.run.SessionPreview
 import java.time.Instant
 import java.time.ZoneId
 
+private enum class ActiveSectionKey { RUNS }
+
 internal enum class DrawerTimeBucket { TODAY, RECENT, EARLIER }
 
 internal fun sessionUpdatedMillis(session: SessionPreview): Long = session.updatedAtMillis
@@ -43,14 +45,18 @@ internal fun filterDrawerSessions(
 
 internal data class DrawerSessionSection(
     val key: Any, val title: String? = null, val bucket: DrawerTimeBucket? = null,
-    val pinned: Boolean = false, val sessions: List<SessionPreview>,
+    val pinned: Boolean = false, val sessions: List<SessionPreview>, val active: Boolean = false,
 )
 
 internal fun drawerSessionSections(
     sessions: List<SessionPreview>, groups: List<SessionGroup>, query: String,
     nowMillis: Long, zoneId: ZoneId,
+    activeIds: Set<String> = emptySet(),
 ): List<DrawerSessionSection> = buildList {
-    val visible = filterDrawerSessions(sessions, query, groups)
+    // Only promote matching rows. Their group/pin metadata stays intact when a run ends.
+    val (running, visible) = filterDrawerSessions(sessions, query, groups).partition { it.sessionId in activeIds }
+    if (running.isNotEmpty()) add(DrawerSessionSection(ActiveSectionKey.RUNS,
+        sessions = running.sortedByDescending(::sessionUpdatedMillis), active = true))
     val folders = groups.associateBy { it.id }
     groups.forEach { group ->
         val rows = visible.filter { it.groupId == group.id }

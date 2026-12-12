@@ -142,6 +142,10 @@ internal fun ColumnScope.ChatSessionDrawer(
             )
         }
     }
+    val runningIds = remember(state.activeSessionIds, state.sessionId, state.active) {
+        val selected = state.sessionId
+        if (state.active && selected != null) state.activeSessionIds + selected else state.activeSessionIds
+    }
     val titleCounts = remember(state.sessions) {
         state.sessions.groupingBy { it.title.orEmpty() }.eachCount()
     }
@@ -155,7 +159,7 @@ internal fun ColumnScope.ChatSessionDrawer(
             state.selectedGroup == io.github.bytejuno.thetacore.agent.ledger.SessionGroupFilter.All
         }.orEmpty()
         val sections = drawerSessionSections(state.sessions, state.groups, query,
-            System.currentTimeMillis(), ZoneId.systemDefault())
+            System.currentTimeMillis(), ZoneId.systemDefault(), runningIds)
         val externalMatch = externalGroups.any { group ->
             val status = externalStates[ExternalGroupKey(System.identityHashCode(group), group.id)]
             status == null || status.loading || status.failed || status.items.any {
@@ -171,20 +175,22 @@ internal fun ColumnScope.ChatSessionDrawer(
         sections.forEach { section ->
             val sessions = section.sessions
             if (section.title == null || state.selectedGroup == io.github.bytejuno.thetacore.agent.ledger.SessionGroupFilter.All) item(key = section.key) {
-                val label = section.title ?: strings.get(when {
+                val label = if (section.active) strings.get(R.string.drawer_active_section, sessions.size)
+                    else section.title ?: strings.get(when {
                     section.pinned -> R.string.session_pinned
                     section.bucket == DrawerTimeBucket.TODAY -> R.string.chat_today
                     section.bucket == DrawerTimeBucket.RECENT -> R.string.chat_recent_days
                     else -> R.string.chat_earlier
                 })
                 Text(label, Modifier.padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 4.dp),
-                    style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (section.active) colors.primary else colors.onSurfaceVariant)
             }
             items(sessions, key = { it.sessionId }) { entry ->
                 val resolvedTitle = entry.title ?: strings.get(R.string.chat_session_number, state.sessions.indexOf(entry) + 1)
                 val duplicateTitle = entry.title != null && (titleCounts[entry.title.orEmpty()] ?: 0) > 1
                 val isSelected = entry.sessionId == state.sessionId
-                val rowRunning = entry.sessionId in state.activeSessionIds || (isSelected && state.active)
+                val rowRunning = entry.sessionId in runningIds
                 val rowNeedsInput = isSelected && (state.toolInputs.isNotEmpty() || state.recoveries.isNotEmpty() ||
                     state.records.values.any { it.pending != null })
                 val rowWaiting = rowNeedsInput || (isSelected && state.pending && !rowRunning)
