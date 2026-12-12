@@ -192,6 +192,12 @@ internal fun ColumnScope.ChatSessionDrawer(
                     groups = state.groups,
                     showGroupName = section.title == null && state.selectedGroup == io.github.bytejuno.thetacore.agent.ledger.SessionGroupFilter.All,
                     duplicateTitle = duplicateTitle,
+                    status = when {
+                        entry.sessionId != state.sessionId -> null
+                        state.pending -> strings.get(R.string.drawer_waiting)
+                        state.active -> strings.get(R.string.drawer_running)
+                        else -> null
+                    },
                 )
             }
         }

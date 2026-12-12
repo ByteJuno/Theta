@@ -61,12 +61,11 @@ internal fun ToolCard(
     recovery: RecoveryRequest?,
     allowRootLongTerm: Boolean,
     actions: ChatUiActions,
-    expandedByGroup: Boolean = false,
 ) {
     val strings = uiStrings()
     var expanded by rememberSaveable(call.binding.callId) { mutableStateOf(false) }
     val forced = forceToolExpanded(record, inputRequest != null) || recovery != null
-    val visible = expanded || forced || expandedByGroup
+    val visible = expanded || forced
     val title = builtinToolTitle(call.name, record)?.let { strings.get(it) } ?: call.name
     if (!visible) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -94,7 +93,7 @@ internal fun ToolCard(
     val actionRequired = record?.pending != null || record?.result?.effect == Effect.UNKNOWN ||
         record?.recoveryPending == true || inputRequest != null || recovery != null
     var rawExpanded by rememberSaveable(call.binding.callId) { mutableStateOf(false) }
-    val showRaw = if (attention) rawExpanded || expandedByGroup || actionRequired else !rawExpanded
+    val showRaw = if (attention) rawExpanded || actionRequired else !rawExpanded
     val summary = remember(record?.result?.text) { record?.result?.text?.let(::toolFailureSummary) }
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
@@ -112,7 +111,7 @@ internal fun ToolCard(
                         Text(strings.get(toolState(record)), Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             style = MaterialTheme.typography.labelSmall, color = colors.onErrorContainer)
                     }
-                    if (!expandedByGroup && !actionRequired) {
+                    if (!actionRequired) {
                         Box(Modifier.clickable(role = Role.Button) { rawExpanded = !rawExpanded }
                             .heightIn(min = 48.dp).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
                             Text(strings.get(if (showRaw) R.string.chat_tool_hide_details else R.string.chat_tool_details),
@@ -127,7 +126,7 @@ internal fun ToolCard(
                 }
             } else {
                 Row(Modifier.fillMaxWidth().clickable(role = Role.Button) {
-                    if (!forced && !expandedByGroup) expanded = false else rawExpanded = !rawExpanded
+                    if (!forced) expanded = false else rawExpanded = !rawExpanded
                 }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
@@ -206,7 +205,7 @@ internal fun ToolCard(
                     }
                 }
             }
-            if (!forced && !expandedByGroup) TextButton(onClick = { expanded = !expanded }) { Text(strings.get(if (expanded) R.string.chat_collapse else R.string.chat_expand)) }
+            if (!forced) TextButton(onClick = { expanded = !expanded }) { Text(strings.get(if (expanded) R.string.chat_collapse else R.string.chat_expand)) }
             if (showRaw) {
                 Text(strings.get(R.string.chat_arguments), style = MaterialTheme.typography.labelSmall)
                 ToolRawDetail(call.argsJson)

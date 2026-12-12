@@ -13,6 +13,19 @@ class ChatDrawerTimeBucketsTest {
     private fun time(days: Long) = today.minusDays(days).atStartOfDay(zone).toInstant().toEpochMilli()
     private fun row(id: String, millis: Long) = SessionPreview(id, id, updatedAtMillis = millis)
 
+    @Test fun subtitleUsesTheSameUpdateTimeAsBucketsEvenForDistinctTitles() {
+        val entry = row("${time(7)}-chat", time(0))
+        assertEquals("03-09 00:00", sessionDisambiguationSubtitle(entry, "Title", null, false, zone))
+        assertEquals("Running · 03-09 00:00 · Work",
+            sessionDisambiguationSubtitle(entry, "Title", "Work", false, zone, "Running"))
+    }
+
+    @Test fun legacySubtitleFallsBackToCreationTimeButDoesNotInventDates() {
+        val legacy = SessionPreview("${time(1)}-old", "Title")
+        assertEquals("03-08 00:00", sessionDisambiguationSubtitle(legacy, "Title", null, false, zone))
+        assertNull(sessionDisambiguationSubtitle(legacy.copy(sessionId = "opaque"), "Title", null, false, zone))
+    }
+
     @Test fun calendarBoundariesIncludeMidnightAndSixDaysButExcludeSevenDays() {
         val rows = listOf(row("today", time(0)), row("yesterday", time(1)), row("six", time(6)),
             row("seven", time(7)), row("thirty", time(30)))

@@ -20,6 +20,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
@@ -36,7 +40,10 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
     val state = snapshot.chat
     val parts = indices.flatMap { state.messages[it].parts }.filter(ContentPart::isTimelineContent)
     val calls = parts.filterIsInstance<ContentPart.ToolCall>()
-    val working = calls.any { state.records[it.binding.callId]?.state?.terminal != true }
+    val current = calls.firstOrNull { state.records[it.binding.callId]?.state?.terminal == false }
+        ?: calls.firstOrNull { state.records[it.binding.callId] == null }
+    val working = current != null
+    val currentTitle = current?.let { builtinToolTitle(it.name, state.records[it.binding.callId]) }
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val tokens = LocalThetaThemeTokens.current
@@ -54,7 +61,13 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
                 Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ThinkingPulse(working)
-                    Text(summary, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                    Column(Modifier.weight(1f)) {
+                        Text(summary, style = MaterialTheme.typography.labelMedium)
+                        if (!expanded && currentTitle != null) {
+                            Text(strings.get(currentTitle), style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                     ThetaExpandChevron(expanded, Modifier.size(16.dp))
                 }
             }
@@ -76,19 +89,7 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
                     shape = RoundedCornerShape(16.dp), modifier = cardModifier) { content() }
             }
             ThetaExpandable(expanded) {
-                Column(Modifier.padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    parts.forEach { part ->
-                        when (part) {
-                            is ContentPart.Reasoning -> part.summary?.let { summaryText ->
-                                SelectionContainer { Text(summaryText, style = MaterialTheme.typography.bodySmall) }
-                            }
-                            is ContentPart.ToolCall -> ToolCard(part, state.records[part.binding.callId],
-                                state.toolProgress[part.binding.callId], state.toolInputs[part.binding.callId],
-                                state.recoveries[part.binding.callId], snapshot.approval.allowRootLongTerm, actions, expandedByGroup = true)
-                            else -> Unit
-                        }
-                    }
-                }
+                ChatStepTimeline(parts, snapshot, actions, inlineSummary = true)
             }
         }
     }
@@ -104,4 +105,41 @@ private fun ThinkingPulse(working: Boolean) {
         value
     } else 0.5f
     Box(Modifier.size(6.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = alpha), CircleShape))
+}
+
+/** Groups disclose the sequence; each call owns its own arguments and results. */
+@Composable
+internal fun ChatStepTimeline(
+    parts: List<ContentPart>, snapshot: ChatUiSnapshot, actions: ChatUiActions, inlineSummary: Boolean = false,
+) {
+    val state = snapshot.chat
+    val colors = MaterialTheme.colorScheme
+    val steps = parts.filter { it is ContentPart.ToolCall || (it is ContentPart.Reasoning && !it.summary.isNullOrBlank()) }
+    Column(Modifier.fillMaxWidth()) {
+        steps.forEachIndexed { index, part ->
+            val tool = part as? ContentPart.ToolCall
+            val active = tool != null && state.records[tool.binding.callId]?.state?.terminal != true
+            Box(Modifier.fillMaxWidth().drawBehind {
+                val inset = 8.dp.toPx()
+                val x = if (layoutDirection == LayoutDirection.Ltr) inset else size.width - inset
+                val y = minOf(size.height / 2, (if (tool == null && inlineSummary) 14.dp else 27.dp).toPx())
+                val top = if (index == 0) y else 0f
+                val bottom = if (index == steps.lastIndex) y else size.height
+                drawLine(colors.outlineVariant, Offset(x, top), Offset(x, bottom), 1.dp.toPx())
+                drawCircle(if (active) colors.primary else colors.onSurfaceVariant, 3.dp.toPx(), Offset(x, y))
+            }.padding(start = 20.dp, top = 3.dp, bottom = 3.dp)) {
+                when (part) {
+                    is ContentPart.Reasoning -> if (inlineSummary) SelectionContainer {
+                        Text(part.summary.orEmpty(), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    } else ChatReasoning(part.summary.orEmpty())
+                    is ContentPart.ToolCall -> key(part.binding.callId) {
+                        val id = part.binding.callId
+                        ToolCard(part, state.records[id], state.toolProgress[id], state.toolInputs[id],
+                            state.recoveries[id], snapshot.approval.allowRootLongTerm, actions)
+                    }
+                    else -> Unit
+                }
+            }
+        }
+    }
 }
