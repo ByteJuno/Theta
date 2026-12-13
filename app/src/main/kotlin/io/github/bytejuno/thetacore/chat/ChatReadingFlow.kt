@@ -246,7 +246,8 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
                 ) {
                     when (entry) {
                         is ReadingTimelineEntry.WorkGroup -> ChatCompactThinkingCard(entry.messageIndices, snapshot, actions,
-                            showAssistantLabel = previousRole != Role.ASSISTANT, qaOnly = qaOnly)
+                            showAssistantLabel = previousRole != Role.ASSISTANT, qaOnly = qaOnly,
+                            atLiveEdge = position == timelineEntries.lastIndex && !state.showingOlder)
                         is ReadingTimelineEntry.Single -> ChatMessage(
                             state.messages[entry.messageIndex],
                             snapshot,
@@ -405,7 +406,7 @@ private fun CompletedToolGroupRow(
     val isDark = colors.surface.luminance() < 0.5f
     val tokens = io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens.current
     val state = snapshot.chat
-    var expanded by rememberSaveable(state.sessionId, entry.messageIndices.first()) { mutableStateOf(false) }
+    var expanded by rememberSaveable(state.sessionId, state.messageOffset + entry.messageIndices.first()) { mutableStateOf(false) }
     ChatAssistantBody {
         Column(verticalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
             if (showAssistantLabel) ChatAssistantLabel(snapshot.models.catalog.model(snapshot.models.catalog.bindings.activeChatModelRef)?.label)

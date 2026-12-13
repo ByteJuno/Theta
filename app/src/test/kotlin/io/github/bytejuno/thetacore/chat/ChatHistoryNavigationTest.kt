@@ -93,4 +93,31 @@ class ChatHistoryNavigationTest {
         assertEquals(3, qa.size)
         assertEquals(listOf(0, 3, 4), qa.map { (it as ReadingTimelineEntry.Single).messageIndex })
     }
+
+    @Test fun repeatsPreserveOrderAndBreakAtNotesThoughtsDifferentToolsAndRuns() {
+        val bindings = (0..6).map { callBinding("p", "r$it", "resp$it", 0, "w$it") }
+        val calls = bindings.mapIndexed { index, b -> toolCallPart(b, if (index == 5) "List" else "Read", "{}") }
+        val records = calls.mapIndexed { i, call ->
+            val value = succeededRecord(bindings[i], call.name)
+            if (i == 4) value.copy(input = value.input.copy(runId = "another")) else value
+        }.associateBy { it.callId }
+        val parts = listOf(calls[0], calls[1], reasoningPart("why", null), calls[2], textPart("note"),
+            calls[3], calls[4], calls[5], calls[6])
+        assertEquals(listOf(WorkRow(0, 2)) + (2..8).map { WorkRow(it) }, workRows(parts, ChatState(records = records)))
+    }
+
+    @Test fun aProblemInTheMiddleNeverDisappearsInsideARepeat() {
+        val bindings = (1..5).map { callBinding("p", "r$it", "resp$it", 0, "w$it") }
+        val parts = bindings.map { toolCallPart(it, "Read", "{}") }
+        val records = bindings.map { succeededRecord(it, "Read") }.associateBy { it.callId }
+        val mid = records.getValue(bindings[2].callId)
+        assertEquals(listOf(WorkRow(0, 5)), workRows(parts, ChatState(records = records)))
+        val boundaries = listOf(WorkRow(0, 2), WorkRow(2), WorkRow(3, 2))
+        assertEquals(boundaries, workRows(parts, ChatState(records = records - mid.callId)))
+        listOf(failedRecord(bindings[2], "Read"), mid.copy(state = Status.RUNNING, result = null),
+            mid.copy(state = Status.WAITING_APPROVAL, result = null), mid.copy(recoveryPending = true),
+            mid.copy(result = requireNotNull(mid.result).copy(effect = Effect.UNKNOWN))).forEach { changed ->
+            assertEquals(boundaries, workRows(parts, ChatState(records = records + (changed.callId to changed))))
+        }
+    }
 }
