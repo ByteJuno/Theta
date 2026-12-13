@@ -8,6 +8,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
@@ -247,6 +252,77 @@ class ChatControlSurfacesTest {
             } } }
             val nodes = rule.onAllNodesWithText(activity.getString(R.string.chat_controls_cancel_queue))
             nodes.assertCountEquals(1)
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun readingEarlierReleasesFollowButReflowAndHorizontalScrollDoNot() {
+        val tail = ChatTailAnchor()
+        tail.onPreScroll(Offset(0f, 35f), NestedScrollSource.SideEffect)
+        tail.onPreScroll(Offset(35f, 0f), NestedScrollSource.UserInput)
+        assertTrue(tail.following)
+        assertEquals(Offset.Zero, tail.onPreScroll(Offset(0f, 35f), NestedScrollSource.UserInput))
+        assertFalse(tail.following)
+        tail.onPreScroll(Offset(0f, -5f), NestedScrollSource.UserInput)
+        assertFalse(tail.following)
+    }
+
+    @Test fun historyPrependIsNotANewUserTurn() {
+        val prompt = message(Role.USER, textPart("prompt"))
+        val page = ChatState(messageOffset = 40L, messages = listOf(prompt, prompt))
+        assertFalse(appendedUserTurn(42L, page))
+        assertTrue(appendedUserTurn(41L, page))
+        assertFalse(appendedUserTurn(41L, page.copy(showingOlder = true)))
+        assertFalse(appendedUserTurn(41L, page.copy(messages = listOf(prompt,
+            message(Role.ASSISTANT, textPart("reply"))))))
+    }
+
+    @Test fun jumpReachesEndOfSingleOversizedItemIncludingComposerInset() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val view = ComposeView(controller.get())
+            controller.get().setContentView(view)
+            lateinit var list: LazyListState
+            view.setContent {
+                val state = rememberLazyListState()
+                SideEffect { list = state }
+                Box {
+                    LazyColumn(Modifier.height(180.dp).fillMaxWidth(), state = state,
+                        contentPadding = PaddingValues(bottom = 44.dp)) {
+                        item { Spacer(Modifier.height(600.dp).fillMaxWidth()) }
+                    }
+                }
+                LaunchedEffect(state) {
+                    withFrameNanos { }
+                    state.revealChatTail()
+                }
+            }
+            rule.waitForIdle()
+            rule.runOnIdle {
+                assertTrue(list.canScrollBackward)
+                assertFalse(list.canScrollForward)
+            }
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun narrowResendEditorUsesItsOwnRowBelowThePrompt() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val view = ComposeView(activity)
+            activity.setContentView(view)
+            val prompt = message(Role.USER, textPart("Original question"))
+            val snapshot = ChatUiSnapshot(ChatState(loading = false, sessionId = "s", messages = listOf(prompt)),
+                ModelSelectionState(), ChatApprovalSettings(), ChatPersonaState(busy = false), "",
+                ChatDraftSnapshot("", emptyList(), null), 0)
+            view.setContent {
+                MaterialTheme { Box { Column(Modifier.width(264.dp)) { ChatMessage(prompt, snapshot, actions()) } } }
+            }
+            rule.onNodeWithContentDescription(activity.getString(R.string.chat_message_actions)).performClick()
+            rule.onNodeWithText(activity.getString(R.string.chat_controls_edit_resend)).performClick()
+            val original = rule.onNode(hasText("Original question") and !hasSetTextAction()).fetchSemanticsNode().boundsInRoot
+            val field = rule.onNode(hasSetTextAction()).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertTrue(field.top >= original.bottom)
+            assertTrue(field.width >= 240f)
         } finally { controller.pause().stop().destroy() }
     }
 

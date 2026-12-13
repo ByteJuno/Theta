@@ -92,37 +92,42 @@ internal fun ChatMessage(
         }
     }
     val showActions = message.parts.any(ContentPart::isVisibleReplyContent)
-    if (message.role == Role.USER) Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.End,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (showActions) ChatMessageActions(message, snapshot, actions)
-        if (tokens.hyper) {
-            WithSafeSquircle {
-                Box(
-                    Modifier.widthIn(max = 472.dp)
-                        .squircleSurface(
-                            color = tokens.userBubbleContainer,
-                            topStart = tokens.bubbleCorner,
-                            topEnd = tokens.bubbleCorner,
-                            bottomStart = tokens.bubbleCorner,
-                            bottomEnd = (8 * tokens.cornerScale).dp,
-                        )
-                        .padding(horizontal = 16.dp, vertical = 11.dp),
-                ) {
-                    CompositionLocalProvider(LocalContentColor provides tokens.onUserBubble) { body() }
+    if (message.role == Role.USER) {
+        var editing by remember(state.sessionId, message) { mutableStateOf(false) }
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.Bottom) {
+                if (showActions) ChatMessageActions(message, snapshot, actions) { editing = true }
+                // Reserve the menu target before measuring the bubble. Short prompts wrap to content.
+                val bubbleWidth = Modifier.weight(1f, fill = false).widthIn(max = 520.dp)
+                if (tokens.hyper) {
+                    WithSafeSquircle {
+                        Box(
+                            bubbleWidth
+                                .squircleSurface(
+                                    color = tokens.userBubbleContainer,
+                                    topStart = tokens.bubbleCorner,
+                                    topEnd = tokens.bubbleCorner,
+                                    bottomStart = tokens.bubbleCorner,
+                                    bottomEnd = (8 * tokens.cornerScale).dp,
+                                )
+                                .padding(horizontal = 15.dp, vertical = 10.dp),
+                        ) {
+                            CompositionLocalProvider(LocalContentColor provides tokens.onUserBubble) { body() }
+                        }
+                    }
+                } else {
+                    Surface(
+                        color = tokens.userBubbleContainer,
+                        contentColor = tokens.onUserBubble,
+                        shape = tokens.bubbleShape,
+                        modifier = bubbleWidth,
+                    ) {
+                        Box(Modifier.padding(horizontal = 15.dp, vertical = 10.dp)) { body() }
+                    }
                 }
             }
-        } else {
-            Surface(
-                color = tokens.userBubbleContainer,
-                contentColor = tokens.onUserBubble,
-                shape = tokens.bubbleShape,
-                modifier = Modifier.widthIn(max = 472.dp),
-            ) {
-                Box(Modifier.padding(horizontal = 15.dp, vertical = 10.dp)) { body() }
-            }
+            if (editing) ChatResendEditor(message, snapshot, actions) { editing = false }
         }
     } else ChatAssistantBody {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
