@@ -1,0 +1,27 @@
+package io.github.bytejuno.thetacore.chat
+
+import io.github.bytejuno.thetacore.agent.run.SqliteRunHistory
+import kotlinx.coroutines.Job
+
+/**
+ * Resources owned by one admitted run, independent of the selected UI session.
+ * Job, history and timing mutations remain serialized by ChatSessionOwner's gate.
+ * Stream reads/writes synchronize internally because model callbacks and UI reads race.
+ * The owner retains responsibility for history hand-off and durable finalization.
+ */
+internal class ChatSessionRun(
+    val sessionId: String,
+    val history: SqliteRunHistory,
+    val runId: String,
+    val executionId: String,
+    val scheduled: ScheduledChatContext? = null,
+) {
+    var job: Job? = null
+    var timelineTiming = TimelineTiming(runId, timelineNowMillis())
+    val stream = ChatRunStream()
+
+    fun previewText(): String = stream.previewText()
+    fun presence(fallback: ChatTaskPresence): ChatTaskPresence = scheduled?.presence ?: fallback
+    suspend fun prompts(fallback: suspend () -> ChatPromptSnapshot): ChatPromptSnapshot =
+        scheduled?.prompts ?: fallback()
+}
