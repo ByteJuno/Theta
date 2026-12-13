@@ -172,6 +172,19 @@ class SettingsIntegrationScreenTest {
         }
     }
 
+    @Test fun searchAliasOpensTheActualPageAndClearingRestoresOtherRows() {
+        var selected: SettingsDestination? = null
+        screen(content = { SettingsHome({ selected = it }, {}) }) { activity ->
+            val input = rule.onNode(hasSetTextAction())
+            input.performTextInput("linux")
+            rule.onNodeWithText(activity.getString(R.string.providers_title)).assertDoesNotExist()
+            rule.onNodeWithText(activity.getString(R.string.host_cap_title)).performScrollTo().performClick()
+            assertEquals(SettingsDestination.HOST_CAPABILITIES, selected)
+            rule.onNodeWithContentDescription(activity.getString(R.string.chat_search_clear)).performScrollTo().performClick()
+            rule.onNodeWithText(activity.getString(R.string.providers_title)).assertExists()
+        }
+    }
+
     @Test fun hubHasOneSearchAndOneDeviceEntryAndNavigatesBackToHub() {
         val navigator = SettingsNavigator(SettingsNavigation().open(SettingsDestination.HOME))
         screen(content = {

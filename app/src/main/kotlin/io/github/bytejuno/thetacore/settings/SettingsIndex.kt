@@ -1,0 +1,71 @@
+package io.github.bytejuno.thetacore.settings
+
+import io.github.bytejuno.thetacore.R
+
+internal data class SettingsEntry(val label: Int, val destination: SettingsDestination, val icon: Int, val aliases: String)
+internal data class HubSection(val title: Int, val entries: List<SettingsEntry>)
+
+// Aliases are search-only input, never rendered. Do not index values, credentials or chat data.
+internal val hubSections = listOf(
+    HubSection(R.string.settings_models_agent, listOf(
+        SettingsEntry(R.string.providers_title, SettingsDestination.PROVIDERS, R.drawable.ic_settings_models,
+            "模型 服务商 对话 生图 接口 密钥 API key provider model image base url"),
+        SettingsEntry(R.string.settings_personas_skills, SettingsDestination.PERSONAS, R.drawable.ic_settings_persona,
+            "助手 人设 技能 插件 assistant persona skill"),
+        SettingsEntry(R.string.memory_title, SettingsDestination.MEMORY, R.drawable.ic_settings_memory,
+            "记忆 偏好 memory memories"),
+    )),
+    HubSection(R.string.hub_tools, listOf(
+        SettingsEntry(R.string.web_title, SettingsDestination.WEB_SEARCH, R.drawable.ic_settings_web,
+            "联网搜索 搜索引擎 web search DuckDuckGo Brave Tavily SearXNG API key"),
+        SettingsEntry(R.string.automation_title, SettingsDestination.AUTOMATION, R.drawable.ic_settings_automation,
+            "定时任务 自动化 计划 schedule automation timer"),
+        SettingsEntry(R.string.mcp_title, SettingsDestination.MCP, R.drawable.ic_settings_mcp,
+            "MCP 连接 服务器 server endpoint"),
+    )),
+    HubSection(R.string.settings_safety, listOf(
+        SettingsEntry(R.string.chat_approval_settings, SettingsDestination.SAFETY, R.drawable.ic_settings_safety,
+            "审批 安全 全自动 工具权限 safety approval tools"),
+        SettingsEntry(R.string.device_permissions_title, SettingsDestination.DEVICE_PERMISSIONS, R.drawable.ic_settings_device,
+            "权限 无障碍 屏幕控制 虚拟屏 后台屏幕 Root Shizuku accessibility device permission virtual display"),
+    )),
+    HubSection(R.string.settings_device_group, listOf(
+        SettingsEntry(R.string.host_cap_title, SettingsDestination.HOST_CAPABILITIES, R.drawable.ic_settings_workspace,
+            "主机能力 Linux shell 终端 环境 工作区 terminal workspace"),
+        SettingsEntry(R.string.remote_ctrl_title, SettingsDestination.REMOTE_CONTROL, R.drawable.ic_settings_remote,
+            "远程控制 remote control"),
+        SettingsEntry(R.string.floating_progress_title, SettingsDestination.FLOATING_PROGRESS, R.drawable.ic_settings_overlay,
+            "悬浮窗 悬浮球 进度条 实时通知 流体云 floating overlay live update capsule"),
+        SettingsEntry(R.string.background_title, SettingsDestination.BACKGROUND, R.drawable.ic_settings_background,
+            "后台 电池 省电 保活 battery background diagnostics"),
+    )),
+    HubSection(R.string.settings_preferences_group, listOf(
+        SettingsEntry(R.string.settings_appearance, SettingsDestination.APPEARANCE, R.drawable.ic_settings_appearance,
+            "主题 外观 深色 浅色 夜间 Hyper Miuix Material dark light theme appearance"),
+        SettingsEntry(R.string.language_title, SettingsDestination.LANGUAGE, R.drawable.ic_settings_language,
+            "语言 中文 英文 language locale English"),
+        SettingsEntry(R.string.voice_title, SettingsDestination.VOICE, R.drawable.ic_voice_mic,
+            "语音 朗读 听写 声音 microphone voice dictation TTS read aloud"),
+    )),
+    HubSection(R.string.hub_data, listOf(
+        SettingsEntry(R.string.backup_title, SettingsDestination.BACKUP, R.drawable.ic_settings_backup,
+            "备份 恢复 数据 导出 导入 backup restore export import"),
+    )),
+    HubSection(R.string.theta_about_section, listOf(
+        SettingsEntry(R.string.theta_about, SettingsDestination.ABOUT, R.drawable.ic_chat_task,
+            "关于 版本 构建 提交 version build commit git theta"),
+    )),
+)
+
+internal fun filterSettings(query: String, resolve: (Int) -> String): List<HubSection> {
+    val words = query.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+    if (words.isEmpty()) return hubSections
+    return hubSections.mapNotNull { section ->
+        val category = resolve(section.title)
+        val matches = section.entries.filter { row ->
+            val title = resolve(row.label)
+            words.all { word -> category.contains(word, true) || title.contains(word, true) || row.aliases.contains(word, true) }
+        }
+        if (matches.isEmpty()) null else section.copy(entries = matches)
+    }
+}
