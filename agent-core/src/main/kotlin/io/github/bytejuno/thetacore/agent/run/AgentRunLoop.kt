@@ -78,6 +78,10 @@ class AgentRunLoop(
     private var serverUnknown = false
     private var cacheDisabled = false
     private var summaryFailed = false
+    private var inputSample: InputSample? = null
+    private var proactiveAttempt = false
+    private var proactiveDisabled = false
+    private var pressure = "other"
     private var persistedPause: String? = null
     private var localMediaFailure: String? = null
     private var activeInputCount = 0
@@ -305,7 +309,8 @@ class AgentRunLoop(
         val model = contextPolicy?.summaryModel ?: return null
         val disk = history as? SqliteRunHistory ?: return null
         return ContextSummarizer(model, journal, timeouts, disk::createSummarySpool) {
-            if (limits.stepLimitReached(steps) || retries >= limits.maxRetries) false
+            if (limits.stepLimitReached(steps) || retries >= limits.maxRetries ||
+                (proactiveAttempt && (limits.stepLimitReached(steps + 1) || retries + 2 >= limits.maxRetries))) false
             else {
                 beforeModelSubmit()
                 currentCoroutineContext().ensureActive()
@@ -335,11 +340,39 @@ class AgentRunLoop(
             catalog = tools.definitions.sortedBy { it.modelName }, budgetKey = budgetKey())
     }
 
+    private suspend fun proactiveCompact(source: HistorySnapshot): Boolean {
+        if (proactiveDisabled || summaryFailed || serverLoopOpen || serverUnknown || admissionPending ||
+            limits.stepLimitReached(steps + 1) || retries + 2 >= limits.maxRetries) return false
+        val priorAttempts = summarySteps
+        proactiveAttempt = true
+        try {
+            if (compactPrior(source) || compactActiveRun(source, proactive = true)) {
+                inputSample = null
+                return true
+            }
+        } catch (failure: UncertainSummaryResponse) {
+            if (!failure.discardable || identity.unattended || contextPolicy?.measuredProactive != true) throw failure
+        } finally {
+            proactiveAttempt = false
+        }
+        if (summarySteps != priorAttempts) {
+            // The original view already passed both memory and token guards. No summary replay.
+            // Keep the reservation until the next main request takes over admission atomically.
+            currentCoroutineContext().ensureActive()
+            check(history.revision() == source.revision) { "History changed during optional summary" }
+            proactiveDisabled = true
+            summaryFailed = false
+            admissionPending = true
+            confirmedGenerationResponse = false
+        }
+        return false
+    }
+
     /** Old-history compaction only; the active run's prefix is never partly stripped. */
     private suspend fun compactPrior(source: HistorySnapshot): Boolean {
         val policy = contextPolicy ?: return false
         val disk = history as? SqliteRunHistory ?: return false
-        if (contextView != null || policy.priorMessageCount == 0 || serverLoopOpen || serverUnknown) return false
+        if (summaryFailed || contextView != null || policy.priorMessageCount == 0 || serverLoopOpen || serverUnknown) return false
         val records = tools.checkpointRecords(source.messages)
         // Only live/undecided local execution blocks ordinary compaction; accepted UNKNOWN effects
         // stay in the ledger and still gate later writes. Checkpoint continuation remains stricter.
@@ -433,7 +466,7 @@ class AgentRunLoop(
     }
 
     private suspend fun compactForBudget(source: HistorySnapshot): Boolean =
-        compactPrior(source) || compactActiveRun(source, proactive = false)
+        (compactPrior(source) || compactActiveRun(source, proactive = false)).also { if (it) inputSample = null }
 
     /** Checkpoint creation never starts a new run. The host explicitly selects the returned ID.
      * A failed summary, unknown side effect, or open server loop yields a durable PAUSED record. */
@@ -529,7 +562,7 @@ class AgentRunLoop(
             return RunResult(RunState.PAUSED, e.message!!, steps, retries,
                 serverUnknown || serverLoopOpen || disk?.loadBarrier() != null || disk?.loadCheckpoint()?.serverUnresolved == true)
         } catch (e: UncertainSummaryResponse) {
-            return result(RunState.PAUSED, "Summary response uncertain; host reconciliation required")
+            return result(RunState.PAUSED, "Summary response uncertain; host reconciliation required ($pressure)")
         } catch (e: Throwable) {
             failure = e
             throw e
@@ -556,6 +589,7 @@ class AgentRunLoop(
         // A newer interrupted task must not inherit the previous turn's completed status.
         if (chatTask) (history as SqliteRunHistory).saveChatResult(RunResult(RunState.PAUSED,
             "Run admitted; awaiting durable completion", steps, retries))
+        if (rejectedContextReadmission) pressure = "context"
         if (rejectedContextReadmission && !compactForBudget(view))
             return pauseContext(view, "Model error: CONTEXT_TOO_LONG")
         val causes = mutableMapOf<String, Int>()
@@ -599,6 +633,7 @@ class AgentRunLoop(
             val rawMessages = requestMessages(view)
             val outgoing = target.provider.prepareToolMedia(copyRequest(config, rawMessages))
             if (!requestViewLimit.admits(outgoing.messages)) {
+                pressure = "memory"
                 if (!irreducible(view) && compactForBudget(view)) continue
                 return pauseContext(view, "Request memory budget exceeded; checkpoint required")
             }
@@ -620,17 +655,24 @@ class AgentRunLoop(
             val estimate = budget.tokens(request)
             val capacity = budget.limit(request.model)
             if (estimate != null && capacity != null && estimate > capacity) {
+                pressure = "context"
                 if (!irreducible(view) && compactForBudget(view)) continue
                 return pauseContext(view, "Request budget exceeded; checkpoint required")
             }
             val proactivePolicy = contextPolicy
+            val projected = if (proactivePolicy?.measuredProactive == true) {
+                inputSample?.takeIf { it.provider == target.id && it.model == request.model }
+                    ?.let { sample -> estimate?.let { sample.projected(it) } }
+            } else estimate
             if (proactivePolicy != null && proactivePolicy.autoCompactActiveRun &&
                 (proactivePolicy.summaryModel != null || hooks.hasCompactionHook) &&
-                estimate != null && capacity != null && lastProactiveCompactSize != view.messages.size &&
-                estimate >= (capacity * proactivePolicy.proactiveCompactPercent.toLong()) / 100L) {
+                projected != null && estimate != null && capacity != null && lastProactiveCompactSize != view.messages.size &&
+                projected >= (capacity * proactivePolicy.proactiveCompactPercent.toLong()) / 100L) {
                 lastProactiveCompactSize = view.messages.size
-                if (!irreducible(view) && (compactPrior(view) || compactActiveRun(view, proactive = true))) continue
+                pressure = "proactive"
+                if (!irreducible(view) && proactiveCompact(view)) continue
             }
+            pressure = "other"
             if (!mediaSupported(target, request)) return result(RunState.FAILED, "Image input disabled for active model")
             // PAUSED confirms an open server loop even if the request was initially
             // classified as generation-only. Its continuation must not be retried blindly.
@@ -700,6 +742,7 @@ class AgentRunLoop(
                     persistAccounting()
                     continue
                 }
+                if (terminal.error.code == ModelErrorCode.CONTEXT_TOO_LONG) pressure = "context"
                 if (terminal.error.code == ModelErrorCode.CONTEXT_TOO_LONG && n == 0 && !irreducible(view) && compactForBudget(view)) {
                     causes[key] = n + 1
                     continue
@@ -721,6 +764,7 @@ class AgentRunLoop(
                 return result(RunState.FAILED, "Model error: ${terminal.error.code}$stage")
             }
             val finish = terminal as ModelEvent.Finished
+            if (finish.reason == FinishReason.CONTEXT_EXCEEDED) pressure = "context"
             val assistant = reducer.assistantMessage()
             val calls = reducer.calls()
             val disposition = reducer.historyDisposition()
@@ -813,6 +857,9 @@ class AgentRunLoop(
                     else history.append(view.revision, batch)
                     if (finalAnswer) accountingActive = false // Final counters committed with the answer.
                     view = history.runSnapshot()
+                    inputSample = if (estimate != null && confirmedGenerationResponse && finish.reason == FinishReason.TOOL_CALLS)
+                        reducer.usage?.inputTokens?.takeIf { it > 0 }?.let { InputSample(target.id, request.model, it, estimate) }
+                    else null
                     admissionPending = false
                 }
             } catch (e: Exception) {

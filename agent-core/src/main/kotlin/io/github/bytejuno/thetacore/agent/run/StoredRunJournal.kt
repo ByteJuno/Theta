@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 
 data class JournalReply(val sequence: Long, val requestId: String, val partial: Message,
     val reason: String, val historyRevision: Long, val usage: TokenUsage? = null)
-data class JournalPage(val replies: List<JournalReply>, val older: Long?)
+data class JournalPage(val replies: List<JournalReply>, val older: Long?, val lastInputTokens: Long? = null)
 
 @Serializable
 internal data class StoredAttempt(val sequence: Long, val requestId: String, val targetId: String,
