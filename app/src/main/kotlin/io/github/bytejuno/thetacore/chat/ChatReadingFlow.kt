@@ -25,6 +25,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role as SemanticsRole
@@ -41,6 +42,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.utils.overScrollVertical
+
+private const val STREAM_ITEM_KEY = -13
 
 @Composable
 internal fun ColumnScope.ChatReadingFlow(snapshot: ChatUiSnapshot, actions: ChatUiActions,
@@ -96,49 +99,38 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
     val listState = rememberLazyListState()
 
     var initialScrollDone by remember(state.sessionId) { mutableStateOf(false) }
-    var previousOffset by remember(state.sessionId) { mutableLongStateOf(state.messageOffset) }
-    var previousEntryCount by remember(state.sessionId) { mutableIntStateOf(timelineEntries.size) }
-    var lastMessageCount by remember(state.sessionId) { mutableIntStateOf(state.messages.size) }
+    val tail = remember(state.sessionId) { ChatTailAnchor() }
+    val historyEnd = state.messageOffset + state.messages.size
+    var previousEnd by remember(state.sessionId) { mutableLongStateOf(historyEnd) }
+    val isAtBottom = !listState.canScrollForward
 
-    val isAtBottom by remember {
-        derivedStateOf {
+    // LazyColumn already preserves the first visible stable key on prepend. Adding the
+    // number of rows again would skip over the reader's original position.
+    LaunchedEffect(listState, tail) {
+        snapshotFlow { !listState.canScrollForward && !listState.isScrollInProgress }
+            .collect { atRest -> if (atRest) tail.following = true }
+    }
+    LaunchedEffect(tail, historyEnd, state.showingOlder, state.loading, pageActive,
+        state.active, state.error, snapshot.draft.error, state.pending, stream.isNotEmpty()) {
+        if (!pageActive || state.loading || state.showingOlder) return@LaunchedEffect
+        if (appendedUserTurn(previousEnd, state)) tail.following = true
+        previousEnd = historyEnd
+        withFrameNanos { }
+        if (tail.following && !listState.isScrollInProgress) listState.revealChatTail()
+        initialScrollDone = true
+    }
+
+    // Markdown is parsed asynchronously. Follow *measured* height changes, not every
+    // token, including the case where the list count stays constant for a long reply.
+    LaunchedEffect(listState, tail, pageActive, state.showingOlder, stream.isNotEmpty()) {
+        if (!pageActive || state.showingOlder || stream.isEmpty()) return@LaunchedEffect
+        snapshotFlow {
             val info = listState.layoutInfo
-            val total = info.totalItemsCount
-            if (total == 0) true
-            else {
-                val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: 0
-                lastVisible >= total - 2
-            }
-        }
-    }
-
-    // Preserve exact reading anchor when an older page is prepended at the top.
-    LaunchedEffect(state.messageOffset, timelineEntries.size) {
-        if (state.messageOffset < previousOffset) {
-            val added = timelineEntries.size - previousEntryCount
-            if (added > 0) {
-                val targetIndex = (listState.firstVisibleItemIndex + added).coerceAtLeast(0)
-                listState.scrollToItem(targetIndex, listState.firstVisibleItemScrollOffset)
-            }
-        }
-        previousOffset = state.messageOffset
-        previousEntryCount = timelineEntries.size
-    }
-
-    // Smart sticky-bottom scroll: follow new messages & stream ONLY when already near bottom
-    // or when the user submits a fresh message / first opens a session.
-    LaunchedEffect(state.sessionId, state.messages.size, stream.isNotEmpty(), state.active, state.error, snapshot.draft.error, state.pending) {
-        val total = listState.layoutInfo.totalItemsCount
-        val appendedAtBottom = state.messages.size > lastMessageCount && state.messageOffset == previousOffset
-        val latestIsUser = appendedAtBottom && state.messages.lastOrNull()?.role == Role.USER
-        lastMessageCount = state.messages.size
-        if (total > 0 && !state.showingOlder) {
-            if (!initialScrollDone) {
-                listState.scrollToItem(total - 1)
-                initialScrollDone = true
-            } else if (isAtBottom || latestIsUser) {
-                listState.animateScrollToItem(total - 1)
-            }
+            if (tail.following && !listState.isScrollInProgress && listState.canScrollForward)
+                info.visibleItemsInfo.firstOrNull { it.key == STREAM_ITEM_KEY }?.size
+            else null
+        }.collect { measured ->
+            if (measured != null && tail.following && !listState.isScrollInProgress) listState.revealChatTail()
         }
     }
 
@@ -170,22 +162,22 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
     }
 
     if (state.loading) ThetaLinearProgress(Modifier.fillMaxWidth())
-    val showOutlinePill = qaOnly || (turns.size >= 2 && (!state.active || !isAtBottom))
-    val showJumpBottom = !isAtBottom && timelineEntries.isNotEmpty()
+    val readingHistory = !isAtBottom && (!tail.following || stream.isEmpty())
+    val showOutlinePill = qaOnly || (turns.size >= 2 && (!state.active || readingHistory))
+    val showJumpBottom = readingHistory && (timelineEntries.isNotEmpty() || stream.isNotEmpty())
     val bottomChrome = chromePadding.calculateBottomPadding()
     val navigationClearance = if (showOutlinePill || showJumpBottom) 68.dp else 16.dp
 
-    LaunchedEffect(bottomChrome, showOutlinePill, state.showingOlder) {
+    LaunchedEffect(bottomChrome, state.showingOlder, pageActive) {
         withFrameNanos { }
-        if (isAtBottom && !state.showingOlder && !listState.isScrollInProgress) {
-            val last = listState.layoutInfo.totalItemsCount - 1
-            if (last >= 0) listState.scrollToItem(last)
+        if (pageActive && tail.following && !state.showingOlder && !listState.isScrollInProgress) {
+            listState.revealChatTail()
         }
     }
 
     Box(Modifier.weight(1f).fillMaxWidth()) {
         LazyColumn(
-            Modifier.fillMaxSize().then(listModifier).then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier),
+            Modifier.fillMaxSize().nestedScroll(tail).then(listModifier).then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier),
             state = listState,
             contentPadding = PaddingValues(
                 top = chromePadding.calculateTopPadding() + if (qaOnly) 48.dp else 8.dp,
@@ -283,7 +275,7 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
                     actions.recover(token, action, window, confirmed)
                 }
             }
-            if (stream.isNotEmpty()) item(key = -13) {
+            if (stream.isNotEmpty()) item(key = STREAM_ITEM_KEY) {
                 if (visibleIndices.lastOrNull()?.let { state.messages[it].role } != Role.ASSISTANT) ChatAssistantLabel(snapshot.models.catalog.model(snapshot.models.catalog.bindings.activeChatModelRef)?.label)
                 ChatAssistantBody { MarkdownText(stream) }
             }
@@ -348,8 +340,8 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
                     ReadingNavigationPill(
                         onClick = {
                             scope.launch {
-                                val target = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
-                                listState.animateScrollToItem(target)
+                                listState.revealChatTail(animated = true)
+                                tail.following = true
                             }
                         },
                         modifier = Modifier.size(48.dp).semantics { contentDescription = jumpDesc },
@@ -383,6 +375,7 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
             onSelectTurn = { selected ->
                 val entryIdx = timelineEntries.indexOfFirst { it.containsMessageIndex(selected.messageIndex) }
                 if (entryIdx >= 0) {
+                    tail.following = false
                     highlightedAbsoluteIndex = selected.absoluteIndex
                     scope.launch {
                         listState.animateScrollToItem(headerItemCount + entryIdx)

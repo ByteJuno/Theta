@@ -56,21 +56,29 @@ internal fun ChatRunningSendActions(snapshot: ChatUiSnapshot, actions: ChatUiAct
     }
 }
 
+private fun ChatUiSnapshot.canFork(point: ChatForkPoint?): Boolean =
+    point != null && !chat.active && !chat.pending && !chat.loading && !chat.forkBlocked &&
+        !models.saving && !persona.busy
+
 @Composable
-internal fun ChatMessageActions(message: Message, snapshot: ChatUiSnapshot, actions: ChatUiActions) {
+internal fun ChatMessageActions(message: Message, snapshot: ChatUiSnapshot, actions: ChatUiActions,
+    onEdit: (() -> Unit)? = null) {
     if (message.role !in setOf(Role.USER, Role.ASSISTANT)) return
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    val text = messageCopyText(message)
+    val text = remember(message) { messageCopyText(message) }
     val point = chatForkPoint(snapshot.chat, message)
-    val enabled = point != null && !snapshot.chat.active && !snapshot.chat.pending && !snapshot.chat.loading &&
-        !snapshot.chat.forkBlocked && !snapshot.models.saving && !snapshot.persona.busy
-    var editing by remember(message) { mutableStateOf(false) }
-    var edited by remember(message) { mutableStateOf(text) }
+    val enabled = snapshot.canFork(point)
     var copied by remember(message) { mutableStateOf(false) }
     var menu by remember(message) { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            kotlinx.coroutines.delay(1800)
+            copied = false
+        }
+    }
     val copyLabel = strings.get(if (copied) R.string.chat_controls_copied else R.string.chat_controls_copy)
     val copySource = remember { MutableInteractionSource() }
     val moreSource = remember { MutableInteractionSource() }
@@ -82,14 +90,15 @@ internal fun ChatMessageActions(message: Message, snapshot: ChatUiSnapshot, acti
         if (message.role == Role.ASSISTANT && text.isNotEmpty()) IconButton(
             onClick = ::copyText,
             interactionSource = copySource,
-            modifier = Modifier.size(40.dp).hyperPressScale(true, copySource),
+            modifier = Modifier.size(48.dp).hyperPressScale(true, copySource),
         ) {
-            Icon(painterResource(R.drawable.ic_chat_copy), copyLabel, Modifier.size(18.dp), tint = subtleIconTint)
+            Icon(painterResource(if (copied) R.drawable.ic_chat_copied else R.drawable.ic_chat_copy),
+                copyLabel, Modifier.size(18.dp), tint = if (copied) colors.primary else subtleIconTint)
         }
         if (message.role == Role.ASSISTANT) io.github.bytejuno.thetacore.voice.ReadAloudAction(message)
         Box {
             IconButton(onClick = { menu = true }, interactionSource = moreSource,
-                modifier = Modifier.size(40.dp).hyperPressScale(true, moreSource)) {
+                modifier = Modifier.size(48.dp).hyperPressScale(true, moreSource)) {
                 Icon(painterResource(R.drawable.ic_session_more), strings.get(R.string.chat_message_actions),
                     Modifier.size(18.dp), tint = subtleIconTint)
             }
@@ -109,12 +118,21 @@ internal fun ChatMessageActions(message: Message, snapshot: ChatUiSnapshot, acti
                     }
                 }, onClick = {
                     menu = false
-                    if (message.role == Role.USER) { edited = text; editing = true } else actions.fork(requireNotNull(point), null)
+                    if (message.role == Role.USER) onEdit?.invoke() else actions.fork(requireNotNull(point), null)
                 })
             }
         }
     }
-    if (editing) Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+}
+
+@Composable
+internal fun ChatResendEditor(message: Message, snapshot: ChatUiSnapshot, actions: ChatUiActions, close: () -> Unit) {
+    val strings = uiStrings()
+    val colors = MaterialTheme.colorScheme
+    val point = chatForkPoint(snapshot.chat, message)
+    val enabled = snapshot.canFork(point)
+    var edited by remember(message) { mutableStateOf(messageCopyText(message)) }
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(strings.get(R.string.chat_controls_fork_hint), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         ThetaTextField(edited, { if (it.length <= 32_000) edited = it }, Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
@@ -123,10 +141,10 @@ internal fun ChatMessageActions(message: Message, snapshot: ChatUiSnapshot, acti
             ThetaTonalButton(enabled = enabled && (edited.isNotBlank() || message.parts.any { it is ContentPart.Media } ||
                 message.parts.filterIsInstance<ContentPart.Text>().any { documentMessageBlobIds(it.text).isNotEmpty() }),
                 cornerRadius = 12.dp,
-                onClick = { editing = false; actions.fork(requireNotNull(point), edited) }) {
+                onClick = { close(); actions.fork(requireNotNull(point), edited) }) {
                 Text(strings.get(R.string.chat_controls_fork_send))
             }
-            TextButton(onClick = { editing = false }) { Text(strings.get(R.string.chat_close)) }
+            TextButton(onClick = close) { Text(strings.get(R.string.chat_close)) }
         }
     }
 }

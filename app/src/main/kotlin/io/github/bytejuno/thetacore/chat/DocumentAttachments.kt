@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.uiStrings
@@ -134,7 +135,9 @@ internal fun DocumentDraftPreview(draft: ChatDraftSnapshot, enabled: Boolean, re
 internal fun SentDocumentText(text: String) {
     val presentation = remember(text) { documentMessagePresentation(text) }
     val strings = uiStrings()
-    if (presentation.text.isNotEmpty()) androidx.compose.foundation.text.selection.SelectionContainer { Text(presentation.text) }
+    if (presentation.text.isNotEmpty()) androidx.compose.foundation.text.selection.SelectionContainer {
+        Text(presentation.text, style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 23.sp))
+    }
     for (document in presentation.documents) Column {
         Text(document.name, style = MaterialTheme.typography.bodyMedium)
         Text(strings.get(R.string.document_size, document.bytes, document.characters), style = MaterialTheme.typography.bodySmall,
