@@ -35,6 +35,7 @@ internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resum
     val modelSelection = io.github.bytejuno.thetacore.provider.rememberChatModelSelection(
         host.providerSettings,
         host.plugins.modelProviders,
+        host.sessionChatModels, state.sessionId,
     )
     val modelState by modelSelection.state.collectAsState()
     val approvalSettings by host.approvalSettings.state.collectAsState()
