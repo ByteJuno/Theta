@@ -9,8 +9,6 @@ import io.github.bytejuno.thetacore.agent.run.*
 import io.github.bytejuno.thetacore.agent.transport.ModelTransport
 import io.github.bytejuno.thetacore.agent.transport.OkHttpModelTransport
 import io.github.bytejuno.thetacore.plugin.HostToolExecutionService
-import io.github.bytejuno.thetacore.plugin.PluginToolProgress
-import io.github.bytejuno.thetacore.plugin.ToolInputRequest
 import io.github.bytejuno.thetacore.provider.ProviderSettingsException
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,53 +25,6 @@ internal const val CHAT_PROVIDER_ID = "chat"
 internal const val DEFAULT_ATTENDED_STEP_BUDGET = 200
 private const val MAX_ATTENDED_STEPS = 100_000
 
-internal data class ChatState(
-    val queued: QueuedChatMessage? = null,
-    val forkBlocked: Boolean = false,
-    val historyRevision: Long = 0,
-    val messageOffset: Long = 0,
-    val acceptedMessages: Long = 0,
-    val acceptedDraft: ChatDraftReceipt? = null,
-    val draftSync: Long = 0,
-    val loading: Boolean = true,
-    val sessions: List<SessionPreview> = emptyList(),
-    val moreSessionsAvailable: Boolean = false,
-    val sessionId: String? = null,
-    val messages: List<Message> = emptyList(),
-    val records: Map<String, InvocationRecord> = emptyMap(),
-    val toolProgress: Map<String, PluginToolProgress> = emptyMap(),
-    val toolInputs: Map<String, ToolInputRequest> = emptyMap(),
-    val recoveries: Map<String, RecoveryRequest> = emptyMap(),
-    val scheduledRecoveries: List<ScheduledToolRecovery> = emptyList(),
-    val older: HistoryCursor? = null,
-    val showingOlder: Boolean = false,
-    val loadingOlder: Boolean = false,
-    val active: Boolean = false,
-    val pending: Boolean = false,
-    val pendingUnattended: Boolean = false,
-    val draft: String = "",
-    val notice: Int? = null,
-    val error: Int? = null,
-    val lastInputTokens: Long? = null,
-    val journal: List<JournalReply> = emptyList(),
-    val olderJournal: Long? = null,
-    val checkpoint: CheckpointInfo? = null,
-    val checkpointSettingsChanged: Boolean = false,
-    val reconciliation: RetryReconciliation? = null,
-    val result: RunResult? = null,
-    val summaryWindowTokens: Long? = null,
-    val executionId: String? = null,
-    val contextWindowTokens: Long? = null,
-    val recovery: ChatRecoveryToken? = null,
-    val personaUnavailable: Boolean = false,
-    val personaRecovered: Boolean = false,
-    val reasoningAdjustment: io.github.bytejuno.thetacore.agent.provider.openai.ReasoningLevelAdjustment? = null,
-    val groups: List<SessionGroup> = emptyList(),
-    val selectedGroup: SessionGroupFilter = SessionGroupFilter.All,
-    val activeSessionIds: Set<String> = emptySet(),
-    val activeExecutionIds: Map<String, String> = emptyMap(),
-    val timelineTiming: TimelineTiming? = null,
-)
 
 internal fun sharedTargetFactory(transport: ModelTransport): (OpenAiRunSnapshot) -> ModelTarget =
     { snapshot -> snapshot.target(transport) }
@@ -109,32 +60,14 @@ internal class ChatSessionOwner(
     private val onAssistantTurnCompleted: (suspend (String, List<Message>) -> Unit)? = null,
 ) {
     init { require(attendedStepBudget == null || attendedStepBudget >= 0) }
-    private class ActiveSessionRun(
-        val sessionId: String,
-        val history: SqliteRunHistory,
-        val runId: String,
-        val executionId: String,
-        val scheduled: ScheduledChatContext? = null,
-    ) {
-        var job: Job? = null
-        var timelineTiming: TimelineTiming = TimelineTiming(runId, timelineNowMillis())
-        val previewLock = Any()
-        val preview = StringBuilder()
-        val thoughtTail = StringBuilder()
-        var observedRequest: String? = null
-        @Volatile var liveThought: String = ""
-        fun previewText(): String = synchronized(previewLock) { preview.toString() }
-        fun presence(fallback: ChatTaskPresence): ChatTaskPresence = scheduled?.presence ?: fallback
-        suspend fun prompts(fallback: suspend () -> ChatPromptSnapshot): ChatPromptSnapshot = scheduled?.prompts ?: fallback()
-    }
 
     private val mutable = MutableStateFlow(ChatState())
     val state = mutable.asStateFlow()
     internal val composerStore get() = tools?.sessionStore?.composerDrafts
     internal val composerDrafts by lazy { ChatComposerDrafts { composerStore } }
     private val gate = Mutex()
-    private val activeRuns = linkedMapOf<String, ActiveSessionRun>()
-    private val activePreviews = java.util.concurrent.ConcurrentHashMap<String, ActiveSessionRun>()
+    private val activeRuns = linkedMapOf<String, ChatSessionRun>()
+    private val activePreviews = java.util.concurrent.ConcurrentHashMap<String, ChatSessionRun>()
     internal val controls = ChatControls(
         mutable,
         ::launchOperation,
@@ -176,7 +109,7 @@ internal class ChatSessionOwner(
         sessionId?.let { activePreviews[it]?.previewText() }.orEmpty()
     internal fun activeExecutionId(token: String?): String? =
         token?.takeIf { target -> activePreviews.values.any { it.executionId == target } }
-    private fun currentRun(): ActiveSessionRun? = history?.sessionId?.let { activeRuns[it] }
+    private fun currentRun(): ChatSessionRun? = history?.sessionId?.let { activeRuns[it] }
     private fun activeSessionSnapshot(): Pair<Set<String>, Map<String, String>> =
         activeRuns.keys.toSet() to activeRuns.mapValues { it.value.executionId }
 
@@ -335,7 +268,7 @@ internal class ChatSessionOwner(
         if (previous != null && previous.sessionId !in activeRuns) previous.close()
         history = disk
         mutable.value = next
-        liveThoughtState.value = running?.liveThought.orEmpty()
+        liveThoughtState.value = running?.stream?.liveThought.orEmpty()
         this.sessions.reload()
         controls.selected()
     }
@@ -377,7 +310,7 @@ internal class ChatSessionOwner(
         }
     }
 
-    private suspend fun refreshRun(run: ActiveSessionRun) {
+    private suspend fun refreshRun(run: ChatSessionRun) {
         val host = requireNotNull(tools)
         if (history?.sessionId == run.sessionId) {
             refresh()
@@ -801,7 +734,7 @@ internal class ChatSessionOwner(
         disk.saveChatInterruption()
         host.finishChatRun(pending.identity.runId)
     }
-    private suspend fun approval(run: ActiveSessionRun, request: ApprovalRequest): Decision? {
+    private suspend fun approval(run: ChatSessionRun, request: ApprovalRequest): Decision? {
         gate.withLock { controls.awaitingDecision(run.sessionId) }
         val host = requireNotNull(tools)
         entrySessions.records(run.sessionId, listOfNotNull(host.ledger.get(request.callId)))
@@ -814,7 +747,7 @@ internal class ChatSessionOwner(
             delay(50)
         }
     }
-    private fun executor(run: ActiveSessionRun, definitions: List<FrozenDefinition>): LedgerToolExecutor {
+    private fun executor(run: ChatSessionRun, definitions: List<FrozenDefinition>): LedgerToolExecutor {
         val host = requireNotNull(tools)
         val delegate = host.runBridge(beforeResume = { callId ->
             gate.withLock {
@@ -840,7 +773,7 @@ internal class ChatSessionOwner(
         return LedgerToolExecutor(host.ledger, host.catalog.gate, definitions, bridge, RunApprovals { approval(run, it) }, hooks)
     }
 
-    private suspend fun withStatusUpdates(run: ActiveSessionRun, action: suspend () -> Int): Int = coroutineScope {
+    private suspend fun withStatusUpdates(run: ChatSessionRun, action: suspend () -> Int): Int = coroutineScope {
         val ticker = launch {
             while (isActive) {
                 gate.withLock { refreshRun(run) }
@@ -857,7 +790,7 @@ internal class ChatSessionOwner(
         acceptMessage: Boolean = false, acceptDraft: ChatDraftReceipt? = null): String {
         check(disk.sessionId !in activeRuns)
         val running = requireNotNull(identity ?: pending?.identity)
-        val run = ActiveSessionRun(disk.sessionId, disk, running.runId, executionId, scheduled)
+        val run = ChatSessionRun(disk.sessionId, disk, running.runId, executionId, scheduled)
         activeRuns[disk.sessionId] = run
         activePreviews[disk.sessionId] = run
         io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime.bindExecution(running.runId, executionId)
@@ -932,12 +865,7 @@ internal class ChatSessionOwner(
                         io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime.finish(run.runId)
                         activeRuns.remove(run.sessionId)
                         activePreviews.remove(run.sessionId)
-                        synchronized(run.previewLock) {
-                            run.preview.setLength(0)
-                            run.thoughtTail.setLength(0)
-                            run.observedRequest = null
-                            run.liveThought = ""
-                        }
+                        run.stream.close()
                         val isDisplayed = history?.sessionId == run.sessionId
                         if (isDisplayed) liveThoughtState.value = ""
                         val host = requireNotNull(tools)
@@ -989,7 +917,7 @@ internal class ChatSessionOwner(
         return executionId
     }
 
-    private suspend fun executeChat(run: ActiveSessionRun, snapshot: OpenAiRunSnapshot?, pending: PendingHistoryStep?, identity: RunIdentity?,
+    private suspend fun executeChat(run: ChatSessionRun, snapshot: OpenAiRunSnapshot?, pending: PendingHistoryStep?, identity: RunIdentity?,
         resumeId: String?, readmitId: String?, allowAutoSummary: Boolean = true): Int {
         val disk = run.history
         if (pending != null) {
@@ -1103,29 +1031,8 @@ internal class ChatSessionOwner(
                 },
                 onEvent = { requestId, event ->
                     entrySessions.modelEvent(disk.sessionId, event)
-                    val updatedThought = synchronized(run.previewLock) {
-                        if (requestId != run.observedRequest) {
-                            run.observedRequest = requestId
-                            run.preview.setLength(0)
-                            run.thoughtTail.setLength(0)
-                        }
-                        when (event) {
-                            is ModelEvent.TextDelta -> {
-                                run.preview.append(event.text)
-                                if (run.preview.length > 64_000) run.preview.delete(0, run.preview.length - 64_000)
-                                appendThoughtTail(run.thoughtTail, event.text)
-                            }
-                            is ModelEvent.ReasoningDelta -> appendThoughtTail(run.thoughtTail, event.text)
-                            is ModelEvent.Finished, is ModelEvent.Failed -> {
-                                run.preview.setLength(0)
-                                run.thoughtTail.setLength(0)
-                                ""
-                            }
-                            else -> null
-                        }
-                    }
+                    val updatedThought = run.stream.observe(requestId, event)
                     if (updatedThought != null) {
-                        run.liveThought = updatedThought
                         if (mutable.value.sessionId == run.sessionId) {
                             liveThoughtState.value = updatedThought
                         }
@@ -1192,30 +1099,8 @@ internal class ChatSessionOwner(
     }
 }
 
-private const val MAX_THOUGHT_TAIL_CHARS = 96
 private const val DEFAULT_HISTORY_PAGE_SIZE = 40
 private const val MAX_HISTORY_PAGE_SIZE = 800
-
-private fun appendThoughtTail(buffer: StringBuilder, delta: String): String {
-    if (delta.isEmpty()) return buffer.toString()
-    var lastWasSpace = buffer.isNotEmpty() && buffer[buffer.length - 1] == ' '
-    for (ch in delta) {
-        if (ch.isWhitespace()) {
-            if (!lastWasSpace && buffer.isNotEmpty()) {
-                buffer.append(' ')
-                lastWasSpace = true
-            }
-        } else {
-            buffer.append(ch)
-            lastWasSpace = false
-        }
-    }
-    if (buffer.length > MAX_THOUGHT_TAIL_CHARS) {
-        buffer.delete(0, buffer.length - MAX_THOUGHT_TAIL_CHARS)
-        while (buffer.isNotEmpty() && buffer[0] == ' ') buffer.deleteCharAt(0)
-    }
-    return buffer.toString()
-}
 
 // Only adjust implicit limits. The run loop admits a fresh request after discarding
 // an incomplete turn; committed partial text and completed tools are not replayed.
