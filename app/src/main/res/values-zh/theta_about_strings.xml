@@ -1,0 +1,13 @@
+<resources>
+    <string name="theta_about_section">关于</string>
+    <string name="theta_about">关于 Theta</string>
+    <string name="theta_build_info">构建信息</string>
+    <string name="theta_build_code">构建编号</string>
+    <string name="theta_build_type">构建类型</string>
+    <string name="theta_build_revision">提交版本</string>
+    <string name="theta_build_time">构建时间</string>
+    <string name="theta_build_unknown">未记录</string>
+    <string name="theta_build_copy">复制版本信息</string>
+    <string name="theta_build_summary">%1$s · %2$s</string>
+    <string name="theta_build_pair">%1$s：%2$s</string>
+</resources>

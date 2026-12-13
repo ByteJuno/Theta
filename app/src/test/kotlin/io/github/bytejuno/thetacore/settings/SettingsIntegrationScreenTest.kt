@@ -52,6 +52,18 @@ class SettingsIntegrationScreenTest {
         } finally { controller.pause().stop().destroy() }
     }
 
+    @Test fun aboutShowsVersionAndCopiesOnlyBuildInformation() {
+        screen(content = { AboutThetaScreen {} }) { activity ->
+            val build = io.github.bytejuno.thetacore.BuildConfig.VERSION_NAME
+            rule.onNodeWithText(build).assertExists()
+            rule.onNodeWithText(activity.getString(R.string.theta_build_copy)).performScrollTo().performClick()
+            val clipboard = activity.getSystemService(android.content.ClipboardManager::class.java)
+            val report = requireNotNull(clipboard).primaryClip!!.getItemAt(0).text.toString()
+            assertTrue(report.contains(build))
+            assertTrue(report.contains(activity.getString(R.string.theta_build_revision)))
+        }
+    }
+
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
     fun settingsHomeRendersSeparatedRowsAtLargeFont() {
         screen(fontScale = 1.6f, dark = true, content = { SettingsHome({}, {}) }) { activity ->
