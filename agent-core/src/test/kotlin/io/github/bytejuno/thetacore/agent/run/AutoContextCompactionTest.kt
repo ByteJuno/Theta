@@ -58,6 +58,60 @@ class AutoContextCompactionTest {
         Events.finished(FinishReason.STOP),
     )
 
+    @Test fun hardMemoryPressureRetainsReservationOnProtocolFailure() = runTest {
+        val fixture = RunFixture()
+        val main = ScriptProvider(listOf(finalAnswer()))
+        val summaries = ScriptProvider(listOf(listOf(Events.started("broken", "m"),
+            Events.failed(modelError(ModelErrorCode.PROTOCOL, "broken stream")))))
+        TestRunHistory.create(root.resolve("hard-memory"), "session", durability).use { history ->
+            val original = listOf(user("old"), message(Role.ASSISTANT, textPart("answer")), user("now"))
+            history.append(0, original)
+            val result = AgentRunLoop(identity, ModelTarget("provider", main, Credentials { "test" }),
+                fixture.request(), history, LedgerToolExecutor(fixture.ledger, fixture.gate, fixture.definitions,
+                    fixture.bridge, RunApprovals { Decision.ALLOW_ONCE }), fixture.journal,
+                budget = budget(1000000L), requestViewLimit = RequestViewLimit(maxMessages = 2),
+                contextPolicy = ContextPolicy("task", 2, summaryModel(summaries), autoCompactActiveRun = true,
+                    measuredProactive = true)).run()
+            assertEquals(RunState.PAUSED, result.state)
+            assertTrue(result.reason.endsWith("(memory)"))
+            assertEquals("SUMMARY_RESERVED", history.loadCheckpoint()?.pauseClass)
+            assertTrue(main.requests.isEmpty())
+            assertEquals(original, history.snapshot().messages)
+        }
+    }
+
+    @Test fun measuredPressureAndFailedOptionalSummaryDoNotReplayTools() = runTest {
+        for (input in listOf(null, 392660L, 860000L)) {
+            val fixture = RunFixture(definitions = listOf(testDefinition("read_info")))
+            var submitted = 0
+            fixture.onSubmit = { ticket ->
+                submitted++
+                fixture.ledger.complete(ticket.callId, ticket.attemptId, Status.SUCCEEDED, "ok")
+            }
+            fun step(n: Int) = toolCallStep(n, "query$n").toMutableList().apply {
+                if (input != null) add(size - 1, Events.usage(tokenUsage(inputTokens = input)))
+            }
+            val main = ScriptProvider(listOf(step(1), step(2), finalAnswer()))
+            val summaries = ScriptProvider(listOf(listOf(Events.started("short", "m"), Events.text(0, "partial"),
+                Events.failed(modelError(ModelErrorCode.PROTOCOL, "broken stream")))))
+            TestRunHistory.create(root.resolve("measured-$input"), "session", durability).use { history ->
+                history.append(0, listOf(user("history"), message(Role.ASSISTANT, textPart("old")), user("now")))
+                val result = AgentRunLoop(identity, ModelTarget("provider", main, Credentials { "test" }),
+                    fixture.request(), history, LedgerToolExecutor(fixture.ledger, fixture.gate, fixture.definitions,
+                        fixture.bridge, RunApprovals { Decision.ALLOW_ONCE }), fixture.journal,
+                    budget = ContextBudget({ 900000L }, { 1000000L }), limits = RunLimits(maxSteps = 20, maxRetries = 12),
+                    contextPolicy = ContextPolicy("task", 2, summaryModel(summaries), autoCompactActiveRun = true,
+                        measuredProactive = true)).run()
+                assertEquals(RunState.COMPLETED, result.state, result.reason)
+                assertEquals(if (input == 860000L) 1 else 0, summaries.requests.size)
+                assertEquals(2, submitted)
+                assertEquals(3, main.requests.size)
+                assertEquals(7, main.requests.last().messages.size)
+                assertEquals("COMPLETE", history.loadCheckpoint()?.kind)
+            }
+        }
+    }
+
     @Test fun activeRunCompactsRollingToolStepsWithoutPausing() = runTest {
         val fixture = RunFixture(definitions = listOf(testDefinition("read_info")))
         fixture.onSubmit = { ticket ->

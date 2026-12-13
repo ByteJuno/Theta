@@ -1,0 +1,13 @@
+<resources>
+    <string name="theta_about_section">About</string>
+    <string name="theta_about">About Theta</string>
+    <string name="theta_build_info">Build information</string>
+    <string name="theta_build_code">Version code</string>
+    <string name="theta_build_type">Build type</string>
+    <string name="theta_build_revision">Commit</string>
+    <string name="theta_build_time">Built at</string>
+    <string name="theta_build_unknown">Not recorded</string>
+    <string name="theta_build_copy">Copy build information</string>
+    <string name="theta_build_summary">%1$s · %2$s</string>
+    <string name="theta_build_pair">%1$s: %2$s</string>
+</resources>

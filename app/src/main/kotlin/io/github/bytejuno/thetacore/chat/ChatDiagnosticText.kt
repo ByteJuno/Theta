@@ -13,6 +13,7 @@ internal fun diagnosticReason(reason: String): UiText {
     if (reason.length > MAX_DIAGNOSTIC_REASON_INPUT) return uiText(R.string.chat_diagnostic_omitted)
     if (reason == "Model error: PROTOCOL:END" || reason == "Model error: PROTOCOL:CALL")
         return uiText(R.string.chat_diagnostic_model, reason.removePrefix("Model error: "))
+    if (reason.startsWith("Summary response uncertain;")) return uiText(summaryPauseLabel(reason))
     val modelCode = ModelErrorCode.entries.firstOrNull { reason == "Model error: ${it.name}" }
     if (modelCode != null) return uiText(R.string.chat_diagnostic_model, modelCode.name)
     // Checkpoint identifiers and exception suffixes are intentionally never copied to the output.

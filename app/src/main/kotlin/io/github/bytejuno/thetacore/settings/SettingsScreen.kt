@@ -48,6 +48,7 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
         SettingsDestination.HOST_CAPABILITIES -> HostCapabilitiesScreen(host, back)
         SettingsDestination.REMOTE_CONTROL -> RemoteControlSettingsScreen(host, back)
         SettingsDestination.BACKUP -> io.github.bytejuno.thetacore.backup.BackupSettingsScreen(back)
+        SettingsDestination.ABOUT -> AboutThetaScreen(back)
         SettingsDestination.CHAT -> Unit
     }
 }
@@ -75,6 +76,8 @@ internal fun SettingsHome(navigate: (SettingsDestination) -> Unit, back: () -> U
             SettingsEntry(R.string.remote_ctrl_title, SettingsDestination.REMOTE_CONTROL, R.drawable.ic_settings_remote),
             SettingsEntry(R.string.floating_progress_title, SettingsDestination.FLOATING_PROGRESS, R.drawable.ic_settings_overlay),
             SettingsEntry(R.string.background_title, SettingsDestination.BACKGROUND, R.drawable.ic_settings_background)), navigate, summaries)
+        SettingsGroup(R.string.theta_about_section, listOf(
+            SettingsEntry(R.string.theta_about, SettingsDestination.ABOUT, R.drawable.ic_chat_task)), navigate, summaries)
     }
 }
 
@@ -88,6 +91,7 @@ private fun SettingsGroup(title: Int, entries: List<SettingsEntry>, navigate: (S
     SettingsItemGroup(entries.size) { index ->
         val (label, destination, icon) = entries[index]
         val resolvedSummary = when (destination) {
+            SettingsDestination.ABOUT -> thetaBuildSummary(strings)
             SettingsDestination.APPEARANCE -> {
                 val modeLabel = when (mode) {
                     null -> null
