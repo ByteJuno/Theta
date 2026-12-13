@@ -51,7 +51,8 @@ internal fun ColumnScope.ChatReadingFlow(snapshot: ChatUiSnapshot, actions: Chat
     listModifier: Modifier = Modifier, chromePadding: PaddingValues = PaddingValues()) {
     val identity = readingMotionIdentity(snapshot)
     val style = LocalThetaThemeTokens.current.uiStyle
-    AnimatedContent(snapshot, modifier = Modifier.weight(1f).fillMaxWidth(),
+    AnimatedContent(snapshot, modifier = Modifier.weight(1f).align(Alignment.CenterHorizontally)
+        .widthIn(max = ChatPageWidth).fillMaxWidth(),
         contentKey = ::readingMotionIdentity, transitionSpec = { thetaSessionCrossfade(style) }) { page ->
         ThetaMotionTarget(readingMotionIdentity(page) == identity, Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) { ChatReadingTimeline(page, actions, entryFeedback, listModifier, chromePadding) }
@@ -175,6 +176,8 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
         }
     }
 
+    val rowGap = minOf(tokens.messageGap, 8.dp)
+    val turnInset = tokens.messageGap - rowGap
     Box(Modifier.weight(1f).fillMaxWidth()) {
         LazyColumn(
             Modifier.fillMaxSize().nestedScroll(tail).then(listModifier).then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier),
@@ -184,7 +187,7 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
                 bottom = bottomChrome + navigationClearance,
                 start = chromePadding.calculateStartPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
                 end = chromePadding.calculateEndPadding(androidx.compose.ui.platform.LocalLayoutDirection.current)),
-            verticalArrangement = Arrangement.spacedBy(tokens.messageGap),
+            verticalArrangement = Arrangement.spacedBy(rowGap),
         ) {
             if (state.personaUnavailable) item(key = -1) { TimelineNotice(strings.get(R.string.chat_persona_unavailable)) }
             if (state.personaRecovered) item(key = -2) { TimelineNotice(strings.get(R.string.chat_persona_recovered)) }
@@ -234,6 +237,7 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
                 Box(
                     Modifier
                         .fillMaxWidth()
+                        .padding(top = if (startsNewTurn(previousRole, entry.role)) turnInset else 0.dp)
                         .background(highlightBg, RoundedCornerShape(16.dp)),
                 ) {
                     when (entry) {
@@ -276,8 +280,10 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
                 }
             }
             if (stream.isNotEmpty()) item(key = STREAM_ITEM_KEY) {
-                if (visibleIndices.lastOrNull()?.let { state.messages[it].role } != Role.ASSISTANT) ChatAssistantLabel(snapshot.models.catalog.model(snapshot.models.catalog.bindings.activeChatModelRef)?.label)
-                ChatAssistantBody { MarkdownText(stream) }
+                val previousRole = timelineEntries.lastOrNull()?.role
+                Box(Modifier.padding(top = if (startsNewTurn(previousRole, Role.ASSISTANT)) turnInset else 0.dp)) {
+                    ChatReplyLayout(snapshot, previousRole != Role.ASSISTANT) { MarkdownText(stream) }
+                }
             }
             if (!state.active && state.scheduledRecoveries.isNotEmpty()) item(key = -14) { ScheduledRecoveryCards(state, actions.resolve) }
             state.reasoningAdjustment?.let { adjustment -> item(key = -15) { ChatReasoningNotice(adjustment) } }

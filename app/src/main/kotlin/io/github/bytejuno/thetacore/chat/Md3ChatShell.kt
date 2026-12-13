@@ -33,9 +33,10 @@ internal fun Md3ChatShell(snapshot: ChatUiSnapshot, actions: ChatUiActions, auto
                 }
                 LocalMemoryNoticeContent.current()
                 Column(Modifier.weight(1f).fillMaxWidth()) {
-                    ChatReadingFlow(snapshot, actions, chromePadding = PaddingValues(horizontal = 16.dp))
+                    ChatReadingFlow(snapshot, actions, chromePadding = PaddingValues(horizontal = ChatGutter))
                     Md3ComposerIsland(compact, snapshot, actions, autoStartVoiceToken, openModel,
-                        Modifier.navigationBarsPadding().padding(start = 14.dp, end = 14.dp, bottom = 8.dp))
+                        Modifier.align(Alignment.CenterHorizontally).widthIn(max = ChatPageWidth)
+                            .navigationBarsPadding().padding(horizontal = ChatGutter).padding(bottom = if (compact) 4.dp else 8.dp))
                 }
             }
         }

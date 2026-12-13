@@ -6,6 +6,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ChatHistoryNavigationTest {
+    @Test fun turnSpacingSeparatesSpeakersButKeepsWorkAndAnswerTogether() {
+        assertFalse(startsNewTurn(null, Role.USER))
+        assertTrue(startsNewTurn(Role.USER, Role.ASSISTANT))
+        assertFalse(startsNewTurn(Role.ASSISTANT, Role.ASSISTANT))
+        assertTrue(startsNewTurn(Role.ASSISTANT, Role.USER))
+        assertFalse(startsNewTurn(Role.USER, Role.USER))
+    }
+
     private fun succeededRecord(binding: CallBinding, name: String) = InvocationRecord(
         2, 1,
         InvocationInput(BindingValue.copyOf(binding), "chain", "s", "run", "step", 0, "{}", null, false, Risk.READ, modelName = name),

@@ -3,6 +3,9 @@ package io.github.bytejuno.thetacore.chat
 import io.github.bytejuno.thetacore.agent.ledger.Status
 import io.github.bytejuno.thetacore.agent.protocol.*
 
+internal fun startsNewTurn(previous: Role?, current: Role): Boolean =
+    previous != null && previous != current
+
 internal const val LONG_USER_TEXT_CHARS = 420
 internal const val LONG_USER_TEXT_LINES = 8
 
