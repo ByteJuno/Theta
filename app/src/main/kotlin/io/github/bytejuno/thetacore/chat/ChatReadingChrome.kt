@@ -97,9 +97,9 @@ internal fun ChatAssistantLabel(modelLabel: String? = null) {
     val label = if (modelLabel.isNullOrBlank()) appName
         else strings.get(R.string.chat_shell_assistant_model, appName, modelLabel)
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically,
+    Row(verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Image(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(24.dp))
+        Image(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(20.dp))
         Text(label, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
     }

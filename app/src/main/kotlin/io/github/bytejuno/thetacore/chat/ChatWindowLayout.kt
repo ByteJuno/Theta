@@ -6,6 +6,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 
+internal val ChatPageWidth = 820.dp
+internal val ChatGutter = 16.dp
+
 // Use the space remaining after IME/insets, not orientation: split windows need this too.
 internal fun compactChatWindow(availableHeightDp: Float, fontScale: Float): Boolean =
     availableHeightDp < 480f * fontScale.coerceAtLeast(1f)

@@ -129,12 +129,20 @@ internal fun ChatMessage(
             }
             if (editing) ChatResendEditor(message, snapshot, actions) { editing = false }
         }
-    } else ChatAssistantBody {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (showAssistantLabel && message.role == Role.ASSISTANT) ChatAssistantLabel(
+    } else ChatReplyLayout(snapshot, showAssistantLabel && message.role == Role.ASSISTANT) {
+        body()
+        if (showActions) ChatMessageActions(message, snapshot, actions)
+    }
+}
+
+// Keep the first line in place when a streaming answer becomes a saved message.
+@Composable
+internal fun ChatReplyLayout(snapshot: ChatUiSnapshot, showLabel: Boolean, content: @Composable () -> Unit) {
+    ChatAssistantBody {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (showLabel) ChatAssistantLabel(
                 snapshot.models.catalog.model(snapshot.models.catalog.bindings.activeChatModelRef)?.label)
-            body()
-            if (showActions) ChatMessageActions(message, snapshot, actions)
+            content()
         }
     }
 }
