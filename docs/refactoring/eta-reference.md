@@ -2,12 +2,19 @@
 
 ## Reference and boundaries
 
-- Reference: https://github.com/ByteJuno/Eta at `c86d5cd` (main).
+- Correct upstream reference: https://github.com/Mangi-11/Eta at
+  `0e8657e69e88df2730c8698c819a635d98fabd1c` (main), checked out separately
+  in `/workspace/Eta-upstream`.
+- Correction: batch 1 initially inspected the user's fork, ByteJuno/Eta at
+  `c86d5cd`, not its upstream. GitHub repository metadata confirms both parent
+  and source are Mangi-11/Eta. Keep that fork checkout only as historical context;
+  it is not the reference for subsequent refactoring.
 - Theta starting point: `07ea7a9` (main).
 - Eta is a single Android module. Theta already separates `sdk`, `agent-core`,
   host/plugin execution and application UI. Preserve these stronger boundaries;
   do not replace Theta with Eta or migrate users' databases as a side effect.
-- Eta uses PolyForm Noncommercial 1.0.0; Theta uses MIT. This work compares
+- The actual upstream checkout has a GNU GPL v3 LICENSE; the previously inspected
+  fork has PolyForm Noncommercial 1.0.0. Theta uses MIT. This work compares
   responsibilities, not source text transplantation. No Eta implementation is
   copied. Any future source reuse needs a separate license/notice review.
 
@@ -24,6 +31,26 @@ Theta's `ChatSessionOwner.kt` started at 1,226 lines, combining UI projections,
 stream buffers, run resources, history selection, approvals and finalization.
 Its existing per-session execution maps and application-owned coroutine scope
 must remain intact. Moving names alone is not a full runtime redesign.
+
+### Recheck against actual upstream
+
+The two reference classes were compared directly, normalizing package names only.
+They are not equivalent to the user's fork:
+
+- Runtime separates IPC/archive packages and exposes a committing state. Terminal
+  publication includes a host callback outside the session lock, before result
+  subscribers are notified, so session ownership can be released before a client
+  submits another turn. This makes finalization/reentrancy a concrete next review
+  target, not a claim that batch 1 already implements it.
+- Context management uses typed `AgentMessage` lists rather than JSON arrays,
+  accepts tool/projection/cache/subagent context inputs, and reports compaction
+  usage/archive outcomes. It still persists a candidate before replacing context.
+- Fork-specific enqueue and display flags are not present in that runtime class;
+  do not attribute those additions to upstream or remove Theta features to match.
+
+Batch 1 remains a Theta-local state/stream extraction. Its implementation has not
+been replaced with upstream code. Hold merge pending review against the corrected
+reference and CI; the correction is not a full architecture audit.
 
 ## Batch 1: runtime/presentation boundary
 
