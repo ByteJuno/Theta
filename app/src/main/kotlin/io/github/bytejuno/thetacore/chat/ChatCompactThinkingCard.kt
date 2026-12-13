@@ -162,7 +162,7 @@ internal fun ChatStepTimeline(
             Box(Modifier.fillMaxWidth().drawBehind {
                 val inset = 8.dp.toPx()
                 val x = if (layoutDirection == LayoutDirection.Ltr) inset else size.width - inset
-                val y = minOf(size.height / 2, (if (tool == null && inlineSummary) 14.dp else 27.dp).toPx())
+                val y = minOf(size.height / 2, (if (tool == null && inlineSummary) 14.dp else 25.dp).toPx())
                 val top = if (index == 0) y else 0f
                 val bottom = if (index == steps.lastIndex) y else size.height
                 drawLine(colors.outlineVariant, Offset(x, top), Offset(x, bottom), 1.dp.toPx())
@@ -181,7 +181,7 @@ internal fun ChatStepTimeline(
                         drawCircle(mark, unit, center + Offset(0f, 3.5f * unit))
                     }
                 } else drawCircle(if (active) ink else colors.onSurfaceVariant, if (active) 5 * unit else 3 * unit, center)
-            }.padding(start = 20.dp, top = 3.dp, bottom = 3.dp)) {
+            }.padding(start = 23.dp, top = 1.dp, bottom = 1.dp)) {
                 when (part) {
                     is ContentPart.Text -> MarkdownText(part.text)
                     is ContentPart.Reasoning -> if (inlineSummary) SelectionContainer {
@@ -189,14 +189,9 @@ internal fun ChatStepTimeline(
                     } else ChatReasoning(part.summary.orEmpty())
                     is ContentPart.ToolCall -> key(part.binding.callId) {
                         val id = part.binding.callId
-                        Column {
-                            ToolCard(part, record, state.toolProgress[id], state.toolInputs[id],
-                                state.recoveries[id], snapshot.approval.allowRootLongTerm, actions, inTimeline = true)
-                            if (duration != null && duration > 0) {
-                                Text(uiStrings().get(R.string.timeline_duration, duration / 1000.0),
-                                    style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-                            }
-                        }
+                        ToolCard(part, record, state.toolProgress[id], state.toolInputs[id],
+                            state.recoveries[id], snapshot.approval.allowRootLongTerm, actions,
+                            inTimeline = true, durationMillis = duration)
                     }
                     else -> Unit
                 }
