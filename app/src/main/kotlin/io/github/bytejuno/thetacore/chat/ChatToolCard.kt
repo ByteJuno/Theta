@@ -62,15 +62,26 @@ internal fun ToolCard(
     allowRootLongTerm: Boolean,
     actions: ChatUiActions,
     inTimeline: Boolean = false,
+    durationMillis: Long? = null,
 ) {
     val strings = uiStrings()
     var expanded by rememberSaveable(call.binding.callId) { mutableStateOf(false) }
     val forced = forceToolExpanded(record, inputRequest != null) || recovery != null
     val visible = expanded || forced
     val title = builtinToolTitle(call.name, record)?.let { strings.get(it) } ?: call.name
+    val elapsed = durationMillis?.takeIf { it > 0 }?.let { strings.get(R.string.timeline_duration, it / 1000.0) }
     if (!visible) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            ChatToolPill(title, toolState(record)) { expanded = true }
+            if (inTimeline) {
+                Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { expanded = true }.heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(strings.get(R.string.chat_tool_capsule, title, strings.get(toolState(record))),
+                        Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (elapsed != null) Text(elapsed, style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else ChatToolPill(title, toolState(record)) { expanded = true }
             if (record?.state == Status.RUNNING && progress != null) {
                 if (progress.text.isNotBlank()) {
                     Text(
@@ -103,6 +114,8 @@ internal fun ToolCard(
     val details: @Composable () -> Unit = {
         Column(if (compactIssue) Modifier else Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(if (compactIssue) 2.dp else 8.dp)) {
+            if (!compactIssue && elapsed != null) Text(elapsed, style = MaterialTheme.typography.labelSmall,
+                color = colors.onSurfaceVariant)
             val imageCall = record?.input?.definition?.toolKey == IMAGE_TOOL_KEY
             if (attention) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -110,7 +123,11 @@ internal fun ToolCard(
                     if (!compactIssue) Box(Modifier.size(6.dp).background(colors.error, CircleShape))
                     Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Surface(color = colors.errorContainer, shape = CircleShape) {
+                    if (compactIssue && elapsed != null) Text(elapsed, style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant)
+                    if (compactIssue) Text(strings.get(toolState(record)), style = MaterialTheme.typography.labelSmall,
+                        color = colors.error)
+                    else Surface(color = colors.errorContainer, shape = CircleShape) {
                         Text(strings.get(toolState(record)), Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             style = MaterialTheme.typography.labelSmall, color = colors.onErrorContainer)
                     }
