@@ -92,15 +92,16 @@ internal fun ChatMessage(
         }
     }
     val showActions = message.parts.any(ContentPart::isVisibleReplyContent)
-    if (message.role == Role.USER) Column(
+    if (message.role == Role.USER) Row(
         Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.End,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (showActions) ChatMessageActions(message, snapshot, actions)
         if (tokens.hyper) {
             WithSafeSquircle {
                 Box(
-                    Modifier.widthIn(max = 520.dp).padding(start = 48.dp)
+                    Modifier.widthIn(max = 472.dp)
                         .squircleSurface(
                             color = tokens.userBubbleContainer,
                             topStart = tokens.bubbleCorner,
@@ -118,12 +119,11 @@ internal fun ChatMessage(
                 color = tokens.userBubbleContainer,
                 contentColor = tokens.onUserBubble,
                 shape = tokens.bubbleShape,
-                modifier = Modifier.widthIn(max = 520.dp).padding(start = 48.dp),
+                modifier = Modifier.widthIn(max = 472.dp),
             ) {
                 Box(Modifier.padding(horizontal = 15.dp, vertical = 10.dp)) { body() }
             }
         }
-        if (showActions) ChatMessageActions(message, snapshot, actions)
     } else ChatAssistantBody {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (showAssistantLabel && message.role == Role.ASSISTANT) ChatAssistantLabel(

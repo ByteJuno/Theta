@@ -15,4 +15,5 @@
     <string name="chat_controls_fork_hint">从这一轮创建新会话，保留原会话完整历史和工具记录，附件一并保留。</string>
     <string name="chat_controls_fork_send">在新会话发送</string>
     <string name="chat_controls_recovery_required">请先结束运行并完成恢复核对，再从这条消息创建新会话。</string>
+    <string name="chat_running_hint">输入补充，可排队或停止后发送</string>
 </resources>
