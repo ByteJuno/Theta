@@ -258,14 +258,13 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
             }
             if (state.recoveries.isNotEmpty()) item(key = -10) { io.github.bytejuno.thetacore.entry.QuickCaptureRecoveryCards(snapshot, actions) }
 
-            val lastInput = state.lastInputTokens
-            val window = state.contextWindowTokens
-            if (!state.active && !state.showingOlder && lastInput != null && window != null && window > 0) item(key = -22) {
-                TimelineNotice(strings.get(R.string.chat_context_measured, lastInput, window,
-                    (lastInput.toDouble() * 100 / window).toInt()))
-            }
-            if (!state.active && (state.journal.isNotEmpty() || state.olderJournal != null)) item(key = -11) {
-                ChatReplyArchiveCard(state, actions)
+            if (!state.active) {
+                val usage = measuredChatInput(state.lastInputTokens, state.contextWindowTokens, state.showingOlder)
+                if (state.journal.isNotEmpty() || state.olderJournal != null) item(key = -11) {
+                    ChatReplyArchiveCard(state, actions, usage)
+                } else if (usage != null) item(key = -22) {
+                    TimelineNotice(strings.get(R.string.chat_context_measured, usage.input, usage.window, usage.percent))
+                }
             }
             if (!state.active && !state.pending && (state.checkpoint != null || state.reconciliation != null ||
                     state.result?.state in setOf(RunState.PAUSED, RunState.FAILED))) item(key = -12) {
@@ -445,7 +444,7 @@ private fun CompletedToolGroupRow(
 }
 
 @Composable
-private fun ChatReplyArchiveCard(state: ChatState, actions: ChatUiActions) {
+private fun ChatReplyArchiveCard(state: ChatState, actions: ChatUiActions, usage: MeasuredChatInput?) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
@@ -459,7 +458,8 @@ private fun ChatReplyArchiveCard(state: ChatState, actions: ChatUiActions) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    strings.get(R.string.chat_reply_archive),
+                    if (usage == null) strings.get(R.string.chat_reply_archive)
+                    else strings.get(R.string.chat_archive_with_usage, usage.percent),
                     style = MaterialTheme.typography.labelLarge,
                     color = colors.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
@@ -477,6 +477,11 @@ private fun ChatReplyArchiveCard(state: ChatState, actions: ChatUiActions) {
                 ThetaExpandChevron(expanded, Modifier.size(16.dp))
             }
             ThetaExpandable(expanded, spacing = 8.dp) {
+                if (usage != null) Text(
+                    strings.get(R.string.chat_context_measured, usage.input, usage.window, usage.percent),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
                 Text(
                     strings.get(R.string.chat_reply_archive_notice),
                     style = MaterialTheme.typography.bodySmall,
