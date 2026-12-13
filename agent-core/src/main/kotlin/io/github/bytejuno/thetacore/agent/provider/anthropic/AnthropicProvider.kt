@@ -57,23 +57,34 @@ class AnthropicProvider(
 
 internal fun anthropicError(error: JsonObject?, status: Int?, retryAfter: Long?): ModelError {
     val type = error?.string("type")
+    val message = error?.string("message").orEmpty()
     val inputTooLong = type == "invalid_request_error" &&
-        error?.string("message")?.trim()?.startsWith("prompt is too long", ignoreCase = true) == true
-    val code = if (inputTooLong) ModelErrorCode.CONTEXT_TOO_LONG else when (type) {
-        "authentication_error", "permission_error" -> ModelErrorCode.AUTH
-        "rate_limit_error" -> ModelErrorCode.RATE_LIMIT
-        "overloaded_error" -> ModelErrorCode.OVERLOADED
-        "api_error" -> ModelErrorCode.SERVER
-        "not_found_error" -> ModelErrorCode.MODEL_NOT_FOUND
-        "invalid_request_error", "request_too_large" -> ModelErrorCode.INVALID_REQUEST
-        else -> when (status) {
-            401, 403 -> ModelErrorCode.AUTH
-            429 -> ModelErrorCode.RATE_LIMIT
-            529, 503 -> ModelErrorCode.OVERLOADED
-            in 500..599 -> ModelErrorCode.SERVER
-            in 400..499 -> ModelErrorCode.INVALID_REQUEST
-            else -> ModelErrorCode.UNKNOWN
+        message.trim().startsWith("prompt is too long", ignoreCase = true)
+    val billing = type == "invalid_request_error" &&
+        Regex("(?i)(credit balance|billing|insufficient)").containsMatchIn(message)
+    val code = when {
+        inputTooLong -> ModelErrorCode.CONTEXT_TOO_LONG
+        billing -> ModelErrorCode.QUOTA
+        else -> when (type) {
+            "authentication_error", "permission_error" -> ModelErrorCode.AUTH
+            "rate_limit_error" -> ModelErrorCode.RATE_LIMIT
+            "overloaded_error" -> ModelErrorCode.OVERLOADED
+            "api_error" -> ModelErrorCode.SERVER
+            "not_found_error" -> ModelErrorCode.MODEL_NOT_FOUND
+            "invalid_request_error", "request_too_large" -> ModelErrorCode.INVALID_REQUEST
+            else -> when (status) {
+                401, 403 -> ModelErrorCode.AUTH
+                402 -> ModelErrorCode.QUOTA
+                404 -> ModelErrorCode.MODEL_NOT_FOUND
+                408, 504 -> ModelErrorCode.TIMEOUT
+                429 -> ModelErrorCode.RATE_LIMIT
+                529, 503 -> ModelErrorCode.OVERLOADED
+                in 500..599 -> ModelErrorCode.SERVER
+                in 400..499 -> ModelErrorCode.INVALID_REQUEST
+                else -> ModelErrorCode.UNKNOWN
+            }
         }
     }
-    return modelError(code, "Model request failed", status, retryAfter)
+    val detail = composeProviderErrorDetail(error, status)
+    return modelError(code, "Model request failed", status, retryAfter, detail = detail)
 }

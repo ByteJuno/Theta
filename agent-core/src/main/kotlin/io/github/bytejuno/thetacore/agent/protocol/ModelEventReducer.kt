@@ -28,7 +28,7 @@ fun eventSizeBytes(event: ModelEvent): Int {
         is ModelEvent.MediaPart -> listOf(event.blob.id, event.blob.mimeType)
         is ModelEvent.PartEnd -> listOf(event.replay?.protocol, event.replay?.model, event.replay?.payload)
         is ModelEvent.Finished -> listOf(event.rawReason)
-        is ModelEvent.Failed -> listOf(event.error.message, event.error.param)
+        is ModelEvent.Failed -> listOf(event.error.message, event.error.param, event.error.detail)
         else -> emptyList()
     }
     return 512 + values.sumOf { JsonPrimitive(it).toString().toByteArray(Charsets.UTF_8).size }

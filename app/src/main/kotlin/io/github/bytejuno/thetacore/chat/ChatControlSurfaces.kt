@@ -1,43 +1,159 @@
 package io.github.bytejuno.thetacore.chat
 
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import android.content.ClipData
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role as SemanticsRole
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import android.content.ClipData
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.protocol.*
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaDropdownMenu
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
+import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
+import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import io.github.bytejuno.thetacore.uiStrings
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 @Composable
 internal fun ChatQueueStatus(snapshot: ChatUiSnapshot, actions: ChatUiActions) {
     val item = snapshot.chat.queued ?: return
     val strings = uiStrings()
-    Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(strings.get(if (item.held) R.string.chat_controls_queue_held else R.string.chat_controls_queued),
-            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        // The original draft remains visible below and on disk until actual send.
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            TextButton(onClick = actions.cancelQueue) { Text(strings.get(R.string.chat_controls_cancel_queue)) }
-            TextButton(onClick = actions.cancelQueue) { Text(strings.get(R.string.chat_controls_edit_queue)) }
-            if (item.held && !snapshot.chat.active) TextButton(onClick = actions.sendQueue) {
-                Text(strings.get(R.string.chat_controls_send_held))
+    val colors = MaterialTheme.colorScheme
+    val tokens = LocalThetaThemeTokens.current
+    val onRecall = actions.recallQueue ?: actions.cancelQueue
+    val attachmentCount = item.images.size + item.documents.size
+    val preview = remember(item.text) { singleLineQueuePreview(item.text) }
+    val previewLabel = when {
+        preview.isNotEmpty() -> preview
+        attachmentCount > 0 -> strings.get(R.string.chat_queue_attachments_only, attachmentCount)
+        else -> String()
+    }
+    val inner: @Composable () -> Unit = {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(if (item.held) colors.tertiary else colors.primary),
+                )
+                Text(
+                    text = strings.get(if (item.held) R.string.chat_controls_queue_held else R.string.chat_controls_queued),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = if (item.held) colors.tertiary else colors.primary,
+                    maxLines = 1,
+                )
+                if (previewLabel.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(role = SemanticsRole.Button, onClick = onRecall)
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = previewLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (preview.isNotEmpty() && attachmentCount > 0) {
+                            Text(
+                                text = strings.get(R.string.chat_queue_attachment_suffix, attachmentCount),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onSurfaceVariant,
+                            )
+                        }
+                    }
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
+                if (snapshot.chat.active && !item.interrupt) {
+                    val steerDesc = strings.get(R.string.chat_queue_steer_cd)
+                    IconButton(
+                        onClick = actions.steerQueue,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .semantics { contentDescription = steerDesc },
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_chat_bolt),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = colors.primary,
+                        )
+                    }
+                }
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                TextButton(onClick = actions.cancelQueue) { Text(strings.get(R.string.chat_controls_cancel_queue)) }
+                TextButton(onClick = onRecall) { Text(strings.get(R.string.chat_controls_edit_queue)) }
+                if (item.held && !snapshot.chat.active) {
+                    TextButton(onClick = actions.sendQueue) { Text(strings.get(R.string.chat_controls_send_held)) }
+                }
+            }
+            if (item.held) {
+                Text(
+                    text = strings.get(R.string.chat_controls_queue_help),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
             }
         }
-        if (item.held) Text(strings.get(R.string.chat_controls_queue_help), style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)) {
+        if (tokens.hyper) {
+            WithSafeSquircle {
+                Box(Modifier.fillMaxWidth().squircleSurface(color = colors.surfaceContainerHighest.copy(alpha = 0.6f), cornerRadius = 14.dp)) {
+                    inner()
+                }
+            }
+        } else {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = colors.surfaceContainerHighest.copy(alpha = 0.52f),
+                border = BorderStroke(0.5.dp, colors.outlineVariant.copy(alpha = 0.35f)),
+            ) { inner() }
+        }
     }
 }
 
@@ -48,11 +164,18 @@ internal fun ChatRunningSendActions(snapshot: ChatUiSnapshot, actions: ChatUiAct
     val hasDraft = draft.text.isNotBlank() || draft.images.isNotEmpty() || draft.documents.isNotEmpty()
     if (!hasDraft) return
     val strings = uiStrings()
-    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         ThetaTonalButton(onClick = { actions.queue(false) }, enabled = editable, cornerRadius = 12.dp) {
             Text(strings.get(R.string.chat_controls_queue))
         }
-        TextButton(onClick = { actions.queue(true) }, enabled = editable) { Text(strings.get(R.string.chat_controls_interrupt)) }
+        TextButton(onClick = { actions.queue(true) }, enabled = editable) {
+            Icon(painterResource(R.drawable.ic_chat_bolt), null, Modifier.size(15.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(strings.get(R.string.chat_controls_interrupt))
+        }
     }
 }
 
@@ -61,8 +184,13 @@ private fun ChatUiSnapshot.canFork(point: ChatForkPoint?): Boolean =
         !models.saving && !persona.busy
 
 @Composable
-internal fun ChatMessageActions(message: Message, snapshot: ChatUiSnapshot, actions: ChatUiActions,
-    onEdit: (() -> Unit)? = null) {
+internal fun ChatMessageActions(
+    message: Message,
+    snapshot: ChatUiSnapshot,
+    actions: ChatUiActions,
+    showTurnStats: Boolean = false,
+    onEdit: (() -> Unit)? = null,
+) {
     if (message.role !in setOf(Role.USER, Role.ASSISTANT)) return
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
@@ -75,12 +203,13 @@ internal fun ChatMessageActions(message: Message, snapshot: ChatUiSnapshot, acti
     var menu by remember(message) { mutableStateOf(false) }
     LaunchedEffect(copied) {
         if (copied) {
-            kotlinx.coroutines.delay(1800)
+            delay(1800)
             copied = false
         }
     }
     val copyLabel = strings.get(if (copied) R.string.chat_controls_copied else R.string.chat_controls_copy)
     val copySource = remember { MutableInteractionSource() }
+    val regenSource = remember { MutableInteractionSource() }
     val moreSource = remember { MutableInteractionSource() }
     val subtleIconTint = colors.onSurfaceVariant.copy(alpha = 0.72f)
     fun copyText() {
@@ -96,6 +225,20 @@ internal fun ChatMessageActions(message: Message, snapshot: ChatUiSnapshot, acti
                 copyLabel, Modifier.size(18.dp), tint = if (copied) colors.primary else subtleIconTint)
         }
         if (message.role == Role.ASSISTANT) io.github.bytejuno.thetacore.voice.ReadAloudAction(message)
+        if (message.role == Role.ASSISTANT && enabled && point != null) {
+            IconButton(
+                onClick = { actions.fork(point, null) },
+                interactionSource = regenSource,
+                modifier = Modifier.size(48.dp).hyperPressScale(true, regenSource),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_chat_refresh),
+                    contentDescription = strings.get(R.string.chat_controls_regenerate),
+                    modifier = Modifier.size(18.dp),
+                    tint = subtleIconTint,
+                )
+            }
+        }
         Box {
             IconButton(onClick = { menu = true }, interactionSource = moreSource,
                 modifier = Modifier.size(48.dp).hyperPressScale(true, moreSource)) {
@@ -103,24 +246,37 @@ internal fun ChatMessageActions(message: Message, snapshot: ChatUiSnapshot, acti
                     Modifier.size(18.dp), tint = subtleIconTint)
             }
             ThetaDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                if (message.role == Role.USER) DropdownMenuItem(text = { Text(copyLabel) }, enabled = text.isNotEmpty(),
-                    onClick = { menu = false; copyText() })
-                DropdownMenuItem(enabled = enabled, text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(strings.get(if (message.role == Role.USER) R.string.chat_controls_edit_resend else R.string.chat_controls_regenerate))
-                        if (!enabled && (snapshot.chat.active || snapshot.chat.forkBlocked || snapshot.chat.pending)) {
-                            Text(
-                                strings.get(if (snapshot.chat.active) R.string.chat_controls_wait_for_run else R.string.chat_controls_recovery_required),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.onSurfaceVariant,
-                            )
+                if (message.role == Role.USER) DropdownMenuItem(
+                    text = { Text(copyLabel) },
+                    enabled = text.isNotEmpty(),
+                    onClick = { menu = false; copyText() },
+                )
+                DropdownMenuItem(
+                    enabled = enabled,
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(strings.get(if (message.role == Role.USER) R.string.chat_controls_edit_resend else R.string.chat_controls_regenerate))
+                            if (!enabled && (snapshot.chat.active || snapshot.chat.forkBlocked || snapshot.chat.pending)) {
+                                Text(
+                                    strings.get(if (snapshot.chat.active) R.string.chat_controls_wait_for_run else R.string.chat_controls_recovery_required),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant,
+                                )
+                            }
                         }
-                    }
-                }, onClick = {
-                    menu = false
-                    if (message.role == Role.USER) onEdit?.invoke() else actions.fork(requireNotNull(point), null)
-                })
+                    },
+                    onClick = {
+                        menu = false
+                        if (message.role == Role.USER) onEdit?.invoke() else actions.fork(requireNotNull(point), null)
+                    },
+                )
             }
+        }
+        if (message.role == Role.ASSISTANT && showTurnStats && !snapshot.chat.active && snapshot.chat.usageStats.hasPerformanceStats) {
+            ChatTurnStatsPill(
+                stats = snapshot.chat.usageStats,
+                modifier = Modifier.padding(start = 2.dp),
+            )
         }
     }
 }
@@ -134,14 +290,21 @@ internal fun ChatResendEditor(message: Message, snapshot: ChatUiSnapshot, action
     var edited by remember(message) { mutableStateOf(messageCopyText(message)) }
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(strings.get(R.string.chat_controls_fork_hint), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-        ThetaTextField(edited, { if (it.length <= 32_000) edited = it }, Modifier.fillMaxWidth(),
+        ThetaTextField(
+            edited,
+            { if (it.length <= 32_000) edited = it },
+            Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
-            label = { Text(strings.get(R.string.chat_message)) }, maxLines = 8)
+            label = { Text(strings.get(R.string.chat_message)) },
+            maxLines = 8,
+        )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            ThetaTonalButton(enabled = enabled && (edited.isNotBlank() || message.parts.any { it is ContentPart.Media } ||
-                message.parts.filterIsInstance<ContentPart.Text>().any { documentMessageBlobIds(it.text).isNotEmpty() }),
+            ThetaTonalButton(
+                enabled = enabled && (edited.isNotBlank() || message.parts.any { it is ContentPart.Media } ||
+                    message.parts.filterIsInstance<ContentPart.Text>().any { documentMessageBlobIds(it.text).isNotEmpty() }),
                 cornerRadius = 12.dp,
-                onClick = { close(); actions.fork(requireNotNull(point), edited) }) {
+                onClick = { close(); actions.fork(requireNotNull(point), edited) },
+            ) {
                 Text(strings.get(R.string.chat_controls_fork_send))
             }
             TextButton(onClick = close) { Text(strings.get(R.string.chat_close)) }

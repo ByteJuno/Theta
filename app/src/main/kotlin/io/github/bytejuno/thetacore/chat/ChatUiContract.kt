@@ -25,6 +25,7 @@ internal data class ChatUiSnapshot(
     val composerActions: List<BoundComposerAction> = emptyList(),
     val recoveryMode: Boolean = false,
     val pluginNotice: String? = null,
+    val liveReasoning: String = "",
 )
 internal data class ChatDraftSnapshot(val text: String, val images: List<PendingUserImage>, val error: Int?,
     val documents: List<ComposerDocument> = emptyList(), val importing: Boolean = false)
@@ -79,4 +80,9 @@ internal data class ChatUiActions(
     val runSlashCommand: (SlashCommand, String) -> Unit = { _, _ -> },
     val sendDirectText: (String) -> Unit = {},
     val dismissPluginNotice: () -> Unit = {},
+    val steerQueue: () -> Unit = {},
+    val recallQueue: (() -> Unit)? = null,
+    val compactContext: () -> Unit = {},
+    val selectReasoningLevel: (String?) -> Unit = {},
+    val sendSuggestion: (String) -> Unit = {},
 )

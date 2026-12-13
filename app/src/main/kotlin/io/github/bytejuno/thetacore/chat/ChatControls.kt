@@ -103,6 +103,20 @@ internal class ChatControls(
         if (chatControlsBlocked(history(), host(), allowInterrupted = true)) hold(item) else dispatch(history(), item)
     }
 
+    /** Promote a queued message to interrupt the running turn and send immediately (or dispatch now if idle). */
+    fun steer(session: String, id: String) = operation {
+        val item = queued[session]?.takeIf { it.id == id } ?: return@operation
+        if (state.value.sessionId != session) return@operation
+        val runningExecution = executionOf(session)
+        if (runningExecution != null) {
+            queued[session] = item.copy(interrupt = true, held = false, executionId = runningExecution)
+            selected()
+            stopSession(session)
+        } else {
+            if (chatControlsBlocked(history(), host(), allowInterrupted = true)) hold(item) else dispatch(history(), item)
+        }
+    }
+
     suspend fun finished(session: String, execution: String, notice: Int, result: RunResult?, disk: SqliteRunHistory) {
         val item = queued[session] ?: return
         if (item.held || item.executionId != execution) { hold(item); return }
@@ -150,6 +164,17 @@ internal class ChatControls(
         select(fork.sessionId)
         start(history(), config, fork, null)
     }
+}
+
+private val QUEUE_WHITESPACE = Regex("\\s+")
+
+internal fun singleLineQueuePreview(text: String): String =
+    text.replace(QUEUE_WHITESPACE, " ").trim()
+
+internal fun mergeRecalledQueueText(queuedText: String, currentDraft: String): String = when {
+    queuedText.isBlank() -> currentDraft
+    currentDraft.isBlank() || currentDraft == queuedText -> queuedText
+    else -> "$queuedText\n$currentDraft"
 }
 
 internal fun chatControlsBlocked(disk: SqliteRunHistory, host: HostToolExecutionService,

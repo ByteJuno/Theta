@@ -33,9 +33,15 @@ internal fun openAiEventFlow(
     normalizeErrorParameter: (String) -> String = { it },
     decodeHttpError: (JsonObject?, Int?, Long?) -> ModelError = ::decodeError,
     requireAuthentication: Boolean = false,
-): Flow<ModelEvent> = flow {
+): Flow<ModelEvent> {
+    val activeSecret = java.util.concurrent.atomic.AtomicReference("")
+    return flow {
     val body = try { encode() } catch (error: IllegalArgumentException) {
-        emit(Events.failed(modelError(ModelErrorCode.INVALID_REQUEST, "Invalid model request or incompatible history")))
+        emit(Events.failed(modelError(
+            ModelErrorCode.INVALID_REQUEST,
+            "Invalid model request or incompatible history",
+            detail = sanitizeErrorDetail(error.message),
+        )))
         return@flow
     }
     val sse = SseDecoder()
@@ -50,13 +56,22 @@ internal fun openAiEventFlow(
     }
     val token = try { auth.accessToken() } catch (error: Exception) {
         if (error is CancellationException) currentCoroutineContext().ensureActive()
-        emit(Events.failed(modelError(ModelErrorCode.AUTH, "Provider credentials unavailable; re-enter the API key")))
+        emit(Events.failed(modelError(
+            ModelErrorCode.AUTH,
+            "Provider credentials unavailable; re-enter the API key",
+            detail = "Provider credentials unavailable; re-enter the API key",
+        )))
         return@flow
     }
+    activeSecret.set(token)
     // Empty credentials select no authentication. ApiKeyCredentials rejects empty keys;
     // other nonempty credentials must still be safe to put in a Bearer header.
     if (requireAuthentication && token.isEmpty() || token.isNotEmpty() && !validApiKey(token)) {
-        emit(Events.failed(modelError(ModelErrorCode.AUTH, "Provider credentials invalid; re-enter the API key")))
+        emit(Events.failed(modelError(
+            ModelErrorCode.AUTH,
+            "Provider credentials invalid; re-enter the API key",
+            detail = "Provider credentials invalid; re-enter the API key",
+        )))
         return@flow
     }
     var abandoned = false
@@ -91,8 +106,8 @@ internal fun openAiEventFlow(
     }
     val head = headers ?: throw ProtocolException("Missing HTTP headers")
     if (head.status !in 200..299) {
-        val root = runCatching { Json.parseToJsonElement(errorBody.toString("UTF-8")).jsonObject }.getOrNull()
-        pendingTerminal = Events.failed(decodeHttpError(root?.get("error") as? JsonObject, head.status, retryAfter(head.retryAfter)))
+        val errorObj = extractProviderErrorObject(errorBody.toString("UTF-8"))
+        pendingTerminal = Events.failed(decodeHttpError(errorObj, head.status, retryAfter(head.retryAfter)))
     } else if (!abandoned) {
         sse.endOfInput(); decoder.endOfInput()
     }
@@ -100,25 +115,25 @@ internal fun openAiEventFlow(
     // Servers may echo Authorization in error.param as well as message/body. Never journal it.
     if (terminal is ModelEvent.Failed) {
         val error = terminal.error
+        val secrets = if (token.isEmpty()) emptyList() else listOf(token)
         // Check the original wire value before normalization as well as the canonical value.
         // Otherwise a credential equal to an alias could bypass the existing redaction check.
         val param = error.param?.takeIf { token.isEmpty() || !it.contains(token) }
             ?.let(normalizeErrorParameter)?.takeIf {
                 it in SAFE_ERROR_PARAMETERS && (token.isEmpty() || !it.contains(token))
             }
+        val detail = sanitizeErrorDetail(error.detail, secrets)
         emit(Events.failed(modelError(error.code, "Model request failed", error.httpStatus,
-            error.retryAfterMs, param)))
+            error.retryAfterMs, param, detail)))
     } else emit(terminal)
 }.catch { error ->
     // Only the collector's own cancellation stays silent; an adapter's internal one is a failure.
     if (error is CancellationException) currentCoroutineContext().ensureActive()
     if (error !is Exception) throw error
-    val code = when (error) {
-        is IllegalArgumentException, is java.nio.charset.CharacterCodingException -> ModelErrorCode.PROTOCOL
-        is java.io.IOException -> ModelErrorCode.NETWORK
-        else -> ModelErrorCode.UNKNOWN
-    }
-    emit(Events.failed(modelError(code, if (error is ProtocolException) error.message ?: "Protocol error" else "Model request failed")))
+    val secret = activeSecret.get().orEmpty()
+    val classified = classifyTransportException(error, if (secret.isEmpty()) emptyList() else listOf(secret))
+    emit(Events.failed(modelError(classified.code, classified.message, detail = classified.detail)))
+}
 }
 
 private fun retryAfter(value: String?): Long? {

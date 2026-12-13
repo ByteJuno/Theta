@@ -19,8 +19,14 @@ internal class ChatSessionRun(
     var job: Job? = null
     var timelineTiming = TimelineTiming(runId, timelineNowMillis())
     val stream = ChatRunStream()
+    val turnStartedAtMs: Long = timelineNowMillis()
+    @Volatile var requestStartedAtMs: Long = turnStartedAtMs
+    @Volatile var firstTokenAtMs: Long? = null
+    val turnOutputTokens = java.util.concurrent.atomic.AtomicLong(0L)
+    @Volatile var lastModelFailure: ChatFailureDetail? = null
 
     fun previewText(): String = stream.previewText()
+    fun liveReasoningText(): String = stream.liveReasoningText()
     fun presence(fallback: ChatTaskPresence): ChatTaskPresence = scheduled?.presence ?: fallback
     suspend fun prompts(fallback: suspend () -> ChatPromptSnapshot): ChatPromptSnapshot =
         scheduled?.prompts ?: fallback()

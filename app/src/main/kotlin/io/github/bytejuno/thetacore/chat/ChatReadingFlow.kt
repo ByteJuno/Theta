@@ -44,17 +44,19 @@ import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 
 private const val STREAM_ITEM_KEY = -13
+private const val THINKING_ITEM_KEY = -23
 
 @Composable
 internal fun ColumnScope.ChatReadingFlow(snapshot: ChatUiSnapshot, actions: ChatUiActions,
     entryFeedback: (@Composable () -> Unit)? = null,
-    listModifier: Modifier = Modifier, chromePadding: PaddingValues = PaddingValues()) {
+    listModifier: Modifier = Modifier, chromePadding: PaddingValues = PaddingValues(),
+    compact: Boolean = false) {
     val identity = readingMotionIdentity(snapshot)
     val style = LocalThetaThemeTokens.current.uiStyle
     AnimatedContent(snapshot, modifier = Modifier.weight(1f).fillMaxWidth(),
         contentKey = ::readingMotionIdentity, transitionSpec = { thetaSessionCrossfade(style) }) { page ->
         ThetaMotionTarget(readingMotionIdentity(page) == identity, Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize()) { ChatReadingTimeline(page, actions, entryFeedback, listModifier, chromePadding) }
+            Column(Modifier.fillMaxSize()) { ChatReadingTimeline(page, actions, entryFeedback, listModifier, chromePadding, compact) }
         }
     }
 }
@@ -64,7 +66,7 @@ internal fun readingMotionIdentity(snapshot: ChatUiSnapshot) = snapshot.chat.ses
 
 @Composable
 private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: ChatUiActions,
-    entryFeedback: (@Composable () -> Unit)?, listModifier: Modifier, chromePadding: PaddingValues) {
+    entryFeedback: (@Composable () -> Unit)?, listModifier: Modifier, chromePadding: PaddingValues, compact: Boolean) {
     val strings = uiStrings()
     val state = snapshot.chat
     val pageActive = LocalThetaPageActive.current
@@ -96,7 +98,15 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
         buildConversationTurns(state.messages, state.messageOffset)
     }
     val stream = snapshot.stream
+    val liveReasoning = snapshot.liveReasoning
     val listState = rememberLazyListState()
+    val latestAssistantEntryIndex = remember(timelineEntries, state.messages) {
+        timelineEntries.indexOfLast { entry ->
+            entry is ReadingTimelineEntry.Single &&
+                state.messages[entry.messageIndex].role == Role.ASSISTANT &&
+                state.messages[entry.messageIndex].parts.any(ContentPart::isVisibleReplyContent)
+        }
+    }
 
     var initialScrollDone by remember(state.sessionId) { mutableStateOf(false) }
     val tail = remember(state.sessionId) { ChatTailAnchor() }
@@ -111,7 +121,7 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
             .collect { atRest -> if (atRest) tail.following = true }
     }
     LaunchedEffect(tail, historyEnd, state.showingOlder, state.loading, pageActive,
-        state.active, state.error, snapshot.draft.error, state.pending, stream.isNotEmpty()) {
+        state.active, state.error, snapshot.draft.error, state.pending, stream.isNotEmpty(), liveReasoning.isNotBlank()) {
         if (!pageActive || state.loading || state.showingOlder) return@LaunchedEffect
         if (appendedUserTurn(previousEnd, state)) tail.following = true
         previousEnd = historyEnd
@@ -122,12 +132,13 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
 
     // Markdown is parsed asynchronously. Follow *measured* height changes, not every
     // token, including the case where the list count stays constant for a long reply.
-    LaunchedEffect(listState, tail, pageActive, state.showingOlder, stream.isNotEmpty()) {
-        if (!pageActive || state.showingOlder || stream.isEmpty()) return@LaunchedEffect
+    LaunchedEffect(listState, tail, pageActive, state.showingOlder, stream.isNotEmpty(), liveReasoning.isNotBlank()) {
+        if (!pageActive || state.showingOlder || (stream.isEmpty() && liveReasoning.isBlank())) return@LaunchedEffect
         snapshotFlow {
             val info = listState.layoutInfo
+            val targetKey = if (stream.isNotEmpty()) STREAM_ITEM_KEY else THINKING_ITEM_KEY
             if (tail.following && !listState.isScrollInProgress && listState.canScrollForward)
-                info.visibleItemsInfo.firstOrNull { it.key == STREAM_ITEM_KEY }?.size
+                info.visibleItemsInfo.firstOrNull { it.key == targetKey }?.size
             else null
         }.collect { measured ->
             if (measured != null && tail.following && !listState.isScrollInProgress) listState.revealChatTail()
@@ -217,7 +228,7 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     // Center in a tall viewport, but let the entire welcome page scroll in a short one.
                     Spacer(Modifier.fillParentMaxHeight(0.85f))
-                    ChatWelcome(snapshot.models.catalog.bindings.activeChatModelRef == null, actions)
+                    ChatWelcome(snapshot.models.catalog.bindings.activeChatModelRef == null, actions, compact = compact)
                 }
             }
             itemsIndexed(
@@ -246,6 +257,7 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
                             actions,
                             showAssistantLabel = previousRole != Role.ASSISTANT,
                             hideIntermediateReasoning = qaOnly,
+                            isLatestAssistant = position == latestAssistantEntryIndex,
                         )
                         is ReadingTimelineEntry.CompletedToolGroup -> CompletedToolGroupRow(
                             entry = entry,
@@ -267,13 +279,30 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
             if (!state.active && (state.journal.isNotEmpty() || state.olderJournal != null)) item(key = -11) {
                 ChatReplyArchiveCard(state, actions)
             }
-            if (!state.active && !state.pending && (state.checkpoint != null || state.reconciliation != null ||
-                    state.result?.state in setOf(RunState.PAUSED, RunState.FAILED))) item(key = -12) {
+            val showUnifiedErrorCard = !state.active && !state.pending && (
+                state.checkpoint != null ||
+                    state.reconciliation != null ||
+                    state.result?.state in setOf(RunState.PAUSED, RunState.FAILED) ||
+                    state.error != null
+                )
+            if (showUnifiedErrorCard) item(key = -12) {
                 var picking by remember(state.sessionId) { mutableStateOf(false) }
                 if (picking) ChatModelSheet(snapshot, actions) { picking = false }
-                ChatRecoveryCard(state, switchModel = { picking = true }) { token, action, window, confirmed ->
+                ChatRecoveryCard(
+                    state = state,
+                    switchModel = { picking = true },
+                    openProviders = actions.providers,
+                    onCompact = actions.compactContext,
+                ) { token, action, window, confirmed ->
                     actions.recover(token, action, window, confirmed)
                 }
+            }
+            if (state.active && liveReasoning.isNotBlank() && stream.isEmpty()) item(key = THINKING_ITEM_KEY) {
+                ChatThinkingTail(
+                    reasoningText = liveReasoning,
+                    modelLabel = snapshot.models.catalog.model(snapshot.models.catalog.bindings.activeChatModelRef)?.label,
+                    showAssistantLabel = visibleIndices.lastOrNull()?.let { state.messages[it].role } != Role.ASSISTANT,
+                )
             }
             if (stream.isNotEmpty()) item(key = STREAM_ITEM_KEY) {
                 if (visibleIndices.lastOrNull()?.let { state.messages[it].role } != Role.ASSISTANT) ChatAssistantLabel(snapshot.models.catalog.model(snapshot.models.catalog.bindings.activeChatModelRef)?.label)
@@ -281,19 +310,20 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
             }
             if (!state.active && state.scheduledRecoveries.isNotEmpty()) item(key = -14) { ScheduledRecoveryCards(state, actions.resolve) }
             state.reasoningAdjustment?.let { adjustment -> item(key = -15) { ChatReasoningNotice(adjustment) } }
-            if (state.notice != null || chatDiagnostic(state) != null) item(key = -16) {
+            val visibleNotice = state.notice?.takeUnless { n ->
+                showUnifiedErrorCard && n in setOf(R.string.chat_model_failed, R.string.chat_paused)
+            }
+            if (visibleNotice != null || (!showUnifiedErrorCard && chatDiagnostic(state) != null)) item(key = -16) {
                 Column {
-                    state.notice?.let { TimelineNotice(strings.get(it)) }
-                    ChatDiagnostics(state)
+                    visibleNotice?.let { TimelineNotice(strings.get(it)) }
+                    if (!showUnifiedErrorCard) ChatDiagnostics(state)
                 }
             }
             if (entryFeedback != null) item(key = -17) { entryFeedback() }
-            chatRunIndicatorLabel(state)?.let { label -> item(key = -18) { ChatRunIndicator(label) } }
-            state.error?.let { error -> item(key = -19) { TimelineNotice(strings.get(error), error = true) } }
-            if (state.pending && !state.active && state.records.values.none { it.pending != null }) item(key = -20) {
-                if (state.pendingUnattended) TimelineNotice(strings.get(R.string.automation_pending_session))
-                else TextButton(onClick = { actions.continueSavedStep() }) { Text(strings.get(R.string.chat_finish_saved)) }
+            chatRunIndicatorLabel(state)?.takeUnless { state.active && (liveReasoning.isNotBlank() || stream.isNotEmpty()) }?.let { label ->
+                item(key = -18) { ChatRunIndicator(label) }
             }
+            if (!showUnifiedErrorCard) state.error?.let { error -> item(key = -19) { TimelineNotice(strings.get(error), error = true) } }
             snapshot.draft.error?.let { error -> item(key = -21) {
                 TimelineNotice(if (error == R.string.chat_image_limit) strings.get(error, MAX_USER_IMAGES_PER_MESSAGE) else strings.get(error), error = true)
             } }

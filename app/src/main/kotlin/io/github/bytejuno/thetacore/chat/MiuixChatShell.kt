@@ -39,7 +39,8 @@ internal fun MiuixChatShell(snapshot: ChatUiSnapshot, actions: ChatUiActions, au
                         ChatReadingFlow(snapshot, actions,
                             listModifier = Modifier.hazeSource(hazeState),
                             chromePadding = PaddingValues(top = with(density) { topHeight.toDp() },
-                                bottom = with(density) { bottomHeight.toDp() }, start = 16.dp, end = 16.dp))
+                                bottom = with(density) { bottomHeight.toDp() }, start = 16.dp, end = 16.dp),
+                            compact = compact)
                     }
                     Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().onSizeChanged { topHeight = it.height }
                         .chatHazeEffect(hazeState, tokens.canvas, topFade = true)

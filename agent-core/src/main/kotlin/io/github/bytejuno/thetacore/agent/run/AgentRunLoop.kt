@@ -160,7 +160,9 @@ class AgentRunLoop(
             // Once newer input makes it unselectable (no readmission/continuation can match),
             // it must not lock the session; the ordinary run rechecks budget and compatibility.
             val superseded = !saved.serverUnresolved && saved.sourceRevision < source.revision &&
-                (saved.kind == "CONTINUATION" || saved.kind == "PAUSED" && saved.pauseClass == "BUDGET")
+                (saved.kind == "CONTINUATION" ||
+                    (saved.kind == "PAUSED" && (saved.pauseClass == "BUDGET" ||
+                        (contextPolicy?.supersedeStaleReview == true && saved.pauseClass == "REVIEW"))))
             if (!selected && !localWaitResolved && !reconciled && !superseded) {
                 persistedPause = "Persisted checkpoint requires explicit continuation or user review: ${saved.id}"
                 return
@@ -651,9 +653,17 @@ class AgentRunLoop(
             // A wire estimator may reject incompatible history too (for example native
             // tool input that the ledger rejected). Preserve it via the checkpoint path
             // before asking the provider to serialize it for budget estimation.
-            if (!compatible(target, request)) return pauseContext(view, "Replay incompatible; checkpoint required")
-            val estimate = budget.tokens(request)
-            val capacity = budget.limit(request.model)
+            val effectiveRequest = if (compatible(target, request)) {
+                request
+            } else if (contextPolicy?.dropIncompatibleReasoning == true) {
+                val stripped = stripIncompatibleReasoning(target, request)
+                if (stripped != null && compatible(target, stripped)) stripped
+                else return pauseContext(view, "Replay incompatible; checkpoint required")
+            } else {
+                return pauseContext(view, "Replay incompatible; checkpoint required")
+            }
+            val estimate = budget.tokens(effectiveRequest)
+            val capacity = budget.limit(effectiveRequest.model)
             if (estimate != null && capacity != null && estimate > capacity) {
                 pressure = "context"
                 if (!irreducible(view) && compactForBudget(view)) continue
@@ -673,13 +683,13 @@ class AgentRunLoop(
                 if (!irreducible(view) && proactiveCompact(view)) continue
             }
             pressure = "other"
-            if (!mediaSupported(target, request)) return result(RunState.FAILED, "Image input disabled for active model")
+            if (!mediaSupported(target, effectiveRequest)) return result(RunState.FAILED, "Image input disabled for active model")
             // PAUSED confirms an open server loop even if the request was initially
             // classified as generation-only. Its continuation must not be retried blindly.
             val mode = if (serverLoopOpen) ModelExecutionMode.MAY_EXECUTE_SERVER_TOOLS
-                else target.provider.resolveExecutionMode(request) // freeze BEFORE submission, including extraBody
-            val admittedToolNames = target.provider.toolNamesForExecution(request).toSet()
-            val reducer = ModelEventReducer(target.id, request.requestId)
+                else target.provider.resolveExecutionMode(effectiveRequest) // freeze BEFORE submission, including extraBody
+            val admittedToolNames = target.provider.toolNamesForExecution(effectiveRequest).toSet()
+            val reducer = ModelEventReducer(target.id, effectiveRequest.requestId)
             beforeModelSubmit()
             currentCoroutineContext().ensureActive()
             if (admissionPending) (history as? SqliteRunHistory)?.let { disk ->
@@ -689,24 +699,24 @@ class AgentRunLoop(
                 disk.saveCheckpoint(reserved.copy(pauseClass = "ADMITTED",
                     reason = "Admitted request awaiting durable response"))
             }
-            journal.submitted(request.requestId, target.id, mode)
+            journal.submitted(effectiveRequest.requestId, target.id, mode)
             var cancelled = false
             confirmedGenerationResponse = false
             val evidence = ResponseEvidence()
             try {
                 // Wrap creation as well as collection: synchronous chat() failures obey 2.8 too.
-                evidence.observe(flow { emitAll(target.provider.chat(request, target.credentials)) })
-                    .validated(target.id, request.requestId, timeouts).collect {
+                evidence.observe(flow { emitAll(target.provider.chat(effectiveRequest, target.credentials)) })
+                    .validated(target.id, effectiveRequest.requestId, timeouts).collect {
                         reducer.accept(it)
                         if (it is ModelEvent.TextDelta || it is ModelEvent.ReasoningDelta || it is ModelEvent.ToolCallStart ||
                             it is ModelEvent.PartEnd && it.replay != null) reasoningOutputObserved = true
-                        onEvent(request.requestId, it)
+                        onEvent(effectiveRequest.requestId, it)
                     }
             } catch (e: CancellationException) {
                 cancelled = true
                 throw e
             } finally {
-                journal.finished(ModelAttempt(request.requestId, target.id, mode, reducer.assistantMessage(),
+                journal.finished(ModelAttempt(effectiveRequest.requestId, target.id, mode, reducer.assistantMessage(),
                     reducer.terminal, reducer.usage, cancelled, reducer.historyDisposition()))
             }
             val terminal = reducer.terminal!!
@@ -716,7 +726,7 @@ class AgentRunLoop(
             if (terminal is ModelEvent.Failed) {
                 val transient = terminal.error.code in setOf(ModelErrorCode.OVERLOADED, ModelErrorCode.SERVER,
                     ModelErrorCode.NETWORK, ModelErrorCode.TIMEOUT)
-                val endpoint = target.id to request.model
+                val endpoint = target.id to effectiveRequest.model
                 // 2.8 removes "this parameter" once, so each rejected parameter has its own attempt.
                 val key = if (terminal.error.code == ModelErrorCode.UNSUPPORTED_PARAMETER)
                     "${terminal.error.code}:${terminal.error.param}" else terminal.error.code.name
@@ -728,16 +738,16 @@ class AgentRunLoop(
                 }
                 // Summary reservations consume the task budget, but are not new assistant turns.
                 // Inherited steps remain conservative evidence of a previously started run.
-                if (canRemoveReasoning(request, terminal.error, mode, steps - summarySteps, reducer.assistantMessage(),
+                if (canRemoveReasoning(effectiveRequest, terminal.error, mode, steps - summarySteps, reducer.assistantMessage(),
                         confirmedGenerationResponse, reasoningRemoved || reasoningOutputObserved) && retries < limits.maxRetries) {
-                    reasoningCapabilities.unsupported(target, request)
+                    reasoningCapabilities.unsupported(target, effectiveRequest)
                     config = copyRequest(object : ChatRequest by config { override val reasoningLevel: String? = null }, emptyList())
                     reasoningRemoved = true; retries++; causes[key] = n + 1
                     persistAccounting()
                     continue
                 }
                 if (terminal.error.code == ModelErrorCode.UNSUPPORTED_PARAMETER && terminal.error.param == "cache_control" &&
-                    !cacheDisabled && request.messages.any { it.cacheBreakpoint } && retries < limits.maxRetries) {
+                    !cacheDisabled && effectiveRequest.messages.any { it.cacheBreakpoint } && retries < limits.maxRetries) {
                     cacheDisabled = true; retries++
                     persistAccounting()
                     continue
@@ -747,7 +757,7 @@ class AgentRunLoop(
                     causes[key] = n + 1
                     continue
                 }
-                if (recover(decision, terminal.error, request)) {
+                if (recover(decision, terminal.error, effectiveRequest)) {
                     if (transient) transientCauses[endpoint] = n + 1 else causes[key] = n + 1
                     continue
                 }
@@ -770,7 +780,7 @@ class AgentRunLoop(
             val disposition = reducer.historyDisposition()
             if (finish.reason == FinishReason.REFUSAL || finish.reason == FinishReason.CONTENT_FILTER) {
                 val n = causes.getOrDefault("refusal", 0)
-                if (n == 0 && recover(RecoveryDecision(RecoveryAction.FALLBACK), null, request)) {
+                if (n == 0 && recover(RecoveryDecision(RecoveryAction.FALLBACK), null, effectiveRequest)) {
                     causes["refusal"] = 1; continue
                 }
                 if (checkpointRequired) return pauseContext(view, "Replay incompatible; checkpoint required")
@@ -778,7 +788,7 @@ class AgentRunLoop(
             }
             if (finish.reason in setOf(FinishReason.STOP, FinishReason.OTHER, FinishReason.TOOL_CALLS) && disposition == HistoryDisposition.DISCARD) {
                 val n = causes.getOrDefault("empty", 0)
-                if (n == 0 && recover(RecoveryDecision(RecoveryAction.RETRY), null, request)) {
+                if (n == 0 && recover(RecoveryDecision(RecoveryAction.RETRY), null, effectiveRequest)) {
                     causes["empty"] = 1; continue
                 }
                 return result(RunState.FAILED, "Empty model response")
@@ -787,7 +797,7 @@ class AgentRunLoop(
             if (truncated && disposition == HistoryDisposition.DISCARD) {
                 val n = causes.getOrDefault("length", 0)
                 if (finish.reason == FinishReason.LENGTH && n == 0 &&
-                    recover(RecoveryDecision(RecoveryAction.INCREASE_OUTPUT), null, request)) {
+                    recover(RecoveryDecision(RecoveryAction.INCREASE_OUTPUT), null, effectiveRequest)) {
                     causes["length"] = 1; continue
                 }
                 if (finish.reason == FinishReason.CONTEXT_EXCEEDED) {
@@ -808,7 +818,7 @@ class AgentRunLoop(
             if (!finalAnswer) persistAccounting()
             val duplicate = false
             val execute = !truncated && !duplicate && reducer.toolCandidates().isNotEmpty()
-            val step = request.requestId
+            val step = effectiveRequest.requestId
             var executionFailure: Exception? = null
             if (calls.isNotEmpty()) {
                 // Validate the whole batch before intent or registration, including with memory
@@ -910,6 +920,51 @@ class AgentRunLoop(
 
     private suspend fun compatible(target: ModelTarget, request: ChatRequest): Boolean =
         target.provider.resolveReplayCompatibility(request.messages, request.model)
+
+    /**
+     * Request-view-only helper for cross-model switching: removes foreign/incompatible Reasoning parts
+     * (and non-replayable Gemini-style text/tool replay metadata) while preserving every Text, Media,
+     * and paired ToolCall/ToolResult untouched. Original SQLite history is never modified.
+     */
+    private fun stripIncompatibleReasoning(target: ModelTarget, request: ChatRequest): ChatRequest? {
+        var changed = false
+        val cleaned = buildList {
+            for (msg in request.messages) {
+                if (target.provider.canReplayMessage(msg, request.model)) {
+                    add(msg)
+                    continue
+                }
+                val keptParts = msg.parts.mapNotNull { part ->
+                    when {
+                        part is ContentPart.Reasoning -> {
+                            if (part.replay != null && target.provider.canReplay(part.replay!!, request.model)) part
+                            else {
+                                changed = true
+                                null
+                            }
+                        }
+                        part.replay != null && !target.provider.canReplay(part.replay!!, request.model) -> {
+                            changed = true
+                            when (part) {
+                                is ContentPart.Text -> textPart(part.text)
+                                is ContentPart.ToolCall -> toolCallPart(part.binding, part.name, part.argsJson)
+                                is ContentPart.Media -> mediaPart(part.kind, part.blob)
+                                else -> part
+                            }
+                        }
+                        else -> part
+                    }
+                }
+                if (keptParts.isNotEmpty()) {
+                    add(message(msg.role, *keptParts.toTypedArray(), cacheBreakpoint = msg.cacheBreakpoint))
+                } else {
+                    changed = true
+                }
+            }
+        }
+        if (!changed || cleaned.isEmpty()) return null
+        return copyRequest(request, cleaned, requestId = request.requestId)
+    }
 
     private fun hasUnsupportedMedia(target: ModelTarget, model: String, messages: List<Message>): Boolean =
         messages.any { m ->

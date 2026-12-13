@@ -69,6 +69,25 @@ internal fun ChatComposerContent(
     val send = available.send
     var attachments by remember { mutableStateOf(false) }
 
+    val activeRef = snapshot.models.catalog.bindings.activeChatModelRef
+    val activeProvider = snapshot.models.catalog.providers.firstOrNull { it.connection.providerId == activeRef?.providerId }
+    val activeModel = activeProvider?.models?.firstOrNull { it.modelId == activeRef?.modelId }
+    val effectiveWindow = state.contextWindowTokens ?: activeModel?.contextWindow?.toLong()
+    val reasoningChoices = remember(activeProvider?.connection?.protocol, activeModel?.modelId, activeModel?.reasoningLevels, activeModel?.parameters?.reasoningLevel) {
+        if (activeProvider == null || activeModel == null || activeProvider.connection.protocol == io.github.bytejuno.thetacore.chat.PLUGIN_PROTOCOL_TAG) {
+            emptyList()
+        } else {
+            availableReasoningChoices(
+                protocol = activeProvider.connection.protocol,
+                modelId = activeModel.modelId,
+                configured = activeModel.reasoningLevels,
+                currentLevel = activeModel.parameters.reasoningLevel,
+            )
+        }
+    }
+    val showPendingBar = state.pending && !state.active && state.records.values.none { it.pending != null }
+    val showUnattendedBar = !showPendingBar && !state.active && state.recovery?.identity?.unattended == true
+
     val attachmentControl: @Composable () -> Unit = {
         val attachSource = remember { MutableInteractionSource() }
         Box {
@@ -182,6 +201,63 @@ internal fun ChatComposerContent(
                 }
             }
             ChatRunningSendActions(snapshot, actions, available.edit)
+            if (showPendingBar) {
+                ComposerPanel(
+                    corner = 14.dp,
+                    color = colors.secondaryContainer.copy(alpha = 0.72f),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = strings.get(
+                                if (state.pendingUnattended) R.string.chat_unattended_banner
+                                else R.string.chat_pending_step_banner,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSecondaryContainer,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (state.pendingUnattended) {
+                            ThetaTonalButton(onClick = actions.newSession, cornerRadius = 10.dp) {
+                                Text(strings.get(R.string.chat_unattended_new_chat))
+                            }
+                        } else {
+                            ThetaTonalButton(onClick = actions.continueSavedStep, cornerRadius = 10.dp) {
+                                Text(strings.get(R.string.chat_finish_saved))
+                            }
+                            TextButton(onClick = actions.stop) {
+                                Text(strings.get(R.string.chat_pending_step_stop))
+                            }
+                        }
+                    }
+                }
+            } else if (showUnattendedBar) {
+                ComposerPanel(
+                    corner = 14.dp,
+                    color = colors.surfaceContainerHighest.copy(alpha = 0.72f),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = strings.get(R.string.chat_unattended_banner),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        ThetaTonalButton(onClick = actions.newSession, cornerRadius = 10.dp) {
+                            Text(strings.get(R.string.chat_unattended_new_chat))
+                        }
+                    }
+                }
+            }
             val dictation = key(state.sessionId, edit, state.acceptedMessages) {
                 io.github.bytejuno.thetacore.voice.rememberDictation(actions.appendSpeech)
             }
@@ -320,7 +396,7 @@ internal fun ChatComposerContent(
                     cursorBrush = SolidColor(colors.primary),
                     textStyle = inputStyle.copy(color = colors.onSurface),
                     minLines = 1,
-                    maxLines = if (compact) 2 else 5,
+                    maxLines = if (compact) 2 else 6,
                     decorationBox = { innerTextField ->
                         Box(Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                             contentAlignment = Alignment.CenterStart) {
@@ -369,8 +445,28 @@ internal fun ChatComposerContent(
                                 Icon(painterResource(R.drawable.ic_chat_slash), strings.get(R.string.chat_shell_commands), Modifier.size(20.dp))
                             }
                         }
+                        if (!compact && !stop && reasoningChoices.size > 1) {
+                            ChatThinkingEffortChip(
+                                currentLevel = activeModel?.parameters?.reasoningLevel,
+                                choices = reasoningChoices,
+                                enabled = edit && !snapshot.models.saving,
+                                onSelect = actions.selectReasoningLevel,
+                            )
+                        }
                         if (!compact && !stop) ChatComposerMode(snapshot.approval.mode, actions.approvalSettings,
                             Modifier.widthIn(max = 140.dp), compact = true)
+                    }
+                    val effectiveStats = if (state.usageStats.lastInputTokens == null && state.lastInputTokens != null) {
+                        state.usageStats.copy(lastInputTokens = state.lastInputTokens)
+                    } else state.usageStats
+                    if (!compact && state.messages.isNotEmpty() && (effectiveStats.hasTokenUsage || effectiveWindow != null || state.compacting)) {
+                        ChatContextUsageButton(
+                            stats = effectiveStats,
+                            contextWindow = effectiveWindow,
+                            compacting = state.compacting,
+                            canCompact = !state.active && !state.pending && !state.loading && state.messages.size >= 2,
+                            onCompact = actions.compactContext,
+                        )
                     }
                     key(dictation) { io.github.bytejuno.thetacore.voice.MicrophoneButton(dictation, edit && state.sessionId != null) }
                     sendControl()

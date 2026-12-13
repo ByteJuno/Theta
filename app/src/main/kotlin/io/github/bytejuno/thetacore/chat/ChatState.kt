@@ -53,4 +53,7 @@ internal data class ChatState(
     val activeSessionIds: Set<String> = emptySet(),
     val activeExecutionIds: Map<String, String> = emptyMap(),
     val timelineTiming: TimelineTiming? = null,
+    val failureDetail: ChatFailureDetail? = null,
+    val usageStats: ChatUsageStats = ChatUsageStats(),
+    val compacting: Boolean = false,
 )

@@ -60,12 +60,15 @@ internal fun geminiError(error: JsonObject?, status: Int?, retryAfter: Long?): M
         thinking -> ModelErrorCode.UNSUPPORTED_PARAMETER
         http == 400 && Regex("(?i)(input token|context|input length).*(exceed|too long)").containsMatchIn(message) -> ModelErrorCode.CONTEXT_TOO_LONG
         http == 401 || http == 403 -> ModelErrorCode.AUTH
+        http == 402 -> ModelErrorCode.QUOTA
         http == 404 -> ModelErrorCode.MODEL_NOT_FOUND
+        http == 408 || http == 504 -> ModelErrorCode.TIMEOUT
         http == 429 -> ModelErrorCode.RATE_LIMIT
         http == 503 -> ModelErrorCode.OVERLOADED
         http in 500..599 -> ModelErrorCode.SERVER
         http in 400..499 -> ModelErrorCode.INVALID_REQUEST
         else -> ModelErrorCode.UNKNOWN
     }
-    return modelError(code, "Model request failed", http, retryAfter, if (thinking) "thinkingConfig" else null)
+    val detail = composeProviderErrorDetail(error, http)
+    return modelError(code, "Model request failed", http, retryAfter, if (thinking) "thinkingConfig" else null, detail)
 }

@@ -1,0 +1,293 @@
+package io.github.bytejuno.thetacore.chat
+
+import android.app.Application
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.agent.ledger.*
+import io.github.bytejuno.thetacore.agent.protocol.*
+import io.github.bytejuno.thetacore.agent.provider.openai.OpenAiParameters
+import io.github.bytejuno.thetacore.agent.run.*
+import io.github.bytejuno.thetacore.provider.*
+import io.github.bytejuno.thetacore.ui.theme.ThetaTheme
+import io.github.bytejuno.thetacore.ui.theme.UiStyle
+import io.github.bytejuno.thetacore.ui.theme.themePreferenceStore
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [33], qualifiers = "en-w400dp-h900dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.LEGACY)
+class ChatEtaRedesignTest {
+    @get:Rule val rule = createEmptyComposeRule()
+
+    private fun actions() = ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
+        { _, _, _ -> }, { _, _, _ -> }, { _, _, _, _ -> }, { _, _, _ -> }, { _, _ -> null }, { _, _ -> null })
+
+    private fun withActivity(style: UiStyle = UiStyle.MATERIAL3, block: (ComponentActivity, ComposeView) -> Unit) {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            runBlocking { themePreferenceStore(activity).setUiStyle(style) }
+            val view = ComposeView(activity)
+            activity.setContentView(view)
+            block(activity, view)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test fun unifiedErrorCardSurfacesSpecificCauseBadgeDetailAndCopy() = withActivity(UiStyle.MATERIAL3) { activity, view ->
+        val identity = RunIdentity("chain", "s", "run")
+        val token = ChatRecoveryToken(identity, 1, null, null, ChatTaskContext("chain", "goal", 0, null, null))
+        val detail = ChatFailureDetail(
+            code = ModelErrorCode.AUTH,
+            httpStatus = 401,
+            detail = "authentication_error: Invalid API key provided",
+        )
+        val state = ChatState(
+            loading = false,
+            sessionId = "s",
+            recovery = token,
+            result = RunResult(RunState.FAILED, "Model error: AUTH", 1, 0),
+            failureDetail = detail,
+        )
+        var switched = 0
+        var openedProviders = 0
+        view.setContent {
+            ThetaTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    ChatRecoveryCard(
+                        state = state,
+                        switchModel = { switched++ },
+                        openProviders = { openedProviders++ },
+                    ) { _, _, _, _ -> }
+                }
+            }
+        }
+        rule.onNodeWithText(activity.getString(R.string.chat_err_auth)).assertIsDisplayed()
+        rule.onNodeWithText("HTTP 401 · AUTH").assertIsDisplayed()
+        rule.onNodeWithText("authentication_error: Invalid API key provided").assertIsDisplayed()
+        rule.onNodeWithText(activity.getString(R.string.chat_err_switch_model)).assertIsDisplayed().performClick()
+        rule.onNodeWithText(activity.getString(R.string.chat_err_open_providers)).assertIsDisplayed().performClick()
+        rule.onNodeWithText(activity.getString(R.string.chat_err_copy)).assertIsDisplayed().performClick()
+        rule.onNodeWithText(activity.getString(R.string.chat_err_copied)).assertIsDisplayed()
+        rule.runOnIdle {
+            assertEquals(1, switched)
+            assertEquals(1, openedProviders)
+            val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            val copied = clipboard.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+            assertTrue(copied.contains("HTTP 401 · AUTH"))
+            assertTrue(copied.contains("Invalid API key provided"))
+        }
+    }
+
+    @Test fun liveThinkingTailRendersAndTogglesExpansion() = withActivity(UiStyle.HYPER) { activity, view ->
+        val longThought = (1..10).joinToString("\n") { "Step $it reasoning detail" }
+        view.setContent {
+            ThetaTheme {
+                Column {
+                    ChatThinkingTail(
+                        reasoningText = longThought,
+                        modelLabel = "DeepSeek-R1",
+                        showAssistantLabel = true,
+                    )
+                }
+            }
+        }
+        rule.onNodeWithText(activity.getString(R.string.chat_thinking_live)).assertIsDisplayed()
+        rule.onNodeWithText(activity.getString(R.string.chat_thinking_tap_expand)).assertIsDisplayed().performClick()
+        rule.onNodeWithText(activity.getString(R.string.chat_thinking_tap_expand)).assertDoesNotExist()
+    }
+
+    @Test fun welcomeSuggestionsAndComposerControlsWorkInBothShells() = withActivity(UiStyle.MATERIAL3) { activity, view ->
+        val model = EnabledModel(
+            modelId = "o3-mini",
+            reasoningLevels = listOf("low", "medium", "high"),
+            parameters = OpenAiParameters(reasoningLevel = "medium"),
+            contextWindow = 128_000,
+        )
+        val catalog = ProviderCatalog(
+            listOf(ConfiguredProvider(ProviderConnection("p", "OpenAI", "https://example.invalid", protocol = "openai-responses"), listOf(model))),
+            ModelBindings(ModelRef("p", "o3-mini")),
+        )
+        var pickedSuggestion: String? = null
+        var selectedLevel: String? = "unset"
+        var compacted = 0
+        var chatState by mutableStateOf(
+            ChatState(
+                loading = false,
+                sessionId = "s",
+                messages = emptyList(),
+                usageStats = ChatUsageStats(
+                    lastInputTokens = 16_000L,
+                    lastOutputTokens = 2_000L,
+                    totalInputTokens = 16_000L,
+                    totalOutputTokens = 2_000L,
+                    totalCacheReadTokens = 8_000L,
+                    lastTurnDurationMs = 1_500L,
+                    lastTurnTtftMs = 400L,
+                    lastTurnDecodeMs = 1_000L,
+                    lastTurnOutputTokens = 45L,
+                    turns = 1,
+                    steps = 1,
+                ),
+            ),
+        )
+        val callbacks = actions().copy(
+            sendSuggestion = { pickedSuggestion = it },
+            selectReasoningLevel = { selectedLevel = it },
+            compactContext = { compacted++ },
+        )
+        view.setContent {
+            ThetaTheme {
+                DefaultChatSurface(
+                    ChatUiSnapshot(
+                        chat = chatState,
+                        models = ModelSelectionState(catalog),
+                        approval = ChatApprovalSettings(),
+                        persona = ChatPersonaState(busy = false),
+                        stream = "",
+                        draft = ChatDraftSnapshot("", emptyList(), null),
+                        enabledPlugins = 0,
+                    ),
+                    callbacks,
+                )
+            }
+        }
+        // Welcome suggestion cards work on empty session.
+        rule.onNodeWithText(activity.getString(R.string.chat_welcome_card_1_title)).assertIsDisplayed().performClick()
+        rule.runOnIdle {
+            assertEquals(activity.getString(R.string.chat_welcome_card_1_prompt), pickedSuggestion)
+        }
+        // Quick reasoning effort chip changes effort level.
+        rule.onNodeWithText(activity.getString(R.string.chat_reasoning_chip_level, "Medium")).assertIsDisplayed().performClick()
+        rule.onNodeWithText("High").assertIsDisplayed().performClick()
+        rule.runOnIdle {
+            assertEquals("high", selectedLevel)
+            chatState = chatState.copy(
+                messages = listOf(
+                    message(Role.USER, textPart("Hi")),
+                    message(Role.ASSISTANT, textPart("Hello!")),
+                ),
+            )
+        }
+        // Context usage ring popover opens and triggers manual compaction.
+        val summary = requireNotNull(formatContextSummary(18_000L, 128_000L))
+        rule.onNodeWithContentDescription(activity.getString(R.string.chat_context_usage_cd, summary))
+            .assertIsDisplayed()
+            .performClick()
+        rule.onNodeWithText(activity.getString(R.string.chat_context_compact_action)).assertIsDisplayed().performClick()
+        rule.runOnIdle { assertEquals(1, compacted) }
+    }
+
+    @Test fun unknownEffectWithoutPendingRecoveryDoesNotLockThinkingCard() = withActivity(UiStyle.MATERIAL3) { activity, view ->
+        val binding = callBinding("p", "req", "res", 0, "wire")
+        val call = toolCallPart(binding, "Shell", "{}")
+        val failedUnknown = InvocationRecord(
+            2, 1,
+            InvocationInput(BindingValue.copyOf(binding), "chain", "s", "run", "step", 0, "{}", null, false, Risk.READ, modelName = "Shell"),
+            null, Status.FAILED, Risk.READ, null, null, emptyList(), null,
+            LogicalResult(Status.FAILED, Effect.UNKNOWN, "Command timed out", true),
+            emptyList(), null, false, false,
+        )
+        val state = ChatState(
+            loading = false,
+            sessionId = "s",
+            messages = listOf(
+                message(Role.ASSISTANT, reasoningPart("Trying command", null), call),
+            ),
+            records = mapOf(binding.callId to failedUnknown),
+        )
+        view.setContent {
+            ThetaTheme {
+                ChatCompactThinkingCard(
+                    listOf(0),
+                    ChatUiSnapshot(
+                        state, ModelSelectionState(), ChatApprovalSettings(), ChatPersonaState(), "",
+                        ChatDraftSnapshot("", emptyList(), null), 0,
+                    ),
+                    actions(),
+                )
+            }
+        }
+        // Should show issue count, NOT permanently locked "Needs attention".
+        rule.onNodeWithText(activity.getString(R.string.timeline_action, 1)).assertDoesNotExist()
+        rule.onNodeWithText(activity.getString(R.string.timeline_issues, 1, 1)).assertIsDisplayed()
+    }
+
+    @Test fun pendingStepBannerAppearsDirectlyInComposerWithContinueAndStop() = withActivity(UiStyle.MATERIAL3) { activity, view ->
+        var continued = 0
+        var stopped = 0
+        val snapshot = ChatUiSnapshot(
+            chat = ChatState(loading = false, sessionId = "s", pending = true, active = false),
+            models = ModelSelectionState(),
+            approval = ChatApprovalSettings(),
+            persona = ChatPersonaState(),
+            stream = "",
+            draft = ChatDraftSnapshot("", emptyList(), null),
+            enabledPlugins = 0,
+        )
+        view.setContent {
+            ThetaTheme {
+                ChatComposerSurface(
+                    compact = false,
+                    snapshot = snapshot,
+                    actions = actions().copy(continueSavedStep = { continued++ }, stop = { stopped++ }),
+                )
+            }
+        }
+        rule.onNodeWithText(activity.getString(R.string.chat_pending_step_banner)).assertIsDisplayed()
+        rule.onNodeWithText(activity.getString(R.string.chat_finish_saved)).assertIsDisplayed().performClick()
+        rule.onNodeWithText(activity.getString(R.string.chat_pending_step_stop)).assertIsDisplayed().performClick()
+        rule.runOnIdle {
+            assertEquals(1, continued)
+            assertEquals(1, stopped)
+        }
+    }
+
+    @Test fun helperFunctionsForParameterRecoveryQueueMergeAndContextWindowWork() {
+        val base = chatRequest("m") {
+            temperature = 0.7
+            topP = 0.9
+            parallelToolCalls = true
+            stopSequences = listOf("END")
+            extraBody = buildJsonObject { put("custom_flag", true) }
+        }
+        assertNull(removeRejectedRequestParam(base, "temperature")!!.temperature)
+        assertNull(removeRejectedRequestParam(base, "top_p")!!.topP)
+        assertNull(removeRejectedRequestParam(base, "parallel_tool_calls")!!.parallelToolCalls)
+        assertTrue(removeRejectedRequestParam(base, "stop")!!.stopSequences.isEmpty())
+        assertFalse("custom_flag" in removeRejectedRequestParam(base, "custom_flag")!!.extraBody)
+        assertNull(removeRejectedRequestParam(base, "absent_param"))
+
+        assertEquals("queued", mergeRecalledQueueText("queued", ""))
+        assertEquals("queued", mergeRecalledQueueText("queued", "queued"))
+        assertEquals("queued\nnew draft", mergeRecalledQueueText("queued", "new draft"))
+
+        val connection = ConnectionRecord(
+            ProviderConnection("p", "P", "https://example.invalid"),
+            listOf(EnabledModel("m", contextWindow = 200_000)),
+            "sk-test-key",
+        )
+        assertEquals(200_000L, connection.snapshot(connection.models.single()).contextWindowTokens)
+    }
+}

@@ -27,9 +27,15 @@ internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resum
     val composer = drafts[state.sessionId]
     var pickerSession by rememberSaveable { mutableStateOf<String?>(null) }
     var stream by remember { mutableStateOf("") }
+    var liveReasoning by remember { mutableStateOf("") }
     LaunchedEffect(state.active, state.sessionId) {
-        if (state.active) while (true) withFrameNanos { stream = owner.previewText(state.sessionId) }
-        else stream = ""
+        if (state.active) while (true) withFrameNanos {
+            stream = owner.previewText(state.sessionId)
+            liveReasoning = owner.liveReasoningText(state.sessionId)
+        } else {
+            stream = ""
+            liveReasoning = ""
+        }
     }
     val uiScope = rememberCoroutineScope()
     val modelSelection = io.github.bytejuno.thetacore.provider.rememberChatModelSelection(
@@ -104,7 +110,7 @@ internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resum
         reconcileDraftsAsync(drafts, state.sessionId, state.acceptedDraft)
     }
     val files = rememberDocumentPicker(drafts, state.sessionId, owner)
-    ChatRouteSurface(host, drafts, state, composer, stream, modelSelection, modelState, approvalSettings,
+    ChatRouteSurface(host, drafts, state, composer, stream, liveReasoning, modelSelection, modelState, approvalSettings,
         launchTask, onPlugins, quick, onOpenExternalSession = onOpenExternalSession,
         wakeupRequest = wakeupRequest, onWakeupConsumed = onWakeupConsumed,
         onPluginsData = onPluginsData,

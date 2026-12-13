@@ -49,7 +49,8 @@ internal fun showApproval(record: InvocationRecord): Boolean = record.pending !=
 
 internal fun forceToolExpanded(record: InvocationRecord?, inputRequired: Boolean = false): Boolean =
     record?.pending != null ||
-        record?.result?.effect == Effect.UNKNOWN || record?.recoveryPending == true ||
+        record?.result?.effect == Effect.UNKNOWN ||
+        record?.recoveryPending == true ||
         record?.state in setOf(Status.FAILED, Status.TIMED_OUT, Status.LOST, Status.REJECTED) ||
         record?.input?.definition?.toolKey == IMAGE_TOOL_KEY || inputRequired
 
@@ -106,7 +107,7 @@ internal fun ToolCard(
     val attention = record?.let { it.pending != null || it.result?.effect == Effect.UNKNOWN || it.recoveryPending ||
         it.state in setOf(Status.FAILED, Status.TIMED_OUT, Status.LOST, Status.REJECTED) } == true ||
         inputRequest != null || recovery != null
-    val actionRequired = record?.pending != null || record?.result?.effect == Effect.UNKNOWN ||
+    val actionRequired = record?.pending != null ||
         record?.recoveryPending == true || inputRequest != null || recovery != null
     var rawExpanded by rememberSaveable(call.binding.callId) { mutableStateOf(false) }
     val showRaw = if (attention) rawExpanded || actionRequired else !rawExpanded

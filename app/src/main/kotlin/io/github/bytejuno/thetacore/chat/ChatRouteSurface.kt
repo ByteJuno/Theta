@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 @Composable
 internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts, state: ChatState,
-    composer: ChatComposerDraft, stream: String, models: ChatModelSelection, modelState: ModelSelectionState,
+    composer: ChatComposerDraft, stream: String, liveReasoning: String = "", models: ChatModelSelection, modelState: ModelSelectionState,
     approval: ChatApprovalSettings, launchTask: (() -> Unit) -> Unit, onPlugins: () -> Unit,
     quick: io.github.bytejuno.thetacore.entry.QuickEntryControls? = null,
     onOpenExternalSession: (io.github.bytejuno.thetacore.sdk.ExternalSessionGroup, String) -> Unit = { _, _ -> },
@@ -65,7 +65,8 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         messagePartRenderers = activePartRenderers,
         composerActions = activeComposerActions,
         recoveryMode = inRecoveryMode,
-        pluginNotice = pluginNotice)
+        pluginNotice = pluginNotice,
+        liveReasoning = liveReasoning)
     fun sendDirectText(rawText: String) {
         if (!locked() && state.sessionId != null && rawText.isNotBlank()) {
             composer.error = null
@@ -146,6 +147,30 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         } },
         cancelQueue = { state.queued?.let { owner.controls.cancel(it.sessionId, it.id) } },
         sendQueue = { state.queued?.let { launchTask { owner.controls.sendHeld(it.sessionId, it.id) } } },
+        steerQueue = { state.queued?.let { launchTask { owner.controls.steer(it.sessionId, it.id) } } },
+        recallQueue = {
+            state.queued?.let { item ->
+                owner.controls.cancel(item.sessionId, item.id)
+                val merged = mergeRecalledQueueText(item.text, composer.input)
+                if (merged != composer.input && merged.length <= 32_000) composer.edit(merged)
+            }
+        },
+        compactContext = {
+            if (!locked() && !state.compacting && state.sessionId != null) {
+                launchTask { owner.compactContext() }
+            }
+        },
+        selectReasoningLevel = { level ->
+            val ref = modelState.catalog.bindings.activeChatModelRef
+            if (ref != null && !locked()) models.updateReasoningLevel(ref, level)
+        },
+        sendSuggestion = { prompt ->
+            if (!locked() && state.sessionId != null && modelState.catalog.bindings.activeChatModelRef != null) {
+                sendDirectText(prompt)
+            } else if (!draftLocked()) {
+                composer.edit(prompt)
+            }
+        },
         fork = { point, edited -> if (!locked()) launchTask { owner.controls.fork(point, edited) } },
         files = { if (!draftLocked()) files() }, removeDocument = { id -> if (!draftLocked()) { composer.removeDocument(id) } },
         renameSession = { id, title -> navOperation { owner.sessions.rename(id, title).join() } },
