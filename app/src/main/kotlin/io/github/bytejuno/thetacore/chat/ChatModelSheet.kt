@@ -32,7 +32,13 @@ internal fun ChatModelSheet(snapshot: ChatUiSnapshot, actions: ChatUiActions, cl
             requested = ref
             actions.selectModel(requireNotNull(ref))
         }, manage = { close(); actions.providers() }, sessionWindow = snapshot.chat.contextWindowTokens,
-        header = { ChatPersonaChoices(snapshot, actions, !busy && !snapshot.chat.active && !snapshot.chat.pending && !snapshot.chat.loading) },
+        header = {
+            Column {
+                Text(uiStrings().get(R.string.chat_session_model_hint), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 6.dp))
+                ChatPersonaChoices(snapshot, actions, !busy && !snapshot.chat.active && !snapshot.chat.pending && !snapshot.chat.loading)
+            }
+        },
         groupByProvider = true, horizontalContentPadding = if (tokens.hyper) 0.dp else 16.dp)
 }
 

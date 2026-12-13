@@ -37,34 +37,33 @@ internal class ChatModelSelection(private val scope: CoroutineScope, private val
 @Composable
 internal fun rememberChatModelSelection(
     store: OpenAiSettingsStore,
-    pluginProviders: PluginModelProviderRegistry? = null,
+    pluginProviders: PluginModelProviderRegistry,
+    sessions: SessionChatModels,
+    sessionId: String?,
 ): ChatModelSelection {
     val scope = rememberCoroutineScope()
-    val selection = remember(store, pluginProviders, scope) {
+    // Each save captures its original destination, even if a notification changes the visible chat.
+    val selection = remember(store, pluginProviders, sessions, sessionId, scope) {
         ChatModelSelection(scope) { ref ->
             withContext(Dispatchers.IO) {
-                if (pluginProviders != null && pluginProviders.isPluginProvider(ref.providerId)) {
-                    pluginProviders.selectPluginModel(ref)
-                    pluginProviders.mergeCatalog(store.readProviderCatalog())
-                } else {
-                    pluginProviders?.selectPluginModel(null)
-                    val base = store.selectChatModel(ref)
-                    pluginProviders?.mergeCatalog(base) ?: base
-                }
+                val id = requireNotNull(sessionId)
+                val base = pluginProviders.mergeCatalog(store.readProviderCatalog())
+                require(base.model(ref)?.chat == true)
+                sessions.set(id, ref)
+                sessions.catalog(id, base)
             }
         }
     }
     val revision by store.revision.collectAsState()
-    val pluginRevision = pluginProviders?.revision?.collectAsState()?.value ?: 0L
-    LaunchedEffect(store, pluginProviders, revision, pluginRevision) {
-        try {
-            val base = withContext(Dispatchers.IO) { store.readProviderCatalog() }
-            selection.loaded(pluginProviders?.mergeCatalog(base) ?: base)
+    val pluginRevision by pluginProviders.revision.collectAsState()
+    LaunchedEffect(selection, revision, pluginRevision) {
+        val catalog = withContext(Dispatchers.IO) {
+            val base = try { store.readProviderCatalog() }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { ProviderCatalog() }
+            sessions.catalog(sessionId, pluginProviders.mergeCatalog(base))
         }
-        catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) {
-            pluginProviders?.let { selection.loaded(it.mergeCatalog(ProviderCatalog())) }
-        }
+        selection.loaded(catalog)
     }
     return selection
 }

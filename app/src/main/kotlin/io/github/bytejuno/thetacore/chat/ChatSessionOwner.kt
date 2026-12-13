@@ -57,6 +57,8 @@ internal class ChatSessionOwner(
     private val hooks: AgentRunHooks = AgentRunHooks.NONE,
     private val onBeforeStepToolsRefresh: (() -> Unit)? = null,
     private val queryPromptSnapshot: (suspend (String?) -> ChatPromptSnapshot)? = null,
+    private val sessionConfiguration: (String) -> OpenAiRunSnapshot = { configuration() },
+    private val onSessionDeleted: (String) -> Unit = {},
     private val onAssistantTurnCompleted: (suspend (String, List<Message>) -> Unit)? = null,
 ) {
     init { require(attendedStepBudget == null || attendedStepBudget >= 0) }
@@ -217,6 +219,7 @@ internal class ChatSessionOwner(
                 throw error
             }
             controls.deleted(id)
+            onSessionDeleted(id)
             val sessions = store.sessionPreviews()
             selectInternal(sessions.firstOrNull()?.sessionId, sessions)
             mutable.update { it.copy(draftSync = it.draftSync + 1) }
@@ -230,6 +233,7 @@ internal class ChatSessionOwner(
             }
             host.ledger.deleteSession(id)
             controls.deleted(id)
+            onSessionDeleted(id)
             this.sessions.reload()
             mutable.update { it.copy(draftSync = it.draftSync + 1) }
         }
@@ -475,7 +479,11 @@ internal class ChatSessionOwner(
 
     private suspend fun bindEntry(id: String?, text: String, admit: (String) -> Unit, scheduled: ScheduledChatContext? = null, media: List<ContentPart.Media> = emptyList(), unattended: Boolean = scheduled != null): String? {
         val host = tools ?: service().also { tools = it }
-        val snapshot = if (text.isEmpty() && media.isEmpty()) null else scheduled?.model ?: configuration()
+        val snapshot = if (text.isEmpty() && media.isEmpty()) null else when {
+            scheduled != null -> scheduled.model
+            id != null -> sessionConfiguration(id)
+            else -> configuration()
+        }
         var identity: RunIdentity? = null
         selectInternal(id, requireNotNull(host.sessionStore).sessionPreviews()) { disk ->
             admit(disk.sessionId)
@@ -493,7 +501,7 @@ internal class ChatSessionOwner(
             return requireNotNull(bindEntry(id, text, {}, media = media, unattended = true))
         }
         check(id !in activeRuns)
-        val snapshot = configuration()
+        val snapshot = sessionConfiguration(id)
         val store = requireNotNull(host.sessionStore)
         val disk = existing ?: store.openHistory(id)
         val ownsNewHandle = existing == null
@@ -552,7 +560,7 @@ internal class ChatSessionOwner(
                 return false
             }
         }
-        val snapshot = configuration() // validate/decrypt before acknowledging a new message
+        val snapshot = sessionConfiguration(disk.sessionId) // validate/decrypt before acknowledging a new message
         if (images.isNotEmpty() && !snapshot.settings.compat.supportsImageInput) {
             if (isDisplayed) mutable.update { it.copy(loading = false, error = R.string.chat_image_input_disabled) }
             return false
@@ -615,7 +623,7 @@ internal class ChatSessionOwner(
         val disk = requireNotNull(history)
         check(disk.sessionId !in activeRuns)
         check(!disk.hasPendingIntent())
-        val snapshot = configuration()
+        val snapshot = sessionConfiguration(disk.sessionId)
         val context = requireNotNull(disk.chatContext())
         val previous = requireNotNull(disk.chatRecoveryIdentity())
         check(!previous.unattended && previous.taskChainId == context.taskChainId)
@@ -1108,7 +1116,7 @@ internal class ChatSessionOwner(
     }
 
     private suspend fun checkpointSettingsChanged(checkpoint: CheckpointInfo, disk: SqliteRunHistory = requireNotNull(history)): Boolean {
-        val config = try { configuration() } catch (_: ProviderSettingsException) {
+        val config = try { sessionConfiguration(disk.sessionId) } catch (_: ProviderSettingsException) {
             // Existing provider feedback handles missing/decryption failures on an attempted run.
             return false
         }

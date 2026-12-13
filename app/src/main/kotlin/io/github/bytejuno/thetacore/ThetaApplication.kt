@@ -35,6 +35,7 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
     internal val pluginKeepAlive by lazy { PluginKeepAliveRegistry(this) }
     internal val plugins by lazy { PluginManager(this) }
     internal val approvalSettings by lazy { io.github.bytejuno.thetacore.chat.ChatApprovalSettingsStore.android(this) }
+    internal val sessionChatModels by lazy { io.github.bytejuno.thetacore.provider.SessionChatModels(this) }
     internal val providerSettings by lazy { io.github.bytejuno.thetacore.provider.OpenAiSettingsStore.android(this) }
     internal val imageSettings by lazy { io.github.bytejuno.thetacore.provider.OpenAiSettingsStore.images(this) }
     internal val mcp by lazy {
@@ -78,6 +79,11 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
     internal val chat: io.github.bytejuno.thetacore.chat.ChatSessionOwner by lazy {
         io.github.bytejuno.thetacore.chat.ChatSessionOwner(hostToolsOwner, ::hostTools,
             { io.github.bytejuno.thetacore.plugin.resolveModelSnapshot(null, null, plugins.modelProviders, providerSettings) },
+            sessionConfiguration = { id ->
+                val ref = sessionChatModels.get(id)
+                io.github.bytejuno.thetacore.plugin.resolveModelSnapshot(ref?.providerId, ref?.modelId, plugins.modelProviders, providerSettings)
+            },
+            onSessionDeleted = { sessionChatModels.set(it, null) },
             diagnostic = { error ->
             Log.e("ThetaChat", "Chat operation failed: ${error.javaClass.simpleName}")
         }, targetForRun = io.github.bytejuno.thetacore.chat.sharedTargetFactory(modelTransport),

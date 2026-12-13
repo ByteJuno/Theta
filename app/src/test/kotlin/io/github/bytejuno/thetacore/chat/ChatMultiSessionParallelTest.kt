@@ -48,11 +48,14 @@ class ChatMultiSessionParallelTest {
             "task-a" to CompletableDeferred<Unit>(),
             "task-b" to CompletableDeferred<Unit>(),
         )
+        val requestedModels = java.util.concurrent.ConcurrentHashMap<String, String>()
+        val modelForSession = java.util.concurrent.ConcurrentHashMap<String, String>()
         val requests = AtomicInteger()
         val model = object : ModelProvider {
             override fun executionMode(request: ChatRequest) = ModelExecutionMode.GENERATION_ONLY
             override fun chat(request: ChatRequest, auth: Credentials): Flow<ModelEvent> = flow {
                 val prompt = lastUserText(request)
+                requestedModels[prompt] = request.model
                 val reply = if (prompt == "task-a") "alpha-stream" else "beta-stream"
                 emit(Events.started("r-${requests.incrementAndGet()}", request.model))
                 emit(Events.text(0, reply))
@@ -68,12 +71,16 @@ class ChatMultiSessionParallelTest {
             scope,
             { host },
             { snapshot },
+            sessionConfiguration = { id -> OpenAiRunSnapshot(
+                OpenAiProviderSettings("test", "https://example.invalid/v1", modelForSession[id] ?: "model"),
+                ApiKeyCredentials("test")) },
             diagnostic = { failures += it },
             targetForRun = { ModelTarget("test", model, Credentials { "test" }) },
         )
         try {
             owner.open().join()
             val sessionA = requireNotNull(owner.state.value.sessionId)
+            modelForSession[sessionA] = "alpha-model"
             owner.send("task-a").join()
             await { owner.previewText(sessionA) == "alpha-stream" }
             val execA = requireNotNull(owner.state.value.executionId)
@@ -88,8 +95,11 @@ class ChatMultiSessionParallelTest {
             assertEquals("", owner.previewText(sessionB))
             assertEquals("alpha-stream", owner.previewText(sessionA))
 
+            modelForSession[sessionB] = "beta-model"
             owner.send("task-b").join()
             await { owner.previewText(sessionB) == "beta-stream" }
+            assertEquals("alpha-model", requestedModels["task-a"])
+            assertEquals("beta-model", requestedModels["task-b"])
             val execB = requireNotNull(owner.state.value.executionId)
             assertNotEquals(execA, execB)
             assertEquals(setOf(sessionA, sessionB), owner.state.value.activeSessionIds)
