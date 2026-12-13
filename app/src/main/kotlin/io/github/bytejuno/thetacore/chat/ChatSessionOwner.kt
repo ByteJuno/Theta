@@ -142,12 +142,16 @@ internal class ChatSessionOwner(
         }
         else -> R.string.chat_operation_failed
     }
+    private fun recordDiagnostic(error: Throwable) {
+        // A host logger is an observer, never part of chat admission or cleanup.
+        try { diagnostic(error) } catch (_: Exception) { }
+    }
     private fun report(error: Exception) {
-        diagnostic(error)
+        recordDiagnostic(error)
         mutable.update { it.copy(loading = false, error = errorLabel(error)) }
     }
     private fun reportRunError(sessionId: String, error: Exception): Int {
-        diagnostic(error)
+        recordDiagnostic(error)
         val label = errorLabel(error)
         if (history?.sessionId == sessionId) {
             mutable.update { it.copy(loading = false, error = label) }
@@ -861,60 +865,92 @@ internal class ChatSessionOwner(
             }
             finally {
                 withContext(NonCancellable) {
-                    gate.withLock {
-                        io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime.finish(run.runId)
-                        activeRuns.remove(run.sessionId)
-                        activePreviews.remove(run.sessionId)
-                        run.stream.close()
-                        val isDisplayed = history?.sessionId == run.sessionId
-                        if (isDisplayed) liveThoughtState.value = ""
-                        val host = requireNotNull(tools)
-                        var sessionState: ChatState = ChatState(loading = false, sessionId = run.sessionId, executionId = run.executionId, error = runError)
-                        try {
-                            if (!run.history.hasPendingIntent()) host.finishChatRun(run.runId)
-                            if (isDisplayed) {
-                                refresh()
-                                sessionState = mutable.value.copy(executionId = run.executionId, error = mutable.value.error ?: runError)
-                            } else {
-                                sessionState = pageState(run.history, null, activeForDisk = false, useCache = false)(sessionState)
-                                    .copy(executionId = run.executionId, error = runError)
-                            }
-                            observeLateExits(host, run.runId)
-                        } catch (error: Exception) { notice = R.string.chat_paused; runError = reportRunError(run.sessionId, error) }
-                        val waiting = taskProgress(sessionState.records.values.filter { it.input.runId == run.runId })
-                            .takeIf { it == ChatTaskProgress.Approval || it == ChatTaskProgress.Recovery }
-                        try { run.presence(presence).finish(executionId, waiting) }
-                        catch (error: Exception) { notice = R.string.chat_paused; runError = reportRunError(run.sessionId, error) }
-                        val finalSnapshot = sessionState.copy(error = if (isDisplayed) mutable.value.error ?: runError else runError)
-                        run.presence(presence).result(running.sessionId, executionId, finalSnapshot, notice, waiting != null)
-                        run.scheduled?.completion?.complete(scheduledOutcome(tools, run.history, running, finalSnapshot.error))
-                        sdkSessions.finished(running, finalSnapshot, run.history)
-                        val (activeIdsAfter, executionIdsAfter) = activeSessionSnapshot()
-                        val endedAt = timelineNowMillis()
-                        run.timelineTiming = run.timelineTiming.observe(sessionState.records.values, endedAt).copy(endedAt = endedAt)
-                        if (isDisplayed) {
-                            mutable.update {
-                                it.copy(
-                                    active = false, draft = "", notice = notice, executionId = null,
-                                    activeSessionIds = activeIdsAfter, activeExecutionIds = executionIdsAfter,
-                                    timelineTiming = run.timelineTiming,
-                                )
-                            }
-                        } else {
-                            mutable.update { it.copy(activeSessionIds = activeIdsAfter, activeExecutionIds = executionIdsAfter) }
-                            refreshSessionPreview(run.sessionId)
-                        }
-                        entrySessions.finished(running.sessionId, notice == R.string.chat_complete && !finalSnapshot.pending)
-                        try { controls.finished(running.sessionId, executionId, notice, finalSnapshot.result, run.history) }
-                        catch (error: Exception) { reportRunError(run.sessionId, error) }
-                        if (history !== run.history && activeRuns[run.sessionId]?.history !== run.history) {
-                            runCatching { run.history.close() }
-                        }
-                    }
+                    val publication = gate.withLock { finishRun(run, running, notice, runError) }
+                    // No history handle and no owner lock crosses this boundary. A result
+                    // observer may synchronously select/send; it cannot block queue admission.
+                    publication.deliver(::recordDiagnostic)
                 }
             }
         }
         return executionId
+    }
+
+    /** Serialized durable/UI finalization. Presentation delivery is returned to run outside the gate. */
+    private suspend fun finishRun(run: ChatSessionRun, identity: RunIdentity,
+        initialNotice: Int, initialError: Int?): ChatRunPublication {
+        var notice = initialNotice
+        var runError = initialError
+        val isDisplayed = history?.sessionId == run.sessionId
+        // Release in-memory ownership before any fallible host cleanup. The gate still
+        // protects the history until queue hand-off below is complete.
+        activeRuns.remove(run.sessionId)
+        activePreviews.remove(run.sessionId)
+        run.stream.close()
+        if (isDisplayed) liveThoughtState.value = ""
+        var sessionState = ChatState(loading = false, sessionId = run.sessionId,
+            executionId = run.executionId, error = runError)
+        fun failed(error: Exception) {
+            notice = R.string.chat_paused
+            runError = reportRunError(run.sessionId, error)
+        }
+        try {
+            try { io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime.finish(run.runId) }
+            catch (error: Exception) { failed(error) }
+            val host = tools
+            try {
+                if (!run.history.hasPendingIntent()) requireNotNull(host).finishChatRun(run.runId)
+            } catch (error: Exception) { failed(error) }
+            // A host cleanup failure must not skip reading the committed answer/recovery.
+            try {
+                if (isDisplayed) {
+                    refresh()
+                    sessionState = mutable.value.copy(executionId = run.executionId,
+                        error = mutable.value.error ?: runError)
+                } else {
+                    sessionState = pageState(run.history, null, activeForDisk = false, useCache = false)(sessionState)
+                        .copy(executionId = run.executionId, error = runError)
+                }
+                observeLateExits(requireNotNull(host), run.runId)
+            } catch (error: Exception) { failed(error) }
+            val waiting = taskProgress(sessionState.records.values.filter { it.input.runId == run.runId })
+                .takeIf { it == ChatTaskProgress.Approval || it == ChatTaskProgress.Recovery }
+            // Keep foreground release ordered before a queued successor's admission.
+            // Failure here is presentation-only: do not turn a committed success into a retry.
+            try { withTimeout(5_000) { run.presence(presence).finish(run.executionId, waiting) } }
+            catch (error: Exception) { recordDiagnostic(error) }
+            val (activeIds, executionIds) = activeSessionSnapshot()
+            val endedAt = timelineNowMillis()
+            run.timelineTiming = run.timelineTiming.observe(sessionState.records.values, endedAt).copy(endedAt = endedAt)
+            val finalSnapshot = sessionState.copy(active = false, draft = "", notice = notice,
+                error = if (isDisplayed) mutable.value.error ?: runError else runError,
+                activeSessionIds = activeIds, activeExecutionIds = executionIds, timelineTiming = run.timelineTiming)
+            // Publish idle before completing SDK/scheduled/entry listeners; clients may
+            // immediately send their next turn after observing terminal completion.
+            mutable.update {
+                if (isDisplayed) it.copy(active = false, draft = "", notice = notice, executionId = null,
+                    error = finalSnapshot.error, activeSessionIds = activeIds, activeExecutionIds = executionIds,
+                    timelineTiming = run.timelineTiming)
+                else it.copy(activeSessionIds = activeIds, activeExecutionIds = executionIds)
+            }
+            if (!isDisplayed) {
+                try { refreshSessionPreview(run.sessionId) }
+                catch (error: Exception) { recordDiagnostic(error) }
+            }
+            run.scheduled?.completion?.complete(scheduledOutcome(host, run.history, identity, finalSnapshot.error))
+            sdkSessions.finished(identity, finalSnapshot, run.history)
+            try { entrySessions.finished(run.sessionId, notice == R.string.chat_complete && !finalSnapshot.pending) }
+            catch (error: Exception) { recordDiagnostic(error) }
+            try { controls.finished(run.sessionId, run.executionId, notice, finalSnapshot.result, run.history) }
+            catch (error: Exception) { reportRunError(run.sessionId, error) }
+            return ChatRunPublication(run.presence(presence), run.sessionId, run.executionId,
+                finalSnapshot, notice, waiting != null)
+        } finally {
+            // Queue dispatch can transfer this very handle to the successor. Never close
+            // that handle, or the selected session's handle, when retiring the old run.
+            if (history !== run.history && activeRuns[run.sessionId]?.history !== run.history) {
+                try { run.history.close() } catch (error: Exception) { recordDiagnostic(error) }
+            }
+        }
     }
 
     private suspend fun executeChat(run: ChatSessionRun, snapshot: OpenAiRunSnapshot?, pending: PendingHistoryStep?, identity: RunIdentity?,

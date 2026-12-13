@@ -92,3 +92,30 @@ presence is not evidence of a passing run; consult the PR's check results.
 
 Keep each batch independently reviewable. Existing model-per-session and chat
 readability PRs are not folded into this branch; recheck integration on merge.
+
+## Batch 2: chat completion resilience (implemented, validation pending)
+
+Actual upstream reference remains Mangi-11/Eta `0e8657e`: release session
+ownership before terminal consumers act, and keep host callbacks out of the
+runtime lock where possible. This is independently implemented against Theta's
+existing ledger and per-session writer gate, not copied upstream code.
+
+- Extracted `finishRun` from admission/execution. Read durable state even if host
+  cleanup fails; release active projections before notifying completion listeners.
+- Queue hand-off and SDK/scheduled output extraction stay under the writer gate,
+  before any history handle can be closed/reused. Close background history in a
+  finally block unless it was transferred to a queued successor.
+- `ChatRunPublication` carries only a snapshot/IDs to result presentation outside
+  the gate, bounded to five seconds of cooperative suspension, with no retries.
+- Presence finish remains ordered under the gate (before successor admission),
+  now cooperatively bounded and explicitly non-reentrant. Its display failure
+  and result display failure are diagnostic-only, not model failure/retry evidence.
+- Diagnostic observer exceptions no longer interrupt cleanup. Durable/history
+  failures still surface an error and hold automatic queue continuation.
+- Five integration regressions exercise notification/logger failures with queued
+  follow-up, reentrant SDK follow-up from result, SDK/scheduled completion, and
+  stop-and-send. Tests use actual SQLite history and a deterministic model.
+
+No layout, model-selection, compaction or permission-policy change in this batch.
+A cooperative timeout cannot preempt blocking native/custom callbacks. The other
+existing PRs remain separate; CI and real-device acceptance are still required.

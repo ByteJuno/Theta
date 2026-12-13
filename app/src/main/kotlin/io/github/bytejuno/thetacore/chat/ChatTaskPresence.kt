@@ -23,7 +23,9 @@ internal fun taskProgress(records: Collection<InvocationRecord>): ChatTaskProgre
 
 internal interface ChatTaskPresence {
     suspend fun update(executionId: String, progress: ChatTaskProgress)
+    /** Ordered resource release under the owner gate: must not re-enter chat operations. */
     suspend fun finish(executionId: String, waiting: ChatTaskProgress?)
+    /** Optional presentation after finalization, outside the owner gate; failure never retries a run. */
     suspend fun result(sessionId: String, executionId: String, state: ChatState, notice: Int, attention: Boolean) = Unit
 
     object None : ChatTaskPresence {
