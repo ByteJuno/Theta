@@ -30,6 +30,7 @@ import io.github.bytejuno.thetacore.plugin.ToolInputRequest
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
+import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 
@@ -63,12 +64,14 @@ internal fun ToolCard(
     actions: ChatUiActions,
     inTimeline: Boolean = false,
     durationMillis: Long? = null,
+    callNumber: Int? = null,
 ) {
     val strings = uiStrings()
     var expanded by rememberSaveable(call.binding.callId) { mutableStateOf(false) }
     val forced = forceToolExpanded(record, inputRequest != null) || recovery != null
     val visible = expanded || forced
-    val title = builtinToolTitle(call.name, record)?.let { strings.get(it) } ?: call.name
+    val toolName = builtinToolTitle(call.name, record)?.let { strings.get(it) } ?: call.name
+    val title = if (callNumber != null) strings.get(R.string.timeline_call_number, toolName, callNumber) else toolName
     val elapsed = durationMillis?.takeIf { it > 0 }?.let { strings.get(R.string.timeline_duration, it / 1000.0) }
     if (!visible) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -80,6 +83,7 @@ internal fun ToolCard(
                         color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (elapsed != null) Text(elapsed, style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    ThetaExpandChevron(false)
                 }
             } else ChatToolPill(title, toolState(record)) { expanded = true }
             if (record?.state == Status.RUNNING && progress != null) {
@@ -154,7 +158,7 @@ internal fun ToolCard(
                     else Text(strings.get(toolState(record)), style = MaterialTheme.typography.labelSmall)
                 }
             }
-            if (showRaw && title != call.name) SelectionContainer {
+            if (showRaw && toolName != call.name) SelectionContainer {
                 Text(call.name, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

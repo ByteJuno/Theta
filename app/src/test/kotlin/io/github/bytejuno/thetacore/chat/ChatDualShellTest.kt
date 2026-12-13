@@ -353,4 +353,47 @@ class ChatDualShellTest {
         assertEquals(350L, done.durations.getValue(binding.callId))
         assertSame(done, done.observe(listOf(complete), 800))
     }
+
+    @Test fun repeatedCallsHaveOneDisclosureAndIndependentDetails() = withActivity(UiStyle.HYPER) { activity, view ->
+        val bindings = (1..3).map { callBinding("p", "request$it", "response$it", 0, "wire$it") }
+        val calls = bindings.mapIndexed { i, binding -> toolCallPart(binding, "Read", "{\"page\":$i}") }
+        val current = snapshot(ChatState(loading = false, sessionId = "s",
+            messages = calls.map { message(Role.ASSISTANT, it) },
+            records = bindings.associate { it.callId to record(it) }))
+        view.setContent { ThetaTheme { ChatCompactThinkingCard(listOf(0, 1, 2), current, actions()) } }
+        fun callLabel(n: Int) = activity.getString(R.string.chat_tool_capsule,
+            activity.getString(R.string.timeline_call_number, "Read", n), activity.getString(R.string.chat_tool_complete))
+        rule.onNodeWithText(callLabel(2)).assertDoesNotExist()
+        rule.onNodeWithText(activity.getString(R.string.timeline_repeats, "Read", 3)).performClick()
+        rule.onNodeWithText(callLabel(2)).performClick()
+        rule.onNodeWithText(calls[1].argsJson).assertIsDisplayed()
+        rule.onNodeWithText(calls[0].argsJson).assertDoesNotExist()
+        rule.onNodeWithText(calls[2].argsJson).assertDoesNotExist()
+    }
+
+    @Test fun streamTakesPrecedenceBetweenCallsUnlessReaderReopensTheProcess() = withActivity { activity, view ->
+        val binding = callBinding("p", "request", "response", 0, "wire")
+        var current by mutableStateOf(snapshot(ChatState(loading = false, active = true, sessionId = "s",
+            timelineTiming = TimelineTiming("run", 0L), records = mapOf(binding.callId to record(binding)),
+            messages = listOf(message(Role.ASSISTANT, reasoningPart("Previous step", null),
+                toolCallPart(binding, "Read", "{}"))))))
+        view.setContent { ThetaTheme { ChatCompactThinkingCard(listOf(0), current, actions()) } }
+        rule.onNodeWithText("Previous step").assertIsDisplayed()
+        rule.runOnIdle { current = current.copy(stream = "Answer") }
+        rule.onNodeWithText("Previous step").assertDoesNotExist()
+        rule.onNodeWithText(activity.getString(R.string.chat_shell_steps, 2)).performClick()
+        rule.runOnIdle { current = current.copy(stream = "", chat = current.chat.copy(active = false)) }
+        rule.onNodeWithText("Previous step").assertIsDisplayed()
+    }
+
+    @Test fun longThoughtHasAnIndependentPreviewToggle() = withActivity { activity, view ->
+        val current = snapshot(ChatState(loading = false, sessionId = "s",
+            messages = listOf(message(Role.ASSISTANT, reasoningPart("Line\n".repeat(6) + "End", null)),
+                message(Role.ASSISTANT, reasoningPart("Short note", null)))))
+        view.setContent { ThetaTheme { ChatCompactThinkingCard(listOf(0, 1), current, actions()) } }
+        rule.onNodeWithText(activity.getString(R.string.chat_shell_steps, 2)).performClick()
+        rule.onNodeWithText(activity.getString(R.string.chat_show_reasoning)).performClick()
+        rule.onNodeWithText(activity.getString(R.string.chat_hide_reasoning)).performClick()
+        rule.onNodeWithText("Short note").assertIsDisplayed()
+    }
 }
