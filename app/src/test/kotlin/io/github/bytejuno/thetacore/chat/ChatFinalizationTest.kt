@@ -43,10 +43,18 @@ class ChatFinalizationTest {
                 emit(Events.finished(FinishReason.STOP))
             }
         }
-        val host = HostToolBridgeRoot(budget).initialize { store }
+        private lateinit var host: HostToolExecutionService
         val owner = ChatSessionOwner(scope, { host }, { snapshot },
             diagnostic = { failures += it; if (diagnosticThrows) error("logger failed") },
             targetForRun = { ModelTarget("test", model, Credentials { "test" }) }, presence = presence)
+        suspend fun open() {
+            // Host initialization suspends; run it from the test coroutine, not a constructor.
+            // Callers keep open inside try/finally so failed setup also releases resources.
+            check(!::host.isInitialized)
+            host = HostToolBridgeRoot(budget).initialize { store }
+            owner.open().join()
+        }
+
         suspend fun close() {
             scope.coroutineContext[Job]!!.cancelAndJoin()
             budget.close(); store.close(); root.deleteRecursively()
@@ -77,7 +85,7 @@ class ChatFinalizationTest {
             if (prompt == "first") { entered.complete(Unit); release.await() }
         }
         try {
-            f.owner.open().join()
+            f.open()
             val session = requireNotNull(f.owner.state.value.sessionId)
             f.owner.send("first").join()
             withTimeout(10_000) { entered.await() }
@@ -113,7 +121,7 @@ class ChatFinalizationTest {
         }
         f = Fixture(presence)
         try {
-            f.owner.open().join()
+            f.open()
             f.owner.send("first").join()
             withTimeout(10_000) { callbackDone.await() }
             await { f.owner.state.value.activeSessionIds.isEmpty() && seen.get() == 2 }
@@ -132,7 +140,7 @@ class ChatFinalizationTest {
         }
         val f = Fixture(presence)
         try {
-            f.owner.open().join()
+            f.open()
             val session = requireNotNull(f.owner.state.value.sessionId)
             val answer = withTimeout(10_000) { f.owner.sdkSessions.send(session, "sdk", emptyList()) }
             assertEquals(SubagentStatus.COMPLETED, answer.status)
@@ -154,7 +162,7 @@ class ChatFinalizationTest {
         }
         val f = Fixture(presence)
         try {
-            f.owner.open().join()
+            f.open()
             val outcome = withTimeout(10_000) {
                 f.owner.scheduledRuns.run("scheduled", ScheduledChatContext(f.snapshot, ChatPromptSnapshot(), presence), { true }, {})
             }
@@ -177,7 +185,7 @@ class ChatFinalizationTest {
         }
         val f = Fixture(presence) { prompt -> if (prompt == "stop me") { entered.complete(Unit); awaitCancellation() } }
         try {
-            f.owner.open().join()
+            f.open()
             val session = requireNotNull(f.owner.state.value.sessionId)
             f.owner.send("stop me").join()
             withTimeout(10_000) { entered.await() }
