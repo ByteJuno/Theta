@@ -41,8 +41,8 @@ fun interface RequestBudget {
     fun limit(model: String): Long? = null
 }
 
-/** One-shot, single-owner run. User input belongs in the initial RunHistory; enqueue new input only
- * after this run stops. A fresh loop is not a recovery API and must not reset task-chain limits.
+/** One-shot, single-owner run. Only the run loop may admit an attended supplement
+ * between a committed tool batch and the next model request. A fresh loop is not a recovery API and must not reset task-chain limits.
  * Explicit persisted context continuations restore task counters before any model submission.
  */
 class AgentRunLoop(
@@ -370,6 +370,16 @@ class AgentRunLoop(
         return false
     }
 
+    /** Budget the same replay-safe view used by generation. A foreign reasoning payload
+     * can otherwise make the old history unencodable just when compaction is needed. */
+    private suspend fun projectedTokens(messages: List<Message>): Long? {
+        val candidate = copyRequest(config, messages)
+        if (contextPolicy?.dropIncompatibleReasoning != true || compatible(target, candidate))
+            return budget.tokens(candidate)
+        val stripped = stripIncompatibleReasoning(target, candidate) ?: return null
+        return if (compatible(target, stripped)) budget.tokens(stripped) else null
+    }
+
     /** Old-history compaction only; the active run's prefix is never partly stripped. */
     private suspend fun compactPrior(source: HistorySnapshot): Boolean {
         val policy = contextPolicy ?: return false
@@ -385,9 +395,9 @@ class AgentRunLoop(
             tools.currentCheckpointRecords(records))
         val summarized = saved.messages(source.messages)
         if (!requestViewLimit.admits(summarized)) return false
-        val after = budget.tokens(copyRequest(config, summarized))
+        val after = projectedTokens(summarized)
         if (requestViewLimit.admits(source.messages)) {
-            val before = budget.tokens(copyRequest(config, source.messages)) ?: return false
+            val before = projectedTokens(source.messages) ?: return false
             if (after == null || after >= before) return false
         }
         disk.saveCheckpoint(saved)
@@ -432,7 +442,9 @@ class AgentRunLoop(
             val endIndex = ends.size - 1 - keep
             if (endIndex < 0) continue
             val split = ends[endIndex]
-            if (split <= baseCount) continue
+            // Do not roll the latest user instruction into a summary before the model
+            // has even seen it. This also covers steering after a tool batch.
+            if (split <= baseCount || (source.messages.last().role == Role.USER && split == source.messages.size)) continue
             val deltaSlice = source.messages.subList(baseCount, split)
             // Never summarize a prefix that contains no completed assistant/tool turn (e.g. a lone short user prompt).
             if (deltaSlice.none { it.role != Role.USER }) continue
@@ -443,7 +455,7 @@ class AgentRunLoop(
             }
             val tail = source.messages.subList(split, source.messages.size)
             val tailFitsMemory = requestViewLimit.admits(tail)
-            val tailTokens = if (tailFitsMemory) budget.tokens(copyRequest(config, tail)) else null
+            val tailTokens = if (tailFitsMemory) projectedTokens(tail) else null
             val tailFitsWindow = capacity == null || (tailTokens != null && tailTokens + summaryReserve <= capacity)
             if (tailFitsMemory && tailFitsWindow) {
                 chosenSplit = split
@@ -454,13 +466,13 @@ class AgentRunLoop(
         val toSummarize = if (existing == null) source.messages.subList(0, splitIndex)
             else listOf(existing.prefixMessage()) + source.messages.subList(existing.sourceCount, splitIndex)
         val beforeMessages = requestMessages(source)
-        val beforeTokens = if (requestViewLimit.admits(beforeMessages)) budget.tokens(copyRequest(config, beforeMessages)) else null
+        val beforeTokens = if (requestViewLimit.admits(beforeMessages)) projectedTokens(beforeMessages) else null
         val summary = summarize(source, toSummarize, records, "${identity.sessionId}@${source.revision}") ?: return false
         val saved = checkpoint(source, splitIndex, summary, "VIEW", "Active run summary", false,
             tools.currentCheckpointRecords(records))
         val summarized = saved.messages(source.messages)
         if (!requestViewLimit.admits(summarized)) return false
-        val afterTokens = budget.tokens(copyRequest(config, summarized))
+        val afterTokens = projectedTokens(summarized)
         if (beforeTokens != null && (afterTokens == null || afterTokens >= beforeTokens)) return false
         disk.saveCheckpoint(saved)
         contextView = saved
@@ -547,18 +559,22 @@ class AgentRunLoop(
     }
 
     suspend fun run(): RunResult = run(chatTask = false)
-    suspend fun runChatTask(): RunResult {
+    suspend fun runChatTask(): RunResult = runChatTask(null)
+
+    /** The owner can atomically commit one pending text draft against this exact revision.
+     * No callbacks for retries, incomplete tool transactions or open server continuations. */
+    suspend fun runChatTask(afterToolBatch: (suspend (Long) -> Boolean)?): RunResult {
         require(history is SqliteRunHistory)
-        return run(chatTask = true)
+        return run(chatTask = true, afterToolBatch = afterToolBatch)
     }
 
-    private suspend fun run(chatTask: Boolean): RunResult {
+    private suspend fun run(chatTask: Boolean, afterToolBatch: (suspend (Long) -> Boolean)? = null): RunResult {
         check(started.compareAndSet(false, true)) { "Run is one-shot; do not replay a partially executed step" }
         val disk = history as? SqliteRunHistory
         disk?.beginRun()
         var failure: Throwable? = null
         try {
-            return runStarted(chatTask)
+            return runStarted(chatTask, afterToolBatch)
         } catch (e: HistoryViewLimitException) {
             // Do not materialize the rejected transaction merely to construct another checkpoint.
             return RunResult(RunState.PAUSED, e.message!!, steps, retries,
@@ -577,7 +593,7 @@ class AgentRunLoop(
         }
     }
 
-    private suspend fun runStarted(chatTask: Boolean): RunResult {
+    private suspend fun runStarted(chatTask: Boolean, afterToolBatch: (suspend (Long) -> Boolean)?): RunResult {
         tools.freeze(identity)
         var view = history.runSnapshot()
         if (history !is SqliteRunHistory) validateHistory(view.messages)
@@ -910,6 +926,16 @@ class AgentRunLoop(
                 if (++paused > limits.maxPaused) return result(RunState.PAUSED, "Server continuation limit")
             } else {
                 if (calls.isEmpty()) return result(RunState.COMPLETED, finish.rawReason ?: finish.reason.name)
+                if (afterToolBatch != null && !identity.unattended && !serverUnknown &&
+                    !limits.stepLimitReached(steps) && !tools.continuationBlocked(identity)) {
+                    currentCoroutineContext().ensureActive()
+                    val revision = view.revision
+                    if (afterToolBatch(revision)) {
+                        view = history.runSnapshot()
+                        check(view.revision == revision + 1 && view.messages.last().role == Role.USER)
+                        activeInputCount = view.messages.size
+                    }
+                }
                 paused = 0 // The server loop ended; maxPaused bounds one continuation chain, maxSteps the run.
             }
             causes.clear()

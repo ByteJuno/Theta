@@ -145,6 +145,18 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
             val receipt = drafts.receipt(state.sessionId)
             launchTask { owner.controls.enqueue(state.sessionId, text, images, documents, receipt, interrupt) }
         } },
+        insertInstruction = {
+            val session = state.sessionId
+            val token = state.executionId
+            if (!draftLocked() && session != null && token != null && composer.images.isEmpty() &&
+                composer.documents.isEmpty() && composer.input.isNotBlank()) {
+                drafts.checkpoint()
+                val receipt = drafts.receipt(session)
+                val text = composer.input
+                launchTask { owner.controls.enqueue(session, text, emptyList(), emptyList(), receipt,
+                    interrupt = false, expectedExecution = token, insertAtBoundary = true) }
+            }
+        },
         cancelQueue = { state.queued?.let { owner.controls.cancel(it.sessionId, it.id) } },
         sendQueue = { state.queued?.let { launchTask { owner.controls.sendHeld(it.sessionId, it.id) } } },
         steerQueue = { state.queued?.let { launchTask { owner.controls.steer(it.sessionId, it.id) } } },

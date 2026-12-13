@@ -13,7 +13,7 @@ import java.util.UUID
 internal data class QueuedChatMessage(val id: String, val sessionId: String, val text: String,
     val images: List<PendingUserImage>, val documents: List<ComposerDocument>, val receipt: ChatDraftReceipt?,
     val executionId: String?, val interrupt: Boolean, val held: Boolean = false,
-    val external: QueuedSessionSubmission? = null)
+    val external: QueuedSessionSubmission? = null, val insertAtBoundary: Boolean = false)
 
 internal interface QueuedSessionSubmission {
     suspend fun send(disk: SqliteRunHistory? = null)
@@ -44,7 +44,7 @@ internal class ChatControls(
     }
 
     fun enqueue(session: String, text: String, images: List<PendingUserImage>, documents: List<ComposerDocument>,
-        receipt: ChatDraftReceipt?, interrupt: Boolean, expectedExecution: String? = null) = operation {
+        receipt: ChatDraftReceipt?, interrupt: Boolean, expectedExecution: String? = null, insertAtBoundary: Boolean = false) = operation {
         val current = state.value
         if (expectedExecution != null && (!current.acceptsTaskSupplement(expectedExecution) ||
                 current.sessionId != session || queued.containsKey(session))) return@operation
@@ -53,9 +53,13 @@ internal class ChatControls(
         require(images.size <= MAX_USER_IMAGES_PER_MESSAGE && documents.size <= DocumentLimits.PER_MESSAGE)
         require(receipt == null || receipt.sessionId == session)
         val runningExecution = executionOf(session)
+        if (insertAtBoundary) {
+            require(!interrupt && images.isEmpty() && documents.isEmpty() && expectedExecution != null)
+            if (!current.canInsertInstruction || runningExecution != expectedExecution) return@operation
+        }
         val item = QueuedChatMessage(UUID.randomUUID().toString(), session, text,
             images.map { PendingUserImage(it.localId, it.mimeType, it.bytes) }, documents.toList(), receipt,
-            runningExecution, interrupt)
+            runningExecution, interrupt, insertAtBoundary = insertAtBoundary)
         queued[session] = item
         selected()
         if (runningExecution != null) { if (interrupt) stopSession(session) else observed() }
@@ -109,12 +113,45 @@ internal class ChatControls(
         if (state.value.sessionId != session) return@operation
         val runningExecution = executionOf(session)
         if (runningExecution != null) {
-            queued[session] = item.copy(interrupt = true, held = false, executionId = runningExecution)
+            queued[session] = item.copy(interrupt = true, held = false, executionId = runningExecution, insertAtBoundary = false)
             selected()
             stopSession(session)
         } else {
             if (chatControlsBlocked(history(), host(), allowInterrupted = true)) hold(item) else dispatch(history(), item)
         }
+    }
+
+    /** Called under the same owner gate as queue edits, cancellation and final hand-off. */
+    fun admitSupplement(disk: SqliteRunHistory, identity: RunIdentity, execution: String, revision: Long): Boolean {
+        val session = disk.sessionId
+        val item = queued[session] ?: return false
+        if (!item.insertAtBoundary || item.held || item.interrupt || item.external != null ||
+            item.executionId != execution || executionOf(session) != execution || identity.unattended) return false
+        val service = host()
+        if (service.submissionsClosed || service.ledger.continuationBlocked(identity.taskChainId) ||
+            disk.hasPendingIntent() || disk.retryReconciliation() != null) {
+            hold(item)
+            return false
+        }
+        val receipt = item.receipt?.consumption()
+        val drafts = requireNotNull(service.sessionStore).composerDrafts
+        val reservation = receipt?.let { drafts.reserveSubmission(session, it) }
+        try {
+            if (receipt != null && drafts.isSubmittedConsumed(session, receipt)) {
+                queued.remove(session)
+                selected()
+                state.update { it.copy(draftSync = it.draftSync + 1) }
+                return false
+            }
+            disk.appendChatSupplement(revision, identity, item.text, receipt)
+            queued.remove(session)
+            state.update { current ->
+                current.copy(queued = if (current.sessionId == session) null else current.queued,
+                    acceptedMessages = current.acceptedMessages + 1,
+                    acceptedDraft = item.receipt ?: current.acceptedDraft)
+            }
+            return true
+        } finally { reservation?.close() }
     }
 
     suspend fun finished(session: String, execution: String, notice: Int, result: RunResult?, disk: SqliteRunHistory) {

@@ -2,6 +2,7 @@ package io.github.bytejuno.thetacore.agent.run
 
 import io.github.bytejuno.thetacore.agent.ledger.FrozenDefinition
 import io.github.bytejuno.thetacore.agent.ledger.InvocationLedger
+import io.github.bytejuno.thetacore.agent.ledger.InstanceState
 import io.github.bytejuno.thetacore.agent.ledger.atLedgerPrecision
 import io.github.bytejuno.thetacore.agent.protocol.*
 import kotlinx.coroutines.CancellationException
@@ -37,11 +38,19 @@ suspend fun compactSessionContext(
     val source = disk.runSnapshot()
     if (source.messages.size < 2) return ManualCompactionResult(false)
     val records = source.messages.flatMap { it.parts.filterIsInstance<ContentPart.ToolCall>() }
-        .mapNotNull { ledger.get(it.binding.callId) }
-    if (records.any { !it.state.terminal || it.pending != null || it.recoveryPending }) {
+        .map { ledger.get(it.binding.callId) ?: return ManualCompactionResult(false) }
+    if (records.any { !it.state.terminal || it.pending != null || it.recoveryPending ||
+            it.instance?.state == InstanceState.UNCONFIRMED }) {
         return ManualCompactionResult(false)
     }
-    val existing = disk.loadView()?.takeIf {
+    // A matching history prefix alone is not sufficient after switching model/persona.
+    val key = settingsKey(target.id, request, target.provider.contextConfigurationKey())
+    val catalog = definitions.sortedBy { it.modelName }
+    val evidence = records.associate { it.callId to it.atLedgerPrecision() }
+    val existing = disk.loadView()?.takeIf { view ->
+        view.settingsKey == key && view.catalog == catalog &&
+            view.ledger.all { evidence[it.callId] == it.atLedgerPrecision() }
+    }?.takeIf {
         it.version == 1 && it.sourceRevision <= source.revision && it.sourceCount in 0..source.messages.size &&
             it.sourceDigest == disk.verifiedSourceDigest(source, it.sourceCount)
     }
@@ -90,7 +99,7 @@ suspend fun compactSessionContext(
         sourceRevision = source.revision,
         sourceCount = splitIndex,
         sourceDigest = disk.verifiedSourceDigest(source, splitIndex),
-        settingsKey = settingsKey(target.id, request, target.provider.contextConfigurationKey()),
+        settingsKey = key,
         goal = safeGoal,
         steps = disk.accountingSteps(identity.taskChainId),
         retries = disk.accountingRetries(identity.taskChainId),
@@ -99,7 +108,7 @@ suspend fun compactSessionContext(
         reason = "Manual context compaction",
         serverUnresolved = false,
         ledger = records.map { it.atLedgerPrecision() },
-        catalog = definitions.sortedBy { it.modelName },
+        catalog = catalog,
         pauseClass = "REVIEW",
         budgetKey = "",
     )

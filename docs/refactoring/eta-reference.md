@@ -119,3 +119,17 @@ existing ledger and per-session writer gate, not copied upstream code.
 No layout, model-selection, compaction or permission-policy change in this batch.
 A cooperative timeout cannot preempt blocking native/custom callbacks. The other
 existing PRs remain separate; CI and real-device acceptance are still required.
+
+## Chat continuity — upstream main 437ffbd (4.0.1 preparation)
+
+Reviewed Mangi-11/Eta `437ffbd0c34a101f1dcfbee8e5e05de16d46d9d6`:
+`AgentRunController`, `AgentLoop`, and `AgentContextSession`. The architectural
+reference is non-cancelling steering between turns and a projected context
+separate from durable history. No upstream implementation was copied.
+
+Theta uses its own single-slot queue and SQLite revision checks. Only a complete,
+settled tool batch allows an attended text supplement. The same draft receipt
+commits with the new user message. A natural final answer atomically retires its
+chain; the normal queue hand-off sends any remaining supplement as a new turn.
+Failure/approval holds and stop-and-send remain distinct. No replay of interrupted
+work is authorized by changing model, inserting a message or compacting history.

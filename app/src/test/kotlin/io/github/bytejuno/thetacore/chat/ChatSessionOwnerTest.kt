@@ -1420,6 +1420,88 @@ class ChatSessionOwnerTest {
         } finally { release.complete(Unit); f.close(); root.deleteRecursively() }
     }
 
+    @Test fun insertInstructionWaitsForToolAndConsumesDraftOnceInSameRun() = runBlocking {
+        val root = Files.createTempDirectory("chat-instruction").toFile()
+        val count = AtomicInteger()
+        val release = CompletableDeferred<Unit>()
+        val answering = CompletableDeferred<Unit>()
+        val read = object : Tool {
+            override val id = "write"
+            override val spec = ToolSpec(id, "controlled read", schema, risk = ToolRisk.READ, timeoutMs = 30_000)
+            override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult {
+                count.incrementAndGet()
+                release.await()
+                return ToolResult("original result", effect = ToolEffect.NONE)
+            }
+        }
+        val requests = java.util.concurrent.CopyOnWriteArrayList<ChatRequest>()
+        val delegate = provider(streaming = answering)
+        val model = object : ModelProvider by delegate {
+            override fun chat(request: ChatRequest, auth: Credentials): Flow<ModelEvent> {
+                requests += request
+                return delegate.chat(request, auth)
+            }
+        }
+        val f = fixture(root, count, model, read)
+        try {
+            val owner = f.owner
+            owner.open().join(); owner.send("check").join()
+            await { count.get() == 1 && owner.state.value.acceptsTaskSupplement(owner.state.value.executionId) }
+            val session = requireNotNull(owner.state.value.sessionId)
+            val execution = requireNotNull(owner.state.value.executionId)
+            val drafts = ChatComposerDrafts { f.store.composerDrafts }
+            val draft = drafts[session]
+            draft.edit("include units"); drafts.checkpoint()
+            val receipt = ChatDraftReceipt(session, draft.textVersion, emptySet())
+            owner.controls.enqueue(session, draft.input, emptyList(), emptyList(), receipt,
+                interrupt = false, expectedExecution = execution, insertAtBoundary = true).join()
+            assertTrue(requireNotNull(owner.state.value.queued).insertAtBoundary)
+            assertEquals(1, requests.size)
+            assertFalse(f.store.composerDrafts.isSubmittedConsumed(session, receipt.consumption()))
+            release.complete(Unit)
+            await { requests.size == 2 }
+            assertEquals(execution, owner.state.value.executionId)
+            assertTrue(f.store.composerDrafts.isSubmittedConsumed(session, receipt.consumption()))
+            assertNull(owner.state.value.queued)
+            val sent = requests.last().messages
+            assertEquals(listOf(Role.USER, Role.ASSISTANT, Role.TOOL, Role.USER), sent.map { it.role })
+            assertEquals("include units", (sent.last().parts.single() as ContentPart.Text).text)
+            answering.complete(Unit); await { !owner.state.value.active }
+            assertEquals(2, requests.size)
+            assertEquals(1, count.get())
+            assertEquals(2, owner.state.value.result?.steps)
+            assertEquals(2L, owner.state.value.acceptedMessages)
+            validateHistory(owner.state.value.messages)
+            assertTrue(f.failures.toString(), f.failures.isEmpty())
+        } finally { release.complete(Unit); answering.complete(Unit); f.close(); root.deleteRecursively() }
+    }
+
+    @Test fun insertRejectsStaleExecutionAndFallsBackOnceAfterNaturalAnswer() = runBlocking {
+        val root = Files.createTempDirectory("chat-instruction-end").toFile()
+        val release = CompletableDeferred<Unit>()
+        val model = provider(tool = false, streaming = release)
+        val f = fixture(root, AtomicInteger(), model)
+        try {
+            val owner = f.owner
+            owner.open().join(); owner.send("question").join()
+            await { model.requests == 1 }
+            val session = requireNotNull(owner.state.value.sessionId)
+            fun insert(execution: String) = owner.controls.enqueue(session, "extra", emptyList(), emptyList(),
+                null, interrupt = false, expectedExecution = execution, insertAtBoundary = true)
+            insert("stale").join(); assertNull(owner.state.value.queued)
+            val execution = requireNotNull(owner.state.value.executionId)
+            insert(execution).join()
+            val queued = requireNotNull(owner.state.value.queued)
+            owner.controls.cancel(session, queued.id).join(); assertNull(owner.state.value.queued)
+            insert(execution).join()
+            release.complete(Unit)
+            await { owner.state.value.acceptedMessages == 2L && !owner.state.value.active }
+            assertEquals(2, model.requests)
+            assertEquals(listOf(Role.USER, Role.ASSISTANT, Role.USER, Role.ASSISTANT), owner.state.value.messages.map { it.role })
+            assertNull(owner.state.value.queued)
+        } finally { release.complete(Unit); f.close(); root.deleteRecursively() }
+    }
+
     @Test fun stopAndSendFillsToolResultsBeforeAdmittingNextUser() = runBlocking {
         val root = Files.createTempDirectory("chat-interrupt-send").toFile()
         val count = AtomicInteger(); val f = fixture(root, count, provider())
