@@ -11,6 +11,7 @@ import io.github.bytejuno.thetacore.agent.protocol.ModelEvent
 internal class ChatRunStream {
     private val lock = Any()
     private val preview = StringBuilder()
+    private val liveReasoning = StringBuilder()
     private val thoughtTail = StringBuilder()
     private val retiredRequests = hashSetOf<String>()
     private var requestId: String? = null
@@ -20,6 +21,7 @@ internal class ChatRunStream {
         get() = synchronized(lock) { thoughtTail.toString() }
 
     fun previewText(): String = synchronized(lock) { preview.toString() }
+    fun liveReasoningText(): String = synchronized(lock) { liveReasoning.toString() }
 
     /** Returns an updated live tail, including an empty reset, or null for no change. */
     fun observe(id: String, event: ModelEvent): String? = synchronized(lock) {
@@ -32,6 +34,7 @@ internal class ChatRunStream {
         }
         when (event) {
             is ModelEvent.TextDelta -> {
+                liveReasoning.setLength(0)
                 // Keep only the tail without temporarily duplicating an unbounded delta.
                 if (event.text.length >= MAX_PREVIEW_CHARS) {
                     preview.setLength(0)
@@ -43,7 +46,17 @@ internal class ChatRunStream {
                 }
                 appendThoughtTail(thoughtTail, event.text)
             }
-            is ModelEvent.ReasoningDelta -> appendThoughtTail(thoughtTail, event.text)
+            is ModelEvent.ReasoningDelta -> {
+                if (event.text.length >= MAX_REASONING_CHARS) {
+                    liveReasoning.setLength(0)
+                    liveReasoning.append(event.text, event.text.length - MAX_REASONING_CHARS, event.text.length)
+                } else {
+                    val overflow = liveReasoning.length + event.text.length - MAX_REASONING_CHARS
+                    if (overflow > 0) liveReasoning.delete(0, overflow)
+                    liveReasoning.append(event.text)
+                }
+                appendThoughtTail(thoughtTail, event.text)
+            }
             is ModelEvent.Finished, is ModelEvent.Failed -> {
                 retiredRequests.add(id)
                 clearBuffers()
@@ -62,11 +75,13 @@ internal class ChatRunStream {
 
     private fun clearBuffers() {
         preview.setLength(0)
+        liveReasoning.setLength(0)
         thoughtTail.setLength(0)
     }
 }
 
 private const val MAX_PREVIEW_CHARS = 64_000
+private const val MAX_REASONING_CHARS = 32_000
 private const val MAX_THOUGHT_TAIL_CHARS = 96
 
 private fun appendThoughtTail(buffer: StringBuilder, delta: String): String {

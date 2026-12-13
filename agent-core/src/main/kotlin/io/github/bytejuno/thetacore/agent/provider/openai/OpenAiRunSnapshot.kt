@@ -100,6 +100,7 @@ class OpenAiRunSnapshot(
     private val customByteEstimator: ((ChatRequest) -> Long)? = null,
     customHeaders: Map<String, String> = emptyMap(),
     anthropicVersion: String? = null,
+    val contextWindowTokens: Long? = null,
 ) {
     val customHeaders: Map<String, String> = validateCustomHeaders(customHeaders)
     val anthropicVersion: String? = validateAnthropicVersion(anthropicVersion)
@@ -117,11 +118,11 @@ class OpenAiRunSnapshot(
 
     fun withImageSnapshot(image: OpenAiRunSnapshot?) = OpenAiRunSnapshot(
         requestedSettings, credentials, protocol, image, onReasoningUnsupported, customProvider, customByteEstimator,
-        customHeaders, anthropicVersion,
+        customHeaders, anthropicVersion, contextWindowTokens,
     )
     fun withReasoningCapabilityRecorder(record: () -> Unit) = OpenAiRunSnapshot(
         requestedSettings, credentials, protocol, imageSnapshot, record, customProvider, customByteEstimator,
-        customHeaders, anthropicVersion,
+        customHeaders, anthropicVersion, contextWindowTokens,
     )
     fun recordUnsupportedReasoning() = onReasoningUnsupported()
 

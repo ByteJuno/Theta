@@ -50,7 +50,7 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
     val requiresAction = calls.any { call ->
         val id = call.binding.callId
         val record = state.records[id]
-        record?.pending != null || record?.recoveryPending == true || record?.result?.effect == Effect.UNKNOWN ||
+        record?.pending != null || record?.recoveryPending == true ||
             id in state.toolInputs || id in state.recoveries || record?.state == Status.WAITING_APPROVAL
     }
     val failedIds = records.filter { it.state.terminal && it.state != Status.SUCCEEDED }.map { it.callId }

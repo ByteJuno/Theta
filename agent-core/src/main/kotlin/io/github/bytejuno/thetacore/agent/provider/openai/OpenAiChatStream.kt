@@ -160,28 +160,62 @@ internal class OpenAiChatStream(private val config: OpenAiChatConfig, private va
 
 internal fun decodeError(error: JsonObject?, status: Int?, retryAfterMs: Long?): ModelError {
     val rawCode = error?.get("code")?.let { (it as? JsonPrimitive)?.contentOrNull }
+    val rawType = error?.get("type")?.let { (it as? JsonPrimitive)?.contentOrNull }
+    val rawMessage = error?.get("message")?.let { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
+    val explicitParam = error?.get("param")?.let { (it as? JsonPrimitive)?.contentOrNull }?.take(256)
+    val inferredParam = explicitParam ?: if (status == 400 && rawMessage.isNotBlank()) {
+        inferUnsupportedParam(rawMessage)
+    } else null
     val code = when (rawCode) {
-        "insufficient_quota" -> ModelErrorCode.QUOTA
+        "insufficient_quota", "insufficient_balance", "billing_hard_limit_reached" -> ModelErrorCode.QUOTA
         "context_length_exceeded" -> ModelErrorCode.CONTEXT_TOO_LONG
-        "unsupported_parameter" -> ModelErrorCode.UNSUPPORTED_PARAMETER
+        "unsupported_parameter", "unknown_parameter" -> ModelErrorCode.UNSUPPORTED_PARAMETER
         "model_not_found" -> ModelErrorCode.MODEL_NOT_FOUND
-        "content_filter" -> ModelErrorCode.CONTENT_BLOCKED
-        else -> when (status) {
-            401, 403 -> ModelErrorCode.AUTH
-            429 -> ModelErrorCode.RATE_LIMIT
-            503 -> ModelErrorCode.OVERLOADED
-            in 500..599 -> ModelErrorCode.SERVER
-            in 400..499 -> ModelErrorCode.INVALID_REQUEST
+        "content_filter", "content_policy_violation" -> ModelErrorCode.CONTENT_BLOCKED
+        else -> when {
+            status == 400 && isContextTooLongMessage(rawMessage) -> ModelErrorCode.CONTEXT_TOO_LONG
+            status == 400 && inferredParam != null && isUnsupportedParameterMessage(rawMessage) -> ModelErrorCode.UNSUPPORTED_PARAMETER
+            status in setOf(402, 429) && isQuotaMessage(rawMessage) -> ModelErrorCode.QUOTA
+            status == 402 -> ModelErrorCode.QUOTA
+            status == 401 || status == 403 -> ModelErrorCode.AUTH
+            status == 404 -> ModelErrorCode.MODEL_NOT_FOUND
+            status == 408 || status == 504 -> ModelErrorCode.TIMEOUT
+            status == 429 -> ModelErrorCode.RATE_LIMIT
+            status == 503 || status == 529 -> ModelErrorCode.OVERLOADED
+            status in 500..599 -> ModelErrorCode.SERVER
+            status in 400..499 -> ModelErrorCode.INVALID_REQUEST
             // In-stream errors have no HTTP status to classify by.
-            null -> when (rawCode ?: error?.get("type")?.let { (it as? JsonPrimitive)?.contentOrNull }) {
+            status == null -> when (rawCode ?: rawType) {
                 "rate_limit_exceeded" -> ModelErrorCode.RATE_LIMIT
                 "server_error" -> ModelErrorCode.SERVER
+                "overloaded_error" -> ModelErrorCode.OVERLOADED
                 else -> ModelErrorCode.UNKNOWN
             }
             else -> ModelErrorCode.UNKNOWN
         }
     }
-    // Do not forward arbitrary error bodies (which may echo credentials or exceed event limits).
-    val param = error?.get("param")?.let { (it as? JsonPrimitive)?.contentOrNull }?.take(256)
-    return modelError(code, "OpenAI Chat request failed", status, retryAfterMs, param)
+    // Preserve only a strictly sanitized, bounded diagnostic summary (secrets scrubbed in openAiEventFlow).
+    val detail = composeProviderErrorDetail(error, status)
+    return modelError(code, "OpenAI Chat request failed", status, retryAfterMs, inferredParam, detail)
+}
+
+private val INFERABLE_ERROR_PARAMETERS = listOf(
+    "parallel_tool_calls", "reasoning_effort", "max_completion_tokens", "max_output_tokens",
+    "response_format", "stream_options", "cache_control", "temperature", "top_p", "max_tokens", "stop",
+)
+
+private fun isContextTooLongMessage(message: String): Boolean =
+    Regex("(?i)(context[_ ]?length|maximum context|too many tokens|prompt is too long|input.*exceed.*limit)").containsMatchIn(message)
+
+private fun isQuotaMessage(message: String): Boolean =
+    Regex("(?i)(insufficient[_ ]?(quota|balance|credit|funds)|quota exceeded|billing|credit balance)").containsMatchIn(message)
+
+private fun isUnsupportedParameterMessage(message: String): Boolean =
+    Regex("(?i)(unsupported|not supported|unknown parameter|unrecognized request argument|not allowed|invalid parameter|does not support)").containsMatchIn(message)
+
+private fun inferUnsupportedParam(message: String): String? {
+    if (!isUnsupportedParameterMessage(message)) return null
+    return INFERABLE_ERROR_PARAMETERS.firstOrNull { param ->
+        Regex("(?i)(?:['\"`]|\\b)$param(?:['\"`]|\\b)").containsMatchIn(message)
+    }
 }

@@ -58,12 +58,15 @@ interface ModelError {
     val httpStatus: Int?
     val retryAfterMs: Long?
     val param: String?
+    /** Secret-scrubbed, bounded diagnostic detail safe to display to users. */
+    val detail: String? get() = null
 }
 fun modelError(code: ModelErrorCode, message: String, httpStatus: Int? = null,
-               retryAfterMs: Long? = null, param: String? = null): ModelError =
-    ErrorValue(code, message, httpStatus, retryAfterMs, param)
+               retryAfterMs: Long? = null, param: String? = null, detail: String? = null): ModelError =
+    ErrorValue(code, message, httpStatus, retryAfterMs, param, detail)
 private data class ErrorValue(override val code: ModelErrorCode, override val message: String,
-    override val httpStatus: Int?, override val retryAfterMs: Long?, override val param: String?) : ModelError
+    override val httpStatus: Int?, override val retryAfterMs: Long?, override val param: String?,
+    override val detail: String? = null) : ModelError
 
 interface TokenUsage {
     val inputTokens: Long?

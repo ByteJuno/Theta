@@ -67,6 +67,11 @@ data class ContextPolicy(
     val proactiveCompactPercent: Int = 85,
     /** For chat, require a measured baseline for optional work. Hard limits are independent. */
     val measuredProactive: Boolean = false,
+    /** When true, drops foreign/incompatible Reasoning parts from the request view when switching models
+     * instead of forcing a checkpoint pause; original durable history is never mutated. */
+    val dropIncompatibleReasoning: Boolean = false,
+    /** When true, fresh user input supersedes a non-server-unresolved REVIEW pause from an earlier revision. */
+    val supersedeStaleReview: Boolean = false,
 ) {
     init {
         require(goal.isNotBlank() && priorMessageCount >= 0)

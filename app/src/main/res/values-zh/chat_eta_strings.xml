@@ -1,0 +1,77 @@
+<resources>
+    <!-- Specific, transparent error titles -->
+    <string name="chat_err_auth">API 密钥无效或权限不足</string>
+    <string name="chat_err_quota">账户余额或配额不足</string>
+    <string name="chat_err_rate_limit">请求过于频繁，已触发限流</string>
+    <string name="chat_err_overloaded">模型服务暂时过载</string>
+    <string name="chat_err_server">模型服务端返回错误</string>
+    <string name="chat_err_network">网络连接失败</string>
+    <string name="chat_err_timeout">请求超时，未收到响应</string>
+    <string name="chat_err_unsupported_param">模型不支持当前请求参数</string>
+    <string name="chat_err_invalid_request">请求被服务端拒绝</string>
+    <string name="chat_err_model_not_found">找不到所选模型或无权访问</string>
+    <string name="chat_err_content_blocked">内容触发安全策略被拦截</string>
+    <string name="chat_err_copy">复制报错</string>
+    <string name="chat_err_copied">已复制报错</string>
+    <string name="chat_err_switch_model">切换模型</string>
+    <string name="chat_err_open_providers">服务商设置</string>
+    <string name="chat_err_compact_now">压缩上下文</string>
+    <string name="chat_err_changed_send_hint">直接发送新消息即可使用当前模型继续对话。</string>
+
+    <!-- Composer status banners -->
+    <string name="chat_pending_step_banner">有待完成的工具步骤</string>
+    <string name="chat_pending_step_stop">停止步骤</string>
+    <string name="chat_unattended_banner">自动化会话仅可查看</string>
+    <string name="chat_unattended_new_chat">新建对话</string>
+
+    <!-- Live thinking tail window -->
+    <string name="chat_thinking_live">正在思考…</string>
+    <string name="chat_thinking_tap_expand">点击展开完整思考</string>
+
+    <!-- Context usage ring, popover & manual compaction -->
+    <string name="chat_context_usage_title">上下文与用量</string>
+    <string name="chat_context_usage_cd">上下文占用：%1$s</string>
+    <string name="chat_context_current">当前上下文</string>
+    <string name="chat_context_total_tokens">本次会话累计</string>
+    <string name="chat_context_input_tokens">输入 Token</string>
+    <string name="chat_context_output_tokens">输出 Token</string>
+    <string name="chat_context_cache_read">缓存读取</string>
+    <string name="chat_context_cache_hit_pct">缓存命中</string>
+    <string name="chat_context_reasoning_tokens">思考 Token</string>
+    <string name="chat_context_perf_title">上轮性能</string>
+    <string name="chat_context_ttft">首字延迟</string>
+    <string name="chat_context_speed">输出速度</string>
+    <string name="chat_context_duration">总耗时</string>
+    <string name="chat_context_compact_action">压缩上下文</string>
+    <string name="chat_context_compacting">正在压缩上下文…</string>
+    <string name="chat_context_compacted">已压缩上下文，下一轮生效</string>
+    <string name="chat_context_compact_skipped">当前对话内容较少，暂无需压缩</string>
+    <string name="chat_context_no_limit">未设置模型上下文上限</string>
+    <string name="chat_context_no_usage">首轮回复后显示</string>
+    <string name="chat_context_token_unit">%1$s tok</string>
+    <string name="chat_context_percent_value">%1$d%%</string>
+
+    <!-- Quick reasoning effort chip -->
+    <string name="chat_reasoning_chip_off">关闭思考</string>
+    <string name="chat_reasoning_chip_level">思考 · %1$s</string>
+    <string name="chat_reasoning_chip_cd">思考强度：%1$s</string>
+    <string name="chat_reasoning_option_off">关闭 / 跟随模型默认</string>
+
+    <!-- Welcome quick-start suggestions -->
+    <string name="chat_welcome_card_1_title">拆解复杂任务</string>
+    <string name="chat_welcome_card_1_prompt">帮我把一件复杂的事情拆解成清晰、可落地的执行步骤。</string>
+    <string name="chat_welcome_card_2_title">写作与润色</string>
+    <string name="chat_welcome_card_2_prompt">帮我润色一段文字，让表达更自然、简洁、有条理。</string>
+    <string name="chat_welcome_card_3_title">排查与讲解</string>
+    <string name="chat_welcome_card_3_prompt">帮我一步步排查报错原因，或用通俗的话解释一个技术概念。</string>
+    <string name="chat_welcome_card_4_title">查看可用能力</string>
+    <string name="chat_welcome_card_4_prompt">你现在有哪些可用工具，可以帮我完成哪些操作？</string>
+
+    <!-- Compact queue strip & top bar indicator -->
+    <string name="chat_queue_steer_cd">中止当前回复并立即发送</string>
+    <string name="chat_queue_recall_cd">编辑排队消息</string>
+    <string name="chat_queue_attachments_only">%1$d 个附件</string>
+    <string name="chat_queue_attachment_suffix">+%1$d</string>
+    <string name="chat_top_running_other">%1$d 个后台会话正在运行</string>
+    <string name="chat_turn_stats_cd">本轮性能统计：%1$s</string>
+</resources>

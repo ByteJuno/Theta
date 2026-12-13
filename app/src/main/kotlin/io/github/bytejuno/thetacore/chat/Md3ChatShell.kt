@@ -33,7 +33,7 @@ internal fun Md3ChatShell(snapshot: ChatUiSnapshot, actions: ChatUiActions, auto
                 }
                 LocalMemoryNoticeContent.current()
                 Column(Modifier.weight(1f).fillMaxWidth()) {
-                    ChatReadingFlow(snapshot, actions, chromePadding = PaddingValues(horizontal = 16.dp))
+                    ChatReadingFlow(snapshot, actions, chromePadding = PaddingValues(horizontal = 16.dp), compact = compact)
                     Md3ComposerIsland(compact, snapshot, actions, autoStartVoiceToken, openModel,
                         Modifier.navigationBarsPadding().padding(start = 14.dp, end = 14.dp, bottom = 8.dp))
                 }
@@ -50,24 +50,57 @@ private fun Md3ChatTopBar(snapshot: ChatUiSnapshot, actions: ChatUiActions, open
     val colors = MaterialTheme.colorScheme
     val activeRef = snapshot.models.catalog.bindings.activeChatModelRef
     val model = snapshot.models.catalog.model(activeRef)
+    val otherRunning = snapshot.chat.activeSessionIds.any { it != snapshot.chat.sessionId }
+    val sessionTitle = snapshot.chat.takeIf { it.messages.isNotEmpty() }?.let { chat ->
+        chat.sessions.firstOrNull { it.sessionId == chat.sessionId }?.title?.takeIf { it.isNotBlank() }
+    }
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        FilledTonalIconButton(onClick = openDrawer) {
-            Icon(painterResource(R.drawable.ic_chat_menu), strings.get(R.string.chat_open_drawer), Modifier.size(20.dp))
+        Box {
+            FilledTonalIconButton(onClick = openDrawer) {
+                Icon(painterResource(R.drawable.ic_chat_menu), strings.get(R.string.chat_open_drawer), Modifier.size(20.dp))
+            }
+            if (otherRunning) {
+                Surface(
+                    shape = CircleShape,
+                    color = colors.primary,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp).size(8.dp),
+                ) {}
+            }
         }
         Surface(onClick = openModel, enabled = !snapshot.models.saving && !snapshot.persona.busy,
             color = colors.surfaceContainerHigh, shape = CircleShape, modifier = Modifier.weight(1f)) {
-            Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
+            Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (model != null) LlmBrandBadge(resolveModelBrand(snapshot.models.catalog, activeRef), size = 18.dp, framed = false)
-                        Text(model?.label ?: strings.get(R.string.chat_profile_unconfigured),
-                            modifier = Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleSmall,
+                    if (sessionTitle != null) {
+                        Text(
+                            text = sessionTitle,
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (model != null) LlmBrandBadge(resolveModelBrand(snapshot.models.catalog, activeRef), size = 14.dp, framed = false)
+                            Text(
+                                text = model?.label ?: strings.get(R.string.chat_profile_unconfigured),
+                                modifier = Modifier.weight(1f, fill = false),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (model != null) LlmBrandBadge(resolveModelBrand(snapshot.models.catalog, activeRef), size = 18.dp, framed = false)
+                            Text(model?.label ?: strings.get(R.string.chat_profile_unconfigured),
+                                modifier = Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Text(snapshot.persona.label ?: strings.get(R.string.reading_default_assistant),
+                            style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Text(snapshot.persona.label ?: strings.get(R.string.reading_default_assistant),
-                        style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Icon(painterResource(R.drawable.ic_chat_chevron_down), null, Modifier.size(14.dp), tint = colors.onSurfaceVariant)
             }

@@ -18,7 +18,15 @@ import kotlinx.coroutines.flow.asStateFlow
 internal data class ModelSelectionState(val catalog: ProviderCatalog = ProviderCatalog(), val saving: Boolean = false, val error: Int? = null)
 
 /** Set saving synchronously on the UI thread, before dispatching persistence to IO. */
-internal class ChatModelSelection(private val scope: CoroutineScope, private val save: suspend (ModelRef) -> ProviderCatalog) {
+internal class ChatModelSelection(
+    private val scope: CoroutineScope,
+    private val save: suspend (ModelRef) -> ProviderCatalog,
+    private val saveReasoning: (suspend (ModelRef, String?) -> ProviderCatalog)?,
+) {
+    constructor(
+        scope: CoroutineScope,
+        save: suspend (ModelRef) -> ProviderCatalog,
+    ) : this(scope, save, null)
     private val mutable = MutableStateFlow(ModelSelectionState())
     val state = mutable.asStateFlow()
     fun loaded(catalog: ProviderCatalog) { if (!mutable.value.saving) mutable.value = mutable.value.copy(catalog = catalog) }
@@ -27,6 +35,17 @@ internal class ChatModelSelection(private val scope: CoroutineScope, private val
         mutable.value = mutable.value.copy(saving = true, error = null)
         return scope.launch {
             try { mutable.value = ModelSelectionState(save(ref)) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { mutable.value = mutable.value.copy(error = R.string.providers_switch_failed) }
+            finally { mutable.value = mutable.value.copy(saving = false) }
+        }
+    }
+    fun updateReasoningLevel(ref: ModelRef, level: String?): Job? {
+        val updater = saveReasoning ?: return null
+        if (mutable.value.saving) return null
+        mutable.value = mutable.value.copy(saving = true, error = null)
+        return scope.launch {
+            try { mutable.value = ModelSelectionState(updater(ref, level)) }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { mutable.value = mutable.value.copy(error = R.string.providers_switch_failed) }
             finally { mutable.value = mutable.value.copy(saving = false) }
@@ -44,15 +63,28 @@ internal fun rememberChatModelSelection(
     val scope = rememberCoroutineScope()
     // Each save captures its original destination, even if a notification changes the visible chat.
     val selection = remember(store, pluginProviders, sessions, sessionId, scope) {
-        ChatModelSelection(scope) { ref ->
-            withContext(Dispatchers.IO) {
-                val id = requireNotNull(sessionId)
-                val base = pluginProviders.mergeCatalog(store.readProviderCatalog())
-                require(base.model(ref)?.chat == true)
-                sessions.set(id, ref)
-                sessions.catalog(id, base)
-            }
-        }
+        ChatModelSelection(
+            scope = scope,
+            save = { ref ->
+                withContext(Dispatchers.IO) {
+                    val id = requireNotNull(sessionId)
+                    val base = pluginProviders.mergeCatalog(store.readProviderCatalog())
+                    require(base.model(ref)?.chat == true)
+                    sessions.set(id, ref)
+                    sessions.catalog(id, base)
+                }
+            },
+            saveReasoning = { ref, level ->
+                withContext(Dispatchers.IO) {
+                    val base = if (pluginProviders.isPluginProvider(ref.providerId)) {
+                        store.readProviderCatalog()
+                    } else {
+                        store.updateChatModelReasoningLevel(ref, level)
+                    }
+                    sessions.catalog(sessionId, pluginProviders.mergeCatalog(base))
+                }
+            },
+        )
     }
     val revision by store.revision.collectAsState()
     val pluginRevision by pluginProviders.revision.collectAsState()

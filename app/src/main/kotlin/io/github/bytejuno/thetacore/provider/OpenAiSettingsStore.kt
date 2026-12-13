@@ -223,6 +223,25 @@ class OpenAiSettingsStore internal constructor(
         val c = readConnections(); bindModels(c.bindings.copy(activeChatModelRef = ref))
     }
 
+    fun updateChatModelReasoningLevel(ref: ModelRef, reasoningLevel: String?): ProviderCatalog = synchronized(lock) {
+        val c = readConnections()
+        val (p, model) = c.resolve(ref)
+        val cur = model.parameters
+        val updatedParams = OpenAiParameters(
+            maxOutputTokens = cur.maxOutputTokens,
+            temperature = cur.temperature,
+            topP = cur.topP,
+            reasoningLevel = reasoningLevel?.takeIf { it.isNotBlank() },
+            parallelToolCalls = cur.parallelToolCalls,
+            stopSequences = cur.stopSequences,
+        )
+        val updatedModel = model.copy(parameters = updatedParams)
+        val updatedProvider = ConnectionRecord(p.connection, p.models.map { if (it === model) updatedModel else it }, p.key)
+        val next = ConnectionsRecord(c.providers.map { if (it === p) updatedProvider else it }, c.bindings)
+        writeConnections(next, false)
+        next.summary()
+    }
+
     fun selectImageModel(ref: ModelRef?): ProviderCatalog = synchronized(lock) {
         val c = readConnections(); bindModels(c.bindings.copy(activeImageModelRef = ref))
     }

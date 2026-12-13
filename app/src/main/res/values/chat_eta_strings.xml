@@ -1,0 +1,77 @@
+<resources>
+    <!-- Specific, transparent error titles -->
+    <string name="chat_err_auth">Invalid API key or insufficient permission</string>
+    <string name="chat_err_quota">Account balance or quota exhausted</string>
+    <string name="chat_err_rate_limit">Rate limit exceeded</string>
+    <string name="chat_err_overloaded">Model service is overloaded</string>
+    <string name="chat_err_server">Model server returned an error</string>
+    <string name="chat_err_network">Network connection failed</string>
+    <string name="chat_err_timeout">Request timed out</string>
+    <string name="chat_err_unsupported_param">Unsupported request parameter</string>
+    <string name="chat_err_invalid_request">Request rejected by server</string>
+    <string name="chat_err_model_not_found">Model not found or unavailable</string>
+    <string name="chat_err_content_blocked">Content blocked by safety policy</string>
+    <string name="chat_err_copy">Copy error</string>
+    <string name="chat_err_copied">Error copied</string>
+    <string name="chat_err_switch_model">Switch model</string>
+    <string name="chat_err_open_providers">Provider settings</string>
+    <string name="chat_err_compact_now">Compact context</string>
+    <string name="chat_err_changed_send_hint">Send a new message to continue with the current model.</string>
+
+    <!-- Composer status banners -->
+    <string name="chat_pending_step_banner">A saved tool step is waiting to finish</string>
+    <string name="chat_pending_step_stop">Cancel step</string>
+    <string name="chat_unattended_banner">Automation session is read-only</string>
+    <string name="chat_unattended_new_chat">New chat</string>
+
+    <!-- Live thinking tail window -->
+    <string name="chat_thinking_live">Thinking…</string>
+    <string name="chat_thinking_tap_expand">Tap to read full reasoning</string>
+
+    <!-- Context usage ring, popover & manual compaction -->
+    <string name="chat_context_usage_title">Context &amp; usage</string>
+    <string name="chat_context_usage_cd">Context usage: %1$s</string>
+    <string name="chat_context_current">Current context</string>
+    <string name="chat_context_total_tokens">Session total</string>
+    <string name="chat_context_input_tokens">Input tokens</string>
+    <string name="chat_context_output_tokens">Output tokens</string>
+    <string name="chat_context_cache_read">Cache read</string>
+    <string name="chat_context_cache_hit_pct">Cache hit</string>
+    <string name="chat_context_reasoning_tokens">Reasoning tokens</string>
+    <string name="chat_context_perf_title">Last turn performance</string>
+    <string name="chat_context_ttft">First token</string>
+    <string name="chat_context_speed">Output speed</string>
+    <string name="chat_context_duration">Total duration</string>
+    <string name="chat_context_compact_action">Compact context</string>
+    <string name="chat_context_compacting">Compacting context…</string>
+    <string name="chat_context_compacted">Context compacted for the next turn</string>
+    <string name="chat_context_compact_skipped">Not enough history to compact yet</string>
+    <string name="chat_context_no_limit">Model window not configured</string>
+    <string name="chat_context_no_usage">Available after first reply</string>
+    <string name="chat_context_token_unit">%1$s tok</string>
+    <string name="chat_context_percent_value">%1$d%%</string>
+
+    <!-- Quick reasoning effort chip -->
+    <string name="chat_reasoning_chip_off">Think off</string>
+    <string name="chat_reasoning_chip_level">Think · %1$s</string>
+    <string name="chat_reasoning_chip_cd">Reasoning effort: %1$s</string>
+    <string name="chat_reasoning_option_off">Off / Model default</string>
+
+    <!-- Welcome quick-start suggestions -->
+    <string name="chat_welcome_card_1_title">Organize a task</string>
+    <string name="chat_welcome_card_1_prompt">Help me break down a complex task into clear, actionable steps.</string>
+    <string name="chat_welcome_card_2_title">Write &amp; polish</string>
+    <string name="chat_welcome_card_2_prompt">Help me polish a piece of writing to be clearer and more concise.</string>
+    <string name="chat_welcome_card_3_title">Debug &amp; explain</string>
+    <string name="chat_welcome_card_3_prompt">Help me analyze an error message or explain a technical concept step by step.</string>
+    <string name="chat_welcome_card_4_title">Explore tools</string>
+    <string name="chat_welcome_card_4_prompt">What tools do you have available right now to help me get things done?</string>
+
+    <!-- Compact queue strip & top bar indicator -->
+    <string name="chat_queue_steer_cd">Stop current reply and send now</string>
+    <string name="chat_queue_recall_cd">Edit queued message</string>
+    <string name="chat_queue_attachments_only">%1$d attachment(s)</string>
+    <string name="chat_queue_attachment_suffix">+%1$d</string>
+    <string name="chat_top_running_other">%1$d background session(s) running</string>
+    <string name="chat_turn_stats_cd">Turn performance stats: %1$s</string>
+</resources>
