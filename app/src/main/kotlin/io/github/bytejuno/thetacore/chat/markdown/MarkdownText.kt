@@ -90,7 +90,7 @@ private fun MarkdownBlocks(blocks: List<MarkdownBlock>, depth: Int = 0) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (depth < 4) Text(block.marker, Modifier.widthIn(min = 20.dp),
-                style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
+                style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 25.sp), color = colors.onSurfaceVariant)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (depth >= 4) Text(block.marker, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                 MarkdownBlocks(block.blocks, depth + 1)
@@ -160,10 +160,10 @@ private fun MarkdownParagraph(block: MarkdownBlock.Paragraph, isFirst: Boolean =
         color = textColor,
         style = when (block.heading) {
             1 -> MaterialTheme.typography.headlineSmall
-            2 -> MaterialTheme.typography.titleLarge
+            2 -> MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold)
             3 -> MaterialTheme.typography.titleMedium
             4, 5, 6 -> MaterialTheme.typography.titleSmall
-            else -> MaterialTheme.typography.bodyLarge
+            else -> MaterialTheme.typography.bodyLarge.copy(lineHeight = 25.sp)
         },
     )
 }

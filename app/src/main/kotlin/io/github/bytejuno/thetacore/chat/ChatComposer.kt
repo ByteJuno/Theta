@@ -17,6 +17,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.*
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.*
@@ -124,13 +127,13 @@ internal fun ChatComposerContent(
                         interactionSource = stopSource,
                         shapes = ButtonDefaults.shapes(),
                         colors = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         modifier = Modifier.heightIn(min = composerButtonSize).hyperPressScale(stop, stopSource)
                             .semantics { contentDescription = strings.get(R.string.chat_stop) },
                     ) {
                         Icon(painterResource(R.drawable.ic_chat_stop), null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(strings.get(R.string.chat_stop), maxLines = 1)
+                        Text(strings.get(R.string.chat_stop), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 } else {
                     val sendSource = remember { MutableInteractionSource() }
@@ -308,20 +311,23 @@ internal fun ChatComposerContent(
             }
             // Keep the editor mounted when IME insets switch between compact and full layouts.
             Column(Modifier.fillMaxWidth()) {
+                val inputStyle = MaterialTheme.typography.bodyLarge.copy(lineHeight = 23.sp)
                 BasicTextField(
                     value = draft.text,
                     onValueChange = actions.edit,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     enabled = edit,
                     cursorBrush = SolidColor(colors.primary),
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+                    textStyle = inputStyle.copy(color = colors.onSurface),
                     minLines = 1,
                     maxLines = if (compact) 2 else 5,
                     decorationBox = { innerTextField ->
-                        Box(Modifier.padding(PaddingValues(horizontal = 14.dp, vertical = 10.dp))) {
+                        Box(Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.CenterStart) {
                             if (draft.text.isEmpty()) Text(strings.get(
                                 if (state.active && edit) R.string.chat_running_hint else R.string.chat_message),
-                                style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
+                                style = inputStyle, color = colors.onSurfaceVariant,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
                             innerTextField()
                         }
                     },
@@ -331,36 +337,41 @@ internal fun ChatComposerContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    attachmentControl()
-                    if (layered && snapshot.slashCommands.isNotEmpty()) {
-                        val prefix = strings.get(R.string.chat_shell_command_prefix)
-                        val source = remember { MutableInteractionSource() }
-                        if (!tokens.hyper) FilledTonalIconButton(
-                            onClick = {
-                                if (!draft.text.startsWith(prefix)) {
-                                    actions.edit(if (draft.text.isEmpty()) prefix else prefix + draft.text)
-                                }
-                            },
-                            enabled = edit,
-                            modifier = Modifier.size(composerButtonSize).hyperPressScale(edit, source),
-                        ) {
-                            Icon(painterResource(R.drawable.ic_chat_slash), strings.get(R.string.chat_shell_commands), Modifier.size(20.dp))
-                        } else IconButton(
-                            onClick = {
-                                if (!draft.text.startsWith(prefix)) {
-                                    actions.edit(if (draft.text.isEmpty()) prefix else prefix + draft.text)
-                                }
-                            },
-                            enabled = edit,
-                            interactionSource = source,
-                            modifier = Modifier.size(composerButtonSize).hyperPressScale(edit, source),
-                        ) {
-                            Icon(painterResource(R.drawable.ic_chat_slash), strings.get(R.string.chat_shell_commands), Modifier.size(20.dp))
+                    // Reserve the trailing targets first. Only the accessory strip may scroll
+                    // on split screens; a translated mode label must never squeeze Send/Stop.
+                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        attachmentControl()
+                        if (layered && snapshot.slashCommands.isNotEmpty()) {
+                            val prefix = strings.get(R.string.chat_shell_command_prefix)
+                            val source = remember { MutableInteractionSource() }
+                            if (!tokens.hyper) FilledTonalIconButton(
+                                onClick = {
+                                    if (!draft.text.startsWith(prefix)) {
+                                        actions.edit(if (draft.text.isEmpty()) prefix else prefix + draft.text)
+                                    }
+                                },
+                                enabled = edit,
+                                modifier = Modifier.size(composerButtonSize).hyperPressScale(edit, source),
+                            ) {
+                                Icon(painterResource(R.drawable.ic_chat_slash), strings.get(R.string.chat_shell_commands), Modifier.size(20.dp))
+                            } else IconButton(
+                                onClick = {
+                                    if (!draft.text.startsWith(prefix)) {
+                                        actions.edit(if (draft.text.isEmpty()) prefix else prefix + draft.text)
+                                    }
+                                },
+                                enabled = edit,
+                                interactionSource = source,
+                                modifier = Modifier.size(composerButtonSize).hyperPressScale(edit, source),
+                            ) {
+                                Icon(painterResource(R.drawable.ic_chat_slash), strings.get(R.string.chat_shell_commands), Modifier.size(20.dp))
+                            }
                         }
+                        if (!compact && !stop) ChatComposerMode(snapshot.approval.mode, actions.approvalSettings,
+                            Modifier.widthIn(max = 140.dp), compact = true)
                     }
-                    if (!compact && !stop) ChatComposerMode(snapshot.approval.mode, actions.approvalSettings,
-                        Modifier.widthIn(max = 140.dp), compact = true)
-                    Spacer(Modifier.weight(1f))
                     key(dictation) { io.github.bytejuno.thetacore.voice.MicrophoneButton(dictation, edit && state.sessionId != null) }
                     sendControl()
                 }

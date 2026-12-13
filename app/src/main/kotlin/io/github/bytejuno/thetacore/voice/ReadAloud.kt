@@ -52,7 +52,7 @@ internal fun ReadAloudAction(message: Message) {
     IconButton(onClick = {
         val spoken = if (active) strings.get(R.string.voice_empty_value) else spokenReply(message, strings.get(R.string.voice_code))
         playback.reader.toggle(message, spoken, playback.rate)
-    }, modifier = androidx.compose.ui.Modifier.size(40.dp)) {
+    }, modifier = androidx.compose.ui.Modifier.size(48.dp)) {
         Icon(painterResource(if (active) R.drawable.ic_chat_stop else R.drawable.ic_chat_speaker),
             strings.get(if (active) R.string.voice_stop_read else R.string.voice_read),
             modifier = androidx.compose.ui.Modifier.size(18.dp),
