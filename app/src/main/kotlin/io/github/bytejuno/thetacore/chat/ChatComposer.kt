@@ -319,7 +319,8 @@ internal fun ChatComposerContent(
                     maxLines = if (compact) 2 else 5,
                     decorationBox = { innerTextField ->
                         Box(Modifier.padding(PaddingValues(horizontal = 14.dp, vertical = 10.dp))) {
-                            if (draft.text.isEmpty()) Text(strings.get(R.string.chat_message),
+                            if (draft.text.isEmpty()) Text(strings.get(
+                                if (state.active && edit) R.string.chat_running_hint else R.string.chat_message),
                                 style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
                             innerTextField()
                         }

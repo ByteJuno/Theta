@@ -15,4 +15,5 @@
     <string name="chat_controls_fork_hint">Creates a new chat from this turn. Original history and tool records are preserved. Attachments are kept.</string>
     <string name="chat_controls_fork_send">Send in new chat</string>
     <string name="chat_controls_recovery_required">Finish the run and resolve any recovery before creating a new chat from this message.</string>
+    <string name="chat_running_hint">Add a message: queue or stop and send</string>
 </resources>

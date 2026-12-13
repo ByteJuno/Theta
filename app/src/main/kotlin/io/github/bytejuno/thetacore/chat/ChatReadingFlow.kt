@@ -170,7 +170,7 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
     }
 
     if (state.loading) ThetaLinearProgress(Modifier.fillMaxWidth())
-    val showOutlinePill = turns.size >= 2 || qaOnly
+    val showOutlinePill = qaOnly || (turns.size >= 2 && (!state.active || !isAtBottom))
     val showJumpBottom = !isAtBottom && timelineEntries.isNotEmpty()
     val bottomChrome = chromePadding.calculateBottomPadding()
     val navigationClearance = if (showOutlinePill || showJumpBottom) 68.dp else 16.dp
@@ -267,11 +267,11 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
 
             val lastInput = state.lastInputTokens
             val window = state.contextWindowTokens
-            if (!state.showingOlder && lastInput != null && window != null && window > 0) item(key = -22) {
+            if (!state.active && !state.showingOlder && lastInput != null && window != null && window > 0) item(key = -22) {
                 TimelineNotice(strings.get(R.string.chat_context_measured, lastInput, window,
                     (lastInput.toDouble() * 100 / window).toInt()))
             }
-            if (state.journal.isNotEmpty() || state.olderJournal != null) item(key = -11) {
+            if (!state.active && (state.journal.isNotEmpty() || state.olderJournal != null)) item(key = -11) {
                 ChatReplyArchiveCard(state, actions)
             }
             if (!state.active && !state.pending && (state.checkpoint != null || state.reconciliation != null ||
