@@ -1,0 +1,6 @@
+<resources>
+    <string name="hub_search">Search settings</string>
+    <string name="hub_empty">No settings found. Try a different keyword.</string>
+    <string name="hub_tools">Tools and automation</string>
+    <string name="hub_data">Data and backup</string>
+</resources>

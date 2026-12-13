@@ -1,6 +1,17 @@
 package io.github.bytejuno.thetacore.settings
 
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.ui.theme.ThemeMode
 import io.github.bytejuno.thetacore.ui.theme.UiStyle
 import io.github.bytejuno.thetacore.ui.theme.LocalThemePreferenceState
@@ -56,32 +67,33 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
 @Composable
 internal fun SettingsHome(navigate: (SettingsDestination) -> Unit, back: () -> Unit, approval: ApprovalMode? = null, mode: ThemeMode? = null,
     summaries: Map<SettingsDestination, String> = emptyMap(), uiStyle: UiStyle? = null) {
-    SettingsPage(uiStrings().get(R.string.chat_settings), back) {
-        SettingsGroup(R.string.settings_models_agent, listOf(
-            SettingsEntry(R.string.providers_title, SettingsDestination.PROVIDERS, R.drawable.ic_settings_models),
-            SettingsEntry(R.string.settings_personas_skills, SettingsDestination.PERSONAS, R.drawable.ic_settings_persona),
-            SettingsEntry(R.string.memory_title, SettingsDestination.MEMORY, R.drawable.ic_settings_memory),
-            SettingsEntry(R.string.web_title, SettingsDestination.WEB_SEARCH, R.drawable.ic_settings_web),
-            SettingsEntry(R.string.automation_title, SettingsDestination.AUTOMATION, R.drawable.ic_settings_automation),
-            SettingsEntry(R.string.mcp_title, SettingsDestination.MCP, R.drawable.ic_settings_mcp)), navigate, summaries)
-        SettingsGroup(R.string.settings_safety, listOf(SettingsEntry(R.string.chat_approval_settings, SettingsDestination.SAFETY, R.drawable.ic_settings_safety)), navigate, summaries, approval)
-        SettingsGroup(R.string.settings_preferences_group, listOf(
-            SettingsEntry(R.string.settings_appearance, SettingsDestination.APPEARANCE, R.drawable.ic_settings_appearance),
-            SettingsEntry(R.string.language_title, SettingsDestination.LANGUAGE, R.drawable.ic_settings_language),
-            SettingsEntry(R.string.voice_title, SettingsDestination.VOICE, R.drawable.ic_voice_mic)), navigate, summaries, mode = mode, uiStyle = uiStyle)
-        SettingsGroup(R.string.settings_device_group, listOf(
-            SettingsEntry(R.string.backup_title, SettingsDestination.BACKUP, R.drawable.ic_settings_backup),
-            SettingsEntry(R.string.device_permissions_title, SettingsDestination.DEVICE_PERMISSIONS, R.drawable.ic_settings_device),
-            SettingsEntry(R.string.host_cap_title, SettingsDestination.HOST_CAPABILITIES, R.drawable.ic_settings_workspace),
-            SettingsEntry(R.string.remote_ctrl_title, SettingsDestination.REMOTE_CONTROL, R.drawable.ic_settings_remote),
-            SettingsEntry(R.string.floating_progress_title, SettingsDestination.FLOATING_PROGRESS, R.drawable.ic_settings_overlay),
-            SettingsEntry(R.string.background_title, SettingsDestination.BACKGROUND, R.drawable.ic_settings_background)), navigate, summaries)
-        SettingsGroup(R.string.theta_about_section, listOf(
-            SettingsEntry(R.string.theta_about, SettingsDestination.ABOUT, R.drawable.ic_chat_task)), navigate, summaries)
+    val strings = uiStrings()
+    val focus = LocalFocusManager.current
+    var query by rememberSaveable { mutableStateOf(String()) }
+    val sections = remember(query, strings) { filterSettings(query) { strings.get(it) } }
+    SettingsPage(strings.get(R.string.chat_settings), back) {
+        ThetaTextField(
+            value = query, onValueChange = { query = it.take(100) },
+            modifier = Modifier.fillMaxWidth(), singleLine = true,
+            placeholder = { Text(strings.get(R.string.hub_search)) },
+            leadingIcon = { Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(20.dp)) },
+            trailingIcon = if (query.isNotEmpty()) { {
+                IconButton(onClick = { query = String(); focus.clearFocus() }) {
+                    Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.chat_search_clear), Modifier.size(18.dp))
+                }
+            } } else null,
+        )
+        if (sections.isEmpty()) SettingsHintText(strings.get(R.string.hub_empty))
+        sections.forEach { section ->
+            key(section.title) {
+                SettingsGroup(section.title, section.entries, { destination ->
+                    focus.clearFocus()
+                    navigate(destination)
+                }, summaries, approval, mode, uiStyle)
+            }
+        }
     }
 }
-
-private data class SettingsEntry(val label: Int, val destination: SettingsDestination, val icon: Int)
 
 @Composable
 private fun SettingsGroup(title: Int, entries: List<SettingsEntry>, navigate: (SettingsDestination) -> Unit,

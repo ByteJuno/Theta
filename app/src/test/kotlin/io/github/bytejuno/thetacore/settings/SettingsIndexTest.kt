@@ -1,0 +1,33 @@
+package io.github.bytejuno.thetacore.settings
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class SettingsIndexTest {
+    private fun matches(query: String) = filterSettings(query) { "" }.flatMap { it.entries }.map { it.destination }
+
+    @Test fun everyDirectDestinationAppearsOnce() {
+        val all = matches("  ")
+        assertEquals(all.distinct(), all)
+        assertEquals(SettingsDestination.entries.toSet() - setOf(SettingsDestination.CHAT,
+            SettingsDestination.HOME, SettingsDestination.TOOLS), all.toSet())
+    }
+
+    @Test fun multilingualAliasesMatchAcrossWordsAndFilterOutEmptySections() {
+        assertEquals(listOf(SettingsDestination.DEVICE_PERMISSIONS), matches("  虚拟屏   ROOT "))
+        assertEquals(listOf(SettingsDestination.FLOATING_PROGRESS), matches("Live update"))
+        assertEquals(listOf(SettingsDestination.FLOATING_PROGRESS), matches("流体云"))
+        assertEquals(listOf(SettingsDestination.HOST_CAPABILITIES), matches("linux"))
+        assertEquals(listOf(SettingsDestination.ABOUT), matches("版本"))
+        assertTrue(matches("unmatched-keyword").isEmpty())
+    }
+
+    @Test fun localTitlesAndCategoryNamesAlsoMatch() {
+        val section = hubSections.first()
+        val matching = filterSettings("unique-category") { if (it == section.title) "unique-category" else "" }
+        assertEquals(listOf(section), matching)
+        val row = section.entries.first()
+        assertEquals(row, filterSettings("unique-name") { if (it == row.label) "unique-name" else "" }
+            .single().entries.single())
+    }
+}
