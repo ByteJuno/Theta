@@ -55,7 +55,11 @@ class AutomationNavigationTest {
                     ChatSessionNavigation(owner, state.sessionId, true)
                 }
             } }
-            rule.waitUntil(10_000) { owner.state.value.sessionId == "result" && !activity.intent.hasExtra(AUTOMATION_SESSION) }
+            // The navigation effect removes the extra on the UI thread. Read the same Bundle there too.
+            fun awaitResult() = rule.waitUntil(10_000) {
+                rule.runOnUiThread { owner.state.value.sessionId == "result" && !activity.intent.hasExtra(AUTOMATION_SESSION) }
+            }
+            awaitResult()
             runBlocking { owner.select("manual").join() }
             rule.runOnIdle { shown = false }; rule.waitForIdle()
             rule.runOnIdle { shown = true }; rule.waitForIdle()
@@ -77,7 +81,7 @@ class AutomationNavigationTest {
                 shown = true
             }
             rule.onNodeWithText("Page true request 1").assertExists()
-            rule.waitUntil(10_000) { owner.state.value.sessionId == "result" && !activity.intent.hasExtra(AUTOMATION_SESSION) }
+            awaitResult()
             rule.waitForIdle()
             assertEquals(listOf("chat-result:manual"), manager.activeNotifications.map { it.tag })
         } finally {
