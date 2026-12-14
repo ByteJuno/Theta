@@ -45,6 +45,9 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.ThetaCore"
         android:usesCleartextTraffic="true">
+        <provider android:name=".chat.GalleryShareProvider"
+            android:authorities="${applicationId}.gallery.share"
+            android:exported="false" android:grantUriPermissions="true" />
         <provider android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku" android:multiprocess="false"
             android:enabled="true" android:exported="true"

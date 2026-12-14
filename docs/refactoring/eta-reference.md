@@ -1,5 +1,24 @@
 # Eta-informed Theta refactoring
 
+## Generated images, 2026-12-15
+
+The reference is Mangi-11/Eta 4.0.1 at `437ffbd`. The relevant screens are
+`ImageGenGalleryScreen` and `ChatImageViewer`. Theta uses its own SQLite image
+store, chat ledger and Miuix settings components. The gallery opens from the
+composer or Settings. It keeps the original session and prompt, filters by
+multiple search terms, and enables reuse without sending a new message.
+
+- Two to four columns show successful original generations. User attachments,
+  unfinished attempts and replay copies stay outside the gallery.
+- Preview supports swiping, pinch zoom, double tap, saving to Pictures/Theta,
+  and sharing one temporary read-only PNG. The share expires after an hour.
+- A filtered deletion covers only the displayed result set at the time the
+  dialog opens. Removing bytes keeps the billable attempt and tool history.
+- Database schema 16 adds optional generation time and model. Old entries have
+  no invented metadata. A schema 15 build cannot open the upgraded database.
+- The Android 13 emulator used a local OpenAI-compatible test service with a
+  fixed PNG. Live generation by external providers still needs validation.
+
 ## Daily chat and navigation, 2026-12-14
 
 This pass uses Mangi-11/Eta 4.0.1 at `437ffbd0c34a101f1dcfbee8e5e05de16d46d9d6`

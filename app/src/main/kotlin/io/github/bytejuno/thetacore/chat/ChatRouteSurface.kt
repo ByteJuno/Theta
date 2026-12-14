@@ -133,6 +133,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         personas = { settings.open(SettingsDestination.PERSONAS) },
         automation = { settings.open(SettingsDestination.AUTOMATION) },
         workspace = { settings.open(SettingsDestination.WORKSPACE) },
+        generatedGallery = { if (!navigationLocked()) settings.open(SettingsDestination.GALLERY) },
         memory = { settings.open(SettingsDestination.MEMORY) },
         openExternalSession = onOpenExternalSession,
         selectModel = { if (!locked()) models.select(it) }, selectPersona = { if (!locked()) persona.select(it) },
@@ -246,7 +247,28 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
                     leavePluginPage = host.crashRecovery::leavePluginPage,
                 )
                 else if (page == null) DefaultChatSurface(snapshot, actions, autoStartVoiceToken)
-                else SettingsScreen(host, page, settings::open, ::backSettings, !locked(), onPluginsData ?: onPlugins)
+                else SettingsScreen(host, page, settings::open, ::backSettings, !locked(), onPluginsData ?: onPlugins,
+                    galleryActions = if (page == SettingsDestination.GALLERY && destination == page) {
+                        val currentId = state.sessionId
+                        GalleryActions(currentId, openSession = { source ->
+                            if (!navigationLocked()) {
+                                settings.returnToChat()
+                                if (source != currentId) actions.selectSession(source)
+                            }
+                        }, attach = actions.attachFromHistory?.let { attach ->
+                            { load ->
+                                if (!draftLocked() && liveComposer()) {
+                                    attach(load)
+                                    settings.returnToChat()
+                                }
+                            }
+                        }, reusePrompt = { prompt ->
+                            if (!draftLocked() && liveComposer()) {
+                                composer.appendDraftText(prompt)
+                                settings.returnToChat()
+                            }
+                        })
+                    } else null)
             }
         }
     }

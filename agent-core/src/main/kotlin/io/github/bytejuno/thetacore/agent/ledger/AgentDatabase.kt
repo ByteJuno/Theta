@@ -160,7 +160,7 @@ class AgentDatabase private constructor(
 
     companion object {
         const val FILE_NAME = "agent.db"
-        const val SCHEMA_VERSION = 15
+        const val SCHEMA_VERSION = 16
         private const val APPLICATION_ID = 0x54485441
         // On POSIX, closing ANY descriptor of a locked file can drop this process's lock.
         // Reject duplicate instances before even opening a second descriptor.
@@ -187,6 +187,7 @@ class AgentDatabase private constructor(
             createDeletionSchema(connection)
             createQuarantineSchema(connection)
             createPrivateImageSchema(connection)
+            addImageMetadata(connection)
             createRunCatalogSchema(connection)
             createComposerSchema(connection)
             createDocumentBlobSchema(connection)
@@ -217,6 +218,14 @@ class AgentDatabase private constructor(
             connection.execute("CREATE TABLE run_catalogs (run_id TEXT PRIMARY KEY NOT NULL, size INTEGER NOT NULL, hash TEXT NOT NULL) WITHOUT ROWID")
             connection.execute("CREATE TABLE run_catalog_chunks (run_id TEXT NOT NULL REFERENCES run_catalogs(run_id) ON DELETE CASCADE, ordinal INTEGER NOT NULL, bytes BLOB NOT NULL, PRIMARY KEY(run_id, ordinal)) WITHOUT ROWID")
         }
+        private fun addImageMetadata(connection: SQLiteConnection) {
+            val existing = connection.prepare("PRAGMA table_info(private_image_attempts)").use { rows ->
+                buildSet { while (rows.step()) add(rows.getText(1)) }
+            }
+            if ("generated_at" !in existing) connection.execute("ALTER TABLE private_image_attempts ADD COLUMN generated_at INTEGER")
+            if ("image_model" !in existing) connection.execute("ALTER TABLE private_image_attempts ADD COLUMN image_model TEXT")
+        }
+
         /** Only recognized SQLite schemas are upgraded; legacy files are never imported. */
         fun upgradeSchema(connection: SQLiteConnection, oldVersion: Int, newVersion: Int) {
             connection.verifyWriteConfiguration()
@@ -233,6 +242,7 @@ class AgentDatabase private constructor(
             if (oldVersion < 10) createSharedImportSchema(connection)
             if (oldVersion < 13) createSdkBlobSchema(connection)
             if (oldVersion < 15) io.github.bytejuno.thetacore.agent.memory.upgradeMemorySchemaToV15(connection)
+            if (oldVersion < 16) addImageMetadata(connection)
             createSessionMetadataSchema(connection)
             connection.execute("PRAGMA user_version=$SCHEMA_VERSION")
         }

@@ -10,6 +10,95 @@ import kotlin.test.*
 class PrivateImageStoreTest {
     @get:Rule val temporary = TemporaryFolder()
     private fun database(path: java.nio.file.Path) = AgentDatabase.open(path, BundledSQLiteDriver())
+
+    @Test fun galleryUpgradesVersion15WithoutGuessingOldModelOrTime() {
+        val path = temporary.newFolder().toPath().resolve(AgentDatabase.FILE_NAME)
+        val old = java.util.UUID.randomUUID().toString()
+        val new = java.util.UUID.randomUUID().toString()
+        database(path).use { owner ->
+            val images = PrivateImageStore(owner)
+            images.claim("s", old)
+            images.save("s", old, byteArrayOf(1))
+            images.putUserImage("s", "photo", byteArrayOf(3))
+            owner.connection.execute("ALTER TABLE private_image_attempts DROP COLUMN generated_at")
+            owner.connection.execute("ALTER TABLE private_image_attempts DROP COLUMN image_model")
+            owner.connection.execute("PRAGMA user_version=15")
+        }
+        database(path).use { owner ->
+            val images = PrivateImageStore(owner)
+            assertEquals(StoredPrivateImage("s", old, 1), images.storedImages().single())
+            images.claim("s", new)
+            assertEquals(1, images.storedImages().size)
+            images.save("s", new, byteArrayOf(2), "art-v2")
+            val current = images.storedImages().first()
+            assertEquals("art-v2", current.model)
+            assertNotNull(current.generatedAt)
+            assertFails { images.deleteGeneratedImages(setOf(current.copy(sizeBytes = 22))) }
+            assertEquals(1, images.deleteGeneratedImages(setOf(current)))
+        }
+        database(path).use { owner ->
+            val images = PrivateImageStore(owner)
+            assertNull(images.read("s", new))
+            assertFalse(images.claim("s", new))
+            assertContentEquals(byteArrayOf(1), images.read("s", old))
+            assertContentEquals(byteArrayOf(3), images.readUserImage("s", "photo"))
+        }
+    }
+
+    @Test fun generatedImageDeletionIsAtomicAndKeepsChargedAttempts() {
+        val path = temporary.newFolder().toPath().resolve(AgentDatabase.FILE_NAME)
+        val ids = listOf(java.util.UUID.randomUUID().toString(), java.util.UUID.randomUUID().toString())
+        database(path).use { owner ->
+            val images = PrivateImageStore(owner)
+            ids.forEachIndexed { index, id ->
+                assertTrue(images.claim("session", id))
+                images.save("session", id, byteArrayOf(index.toByte(), 2, 3))
+            }
+            val stored = images.storedImages()
+            assertEquals(2, stored.size)
+            assertEquals(2, images.deleteGeneratedImages(stored.toSet()))
+            assertTrue(images.storedImages().isEmpty())
+            ids.forEach { id ->
+                assertNull(images.read("session", id))
+                assertFalse(images.claim("session", id))
+                assertFailsWith<IllegalStateException> { images.save("session", id, byteArrayOf(1)) }
+            }
+            assertEquals(2L, owner.connection.longValue("SELECT count(*) FROM private_image_attempts WHERE size IS NULL AND hash=''"))
+            assertEquals(0L, owner.connection.longValue("SELECT count(*) FROM private_image_chunks"))
+            assertEquals(0, images.deleteGeneratedImages(stored.toSet()))
+        }
+    }
+
+    @Test fun generatedImageDeletionRejectsUserAttachments() {
+        val path = temporary.newFolder().toPath().resolve(AgentDatabase.FILE_NAME)
+        database(path).use { owner ->
+            val images = PrivateImageStore(owner)
+            images.putUserImage("session", "photo", byteArrayOf(1, 2, 3))
+            val userImage = StoredPrivateImage("session", "user-image:photo", 3)
+            assertFails { images.deleteGeneratedImages(setOf(userImage)) }
+            assertContentEquals(byteArrayOf(1, 2, 3), images.readUserImage("session", "photo"))
+        }
+    }
+
+    @Test fun generatedImageDeleteRollbackKeepsBytesAndAttempt() {
+        val path = temporary.newFolder().toPath().resolve(AgentDatabase.FILE_NAME)
+        val call = java.util.UUID.randomUUID().toString()
+        val bytes = byteArrayOf(9, 4, 2, 1)
+        database(path).use { owner ->
+            val images = PrivateImageStore(owner)
+            images.claim("session", call)
+            images.save("session", call, bytes)
+            val stored = images.storedImages().toSet()
+            val failing = PrivateImageStore(owner) { if (it == SqliteWriteStage.AFTER_CONTENT) error("injected") }
+            assertFailsWith<IllegalStateException> { failing.deleteGeneratedImages(stored) }
+        }
+        database(path).use { owner ->
+            val images = PrivateImageStore(owner)
+            assertContentEquals(bytes, images.read("session", call))
+            assertEquals(1, images.storedImages().size)
+            assertFalse(images.claim("session", call))
+        }
+    }
     @Test fun saveIsAtomicAcrossChunksAndCommitAcknowledgementFailure() {
         val bytes = ByteArray(150_000) { (it % 251).toByte() }
         for (stage in listOf(SqliteWriteStage.AFTER_CONTENT_CHUNK, SqliteWriteStage.BEFORE_COMMIT, SqliteWriteStage.AFTER_COMMIT)) {

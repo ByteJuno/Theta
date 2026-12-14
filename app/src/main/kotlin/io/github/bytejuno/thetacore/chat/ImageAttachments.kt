@@ -37,11 +37,19 @@ internal suspend fun ChatComposerDraft.attachHistoryImage(stillCurrent: () -> Bo
     }
 }
 
-internal fun decodeImage(bytes: ByteArray): Bitmap {
+internal fun decodeImage(bytes: ByteArray): Bitmap = decodeImage(bytes, ImageLimits.DIMENSION)
+
+internal fun decodeImage(bytes: ByteArray, maxDimension: Int): Bitmap {
+    require(maxDimension > 0)
     require(bytes.size in 1..ImageLimits.BYTES)
     return ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
         require(ImageLimits.validDimensions(info.size.width, info.size.height))
         require(info.mimeType in setOf("image/png", "image/jpeg", "image/webp"))
+        val longest = maxOf(info.size.width, info.size.height)
+        if (longest > maxDimension) {
+            decoder.setTargetSize((info.size.width * maxDimension / longest).coerceAtLeast(1),
+                (info.size.height * maxDimension / longest).coerceAtLeast(1))
+        }
         decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
         decoder.setOnPartialImageListener { false }
     }
@@ -65,6 +73,6 @@ internal fun normalizeImage(bytes: ByteArray): ByteArray {
 internal class ImageAttachments(private val storage: io.github.bytejuno.thetacore.agent.ledger.PrivateImageStore) {
     fun hasAttempt(sessionId: String, callId: String) = storage.hasAttempt(sessionId, callId)
     fun claim(sessionId: String, callId: String) = storage.claim(sessionId, callId)
-    fun save(sessionId: String, callId: String, bytes: ByteArray) = storage.save(sessionId, callId, bytes)
+    fun save(sessionId: String, callId: String, bytes: ByteArray, model: String? = null) = storage.save(sessionId, callId, bytes, model)
     fun read(sessionId: String, callId: String) = storage.read(sessionId, callId)
 }

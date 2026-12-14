@@ -37,7 +37,7 @@ internal class HostImageGenerationTool(
             submitted = true
             val bytes = normalize(generate(snapshot, prompt))
             currentCoroutineContext().ensureActive()
-            attachments.save(env.sessionId, env.callId, bytes)
+            attachments.save(env.sessionId, env.callId, bytes, snapshot.settings.model)
             return ToolResult(IMAGE_COMPLETE, effect = ToolEffect.APPLIED)
         } catch (error: CancellationException) { throw error }
         catch (_: ProviderSettingsException) {

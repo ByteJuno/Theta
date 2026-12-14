@@ -18,11 +18,16 @@ internal fun ChatComposerDraft.acceptWakeupText(text: String, sendNow: Boolean, 
         send(text)
         return true
     }
+    appendDraftText(text)
+    return false
+}
+
+internal fun ChatComposerDraft.appendDraftText(text: String) {
+    if (text.isBlank()) return
     val merged = if (input.isEmpty()) text else input + '\n' + text
     if (merged.length > 32_000) {
         error = R.string.chat_wakeup_draft_full
     } else {
         edit(merged)
     }
-    return false
 }

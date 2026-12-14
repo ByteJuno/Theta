@@ -20,6 +20,8 @@ class SettingsIndexTest {
         assertEquals(listOf(SettingsDestination.HOST_CAPABILITIES), matches("linux"))
         assertEquals(listOf(SettingsDestination.WORKSPACE), matches("工作区 export"))
         assertEquals(listOf(SettingsDestination.TERMINAL), matches("终端 shell"))
+        assertEquals(listOf(SettingsDestination.GALLERY), matches("图片画廊"))
+        assertEquals(listOf(SettingsDestination.GALLERY), matches("generated pictures"))
         assertEquals(listOf(SettingsDestination.ABOUT), matches("版本"))
         assertTrue(matches("unmatched-keyword").isEmpty())
     }

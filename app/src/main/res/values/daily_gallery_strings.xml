@@ -1,0 +1,35 @@
+<resources>
+    <string name="gallery_title">Image gallery</string>
+    <string name="gallery_hint">Browse, search and reuse images from your chats</string>
+    <string name="gallery_summary">Images: %1$d · %2$s</string>
+    <string name="gallery_empty">No generated images yet</string>
+    <string name="gallery_empty_hint">Describe an image in chat. Generated images stay with their conversation.</string>
+    <string name="gallery_configure">Configure models</string>
+    <string name="gallery_unavailable">Gallery unavailable</string>
+    <string name="gallery_load_failed">Check the local session database and try again.</string>
+    <string name="gallery_refresh">Refresh gallery</string>
+    <string name="gallery_search">Search prompts, models or chats</string>
+    <string name="gallery_no_matches">No matching images</string>
+    <string name="gallery_try_search">Try a different prompt, model or chat name.</string>
+    <string name="gallery_position">%1$d / %2$d</string>
+    <string name="gallery_preview">Image preview</string>
+    <string name="gallery_no_prompt">Original prompt unavailable</string>
+    <string name="gallery_meta">%1$s · %2$s</string>
+    <string name="gallery_reuse_prompt">Reuse prompt</string>
+    <string name="gallery_source">Open chat</string>
+    <string name="gallery_share">Share</string>
+    <string name="gallery_share_failed">Unable to share this image.</string>
+    <string name="gallery_save">Save to photos</string>
+    <string name="gallery_saved">Saved to Pictures/Theta</string>
+    <string name="gallery_save_failed">Save failed. Check device storage.</string>
+    <string name="gallery_delete">Delete image</string>
+    <string name="gallery_confirm_delete">Delete permanently</string>
+    <string name="gallery_clear">Clear gallery</string>
+    <string name="gallery_clear_results">Delete matching images</string>
+    <string name="gallery_delete_title">Delete this image?</string>
+    <string name="gallery_clear_title">Clear the image gallery?</string>
+    <string name="gallery_results_title">Delete only matching images?</string>
+    <string name="gallery_delete_message">%1$s\nThe selected images will be permanently removed from their chats. Chat history and generation records will be kept.</string>
+    <string name="gallery_deleted">Images deleted</string>
+    <string name="gallery_delete_failed">Could not confirm deletion. Refresh to check which images remain.</string>
+</resources>

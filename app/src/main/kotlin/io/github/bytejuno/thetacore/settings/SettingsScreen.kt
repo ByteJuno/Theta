@@ -21,7 +21,8 @@ import io.github.bytejuno.thetacore.chat.*
 
 @Composable
 internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestination,
-    navigate: (SettingsDestination) -> Unit, back: () -> Unit, personaEnabled: Boolean, onPlugins: (() -> Unit)? = null) {
+    navigate: (SettingsDestination) -> Unit, back: () -> Unit, personaEnabled: Boolean, onPlugins: (() -> Unit)? = null,
+    galleryActions: GalleryActions? = null) {
     val strings = uiStrings()
     when (destination) {
         SettingsDestination.HOME -> {
@@ -61,6 +62,8 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
             io.github.bytejuno.thetacore.terminal.TerminalRuntime.get(host).executor, back,
             settings = { navigate(SettingsDestination.HOST_CAPABILITIES) },
         )
+        SettingsDestination.GALLERY -> GeneratedImageGalleryScreen(remember(host) { GeneratedImages(host::hostTools) },
+            back, galleryActions, configure = { navigate(SettingsDestination.PROVIDERS) })
         SettingsDestination.REMOTE_CONTROL -> RemoteControlSettingsScreen(host, back)
         SettingsDestination.BACKUP -> io.github.bytejuno.thetacore.backup.BackupSettingsScreen(back)
         SettingsDestination.ABOUT -> AboutThetaScreen(back)

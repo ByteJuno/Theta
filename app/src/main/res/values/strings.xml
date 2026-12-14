@@ -315,7 +315,7 @@
     <string name="chat_image_profile">Image model</string>
     <string name="chat_image_settings_notice">Saved separately from chat. Enter an OpenAI-compatible base URL, image model and key. Ask to draw in the normal chat box; no image mode is needed. The chat endpoint must support tool calls. Prompt writing and API questions should stay text-only.</string>
     <string name="chat_image_title">Generate image</string>
-    <string name="chat_image_complete">Image saved in this session.</string>
+    <string name="chat_image_complete">Image generated.</string>
     <string name="chat_image_configure">Configure the image model, base URL and key in Model settings, then explicitly request a new image.</string>
     <string name="chat_image_already_attempted">This call was already attempted and will not be submitted again. Check the previous result before requesting a new image; it may be charged.</string>
     <string name="chat_image_failed">Image generation stopped or failed. Check model settings and service availability. No automatic retry; the service may already have charged this request.</string>

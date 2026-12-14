@@ -65,7 +65,7 @@ class MemoryStoreTest {
         }
         AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
             val store = MemoryStore(db); val entry = store.get(id)!!
-            assertEquals(15L, db.connection.longValue("PRAGMA user_version")); assertFalse(store.enabled())
+            assertEquals(AgentDatabase.SCHEMA_VERSION.toLong(), db.connection.longValue("PRAGMA user_version")); assertFalse(store.enabled())
             assertEquals("legacy fact", entry.content); assertEquals("source", entry.sourceSessionId); assertTrue(entry.pinned)
             assertEquals(3, entry.importance); assertEquals(0L, entry.accessCount); assertNull(entry.expiresAt); assertFalse(entry.archived)
             assertTrue(store.autoExtractEnabled()); assertEquals(0, store.extractionCursor("source"))

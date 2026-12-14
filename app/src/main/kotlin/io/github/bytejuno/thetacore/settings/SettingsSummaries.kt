@@ -83,6 +83,7 @@ internal fun settingsSummaries(host: ThetaApplication): Map<SettingsDestination,
         put(SettingsDestination.HOST_CAPABILITIES, strings.get(R.string.host_cap_summary))
         put(SettingsDestination.WORKSPACE, strings.get(R.string.files_summary))
         put(SettingsDestination.TERMINAL, strings.get(R.string.console_summary))
+        put(SettingsDestination.GALLERY, strings.get(R.string.gallery_hint))
         put(
             SettingsDestination.REMOTE_CONTROL,
             if (remoteState.running) strings.get(R.string.remote_ctrl_summary_on, remoteState.config.port)

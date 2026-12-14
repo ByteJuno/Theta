@@ -87,4 +87,5 @@ internal data class ChatUiActions(
     val memory: () -> Unit = {},
     val sendSuggestion: (String) -> Unit = {},
     val attachFromHistory: ((suspend () -> ByteArray?) -> Unit)? = null,
+    val generatedGallery: (() -> Unit)? = null,
 )

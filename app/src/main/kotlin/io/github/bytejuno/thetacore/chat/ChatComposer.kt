@@ -122,6 +122,13 @@ internal fun ChatComposerContent(
                     enabled = draft.images.size < MAX_USER_IMAGES_PER_MESSAGE,
                     onClick = { attachments = false; actions.gallery() },
                 )
+                actions.generatedGallery?.let { open ->
+                    DropdownMenuItem(
+                        text = { Text(strings.get(R.string.gallery_title)) },
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_chat_gallery), null, Modifier.size(20.dp)) },
+                        onClick = { attachments = false; open() },
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text(strings.get(R.string.chat_image_take_photo)) },
                     leadingIcon = { Icon(painterResource(R.drawable.ic_chat_camera), null, Modifier.size(20.dp)) },

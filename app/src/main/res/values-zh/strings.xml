@@ -315,7 +315,7 @@
     <string name="chat_image_profile">生图模型</string>
     <string name="chat_image_settings_notice">与聊天配置分别保存。填写兼容 OpenAI 的基础地址、生图模型和密钥。直接在原聊天框描述要画的图片，无需切换模式；聊天端点必须支持工具调用。编写提示词和解释 API 的问题应只回复文字。</string>
     <string name="chat_image_title">生成图片</string>
-    <string name="chat_image_complete">图片已保存在此会话中。</string>
+    <string name="chat_image_complete">图片已生成。</string>
     <string name="chat_image_configure">请在模型设置中配置生图模型、基础地址和密钥，再明确请求生成新图片。</string>
     <string name="chat_image_already_attempted">此调用已尝试，不会再次提交。请先检查此前结果，再决定是否请求新图片；可能产生费用。</string>
     <string name="chat_image_failed">生图已停止或失败。请检查模型配置和服务状态。不会自动重试；服务端可能已计费。</string>

@@ -244,6 +244,38 @@ class ChatDualShellTest {
         if (status.terminal) LogicalResult(status, Effect.NONE, "Tool output", false) else null,
         emptyList(), null, false, false)
 
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun generatedPortraitStaysBelowHeadingAndAboveExpandableDetails() = withActivity(UiStyle.HYPER) { activity, view ->
+        val binding = callBinding("one", "request", "response", 0, "wire")
+        val tool = FrozenDefinition(IMAGE_TOOL_KEY, "generate_image", "generate_image", "Generate image",
+            "{}", Risk.WRITE, Source.FIRST_PARTY, "host", "1", 1, false, null, false, null)
+        val base = record(binding)
+        val completed = InvocationRecord(2, 1,
+            base.input.copy(definition = tool, modelName = tool.modelName, initialRisk = Risk.WRITE),
+            tool.digest, Status.SUCCEEDED, Risk.WRITE, "{}", null, emptyList(),
+            ExecutionInstance(java.util.UUID.randomUUID().toString(), "epoch", InstanceState.EXIT_CONFIRMED, tool.builtinToolKey),
+            LogicalResult(Status.SUCCEEDED, Effect.APPLIED, IMAGE_COMPLETE, false), emptyList(), null, false, false)
+        val call = toolCallPart(binding, "host_generate_image", "{}")
+        val image = android.graphics.Bitmap.createBitmap(180, 680, android.graphics.Bitmap.Config.ARGB_8888)
+        val png = java.io.ByteArrayOutputStream().also {
+            image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }.toByteArray()
+        val ui = actions().copy(generatedImage = { _, _ -> png })
+        view.setContent { ThetaTheme { ToolCard(call, completed, null, null, null, false, ui) } }
+        val alt = activity.getString(R.string.chat_image_description)
+        rule.waitUntil(10000) { rule.onAllNodesWithContentDescription(alt).fetchSemanticsNodes().isNotEmpty() }
+        val title = rule.onNodeWithText(activity.getString(requireNotNull(builtinToolTitle(call.name, completed))))
+        val arguments = rule.onNodeWithText(activity.getString(R.string.chat_arguments))
+        arguments.assertDoesNotExist()
+        title.performClick()
+        val photo = rule.onNodeWithContentDescription(alt).getUnclippedBoundsInRoot()
+        assertTrue(photo.top >= title.getUnclippedBoundsInRoot().bottom)
+        assertTrue(photo.bottom <= arguments.getUnclippedBoundsInRoot().top)
+        assertTrue((photo.bottom - photo.top).value <= 420.1f)
+        title.performClick()
+        arguments.assertDoesNotExist()
+    }
+
     @Test fun reasoningAndToolsShowTimelineBeforeIndividualDetails() = withActivity { activity, view ->
         val binding = callBinding("one", "request", "response", 0, "wire")
         val call = toolCallPart(binding, "Read", "{}")

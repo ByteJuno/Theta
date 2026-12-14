@@ -8,6 +8,7 @@ internal class SettingsNavigator(initial: SettingsNavigation = SettingsNavigatio
     var navigation by mutableStateOf(initial); private set
     fun open(destination: SettingsDestination) { navigation = navigation.open(destination) }
     fun back() { navigation = navigation.back() }
+    fun returnToChat() { navigation = SettingsNavigation() }
 }
 
 @Composable

@@ -110,7 +110,8 @@ internal fun ToolCard(
     val actionRequired = record?.pending != null ||
         record?.recoveryPending == true || inputRequest != null || recovery != null
     var rawExpanded by rememberSaveable(call.binding.callId) { mutableStateOf(false) }
-    val showRaw = if (attention) rawExpanded || actionRequired else !rawExpanded
+    val imageCall = record?.input?.definition?.toolKey == IMAGE_TOOL_KEY
+    val showRaw = if (attention || imageCall) rawExpanded || actionRequired else !rawExpanded
     val summary = remember(record?.result?.text) { record?.result?.text?.let(::toolFailureSummary) }
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
@@ -121,7 +122,6 @@ internal fun ToolCard(
             verticalArrangement = Arrangement.spacedBy(if (compactIssue) 2.dp else 8.dp)) {
             if (!compactIssue && elapsed != null) Text(elapsed, style = MaterialTheme.typography.labelSmall,
                 color = colors.onSurfaceVariant)
-            val imageCall = record?.input?.definition?.toolKey == IMAGE_TOOL_KEY
             if (attention) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -157,6 +157,7 @@ internal fun ToolCard(
                     Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                     if (record == null || !record.state.terminal || record.pending != null) ChatRunIndicator(toolState(record))
                     else Text(strings.get(toolState(record)), style = MaterialTheme.typography.labelSmall)
+                    if (imageCall) ThetaExpandChevron(showRaw)
                 }
             }
             if (showRaw && toolName != call.name) SelectionContainer {
@@ -177,7 +178,7 @@ internal fun ToolCard(
                 ToolInputForm(inputRequest) { answer -> actions.input(call.binding.callId, inputRequest.id, answer) }
             }
             if (imageCall) {
-                imageResultLabel(record)?.let { Text(strings.get(it)) }
+                if (record.result?.text != IMAGE_COMPLETE) imageResultLabel(record)?.let { Text(strings.get(it)) }
                 if (shouldLoadChatImage(record)) ChatImage(record, actions)
             }
             if (record != null && showApproval(record)) {

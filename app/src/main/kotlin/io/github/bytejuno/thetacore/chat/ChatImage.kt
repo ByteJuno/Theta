@@ -33,7 +33,7 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun ChatImage(record: InvocationRecord, actions: ChatUiActions) {
     key(record.input.sessionId, record.callId, record.revision) {
-        HistoryImage(R.string.chat_image_description, Modifier.fillMaxWidth().heightIn(max = 420.dp),
+        HistoryImage(R.string.chat_image_description, Modifier.fillMaxWidth().heightIn(max = 420.dp).wrapContentSize(),
             actions.attachFromHistory, reportMissing = record.result?.text == IMAGE_COMPLETE) {
             actions.generatedImage(record.input.sessionId, record.callId)
         }
@@ -78,8 +78,8 @@ private fun HistoryImage(description: Int, modifier: Modifier, attach: ((suspend
             onConfirm = { preview = false; attach?.invoke(load) },
             dismissLabel = if (attach == null) null else strings.get(R.string.chat_close),
         ) {
-            Image(image.asImageBitmap(), strings.get(description),
-                Modifier.fillMaxWidth().heightIn(max = 480.dp), contentScale = ContentScale.Fit)
+            ZoomablePhoto(image.asImageBitmap(), strings.get(description),
+                Modifier.fillMaxWidth().heightIn(max = 480.dp).wrapContentSize().aspectRatio(image.width.toFloat() / image.height))
         }
     }
 }
@@ -89,7 +89,7 @@ internal fun PendingImagePreview(item: PendingUserImage, enabled: Boolean, compa
     val strings = uiStrings()
     var bitmap by remember(item.localId) { mutableStateOf<android.graphics.Bitmap?>(null) }
     LaunchedEffect(item.localId) {
-        bitmap = withContext(Dispatchers.IO) { runCatching { decodeImage(item.bytes) }.getOrNull() }
+        bitmap = withContext(Dispatchers.IO) { runCatching { decodeImage(item.bytes, 384) }.getOrNull() }
     }
     val removeSource = remember { MutableInteractionSource() }
     if (compact) {
