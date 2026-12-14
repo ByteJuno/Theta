@@ -220,6 +220,12 @@ class MemoryStore(private val database: AgentDatabase, private val clock: () -> 
         val block = MemoryBlock(key, label, text, maxOf(0, clock(), old?.updatedAt ?: 0), sourceSessionId ?: old?.sourceSessionId)
         database.transaction { writeBlock(block) }; changed(); block
     }
+    /** Compare and save under the same database lock, even when extraction updates the open editor. */
+    fun editBlock(key: String, original: String?, draft: String): Boolean = database.access {
+        if (getBlock(key)?.content != original) return@access false
+        if (draft.isBlank()) clearBlock(key) else saveBlock(key, draft)
+        true
+    }
     fun clearBlock(key: String, requireEnabled: Boolean = false) = database.access {
         require(key in CORE_BLOCK_KEYS); if (requireEnabled) checkEnabled()
         database.transaction { removeBlock(key) }; changed()

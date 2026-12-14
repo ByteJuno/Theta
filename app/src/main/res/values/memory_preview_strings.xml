@@ -1,0 +1,26 @@
+<resources>
+    <string name="memory_extraction_paused">Turn memory back on to restore your extraction setting.</string>
+    <string name="memory_doc_edit">Edit</string>
+    <string name="memory_doc_preview">Preview</string>
+    <string name="memory_doc_empty">No text yet</string>
+    <string name="memory_doc_long">Shorten the text before saving.</string>
+    <string name="memory_doc_dirty">Unsaved changes</string>
+    <string name="memory_doc_clear">Saving clears this section.</string>
+    <string name="memory_doc_discard">Discard changes</string>
+    <string name="memory_doc_leave">Your edits will be lost. The saved text will stay as it is.</string>
+    <string name="memory_doc_continue">Keep editing</string>
+    <string name="memory_changed">This section changed while you were editing. Latest saved text</string>
+    <string name="memory_use_latest">Use latest version</string>
+    <string name="memory_keep_draft">Replace with my draft</string>
+    <string name="memory_all_categories">All categories</string>
+    <string name="memory_category_search">Find a category</string>
+    <string name="memory_category_missing">No matching categories</string>
+    <string name="memory_category_count">Categories · %1$d</string>
+    <string name="memory_preview_title">Chat memory preview</string>
+    <string name="memory_preview_budget">Core profile up to %1$d · Total up to %2$d</string>
+    <string name="memory_preview_help">Try a question to see what a new chat would include. This stays on your device and does not count as a memory access. The total includes formatting.</string>
+    <string name="memory_preview_question">Try a question</string>
+    <string name="memory_preview_disabled">Memory is off. New chats receive no saved memories.</string>
+    <string name="memory_preview_count">Memory usage · %1$d / %2$d</string>
+    <string name="memory_preview_empty">No memories would be included.</string>
+</resources>

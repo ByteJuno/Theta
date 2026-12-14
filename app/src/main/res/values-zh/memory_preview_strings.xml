@@ -1,0 +1,26 @@
+<resources>
+    <string name="memory_extraction_paused">重新启用长期记忆后，恢复之前的自动提炼设置。</string>
+    <string name="memory_doc_edit">编辑</string>
+    <string name="memory_doc_preview">预览</string>
+    <string name="memory_doc_empty">暂无内容</string>
+    <string name="memory_doc_long">内容超过上限，请精简后保存。</string>
+    <string name="memory_doc_dirty">有未保存的修改</string>
+    <string name="memory_doc_clear">保存后将清空这一栏。</string>
+    <string name="memory_doc_discard">放弃修改</string>
+    <string name="memory_doc_leave">放弃后将保留已保存的内容，本次修改会丢失。</string>
+    <string name="memory_doc_continue">继续编辑</string>
+    <string name="memory_changed">编辑期间内容有更新，以下是最新保存的版本</string>
+    <string name="memory_use_latest">使用最新版本</string>
+    <string name="memory_keep_draft">用草稿替换</string>
+    <string name="memory_all_categories">全部分类</string>
+    <string name="memory_category_search">搜索分类</string>
+    <string name="memory_category_missing">没有匹配的分类</string>
+    <string name="memory_category_count">分类 · %1$d</string>
+    <string name="memory_preview_title">聊天记忆预览</string>
+    <string name="memory_preview_budget">核心画像上限 %1$d 字符 · 总上限 %2$d 字符</string>
+    <string name="memory_preview_help">输入一个问题，查看新聊天会带入哪些记忆。预览只在本地计算，不发送消息，也不计入使用次数。字符数包含格式开销。</string>
+    <string name="memory_preview_question">输入问题试试</string>
+    <string name="memory_preview_disabled">长期记忆已关闭，新聊天不会带入记忆。</string>
+    <string name="memory_preview_count">已用字符 · %1$d / %2$d</string>
+    <string name="memory_preview_empty">当前没有会带入的记忆。</string>
+</resources>

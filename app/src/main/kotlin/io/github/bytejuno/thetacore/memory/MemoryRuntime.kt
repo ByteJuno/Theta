@@ -46,6 +46,8 @@ internal object MemoryUiKeys {
     const val AUTO_EXTRACT = "memory-auto-extract"
     const val BLOCK_PREFIX = "memory-block-"
     const val BLOCK_CONTENT = "memory-block-content"
+    const val PREVIEW_QUERY = "memory-preview-query"
+    const val PREVIEW_RESULT = "memory-preview-result"
     const val MAINTENANCE_FEEDBACK = "memory-maintenance-feedback"
     const val NOTICE = "memory-notice"
     const val USER_PROFILE = "user_profile"

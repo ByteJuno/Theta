@@ -1,0 +1,161 @@
+package io.github.bytejuno.thetacore.memory
+
+import android.app.Application
+import android.graphics.Bitmap
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.unit.Density
+import io.github.bytejuno.thetacore.agent.memory.MemoryStore
+import io.github.bytejuno.thetacore.plugin.openTestStore
+import io.github.bytejuno.thetacore.ui.theme.ThetaTheme
+import io.github.bytejuno.thetacore.ui.theme.UiStyle
+import io.github.bytejuno.thetacore.ui.theme.themePreferenceStore
+import java.io.File
+import java.nio.file.Files
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [33], qualifiers = "zh-w360dp-h760dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class MemoryDocumentsTest {
+    @get:Rule val rule = createEmptyComposeRule()
+    private fun screen(dark: Boolean = false, scale: Float = 1f, style: UiStyle = UiStyle.HYPER,
+        seed: (MemoryStore) -> Unit, check: (MemoryStore) -> Unit) {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        val db = openTestStore(Files.createTempDirectory("memory-docs").toFile())
+        try {
+            val activity = controller.get()
+            runBlocking { themePreferenceStore(activity).setUiStyle(style) }
+            seed(db.memories)
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
+                    ThetaTheme(systemDark = dark) { MemoryContent(db.memories) {} }
+                }
+            } })
+            rule.waitUntil(10000) { rule.onAllNodes(hasText("聊天记忆预览") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+            check(db.memories)
+        } finally { controller.pause().stop().destroy(); db.close() }
+    }
+    private fun capture(name: String) {
+        val root = System.getenv("THETA_UI_EVIDENCE") ?: return
+        File(root, name).outputStream().use {
+            check(rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+        }
+    }
+    private fun text(value: String) = rule.onNodeWithText(value)
+    private fun waitFor(value: String) = rule.waitUntil(10000) { rule.onAllNodesWithText(value).fetchSemanticsNodes().isNotEmpty() }
+    private fun field(tag: String) = rule.onNode(hasSetTextAction() and (hasTestTag(tag) or hasAnyAncestor(hasTestTag(tag))))
+
+    @Test fun queryPreviewUsesLocalSelectionAndNeverRecordsAccess() = screen(seed = { store ->
+        store.saveBlock("preferences", "优先使用中文，先给结论。")
+        store.save("每周五整理本周工作", "计划", pinned = true)
+        store.save("Enjoys green tea", "饮食")
+        store.save("Owns a bicycle", "交通")
+    }) { store ->
+        capture("memory-home.png")
+        text("聊天记忆预览").performScrollTo().performClick()
+        waitFor("Owns a bicycle")
+        field(MemoryUiKeys.PREVIEW_QUERY).performTextInput("green tea")
+        rule.waitUntil(10000) { rule.onAllNodesWithText("Owns a bicycle").fetchSemanticsNodes().isEmpty() &&
+            rule.onAllNodesWithText("Enjoys green tea").fetchSemanticsNodes().isNotEmpty() }
+        text("每周五整理本周工作").assertExists()
+        text("优先使用中文，先给结论。").assertExists()
+        capture("memory-preview.png")
+        assertTrue(store.search().all { it.accessCount == 0L })
+        store.setEnabled(false)
+        waitFor("长期记忆已关闭，新聊天不会带入记忆。")
+        text("Enjoys green tea").assertDoesNotExist()
+        text("优先使用中文，先给结论。").assertDoesNotExist()
+    }
+
+    @Test fun disablingMemoryPausesExtractionAndRestoresThePriorChoice() = screen(seed = {}) { store ->
+        val extraction = text("对话后自动提炼记忆")
+        for (previous in listOf(true, false)) {
+            if (!previous) {
+                extraction.performScrollTo().performClick()
+                rule.waitUntil(10000) { !store.autoExtractEnabled() }
+            }
+            rule.waitUntil(10000) { rule.onAllNodes(hasTestTag(MemoryUiKeys.ENABLED) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNodeWithTag(MemoryUiKeys.ENABLED).performScrollTo().performClick()
+            waitFor("重新启用长期记忆后，恢复之前的自动提炼设置。")
+            extraction.assertIsNotEnabled()
+            assertEquals(previous, store.autoExtractEnabled())
+            rule.onNodeWithTag(MemoryUiKeys.ENABLED).performScrollTo().performClick()
+            rule.waitUntil(10000) { rule.onAllNodes(hasText("对话后自动提炼记忆") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+            assertTrue(store.enabled())
+            assertEquals(previous, store.autoExtractEnabled())
+        }
+    }
+
+    @Test fun draftSurvivesMarkdownPreviewBackAndConcurrentUpdate() = screen(dark = true, seed = {
+        it.saveBlock("preferences", "原来的偏好")
+    }) { store ->
+        text("清空全部记忆").assertExists()
+        rule.onNodeWithTag(MemoryUiKeys.BLOCK_PREFIX + "preferences").performScrollTo().performClick()
+        val value = "## 写作偏好\n\n- 使用中文\n- 先给结论，随后附上来源"
+        field(MemoryUiKeys.BLOCK_CONTENT).performTextReplacement(value)
+        text("预览").performClick()
+        waitFor("写作偏好")
+        text("使用中文").assertIsDisplayed()
+        text("先给结论，随后附上来源").assertIsDisplayed()
+        text(value).assertDoesNotExist()
+        capture("memory-markdown.png")
+        rule.onNodeWithContentDescription("返回").performClick()
+        text("继续编辑").performClick()
+        text("编辑").performClick()
+        field(MemoryUiKeys.BLOCK_CONTENT).assertTextContains(value)
+        store.saveBlock("preferences", "后台新增的偏好")
+        waitFor("后台新增的偏好")
+        capture("memory-conflict.png")
+        text("使用最新版本").performScrollTo().performClick()
+        text("继续编辑").performClick()
+        field(MemoryUiKeys.BLOCK_CONTENT).assertTextContains(value)
+        assertEquals("后台新增的偏好", store.getBlock("preferences")!!.content)
+        text("用草稿替换").performScrollTo().performClick()
+        waitFor("已保存")
+        assertEquals(value, store.getBlock("preferences")!!.content)
+    }
+
+    @Test fun manyCategoriesUseASearchableDirectoryAndReturningKeepsTheFilter() = screen(seed = { store ->
+        repeat(30) { store.save("记录 $it", "项目组 $it") }
+    }) {
+        text("全部分类").performScrollTo().performClick()
+        rule.onAllNodes(hasSetTextAction()).onLast().performTextInput("项目组 23")
+        rule.onAllNodesWithText("项目组 23").onLast().performClick()
+        waitFor("记录 23")
+        rule.waitUntil(10000) { rule.onAllNodesWithTag(MemoryUiKeys.ENTRY).fetchSemanticsNodes().size == 1 }
+        text("记录 23").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("返回").performClick()
+        text("记录 23").assertExists()
+        rule.onAllNodesWithText("项目组 23").onFirst().performScrollTo().performClick()
+        text("全部分类").performClick()
+        rule.waitUntil(10000) { rule.onAllNodesWithTag(MemoryUiKeys.ENTRY).fetchSemanticsNodes().size == 20 }
+    }
+
+    @Test @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
+    fun largeTextMaterialPreservesOverLimitPasteUntilShortened() = screen(dark = true, scale = 1.6f,
+        style = UiStyle.MATERIAL3, seed = {}) { store ->
+        rule.onNodeWithTag(MemoryUiKeys.BLOCK_PREFIX + "user_profile").performScrollTo().performClick()
+        val long = "字".repeat(1201)
+        field(MemoryUiKeys.BLOCK_CONTENT).performTextReplacement(long)
+        field(MemoryUiKeys.BLOCK_CONTENT).assertTextContains(long)
+        text("保存").performScrollTo().assertIsNotEnabled()
+        field(MemoryUiKeys.BLOCK_CONTENT).performScrollTo().performTextReplacement("已精简")
+        text("保存").performScrollTo().performClick()
+        waitFor("已保存")
+        assertEquals("已精简", store.getBlock("user_profile")!!.content)
+    }
+}

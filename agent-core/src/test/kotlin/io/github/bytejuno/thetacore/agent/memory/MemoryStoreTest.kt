@@ -137,11 +137,40 @@ class MemoryStoreTest {
         store.save("Owns a bicycle")
         val snapshot = store.promptSnapshot("green tea")
         assertEquals(setOf(pinned.id, matching.id), snapshot.entryIds.toSet())
+        assertEquals(listOf(pinned.id, matching.id), snapshot.entries.map { it.id })
+        assertEquals("Uses Chinese", snapshot.blocks.single().content)
+        assertEquals(0L, store.get(matching.id)!!.accessCount)
         assertTrue(snapshot.section.contains("Uses Chinese")); assertFalse(snapshot.section.contains("bicycle"))
         store.recordAccess(snapshot.entryIds)
         assertEquals(matching.updatedAt, store.get(matching.id)!!.updatedAt)
         store.setEnabled(false)
         assertEquals(MemoryPrompt.TieredSnapshot("", emptyList()), store.promptSnapshot("tea"))
+    }
+
+    @Test fun editorRejectsConcurrentChangesAndKeepsTheLatestProvenance() = database().use { db ->
+        val store = MemoryStore(db)
+        assertTrue(store.editBlock("preferences", null, "hello"))
+        store.saveBlock("preferences", "new", sourceSessionId = "updated")
+        assertFalse(store.editBlock("preferences", "hello", "other"))
+        assertFalse(store.editBlock("preferences", "hello", ""))
+        assertEquals("new", store.getBlock("preferences")!!.content)
+        assertTrue(store.editBlock("preferences", "new", "my draft"))
+        assertEquals("updated", store.getBlock("preferences")!!.sourceSessionId)
+        assertTrue(store.editBlock("preferences", "my draft", ""))
+        assertNull(store.getBlock("preferences"))
+        assertFalse(store.editBlock("preferences", "my draft", "restore deleted"))
+    }
+
+    @Test fun previewUsesExactlyTheLongestPrefixThatFitsIncludingEscaping() {
+        val source = "茶😀\"\n".repeat(200)
+        val block = MemoryBlock("preferences", "prefs", source, 10)
+        val snapshot = MemoryPrompt.tieredSnapshot(listOf(block), emptyList(), 480)
+        val visible = snapshot.blocks.single().content
+        assertTrue(source.startsWith(visible) && visible.length < source.length)
+        assertTrue(io.github.bytejuno.thetacore.agent.run.HistoryCodec.isUtf8(visible))
+        assertEquals(snapshot.section, MemoryPrompt.tieredSection(snapshot.blocks, emptyList()))
+        val longer = source.substring(0, source.offsetByCodePoints(visible.length, 1))
+        assertTrue(MemoryPrompt.tieredSection(listOf(block.copy(content = longer)), emptyList()).length > 480)
     }
 
     @Test fun recentExtractionSessionsUseActivityAcrossEntireIndexAndSkipDeleted() = database().use { db ->

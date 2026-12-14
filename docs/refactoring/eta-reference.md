@@ -1,5 +1,26 @@
 # Eta-informed Theta refactoring
 
+## Long-term memory, 2026-12-15
+
+Eta 4.0.1 (`437ffbd`) provides the interaction reference in
+`AgentMemoryScreen` for editing, Markdown preview, clearing and budget feedback.
+Theta retains its three profile blocks, episodic memories and local retrieval.
+
+- Compare the original block with the stored value inside the database lock on
+  each save. An update during editing leaves the draft available for review.
+- Preview a sample question locally through the same selection and formatting
+  path as ordinary chats. The view reports the actual clipped profile and selected
+  memories within 1,600 profile and 4,000 total characters including formatting.
+  It neither starts a model request nor records a memory access. Scheduled runs
+  retain their existing retrieval policy.
+- Keep manual editing available while memory is off. Disable extraction and
+  restore its previous preference when the master switch is turned on again.
+- Keep a searchable directory for more than five categories and preserve the
+  previous filter and position after editing. No schema change in this batch.
+
+Tests cover concurrent changes, clipping, local retrieval, both UI styles and
+large text. Android 13 emulator checks used synthetic profile data.
+
 ## Scheduled tasks, 2026-12-15
 
 Reference interactions come from Mangi-11/Eta 4.0.1 at `437ffbd`, specifically
