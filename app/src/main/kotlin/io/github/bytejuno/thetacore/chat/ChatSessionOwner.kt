@@ -1187,7 +1187,7 @@ internal class ChatSessionOwner(
                     readmitId,
                     measuredProactive = true,
                     autoCompactActiveRun = autoCompactByDefault && summary != null && !id.unattended,
-                    dropIncompatibleReasoning = !id.unattended,
+                    dropIncompatibleReasoning = autoCompactByDefault && !id.unattended,
                     supersedeStaleReview = autoCompactByDefault && !id.unattended,
                 ),
                 beforeModelSubmit = { gate.withLock {
