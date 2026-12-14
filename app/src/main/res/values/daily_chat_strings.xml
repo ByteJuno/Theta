@@ -1,0 +1,28 @@
+<resources>
+    <string name="chat_image_attach_again">Add to draft</string>
+    <string name="chat_draft_save_failed">Could not save this draft. Your input is still here.</string>
+    <string name="chat_wakeup_draft_full">The new text would exceed the draft limit. Your draft is unchanged.</string>
+    <string name="chat_session_model_title">Chat model for this conversation</string>
+    <string name="chat_persona_search">Search personas</string>
+    <string name="chat_persona_no_match">No matching personas</string>
+    <string name="drawer_models">Models</string>
+    <string name="drawer_tasks">Tasks</string>
+    <string name="drawer_workspace">Workspace</string>
+    <string name="drawer_memory">Memory</string>
+    <string name="drawer_select_multiple">Select multiple</string>
+    <plurals name="drawer_selection_count">
+        <item quantity="one">%1$d chat selected</item>
+        <item quantity="other">%1$d chats selected</item>
+    </plurals>
+    <string name="drawer_expand_group">Expand %1$s</string>
+    <string name="drawer_collapse_group">Collapse %1$s</string>
+    <string name="chat_choose_available">Choose a model to start this chat.</string>
+    <string name="group_switch">Switch group</string>
+    <string name="group_search">Search groups</string>
+    <string name="group_no_match">No matching groups</string>
+    <string name="group_create_hint">Create a group to organize chats.</string>
+    <plurals name="group_count">
+        <item quantity="one">%1$d group</item>
+        <item quantity="other">%1$d groups</item>
+    </plurals>
+</resources>

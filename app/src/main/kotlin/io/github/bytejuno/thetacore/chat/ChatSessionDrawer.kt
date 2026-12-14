@@ -1,6 +1,8 @@
 package io.github.bytejuno.thetacore.chat
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.clickable
@@ -21,6 +23,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.Role as SemanticsRole
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -28,9 +31,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.agent.ledger.SessionGroupFilter
 import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.sdk.ExternalSessionItem
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import top.yukonga.miuix.kmp.squircle.squircleSurface
@@ -86,7 +91,23 @@ internal fun ColumnScope.ChatSessionDrawer(
     val searchActive = searching || query.isNotEmpty()
     var externalStates by remember { mutableStateOf<Map<ExternalGroupKey, ExternalGroupState>>(emptyMap()) }
     var externalRefreshSeq by remember { mutableIntStateOf(0) }
-    val enabled = !state.loading && !snapshot.models.saving && !snapshot.persona.busy
+    val enabled = !state.loading && !snapshot.models.saving && !snapshot.persona.busy && !snapshot.draft.importing
+    var collapsedGroups by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    var selectedIds by remember(open, state.selectedGroup, query) { mutableStateOf(emptySet<String>()) }
+    var moving by remember(open, state.selectedGroup, query) { mutableStateOf(false) }
+    val selecting = selectedIds.isNotEmpty()
+    val selectedRows = remember(state.sessions, selectedIds) {
+        if (selectedIds.isEmpty()) emptyList() else state.sessions.filter { it.sessionId in selectedIds }
+    }
+    fun cancelSelection() {
+        moving = false
+        selectedIds = emptySet()
+    }
+    // A refresh can replace a page. Never silently move only part of a selection.
+    LaunchedEffect(selectedRows.size, selectedIds.size) {
+        if (selectedRows.size != selectedIds.size) cancelSelection()
+    }
+    BackHandler(open && selecting && !moving) { cancelSelection() }
     LaunchedEffect(open, query) { if (open) actions.searchSessions(query) }
     LaunchedEffect(open, snapshot.externalSessionGroups, externalRefreshSeq) {
         if (!open || snapshot.externalSessionGroups.isEmpty()) return@LaunchedEffect
@@ -105,7 +126,13 @@ internal fun ColumnScope.ChatSessionDrawer(
             }
         }
     }
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (selecting) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(pluralStringResource(R.plurals.drawer_selection_count, selectedIds.size, selectedIds.size), Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMedium, color = colors.primary)
+            TextButton(onClick = ::cancelSelection) { Text(strings.get(R.string.cancel)) }
+        }
+    } else Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(28.dp), tint = Color.Unspecified)
@@ -133,14 +160,13 @@ internal fun ColumnScope.ChatSessionDrawer(
                 focus.clearFocus()
             },
         )
-        if (!searchActive) {
-            SessionGroupFilters(state, enabled, actions.selectGroup)
-            if (!enabled) Text(
-                strings.get(R.string.chat_new_wait_for_ready),
-                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
-        }
+        // Searching keeps the group filter. Keep the scope and the way back to All visible.
+        SessionGroupFilters(state, enabled, actions.selectGroup)
+        if (!searchActive && !enabled) Text(
+            strings.get(R.string.chat_new_wait_for_ready),
+            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
     }
     val runningIds = remember(state.activeSessionIds, state.sessionId, state.active) {
         val selected = state.sessionId
@@ -149,14 +175,29 @@ internal fun ColumnScope.ChatSessionDrawer(
     val titleCounts = remember(state.sessions) {
         state.sessions.groupingBy { it.title.orEmpty() }.eachCount()
     }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(state.selectedGroup, query) { listState.scrollToItem(0) }
     LazyColumn(
         Modifier.weight(1f).then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier),
+        state = listState,
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
+        if (!selecting && !searchActive && state.selectedGroup == SessionGroupFilter.All) item {
+            Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                DrawerShortcut(R.drawable.ic_settings_models, strings.get(R.string.drawer_models), Modifier.weight(1f),
+                    onClick = { closeDrawer(actions.providers) })
+                DrawerShortcut(R.drawable.ic_settings_automation, strings.get(R.string.drawer_tasks), Modifier.weight(1f),
+                    onClick = { closeDrawer(actions.automation) })
+                DrawerShortcut(R.drawable.ic_settings_workspace, strings.get(R.string.drawer_workspace), Modifier.weight(1f),
+                    onClick = { closeDrawer(actions.workspace) })
+                DrawerShortcut(R.drawable.ic_settings_memory, strings.get(R.string.drawer_memory), Modifier.weight(1f),
+                    onClick = { closeDrawer(actions.memory) })
+            }
+        }
         val filter = query.trim()
         val externalGroups = snapshot.externalSessionGroups.takeIf {
-            state.selectedGroup == io.github.bytejuno.thetacore.agent.ledger.SessionGroupFilter.All
+            !selecting && state.selectedGroup == SessionGroupFilter.All
         }.orEmpty()
         val sections = drawerSessionSections(state.sessions, state.groups, query,
             System.currentTimeMillis(), ZoneId.systemDefault(), runningIds)
@@ -174,7 +215,9 @@ internal fun ColumnScope.ChatSessionDrawer(
         }
         sections.forEach { section ->
             val sessions = section.sessions
-            if (section.title == null || state.selectedGroup == io.github.bytejuno.thetacore.agent.ledger.SessionGroupFilter.All) item(key = section.key) {
+            val folder = section.groupId?.takeIf { state.selectedGroup == SessionGroupFilter.All && !searchActive && !selecting }
+            val collapsed = folder != null && folder in collapsedGroups
+            if (section.title == null || state.selectedGroup == SessionGroupFilter.All) item(key = section.key) {
                 val label = if (section.active) strings.get(R.string.drawer_active_section, sessions.size)
                     else section.title ?: strings.get(when {
                     section.pinned -> R.string.session_pinned
@@ -182,10 +225,13 @@ internal fun ColumnScope.ChatSessionDrawer(
                     section.bucket == DrawerTimeBucket.RECENT -> R.string.chat_recent_days
                     else -> R.string.chat_earlier
                 })
-                Text(label, Modifier.padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 4.dp),
+                if (folder != null) DrawerGroupHeader(label, collapsed) {
+                    collapsedGroups = if (collapsed) collapsedGroups - folder else collapsedGroups + folder
+                } else Text(label, Modifier.padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 4.dp),
                     style = MaterialTheme.typography.labelMedium,
                     color = if (section.active) colors.primary else colors.onSurfaceVariant)
             }
+            if (collapsed) return@forEach
             items(sessions, key = { it.sessionId }) { entry ->
                 val resolvedTitle = entry.title ?: strings.get(R.string.chat_session_number, state.sessions.indexOf(entry) + 1)
                 val duplicateTitle = entry.title != null && (titleCounts[entry.title.orEmpty()] ?: 0) > 1
@@ -197,11 +243,15 @@ internal fun ColumnScope.ChatSessionDrawer(
                 ChatSessionRow(
                     entry = entry,
                     title = resolvedTitle,
-                    selected = isSelected, enabled = enabled, actions = actions,
+                    selected = if (selecting) entry.sessionId in selectedIds else isSelected, enabled = enabled, actions = actions,
+                    selecting = selecting, toggleSelection = {
+                        focus.clearFocus()
+                        selectedIds = if (entry.sessionId in selectedIds) selectedIds - entry.sessionId else selectedIds + entry.sessionId
+                    },
                     select = { closeDrawer { actions.selectSession(entry.sessionId) } },
                     delete = { delete(entry.sessionId) },
                     groups = state.groups,
-                    showGroupName = section.title == null && state.selectedGroup == io.github.bytejuno.thetacore.agent.ledger.SessionGroupFilter.All,
+                    showGroupName = section.title == null && state.selectedGroup == SessionGroupFilter.All,
                     duplicateTitle = duplicateTitle,
                     status = when {
                         rowWaiting -> strings.get(R.string.drawer_waiting)
@@ -398,6 +448,16 @@ internal fun ColumnScope.ChatSessionDrawer(
         }
     }
     HorizontalDivider(thickness = 0.5.dp, color = colors.outlineVariant.copy(alpha = if (tokens.hyper) dividerAlpha else 0.4f))
+    if (selecting) {
+        ThetaPrimaryButton(onClick = { moving = true }, enabled = enabled && selectedRows.size == selectedIds.size,
+            modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Text(strings.get(R.string.session_group_move))
+        }
+        if (moving && selectedRows.size == selectedIds.size) {
+            SessionGroupMove(selectedRows, state.groups, enabled, actions, onMoved = ::cancelSelection) { moving = false }
+        }
+        return
+    }
     Row(
         Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -415,6 +475,24 @@ internal fun ColumnScope.ChatSessionDrawer(
         }
     }
 
+}
+
+@Composable
+private fun DrawerGroupHeader(label: String, collapsed: Boolean, toggle: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
+    val action = uiStrings().get(if (collapsed) R.string.drawer_expand_group else R.string.drawer_collapse_group, label)
+    Row(Modifier.fillMaxWidth().hyperPressScale(true, source).clip(RoundedCornerShape(12.dp))
+        .clickable(interactionSource = source, indication = if (LocalThetaThemeTokens.current.hyper) null else ripple(),
+            role = SemanticsRole.Button, onClickLabel = action, onClick = toggle)
+        .heightIn(min = 48.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(painterResource(R.drawable.ic_session_groups), null, Modifier.size(17.dp), tint = colors.primary)
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = colors.onSurface,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Icon(painterResource(R.drawable.ic_chat_chevron_down), null,
+            Modifier.size(16.dp).rotate(if (collapsed) -90f else 0f), tint = colors.onSurfaceVariant)
+    }
 }
 
 @Composable

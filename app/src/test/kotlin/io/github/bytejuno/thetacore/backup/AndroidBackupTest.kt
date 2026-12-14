@@ -7,6 +7,9 @@ import android.content.pm.ApplicationInfo
 import android.database.sqlite.SQLiteDatabase
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import io.github.bytejuno.thetacore.agent.ledger.AgentDatabase
+import io.github.bytejuno.thetacore.agent.ledger.ApprovalMode
+import io.github.bytejuno.thetacore.agent.ledger.Risk
+import io.github.bytejuno.thetacore.chat.ChatApprovalSettingsStore
 import io.github.bytejuno.thetacore.agent.protocol.Role
 import io.github.bytejuno.thetacore.agent.protocol.message
 import io.github.bytejuno.thetacore.agent.protocol.textPart
@@ -45,6 +48,31 @@ class AndroidBackupTest {
         return AesGcmSecretCipher("test") { key }
     }
     private fun write(root: File, path: String, text: String) = File(root, path).apply { parentFile.mkdirs(); writeText(text) }
+
+    @Test fun olderBackupsKeepPerToolRulesWithoutReactivatingTheLegacyMode() {
+        val source = context(temporary.newFolder("source"))
+        val target = context(temporary.newFolder("target"))
+        val settings = ChatApprovalSettingsStore(source.noBackupFilesDir)
+        settings.setToolAsk("host/clock", true)
+        settings.setToolRule("host/files", denied = true, risk = Risk.WRITE)
+        settings.revoke(setOf("old-grant"))
+        val path = "config/chat-approval-v1/settings.properties"
+        val current = backupConfiguration(source).single { it.prefix == path }
+        val legacy = current.copy(snapshot = { destination ->
+            requireNotNull(current.snapshot)(destination)
+            destination.writeText(destination.readText().replace("mode=FULL_AUTO", "mode=STRICT"))
+        })
+        val archive = File(temporary.root, "legacy.zip")
+        BackupEngine(listOf(legacy), source.cacheDir, "legacy").export(archive, setOf(BackupSection.CONFIG))
+        val restore = backupConfiguration(target).single { it.prefix == path }
+        BackupEngine(listOf(restore), target.cacheDir, "current").restore(archive, setOf(BackupSection.CONFIG))
+        val restored = ChatApprovalSettingsStore(target.noBackupFilesDir).ensureLoaded()
+        assertEquals(ApprovalMode.FULL_AUTO, restored.mode)
+        assertEquals(settings.current(), restored)
+        val exported = temporary.newFile("reexport.properties")
+        requireNotNull(restore.snapshot)(exported)
+        assertTrue(exported.readText().contains("mode=FULL_AUTO"))
+    }
 
     @Test fun actualStoresMigrateBetweenRootsWithoutCredentialsAndRebindScriptPaths() = runBlocking {
         val source = context(temporary.newFolder("source"))

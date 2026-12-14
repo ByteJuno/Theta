@@ -34,6 +34,9 @@ internal fun AppearanceSettingsScreen(back: () -> Unit) {
         }
         SettingsSectionTitle(strings.get(R.string.ui_style_title))
         SettingsCard {
+            SettingsRadioRow(strings.get(R.string.ui_style_hyper), state.preference.uiStyle == UiStyle.HYPER, enabled,
+                subtitle = strings.get(R.string.ui_style_hyper_detail)) { state.setUiStyle(UiStyle.HYPER) }
+            SettingsCardDivider()
             SettingsRadioRow(
                 label = strings.get(R.string.ui_style_material),
                 selected = state.preference.uiStyle == UiStyle.MATERIAL3,
@@ -42,9 +45,6 @@ internal fun AppearanceSettingsScreen(back: () -> Unit) {
             ) {
                 state.setUiStyle(UiStyle.MATERIAL3)
             }
-            SettingsCardDivider()
-            SettingsRadioRow(strings.get(R.string.ui_style_hyper), state.preference.uiStyle == UiStyle.HYPER, enabled,
-                subtitle = strings.get(R.string.ui_style_hyper_detail)) { state.setUiStyle(UiStyle.HYPER) }
         }
         SettingsSectionTitle(strings.get(R.string.settings_theme_mode))
         SettingsCard {
@@ -156,36 +156,7 @@ internal fun ThemeChatPreview() {
                 }
             }
             Text(strings.get(R.string.settings_preview_reply), color = tokens.assistantText)
-            if (tokens.hyper) WithSafeSquircle {
-                Box(Modifier.squircleSurface(color = colors.errorContainer, cornerRadius = 14.dp)) {
-                    Text(strings.get(R.string.settings_preview_warning), Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                        style = MaterialTheme.typography.bodySmall, color = colors.onErrorContainer)
-                }
-            } else Surface(color = colors.errorContainer, contentColor = colors.onErrorContainer, shape = tokens.statusShape) {
-                Text(strings.get(R.string.settings_preview_warning), Modifier.padding(horizontal = 10.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall)
-            }
-            if (tokens.hyper) {
-                WithSafeSquircle {
-                    Box(
-                        Modifier.squircleSurface(color = colors.primary, cornerRadius = 16.dp)
-                            .padding(horizontal = 16.dp, vertical = 7.dp),
-                    ) {
-                        Text(
-                            strings.get(R.string.settings_preview_review),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = colors.onPrimary,
-                        )
-                    }
-                }
-            } else {
-                Surface(shape = RoundedCornerShape(16.dp), color = colors.primary, contentColor = colors.onPrimary) {
-                    Text(
-                        strings.get(R.string.settings_preview_review),
-                        Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                }
-            }
+            Text(strings.get(R.string.chat_tool_complete), color = colors.primary, style = MaterialTheme.typography.labelMedium)
         }
     }
     SettingsCard {

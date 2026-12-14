@@ -29,8 +29,15 @@ internal class Dictation(private val create: () -> DictationBackend, private val
         private set
     var error by mutableStateOf<Int?>(null)
         private set
+    var holding by mutableStateOf(false)
+        private set
+    var cancelling by mutableStateOf(false)
+        private set
+    var processing by mutableStateOf(false)
+        private set
+    private var pending: String? = null
 
-    fun start(granted: Boolean) {
+    fun start(granted: Boolean, hold: Boolean = false) {
         close()
         error = null
         if (!granted) { error = R.string.voice_permission; return }
@@ -38,11 +45,19 @@ internal class Dictation(private val create: () -> DictationBackend, private val
             val current = create()
             backend = current
             listening = true
-            current.start({ if (backend === current) preview = it }) { result, failure ->
+            holding = hold
+            current.start({ if (backend === current) preview = it }) finished@{ result, failure ->
                 if (backend === current) {
+                    if (holding && failure == null && !result.isNullOrBlank()) {
+                        pending = result
+                        preview = result
+                        backend = null
+                        current.close()
+                        return@finished
+                    }
                     close()
                     error = failure
-                    if (!result.isNullOrBlank()) append(result)
+                    if (failure == null && !result.isNullOrBlank()) append(result)
                 }
             }
         } catch (failure: VoiceFailure) { fail(failure.resource) }
@@ -51,7 +66,19 @@ internal class Dictation(private val create: () -> DictationBackend, private val
     }
 
     fun stop() {
+        if (!listening || processing) return
+        processing = true
         try { backend?.stop() } catch (_: RuntimeException) { fail(R.string.voice_recognition_failed) }
+    }
+
+    fun slide(cancel: Boolean) { if (holding) cancelling = cancel }
+
+    fun release(aborted: Boolean = false) {
+        if (!holding) return
+        if (aborted || cancelling) { close(); return }
+        holding = false
+        val words = pending
+        if (words != null) { close(); append(words) } else stop()
     }
 
     private fun fail(reason: Int) { close(); error = reason }
@@ -59,6 +86,10 @@ internal class Dictation(private val create: () -> DictationBackend, private val
     fun close() {
         val previous = backend
         backend = null
+        holding = false
+        cancelling = false
+        processing = false
+        pending = null
         listening = false
         preview = ""
         previous?.close()

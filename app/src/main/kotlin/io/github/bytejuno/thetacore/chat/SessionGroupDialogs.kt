@@ -1,30 +1,21 @@
 package io.github.bytejuno.thetacore.chat
 
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
-import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.role
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.horizontalScroll
+import io.github.bytejuno.thetacore.ui.theme.ThetaBottomSheet
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.agent.run.SessionPreview
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
-import io.github.bytejuno.thetacore.ui.theme.ThetaChoiceIndicator
 import io.github.bytejuno.thetacore.ui.theme.ThetaConfirmDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
@@ -34,18 +25,67 @@ import io.github.bytejuno.thetacore.uiStrings
 internal fun SessionGroupFilters(state: ChatState, enabled: Boolean, select: (SessionGroupFilter) -> Unit) {
     if (state.groups.isEmpty()) return
     val strings = uiStrings()
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        val choices = listOf(SessionGroupFilter.All to strings.get(R.string.session_group_all),
-            SessionGroupFilter.Ungrouped to strings.get(R.string.session_group_ungrouped)) +
-            state.groups.map { SessionGroupFilter.Group(it.id) to it.name }
-        choices.forEach { (filter, name) ->
-            val selected = state.selectedGroup == filter
-            ThetaFilterChip(selected = selected, onClick = { select(filter) }, label = name,
-                enabled = enabled, maxLabelWidth = 200.dp,
-                modifier = Modifier.semantics { role = Role.RadioButton })
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val selected = state.selectedGroup
+    val all = strings.get(R.string.session_group_all)
+    val loose = strings.get(R.string.session_group_ungrouped)
+    val count = pluralStringResource(R.plurals.group_count, state.groups.size, state.groups.size)
+    val label = when (selected) {
+        SessionGroupFilter.All -> all
+        SessionGroupFilter.Ungrouped -> loose
+        is SessionGroupFilter.Group -> state.groups.firstOrNull { it.id == selected.groupId }?.name ?: all
+    }
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Surface(
+            modifier = Modifier.weight(1f), enabled = enabled, onClick = { expanded = true },
+            color = colors.surfaceContainerLow, shape = RoundedCornerShape(16.dp),
+        ) {
+            Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(painterResource(R.drawable.ic_session_groups), strings.get(R.string.group_switch), Modifier.size(19.dp),
+                    tint = colors.primary)
+                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (selected == SessionGroupFilter.All) Text(count,
+                    style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                Icon(painterResource(R.drawable.ic_chat_chevron_down), null, Modifier.size(16.dp))
+            }
+        }
+        if (selected != SessionGroupFilter.All) {
+            TextButton(enabled = enabled, onClick = { select(SessionGroupFilter.All) }) { Text(all) }
+        }
+    }
+    if (expanded) ThetaBottomSheet(onDismissRequest = { expanded = false }, skipPartiallyExpanded = true) {
+        fun choose(filter: SessionGroupFilter) {
+            expanded = false
+            if (filter != selected) select(filter)
+        }
+        Column(Modifier.fillMaxWidth().navigationBarsPadding()
+            .padding(horizontal = if (LocalThetaThemeTokens.current.hyper) 0.dp else 16.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(strings.get(R.string.group_switch), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                Text(count, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+            GroupDirectory(state.groups, shortcuts = {
+                ChatChoiceRow(all, selected == SessionGroupFilter.All, enabled) { choose(SessionGroupFilter.All) }
+                ChatChoiceRow(loose, selected == SessionGroupFilter.Ungrouped, enabled) { choose(SessionGroupFilter.Ungrouped) }
+                HorizontalDivider(color = colors.outlineVariant)
+            }) { group ->
+                val filter = SessionGroupFilter.Group(group.id)
+                ChatChoiceRow(group.name, selected == filter, enabled) { choose(filter) }
+            }
         }
     }
 }
+
+@Composable
+private fun ColumnScope.GroupDirectory(
+    groups: List<SessionGroup>,
+    shortcuts: (@Composable () -> Unit)? = null,
+    row: @Composable (SessionGroup) -> Unit,
+) = ChatChoiceDirectory(groups, SessionGroup::id, SessionGroup::name,
+    R.string.group_search, R.string.group_no_match, shortcuts, row)
 
 @Composable
 internal fun SessionGroupManager(groups: List<SessionGroup>, enabled: Boolean, actions: ChatUiActions,
@@ -66,7 +106,7 @@ internal fun SessionGroupManager(groups: List<SessionGroup>, enabled: Boolean, a
         creating || editing != null -> GroupNameDialog(groups, editing, enabled,
             if (editing == null) R.string.session_group_create else R.string.session_group_rename,
             dismiss = { creating = false; editingId = null }) { name ->
-            if (editing == null) actions.createGroup(name, null) else actions.renameGroup(editing.id, name)
+            if (editing == null) actions.createGroup(name, emptySet()) else actions.renameGroup(editing.id, name)
             creating = false
             editingId = null
         }
@@ -93,29 +133,28 @@ internal fun SessionGroupManager(groups: List<SessionGroup>, enabled: Boolean, a
             dismissLabel = strings.get(R.string.chat_close),
             onDismiss = { managing = false },
         ) {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                groups.forEach { group ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { editingId = group.id }, enabled = enabled, modifier = Modifier.weight(1f)) {
-                            Text(group.name, Modifier.fillMaxWidth(), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        }
-                        IconButton(onClick = { deletingId = group.id }, enabled = enabled) {
-                            Icon(painterResource(R.drawable.ic_chat_delete), strings.get(R.string.session_group_delete_named, group.name))
-                        }
+            if (groups.isEmpty()) Text(strings.get(R.string.group_create_hint))
+            if (groups.size >= SESSION_GROUP_LIMIT) Text(strings.get(R.string.session_group_limit))
+            GroupDirectory(groups) { group ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { editingId = group.id }, enabled = enabled, modifier = Modifier.weight(1f)) {
+                        Text(group.name, Modifier.fillMaxWidth(), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    IconButton(onClick = { deletingId = group.id }, enabled = enabled) {
+                        Icon(painterResource(R.drawable.ic_chat_delete), strings.get(R.string.session_group_delete_named, group.name))
                     }
                 }
-                if (groups.size >= SESSION_GROUP_LIMIT) Text(strings.get(R.string.session_group_limit))
             }
         }
     }
 }
 
 @Composable
-internal fun SessionGroupMove(entry: SessionPreview, groups: List<SessionGroup>, enabled: Boolean,
-    actions: ChatUiActions, dismiss: () -> Unit) {
+internal fun SessionGroupMove(entries: List<SessionPreview>, groups: List<SessionGroup>, enabled: Boolean,
+    actions: ChatUiActions, onMoved: () -> Unit = {}, dismiss: () -> Unit) {
     val strings = uiStrings()
-    val hyper = LocalThetaThemeTokens.current.hyper
-    val colors = MaterialTheme.colorScheme
+    val ids = remember(entries) { entries.mapTo(linkedSetOf()) { it.sessionId } }
+    fun inGroup(id: String?) = entries.all { it.groupId == id }
     var creating by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf(String()) }
     val valid = validGroupName(name, groups, null)
@@ -125,7 +164,8 @@ internal fun SessionGroupMove(entry: SessionPreview, groups: List<SessionGroup>,
         confirmLabel = strings.get(if (creating) R.string.session_save else R.string.session_group_create_move),
         onConfirm = {
             if (creating) {
-                actions.createGroup(name, entry.sessionId)
+                actions.createGroup(name, ids)
+                onMoved()
                 dismiss()
             } else creating = true
         },
@@ -134,30 +174,19 @@ internal fun SessionGroupMove(entry: SessionPreview, groups: List<SessionGroup>,
         onDismiss = dismiss,
         wide = true,
     ) {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
-            if (creating) {
-                GroupNameField(name, valid) { name = it }
-            } else {
-                val choices = listOf(null to strings.get(R.string.session_group_ungrouped)) + groups.map { it.id to it.name }
-                choices.forEach { (id, choiceName) ->
-                    val selected = entry.groupId == id
-                    val source = remember { MutableInteractionSource() }
-                    Row(Modifier.fillMaxWidth().hyperPressScale(enabled, source)
-                        .selectable(selected, enabled = enabled, role = Role.RadioButton,
-                        interactionSource = source, indication = if (hyper) null else ripple(),
-                        onClick = { actions.assignSessionGroup(entry.sessionId, id); dismiss() }).heightIn(min = 48.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (!hyper) ThetaChoiceIndicator(selected, enabled = enabled)
-                        Text(
-                            choiceName,
-                            Modifier.weight(1f),
-                            fontWeight = if (hyper && selected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (hyper && selected) colors.primary else colors.onSurface,
-                        )
-                        if (hyper) ThetaChoiceIndicator(selected, enabled = enabled)
-                    }
-                }
-                if (groups.size >= SESSION_GROUP_LIMIT) Text(strings.get(R.string.session_group_limit))
+        if (creating) {
+            GroupNameField(name, valid) { name = it }
+        } else {
+            fun move(id: String?) {
+                if (!inGroup(id)) actions.assignSessionGroup(ids, id)
+                onMoved()
+                dismiss()
+            }
+            if (groups.size >= SESSION_GROUP_LIMIT) Text(strings.get(R.string.session_group_limit))
+            GroupDirectory(groups, shortcuts = {
+                ChatChoiceRow(strings.get(R.string.session_group_ungrouped), inGroup(null), enabled) { move(null) }
+            }) { group ->
+                ChatChoiceRow(group.name, inGroup(group.id), enabled) { move(group.id) }
             }
         }
     }

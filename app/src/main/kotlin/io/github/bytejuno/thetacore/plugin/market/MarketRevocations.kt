@@ -63,7 +63,7 @@ internal class MarketRevocations(filesDir: File) {
 
     private suspend fun complete(pending: MarketRevocationNotice, disable: suspend (MarketInstalled) -> Unit) {
         val applied = pending.copy(applied = true)
-        val receipt = read(receiptFile(pending.id, pending.token), pending.id)
+        val receipt = readReceipt(receiptFile(pending.id, pending.token), pending.id)
         if (receipt != null) {
             dataRequire(receipt == applied, "Invalid market receipt identity")
         } else {
@@ -90,7 +90,7 @@ internal class MarketRevocations(filesDir: File) {
             // display notice. One file per token prevents running/pending versions from
             // alternating the last token and repeatedly overriding manual re-enable.
             if (old?.applied == true) acknowledge(old)
-            val receipt = read(receiptFile(plugin.id, token), plugin.id)
+            val receipt = readReceipt(receiptFile(plugin.id, token), plugin.id)
             if (receipt != null) {
                 dataRequire(receipt.applied && receipt.token == token && receipt.type == plugin.type &&
                     receipt.versionCode == plugin.versionCode && receipt.keyFingerprint == index.keyFingerprint,
@@ -108,9 +108,19 @@ internal class MarketRevocations(filesDir: File) {
     private fun receiptFile(id: String, token: String) =
         pluginPath(pluginPath(pluginPath(root, "receipts"), id), "$token.properties")
 
+    private fun readReceipt(file: File, id: String): MarketRevocationNotice? {
+        // On Android/Linux, ENOTDIR makes Files.notExists inconclusive. A regular file
+        // in either directory slot rules out a receipt. Disable first, then let the
+        // acknowledgement write fail so the durable notice remains pending for retry.
+        val directory = checkNotNull(file.parentFile).toPath()
+        if (Files.isRegularFile(directory, NOFOLLOW_LINKS) ||
+            Files.isRegularFile(directory.parent, NOFOLLOW_LINKS)) return null
+        return read(file, id)
+    }
+
     private fun acknowledge(notice: MarketRevocationNotice) {
         val file = receiptFile(notice.id, notice.token)
-        if (read(file, notice.id) == notice) return
+        if (readReceipt(file, notice.id) == notice) return
         writePluginProperties(checkNotNull(file.parentFile), file.name, properties(notice))
     }
 

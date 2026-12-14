@@ -36,7 +36,7 @@ internal fun canGrantMultiCallApproval(approval: ApprovalRequest, allowRootLongT
     approval.unknownCalls.isEmpty() && (approval.risk != Risk.ROOT || allowRootLongTerm)
 
 /**
- * Host-owned local persistence for global approval mode and per-tool rules.
+ * Host-owned local persistence for per-tool rules and grant preferences.
  * Fresh installations and corrupted-config fallbacks default to FULL_AUTO mode.
  */
 internal class ChatApprovalSettingsStore(noBackupDirectory: File) {
@@ -57,11 +57,6 @@ internal class ChatApprovalSettingsStore(noBackupDirectory: File) {
     }
 
     fun current(): ChatApprovalSettings = if (initialized) mutableState.value else ensureLoaded()
-
-    fun setMode(mode: ApprovalMode): ChatApprovalSettings = synchronized(lock) {
-        val base = ensureLoaded()
-        updateLocked(base.copy(mode = mode))
-    }
 
     fun setAllowRootLongTerm(allowed: Boolean): ChatApprovalSettings = synchronized(lock) {
         val base = ensureLoaded()
@@ -127,19 +122,14 @@ internal class ChatApprovalSettingsStore(noBackupDirectory: File) {
             Files.newInputStream(file, READ, NOFOLLOW_LINKS).use { input ->
                 props.load(input.reader(Charsets.UTF_8))
             }
-            val rawMode = props.getProperty(KEY_MODE)?.trim()
-            val mode = when (rawMode) {
-                ApprovalMode.STRICT.name -> ApprovalMode.STRICT
-                ApprovalMode.BALANCED.name -> ApprovalMode.BALANCED
-                ApprovalMode.FULL_AUTO.name -> ApprovalMode.FULL_AUTO
-                else -> error("Invalid approval mode")
-            }
+            // Validate legacy backups but never reactivate a retired global mode.
+            ApprovalMode.valueOf(requireNotNull(props.getProperty(KEY_MODE)).trim())
             val allowRoot = when (props.getProperty(KEY_ALLOW_ROOT_LONG_TERM)?.trim()) {
                 "true" -> true
                 "false", null -> false
                 else -> error("Invalid Root approval setting")
             }
-            ApprovalToolRulesCodec.decode(props, ChatApprovalSettings(mode = mode, allowRootLongTerm = allowRoot))
+            ApprovalToolRulesCodec.decode(props, ChatApprovalSettings(allowRootLongTerm = allowRoot))
         } catch (_: Exception) {
             // Corrupted config falls back to FULL_AUTO while preserving rulesUnavailable so disk isn't silently clobbered.
             ChatApprovalSettings(mode = ApprovalMode.FULL_AUTO, allowRootLongTerm = false, rulesUnavailable = true)

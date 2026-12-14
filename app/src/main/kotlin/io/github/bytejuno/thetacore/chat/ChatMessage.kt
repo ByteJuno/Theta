@@ -23,6 +23,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.provider.ChatModelAccess
 import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.chat.markdown.MarkdownText
 import io.github.bytejuno.thetacore.ui.theme.*
@@ -77,7 +78,7 @@ internal fun ChatMessage(
                         val displayText = if (isLongUserText && !userExpanded) clipLongUserText(part.text) else part.text
                         SentDocumentText(displayText)
                     } else MarkdownText(part.text)
-                    is ContentPart.Media -> UserChatImage(part.blob, state.sessionId, actions.userImage)
+                    is ContentPart.Media -> UserChatImage(part.blob, state.sessionId, actions.attachFromHistory, actions.userImage)
                     is ContentPart.Reasoning -> if (!hideIntermediateReasoning) part.summary?.let { ChatReasoning(it) }
                     is ContentPart.ToolCall -> ToolCard(
                         part,
@@ -120,7 +121,7 @@ internal fun ChatMessage(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     userMediaParts.forEach { media ->
-                        UserChatImage(media.blob, state.sessionId, actions.userImage)
+                        UserChatImage(media.blob, state.sessionId, actions.attachFromHistory, actions.userImage)
                     }
                 }
             }
@@ -170,7 +171,7 @@ internal fun ChatMessage(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         userMediaParts.forEach { media ->
-                            UserChatImage(media.blob, state.sessionId, actions.userImage)
+                            UserChatImage(media.blob, state.sessionId, actions.attachFromHistory, actions.userImage)
                         }
                     }
                 }
@@ -246,145 +247,58 @@ internal fun ChatReasoning(summary: String) {
 }
 
 @Composable
-internal fun ChatWelcome(needsProvider: Boolean, actions: ChatUiActions, compact: Boolean = false) {
+internal fun ChatWelcome(access: ChatModelAccess, actions: ChatUiActions, compact: Boolean,
+    showSuggestions: Boolean, chooseModel: () -> Unit) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
-    val tokens = LocalThetaThemeTokens.current
-    val isDark = colors.surface.luminance() < 0.5f
+    val hyper = LocalThetaThemeTokens.current.hyper
+    val dark = colors.surface.luminance() < 0.5f
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 28.dp),
+        Modifier.widthIn(max = 460.dp).fillMaxWidth().padding(horizontal = 4.dp, vertical = if (compact) 8.dp else 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 16.dp),
     ) {
-        if (tokens.hyper) {
-            WithSafeSquircle {
-                Box(
-                    Modifier.size(72.dp).squircleSurface(
-                        color = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest,
-                        cornerRadius = 22.dp,
-                    ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Image(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(44.dp))
-                }
-            }
-        } else {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest,
-                border = BorderStroke(0.8.dp, colors.outlineVariant.copy(alpha = if (isDark) 0.35f else 0.45f)),
-                shadowElevation = if (isDark) 0.dp else 2.dp,
-                modifier = Modifier.size(72.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Image(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(44.dp))
-                }
-            }
-        }
-        Text(
-            strings.get(R.string.reading_welcome),
-            style = MaterialTheme.typography.headlineSmall,
-            color = colors.onSurface,
-            textAlign = TextAlign.Center,
-        )
-        Text(
-            strings.get(if (needsProvider) R.string.reading_welcome_setup else R.string.reading_welcome_detail),
-            modifier = Modifier.widthIn(max = 300.dp),
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        if (needsProvider) {
-            ThetaPrimaryButton(
-                onClick = actions.providers,
-                cornerRadius = 16.dp,
-            ) {
-                Text(strings.get(R.string.providers_connect))
-            }
-        } else if (!compact) {
-            Spacer(Modifier.height(4.dp))
-            val suggestions = listOf(
-                R.string.chat_welcome_card_1_title to R.string.chat_welcome_card_1_prompt,
-                R.string.chat_welcome_card_2_title to R.string.chat_welcome_card_2_prompt,
-                R.string.chat_welcome_card_3_title to R.string.chat_welcome_card_3_prompt,
-                R.string.chat_welcome_card_4_title to R.string.chat_welcome_card_4_prompt,
+        if (!compact) Image(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(48.dp))
+        Text(strings.get(R.string.reading_welcome),
+            style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        if (access != ChatModelAccess.READY) {
+            val connect = access == ChatModelAccess.CONNECT
+            if (!compact) Text(
+                strings.get(if (connect) R.string.reading_welcome_setup else R.string.chat_choose_available),
+                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, textAlign = TextAlign.Center,
             )
-            Column(
-                modifier = Modifier.widthIn(max = 460.dp).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
+            ThetaPrimaryButton(onClick = if (connect) actions.providers else chooseModel, cornerRadius = 16.dp) {
+                Text(strings.get(if (connect) R.string.providers_connect else R.string.chat_profile_unconfigured))
+            }
+        } else if (!compact && showSuggestions) {
+            val suggestions = listOf(
+                Triple(R.drawable.ic_chat_task, R.string.chat_welcome_card_1_title, R.string.chat_welcome_card_1_prompt),
+                Triple(R.drawable.ic_chat_edit, R.string.chat_welcome_card_2_title, R.string.chat_welcome_card_2_prompt),
+                Triple(R.drawable.ic_chat_search, R.string.chat_welcome_card_3_title, R.string.chat_welcome_card_3_prompt),
+                Triple(R.drawable.ic_chat_bolt, R.string.chat_welcome_card_4_title, R.string.chat_welcome_card_4_prompt),
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 suggestions.chunked(2).forEach { pair ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        pair.forEach { (titleRes, promptRes) ->
-                            val title = strings.get(titleRes)
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        pair.forEach { (icon, titleRes, promptRes) ->
                             val prompt = strings.get(promptRes)
-                            WelcomeSuggestionCard(
-                                title = title,
-                                prompt = prompt,
-                                onClick = { actions.sendSuggestion(prompt) },
-                                modifier = Modifier.weight(1f).fillMaxHeight(),
-                            )
+                            val source = remember { MutableInteractionSource() }
+                            val modifier = Modifier.weight(1f).fillMaxHeight().hyperPressScale(true, source)
+                            val panel = if (hyper) modifier.squircleSurface(color = if (dark) colors.surfaceContainerLow else colors.surfaceContainerLowest, cornerRadius = 16.dp)
+                                else modifier.clip(RoundedCornerShape(16.dp)).background(colors.surfaceContainerLow)
+                            Row(panel.clickable(role = SemanticsRole.Button, interactionSource = source,
+                                indication = if (hyper) null else ripple()) { actions.sendSuggestion(prompt) }
+                                .heightIn(min = 60.dp).padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(painterResource(icon), null, Modifier.size(18.dp), tint = colors.primary)
+                                Text(strings.get(titleRes), style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Medium, color = colors.onSurface)
+                            }
                         }
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun WelcomeSuggestionCard(
-    title: String,
-    prompt: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MaterialTheme.colorScheme
-    val tokens = LocalThetaThemeTokens.current
-    val isDark = colors.surface.luminance() < 0.5f
-    val containerColor = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest
-    val inner: @Composable () -> Unit = {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 11.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Medium,
-                color = colors.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = prompt,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-    if (tokens.hyper) {
-        val source = remember { MutableInteractionSource() }
-        WithSafeSquircle {
-            Box(
-                modifier = modifier
-                    .hyperPressScale(true, source)
-                    .squircleSurface(color = containerColor, cornerRadius = 16.dp)
-                    .clickable(role = SemanticsRole.Button, interactionSource = source, indication = null, onClick = onClick),
-            ) { inner() }
-        }
-    } else {
-        Surface(
-            onClick = onClick,
-            shape = RoundedCornerShape(16.dp),
-            color = containerColor,
-            border = BorderStroke(0.6.dp, colors.outlineVariant.copy(alpha = if (isDark) 0.32f else 0.45f)),
-            modifier = modifier,
-        ) { inner() }
     }
 }

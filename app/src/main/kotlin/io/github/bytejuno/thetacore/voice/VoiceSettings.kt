@@ -30,6 +30,7 @@ import io.github.bytejuno.thetacore.entry.WakeupDestination
 import io.github.bytejuno.thetacore.entry.WakeupPreference
 import io.github.bytejuno.thetacore.entry.WakeupPreferences
 import io.github.bytejuno.thetacore.settings.SettingsCard
+import io.github.bytejuno.thetacore.settings.SettingsHintText
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsPage
 import io.github.bytejuno.thetacore.settings.SettingsRadioRow
@@ -137,6 +138,7 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
     val colors = MaterialTheme.colorScheme
     val techSource = remember { MutableInteractionSource() }
     SettingsPage(strings.get(R.string.voice_title), back) {
+        SettingsHintText(strings.get(R.string.voice_hold_hint))
         if (loading) ThetaLinearProgress(Modifier.fillMaxWidth())
         if (!loading && (preference == null || failed)) {
             SettingsCard {

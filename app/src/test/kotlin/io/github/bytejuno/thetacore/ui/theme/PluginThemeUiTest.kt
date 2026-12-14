@@ -149,13 +149,13 @@ class PluginThemeUiTest {
         fun assertLiveAndRecreatedBrand() {
             await { !state.loading && !state.saving && !choices.loading }
             assertEquals(ThemePreference(dynamic = false), state.preference)
-            assertEquals(thetaBrandScheme(false).primary, colors.primary)
+            assertEquals(hyperBrandScheme(false).primary, colors.primary)
             assertEquals(MessageStyle.EDITORIAL, tokens.messageStyle)
             val previous = state
             rule.runOnIdle { appearanceGeneration++ }
             await { state !== previous && !state.loading && !choices.loading }
             assertEquals(ThemePreference(dynamic = false), state.preference)
-            assertEquals(thetaBrandScheme(false).primary, colors.primary)
+            assertEquals(hyperBrandScheme(false).primary, colors.primary)
             assertEquals(MessageStyle.EDITORIAL, tokens.messageStyle)
         }
         fun revoke(action: suspend () -> Unit) {
@@ -273,13 +273,13 @@ class PluginThemeUiTest {
         assertNull(state.preference.themeKey)
         assertFalse(state.preference.dynamic)
         assertTrue(state.themeUnavailable)
-        assertEquals(thetaBrandScheme(false).primary, colors.primary)
+        assertEquals(hyperBrandScheme(false).primary, colors.primary)
         assertEquals(MessageStyle.EDITORIAL, tokens.messageStyle)
         val previous = state
         rule.runOnIdle { appearanceGeneration++ }
         await { state !== previous && !state.loading && !choices.loading }
         assertEquals(ThemePreference(dynamic = false), state.preference)
-        assertEquals(thetaBrandScheme(false).primary, colors.primary)
+        assertEquals(hyperBrandScheme(false).primary, colors.primary)
         assertEquals(MessageStyle.EDITORIAL, tokens.messageStyle)
     }
 
@@ -686,6 +686,10 @@ class PluginThemeUiTest {
         fun node(id: Int) = rule.onNodeWithText(context.getString(id))
         val title = context.getString(R.string.settings_appearance)
         val store = ThemePreferenceStore(context.noBackupFilesDir)
+        node(R.string.ui_style_hyper).assertIsSelected()
+        node(R.string.ui_style_material).performClick()
+        await { !tokens.hyper && !state.saving }
+        assertEquals(thetaBrandScheme(dark).primary, colors.primary)
         node(R.string.ui_style_material).assertIsSelected()
         node(R.string.ui_style_hyper).performClick()
         await { tokens.hyper && !state.saving }
@@ -710,7 +714,7 @@ class PluginThemeUiTest {
         assertEquals(if (dark) brandColor("#FFFFFF") else brandColor("#101030"), tokens.assistantText)
         node(R.string.ui_style_material).performScrollTo().performClick()
         await { !tokens.hyper && !state.saving }
-        assertEquals(ThemePreference(themeKey = "test.prompts/ocean"), runBlocking { store.current() })
+        assertEquals(ThemePreference(themeKey = "test.prompts/ocean", uiStyle = UiStyle.MATERIAL3), runBlocking { store.current() })
     }
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -726,7 +730,7 @@ class PluginThemeUiTest {
         assertEquals(MessageStyle.COMPACT, tokens.messageStyle)
         assertEquals(safety, colors.errorContainer)
         revoke { manager.setDataEnabled("test.prompts", false) }
-        assertEquals(thetaBrandScheme(false).primary, colors.primary)
+        assertEquals(hyperBrandScheme(false).primary, colors.primary)
         assertFalse(state.preference.dynamic)
         assertTrue(state.themeUnavailable)
         rule.runOnIdle { scope.launch { manager.setDataEnabled("test.prompts", true) } }

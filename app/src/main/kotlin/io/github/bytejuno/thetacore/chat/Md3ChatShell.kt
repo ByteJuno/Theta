@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.provider.availableChatModel
 import io.github.bytejuno.thetacore.provider.LlmBrandBadge
 import io.github.bytejuno.thetacore.provider.resolveModelBrand
 import io.github.bytejuno.thetacore.uiStrings
@@ -28,7 +29,7 @@ internal fun Md3ChatShell(snapshot: ChatUiSnapshot, actions: ChatUiActions, auto
             ChatWindowLayout(horizontalPadding = false) { compact ->
                 Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
                     Column(Modifier.fillMaxWidth().statusBarsPadding()) {
-                        Md3ChatTopBar(snapshot, actions, openDrawer, openModel, compact)
+                        Md3ChatTopBar(snapshot, actions, openDrawer, openModel)
                     }
                 }
                 LocalMemoryNoticeContent.current()
@@ -45,11 +46,12 @@ internal fun Md3ChatShell(snapshot: ChatUiSnapshot, actions: ChatUiActions, auto
 @Composable
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun Md3ChatTopBar(snapshot: ChatUiSnapshot, actions: ChatUiActions, openDrawer: () -> Unit,
-    openModel: () -> Unit, compact: Boolean) {
+    openModel: () -> Unit) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val activeRef = snapshot.models.catalog.bindings.activeChatModelRef
-    val model = snapshot.models.catalog.model(activeRef)
+    val model = snapshot.models.catalog.availableChatModel()
+    val modelLabel = model?.label ?: strings.get(if (snapshot.models.loading) R.string.chat_models_loading else R.string.chat_profile_unconfigured)
     val otherRunning = snapshot.chat.activeSessionIds.any { it != snapshot.chat.sessionId }
     val sessionTitle = snapshot.chat.takeIf { it.messages.isNotEmpty() }?.let { chat ->
         chat.sessions.firstOrNull { it.sessionId == chat.sessionId }?.title?.takeIf { it.isNotBlank() }
@@ -67,7 +69,7 @@ private fun Md3ChatTopBar(snapshot: ChatUiSnapshot, actions: ChatUiActions, open
                 ) {}
             }
         }
-        Surface(onClick = openModel, enabled = !snapshot.models.saving && !snapshot.persona.busy,
+        Surface(onClick = openModel, enabled = !snapshot.models.loading && !snapshot.models.saving && !snapshot.persona.busy,
             color = colors.surfaceContainerHigh, shape = CircleShape, modifier = Modifier.weight(1f)) {
             Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -82,7 +84,7 @@ private fun Md3ChatTopBar(snapshot: ChatUiSnapshot, actions: ChatUiActions, open
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             if (model != null) LlmBrandBadge(resolveModelBrand(snapshot.models.catalog, activeRef), size = 14.dp, framed = false)
                             Text(
-                                text = model?.label ?: strings.get(R.string.chat_profile_unconfigured),
+                                text = modelLabel,
                                 modifier = Modifier.weight(1f, fill = false),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.onSurfaceVariant,
@@ -93,7 +95,7 @@ private fun Md3ChatTopBar(snapshot: ChatUiSnapshot, actions: ChatUiActions, open
                     } else {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             if (model != null) LlmBrandBadge(resolveModelBrand(snapshot.models.catalog, activeRef), size = 18.dp, framed = false)
-                            Text(model?.label ?: strings.get(R.string.chat_profile_unconfigured),
+                            Text(modelLabel,
                                 modifier = Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleSmall,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -105,7 +107,6 @@ private fun Md3ChatTopBar(snapshot: ChatUiSnapshot, actions: ChatUiActions, open
                 Icon(painterResource(R.drawable.ic_chat_chevron_down), null, Modifier.size(14.dp), tint = colors.onSurfaceVariant)
             }
         }
-        if (compact || snapshot.chat.active || snapshot.chat.pending) ChatComposerMode(snapshot.approval.mode, actions.approvalSettings)
         FilledTonalIconButton(onClick = actions.newSession, enabled = chatShellSessionEnabled(snapshot)) {
             Icon(painterResource(R.drawable.ic_chat_new), strings.get(R.string.chat_new), Modifier.size(20.dp))
         }

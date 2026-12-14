@@ -70,9 +70,9 @@ internal class ChatSessionManagement(
         reload()
     }
 
-    fun createGroup(name: String, sessionId: String? = null) = operation {
+    fun createGroup(name: String, sessionIds: Set<String> = emptySet()) = operation {
         ready()
-        store().sessionMetadata.createGroup(name, sessionId)
+        store().sessionMetadata.createGroupForSessions(name, sessionIds)
         reload()
     }
 
@@ -88,9 +88,9 @@ internal class ChatSessionManagement(
         reload()
     }
 
-    fun assignSessionGroup(sessionId: String, groupId: String?) = operation {
+    fun assignSessionGroup(sessionIds: Set<String>, groupId: String?) = operation {
         ready()
-        store().sessionMetadata.assignGroup(sessionId, groupId)
+        store().sessionMetadata.assignGroupToSessions(sessionIds, groupId)
         reload()
     }
 

@@ -48,12 +48,16 @@ class SessionMetadataStore(private val database: AgentDatabase) {
 
     fun createGroup(name: String): SessionGroup = createGroup(name, null)
 
-    /** Creating from the move dialog commits the folder and membership together. */
-    fun createGroup(name: String, sessionId: String?): SessionGroup = database.access {
+    fun createGroup(name: String, sessionId: String?): SessionGroup =
+        createGroupForSessions(name, setOfNotNull(sessionId))
+
+    /** Commit the new folder and every selected membership together. */
+    fun createGroupForSessions(name: String, sessionIds: Set<String>): SessionGroup = database.access {
         val value = normalizedSessionGroupName(name)
         val groups = listGroups()
         require(groups.size < SESSION_GROUP_LIMIT && groups.none { it.name.equals(value, ignoreCase = true) })
-        if (sessionId != null) requireSession(sessionId)
+        val ids = sessionIds.toList()
+        ids.forEach(::requireSession)
         val group = SessionGroup(java.util.UUID.randomUUID().toString(), value,
             (groups.lastOrNull()?.sortOrder ?: -1) + 1, System.currentTimeMillis())
         database.transaction {
@@ -64,7 +68,7 @@ class SessionMetadataStore(private val database: AgentDatabase) {
                 it.bindLong(4, group.createdAt)
                 it.step()
             }
-            if (sessionId != null) writeMembership(sessionId, group.id)
+            ids.forEach { writeMembership(it, group.id) }
         }
         group
     }
@@ -97,10 +101,14 @@ class SessionMetadataStore(private val database: AgentDatabase) {
         Unit
     }
 
-    fun assignGroup(sessionId: String, groupId: String?) = database.access {
-        requireSession(sessionId)
+    fun assignGroup(sessionId: String, groupId: String?) = assignGroupToSessions(setOf(sessionId), groupId)
+
+    fun assignGroupToSessions(sessionIds: Set<String>, groupId: String?) = database.access {
+        val ids = sessionIds.toList()
+        require(ids.isNotEmpty())
         require(groupId == null || listGroups().any { it.id == groupId })
-        database.transaction { writeMembership(sessionId, groupId) }
+        ids.forEach(::requireSession)
+        database.transaction { ids.forEach { writeMembership(it, groupId) } }
     }
 
     private fun writeMembership(sessionId: String, groupId: String?) {

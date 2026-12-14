@@ -25,7 +25,7 @@ import org.robolectric.annotation.Config
 @Config(application=Application::class,sdk=[33],qualifiers="en-w360dp-h640dp-mdpi")
 class ChatSessionMenuTest {
     @get:Rule val rule=createEmptyComposeRule()
-    private fun actions()=ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
+    private fun actions()=ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
         {_,_,_->},{_,_,_->},{_,_,_,_->},{_,_,_->},{_,_->null},{_,_->null})
     private fun exercise(scale:Float,dark:Boolean) {
         val controller=Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()

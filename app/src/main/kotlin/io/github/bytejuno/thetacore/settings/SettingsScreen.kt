@@ -15,7 +15,6 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.ui.theme.ThemeMode
 import io.github.bytejuno.thetacore.ui.theme.UiStyle
 import io.github.bytejuno.thetacore.ui.theme.LocalThemePreferenceState
-import io.github.bytejuno.thetacore.agent.ledger.ApprovalMode
 import io.github.bytejuno.thetacore.*
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.chat.*
@@ -26,13 +25,10 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
     val strings = uiStrings()
     when (destination) {
         SettingsDestination.HOME -> {
-            val approval by host.approvalSettings.state.collectAsState()
-            LaunchedEffect(host) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { host.approvalSettings.ensureLoaded() } }
             val theme = LocalThemePreferenceState.current
             SettingsHome(
                 navigate = navigate,
                 back = back,
-                approval = approval.mode.takeUnless { approval.rulesUnavailable },
                 mode = theme.preference.mode.takeUnless { theme.loading || theme.failed },
                 uiStyle = theme.preference.uiStyle.takeUnless { theme.loading || theme.failed },
                 summaries = settingsSummaries(host),
@@ -45,7 +41,6 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
         SettingsDestination.AUTOMATION -> io.github.bytejuno.thetacore.automation.AutomationScreen(
             host = host,
             back = back,
-            onOpenApproval = { navigate(SettingsDestination.SAFETY) },
         )
         SettingsDestination.MCP -> io.github.bytejuno.thetacore.mcp.McpScreen(host, back)
         SettingsDestination.PERSONAS -> PersonaSettingsScreen(host, personaEnabled, back, onPlugins)
@@ -57,6 +52,15 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
         SettingsDestination.WEB_SEARCH -> io.github.bytejuno.thetacore.web.WebSearchSettingsScreen(back)
         SettingsDestination.DEVICE_PERMISSIONS -> DevicePermissionsScreen(back)
         SettingsDestination.HOST_CAPABILITIES -> HostCapabilitiesScreen(host, back)
+        SettingsDestination.WORKSPACE -> io.github.bytejuno.thetacore.workspace.WorkspaceScreen(
+            io.github.bytejuno.thetacore.workspace.WorkspaceManager.get(host), back,
+            settings = { navigate(SettingsDestination.HOST_CAPABILITIES) },
+            terminal = { navigate(SettingsDestination.TERMINAL) },
+        )
+        SettingsDestination.TERMINAL -> io.github.bytejuno.thetacore.terminal.TerminalScreen(
+            io.github.bytejuno.thetacore.terminal.TerminalRuntime.get(host).executor, back,
+            settings = { navigate(SettingsDestination.HOST_CAPABILITIES) },
+        )
         SettingsDestination.REMOTE_CONTROL -> RemoteControlSettingsScreen(host, back)
         SettingsDestination.BACKUP -> io.github.bytejuno.thetacore.backup.BackupSettingsScreen(back)
         SettingsDestination.ABOUT -> AboutThetaScreen(back)
@@ -65,7 +69,7 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
 }
 
 @Composable
-internal fun SettingsHome(navigate: (SettingsDestination) -> Unit, back: () -> Unit, approval: ApprovalMode? = null, mode: ThemeMode? = null,
+internal fun SettingsHome(navigate: (SettingsDestination) -> Unit, back: () -> Unit, mode: ThemeMode? = null,
     summaries: Map<SettingsDestination, String> = emptyMap(), uiStyle: UiStyle? = null) {
     val strings = uiStrings()
     val focus = LocalFocusManager.current
@@ -89,7 +93,7 @@ internal fun SettingsHome(navigate: (SettingsDestination) -> Unit, back: () -> U
                 SettingsGroup(section.title, section.entries, { destination ->
                     focus.clearFocus()
                     navigate(destination)
-                }, summaries, approval, mode, uiStyle)
+                }, summaries, mode, uiStyle)
             }
         }
     }
@@ -97,7 +101,7 @@ internal fun SettingsHome(navigate: (SettingsDestination) -> Unit, back: () -> U
 
 @Composable
 private fun SettingsGroup(title: Int, entries: List<SettingsEntry>, navigate: (SettingsDestination) -> Unit,
-    summaries: Map<SettingsDestination, String>, approval: ApprovalMode? = null, mode: ThemeMode? = null, uiStyle: UiStyle? = null) {
+    summaries: Map<SettingsDestination, String>, mode: ThemeMode? = null, uiStyle: UiStyle? = null) {
     val strings = uiStrings()
     SettingsSectionTitle(strings.get(title))
     SettingsItemGroup(entries.size) { index ->
@@ -121,12 +125,6 @@ private fun SettingsGroup(title: Int, entries: List<SettingsEntry>, navigate: (S
                     modeLabel != null -> modeLabel
                     else -> null
                 }
-            }
-            SettingsDestination.SAFETY -> when (approval) {
-                ApprovalMode.BALANCED -> strings.get(R.string.settings_balanced_label)
-                ApprovalMode.FULL_AUTO -> strings.get(R.string.chat_approval_mode_full_auto)
-                null -> null
-                else -> strings.get(R.string.chat_approval_mode_strict)
             }
             else -> null
         }

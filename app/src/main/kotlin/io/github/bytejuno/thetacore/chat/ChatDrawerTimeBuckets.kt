@@ -46,6 +46,7 @@ internal fun filterDrawerSessions(
 internal data class DrawerSessionSection(
     val key: Any, val title: String? = null, val bucket: DrawerTimeBucket? = null,
     val pinned: Boolean = false, val sessions: List<SessionPreview>, val active: Boolean = false,
+    val groupId: String? = null,
 )
 
 internal fun drawerSessionSections(
@@ -57,13 +58,14 @@ internal fun drawerSessionSections(
     val (running, visible) = filterDrawerSessions(sessions, query, groups).partition { it.sessionId in activeIds }
     if (running.isNotEmpty()) add(DrawerSessionSection(ActiveSectionKey.RUNS,
         sessions = running.sortedByDescending(::sessionUpdatedMillis), active = true))
-    val folders = groups.associateBy { it.id }
+    val folders = groups.mapTo(mutableSetOf()) { it.id }
+    val byGroup = visible.groupBy { it.groupId?.takeIf(folders::contains) }
     groups.forEach { group ->
-        val rows = visible.filter { it.groupId == group.id }
+        val rows = byGroup[group.id].orEmpty()
             .sortedByDescending(::sessionUpdatedMillis).sortedByDescending { it.pinned }
-        if (rows.isNotEmpty()) add(DrawerSessionSection("folder:${group.id}", title = group.name, sessions = rows))
+        if (rows.isNotEmpty()) add(DrawerSessionSection("folder:${group.id}", title = group.name, sessions = rows, groupId = group.id))
     }
-    val loose = visible.filter { it.groupId !in folders }
+    val loose = byGroup[null].orEmpty()
     val pinned = loose.filter { it.pinned }.sortedByDescending(::sessionUpdatedMillis)
     if (pinned.isNotEmpty()) add(DrawerSessionSection(SessionDay.PINNED, pinned = true, sessions = pinned))
     bucketSessionsByTime(loose.filterNot { it.pinned }, nowMillis, zoneId).forEach { (bucket, rows) ->

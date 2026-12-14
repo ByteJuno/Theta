@@ -8,13 +8,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.ComposerConsumption
+import io.github.bytejuno.thetacore.agent.ledger.ComposerDocument
 import io.github.bytejuno.thetacore.agent.ledger.ComposerImage
 import io.github.bytejuno.thetacore.agent.ledger.ComposerSnapshot
 import io.github.bytejuno.thetacore.agent.ledger.SessionComposerStore
 import java.util.UUID
-import io.github.bytejuno.thetacore.agent.ledger.ComposerDocument
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -63,6 +66,22 @@ internal class ChatComposerDrafts(private val store: () -> SessionComposerStore?
     private data class SavedParts(val version: String, val emptyText: Boolean, val imageIds: List<String>, val documentIds: List<String> = emptyList())
     private val saved = mutableMapOf<String?, SavedParts>()
 
+    // Only the immutable write and its result cross threads. Main and quick entry
+    // share these maps on the UI thread. A receipt or import can finish a pending write
+    // synchronously, even if its IO coroutine has not yet resumed on the UI thread.
+    private class PendingSave(val identity: SavedParts, write: () -> Unit) {
+        private val result = lazy { runCatching(write) }
+        fun commit() = result.value.getOrThrow()
+        val committed get() = result.isInitialized() && result.value.isSuccess
+    }
+    private val pending = mutableMapOf<String, PendingSave>()
+
+    private fun flush(id: String) {
+        val task = pending.remove(id) ?: return
+        task.commit()
+        saved[id] = task.identity
+    }
+
     private fun createDraft(id: String?, text: String, version: String) = ChatComposerDraft(
         text,
         version,
@@ -91,6 +110,7 @@ internal class ChatComposerDrafts(private val store: () -> SessionComposerStore?
     fun commitSharedImport(id: String, requestId: String, draft: ChatComposerDraft,
         text: String, images: List<PendingUserImage>, documents: List<ComposerDocument>) {
         check(isLiveDraft(id, draft))
+        flush(id)
         val version = UUID.randomUUID().toString()
         val snapshot = ComposerSnapshot(version, text, images.map { ComposerImage(it.localId, it.mimeType, it.bytes) }, documents)
         val baseline = saved[id]
@@ -126,6 +146,7 @@ internal class ChatComposerDrafts(private val store: () -> SessionComposerStore?
     fun cachedSessionIds(): Set<String> = (sessions.keys + saved.keys).filterNotNull().toSet()
 
     fun evict(id: String) {
+        pending.remove(id)
         sessions.remove(id)?.let { draft ->
             draft.input = ""
             draft.images = emptyList()
@@ -155,6 +176,7 @@ internal class ChatComposerDrafts(private val store: () -> SessionComposerStore?
 
     fun receipt(id: String): ChatDraftReceipt {
         val draft = this[id]
+        flush(id)
         val baseline = saved[id]
         return ChatDraftReceipt(id, draft.textVersion, draft.images.map { it.localId }.toSet(),
             baseline?.version, baseline?.imageIds.orEmpty(), draft.documents.map { it.id }.toSet(), baseline?.documentIds.orEmpty())
@@ -179,6 +201,8 @@ internal class ChatComposerDrafts(private val store: () -> SessionComposerStore?
             val draft = sessions[id] ?: continue
             val dbConsumed = consumed[id]
             val matchingReceipt = receipt?.takeIf { it.sessionId == id }
+            if (matchingReceipt != null || !dbConsumed?.versions.isNullOrEmpty() ||
+                !dbConsumed?.imageIds.isNullOrEmpty() || !dbConsumed?.documentIds.isNullOrEmpty()) flush(id)
             val textConsumedInDb = dbConsumed != null && draft.textVersion in dbConsumed.versions
             val textClearedByReceipt = matchingReceipt != null && matchingReceipt.clearsText(draft.textVersion)
             if (textConsumedInDb || textClearedByReceipt) {
@@ -220,16 +244,46 @@ internal class ChatComposerDrafts(private val store: () -> SessionComposerStore?
         applyConsumed(readConsumed(snapshots), receipt)
     }
 
+    private fun prepareSave(id: String, draft: ChatComposerDraft): PendingSave? {
+        if (!isLiveDraft(id, draft)) return null
+        flush(id)
+        val identity = draft.identity()
+        val baseline = saved[id]
+        if (identity == baseline) return null
+        val textChanged = baseline?.version != identity.version || baseline.emptyText != identity.emptyText
+        val activeStore = requireNotNull(store())
+        val snapshot = draft.snapshot()
+        return PendingSave(identity) {
+            activeStore.save(id, snapshot, baseline?.imageIds.orEmpty(), textChanged, baseline?.documentIds.orEmpty())
+        }
+    }
+
+    suspend fun autosave(id: String, draft: ChatComposerDraft) {
+        if (draft.importing) return
+        val task = prepareSave(id, draft) ?: return
+        pending[id] = task
+        try {
+            withContext(Dispatchers.IO) { task.commit() }
+        } finally {
+            // The effect can be cancelled after SQLite commits. Publish that baseline
+            // before comparing a later edit, including removal of the last attachment.
+            if (pending[id] === task) {
+                pending.remove(id)
+                if (task.committed) saved[id] = task.identity
+            }
+        }
+    }
+
+    fun checkpointSession(id: String, draft: ChatComposerDraft) {
+        val task = prepareSave(id, draft) ?: return
+        task.commit()
+        saved[id] = task.identity
+    }
+
     fun checkpoint(): Int {
         pruneDeleted()
         for ((id, draft) in sessions) {
-            val identity = draft.identity()
-            val baseline = saved[id]
-            if (id != null && identity != baseline) {
-                val textChanged = baseline?.version != identity.version || baseline.emptyText != identity.emptyText
-                requireNotNull(store()).save(id, draft.snapshot(), baseline?.imageIds.orEmpty(), textChanged, baseline?.documentIds.orEmpty())
-                saved[id] = identity
-            }
+            if (id != null) checkpointSession(id, draft)
         }
         return 1
     }
@@ -244,6 +298,31 @@ internal class ChatComposerDrafts(private val store: () -> SessionComposerStore?
                 }
             } },
         )
+    }
+}
+
+@Composable
+internal fun AutoSaveChatDraft(drafts: ChatComposerDrafts, id: String?, draft: ChatComposerDraft) {
+    if (id == null) return
+    DisposableEffect(drafts, id, draft) {
+        onDispose {
+            try {
+                drafts.checkpointSession(id, draft)
+            } catch (_: Exception) {
+                if (drafts.isLiveDraft(id, draft)) draft.error = R.string.chat_draft_save_failed
+            }
+        }
+    }
+    LaunchedEffect(drafts, id, draft, draft.textVersion, draft.input.isEmpty(), draft.images, draft.documents, draft.importing) {
+        delay(500)
+        try {
+            drafts.autosave(id, draft)
+            if (draft.error == R.string.chat_draft_save_failed) draft.error = null
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            if (drafts.isLiveDraft(id, draft)) draft.error = R.string.chat_draft_save_failed
+        }
     }
 }
 

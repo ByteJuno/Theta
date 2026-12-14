@@ -81,6 +81,8 @@ internal fun settingsSummaries(host: ThetaApplication): Map<SettingsDestination,
         if (!failed) put(SettingsDestination.MCP, strings.get(R.string.settings_mcp_ready, connections.count { it.ready }))
         put(SettingsDestination.DEVICE_PERMISSIONS, strings.get(DevicePermissionsStatus(root, accessibility, null).control.label))
         put(SettingsDestination.HOST_CAPABILITIES, strings.get(R.string.host_cap_summary))
+        put(SettingsDestination.WORKSPACE, strings.get(R.string.files_summary))
+        put(SettingsDestination.TERMINAL, strings.get(R.string.console_summary))
         put(
             SettingsDestination.REMOTE_CONTROL,
             if (remoteState.running) strings.get(R.string.remote_ctrl_summary_on, remoteState.config.port)

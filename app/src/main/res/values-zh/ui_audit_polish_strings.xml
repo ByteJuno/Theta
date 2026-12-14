@@ -3,15 +3,9 @@
     <!-- P1: 聊天运行态 -->
     <string name="chat_controls_wait_for_run">当前任务运行中，完成后可编辑或重新生成。</string>
 
-    <!-- P1: 审批模式与定时任务统一口径 -->
-    <string name="approval_section_mode">当前全局模式</string>
-    <string name="approval_section_exceptions">单工具例外与授权</string>
+    <!-- P1: 单工具规则 -->
     <string name="approval_rules_summary">拒绝 %1$d · 询问 %2$d · 风险调整 %3$d</string>
     <string name="approval_rules_summary_none">未配置单工具例外</string>
-    <string name="automation_policy_title">当前生效工具策略</string>
-    <string name="automation_policy_full_auto">全自动模式：定时任务将自动执行所有工具，仅手动设为「执行前询问」或「拒绝调用」的工具会被拦截。</string>
-    <string name="automation_policy_restricted">%1$s：定时任务仅放行第一方只读工具及已生效的永久授权，其余工具会被拦截。</string>
-    <string name="automation_open_approval">前往审批模式调整</string>
 
     <!-- P1: 侧栏搜索 -->
     <string name="chat_search_clear">清除搜索</string>
@@ -93,10 +87,7 @@
     <string name="tool_rules_filter_custom">自定义规则</string>
     <string name="tool_rules_effective_deny">已禁止 · 单工具拒绝规则</string>
     <string name="tool_rules_effective_ask_rule">执行前询问 · 单工具规则</string>
-    <string name="tool_rules_effective_auto_full">直接执行 · 全自动模式</string>
-    <string name="tool_rules_effective_auto_grant">直接执行 · 永久授权</string>
-    <string name="tool_rules_effective_auto_mode">直接执行 · %1$s</string>
-    <string name="tool_rules_effective_ask_mode">执行前询问 · %1$s</string>
+    <string name="tool_rules_effective_auto_full">直接执行</string>
     <string name="tool_rules_no_matches">当前筛选条件下没有匹配的工具。</string>
 
     <!-- P2: 外观与语言 -->

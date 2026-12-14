@@ -234,11 +234,11 @@ class PluginToolBridgeTest {
         try {
             val approvalStore = ChatApprovalSettingsStore(File(root, "no-backup").apply { mkdirs() })
             assertEquals(ApprovalMode.FULL_AUTO, approvalStore.ensureLoaded().mode)
-            approvalStore.setMode(ApprovalMode.BALANCED)
+            var testMode = ApprovalMode.BALANCED
 
             val dbDir = File(root, "db").apply { mkdirs() }
             agentStore = AndroidAgentStore.open(dbDir, BundledSQLiteDriver())
-            val service = HostToolBridgeRoot(budget).initialize(policy = approvalStore.policy()) { agentStore }
+            val service = HostToolBridgeRoot(budget).initialize(policy = ApprovalPolicy(mode = { testMode })) { agentStore }
             val bridge = PluginToolBridge(scope)
             bridge.attachCatalog(service.catalog)
 
@@ -345,7 +345,7 @@ class PluginToolBridgeTest {
 
             // 3. STRICT mode: third-party READ asks first time; ALLOW_ALWAYS authorizes same digest,
             //    and re-registering with changed description (new digest) requires approval again.
-            approvalStore.setMode(ApprovalMode.STRICT)
+            testMode = ApprovalMode.STRICT
             targetToolKey = "$pluginId/read_note"; emitted = false
             chatOwner.send("strict read 1").join()
             awaitUntil {

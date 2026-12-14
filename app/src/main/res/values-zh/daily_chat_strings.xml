@@ -1,0 +1,26 @@
+<resources>
+    <string name="chat_image_attach_again">加入草稿</string>
+    <string name="chat_draft_save_failed">草稿保存失败，输入的内容仍在当前会话中。</string>
+    <string name="chat_wakeup_draft_full">添加内容后将超出字数限制，已保留原草稿。</string>
+    <string name="chat_session_model_title">当前会话模型</string>
+    <string name="chat_persona_search">搜索人设名称</string>
+    <string name="chat_persona_no_match">没有匹配的人设</string>
+    <string name="drawer_models">模型</string>
+    <string name="drawer_tasks">定时</string>
+    <string name="drawer_workspace">工作区</string>
+    <string name="drawer_memory">记忆</string>
+    <string name="drawer_select_multiple">多选会话</string>
+    <plurals name="drawer_selection_count">
+        <item quantity="other">已选 %1$d 项</item>
+    </plurals>
+    <string name="drawer_expand_group">展开“%1$s”</string>
+    <string name="drawer_collapse_group">收起“%1$s”</string>
+    <string name="chat_choose_available">选择一个可用的对话模型后即可开始。</string>
+    <string name="group_switch">切换分组</string>
+    <string name="group_search">搜索分组名称</string>
+    <string name="group_no_match">没有匹配的分组</string>
+    <string name="group_create_hint">新建分组，整理你的会话。</string>
+    <plurals name="group_count">
+        <item quantity="other">%1$d 个分组</item>
+    </plurals>
+</resources>

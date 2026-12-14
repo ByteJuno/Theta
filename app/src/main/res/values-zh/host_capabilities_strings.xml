@@ -1,6 +1,6 @@
 <resources>
-    <string name="host_cap_title">工作区、终端与内置浏览器</string>
-    <string name="host_cap_summary">工作区、Linux 环境与内置浏览器</string>
+    <string name="host_cap_title">运行环境与浏览器</string>
+    <string name="host_cap_summary">工作目录、Linux 环境与内置浏览器</string>
     <string name="host_cap_workspace_title">共享工作区与文件直通</string>
     <string name="host_cap_workspace_desc">默认工作区位于应用 files/workspace 目录；相对路径解析至此目录，绝对路径直通设备可读写文件。</string>
     <string name="host_cap_workspace_active_path">当前根目录：%1$s</string>

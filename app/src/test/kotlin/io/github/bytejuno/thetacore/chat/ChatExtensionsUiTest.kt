@@ -120,8 +120,6 @@ class ChatExtensionsUiTest {
         plugins = onPlugins,
         settings = onSettings,
         providers = {},
-        approvalSettings = {},
-        balanced = {},
         selectModel = onSelectModel,
         selectPersona = {},
         reloadPersona = {},

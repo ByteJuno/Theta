@@ -18,6 +18,8 @@ class SettingsIndexTest {
         assertEquals(listOf(SettingsDestination.FLOATING_PROGRESS), matches("Live update"))
         assertEquals(listOf(SettingsDestination.FLOATING_PROGRESS), matches("流体云"))
         assertEquals(listOf(SettingsDestination.HOST_CAPABILITIES), matches("linux"))
+        assertEquals(listOf(SettingsDestination.WORKSPACE), matches("工作区 export"))
+        assertEquals(listOf(SettingsDestination.TERMINAL), matches("终端 shell"))
         assertEquals(listOf(SettingsDestination.ABOUT), matches("版本"))
         assertTrue(matches("unmatched-keyword").isEmpty())
     }

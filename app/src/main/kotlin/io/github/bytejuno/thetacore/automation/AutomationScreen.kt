@@ -35,13 +35,11 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import androidx.compose.foundation.clickable
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
-import io.github.bytejuno.thetacore.settings.SettingsLink
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
-import io.github.bytejuno.thetacore.agent.ledger.ApprovalMode
 import io.github.bytejuno.thetacore.provider.ModelRef
 import io.github.bytejuno.thetacore.settings.SettingsPage
 import io.github.bytejuno.thetacore.uiStrings
@@ -52,15 +50,10 @@ import kotlinx.coroutines.*
 internal fun AutomationScreen(
     host: ThetaApplication,
     back: () -> Unit,
-    onOpenApproval: (() -> Unit)? = null,
 ) {
     val runtime = host.automation
     val strings = uiStrings()
     val scope = rememberCoroutineScope()
-    val approval by host.approvalSettings.state.collectAsState()
-    LaunchedEffect(host.approvalSettings) {
-        withContext(Dispatchers.IO) { runCatching { host.approvalSettings.ensureLoaded() } }
-    }
     var book by remember { mutableStateOf<TaskBook?>(null) }
     var error by remember { mutableStateOf<Int?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -96,8 +89,6 @@ internal fun AutomationScreen(
             error = error,
             back = { if (!busy) { editing = false; error = null } },
             save = { task -> mutate { runtime.tasks.save(task) } },
-            approvalMode = approval.mode,
-            onOpenApproval = onOpenApproval,
         )
         return
     }
@@ -109,7 +100,6 @@ internal fun AutomationScreen(
         if (book?.tasks?.isNotEmpty() == true) AddAction(R.string.automation_add, canAdd, ::startAdd)
     }) {
         io.github.bytejuno.thetacore.settings.SettingsHintText(strings.get(R.string.automation_explanation))
-        AutomationEffectivePolicyCard(approval.mode, onOpenApproval)
         if (!notifications) {
             SettingsCard {
                 Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -208,8 +198,6 @@ internal fun AutomationEditor(
     error: Int?,
     back: () -> Unit,
     save: (ScheduledTask) -> Unit,
-    approvalMode: ApprovalMode = ApprovalMode.FULL_AUTO,
-    onOpenApproval: (() -> Unit)? = null,
 ) {
     val strings = uiStrings()
     val tokens = LocalThetaThemeTokens.current
@@ -262,7 +250,6 @@ internal fun AutomationEditor(
         previewNextRunLabel(kind, zone, time, date, weekday)
     }
     SettingsPage(strings.get(if (task == null) R.string.automation_add else R.string.automation_edit), back, canGoBack = !busy) {
-        AutomationEffectivePolicyCard(approvalMode, onOpenApproval)
         SettingsCard {
             Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 ThetaTextField(name, { name = it.take(120) }, label = { Text(strings.get(R.string.automation_name)) }, modifier = Modifier.fillMaxWidth().testTag(AutomationUiKeys.NAME), enabled = !busy)
@@ -406,28 +393,6 @@ internal fun AutomationEditor(
             ) {
                 DatePicker(state = pickerState)
             }
-        }
-    }
-}
-
-@Composable
-private fun AutomationEffectivePolicyCard(mode: ApprovalMode, onOpenApproval: (() -> Unit)?) {
-    val strings = uiStrings()
-    val tokens = LocalThetaThemeTokens.current
-    val colors = MaterialTheme.colorScheme
-    val description = when (mode) {
-        ApprovalMode.FULL_AUTO -> strings.get(R.string.automation_policy_full_auto)
-        ApprovalMode.BALANCED -> strings.get(R.string.automation_policy_restricted, strings.get(R.string.settings_balanced_label))
-        ApprovalMode.STRICT -> strings.get(R.string.automation_policy_restricted, strings.get(R.string.chat_approval_mode_strict))
-    }
-    SettingsCard {
-        Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(strings.get(R.string.automation_policy_title), style = MaterialTheme.typography.titleSmall)
-            Text(description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-        }
-        if (onOpenApproval != null) {
-            SettingsCardDivider(insetStart = 0.dp)
-            SettingsLink(strings.get(R.string.automation_open_approval), summary = null, onClick = onOpenApproval)
         }
     }
 }

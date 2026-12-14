@@ -31,67 +31,54 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun ChatImage(record: InvocationRecord, load: suspend (String, String) -> ByteArray?) {
-    val strings = uiStrings()
-    var bitmap by remember(record.callId) { mutableStateOf<android.graphics.Bitmap?>(null) }
-    var loading by remember(record.callId) { mutableStateOf(true) }
-    var failed by remember(record.callId) { mutableStateOf(false) }
-    LaunchedEffect(record.callId, record.revision) {
-        loading = true
-        try {
-            val decoded = withContext(Dispatchers.IO) {
-                load(record.input.sessionId, record.callId)?.let(::decodeImage)
-            }
-            bitmap = decoded
-            failed = decoded == null && record.result?.text == IMAGE_COMPLETE
-        } catch (error: CancellationException) { throw error }
-        catch (_: Exception) { failed = true }
-        finally { loading = false }
-    }
-    if (loading) ThetaLinearProgress(Modifier.fillMaxWidth())
-    if (failed) Text(strings.get(R.string.chat_image_unavailable), color = MaterialTheme.colorScheme.error)
-    bitmap?.let { image ->
-        Image(image.asImageBitmap(), contentDescription = strings.get(R.string.chat_image_description),
-            modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).aspectRatio(image.width.toFloat() / image.height),
-            contentScale = ContentScale.Fit)
+internal fun ChatImage(record: InvocationRecord, actions: ChatUiActions) {
+    key(record.input.sessionId, record.callId, record.revision) {
+        HistoryImage(R.string.chat_image_description, Modifier.fillMaxWidth().heightIn(max = 420.dp),
+            actions.attachFromHistory, reportMissing = record.result?.text == IMAGE_COMPLETE) {
+            actions.generatedImage(record.input.sessionId, record.callId)
+        }
     }
 }
 
 @Composable
-internal fun UserChatImage(blob: BlobRef, sessionId: String?, load: suspend (String, String) -> ByteArray?) {
+internal fun UserChatImage(blob: BlobRef, sessionId: String?,
+    attach: ((suspend () -> ByteArray?) -> Unit)? = null, load: suspend (String, String) -> ByteArray?) {
+    key(sessionId, blob.id) {
+        HistoryImage(R.string.chat_image_user_description, Modifier.sizeIn(maxWidth = 200.dp, maxHeight = 160.dp),
+            attach) { sessionId?.let { load(it, blob.id) } }
+    }
+}
+
+@Composable
+private fun HistoryImage(description: Int, modifier: Modifier, attach: ((suspend () -> ByteArray?) -> Unit)?,
+    reportMissing: Boolean = true, load: suspend () -> ByteArray?) {
     val strings = uiStrings()
-    var bitmap by remember(sessionId, blob.id) { mutableStateOf<android.graphics.Bitmap?>(null) }
-    var loading by remember(sessionId, blob.id) { mutableStateOf(true) }
-    var failed by remember(sessionId, blob.id) { mutableStateOf(false) }
-    LaunchedEffect(sessionId, blob.id) {
-        loading = true
-        failed = false
+    var bitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var failed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
         try {
-            val decoded = if (sessionId == null) null else withContext(Dispatchers.IO) {
-                load(sessionId, blob.id)?.let(::decodeImage)
-            }
-            bitmap = decoded
-            failed = decoded == null
+            bitmap = withContext(Dispatchers.IO) { load()?.let(::decodeImage) }
+            failed = bitmap == null && reportMissing
         } catch (error: CancellationException) { throw error }
         catch (_: Exception) { failed = true }
         finally { loading = false }
     }
     if (loading) ThetaLinearProgress(Modifier.fillMaxWidth())
     if (failed) Text(strings.get(R.string.chat_image_unavailable), color = MaterialTheme.colorScheme.error)
-    var preview by rememberSaveable(sessionId, blob.id) { mutableStateOf(false) }
+    var preview by rememberSaveable { mutableStateOf(false) }
     bitmap?.let { image ->
-        Image(image.asImageBitmap(), strings.get(R.string.chat_image_user_description),
-            modifier = Modifier.sizeIn(maxWidth = 200.dp, maxHeight = 160.dp).aspectRatio(image.width.toFloat() / image.height)
+        Image(image.asImageBitmap(), strings.get(description),
+            modifier = modifier.aspectRatio(image.width.toFloat() / image.height)
                 .clip(RoundedCornerShape(8.dp))
                 .clickable(onClickLabel = strings.get(R.string.chat_preview_image)) { preview = true }, contentScale = ContentScale.Fit)
         if (preview) ThetaDialog(
             onDismissRequest = { preview = false },
-            confirmLabel = strings.get(R.string.chat_close),
-            onConfirm = { preview = false },
-            dismissLabel = null,
-            onDismiss = null,
+            confirmLabel = strings.get(if (attach == null) R.string.chat_close else R.string.chat_image_attach_again),
+            onConfirm = { preview = false; attach?.invoke(load) },
+            dismissLabel = if (attach == null) null else strings.get(R.string.chat_close),
         ) {
-            Image(image.asImageBitmap(), strings.get(R.string.chat_image_user_description),
+            Image(image.asImageBitmap(), strings.get(description),
                 Modifier.fillMaxWidth().heightIn(max = 480.dp), contentScale = ContentScale.Fit)
         }
     }

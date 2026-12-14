@@ -46,9 +46,7 @@ internal fun MiuixChatShell(snapshot: ChatUiSnapshot, actions: ChatUiActions, au
                         .chatHazeEffect(hazeState, tokens.canvas, topFade = true)
                         .statusBarsPadding()
                         .semantics { contentDescription = strings.get(R.string.chat_shell_glass_top) }) {
-                        MiuixChatTopBar(snapshot, chatShellSessionEnabled(snapshot), openDrawer, openModel, actions.newSession) {
-                            if (compact || snapshot.chat.active || snapshot.chat.pending) ChatComposerMode(snapshot.approval.mode, actions.approvalSettings)
-                        }
+                        MiuixChatTopBar(snapshot, chatShellSessionEnabled(snapshot), openDrawer, openModel, actions.newSession)
                         LocalMemoryNoticeContent.current()
                     }
                     WithSafeSquircle {

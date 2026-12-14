@@ -23,6 +23,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 internal fun ChatSessionMenu(entry: SessionPreview, enabled: Boolean, actions: ChatUiActions,
     groups: List<SessionGroup> = emptyList(),
     canExport: Boolean = enabled, canDelete: Boolean = enabled,
+    selectMultiple: (() -> Unit)? = null,
     delete: () -> Unit) {
     val strings = uiStrings()
     var expanded by remember { mutableStateOf(false) }
@@ -34,6 +35,8 @@ internal fun ChatSessionMenu(entry: SessionPreview, enabled: Boolean, actions: C
         }
         ThetaDropdownMenu(expanded && enabled, { expanded = false }) {
             DropdownMenuItem(text = { Text(strings.get(R.string.session_group_move)) }, onClick = { expanded = false; moving = true })
+            if (selectMultiple != null) DropdownMenuItem(text = { Text(strings.get(R.string.drawer_select_multiple)) },
+                onClick = { expanded = false; selectMultiple() })
             DropdownMenuItem(text = { Text(strings.get(R.string.session_rename)) }, onClick = { expanded = false; renaming = true })
             DropdownMenuItem(text = { Text(strings.get(if (entry.pinned) R.string.session_unpin else R.string.session_pin)) },
                 onClick = { expanded = false; actions.pinSession(entry.sessionId, !entry.pinned) })
@@ -44,7 +47,7 @@ internal fun ChatSessionMenu(entry: SessionPreview, enabled: Boolean, actions: C
     if (renaming) SessionRenameDialog(entry, enabled, { renaming = false }) { title ->
         actions.renameSession(entry.sessionId, title); renaming = false
     }
-    if (moving) SessionGroupMove(entry, groups, enabled, actions) { moving = false }
+    if (moving) SessionGroupMove(listOf(entry), groups, enabled, actions) { moving = false }
 }
 
 @Composable

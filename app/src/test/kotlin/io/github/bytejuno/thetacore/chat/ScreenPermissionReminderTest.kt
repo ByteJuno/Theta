@@ -58,7 +58,7 @@ class ScreenPermissionReminderTest {
                 emptyList(), null, failure, emptyList(), null, false, false)
             var record by mutableStateOf(original)
             var opened = false
-            val actions = ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
+            val actions = ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
                 { _, _, _ -> }, { _, _, _ -> }, { _, _, _, _ -> }, { _, _, _ -> }, { _, _ -> null }, { _, _ -> null },
                 devicePermissions = { opened = true })
             val view = ComposeView(activity)

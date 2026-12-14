@@ -4,7 +4,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -31,8 +32,11 @@ internal fun Md3ComposerIsland(compact: Boolean, snapshot: ChatUiSnapshot, actio
 @Composable
 internal fun ChatComposerSurface(compact: Boolean, snapshot: ChatUiSnapshot, actions: ChatUiActions,
     autoStartVoiceToken: Int = 0) {
+    var choosing by rememberSaveable(snapshot.chat.sessionId) { mutableStateOf(false) }
+    val openModel = { choosing = true }
+    if (choosing) ChatModelSheet(snapshot, actions) { choosing = false }
     when (LocalThetaThemeTokens.current.uiStyle) {
-        UiStyle.HYPER -> MiuixComposerCabin(compact, snapshot, actions, autoStartVoiceToken, layered = false)
-        UiStyle.MATERIAL3 -> Md3ComposerIsland(compact, snapshot, actions, autoStartVoiceToken, layered = false)
+        UiStyle.HYPER -> MiuixComposerCabin(compact, snapshot, actions, autoStartVoiceToken, openModel, layered = false)
+        UiStyle.MATERIAL3 -> Md3ComposerIsland(compact, snapshot, actions, autoStartVoiceToken, openModel, layered = false)
     }
 }

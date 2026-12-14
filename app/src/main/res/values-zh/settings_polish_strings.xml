@@ -14,10 +14,6 @@
     <string name="settings_automation_empty_hint">设置提示词和执行时间。</string>
     <string name="settings_mcp_empty_title">暂无 MCP 连接</string>
     <string name="settings_mcp_empty_hint">添加服务器或导入预设。</string>
-    <string name="settings_balanced_label">省心模式</string>
-    <string name="settings_recommended">默认推荐</string>
     <string name="settings_preview_user">明天提醒我</string>
-    <string name="settings_preview_reply">可以，我来创建提醒。</string>
-    <string name="settings_preview_warning">继续操作需要授权</string>
-    <string name="settings_preview_review">查看请求</string>
+    <string name="settings_preview_reply">好的，明天提醒你。</string>
 </resources>

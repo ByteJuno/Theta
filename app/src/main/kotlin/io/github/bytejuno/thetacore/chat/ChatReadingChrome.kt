@@ -1,6 +1,5 @@
 package io.github.bytejuno.thetacore.chat
 
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -15,27 +14,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.provider.LlmBrandBadge
 import io.github.bytejuno.thetacore.provider.resolveModelBrand
-import io.github.bytejuno.thetacore.agent.ledger.ApprovalMode
-import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
-import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
+import io.github.bytejuno.thetacore.provider.availableChatModel
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import io.github.bytejuno.thetacore.uiStrings
-import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MiuixChatTopBar(snapshot: ChatUiSnapshot, enabled: Boolean, openDrawer: () -> Unit,
-    openModel: () -> Unit, newSession: () -> Unit, modeAction: @Composable () -> Unit) {
+    openModel: () -> Unit, newSession: () -> Unit) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val activeRef = snapshot.models.catalog.bindings.activeChatModelRef
-    val model = snapshot.models.catalog.model(activeRef)
+    val model = snapshot.models.catalog.availableChatModel()
+    val modelLabel = model?.label ?: strings.get(if (snapshot.models.loading) R.string.chat_models_loading else R.string.chat_profile_unconfigured)
     val otherRunning = snapshot.chat.activeSessionIds.any { it != snapshot.chat.sessionId }
     val sessionTitle = snapshot.chat.takeIf { it.messages.isNotEmpty() }?.let { chat ->
         chat.sessions.firstOrNull { it.sessionId == chat.sessionId }?.title?.takeIf { it.isNotBlank() }
@@ -53,7 +49,7 @@ internal fun MiuixChatTopBar(snapshot: ChatUiSnapshot, enabled: Boolean, openDra
         },
         title = {
             val source = remember { MutableInteractionSource() }
-            val enabledModel = !snapshot.models.saving && !snapshot.persona.busy
+            val enabledModel = !snapshot.models.loading && !snapshot.models.saving && !snapshot.persona.busy
             Surface(modifier = Modifier.hyperPressScale(enabledModel, source), shape = CircleShape,
                 color = if (colors.surface.luminance() < 0.5f) colors.surfaceContainerHigh.copy(alpha = 0.94f) else colors.surfaceContainerLowest.copy(alpha = 0.94f),
                 border = BorderStroke(0.5.dp, colors.outlineVariant.copy(alpha = 0.25f))) {
@@ -72,7 +68,7 @@ internal fun MiuixChatTopBar(snapshot: ChatUiSnapshot, enabled: Boolean, openDra
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 if (model != null) LlmBrandBadge(resolveModelBrand(snapshot.models.catalog, activeRef), size = 14.dp, framed = false)
                                 Text(
-                                    text = model?.label ?: strings.get(R.string.chat_profile_unconfigured),
+                                    text = modelLabel,
                                     modifier = Modifier.weight(1f, fill = false),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.onSurfaceVariant,
@@ -83,7 +79,7 @@ internal fun MiuixChatTopBar(snapshot: ChatUiSnapshot, enabled: Boolean, openDra
                         } else {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 if (model != null) LlmBrandBadge(resolveModelBrand(snapshot.models.catalog, activeRef), size = 18.dp, framed = false)
-                                Text(model?.label ?: strings.get(R.string.chat_profile_unconfigured),
+                                Text(modelLabel,
                                     modifier = Modifier.weight(1f, fill = false),
                                     style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
@@ -97,7 +93,6 @@ internal fun MiuixChatTopBar(snapshot: ChatUiSnapshot, enabled: Boolean, openDra
             }
         },
         actions = {
-            modeAction()
             MiuixChromeButton(R.drawable.ic_chat_new, strings.get(R.string.chat_new), enabled, false, newSession)
         },
         windowInsets = WindowInsets(0, 0, 0, 0),
@@ -141,66 +136,5 @@ internal fun ChatAssistantLabel(modelLabel: String? = null) {
         Image(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(24.dp))
         Text(label, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-@Composable
-internal fun ChatComposerMode(mode: ApprovalMode, open: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false) {
-    val strings = uiStrings()
-    val colors = MaterialTheme.colorScheme
-    val tokens = LocalThetaThemeTokens.current
-    val label = when (mode) {
-        ApprovalMode.BALANCED -> R.string.reading_balanced_mode
-        ApprovalMode.STRICT -> R.string.reading_strict_mode
-        ApprovalMode.FULL_AUTO -> R.string.reading_auto_mode
-    }
-    val (pillBg, pillFg) = when (mode) {
-        ApprovalMode.FULL_AUTO -> colors.errorContainer.copy(alpha = if (tokens.hyper) 0.85f else 0.72f) to colors.onErrorContainer
-        ApprovalMode.STRICT -> colors.primaryContainer.copy(alpha = if (tokens.hyper) 0.78f else 0.58f) to colors.onPrimaryContainer
-        ApprovalMode.BALANCED -> colors.surfaceContainerHigh.copy(alpha = if (tokens.hyper) 0.92f else 0.75f) to colors.onSurfaceVariant
-    }
-    if (tokens.hyper) {
-        val source = remember { MutableInteractionSource() }
-        Box(
-            modifier = modifier
-                .heightIn(min = 48.dp)
-                .hyperPressScale(true, source)
-                .clickable(role = Role.Button, interactionSource = source, indication = null, onClick = open)
-                .padding(horizontal = 2.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            WithSafeSquircle {
-                Box(Modifier.squircleSurface(color = pillBg, cornerRadius = 11.dp).padding(horizontal = 10.dp, vertical = 5.dp)) {
-                    Text(
-                        strings.get(label),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Medium,
-                        color = pillFg,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-        return
-    }
-    Box(
-        modifier = modifier
-            .heightIn(min = 48.dp)
-            .clip(CircleShape)
-            .clickable(role = Role.Button, onClick = open)
-            .padding(horizontal = 2.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Surface(shape = CircleShape, color = pillBg, contentColor = pillFg) {
-            Text(
-                strings.get(label),
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
     }
 }
