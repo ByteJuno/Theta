@@ -196,6 +196,8 @@ class MarketDiscoverTest {
         }) { activity ->
             fun node(key: Int) = rule.onNodeWithText(activity.getString(key))
             node(R.string.market_official).assertIsDisplayed()
+            // Compose can be idle while the offline fixture is still running on Dispatchers.IO.
+            rule.waitUntil(10_000) { node(R.string.market_network_failed).isDisplayed() }
             node(R.string.market_network_failed).assertIsDisplayed()
             screenshot("en-official.png")
             node(R.string.market_configure).performClick()
