@@ -115,9 +115,12 @@ class AgentRunLoop(
         return view?.messages(source.messages) ?: source.messages
     }
 
-    private fun budgetKey(): String = listOf(budget.limit(config.model), requestViewLimit, contextPolicy?.summaryModel?.let {
+    private fun budgetKey(): String {
+        val base = listOf(budget.limit(config.model), requestViewLimit, contextPolicy?.summaryModel?.let {
             settingsKey(it.target.id, it.request, it.target.provider.contextConfigurationKey()) + ":" + it.budget.limit(it.request.model) + ":" + it.memoryLimit
         }).joinToString("|")
+        return if (contextPolicy?.trimMemoryInRequestView == true) "$base|trim-mem" else base
+    }
 
     private fun restoreContext(source: HistorySnapshot) {
         val disk = history as? SqliteRunHistory
@@ -633,11 +636,23 @@ class AgentRunLoop(
                 return result(RunState.PAUSED, "Tool execution or resource recovery unresolved")
             check(history.revision() == view.revision) { "History changed during active run" }
             val rawMessages = requestMessages(view)
-            val outgoing = target.provider.prepareToolMedia(copyRequest(config, rawMessages))
+            val prepared = target.provider.prepareToolMedia(copyRequest(config, rawMessages))
+            var outgoing = if (contextPolicy?.dropIncompatibleReasoning == true && !compatible(target, prepared)) {
+                stripIncompatibleReasoning(target, prepared) ?: prepared
+            } else prepared
             if (!requestViewLimit.admits(outgoing.messages)) {
                 pressure = "memory"
                 if (!irreducible(view) && compactForBudget(view)) continue
-                return pauseContext(view, "Request memory budget exceeded; checkpoint required")
+                val trimmed = if (contextPolicy?.trimMemoryInRequestView == true) {
+                    trimMessagesForMemoryBudget(outgoing.messages, requestViewLimit)?.let {
+                        copyRequest(outgoing, it, requestId = outgoing.requestId)
+                    }
+                } else null
+                if (trimmed != null && requestViewLimit.admits(trimmed.messages)) {
+                    outgoing = trimmed
+                } else {
+                    return pauseContext(view, "Request memory budget exceeded; checkpoint required")
+                }
             }
             val messages = cachedView(outgoing.messages).map { m ->
                 if (cacheDisabled) message(m.role, *m.parts.toTypedArray()) else m

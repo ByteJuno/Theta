@@ -9,7 +9,7 @@ import io.github.bytejuno.thetacore.agent.run.RunState
 import io.github.bytejuno.thetacore.agent.run.UnchangedBudgetReadmissionException
 import io.github.bytejuno.thetacore.provider.ProviderSettingsException
 
-internal enum class FailureSource { MODEL, OPERATION }
+internal enum class FailureSource { MODEL, MEMORY, OPERATION }
 
 internal data class ChatFailureDetail(
     val code: ModelErrorCode? = null,
@@ -28,6 +28,12 @@ internal data class ChatFailureDetail(
             detail = error.detail?.takeIf { it.isNotBlank() },
             source = FailureSource.MODEL,
         )
+
+        fun fromMemoryRejection(rejection: io.github.bytejuno.thetacore.agent.run.RequestMemoryRejection): ChatFailureDetail =
+            ChatFailureDetail(
+                detail = rejection.summary(),
+                source = FailureSource.MEMORY,
+            )
 
         fun fromLocalException(error: Exception): ChatFailureDetail = when (error) {
             is ProviderSettingsException -> ChatFailureDetail(
@@ -75,6 +81,10 @@ internal fun failureTitleRes(
         return errorRes
     }
     if (result?.serverExecutionUnknown == true) return R.string.chat_pause_reconcile
+    if (result != null && result.state != RunState.COMPLETED &&
+        result.reason.startsWith("Request memory budget exceeded")) {
+        return R.string.chat_err_memory_budget
+    }
     val outcome = result?.let(::chatOutcome)
     if (outcome == R.string.chat_protocol_call || outcome == R.string.chat_protocol_end || outcome == R.string.chat_protocol_generic) {
         return outcome
@@ -119,6 +129,10 @@ internal fun failureBadgeText(detail: ChatFailureDetail?, result: RunResult?): S
         detail?.httpStatus?.let { add("HTTP $it") }
         val code = detail?.code ?: result?.reason?.let(::parseModelErrorCodeFromReason)
         code?.let { add(it.name) }
+        if (code == null && detail?.httpStatus == null &&
+            result?.reason?.startsWith("Request memory budget exceeded") == true) {
+            add("MEMORY_BUDGET")
+        }
         detail?.param?.takeIf { it.isNotBlank() }?.let { add("param=$it") }
         detail?.retryAfterMs?.takeIf { it >= 1000L }?.let { ms ->
             val secs = (ms + 999L) / 1000L

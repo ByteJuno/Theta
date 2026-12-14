@@ -12,6 +12,22 @@ internal data class ChatRecoveryToken(
     val context: ChatTaskContext,
 )
 
+internal const val MAX_RECOVERY_WINDOW_TOKENS = 1_000_000L
+
+internal fun isMemoryBudgetPause(checkpoint: CheckpointInfo?): Boolean =
+    checkpoint?.kind == "PAUSED" &&
+        checkpoint.pauseClass == "BUDGET" &&
+        checkpoint.reason.startsWith("Request memory budget exceeded")
+
+internal fun isMemoryBudgetReason(result: RunResult?): Boolean =
+    result != null && result.state != RunState.COMPLETED &&
+        result.reason.startsWith("Request memory budget exceeded")
+
+internal fun isRecoveryWindowAtCeiling(state: ChatState): Boolean =
+    needsBudgetReadmission(state.checkpoint) &&
+        (state.contextWindowTokens ?: 0L) >= MAX_RECOVERY_WINDOW_TOKENS &&
+        (state.summaryWindowTokens ?: 0L) >= MAX_RECOVERY_WINDOW_TOKENS
+
 internal fun recoveryActions(state: ChatState): Set<ChatRecoveryAction> {
     val token = state.recovery ?: return emptySet()
     if (state.loading || state.active || state.pending || token.identity.unattended) return emptySet()
@@ -23,7 +39,12 @@ internal fun recoveryActions(state: ChatState): Set<ChatRecoveryAction> {
         return if (!next.unattended && next.sessionId == token.identity.sessionId && next.taskChainId == token.identity.taskChainId)
             setOf(ChatRecoveryAction.CONTINUE_SUMMARY) else emptySet()
     }
-    if (needsBudgetReadmission(token.checkpoint)) return setOf(ChatRecoveryAction.READMIT, ChatRecoveryAction.SUMMARIZE)
+    if (needsBudgetReadmission(token.checkpoint)) {
+        if (isMemoryBudgetPause(token.checkpoint) && isRecoveryWindowAtCeiling(state)) {
+            return setOf(ChatRecoveryAction.CONTINUE)
+        }
+        return setOf(ChatRecoveryAction.READMIT, ChatRecoveryAction.SUMMARIZE)
+    }
     return setOf(ChatRecoveryAction.CONTINUE, ChatRecoveryAction.SUMMARIZE)
 }
 
@@ -34,7 +55,7 @@ internal fun validRecoveryWindow(
     currentSummaryWindow: Long? = null,
     budgetPause: Boolean = false,
 ): Boolean {
-    if (window == null || window !in 1024..1_000_000) return false
+    if (window == null || window !in 1024..MAX_RECOVERY_WINDOW_TOKENS) return false
     if (action == ChatRecoveryAction.READMIT && current != null && window <= current) return false
     if (budgetPause && action == ChatRecoveryAction.SUMMARIZE && current != null && currentSummaryWindow != null && window <= current) {
         return false

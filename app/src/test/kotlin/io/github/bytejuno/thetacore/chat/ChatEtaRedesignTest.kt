@@ -290,4 +290,121 @@ class ChatEtaRedesignTest {
         )
         assertEquals(200_000L, connection.snapshot(connection.models.single()).contextWindowTokens)
     }
+
+    @Test fun memoryBudgetAt1MWindowCeilingUnlocksRecoveryWithDiagnosticsAndEscapeActions() = withActivity(UiStyle.MATERIAL3) { activity, view ->
+        val identity = RunIdentity("chain", "s", "run")
+        val checkpoint = CheckpointInfo(
+            id = "cp-mem",
+            previousRunId = "run",
+            nextIdentity = null,
+            steps = 4,
+            retries = 4,
+            reason = "Request memory budget exceeded; checkpoint required",
+            canContinue = false,
+            pauseClass = "BUDGET",
+            kind = "PAUSED",
+        )
+        val token = ChatRecoveryToken(identity, 1, checkpoint, null, ChatTaskContext("chain", "goal", 0, 1_000_000L, 1_000_000L))
+        val rejection = RequestMemoryRejection(
+            kind = RequestMemoryRejection.Kind.IMAGES,
+            messageCount = 8,
+            maxMessages = 4096,
+            imageCount = 5,
+            imageRawBytes = 5L * 1024 * 1024,
+            imagePeakBytes = 85L * 1024 * 1024,
+            maxImagePeakBytes = 64L * 1024 * 1024,
+            totalChars = 4096L,
+            replayChars = 0L,
+            toolResultChars = 0L,
+            maxChars = 2L * 1024 * 1024,
+        )
+        val state = ChatState(
+            loading = false,
+            sessionId = "s",
+            messages = listOf(message(Role.USER, textPart("a")), message(Role.ASSISTANT, textPart("b"))),
+            checkpoint = checkpoint,
+            contextWindowTokens = 1_000_000L,
+            summaryWindowTokens = 1_000_000L,
+            recovery = token,
+            result = RunResult(RunState.PAUSED, "Request memory budget exceeded; checkpoint required; checkpoint cp-mem", 4, 4),
+            failureDetail = ChatFailureDetail.fromMemoryRejection(rejection),
+        )
+        assertEquals(setOf(ChatRecoveryAction.CONTINUE), recoveryActions(state))
+        var retried = 0
+        var compacted = 0
+        var startedNew = 0
+        view.setContent {
+            ThetaTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    ChatRecoveryCard(
+                        state = state,
+                        onCompact = { compacted++ },
+                        onNewSession = { startedNew++ },
+                    ) { _, action, _, _ ->
+                        if (action == ChatRecoveryAction.CONTINUE) retried++
+                    }
+                }
+            }
+        }
+        rule.onNodeWithText(activity.getString(R.string.chat_err_memory_budget)).assertIsDisplayed()
+        rule.onNodeWithText("MEMORY_BUDGET").assertIsDisplayed()
+        rule.onNodeWithText(rejection.summary()).assertIsDisplayed()
+        rule.onNode(hasSetTextAction()).assertDoesNotExist()
+        rule.onNodeWithText(activity.getString(R.string.chat_retry)).assertIsDisplayed().performClick()
+        rule.onNodeWithText(activity.getString(R.string.chat_err_compact_now)).assertIsDisplayed().performClick()
+        rule.onNodeWithText(activity.getString(R.string.chat_err_new_chat)).assertIsDisplayed().performClick()
+        rule.runOnIdle {
+            assertEquals(1, retried)
+            assertEquals(1, compacted)
+            assertEquals(1, startedNew)
+        }
+    }
+
+    @Test fun tokenBudgetAt1MWindowCeilingHidesDeadlockedButtonsAndOffersCompactAndNewChat() = withActivity(UiStyle.MATERIAL3) { activity, view ->
+        val identity = RunIdentity("chain", "s", "run")
+        val checkpoint = CheckpointInfo(
+            id = "cp-tok",
+            previousRunId = "run",
+            nextIdentity = null,
+            steps = 5,
+            retries = 1,
+            reason = "Model error: CONTEXT_TOO_LONG",
+            canContinue = false,
+            pauseClass = "BUDGET",
+            kind = "PAUSED",
+        )
+        val token = ChatRecoveryToken(identity, 1, checkpoint, null, ChatTaskContext("chain", "goal", 0, 1_000_000L, 1_000_000L))
+        val state = ChatState(
+            loading = false,
+            sessionId = "s",
+            messages = listOf(message(Role.USER, textPart("a")), message(Role.ASSISTANT, textPart("b"))),
+            checkpoint = checkpoint,
+            contextWindowTokens = 1_000_000L,
+            summaryWindowTokens = 1_000_000L,
+            recovery = token,
+            result = RunResult(RunState.PAUSED, "Model error: CONTEXT_TOO_LONG", 5, 1),
+        )
+        var compacted = 0
+        var startedNew = 0
+        view.setContent {
+            ThetaTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    ChatRecoveryCard(
+                        state = state,
+                        onCompact = { compacted++ },
+                        onNewSession = { startedNew++ },
+                    ) { _, _, _, _ -> }
+                }
+            }
+        }
+        rule.onNodeWithText(activity.getString(R.string.chat_err_window_ceiling_hint)).assertIsDisplayed()
+        rule.onNode(hasSetTextAction()).assertDoesNotExist()
+        rule.onNodeWithText(activity.getString(R.string.checkpoint_readmit)).assertDoesNotExist()
+        rule.onNodeWithText(activity.getString(R.string.chat_err_compact_now)).assertIsDisplayed().performClick()
+        rule.onNodeWithText(activity.getString(R.string.chat_err_new_chat)).assertIsDisplayed().performClick()
+        rule.runOnIdle {
+            assertEquals(1, compacted)
+            assertEquals(1, startedNew)
+        }
+    }
 }

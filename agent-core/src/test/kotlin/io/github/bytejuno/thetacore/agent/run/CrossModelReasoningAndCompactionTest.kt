@@ -2,6 +2,7 @@ package io.github.bytejuno.thetacore.agent.run
 
 import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.agent.protocol.*
+import io.github.bytejuno.thetacore.agent.protocol.MediaKind as ProtocolMediaKind
 import io.github.bytejuno.thetacore.agent.provider.openai.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -147,6 +148,140 @@ class CrossModelReasoningAndCompactionTest {
             assertTrue(view.summary!!.contains("quantum computing basics"))
             // Original 4 messages remain intact in durable history.
             assertEquals(4, history.snapshot().messages.size)
+        }
+    }
+
+    @Test fun memoryBudgetDiagnosesImageAndCharOverflowsWithoutSecrets() {
+        val fiveBigImages = (1..5).map { idx ->
+            message(Role.USER, mediaPart(ProtocolMediaKind.IMAGE, blobRef("img-$idx", "image/jpeg", 1_000_000L)))
+        }
+        val imageRej = assertNotNull(RequestViewLimit().diagnose(fiveBigImages))
+        assertEquals(RequestMemoryRejection.Kind.IMAGES, imageRej.kind)
+        assertEquals(5, imageRej.imageCount)
+        assertTrue(imageRej.summary().contains("Images: 5"))
+
+        val hugeReplay = listOf(
+            message(Role.USER, textPart("hi")),
+            message(
+                Role.ASSISTANT,
+                reasoningPart("thought", replayData("openai-responses", "gpt-6.3", "R".repeat(30_000))),
+                textPart("ok"),
+            ),
+        )
+        val charRej = assertNotNull(RequestViewLimit(maxChars = 10_000L).diagnose(hugeReplay))
+        assertEquals(RequestMemoryRejection.Kind.CHARS, charRej.kind)
+        assertTrue(charRej.replayChars >= 30_000L)
+        assertTrue(charRej.summary().contains("reasoning replay"))
+        assertNull(RequestViewLimit(maxChars = 100_000L).diagnose(hugeReplay))
+    }
+
+    @Test fun trimMemoryInRequestViewEvictsOldestImagesAndStaleReasoningWithoutMutatingHistory() = runTest {
+        val f = RunFixture()
+        val folder = temp.newFolder("trim-mem-history").toPath()
+        TestRunHistory.create(folder, "session", Durability.PROCESS_CRASH_ONLY).use { history ->
+            // 5 turns × 1 MB image (= 5 MB raw > 3.76 MB ImagePayloadBudget) + stale reasoning replay > 8 KB char limit.
+            val seed = buildList {
+                for (i in 1..4) {
+                    add(message(Role.USER, mediaPart(ProtocolMediaKind.IMAGE, blobRef("img-$i", "image/jpeg", 1_000_000L)), textPart("turn $i")))
+                    add(
+                        message(
+                            Role.ASSISTANT,
+                            reasoningPart("step $i", replayData("test-proto", "m", "X".repeat(4_000))),
+                            textPart("reply $i"),
+                        ),
+                    )
+                }
+                add(message(Role.USER, mediaPart(ProtocolMediaKind.IMAGE, blobRef("img-5", "image/jpeg", 1_000_000L)), textPart("latest turn")))
+            }
+            history.append(0, seed)
+
+            val seen = mutableListOf<ChatRequest>()
+            val provider = object : ModelProvider {
+                override fun executionMode(request: ChatRequest) = ModelExecutionMode.GENERATION_ONLY
+                override fun supportsMediaInput(kind: ProtocolMediaKind, model: String) = true
+                override fun canReplay(data: ReplayData, targetModel: String) = data.protocol == "test-proto"
+                override fun chat(request: ChatRequest, auth: Credentials): Flow<ModelEvent> = flow {
+                    seen += request
+                    emit(Events.started("trim-ok", "m"))
+                    emit(Events.text(0, "Handled cleanly"))
+                    emit(Events.end(0))
+                    emit(Events.finished(FinishReason.STOP))
+                }
+            }
+            val executor = LedgerToolExecutor(f.ledger, f.gate, f.definitions, f.bridge, RunApprovals { Decision.ALLOW_ONCE })
+            val result = AgentRunLoop(
+                identity = RunIdentity("chain-trim", "session", "run-trim"),
+                target = ModelTarget("p", provider, NoAuthCredentials),
+                request = chatRequest("m") { tools = f.request().tools },
+                history = history,
+                tools = executor,
+                requestViewLimit = RequestViewLimit(maxChars = 8_000L),
+                contextPolicy = ContextPolicy(
+                    goal = "latest turn",
+                    priorMessageCount = 8,
+                    trimMemoryInRequestView = true,
+                ),
+            ).run()
+
+            assertEquals(RunState.COMPLETED, result.state)
+            assertEquals(1, seen.size)
+            val sent = seen.single()
+            // Newest image (img-5) kept; oldest excess images evicted to placeholders so total fits 64 MiB peak.
+            assertTrue(sent.messages.last().mediaParts().any { it.blob.id == "img-5" })
+            assertTrue(sent.messages.first().mediaParts().isEmpty())
+            assertTrue(sent.messages.first().parts.filterIsInstance<ContentPart.Text>().any { it.text.contains("omitted") })
+            assertTrue(ImagePayloadBudget.admitsMessages(sent.messages))
+            // Durable SQLite history still retains all 5 original user images untouched.
+            assertEquals(5, history.snapshot().messages.sumOf { it.mediaParts().size })
+        }
+    }
+
+    @Test fun manualCompactionFallsBackOnOversizedImagesAndClearsPausedResult() = runTest {
+        val f = RunFixture()
+        val folder = temp.newFolder("manual-compact-images").toPath()
+        TestRunHistory.create(folder, "session", Durability.PROCESS_CRASH_ONLY).use { history ->
+            history.append(
+                0,
+                listOf(
+                    message(Role.USER, mediaPart(ProtocolMediaKind.IMAGE, blobRef("huge-1", "image/png", 5_000_000L)), textPart("Look at this")),
+                    message(Role.ASSISTANT, textPart("I saw the screenshot")),
+                    message(Role.USER, textPart("Continue")),
+                ),
+            )
+            history.saveChatResult(RunResult(RunState.PAUSED, "Request memory budget exceeded; checkpoint required", 4, 4))
+            val nonVisionProvider = object : ModelProvider {
+                override fun executionMode(request: ChatRequest) = ModelExecutionMode.GENERATION_ONLY
+                override fun supportsMediaInput(kind: ProtocolMediaKind, model: String) = false
+                override fun chat(request: ChatRequest, auth: Credentials): Flow<ModelEvent> = flow {
+                    emit(Events.started("sum-img", "m"))
+                    emit(Events.text(0, "Summary: reviewed earlier screenshot and continued."))
+                    emit(Events.end(0))
+                    emit(Events.finished(FinishReason.STOP))
+                }
+            }
+            val target = ModelTarget("p", nonVisionProvider, NoAuthCredentials)
+            val budget = ContextBudget({ req -> req.messages.sumOf { it.parts.size.toLong() * 50L } + 50L }, { 16_000L })
+            val summaryModel = SummaryModel(
+                target,
+                chatRequest("m") { toolChoice = ToolChoice.None; maxOutputTokens = 512 },
+                budget,
+            )
+            val result = compactSessionContext(
+                disk = history,
+                identity = RunIdentity("chain-img", "session", "compact-img"),
+                target = target,
+                request = chatRequest("m"),
+                summaryModel = summaryModel,
+                definitions = emptyList(),
+                ledger = f.ledger,
+                budget = budget,
+                goal = "Continue",
+            )
+            assertTrue(result.compacted)
+            history.clearCompactedPauseResult()
+            assertNull(history.chatResult())
+            assertEquals("VIEW", history.checkpointInfo()?.kind)
+            assertEquals(3, history.snapshot().messages.size)
         }
     }
 }
