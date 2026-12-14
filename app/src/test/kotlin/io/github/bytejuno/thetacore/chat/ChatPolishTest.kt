@@ -7,10 +7,8 @@ import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.*
@@ -35,7 +33,7 @@ class ChatPolishTest {
     @get:Rule val rule = createEmptyComposeRule(effectContext = object : MotionDurationScale {
         override val scaleFactor = 0f
     })
-    private fun actions() = ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
+    private fun actions() = ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
         { _, _, _ -> }, { _, _, _ -> }, { _, _, _, _ -> }, { _, _, _ -> }, { _, _ -> null }, { _, _ -> null })
 
     @Test fun zeroMotionRunningApprovalAndDrawer() = exercise(1f)
@@ -59,14 +57,12 @@ class ChatPolishTest {
                 messages = listOf(message(Role.USER, textPart("Review the document"))), historyRevision = 1))
             var stopped = 0
             var created = 0
-            var approvalSettingsOpened = 0
             view.setContent {
                 CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
                     ThetaTheme(systemDark = scale > 1f) {
                         DefaultChatSurface(ChatUiSnapshot(state, ModelSelectionState(), ChatApprovalSettings(mode = ApprovalMode.FULL_AUTO),
                             ChatPersonaState(busy = false), "", ChatDraftSnapshot("", emptyList(), null), 0),
-                            actions().copy(stop = { stopped++ }, newSession = { created++ },
-                                approvalSettings = { approvalSettingsOpened++ }))
+                            actions().copy(stop = { stopped++ }, newSession = { created++ }))
                     }
                 }
             }
@@ -80,18 +76,13 @@ class ChatPolishTest {
                 }
             }
             rule.onNodeWithText(text(R.string.chat_running)).assertIsDisplayed()
-            val mode = text(R.string.reading_auto_mode)
-            val layouts = mutableListOf<TextLayoutResult>()
-            rule.onNodeWithText(mode, useUnmergedTree = true)
-                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-            assertFalse(layouts.single().isLineEllipsized(0))
-            rule.onNodeWithText(mode).assertIsDisplayed().performClick()
-            rule.runOnIdle { assertEquals(1, approvalSettingsOpened) }
+            for (label in listOf("Full auto", "Full-auto", "全自动", "省心模式", "严格模式")) {
+                rule.onAllNodes(hasText(label, substring = true, ignoreCase = true)).assertCountEquals(0)
+            }
             val stop = rule.onNodeWithText(text(R.string.chat_stop))
             stop.assertIsDisplayed().performClick()
             assertTrue(stop.fetchSemanticsNode().boundsInRoot.height >= 48)
             rule.runOnIdle { assertEquals(1, stopped) }
-            rule.onNodeWithText(text(R.string.chat_full_auto_banner)).assertDoesNotExist()
             capture("running")
             rule.runOnIdle { state = state.copy(messages = listOf(message(Role.ASSISTANT, call)), records = mapOf(binding.callId to record)) }
             rule.onNodeWithText(text(R.string.chat_running)).assertDoesNotExist()

@@ -216,7 +216,7 @@ class ThetaMotionTest {
         screen(content = {
             MaterialTheme { Column {
                 ChatReasoning("Reasoning details")
-                ChatComposerSurface(false, snapshot().copy(chat = snapshot().chat.copy(active = active)),
+                ChatComposerSurface(false, snapshot().copy(chat = snapshot().chat.copy(active = active), models = readyChatModel()),
                     actions().copy(send = { sends++ }, stop = { stops++ }))
             } }
         }) { activity ->
@@ -412,6 +412,6 @@ class ThetaMotionTest {
     private fun snapshot() = ChatUiSnapshot(ChatState(loading = false, sessionId = "one",
         messages = listOf(message(Role.USER, textPart("Hello")))), ModelSelectionState(), ChatApprovalSettings(),
         ChatPersonaState(busy = false), "", ChatDraftSnapshot("send this", emptyList(), null), 0)
-    private fun actions() = ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
+    private fun actions() = ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
         { _, _, _ -> }, { _, _, _ -> }, { _, _, _, _ -> }, { _, _, _ -> }, { _, _ -> null }, { _, _ -> null })
 }

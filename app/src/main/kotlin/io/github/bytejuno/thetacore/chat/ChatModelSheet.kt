@@ -1,60 +1,90 @@
 package io.github.bytejuno.thetacore.chat
 
-import io.github.bytejuno.thetacore.settings.SettingsCardDivider
-import io.github.bytejuno.thetacore.ui.theme.ThetaBottomSheet
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
-import io.github.bytejuno.thetacore.uiStrings
+import io.github.bytejuno.thetacore.plugin.DataPersona
 import io.github.bytejuno.thetacore.provider.*
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
-import top.yukonga.miuix.kmp.utils.overScrollVertical
+import io.github.bytejuno.thetacore.uiStrings
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ChatModelSheet(snapshot: ChatUiSnapshot, actions: ChatUiActions, close: () -> Unit) {
     val state = snapshot.models
-    val tokens = LocalThetaThemeTokens.current
-    val busy = state.saving || snapshot.persona.busy
-    var requested by remember { mutableStateOf<ModelRef?>(null) }
+    val persona = snapshot.persona
+    val strings = uiStrings()
+    val busy = state.loading || state.saving || persona.busy
+    val enabled = !busy && !snapshot.chat.active && !snapshot.chat.pending && !snapshot.chat.loading
+    var requested by remember(snapshot.chat.sessionId) { mutableStateOf<ModelRef?>(null) }
+    var choosingPersona by rememberSaveable(snapshot.chat.sessionId) { mutableStateOf(false) }
     LaunchedEffect(requested, state) {
         if (requested != null && !state.saving && state.error == null && requested == state.catalog.bindings.activeChatModelRef) close()
     }
-    ProviderModelSheet(state.catalog, ModelPurpose.CHAT, !busy && !snapshot.chat.active && !snapshot.chat.pending && !snapshot.chat.loading,
-        busy, state.error, close, select = { ref ->
+    ProviderModelSheet(state.catalog, ModelPurpose.CHAT, enabled, busy, state.error, close,
+        select = { ref ->
             requested = ref
             actions.selectModel(requireNotNull(ref))
         }, manage = { close(); actions.providers() }, sessionWindow = snapshot.chat.contextWindowTokens,
         header = {
             Column {
-                Text(uiStrings().get(R.string.chat_session_model_hint), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 6.dp))
-                ChatPersonaChoices(snapshot, actions, !busy && !snapshot.chat.active && !snapshot.chat.pending && !snapshot.chat.loading)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(strings.get(R.string.chat_session_model_title), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    IconButton(onClick = { close(); actions.personas() }, enabled = !busy) {
+                        Icon(painterResource(R.drawable.ic_settings_persona), strings.get(R.string.settings_personas_skills),
+                            Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+                    }
+                }
+                if (persona.personas.isNotEmpty() || persona.error || persona.selection.unavailable || persona.selection.recovered) {
+                    ChatPersonaChoices(persona, actions, enabled) { choosingPersona = true }
+                }
             }
         },
-        groupByProvider = true, horizontalContentPadding = if (tokens.hyper) 0.dp else 16.dp)
+        groupByProvider = true, horizontalContentPadding = if (LocalThetaThemeTokens.current.hyper) 0.dp else 16.dp)
+    if (choosingPersona) {
+        fun choose(id: String?) {
+            choosingPersona = false
+            actions.selectPersona(id)
+        }
+        ThetaDialog(title = strings.get(R.string.chat_persona), onDismissRequest = { choosingPersona = false },
+            confirmLabel = strings.get(R.string.chat_close), onConfirm = { choosingPersona = false }, wide = true) {
+            ChatChoiceDirectory(persona.personas, DataPersona::id, DataPersona::name,
+                R.string.chat_persona_search, R.string.chat_persona_no_match, shortcuts = {
+                    ChatChoiceRow(strings.get(R.string.chat_persona_none), persona.selection.id == null, enabled) { choose(null) }
+                }) { item ->
+                ChatChoiceRow(item.name, item.id == persona.selection.id, enabled) { choose(item.id) }
+            }
+        }
+    }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ChatPersonaChoices(snapshot: ChatUiSnapshot, actions: ChatUiActions, enabled: Boolean) {
+private fun ChatPersonaChoices(persona: ChatPersonaState, actions: ChatUiActions, enabled: Boolean, browse: () -> Unit) {
     val strings = uiStrings()
-    val persona = snapshot.persona
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(strings.get(R.string.chat_persona), style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item {
-                ThetaFilterChip(persona.selection.id == null, { actions.selectPersona(null) }, strings.get(R.string.chat_persona_none), enabled = enabled)
+        if (persona.personas.size > 5) {
+            TextButton(onClick = browse, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+                Text(strings.get(R.string.chat_persona), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(12.dp))
+                Text(persona.label ?: strings.get(R.string.chat_persona_none), Modifier.weight(1f),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Icon(painterResource(R.drawable.ic_chat_chevron_down), null, Modifier.size(16.dp))
             }
-            items(persona.personas, key = { it.id }) { p ->
-                ThetaFilterChip(persona.selection.id == p.id, { actions.selectPersona(p.id) }, p.name, enabled = enabled)
+        } else {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                ThetaFilterChip(persona.selection.id == null, { actions.selectPersona(null) }, strings.get(R.string.chat_persona_none), enabled = enabled)
+                persona.personas.forEach { p ->
+                    key(p.id) { ThetaFilterChip(persona.selection.id == p.id, { actions.selectPersona(p.id) }, p.name, enabled = enabled) }
+                }
             }
         }
         if (persona.error) {
@@ -63,52 +93,5 @@ private fun ChatPersonaChoices(snapshot: ChatUiSnapshot, actions: ChatUiActions,
         }
         if (persona.selection.unavailable) Text(strings.get(R.string.chat_persona_unavailable))
         if (persona.selection.recovered) Text(strings.get(R.string.chat_persona_recovered))
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun ChatPersonaSheet(snapshot: ChatUiSnapshot, actions: ChatUiActions, close: () -> Unit) {
-    val strings = uiStrings()
-    val persona = snapshot.persona
-    val busy = persona.busy || snapshot.models.saving
-    val enabled = !busy && !snapshot.chat.active && !snapshot.chat.pending && !snapshot.chat.loading
-    val colors = MaterialTheme.colorScheme
-    val tokens = LocalThetaThemeTokens.current
-    ThetaBottomSheet(
-        onDismissRequest = close,
-    ) {
-        LazyColumn(
-            Modifier.fillMaxWidth().then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier).navigationBarsPadding(),
-            contentPadding = PaddingValues(horizontal = if (tokens.hyper) 0.dp else 16.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(if (tokens.hyper) 14.dp else 10.dp),
-        ) {
-            item { Text(strings.get(R.string.chat_persona), style = MaterialTheme.typography.titleLarge) }
-            item { LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item {
-                    ThetaFilterChip(persona.selection.id == null, { actions.selectPersona(null) },
-                        strings.get(R.string.chat_persona_none), enabled = enabled)
-                }
-                items(persona.personas, key = { it.id }) { p ->
-                    ThetaFilterChip(persona.selection.id == p.id, { actions.selectPersona(p.id) }, p.name, enabled = enabled)
-                }
-            } }
-            if (persona.error) item {
-                Text(strings.get(R.string.chat_persona_failed), color = MaterialTheme.colorScheme.error)
-                TextButton(enabled = !busy, onClick = actions.reloadPersona) { Text(strings.get(R.string.chat_provider_reload)) }
-            }
-            if (persona.selection.unavailable) item { Text(strings.get(R.string.chat_persona_unavailable)) }
-            if (persona.selection.recovered) item { Text(strings.get(R.string.chat_persona_recovered)) }
-            item { Text(strings.get(R.string.chat_persona_next_run), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
-            item {
-                SettingsCardDivider(insetStart = 0.dp)
-                TextButton(
-                    onClick = { close(); actions.personas() },
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                ) {
-                    Text(strings.get(R.string.settings_personas_skills))
-                }
-            }
-        }
     }
 }

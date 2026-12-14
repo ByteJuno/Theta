@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.provider.chatModelAccess
 import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.agent.run.RunState
 import io.github.bytejuno.thetacore.chat.markdown.MarkdownText
@@ -224,11 +225,17 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
                     TextButton(onClick = { actions.latest() }) { Text(strings.get(R.string.chat_latest)) }
                 }
             }
-            if (!state.loading && state.messages.isEmpty()) item(key = -5) {
+            if (!state.loading && !snapshot.models.loading && state.messages.isEmpty()) item(key = -5) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     // Center in a tall viewport, but let the entire welcome page scroll in a short one.
                     Spacer(Modifier.fillParentMaxHeight(0.85f))
-                    ChatWelcome(snapshot.models.catalog.bindings.activeChatModelRef == null, actions, compact = compact)
+                    var choosing by remember { mutableStateOf(false) }
+                    if (choosing) ChatModelSheet(snapshot, actions) { choosing = false }
+                    val draft = snapshot.draft
+                    ChatWelcome(remember(snapshot.models.catalog) { snapshot.models.catalog.chatModelAccess() },
+                        actions, compact, showSuggestions = draft.text.isBlank() && draft.images.isEmpty() &&
+                            draft.documents.isEmpty() && !draft.importing && !state.active && !state.pending,
+                        chooseModel = { choosing = true })
                 }
             }
             itemsIndexed(

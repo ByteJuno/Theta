@@ -22,7 +22,7 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.chat.*
 import io.github.bytejuno.thetacore.plugin.*
-import io.github.bytejuno.thetacore.provider.ModelSelectionState
+import io.github.bytejuno.thetacore.provider.*
 import io.github.bytejuno.thetacore.settings.AppearanceSettingsScreen
 import java.io.File
 import java.nio.file.Files
@@ -66,14 +66,14 @@ class OfficialThemesUiTest {
             lateinit var tokens: ThetaThemeTokens
             var ready = false
             var sent = 0
-            val actions = ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, { sent++ }, {}, {}, {}, {}, {}, {}, {}, {}, {},
+            val actions = ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, { sent++ }, {}, {}, {}, {}, {}, {}, {},
                 { _, _, _ -> }, { _, _, _ -> }, { _, _, _, _ -> }, { _, _, _ -> }, { _, _ -> null }, { _, _ -> null })
             val question = if (zh) "给我一个阅读建议。" else "Suggest a reading ritual."
             val answer = if (zh) "**慢下来，读一页。**\n\n留十分钟，记下一句喜欢的话。" else
                 "**Slow down. Read one page.**\n\nSet aside ten minutes and save a sentence you love."
             val messages = listOf(message(Role.USER, textPart(question)), message(Role.ASSISTANT, textPart(answer)))
             val snapshot = ChatUiSnapshot(ChatState(loading = false, sessionId = "theme-demo", messages = messages),
-                ModelSelectionState(), ChatApprovalSettings(), ChatPersonaState(busy = false), "",
+                readyChatModel(), ChatApprovalSettings(), ChatPersonaState(busy = false), "",
                 ChatDraftSnapshot(if (zh) "继续" else "Tell me more", emptyList(), null), 1)
             val view = ComposeView(activity)
             activity.setContentView(view)
@@ -146,3 +146,7 @@ class OfficialThemesUiTest {
         }
     }
 }
+
+internal fun readyChatModel() = ModelSelectionState(ProviderCatalog(
+    listOf(ConfiguredProvider(ProviderConnection("demo", "Demo", "https://example.invalid"),
+        listOf(EnabledModel("Atlas")))), ModelBindings(ModelRef("demo", "Atlas"))))

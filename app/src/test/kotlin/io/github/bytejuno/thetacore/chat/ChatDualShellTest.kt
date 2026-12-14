@@ -13,6 +13,7 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.chat.markdown.MarkdownText
+import io.github.bytejuno.thetacore.plugin.DataPersona
 import io.github.bytejuno.thetacore.provider.*
 import io.github.bytejuno.thetacore.sdk.SlashCommand
 import io.github.bytejuno.thetacore.sdk.SlashCommandContext
@@ -34,7 +35,7 @@ import org.robolectric.annotation.GraphicsMode
 class ChatDualShellTest {
     @get:Rule val rule = createEmptyComposeRule()
 
-    private fun actions() = ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
+    private fun actions() = ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
         { _, _, _ -> }, { _, _, _ -> }, { _, _, _, _ -> }, { _, _, _ -> }, { _, _ -> null }, { _, _ -> null })
 
     private fun catalog() = ProviderCatalog(listOf(
@@ -151,14 +152,83 @@ class ChatDualShellTest {
     @Test fun modelSheetGroupsAndSelectsAcrossProvidersInMaterial() = exerciseModelSheet(UiStyle.MATERIAL3)
     @Test fun modelSheetGroupsAndSelectsAcrossProvidersInMiuix() = exerciseModelSheet(UiStyle.HYPER)
 
+    @Test fun largePersonaDirectoryKeepsModelPickerAndOpensManagement() = withActivity(UiStyle.HYPER) { activity, view ->
+        val personas = List(30) { DataPersona("id-$it", "Writer ${it + 1}", "Help") }
+        var current by mutableStateOf(snapshot().copy(persona = ChatPersonaState(personas, busy = false)))
+        var managed = 0
+        val callbacks = actions().copy(selectPersona = { id ->
+            current = current.copy(persona = current.persona.copy(selection = PersonaSelection(id = id)))
+        }, personas = { managed++ })
+        view.setContent { ThetaTheme { DefaultChatSurface(current, callbacks) } }
+        rule.onNodeWithText("Alpha").performClick()
+        rule.onNodeWithText(activity.getString(R.string.chat_persona)).performClick()
+        val input = rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+        input.performTextReplacement("missing")
+        rule.onNodeWithText(activity.getString(R.string.chat_persona_no_match)).assertIsDisplayed()
+        input.performTextReplacement("  WRITER 30 ")
+        rule.onNodeWithText("Writer 30").assertIsDisplayed().performClick()
+        rule.runOnIdle { assertEquals("id-29", current.persona.selection.id) }
+        rule.onNode(hasText("Writer 30") and hasAnyAncestor(isDialog())).assertIsDisplayed()
+        rule.onNodeWithText("Beta").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithContentDescription(activity.getString(R.string.settings_personas_skills)).performScrollTo().performClick()
+        rule.waitUntil(5000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
+        rule.runOnIdle { assertEquals(1, managed) }
+    }
+
+    @Test fun largeModelPickerKeepsFocusAcrossResultCountsAndMatchesAliasProviderAndId() =
+        withActivity(UiStyle.HYPER) { activity, view ->
+            val models = List(60) { EnabledModel("chat-$it", alias = "Daily $it") }
+            val catalog = ProviderCatalog(listOf(catalog().providers.first().copy(models = models)))
+            var picked: ModelRef? = null
+            view.setContent { ThetaTheme {
+                ProviderModelSheet(catalog, ModelPurpose.CHAT, true, false, null, {}, { picked = it })
+            } }
+            val editor = rule.onNode(hasSetTextAction())
+            editor.performClick().performTextInput("first dailY chat-")
+            editor.assertIsFocused().performTextInput("5")
+            editor.assertIsFocused().performTextInput("9")
+            editor.assertIsFocused()
+            rule.onNodeWithText("Daily 59").assertIsDisplayed().performClick()
+            rule.runOnIdle { assertEquals(ModelRef("one", "chat-59"), picked) }
+            rule.onNodeWithContentDescription(activity.getString(R.string.chat_search_clear)).performClick()
+            rule.onNodeWithText("Daily 0").assertIsDisplayed()
+        }
+
+    @Test fun unavailablePinnedModelOpensPickerWithoutSendingOrClearingDraft() =
+        withActivity(UiStyle.HYPER) { activity, view ->
+            val original = catalog()
+            val disabled = original.providers.first().let { it.copy(connection = it.connection.copy(enabled = false)) }
+            val stale = original.copy(providers = listOf(disabled, original.providers.last()))
+            assertEquals(ChatModelAccess.CHOOSE, stale.chatModelAccess())
+            assertEquals(ChatModelAccess.CONNECT, stale.copy(providers = listOf(disabled)).chatModelAccess())
+            var current by mutableStateOf(snapshot().copy(models = ModelSelectionState(stale),
+                draft = ChatDraftSnapshot("still writing", emptyList(), null)))
+            var sends = 0
+            val callbacks = actions().copy(send = { sends++ }, providers = { fail("a usable model exists") },
+                selectModel = { ref -> current = current.copy(models = ModelSelectionState(stale.copy(bindings = ModelBindings(ref)))) })
+            view.setContent { ThetaTheme { DefaultChatSurface(current, callbacks) } }
+            fun send() = rule.onNodeWithContentDescription(activity.getString(R.string.chat_send)).performClick()
+            rule.onNodeWithText("Alpha").assertDoesNotExist()
+            send()
+            rule.onNodeWithText("Beta").assertIsDisplayed().performClick()
+            rule.onNodeWithText("still writing").assertIsDisplayed()
+            rule.runOnIdle { assertEquals(0, sends) }
+            send()
+            rule.runOnIdle { assertEquals(1, sends) }
+        }
+
     private fun exerciseModelSheet(style: UiStyle) = withActivity(style) { activity, view ->
-        var current by mutableStateOf(snapshot())
+        var current by mutableStateOf(snapshot().copy(models = ModelSelectionState(loading = true)))
         var selected: ModelRef? = null
         val callbacks = actions().copy(selectModel = { ref ->
             selected = ref
             current = current.copy(models = ModelSelectionState(current.models.catalog.copy(bindings = ModelBindings(ref))))
         })
         view.setContent { ThetaTheme { DefaultChatSurface(current, callbacks) } }
+        rule.onNodeWithText(activity.getString(R.string.chat_models_loading)).assertIsDisplayed().assertIsNotEnabled()
+        rule.onNodeWithText(activity.getString(R.string.chat_profile_unconfigured)).assertDoesNotExist()
+        rule.onNodeWithText(activity.getString(R.string.providers_connect)).assertDoesNotExist()
+        rule.runOnIdle { current = snapshot() }
         rule.onNodeWithText("Alpha").performClick()
         rule.onAllNodesWithText("First provider").assertCountEquals(2)
         rule.onAllNodesWithText("Second provider").assertCountEquals(2)

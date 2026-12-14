@@ -114,6 +114,9 @@ internal class ChatSessionOwner(
     private var loadedPageLimit: Int = DEFAULT_HISTORY_PAGE_SIZE
     private val liveThoughtState = MutableStateFlow("")
     internal val liveThought = liveThoughtState.asStateFlow()
+    internal fun streamFrame(sessionId: String, executionId: String): ChatStreamFrame? =
+        activePreviews[sessionId]?.takeIf { it.executionId == executionId }?.stream?.frame()
+
     fun previewText(sessionId: String? = mutable.value.sessionId): String =
         sessionId?.let { activePreviews[it]?.previewText() }.orEmpty()
     fun liveReasoningText(sessionId: String? = mutable.value.sessionId): String =
@@ -596,6 +599,12 @@ internal class ChatSessionOwner(
 
     fun send(text: String, images: List<PendingUserImage> = emptyList(), draft: ChatDraftReceipt? = null, documents: List<ComposerDocument> = emptyList()) =
         launchOperation { withDraftSubmission(draft, text) { sendOnHistory(requireNotNull(history), text, images, draft, documents) } }
+
+    // A queued shortcut, suggestion or plugin callback cannot follow a session switch.
+    fun sendDirectText(sessionId: String, text: String) = launchOperation {
+        val disk = history?.takeIf { it.sessionId == sessionId } ?: return@launchOperation
+        sendOnHistory(disk, text, emptyList())
+    }
 
     private suspend fun bindEntry(id: String?, text: String, admit: (String) -> Unit, scheduled: ScheduledChatContext? = null, media: List<ContentPart.Media> = emptyList(), unattended: Boolean = scheduled != null): String? {
         val host = tools ?: service().also { tools = it }

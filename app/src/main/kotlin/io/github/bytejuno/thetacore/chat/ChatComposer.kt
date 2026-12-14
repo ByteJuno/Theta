@@ -30,6 +30,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import io.github.bytejuno.thetacore.provider.ChatModelAccess
+import io.github.bytejuno.thetacore.provider.chatModelAccess
+import io.github.bytejuno.thetacore.provider.availableChatModel
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.uiStrings
 
@@ -66,12 +69,12 @@ internal fun ChatComposerContent(
     val edit = available.edit
     val attach = available.attach
     val stop = available.stop
-    val send = available.send
+    val send = available.send && !snapshot.models.loading
     var attachments by remember { mutableStateOf(false) }
 
     val activeRef = snapshot.models.catalog.bindings.activeChatModelRef
     val activeProvider = snapshot.models.catalog.providers.firstOrNull { it.connection.providerId == activeRef?.providerId }
-    val activeModel = activeProvider?.models?.firstOrNull { it.modelId == activeRef?.modelId }
+    val activeModel = snapshot.models.catalog.availableChatModel()
     val effectiveWindow = state.contextWindowTokens ?: activeModel?.contextWindow?.toLong()
     val reasoningChoices = remember(activeProvider?.connection?.protocol, activeModel?.modelId, activeModel?.reasoningLevels, activeModel?.parameters?.reasoningLevel) {
         if (activeProvider == null || activeModel == null || activeProvider.connection.protocol == io.github.bytejuno.thetacore.chat.PLUGIN_PROTOCOL_TAG) {
@@ -135,6 +138,16 @@ internal fun ChatComposerContent(
         }
     }
 
+    val modelAccess = remember(snapshot.models.catalog) { snapshot.models.catalog.chatModelAccess() }
+    val submit = {
+        val localCommand = draft.images.isEmpty() && draft.documents.isEmpty() &&
+            parseSlashInvocation(draft.text, snapshot.slashCommands) != null
+        when {
+            openModel == null || localCommand || modelAccess == ChatModelAccess.READY -> actions.send()
+            modelAccess == ChatModelAccess.CHOOSE -> openModel()
+            else -> actions.providers()
+        }
+    }
     val sendControl: @Composable () -> Unit = {
         AnimatedContent(stop, transitionSpec = { thetaControlMorph(tokens.uiStyle) }) { stopping ->
             ThetaMotionTarget(stopping == stop) {
@@ -157,7 +170,7 @@ internal fun ChatComposerContent(
                 } else {
                     val sendSource = remember { MutableInteractionSource() }
                     FilledIconButton(
-                        onClick = actions.send,
+                        onClick = submit,
                         enabled = send,
                         interactionSource = sendSource,
                         shapes = IconButtonDefaults.shapes(),
@@ -314,7 +327,8 @@ internal fun ChatComposerContent(
                     color = colors.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
                 ) {
-                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Column(Modifier.fillMaxWidth().heightIn(max = if (compact) 100.dp else 220.dp)
+                        .verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
                         Text(
                             strings.get(R.string.sdk_v2_slash_suggestions_title),
                             style = MaterialTheme.typography.labelSmall,
@@ -388,33 +402,35 @@ internal fun ChatComposerContent(
             // Keep the editor mounted when IME insets switch between compact and full layouts.
             Column(Modifier.fillMaxWidth()) {
                 val inputStyle = MaterialTheme.typography.bodyLarge.copy(lineHeight = 23.sp)
-                BasicTextField(
-                    value = draft.text,
-                    onValueChange = actions.edit,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    enabled = edit,
-                    cursorBrush = SolidColor(colors.primary),
-                    textStyle = inputStyle.copy(color = colors.onSurface),
-                    minLines = 1,
-                    maxLines = if (compact) 2 else 6,
-                    decorationBox = { innerTextField ->
-                        Box(Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                            contentAlignment = Alignment.CenterStart) {
-                            if (draft.text.isEmpty()) Text(strings.get(
-                                if (state.active && edit) R.string.chat_running_hint else R.string.chat_message),
-                                style = inputStyle, color = colors.onSurfaceVariant,
-                                maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            innerTextField()
-                        }
-                    },
-                )
+                key(state.sessionId) {
+                    BasicTextField(
+                        value = draft.text,
+                        onValueChange = actions.edit,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        enabled = edit,
+                        cursorBrush = SolidColor(colors.primary),
+                        textStyle = inputStyle.copy(color = colors.onSurface),
+                        minLines = 1,
+                        maxLines = if (compact) 2 else 6,
+                        decorationBox = { innerTextField ->
+                            Box(Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                contentAlignment = Alignment.CenterStart) {
+                                if (draft.text.isEmpty()) Text(strings.get(
+                                    if (state.active && edit) R.string.chat_running_hint else R.string.chat_message),
+                                    style = inputStyle, color = colors.onSurfaceVariant,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                innerTextField()
+                            }
+                        },
+                    )
+                }
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     // Reserve the trailing targets first. Only the accessory strip may scroll
-                    // on split screens; a translated mode label must never squeeze Send/Stop.
+                    // on split screens so Send/Stop always stay in reach.
                     Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -445,7 +461,7 @@ internal fun ChatComposerContent(
                                 Icon(painterResource(R.drawable.ic_chat_slash), strings.get(R.string.chat_shell_commands), Modifier.size(20.dp))
                             }
                         }
-                        if (!compact && !stop && reasoningChoices.size > 1) {
+                        if (!stop && reasoningChoices.size > 1) {
                             ChatThinkingEffortChip(
                                 currentLevel = activeModel?.parameters?.reasoningLevel,
                                 choices = reasoningChoices,
@@ -453,8 +469,6 @@ internal fun ChatComposerContent(
                                 onSelect = actions.selectReasoningLevel,
                             )
                         }
-                        if (!compact && !stop) ChatComposerMode(snapshot.approval.mode, actions.approvalSettings,
-                            Modifier.widthIn(max = 140.dp), compact = true)
                     }
                     val effectiveStats = if (state.usageStats.lastInputTokens == null && state.lastInputTokens != null) {
                         state.usageStats.copy(lastInputTokens = state.lastInputTokens)

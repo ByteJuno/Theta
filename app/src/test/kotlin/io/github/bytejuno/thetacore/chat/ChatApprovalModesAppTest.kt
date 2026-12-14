@@ -36,25 +36,21 @@ class ChatApprovalModesAppTest {
             assertEquals(ApprovalMode.FULL_AUTO, fresh.state.value.mode)
             assertFalse(fresh.state.value.allowRootLongTerm)
 
-            fresh.setMode(ApprovalMode.BALANCED)
+            val propFile = File(root, "${ChatApprovalSettingsStore.DIRECTORY}/settings.properties")
             fresh.setAllowRootLongTerm(true)
             fresh.setToolAsk("host/tap_screen", true)
-            assertEquals(
-                ChatApprovalSettings(ApprovalMode.BALANCED, true, askTools = setOf("host/tap_screen")),
-                fresh.state.value,
-            )
-
-            val reopened = ChatApprovalSettingsStore(root)
-            assertEquals(
-                ChatApprovalSettings(ApprovalMode.BALANCED, true, askTools = setOf("host/tap_screen")),
-                reopened.ensureLoaded(),
-            )
-
-            reopened.setMode(ApprovalMode.FULL_AUTO)
-            assertEquals(ApprovalMode.FULL_AUTO, ChatApprovalSettingsStore(root).ensureLoaded().mode)
-
-            // Corrupt mode value falls back to FULL_AUTO with rulesUnavailable=true.
-            val propFile = File(root, "${ChatApprovalSettingsStore.DIRECTORY}/settings.properties")
+            fresh.setToolRule("host/clock", true, Risk.WRITE)
+            fresh.revoke(setOf("old-grant"))
+            val saved = propFile.readText()
+            for (legacy in listOf("STRICT", "BALANCED", "FULL_AUTO")) {
+                propFile.writeText(saved.replace("mode=FULL_AUTO", "mode=$legacy"))
+                val reopened = ChatApprovalSettingsStore(root)
+                assertEquals(ApprovalMode.FULL_AUTO, reopened.ensureLoaded().mode)
+                assertEquals(fresh.current(), reopened.current())
+                reopened.setAllowRootLongTerm(false)
+                assertTrue(propFile.readText().contains("mode=FULL_AUTO"))
+            }
+            // Malformed rules must still surface as unavailable.
             propFile.writeText("mode=UNRECOGNIZED_MODE\nallowRootLongTerm=true\n")
             val corrupted = ChatApprovalSettingsStore(root)
             assertEquals(ChatApprovalSettings(ApprovalMode.FULL_AUTO, false, rulesUnavailable = true), corrupted.ensureLoaded())
@@ -83,7 +79,6 @@ class ChatApprovalModesAppTest {
         try {
             val approvalStore = ChatApprovalSettingsStore(File(root, "no-backup").apply { mkdirs() })
             assertEquals(ApprovalMode.FULL_AUTO, approvalStore.ensureLoaded().mode)
-            approvalStore.setMode(ApprovalMode.BALANCED)
 
             val writeRuns = AtomicInteger()
             val devRuns = AtomicInteger()
@@ -130,7 +125,7 @@ class ChatApprovalModesAppTest {
             val agentStore = AndroidAgentStore.open(dbDir, BundledSQLiteDriver())
             storeHandle = agentStore
             val service = HostToolBridgeRoot(PluginExecutionBudget()).initialize(
-                policy = approvalStore.policy(),
+                policy = ApprovalPolicy(mode = { ApprovalMode.BALANCED }),
             ) { agentStore }
             service.catalog.registerHost("host/write_doc", "1", writeTool)
             service.catalog.registerHost("host/tap_screen", "1", makeDevTool())

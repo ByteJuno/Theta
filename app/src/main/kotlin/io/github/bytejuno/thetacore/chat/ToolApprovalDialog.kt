@@ -24,9 +24,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.runtime.saveable.rememberSaveable
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
-import io.github.bytejuno.thetacore.agent.ledger.ApprovalMode
 import io.github.bytejuno.thetacore.agent.ledger.Risk
-import io.github.bytejuno.thetacore.agent.ledger.Source
 import io.github.bytejuno.thetacore.plugin.HostToolExecutionService
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
@@ -126,9 +124,6 @@ internal fun ToolRulesContent(data: ToolApprovalSnapshot, saved: ChatApprovalSet
     var filter by rememberSaveable { mutableStateOf(ToolRuleFilter.ALL) }
     var confirmRevokeAll by remember(data.grants) { mutableStateOf(false) }
     val grantedKeys = remember(data.grants) { data.grants.map { it.definition.toolKey }.toSet() }
-    val grantMaxRiskByKey = remember(data.grants) {
-        data.grants.groupBy { it.definition.toolKey }.mapValues { (_, list) -> list.maxOf { it.risk } }
-    }
     ThetaTextField(
         value = search,
         containerColor = if (tokens.hyper && !isDark) colors.surfaceContainerLowest else null,
@@ -213,25 +208,11 @@ internal fun ToolRulesContent(data: ToolApprovalSnapshot, saved: ChatApprovalSet
             val askBeforeRun = tool.toolKey in saved.askTools
             val riskOverride = saved.riskOverrides[tool.toolKey]
             val effectiveRisk = maxOf(tool.declaredRisk, riskOverride ?: Risk.READ)
-            val grantRisk = grantMaxRiskByKey[tool.toolKey]
-            val permitsLongTerm = effectiveRisk != Risk.ROOT || saved.allowRootLongTerm
-            val hasEffectiveGrant = grantRisk != null && grantRisk >= effectiveRisk && permitsLongTerm
             val readableName = builtinTitleForKey(tool.toolKey)?.let { strings.get(it) } ?: tool.name
-            val modeName = when (saved.mode) {
-                ApprovalMode.FULL_AUTO -> strings.get(R.string.chat_approval_mode_full_auto)
-                ApprovalMode.BALANCED -> strings.get(R.string.settings_balanced_label)
-                ApprovalMode.STRICT -> strings.get(R.string.chat_approval_mode_strict)
-            }
             val effectiveOutcome = when {
                 denied -> strings.get(R.string.tool_rules_effective_deny)
                 askBeforeRun -> strings.get(R.string.tool_rules_effective_ask_rule)
-                saved.mode == ApprovalMode.FULL_AUTO -> strings.get(R.string.tool_rules_effective_auto_full)
-                hasEffectiveGrant -> strings.get(R.string.tool_rules_effective_auto_grant)
-                saved.mode == ApprovalMode.BALANCED && effectiveRisk in setOf(Risk.READ, Risk.WRITE) ->
-                    strings.get(R.string.tool_rules_effective_auto_mode, modeName)
-                saved.mode == ApprovalMode.STRICT && effectiveRisk == Risk.READ && tool.source == Source.FIRST_PARTY ->
-                    strings.get(R.string.tool_rules_effective_auto_mode, modeName)
-                else -> strings.get(R.string.tool_rules_effective_ask_mode, modeName)
+                else -> strings.get(R.string.tool_rules_effective_auto_full)
             }
             val toolSource = remember { MutableInteractionSource() }
             Row(Modifier.fillMaxWidth().hyperPressScale(true, toolSource)

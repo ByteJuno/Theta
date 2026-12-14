@@ -6,6 +6,9 @@ import androidx.compose.runtime.saveable.SaveableStateRegistry
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.plugin.AndroidAgentStore
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Rule
@@ -23,6 +26,58 @@ class ChatScreenStateTest {
 
     private val session = "shared"
     private fun image(id: String) = PendingUserImage(id, "image/png", id.toByteArray())
+
+    @Test fun foregroundSavePersistsAttachmentsAndClearsOnlyTheCurrentSession() = runBlocking {
+        val files = draftsFor(listOf(session, "inactive"))
+        val book = ChatComposerDrafts(files)
+        book["inactive"].edit("unsaved")
+        val draft = book[session]
+        draft.edit("latest text")
+        draft.images = listOf(image("new"))
+        draft.documents = listOf(ComposerDocument("document", "note.txt", "text/plain", 3, "doc"))
+        book.autosave(session, draft)
+        val restored = ChatComposerDrafts(files)
+        assertEquals("latest text", restored[session].input)
+        assertArrayEquals(image("new").bytes, restored[session].images.single().bytes)
+        assertEquals("doc", restored[session].documents.single().text)
+        assertEquals("", restored["inactive"].input)
+        draft.images = emptyList()
+        draft.documents = emptyList()
+        draft.edit("")
+        book.autosave(session, draft)
+        val empty = ChatComposerDrafts(files)[session]
+        assertEquals("", empty.input)
+        assertTrue(empty.images.isEmpty() && empty.documents.isEmpty())
+        book.evict(session)
+        draft.edit("stale")
+        book.checkpointSession(session, draft)
+        book.autosave(session, draft)
+        assertEquals("", ChatComposerDrafts(files)[session].input)
+    }
+
+    @Test fun inFlightAutosaveCannotOverwriteRemovalSharedImportOrSendReceipt() = runBlocking {
+        val store = AndroidAgentStore.open(temp.newFolder(), BundledSQLiteDriver()).also { stores += it }
+        store.createHistory(session).use { history ->
+            val book = ChatComposerDrafts { store.composerDrafts }
+            val draft = book[session]
+            draft.edit("original")
+            draft.images = listOf(image("removed"))
+            val saving = launch(start = CoroutineStart.UNDISPATCHED) { book.autosave(session, draft) }
+            draft.images = emptyList()
+            book.commitSharedImport(session, "request", draft, "merged", emptyList(), emptyList())
+            saving.join()
+            assertEquals("merged", store.composerDrafts.read(session).text)
+            assertTrue(store.composerDrafts.read(session).images.isEmpty())
+            draft.edit("submit")
+            val pending = launch(start = CoroutineStart.UNDISPATCHED) { book.autosave(session, draft) }
+            val receipt = book.receipt(session)
+            history.appendUserInput("submit", emptyList(), receipt)
+            draft.acknowledge(receipt)
+            pending.join()
+            book.autosave(session, draft)
+            assertEquals("", store.composerDrafts.read(session).text)
+        }
+    }
 
     @Test fun restoredPickerResultWaitsForStoreAndUpdatesOriginalSession() = kotlinx.coroutines.runBlocking {
         val root = temp.newFolder()

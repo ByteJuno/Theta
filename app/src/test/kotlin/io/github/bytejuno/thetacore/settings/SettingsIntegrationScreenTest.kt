@@ -120,7 +120,7 @@ class SettingsIntegrationScreenTest {
     }
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun previewRendersActivePaletteAndHostWarning() {
+    fun previewRendersActivePaletteAndCompletedTask() {
         var dark by mutableStateOf(false)
         screen(content = {
             val scheme = thetaBrandScheme(dark)
@@ -131,14 +131,21 @@ class SettingsIntegrationScreenTest {
         }) { activity ->
             for (night in listOf(false, true)) {
                 rule.runOnIdle { dark = night }
-                rule.onNodeWithText(activity.getString(R.string.settings_preview_warning)).assertIsDisplayed()
+                rule.onNodeWithText(activity.getString(R.string.chat_tool_complete)).assertIsDisplayed()
+                val reply = rule.onNodeWithText(activity.getString(R.string.settings_preview_reply)).assertIsDisplayed()
                 val bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
                 val pixels = IntArray(bitmap.width * bitmap.height)
                 bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
                 val scheme = thetaBrandScheme(night)
-                for (color in listOf(scheme.primary, scheme.errorContainer, thetaTokens(scheme).userBubbleContainer)) {
-                    assertTrue(pixels.count { it == color.toArgb() } >= 100)
-                }
+                assertFalse(pixels.any { it == scheme.errorContainer.toArgb() })
+                val tokens = thetaTokens(scheme)
+                assertTrue(pixels.count { it == tokens.userBubbleContainer.toArgb() } >= 100)
+                // Sample the glyphs inside the reply. Antialiased text has much less
+                // solid fill than the large bubble background.
+                val text = reply.captureToImage().asAndroidBitmap()
+                val glyphs = IntArray(text.width * text.height)
+                text.getPixels(glyphs, 0, text.width, 0, 0, text.width, text.height)
+                assertTrue(glyphs.any { it == tokens.assistantText.toArgb() })
                 System.getenv("THETA_UI_EVIDENCE")?.let { dir ->
                     java.io.File(dir, "settings-preview-$night.png").outputStream().use {
                         check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))

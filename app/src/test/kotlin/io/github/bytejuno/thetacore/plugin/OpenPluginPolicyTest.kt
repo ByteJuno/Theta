@@ -11,6 +11,7 @@ import android.content.pm.SigningInfo
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -311,7 +312,7 @@ class OpenPluginPolicyTest {
             compose.onNodeWithText(
                 activity.getString(R.string.plugin_install_source_label, activity.getString(R.string.plugin_install_source_local)),
             ).assertExists()
-            compose.onNodeWithText(activity.getString(R.string.install)).assertIsEnabled().performClick()
+            compose.onNodeWithText(activity.getString(R.string.install)).assertIsDisplayed().assertIsEnabled().performClick()
             assertTrue(unsignedConfirmed)
 
             // 2. Signed APK confirmation shows SHA-256 fingerprint and open cross-signer update notice.
@@ -340,7 +341,7 @@ class OpenPluginPolicyTest {
             if (chinese) {
                 assertTrue(activity.getString(R.string.open_signer_status_unsigned_title).contains("未签名"))
             }
-            compose.onNodeWithText(activity.getString(R.string.install)).assertIsEnabled().performClick()
+            compose.onNodeWithText(activity.getString(R.string.install)).assertIsDisplayed().assertIsEnabled().performClick()
             assertTrue(signedConfirmed)
         } finally {
             controller.pause().stop().destroy()

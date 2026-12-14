@@ -15,7 +15,8 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-internal data class ModelSelectionState(val catalog: ProviderCatalog = ProviderCatalog(), val saving: Boolean = false, val error: Int? = null)
+internal data class ModelSelectionState(val catalog: ProviderCatalog = ProviderCatalog(), val saving: Boolean = false,
+    val error: Int? = null, val loading: Boolean = false)
 
 /** Set saving synchronously on the UI thread, before dispatching persistence to IO. */
 internal class ChatModelSelection(
@@ -27,9 +28,9 @@ internal class ChatModelSelection(
         scope: CoroutineScope,
         save: suspend (ModelRef) -> ProviderCatalog,
     ) : this(scope, save, null)
-    private val mutable = MutableStateFlow(ModelSelectionState())
+    private val mutable = MutableStateFlow(ModelSelectionState(loading = true))
     val state = mutable.asStateFlow()
-    fun loaded(catalog: ProviderCatalog) { if (!mutable.value.saving) mutable.value = mutable.value.copy(catalog = catalog) }
+    fun loaded(catalog: ProviderCatalog) { if (!mutable.value.saving) mutable.value = mutable.value.copy(catalog = catalog, loading = false) }
     fun select(ref: ModelRef): Job? {
         if (mutable.value.saving) return null
         mutable.value = mutable.value.copy(saving = true, error = null)
@@ -69,7 +70,7 @@ internal fun rememberChatModelSelection(
                 withContext(Dispatchers.IO) {
                     val id = requireNotNull(sessionId)
                     val base = pluginProviders.mergeCatalog(store.readProviderCatalog())
-                    require(base.model(ref)?.chat == true)
+                    require(base.availableChatModel(ref) != null)
                     sessions.set(id, ref)
                     sessions.catalog(id, base)
                 }

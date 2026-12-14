@@ -1,5 +1,23 @@
 # Eta-informed Theta refactoring
 
+## Daily chat and navigation, 2026-12-14
+
+This pass uses Mangi-11/Eta 4.0.1 at `437ffbd0c34a101f1dcfbee8e5e05de16d46d9d6`
+and starts from Theta `369fdaa`. Earlier sections below describe previous passes.
+
+| Reference interaction | Theta implementation |
+| --- | --- |
+| `AgentChatBody`, `AgentChatInputBar` and `ProjectEmptyChatState` | Both shells share the conversation state, a compact composer and an empty state that gives way to the draft. |
+| `AgentModelPicker` and `AgentChatModelControls` | Search enabled chat models by provider, alias and model ID. Keep the provider ID in the selection key. |
+| `ChatImageViewer` and `AgentChatFileAttachments` | Attach a previous image to the current draft using a fresh identity. Keep drafts isolated across sessions. |
+| `AgentWorkProcess` and `AgentToolActivity` | Keep ordinary tool events compact. Sample text and reasoning together for the active session and execution. |
+
+Theta defaults to Miuix and preserves an explicit appearance choice. The host uses
+full automation and keeps explicit per-tool rules when restoring older backups.
+The searchable group directory, collapsible sections and transactional batch moves
+address Theta's own session workflow. They reuse the existing database schema.
+See [the UI guide](../UI_DESIGN.md) for the interaction details.
+
 ## Reference and boundaries
 
 - Correct upstream reference: https://github.com/Mangi-11/Eta at

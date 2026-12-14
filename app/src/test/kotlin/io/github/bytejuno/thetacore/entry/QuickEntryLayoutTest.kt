@@ -38,7 +38,7 @@ class QuickEntryLayoutTest {
         try {
             val activity = controller.get()
             var sends = 0; var captures = 0; var expansions = 0
-            val actions = ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, { sends++ }, {}, {}, {}, {}, {}, {}, {}, {}, {},
+            val actions = ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, { sends++ }, {}, {}, {}, {}, {}, {}, {},
                 { _, _, _ -> }, { _, _, _ -> }, { _, _, _, _ -> }, { _, _, _ -> }, { _, _ -> null }, { _, _ -> null })
             val snapshot = ChatUiSnapshot(ChatState(loading = false, sessionId = "session"), ModelSelectionState(),
                 ChatApprovalSettings(), ChatPersonaState(), "", ChatDraftSnapshot("Check this draft", emptyList(), null), 0)

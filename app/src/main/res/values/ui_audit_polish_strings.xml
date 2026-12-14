@@ -3,15 +3,9 @@
     <!-- P1: Chat running state -->
     <string name="chat_controls_wait_for_run">Wait for the current task to finish before editing or retrying.</string>
 
-    <!-- P1: Approval & Automation unification -->
-    <string name="approval_section_mode">Current approval mode</string>
-    <string name="approval_section_exceptions">Per-tool exceptions and grants</string>
+    <!-- P1: Per-tool rules -->
     <string name="approval_rules_summary">Denied: %1$d · Ask: %2$d · Risk overrides: %3$d</string>
     <string name="approval_rules_summary_none">No custom per-tool rules</string>
-    <string name="automation_policy_title">Effective tool policy</string>
-    <string name="automation_policy_full_auto">Full Auto mode: scheduled tasks run all tools automatically, except tools set to Ask before run or Deny (which are blocked when unattended).</string>
-    <string name="automation_policy_restricted">%1$s: unattended tasks only allow first-party read tools and active permanent grants; other tools are blocked.</string>
-    <string name="automation_open_approval">Adjust in Approval mode</string>
 
     <!-- P1: Drawer search -->
     <string name="chat_search_clear">Clear search</string>
@@ -93,10 +87,7 @@
     <string name="tool_rules_filter_custom">Custom rules</string>
     <string name="tool_rules_effective_deny">Blocked · Per-tool deny rule</string>
     <string name="tool_rules_effective_ask_rule">Ask before run · Per-tool rule</string>
-    <string name="tool_rules_effective_auto_full">Runs automatically · Full Auto mode</string>
-    <string name="tool_rules_effective_auto_grant">Runs automatically · Permanent grant</string>
-    <string name="tool_rules_effective_auto_mode">Runs automatically · %1$s</string>
-    <string name="tool_rules_effective_ask_mode">Ask before run · %1$s</string>
+    <string name="tool_rules_effective_auto_full">Runs automatically</string>
     <string name="tool_rules_no_matches">No tools match the current filter.</string>
 
     <!-- P2: Appearance & language -->

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="tool_rules_title">Manage grants and tool rules</string>
-    <string name="tool_rules_explanation">Revoking a grant preserves its audit history. Approval mode still applies. Deny rules take priority for new execution; they do not stop tools already running. Risk changes apply to the next run.</string>
+    <string name="tool_rules_explanation">Revoking a grant preserves its audit history. Deny rules take priority for new execution; they do not stop tools already running. Risk changes apply to the next run.</string>
     <string name="tool_rules_failed">Could not read or save tool rules. Retry after storage is available. Unreadable saved rules block tool execution until restored.</string>
     <string name="tool_rules_saved">Saved</string>
     <string name="tool_rules_refresh">Refresh</string>

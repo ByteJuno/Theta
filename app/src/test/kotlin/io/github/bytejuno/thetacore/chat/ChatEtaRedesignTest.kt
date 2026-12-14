@@ -39,7 +39,7 @@ import org.robolectric.annotation.GraphicsMode
 class ChatEtaRedesignTest {
     @get:Rule val rule = createEmptyComposeRule()
 
-    private fun actions() = ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
+    private fun actions() = ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
         { _, _, _ -> }, { _, _, _ -> }, { _, _, _, _ -> }, { _, _, _ -> }, { _, _ -> null }, { _, _ -> null })
 
     private fun withActivity(style: UiStyle = UiStyle.MATERIAL3, block: (ComponentActivity, ComposeView) -> Unit) {

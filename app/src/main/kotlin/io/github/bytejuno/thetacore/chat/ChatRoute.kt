@@ -25,16 +25,17 @@ internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resum
     val launchTask = rememberChatTaskLauncher(host)
     val state by owner.state.collectAsState()
     val composer = drafts[state.sessionId]
+    AutoSaveChatDraft(drafts, state.sessionId, composer)
     var pickerSession by rememberSaveable { mutableStateOf<String?>(null) }
-    var stream by remember { mutableStateOf("") }
-    var liveReasoning by remember { mutableStateOf("") }
-    LaunchedEffect(state.active, state.sessionId) {
-        if (state.active) while (true) withFrameNanos {
-            stream = owner.previewText(state.sessionId)
-            liveReasoning = owner.liveReasoningText(state.sessionId)
-        } else {
-            stream = ""
-            liveReasoning = ""
+    val session = state.sessionId
+    val execution = state.executionId
+    var frame by remember(owner, session, execution, state.active) { mutableStateOf<ChatStreamFrame?>(null) }
+    LaunchedEffect(owner, session, execution, state.active, resumed) {
+        if (resumed && state.active && session != null && execution != null) {
+            while (true) {
+                frame = owner.streamFrame(session, execution)
+                kotlinx.coroutines.delay(32L)
+            }
         }
     }
     val uiScope = rememberCoroutineScope()
@@ -43,7 +44,7 @@ internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resum
         host.plugins.modelProviders,
         host.sessionChatModels, state.sessionId,
     )
-    val modelState by modelSelection.state.collectAsState()
+    val modelState by key(modelSelection) { modelSelection.state.collectAsState() }
     val approvalSettings by host.approvalSettings.state.collectAsState()
     LaunchedEffect(host.approvalSettings) {
         withContext(Dispatchers.IO) { runCatching { host.approvalSettings.ensureLoaded() } }
@@ -110,7 +111,7 @@ internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resum
         reconcileDraftsAsync(drafts, state.sessionId, state.acceptedDraft)
     }
     val files = rememberDocumentPicker(drafts, state.sessionId, owner)
-    ChatRouteSurface(host, drafts, state, composer, stream, liveReasoning, modelSelection, modelState, approvalSettings,
+    ChatRouteSurface(host, drafts, state, composer, frame?.text.orEmpty(), frame?.reasoning.orEmpty(), modelSelection, modelState, approvalSettings,
         launchTask, onPlugins, quick, onOpenExternalSession = onOpenExternalSession,
         wakeupRequest = wakeupRequest, onWakeupConsumed = onWakeupConsumed,
         onPluginsData = onPluginsData,

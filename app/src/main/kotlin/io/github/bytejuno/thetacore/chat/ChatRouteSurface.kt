@@ -1,14 +1,11 @@
 package io.github.bytejuno.thetacore.chat
 
-import io.github.bytejuno.thetacore.ui.theme.ThetaPageWindow
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.*
 import io.github.bytejuno.thetacore.R
-import io.github.bytejuno.thetacore.agent.ledger.ApprovalMode
 import io.github.bytejuno.thetacore.provider.*
 import io.github.bytejuno.thetacore.sdk.ChatSurface
 import io.github.bytejuno.thetacore.sdk.ChatSurfaceState
@@ -67,10 +64,11 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         recoveryMode = inRecoveryMode,
         pluginNotice = pluginNotice,
         liveReasoning = liveReasoning)
+    fun liveComposer() = state.sessionId == owner.state.value.sessionId && drafts.isLiveDraft(state.sessionId, composer)
     fun sendDirectText(rawText: String) {
-        if (!locked() && state.sessionId != null && rawText.isNotBlank()) {
-            composer.error = null
-            launchTask { owner.sendPluginText(rawText) }
+        val id = state.sessionId ?: return
+        if (!locked() && liveComposer() && rawText.isNotBlank()) {
+            launchTask { owner.sendDirectText(id, rawText) }
             requestNotifications()
         }
     }
@@ -109,15 +107,21 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         deleteSession = { id -> navOperation { owner.deleteSession(id).join() } },
         moreSessions = { owner.sessions.more() }, older = { owner.older() }, latest = { owner.latest() },
         olderReplies = { owner.olderReplies() }, continueSavedStep = { launchTask { owner.continueSavedStep() } },
-        edit = composer::edit, removeImage = { id -> composer.images = composer.images.filterNot { it.localId == id }; composer.error = null },
-        gallery = { if (!draftLocked()) gallery() }, camera = { if (!draftLocked()) camera() },
-        send = { if (!locked() && state.sessionId != null) {
+        edit = { text ->
+            if (liveComposer()) composer.edit(text)
+        }, removeImage = { id -> if (!draftLocked() && liveComposer()) {
+            composer.images = composer.images.filterNot { it.localId == id }; composer.error = null
+        } },
+        gallery = { if (!draftLocked() && liveComposer()) gallery() }, camera = { if (!draftLocked() && liveComposer()) camera() },
+        send = { if (!locked() && state.sessionId != null && liveComposer()) {
             val text = composer.input
             val slash = if (composer.images.isEmpty() && composer.documents.isEmpty()) {
                 parseSlashInvocation(text, activeSlashCommands)
             } else null
             if (slash != null) {
                 executeSlashCommand(slash.command, slash.args)
+            } else if (models.state.value.catalog.chatModelAccess() != ChatModelAccess.READY) {
+                settings.open(SettingsDestination.PROVIDERS)
             } else {
                 val images = composer.images; val receipt = drafts.receipt(state.sessionId)
                 composer.error = null; launchTask { owner.send(text, images, receipt, composer.documents.toList()) }
@@ -125,13 +129,12 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
             }
         } }, stop = { owner.stop() }, plugins = onPlugins,
         settings = { settings.open(SettingsDestination.HOME) }, providers = { settings.open(SettingsDestination.PROVIDERS) },
-        approvalSettings = { settings.open(SettingsDestination.SAFETY) },
         devicePermissions = { settings.open(SettingsDestination.DEVICE_PERMISSIONS) },
         personas = { settings.open(SettingsDestination.PERSONAS) },
+        automation = { settings.open(SettingsDestination.AUTOMATION) },
+        workspace = { settings.open(SettingsDestination.WORKSPACE) },
+        memory = { settings.open(SettingsDestination.MEMORY) },
         openExternalSession = onOpenExternalSession,
-        balanced = { scope.launch { try { withContext(Dispatchers.IO) { host.approvalSettings.setMode(ApprovalMode.BALANCED) } }
-            catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { error = R.string.chat_operation_failed } } },
         selectModel = { if (!locked()) models.select(it) }, selectPersona = { if (!locked()) persona.select(it) },
         reloadPersona = persona::load,
         decide = { call, request, choice -> launchTask { owner.decide(call, request, choice) } },
@@ -139,7 +142,14 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         recover = { token, action, window, confirmed -> launchTask { owner.recover(token, action, window, confirmed) } },
         input = { call, request, answer -> owner.respondInput(call, request, answer) },
         userImage = owner::userImage, generatedImage = owner::image,
-        queue = { interrupt -> if (!draftLocked() && state.sessionId != null) {
+        attachFromHistory = if (state.sessionId == null || operating ||
+            !chatComposerAvailability(state, modelState.saving || persona.state.busy, composer).edit) null
+        else { load ->
+            if (!draftLocked() && liveComposer()) {
+                scope.launch { composer.attachHistoryImage(::liveComposer, load) }
+            }
+        },
+        queue = { interrupt -> if (!draftLocked() && state.sessionId != null && liveComposer()) {
             drafts.checkpoint()
             val text = composer.input; val images = composer.images.toList(); val documents = composer.documents.toList()
             val receipt = drafts.receipt(state.sessionId)
@@ -165,25 +175,27 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
             if (ref != null && !locked()) models.updateReasoningLevel(ref, level)
         },
         sendSuggestion = { prompt ->
-            if (!locked() && state.sessionId != null && modelState.catalog.bindings.activeChatModelRef != null) {
+            if (!locked() && state.sessionId != null && liveComposer() && composer.input.isBlank() &&
+                composer.images.isEmpty() && composer.documents.isEmpty() &&
+                models.state.value.catalog.chatModelAccess() == ChatModelAccess.READY) {
                 sendDirectText(prompt)
-            } else if (!draftLocked()) {
-                composer.edit(prompt)
             }
         },
         fork = { point, edited -> if (!locked()) launchTask { owner.controls.fork(point, edited) } },
-        files = { if (!draftLocked()) files() }, removeDocument = { id -> if (!draftLocked()) { composer.removeDocument(id) } },
+        files = { if (!draftLocked() && liveComposer()) files() }, removeDocument = { id ->
+            if (!draftLocked() && liveComposer()) composer.removeDocument(id)
+        },
         renameSession = { id, title -> navOperation { owner.sessions.rename(id, title).join() } },
         selectGroup = { filter -> navOperation { owner.sessions.selectGroup(filter).join() } },
-        createGroup = { name, id -> navOperation { owner.sessions.createGroup(name, id).join() } },
+        createGroup = { name, ids -> navOperation { owner.sessions.createGroup(name, ids).join() } },
         renameGroup = { id, name -> navOperation { owner.sessions.renameGroup(id, name).join() } },
         deleteGroup = { id -> navOperation { owner.sessions.deleteGroup(id).join() } },
-        assignSessionGroup = { id, group -> navOperation { owner.sessions.assignSessionGroup(id, group).join() } },
+        assignSessionGroup = { ids, group -> navOperation { owner.sessions.assignSessionGroup(ids, group).join() } },
         pinSession = { id, pinned -> navOperation { owner.sessions.pin(id, pinned).join() } },
         exportSession = exportSession, searchSessions = { owner.sessions.search(it) },
         appendSpeech = { words ->
             val id = state.sessionId
-            if (id != null && !draftLocked() && id == owner.state.value.sessionId && drafts.isLiveDraft(id, composer)) {
+            if (id != null && !draftLocked() && liveComposer()) {
                 val result = io.github.bytejuno.thetacore.voice.appendDictation(composer.input, words)
                 if (result.length <= 32_000) composer.edit(result) else composer.error = R.string.voice_draft_full
             }
@@ -193,23 +205,22 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         dismissPluginNotice = { pluginNotice = null })
     var autoStartVoiceToken by remember { mutableIntStateOf(0) }
     val latestOnWakeupConsumed by rememberUpdatedState(onWakeupConsumed)
-    LaunchedEffect(wakeupRequest?.id, state.sessionId, state.loading) {
+    val wakeupSession = remember(wakeupRequest?.id) { mutableStateOf<String?>(null) }
+    val waitingForDraft = wakeupRequest != null && (state.loading || operating || composer.importing ||
+        state.queued != null || (state.pending && !state.active) || modelState.saving || persona.state.busy ||
+        (wakeupRequest.autoSend && modelState.loading))
+    LaunchedEffect(wakeupRequest?.id, state.sessionId, waitingForDraft) {
         val request = wakeupRequest ?: return@LaunchedEffect
-        val id = state.sessionId ?: return@LaunchedEffect
-        if (state.loading) return@LaunchedEffect
-        val initialText = request.initialText
-        var sent = false
-        if (!initialText.isNullOrBlank()) {
-            if (request.autoSend && !locked()) {
-                val receipt = drafts.receipt(id)
-                composer.error = null
-                launchTask { owner.send(initialText, emptyList(), receipt, emptyList()) }
-                requestNotifications()
-                sent = true
-            } else if (!draftLocked()) {
-                composer.edit(initialText)
-            }
+        val session = state.sessionId ?: return@LaunchedEffect
+        if (wakeupSession.value == null) wakeupSession.value = session
+        if (session != wakeupSession.value) {
+            latestOnWakeupConsumed()
+            return@LaunchedEffect
         }
+        if (waitingForDraft || !liveComposer()) return@LaunchedEffect
+        val sent = composer.acceptWakeupText(request.initialText.orEmpty(),
+            request.autoSend && !locked() && models.state.value.catalog.chatModelAccess() == ChatModelAccess.READY,
+            ::sendDirectText)
         if (request.autoStartVoice && !sent) {
             autoStartVoiceToken = request.id
         }

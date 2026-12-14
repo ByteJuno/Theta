@@ -3,8 +3,39 @@ package io.github.bytejuno.thetacore.chat
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import io.github.bytejuno.thetacore.agent.provider.openai.ImageLimits
+import io.github.bytejuno.thetacore.R
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
+
+/** Read the original only on request. Use the same validation and size budget as a gallery pick. */
+internal suspend fun ChatComposerDraft.attachHistoryImage(stillCurrent: () -> Boolean, load: suspend () -> ByteArray?) {
+    if (importing || !stillCurrent()) return
+    if (images.size >= MAX_USER_IMAGES_PER_MESSAGE) {
+        error = R.string.chat_image_limit
+        return
+    }
+    importing = true
+    try {
+        val item = withContext(Dispatchers.IO) {
+            val image = validateAndDecodeAndroidUserImage(requireNotNull(load()))
+            PendingUserImage(mimeType = image.mimeType, bytes = image.bytes)
+        }
+        if (!stillCurrent()) return
+        if (images.size < MAX_USER_IMAGES_PER_MESSAGE) {
+            images = images + item
+            error = null
+        } else error = R.string.chat_image_limit
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        if (stillCurrent()) error = R.string.chat_image_unavailable
+    } finally {
+        importing = false
+    }
+}
 
 internal fun decodeImage(bytes: ByteArray): Bitmap {
     require(bytes.size in 1..ImageLimits.BYTES)

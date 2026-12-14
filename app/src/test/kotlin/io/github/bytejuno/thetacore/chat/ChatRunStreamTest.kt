@@ -8,6 +8,24 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class ChatRunStreamTest {
+    @Test fun displayFrameIsReusedUntilContentChangesAndCannotMixRequests() {
+        val stream = ChatRunStream()
+        stream.observe("one", Events.reasoning(0, "thinking"))
+        val thinking = stream.frame()
+        stream.observe("one", Events.keepAlive())
+        assertSame(thinking, stream.frame())
+        stream.observe("one", Events.text(1, "answer"))
+        assertEquals(ChatStreamFrame("answer", ""), stream.frame())
+        assertEquals(ChatStreamFrame("", "thinking"), thinking)
+        stream.observe("two", Events.started(null, null))
+        assertEquals(ChatStreamFrame(), stream.frame())
+        stream.observe("one", Events.text(2, "late"))
+        assertEquals(ChatStreamFrame(), stream.frame())
+        stream.observe("two", Events.text(0, "new"))
+        stream.close()
+        assertEquals(ChatStreamFrame(), stream.frame())
+    }
+
     @Test fun textAndReasoningHaveSeparatePreviewAndSharedNormalizedTail() {
         val stream = ChatRunStream()
         assertEquals("", stream.observe("a", Events.started(null, null)))

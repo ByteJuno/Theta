@@ -115,7 +115,7 @@ internal fun resolvePluginTheme(theme: PluginTheme, base: ColorScheme, dark: Boo
         tokens.onCapsule to tokens.capsuleContainer,
         // Links and code/quote text may be rendered inside the user bubble.
         colors.primary to tokens.userBubbleContainer,
-        colors.primary to colors.errorContainer, // Full-auto and approval action buttons stay readable.
+        colors.primary to colors.errorContainer, // Tool and recovery actions stay readable.
     )
     return if (pairs.all { (fg, bg) -> themeContrast(fg, bg) >= 4.5 }) ResolvedPluginTheme(colors, tokens) else null
 }

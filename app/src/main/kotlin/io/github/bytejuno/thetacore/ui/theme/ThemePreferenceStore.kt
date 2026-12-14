@@ -28,7 +28,7 @@ internal data class ThemePreference(
     val mode: ThemeMode = ThemeMode.SYSTEM,
     val dynamic: Boolean = false,
     val themeKey: String? = null,
-    val uiStyle: UiStyle = UiStyle.MATERIAL3,
+    val uiStyle: UiStyle = UiStyle.HYPER,
 ) {
     fun isDark(systemDark: Boolean) = when (mode) {
         ThemeMode.SYSTEM -> systemDark
@@ -149,7 +149,7 @@ internal class ThemePreferenceSerializer(legacyDynamic: Boolean = false) : OkioS
             val style = value["uiStyle"]?.jsonPrimitive?.let {
                 require(it.isString)
                 UiStyle.valueOf(it.content)
-            } ?: UiStyle.MATERIAL3
+            } ?: UiStyle.HYPER
             return ThemePreference(ThemeMode.valueOf(mode.content), requireNotNull(dynamic.booleanOrNull), themeKey, style)
         } catch (error: Exception) {
             throw CorruptionException("Invalid theme preference", error)

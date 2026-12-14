@@ -32,7 +32,7 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ChatReadingDesignTest {
     @get:Rule val rule = createEmptyComposeRule()
-    private fun actions() = ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
+    private fun actions() = ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
         { _, _, _ -> }, { _, _, _ -> }, { _, _, _, _ -> }, { _, _, _ -> }, { _, _ -> null }, { _, _ -> null })
 
     @Test fun englishLightReadingFlow() = exercise(false, false, 1f)
@@ -75,8 +75,7 @@ class ChatReadingDesignTest {
             }
             rule.waitUntil(5000) { rule.onAllNodes(hasText("|---|", substring = true)).fetchSemanticsNodes().isEmpty() }
             rule.onNodeWithText("Looks sharp").assertIsDisplayed()
-            rule.onNodeWithText(activity.getString(R.string.chat_full_auto_banner)).assertDoesNotExist()
-            rule.onNodeWithText(activity.getString(R.string.reading_auto_mode)).assertIsDisplayed()
+            rule.onAllNodes(hasText("Full auto", substring = true, ignoreCase = true)).assertCountEquals(0)
             val summary = rule.onNodeWithText(activity.getString(R.string.chat_tool_steps_completed, 2))
             summary.assertIsDisplayed()
             rule.onAllNodes(hasText("Step one", substring = true)).assertCountEquals(0)
@@ -194,12 +193,14 @@ class ChatReadingDesignTest {
             var persona by mutableStateOf(ChatPersonaState(listOf(DataPersona("writer", if (zh) "写作助手" else "Writer", "help")), busy = false))
             var sent = 0
             var stopped = 0
-            var approvals = 0
             var renderedStyle = UiStyle.MATERIAL3
             var model: ModelRef? = null
             val actions = actions().copy(edit = { draft = it }, send = { sent++ }, stop = { stopped++ },
-                newSession = { state = state.copy(messages = emptyList(), records = emptyMap()) },
-                approvalSettings = { approvals++ }, selectModel = {
+                newSession = {
+                    draft = ""
+                    state = state.copy(sessionId = "fresh", messages = emptyList(), records = emptyMap())
+                },
+                selectModel = {
                     model = it
                     catalog = catalog.copy(bindings = catalog.bindings.copy(activeChatModelRef = it))
                 },
@@ -231,10 +232,6 @@ class ChatReadingDesignTest {
             editor.performClick().performTextInput("next")
             send.assertIsEnabled().performClick()
             rule.runOnIdle { assertEquals(1, sent) }
-            if (!compactChatWindow(activity.resources.configuration.screenHeightDp.toFloat(), scale)) {
-                rule.onNodeWithText(activity.getString(R.string.reading_auto_mode)).performClick()
-                rule.runOnIdle { assertEquals(1, approvals) }
-            }
             rule.runOnIdle { state = state.copy(active = true) }
             rule.onNodeWithText(activity.getString(R.string.chat_stop)).assertIsDisplayed()
             capture("running")

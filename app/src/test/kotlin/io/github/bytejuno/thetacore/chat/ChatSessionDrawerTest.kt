@@ -28,7 +28,7 @@ import java.time.ZoneId
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ChatSessionDrawerTest {
     @get:Rule val rule = createEmptyComposeRule()
-    private fun actions() = ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
+    private fun actions() = ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
         { _, _, _ -> }, { _, _, _ -> }, { _, _, _, _ -> }, { _, _, _ -> }, { _, _ -> null }, { _, _ -> null })
 
     @Test fun materialDrawerSearchGroupsAndFixedActions() = exercise(UiStyle.MATERIAL3)
@@ -51,8 +51,12 @@ class ChatSessionDrawerTest {
             var created = 0
             var folder: String? = null
             var searched: String? = null
+            val shortcuts = listOf(R.string.drawer_models, R.string.drawer_tasks, R.string.drawer_workspace, R.string.drawer_memory)
+            val destinations = mutableListOf<Int>()
             val callbacks = actions().copy(selectSession = { selected = it }, settings = { settings++ },
                 plugins = { plugins++ }, newSession = { created++ }, createGroup = { name, _ -> folder = name },
+                providers = { destinations.add(R.string.drawer_models) }, automation = { destinations.add(R.string.drawer_tasks) },
+                workspace = { destinations.add(R.string.drawer_workspace) }, memory = { destinations.add(R.string.drawer_memory) },
                 searchSessions = { searched = it })
             view.setContent {
                 ThetaTheme {
@@ -76,6 +80,8 @@ class ChatSessionDrawerTest {
                 text(R.string.chat_search_sessions).fetchSemanticsNode().boundsInRoot.top)
             rule.onAllNodesWithContentDescription(activity.getString(R.string.chat_new)).assertCountEquals(0)
             text(R.string.chat_drawer_groups).assertIsDisplayed()
+            shortcuts.forEach { text(it).assertIsDisplayed().performClick() }
+            rule.runOnIdle { assertEquals(shortcuts, destinations) }
             text(R.string.chat_today).assertIsDisplayed()
             text(R.string.chat_recent_days).performScrollTo().assertIsDisplayed()
             text(R.string.chat_earlier).performScrollTo().assertIsDisplayed()
@@ -84,6 +90,7 @@ class ChatSessionDrawerTest {
             text(R.string.chat_search_sessions).performClick()
             val editor = rule.onNode(hasSetTextAction())
             editor.performTextReplacement("NEEDLE")
+            shortcuts.forEach { text(it).assertDoesNotExist() }
             rule.onNodeWithText("Alpha").assertIsDisplayed().performClick()
             rule.runOnIdle { assertEquals("today", selected); assertEquals("NEEDLE", searched) }
             rule.onNodeWithText("Week").assertDoesNotExist()

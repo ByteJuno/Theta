@@ -14,10 +14,6 @@
     <string name="settings_automation_empty_hint">Choose a prompt and a time to run it.</string>
     <string name="settings_mcp_empty_title">No MCP connections</string>
     <string name="settings_mcp_empty_hint">Add a server or import a preset.</string>
-    <string name="settings_balanced_label">Balanced mode</string>
-    <string name="settings_recommended">Recommended default</string>
     <string name="settings_preview_user">Remind me tomorrow</string>
-    <string name="settings_preview_reply">I can create a reminder.</string>
-    <string name="settings_preview_warning">Approval required to continue</string>
-    <string name="settings_preview_review">Review request</string>
+    <string name="settings_preview_reply">Sure, I’ll remind you tomorrow.</string>
 </resources>

@@ -137,6 +137,37 @@ class SessionMetadataStoreTest {
         }
     }
 
+    @Test fun batchMovesValidateAllMembersAndPersistWithoutLosingPinsOrHistory() {
+        val file = file()
+        val ids = setOf("first", "second")
+        AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            for (id in ids) SqliteRunHistory.create(db, id).use {
+                it.append(0, listOf(message(Role.USER, textPart("history $id"))))
+            }
+            val store = SessionMetadataStore(db)
+            store.pin("first", true)
+            val group = store.createGroupForSessions("Work", ids)
+            assertFailsWith<IllegalArgumentException> { store.assignGroupToSessions(ids + "missing", null) }
+            assertFailsWith<IllegalArgumentException> { store.createGroupForSessions("Partial", ids + "missing") }
+            assertFailsWith<IllegalArgumentException> { store.assignGroupToSessions(ids, "missing") }
+            assertEquals(listOf(group), store.listGroups())
+            assertTrue(ids.all { db.sessionPreview(it).groupId == group.id })
+            store.assignGroupToSessions(ids, null)
+            assertTrue(ids.all { db.sessionPreview(it).groupId == null })
+            store.assignGroupToSessions(ids, group.id)
+        }
+        AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            val store = SessionMetadataStore(db)
+            val rows = store.page(groupFilter = SessionGroupFilter.Group(store.listGroups().single().id)).sessions
+            assertEquals(ids, rows.map { it.sessionId }.toSet())
+            assertTrue(rows.first().pinned)
+            for (row in rows) {
+                assertEquals("history ${row.sessionId}", row.text)
+                SqliteRunHistory.open(db, row.sessionId).use { assertEquals(1L, it.revision()) }
+            }
+        }
+    }
+
     @Test fun invalidGroupChangesLeaveTheStoreUsable() {
         AgentDatabase.open(file(), BundledSQLiteDriver()).use { db ->
             SqliteRunHistory.create(db,"live").close()

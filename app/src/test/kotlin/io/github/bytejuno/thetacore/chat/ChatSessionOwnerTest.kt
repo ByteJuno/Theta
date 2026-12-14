@@ -65,7 +65,7 @@ class ChatSessionOwnerTest {
         } } finally { root.deleteRecursively() }
     }
 
-    @Test fun pluginTextPreservesUnsentComposerAcrossReopen() = runBlocking {
+    @Test fun directTextPreservesUnsentComposerAcrossReopenAndDoesNotFollowSessionSwitches() = runBlocking {
         val root = Files.createTempDirectory("chat-plugin-draft").toFile()
         val f = fixture(root, AtomicInteger(), provider(false))
         try {
@@ -77,7 +77,9 @@ class ChatSessionOwnerTest {
             draft.images = listOf(PendingUserImage("keep-image", "image/png", byteArrayOf(1, 2)))
             draft.documents = listOf(ComposerDocument("keep-doc", "notes.txt", "text/plain", 5, "notes"))
             drafts.checkpoint()
-            f.owner.sendPluginText("plugin message").join()
+            var submission: Job? = null
+            assertTrue(draft.acceptWakeupText("plugin message", true) { submission = f.owner.sendDirectText(id, it) })
+            requireNotNull(submission).join()
             await { !f.owner.state.value.active }
             val sent = f.owner.state.value.messages.single { it.role == Role.USER }
             assertEquals("plugin message", (sent.parts.single() as ContentPart.Text).text)
@@ -86,8 +88,30 @@ class ChatSessionOwnerTest {
             assertEquals(listOf("keep-image"), reopened.images.map { it.localId })
             assertEquals(listOf("keep-doc"), reopened.documents.map { it.id })
             assertEquals("unsent draft", draft.input)
+            assertNull(f.owner.state.value.acceptedDraft)
+            f.owner.newSession().join()
+            assertNotEquals(id, f.owner.state.value.sessionId)
+            f.owner.sendDirectText(id, "late callback").join()
+            assertTrue(f.owner.state.value.messages.isEmpty())
             assertTrue(f.failures.toString(), f.failures.isEmpty())
         } finally { f.close(); root.deleteRecursively() }
+    }
+
+    @Test fun shortcutPrefillPreservesOriginalTextAndAttachmentsEvenAtTheDraftLimit() {
+        val draft = ChatComposerDraft("in progress")
+        val doc = ComposerDocument("keep-doc", "notes.txt", "text/plain", 5, "notes")
+        draft.documents = listOf(doc)
+        val original = draft.textVersion
+        assertFalse(draft.acceptWakeupText("new request", false) { fail("must not send") })
+        assertEquals("in progress\nnew request", draft.input)
+        assertNotEquals(original, draft.textVersion)
+        val version = draft.textVersion
+        assertFalse(draft.acceptWakeupText(" ", true) { fail("empty request") })
+        assertFalse(draft.acceptWakeupText("a".repeat(32_000), false) { fail("must not send") })
+        assertEquals(R.string.chat_wakeup_draft_full, draft.error)
+        assertEquals("in progress\nnew request", draft.input)
+        assertEquals(version, draft.textVersion)
+        assertEquals(listOf(doc), draft.documents)
     }
 
     @Test fun sdkBridgeSendsToDisplayedIdleSessionAndQueuesDuringRun() = runBlocking {
@@ -196,7 +220,7 @@ class ChatSessionOwnerTest {
             val owner = f.owner
             owner.open().join()
             val session = requireNotNull(owner.state.value.sessionId)
-            owner.sessions.createGroup("Work", session).join()
+            owner.sessions.createGroup("Work", setOf(session)).join()
             owner.sessions.createGroup("Home").join()
             val (work, home) = owner.state.value.groups
             owner.sessions.selectGroup(SessionGroupFilter.Ungrouped).join()
@@ -217,20 +241,24 @@ class ChatSessionOwnerTest {
             val owner = f.owner
             owner.open().join()
             val first = requireNotNull(owner.state.value.sessionId)
-            owner.sessions.createGroup("Work", first).join()
+            owner.sessions.createGroup("Work", setOf(first)).join()
             val group = owner.state.value.groups.single()
             owner.sessions.selectGroup(SessionGroupFilter.Group(group.id)).join()
             owner.newSession().join()
             val second = requireNotNull(owner.state.value.sessionId)
             assertNotEquals(first, second)
             assertEquals(group.id, f.store.sessionPreview(second).groupId)
-            owner.sessions.assignSessionGroup(first, null).join()
+            owner.sessions.assignSessionGroup(setOf(first), null).join()
             assertEquals(second, owner.state.value.sessions.single().sessionId)
             owner.sessions.selectGroup(SessionGroupFilter.Ungrouped).join()
             assertEquals(first, owner.state.value.sessions.single().sessionId)
             owner.newSession().join()
             assertNull(f.store.sessionPreview(requireNotNull(owner.state.value.sessionId)).groupId)
             owner.sessions.selectGroup(SessionGroupFilter.Group(group.id)).join()
+            owner.sessions.assignSessionGroup(setOf(first, second), null).join()
+            assertTrue(owner.state.value.sessions.isEmpty())
+            owner.sessions.assignSessionGroup(setOf(first, second), group.id).join()
+            assertEquals(setOf(first, second), owner.state.value.sessions.map { it.sessionId }.toSet())
             owner.sessions.deleteGroup(group.id).join()
             assertEquals(SessionGroupFilter.All, owner.state.value.selectedGroup)
             assertEquals(3, owner.state.value.sessions.size)

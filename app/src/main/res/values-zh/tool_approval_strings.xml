@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="tool_rules_title">管理已授权与工具规则</string>
-    <string name="tool_rules_explanation">撤销授权会保留审批历史，后续调用仍按当前审批模式判断。拒绝规则优先拦截新的执行，不会停止已经运行的工具。风险调整从下一轮运行生效。</string>
+    <string name="tool_rules_explanation">撤销授权会保留审批历史。拒绝规则优先拦截新的执行，不会停止已经运行的工具。风险调整从下一轮运行生效。</string>
     <string name="tool_rules_failed">无法读取或保存工具规则，请在存储恢复后重试。已保存的规则无法读取时，会阻止工具执行，直至规则恢复。</string>
     <string name="tool_rules_saved">已保存</string>
     <string name="tool_rules_refresh">刷新</string>

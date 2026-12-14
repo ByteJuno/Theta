@@ -56,6 +56,46 @@ class VoiceTest {
         assertEquals(1, backend.closes)
     }
 
+    @Test fun holdDefersEarlyTranscriptsAndCanDiscardOnSlideOrInterruption() {
+        val results = mutableListOf<String>()
+        val backends = mutableListOf<Recognition>()
+        val input = Dictation({ Recognition().also { backends += it } }) { results += it }
+        input.start(true, hold = true)
+        backends.last().finish("early", null)
+        assertTrue(results.isEmpty())
+        input.slide(true)
+        input.release()
+        assertFalse(input.listening)
+        assertEquals(1, backends.last().closes)
+        input.start(true, hold = true)
+        input.release(aborted = true)
+        backends.last().finish("late", null)
+        assertTrue(results.isEmpty())
+        input.start(true, hold = true)
+        backends.last().finish("kept", null)
+        input.slide(true)
+        input.slide(false)
+        input.release()
+        assertEquals(listOf("kept"), results)
+    }
+
+    @Test fun releasingHoldStopsOnceAndOnlySuccessfulFinalWordsAreAccepted() {
+        val results = mutableListOf<String>()
+        val backends = mutableListOf<Recognition>()
+        val input = Dictation({ Recognition().also { backends += it } }) { results += it }
+        input.start(true, hold = true)
+        input.release()
+        input.stop()
+        assertTrue(input.processing)
+        assertEquals(1, backends.last().stops)
+        backends.last().finish("complete", null)
+        assertFalse(input.processing)
+        input.start(true, hold = true)
+        backends.last().finish("partial", R.string.voice_recognition_failed)
+        input.release()
+        assertEquals(listOf("complete"), results)
+    }
+
     @Test fun retiringInputDiscardsLateResults() {
         val backend = Recognition()
         val input = Dictation({ backend }) { fail("Old session callback") }

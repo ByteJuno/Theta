@@ -178,7 +178,7 @@ internal fun ToolCard(
             }
             if (imageCall) {
                 imageResultLabel(record)?.let { Text(strings.get(it)) }
-                if (shouldLoadChatImage(record)) ChatImage(record, actions.generatedImage)
+                if (shouldLoadChatImage(record)) ChatImage(record, actions)
             }
             if (record != null && showApproval(record)) {
                 val approval = requireNotNull(record.pending)

@@ -900,7 +900,10 @@ private fun MiuixDialog(
             ) {
                 CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        content()
+                        // Reserve the action row first. A long scrollable body can otherwise consume
+                        // the entire window, leaving both Miuix buttons with zero height.
+                        Column(Modifier.fillMaxWidth().weight(1f, fill = false),
+                            verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
                         if ((dismissLabel != null && onDismiss != null) || (confirmLabel != null && onConfirm != null)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp),

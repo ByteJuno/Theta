@@ -29,8 +29,137 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SessionGroupDrawerTest {
     @get:Rule val rule = createEmptyComposeRule()
-    private fun actions() = ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
+    private fun actions() = ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
         { _, _, _ -> }, { _, _, _ -> }, { _, _, _, _ -> }, { _, _, _ -> }, { _, _ -> null }, { _, _ -> null })
+
+    @Test @Config(qualifiers = "zh-w360dp-h760dp-mdpi")
+    fun collapsedFoldersRevealMatchesAndMultiSelectMovesAcrossGroups() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val groups = listOf(SessionGroup("work", "工作", 0, 0), SessionGroup("study", "学习", 1, 1))
+            val rows = listOf(SessionPreview("a", "整理本周会议纪要", groupId = "work"),
+                SessionPreview("b", "下周项目安排", groupId = "work"), SessionPreview("c", "英语听力练习", groupId = "study"),
+                SessionPreview("d", "周末出行计划"))
+            var opened: String? = null
+            var created: Pair<String, Set<String>>? = null
+            val moves = mutableListOf<Pair<Set<String>, String?>>()
+            val callbacks = actions().copy(selectSession = { opened = it },
+                assignSessionGroup = { ids, dest -> moves.add(ids to dest) }, createGroup = { name, ids -> created = name to ids })
+            activity.setContentView(ComposeView(activity).apply {
+                setContent {
+                    ThetaTheme {
+                        DefaultChatSurface(ChatUiSnapshot(ChatState(loading = false, sessions = rows, groups = groups),
+                            ModelSelectionState(), ChatApprovalSettings(), ChatPersonaState(busy = false), "",
+                            ChatDraftSnapshot("", emptyList(), null), 0), callbacks)
+                    }
+                }
+            })
+            fun text(id: Int) = rule.onNodeWithText(activity.getString(id))
+            fun row(index: Int) = rule.onNodeWithText(requireNotNull(rows[index].text))
+            fun capture(name: String) {
+                val root = System.getenv("THETA_UI_EVIDENCE") ?: return
+                File(root, "$name.png").apply { parentFile?.mkdirs() }.outputStream().use {
+                    check(rule.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                }
+            }
+            rule.onNodeWithContentDescription(activity.getString(R.string.chat_open_drawer)).performClick()
+            rule.onNodeWithText("工作").performClick()
+            row(0).assertDoesNotExist()
+            row(2).assertIsDisplayed()
+            capture("groups-folded")
+            text(R.string.chat_search_sessions).performClick()
+            rule.onNode(hasSetTextAction() and isFocused()).performTextReplacement("会议")
+            row(0).assertIsDisplayed()
+            text(R.string.cancel).performClick()
+            row(0).assertDoesNotExist()
+            rule.onNodeWithText("工作").performClick()
+            row(0).performTouchInput { longClick() }
+            row(0).assertIsOn()
+            row(2).assertIsOff().performClick()
+            rule.onNodeWithText(activity.resources.getQuantityString(R.plurals.drawer_selection_count, 2, 2)).assertIsDisplayed()
+            capture("groups-batch")
+            text(R.string.session_group_move).performClick()
+            text(R.string.chat_close).performClick()
+            row(0).assertIsOn()
+            row(2).assertIsOn()
+            text(R.string.session_group_move).performClick()
+            rule.onNode(hasText("学习") and hasAnyAncestor(isDialog())).performClick()
+            rule.runOnIdle { assertEquals(setOf("a", "c") to "study", moves.single()); assertNull(opened) }
+            rule.onAllNodesWithContentDescription(activity.getString(R.string.session_more))[0].performClick()
+            text(R.string.drawer_select_multiple).performClick()
+            row(1).performClick()
+            text(R.string.session_group_move).performClick()
+            text(R.string.session_group_create_move).performClick()
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement("项目")
+            text(R.string.session_save).performClick()
+            rule.runOnIdle { assertEquals("项目" to setOf("a", "b"), created); assertNull(opened) }
+            row(0).performTouchInput { longClick() }
+            text(R.string.cancel).performClick()
+            row(0).performClick()
+            rule.runOnIdle { assertEquals("a", opened); assertEquals(1, moves.size) }
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test @Config(qualifiers = "zh-w360dp-h760dp-mdpi")
+    fun fiftyGroupsFilterMoveManageAndClearWithoutHorizontalScrolling() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val view = ComposeView(activity)
+            activity.setContentView(view)
+            val groups = List(50) { i -> SessionGroup("id$i", "项目组 ${i + 1}", i, 0) }
+            var filter by mutableStateOf<SessionGroupFilter>(SessionGroupFilter.All)
+            var moved: String? = null
+            var rename: String? = null
+            val actions = actions().copy(selectGroup = { filter = it },
+                assignSessionGroup = { ids, id -> assertEquals(setOf("one"), ids); moved = id }, renameGroup = { id, _ -> rename = id })
+            view.setContent {
+                ThetaTheme {
+                    DefaultChatSurface(ChatUiSnapshot(ChatState(loading = false, groups = groups, selectedGroup = filter,
+                        sessions = listOf(SessionPreview("one", "History"))), ModelSelectionState(), ChatApprovalSettings(),
+                        ChatPersonaState(busy = false), "", ChatDraftSnapshot("", emptyList(), null), 0), actions)
+                }
+            }
+            fun icon(id: Int) = rule.onNodeWithContentDescription(activity.getString(id))
+            fun input() = rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+            fun result() = rule.onNode(hasText("项目组 50") and hasAnyAncestor(isDialog()))
+            fun capture(name: String, node: SemanticsNodeInteraction) {
+                val root = System.getenv("THETA_UI_EVIDENCE") ?: return
+                File(root, "$name.png").apply { parentFile?.mkdirs() }.outputStream().use {
+                    check(node.captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                }
+            }
+            icon(R.string.chat_open_drawer).performClick()
+            capture("groups-drawer", rule.onRoot())
+            icon(R.string.group_switch).performClick()
+            capture("groups-list", rule.onNode(isDialog()))
+            input().performTextReplacement("不存在")
+            rule.onNodeWithText(activity.getString(R.string.group_no_match)).assertIsDisplayed()
+            input().performTextReplacement(" 50 ")
+            result().assertIsDisplayed().performClick()
+            rule.runOnIdle { assertEquals(SessionGroupFilter.Group("id49"), filter) }
+            rule.onNodeWithText(activity.getString(R.string.chat_search_sessions)).performClick()
+            rule.onNode(hasSetTextAction() and isFocused()).performTextReplacement("Hist")
+            rule.onNodeWithText("项目组 50").assertIsDisplayed()
+            capture("groups-search-scope", rule.onRoot())
+            rule.onNodeWithText(activity.getString(R.string.session_group_all)).performClick()
+            rule.runOnIdle { assertEquals(SessionGroupFilter.All, filter) }
+            rule.onNodeWithText("Hist").assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.cancel)).performClick()
+            icon(R.string.session_more).performClick()
+            rule.onNodeWithText(activity.getString(R.string.session_group_move)).performClick()
+            input().performTextReplacement("50")
+            result().assertIsDisplayed().performClick()
+            rule.runOnIdle { assertEquals("id49", moved) }
+            icon(R.string.session_group_manage).performClick()
+            input().performTextReplacement("50")
+            result().assertIsDisplayed().performClick()
+            input().performTextReplacement("新名称")
+            rule.onNodeWithText(activity.getString(R.string.session_save)).performClick()
+            rule.runOnIdle { assertEquals("id49", rename) }
+        } finally { controller.pause().stop().destroy() }
+    }
 
     @Test fun groupDrawerEnglishLight() = groupDrawer(1f)
 
@@ -47,11 +176,11 @@ class SessionGroupDrawerTest {
             var groups by mutableStateOf(emptyList<SessionGroup>())
             var filter by mutableStateOf<SessionGroupFilter>(SessionGroupFilter.All)
             val callbacks = actions().copy(
-                createGroup = { name, session ->
+                createGroup = { name, sessions ->
                     groups = listOf(SessionGroup("folder", name, 0, 0))
-                    rows = rows.map { if (it.sessionId == session) it.copy(groupId = "folder") else it }
+                    rows = rows.map { if (it.sessionId in sessions) it.copy(groupId = "folder") else it }
                 }, selectGroup = { filter = it },
-                assignSessionGroup = { id, group -> rows = rows.map { if (it.sessionId == id) it.copy(groupId = group) else it } },
+                assignSessionGroup = { ids, group -> rows = rows.map { if (it.sessionId in ids) it.copy(groupId = group) else it } },
                 deleteGroup = { groups = emptyList(); rows = rows.map { it.copy(groupId = null) }; filter = SessionGroupFilter.All })
             view.setContent {
                 val visible = rows.filter { row -> when (val selected = filter) {
@@ -69,6 +198,10 @@ class SessionGroupDrawerTest {
             }
             fun text(id: Int) = rule.onNodeWithText(activity.getString(id))
             fun icon(id: Int) = rule.onNodeWithContentDescription(activity.getString(id))
+            fun choose(label: String) {
+                icon(R.string.group_switch).performClick()
+                rule.onNode(hasText(label) and hasAnyAncestor(isDialog())).performClick()
+            }
             fun move() {
                 icon(R.string.session_more).performScrollTo().performClick()
                 text(R.string.session_group_move).performClick()
@@ -80,9 +213,9 @@ class SessionGroupDrawerTest {
             rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement("Work")
             text(R.string.session_save).performClick()
             rule.runOnIdle { assertEquals("folder", rows.single().groupId) }
-            text(R.string.session_group_ungrouped).performClick()
+            choose(activity.getString(R.string.session_group_ungrouped))
             rule.onNodeWithText("History").assertDoesNotExist()
-            rule.onNodeWithText("Work").performScrollTo().performClick()
+            choose("Work")
             rule.onNodeWithText("History").performScrollTo().assertIsDisplayed()
             System.getenv("THETA_UI_EVIDENCE")?.let { directory ->
                 val image = File(directory, "session-group-drawer-$scale.png")
@@ -94,11 +227,11 @@ class SessionGroupDrawerTest {
             move()
             rule.onNode(hasText(activity.getString(R.string.session_group_ungrouped)) and hasAnyAncestor(isDialog())).performClick()
             rule.onNodeWithText("History").assertDoesNotExist()
-            text(R.string.session_group_ungrouped).performClick()
+            choose(activity.getString(R.string.session_group_ungrouped))
             move()
             rule.onNode(hasText("Work") and hasAnyAncestor(isDialog())).performClick()
             rule.runOnIdle { assertEquals("folder", rows.single().groupId) }
-            rule.onNodeWithText("Work").performScrollTo().performClick()
+            choose("Work")
             icon(R.string.session_group_manage).performClick()
             rule.onNodeWithContentDescription(activity.getString(R.string.session_group_delete_named, "Work")).performClick()
             rule.onNodeWithText(activity.getString(R.string.session_group_delete_message, "Work")).assertIsDisplayed()

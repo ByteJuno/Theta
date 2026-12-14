@@ -2,6 +2,8 @@ package io.github.bytejuno.thetacore.chat
 
 import io.github.bytejuno.thetacore.agent.protocol.ModelEvent
 
+internal data class ChatStreamFrame(val text: String = "", val reasoning: String = "")
+
 /**
  * Ephemeral presentation state for exactly one run; never a durable transcript.
  * Requests are delivered serially by AgentRunLoop. Retired IDs fence delayed callbacks;
@@ -10,6 +12,7 @@ import io.github.bytejuno.thetacore.agent.protocol.ModelEvent
  */
 internal class ChatRunStream {
     private val lock = Any()
+    private var lastFrame: ChatStreamFrame? = null
     private val preview = StringBuilder()
     private val liveReasoning = StringBuilder()
     private val thoughtTail = StringBuilder()
@@ -19,6 +22,11 @@ internal class ChatRunStream {
 
     val liveThought: String
         get() = synchronized(lock) { thoughtTail.toString() }
+
+    // Both fields belong to the same request. Reuse immutable strings between deltas.
+    fun frame(): ChatStreamFrame = synchronized(lock) {
+        lastFrame ?: ChatStreamFrame(preview.toString(), liveReasoning.toString()).also { lastFrame = it }
+    }
 
     fun previewText(): String = synchronized(lock) { preview.toString() }
     fun liveReasoningText(): String = synchronized(lock) { liveReasoning.toString() }
@@ -34,6 +42,7 @@ internal class ChatRunStream {
         }
         when (event) {
             is ModelEvent.TextDelta -> {
+                lastFrame = null
                 liveReasoning.setLength(0)
                 // Keep only the tail without temporarily duplicating an unbounded delta.
                 if (event.text.length >= MAX_PREVIEW_CHARS) {
@@ -47,6 +56,7 @@ internal class ChatRunStream {
                 appendThoughtTail(thoughtTail, event.text)
             }
             is ModelEvent.ReasoningDelta -> {
+                lastFrame = null
                 if (event.text.length >= MAX_REASONING_CHARS) {
                     liveReasoning.setLength(0)
                     liveReasoning.append(event.text, event.text.length - MAX_REASONING_CHARS, event.text.length)
@@ -74,6 +84,7 @@ internal class ChatRunStream {
     }
 
     private fun clearBuffers() {
+        lastFrame = null
         preview.setLength(0)
         liveReasoning.setLength(0)
         thoughtTail.setLength(0)
