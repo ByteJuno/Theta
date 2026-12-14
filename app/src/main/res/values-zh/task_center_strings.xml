@@ -60,4 +60,21 @@
     <string name="task_center_delivery_diff_hint">首次运行会通知，之后仅在状态或已保存的摘要变化时通知。</string>
     <string name="task_center_delivery_review_hint">仅对失败、中断、安全模式跳过和需要核对的结果发送通知。</string>
     <string name="task_center_delivery_silent_hint">在运行记录里查看结果。执行期间仍会显示 Android 的前台运行通知。</string>
+    <string name="task_timing_quiet">免打扰时段</string>
+    <string name="task_timing_quiet_help">仅限计划执行</string>
+    <string name="task_timing_from">开始时间</string>
+    <string name="task_timing_until">结束时间</string>
+    <string name="task_timing_delay">错过计划时</string>
+    <string name="task_timing_window">限时补跑一次</string>
+    <string name="task_timing_skip">跳过</string>
+    <string name="task_timing_always">不限时补跑一次</string>
+    <string name="task_timing_minutes">补跑时限（分钟）</string>
+    <string name="task_timing_tolerance">允许 2 分钟系统延迟</string>
+    <string name="task_timing_invalid_window">补跑时限须在 5 至 1440 分钟之间。</string>
+    <string name="task_timing_invalid_range">开始与结束时间不能相同。</string>
+    <string name="task_timing_no_slot">免打扰时段外没有可用的执行时间。</string>
+    <string name="task_timing_quiet_skipped">免打扰时段内已跳过</string>
+    <string name="task_timing_late_skipped">已错过执行时间，未补跑</string>
+    <string name="task_timing_quiet_label">免打扰 · %1$s 至 %2$s</string>
+    <string name="task_timing_window_label">%1$d 分钟内补跑一次</string>
 </resources>

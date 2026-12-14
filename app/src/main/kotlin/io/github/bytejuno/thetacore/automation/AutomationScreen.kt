@@ -28,6 +28,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
 import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
 import io.github.bytejuno.thetacore.settings.SettingsHintText
+import io.github.bytejuno.thetacore.settings.SettingsSwitchRow
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
@@ -199,7 +200,12 @@ internal fun AutomationEditor(
     var loaded by remember { mutableStateOf(false) }
     var invalid by remember { mutableStateOf(false) }
     var loadFailed by remember { mutableStateOf(false) }
-    var showTimePicker by remember { mutableStateOf(false) }
+    var timeField by remember { mutableStateOf<Int?>(null) }
+    var quietEnabled by rememberSaveable { mutableStateOf(task?.schedule?.quiet != null) }
+    var quietStart by rememberSaveable { mutableStateOf(task?.schedule?.quiet?.start?.toString() ?: QUIET_START) }
+    var quietEnd by rememberSaveable { mutableStateOf(task?.schedule?.quiet?.end?.toString() ?: QUIET_END) }
+    var policy by rememberSaveable { mutableStateOf(task?.schedule?.latePolicy() ?: LatePolicy.WINDOW) }
+    var window by rememberSaveable { mutableStateOf((task?.schedule?.catchUpMinutes?.takeIf { it > 0 } ?: DEFAULT_CATCH_UP_MINUTES).toString()) }
     var showDatePicker by remember { mutableStateOf(false) }
     var dstExpanded by rememberSaveable { mutableStateOf(false) }
     val dstSource = remember { MutableInteractionSource() }
@@ -228,8 +234,15 @@ internal fun AutomationEditor(
         }
         base
     }
-    val schedule = remember(kind, zone, time, date, weekdays, interval, cron) {
-        scheduleFromFields(kind, zone, time, date, weekdays, interval, cron)
+    val quiet = quietEnabled && kind != ScheduleKind.ONCE.name
+    val catchUp = when (policy) {
+        LatePolicy.WINDOW -> window.toIntOrNull()?.takeIf { it in MIN_CATCH_UP_MINUTES..MAX_CATCH_UP_MINUTES } ?: -1
+        LatePolicy.SKIP -> 0
+        LatePolicy.UNLIMITED -> null
+    }
+    val schedule = remember(kind, zone, time, date, weekdays, interval, cron, quiet, quietStart, quietEnd, catchUp) {
+        scheduleFromFields(kind, zone, time, date, weekdays, interval, cron,
+            quietStart.takeIf { quiet }, quietEnd.takeIf { quiet }, catchUp)
     }
     val previews = remember(schedule) { schedule?.preview().orEmpty() }
     val nextPreview = previews.firstOrNull()
@@ -258,7 +271,7 @@ internal fun AutomationEditor(
                             singleLine = true, enabled = !busy, label = { Text(strings.get(R.string.task_center_minutes)) })
                         SettingsHintText(strings.get(R.string.task_center_interval_hint, MIN_INTERVAL_MINUTES, MAX_INTERVAL_MINUTES))
                     }
-                    else -> AutomationSelector(strings.get(R.string.automation_pick_time), time, !busy) { showTimePicker = true }
+                    else -> AutomationSelector(strings.get(R.string.automation_pick_time), time, !busy) { timeField = R.string.automation_pick_time }
                 }
                 if (kind == ScheduleKind.ONCE.name) {
                     AutomationSelector(strings.get(R.string.automation_pick_date), date, !busy) { showDatePicker = true }
@@ -289,10 +302,30 @@ internal fun AutomationEditor(
             }
         }
         SettingsCard {
+            if (kind != ScheduleKind.ONCE.name) SettingsSwitchRow(strings.get(R.string.task_timing_quiet), quiet,
+                { quietEnabled = it }, subtitle = strings.get(R.string.task_timing_quiet_help), enabled = !busy)
+            Column(Modifier.fillMaxWidth().padding(horizontal = tokens.pageInset, vertical = 8.dp)) {
+                if (quiet) {
+                    AutomationSelector(strings.get(R.string.task_timing_from), quietStart, !busy) { timeField = R.string.task_timing_from }
+                    AutomationSelector(strings.get(R.string.task_timing_until), quietEnd, !busy) { timeField = R.string.task_timing_until }
+                }
+                AutomationChoice(strings.get(R.string.task_timing_delay), policy.name,
+                    LatePolicy.entries.map { it.name to strings.get(it.label) }, !busy) { policy = LatePolicy.valueOf(it) }
+                if (policy == LatePolicy.WINDOW) {
+                    ThetaTextField(window, { window = it }, Modifier.fillMaxWidth().testTag(AutomationUiKeys.WINDOW),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true,
+                        enabled = !busy, label = { Text(strings.get(R.string.task_timing_minutes)) })
+                } else if (policy == LatePolicy.SKIP) SettingsHintText(strings.get(R.string.task_timing_tolerance))
+            }
+        }
+        SettingsCard {
             Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     if (nextPreview != null) strings.get(R.string.automation_next_preview, nextPreview)
                     else strings.get(when {
+                        catchUp == -1 -> R.string.task_timing_invalid_window
+                        quiet && quietStart == quietEnd -> R.string.task_timing_invalid_range
+                        quiet && schedule != null -> R.string.task_timing_no_slot
                         kind == ScheduleKind.CRON.name && runCatching { ZoneId.of(zone.trim()) }.isSuccess -> R.string.task_center_invalid_cron
                         kind == ScheduleKind.INTERVAL.name && interval.toIntOrNull() !in MIN_INTERVAL_MINUTES..MAX_INTERVAL_MINUTES -> R.string.task_center_invalid_interval
                         kind == ScheduleKind.WEEKLY.name && weekdays.isEmpty() -> R.string.task_center_invalid_days
@@ -398,19 +431,28 @@ internal fun AutomationEditor(
             ChatChoiceRow(entry.second, persona == entry.first, !busy) { persona = entry.first; personaSheet = false }
         }
     }
-    if (showTimePicker) {
-        val (initHour, initMinute) = parseHourMinute(time)
+    timeField?.let { field ->
+        val (initHour, initMinute) = parseHourMinute(when (field) {
+            R.string.task_timing_from -> quietStart
+            R.string.task_timing_until -> quietEnd
+            else -> time
+        })
         val pickerState = rememberTimePickerState(initialHour = initHour, initialMinute = initMinute, is24Hour = true)
         ThetaDialog(
-            title = strings.get(R.string.automation_pick_time),
-            onDismissRequest = { showTimePicker = false },
+            title = strings.get(field),
+            onDismissRequest = { timeField = null },
             confirmLabel = strings.get(R.string.web_confirm),
             onConfirm = {
-                time = formatHourMinute(pickerState.hour, pickerState.minute)
-                showTimePicker = false
+                val value = formatHourMinute(pickerState.hour, pickerState.minute)
+                when (field) {
+                    R.string.task_timing_from -> quietStart = value
+                    R.string.task_timing_until -> quietEnd = value
+                    else -> time = value
+                }
+                timeField = null
             },
             dismissLabel = strings.get(R.string.cancel),
-            onDismiss = { showTimePicker = false },
+            onDismiss = { timeField = null },
         ) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (tokens.hyper) TimeInput(state = pickerState) else TimePicker(state = pickerState)

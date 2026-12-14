@@ -46,10 +46,29 @@ class TaskScheduleTest {
         assertEquals("2026-11-02T06:30:00Z", autumn.following("2026-11-01T05:30:00Z"))
     }
 
+    @Test fun quietTimesRespectSavedZoneAndBothDaytimeAndOvernightBoundaries() {
+        fun quiet(start: String, end: String) = QuietHours(java.time.LocalTime.parse(start), java.time.LocalTime.parse(end))
+        val overnight = quiet("23:00", "07:30")
+        val daytime = quiet("12:00", "13:00")
+        val china = cron("*/15 * * * *", "Asia/Shanghai").copy(quiet = overnight)
+        assertEquals("2026-12-14T23:30:00Z", china.following("2026-12-14T14:45:00Z"))
+        assertEquals("2026-12-14T13:00:00Z", cron("* * * * *").copy(quiet = daytime).following("2026-12-14T11:59:00Z"))
+        assertNull(cron("0 12 * * *").copy(quiet = daytime).following("2026-12-14T11:55:00Z"))
+        assertNull(TaskSchedule(ScheduleKind.DAILY, "UTC", "12:10", quiet = daytime).next(Instant.EPOCH))
+        val interval = TaskSchedule(ScheduleKind.INTERVAL, "UTC", "12:00", intervalMinutes = 45, quiet = overnight)
+        assertEquals("2026-12-15T07:40:00Z", interval.following("2026-12-14T22:40:00Z"))
+        assertNull(scheduleFromFields("DAILY", "UTC", "12:00", "", listOf(1), "", "", "10:00", "10:00"))
+        assertNull(china.skipReason(0, 0))
+        assertNull(china.copy(quiet = null, catchUpMinutes = 5).skipReason(0, 300000))
+        assertNull(china.copy(quiet = null, catchUpMinutes = 0).skipReason(0, 120000))
+        assertNull(china.copy(quiet = null).skipReason(0, 999999999))
+    }
+
     @Test fun allNewSchedulesRoundTripAlongsideSingleWeekdays() = runBlocking {
         val schedules = listOf(TaskSchedule(ScheduleKind.WEEKLY, "UTC", "09:00", weekday = 2),
             TaskSchedule(ScheduleKind.WEEKLY, "UTC", "10:00", weekday = 4, weekdays = setOf(4, 6)),
-            TaskSchedule(ScheduleKind.INTERVAL, "UTC", "00:00", intervalMinutes = MAX_INTERVAL_MINUTES), cron("10 8 1 * *"))
+            TaskSchedule(ScheduleKind.INTERVAL, "UTC", "00:00", intervalMinutes = MAX_INTERVAL_MINUTES, catchUpMinutes = 0),
+            cron("10 8 1 * *").copy(quiet = QuietHours(java.time.LocalTime.of(22, 0), java.time.LocalTime.of(6, 12)), catchUpMinutes = 180))
         val book = TaskBook(schedules.map { ScheduledTask(name = "run", prompt = "read", model = ModelRef("local", "model"), schedule = it) })
         val bytes = ByteArrayOutputStream()
         TaskBookSerializer.writeTo(book, bytes)

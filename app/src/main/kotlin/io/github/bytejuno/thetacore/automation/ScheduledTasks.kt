@@ -86,8 +86,17 @@ internal class ScheduledTasks(
         // A valid occurrence colliding with another claim remains owned by WorkManager.
         // Result.retry keeps it live now, rather than reviving a stranded request on cold start.
         if (task.activeToken != null) return@withLock TaskClaim.Retry
-        val next = if (trial) task.nextAt else task.schedule.next(Instant.ofEpochMilli(now()))?.toEpochMilli()
-        val claimed = task.copy(runs = task.completedRuns(), activeToken = token, lastToken = token, lastAt = now(), status = ScheduledStatus.RUNNING,
+        val started = now()
+        val next = if (trial) task.nextAt else task.schedule.next(Instant.ofEpochMilli(started))?.toEpochMilli()
+        val skip = if (trial) null else task.schedule.skipReason(requireNotNull(task.nextAt), started)
+        if (skip != null) {
+            val skipped = task.copy(runs = task.completedRuns(), status = skip, lastAt = started, lastToken = token,
+                enabled = next != null, nextAt = next, sessionId = null, summary = "").recordResult(null)
+            store.update { b -> b.copy(tasks = b.tasks.map { if (it.id == id) skipped else it }) }
+            if (skipped.enabled) schedule(skipped)
+            return@withLock TaskClaim.Ignored
+        }
+        val claimed = task.copy(runs = task.completedRuns(), activeToken = token, lastToken = token, lastAt = started, status = ScheduledStatus.RUNNING,
             summary = "", sessionId = null, nextAt = next, pendingTrial = task.pendingTrial.takeUnless { trial }, enabled = task.enabled && (trial || next != null))
         store.update { b -> b.copy(tasks = b.tasks.map { if (it.id == id) claimed else it }) }
         TaskClaim.Accepted(claimed, task.lastAt?.let { ScheduledOutcome(task.status, task.summary) })

@@ -36,6 +36,8 @@ internal fun scheduledStatusLabel(status: ScheduledStatus): Int = when (status) 
     ScheduledStatus.FAILED -> R.string.automation_failed
     ScheduledStatus.SAFE_MODE -> R.string.automation_safe_mode
     ScheduledStatus.BUSY -> R.string.automation_busy
+    ScheduledStatus.QUIET -> R.string.task_timing_quiet_skipped
+    ScheduledStatus.MISSED -> R.string.task_timing_late_skipped
     ScheduledStatus.INTERRUPTED -> R.string.automation_interrupted
 }
 

@@ -10,7 +10,7 @@ internal const val MIN_INTERVAL_MINUTES = 5
 internal const val MAX_INTERVAL_MINUTES = 7 * 24 * 60
 
 /** Numeric five-field cron. Search matching calendar dates, never each elapsed minute. */
-internal class CronSchedule(expression: String) {
+internal class CronSchedule(expression: String, quiet: QuietHours? = null) {
     private val fields = expression.also { require(it.length <= MAX_CRON_LENGTH) }
         .trim().split(Regex("""\s+""")).also { require(it.size == 5) }
     private val minutes = values(fields[0], 0..59)
@@ -18,6 +18,9 @@ internal class CronSchedule(expression: String) {
     private val dates = values(fields[2], 1..31)
     private val months = values(fields[3], 1..12)
     private val weekdays = values(fields[4], 0..7).map { it % 7 }.toSet()
+    private val allowed = hours.associateWith { hour ->
+        minutes.filter { quiet == null || java.time.LocalTime.of(hour, it) !in quiet }
+    }.filterValues { it.isNotEmpty() }
 
     private fun values(text: String, range: IntRange): Set<Int> {
         fun number(raw: String, allowed: IntRange): Int {
@@ -47,15 +50,16 @@ internal class CronSchedule(expression: String) {
     }
 
     fun next(after: Instant, zone: ZoneId): Instant? {
+        if (allowed.isEmpty()) return null
         val local = after.atZone(zone)
         val start = local.toLocalDate()
         // Eight years covers the leap-day gap across a non-leap century such as 2100.
         val last = start.plusYears(8)
         var day = start
         while (!day.isAfter(last)) {
-            if (matches(day)) for (hour in hours) {
+            if (matches(day)) for ((hour, available) in allowed) {
                 if (day == start && hour < local.hour) continue
-                for (minute in minutes) {
+                for (minute in available) {
                     if (day == start && hour == local.hour && minute <= local.minute) continue
                     val wall = day.atTime(hour, minute)
                     // Skip gaps and choose the first offset of a repeated wall-clock minute.

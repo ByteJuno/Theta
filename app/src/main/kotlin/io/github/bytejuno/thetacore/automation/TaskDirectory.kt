@@ -46,6 +46,7 @@ internal fun ScheduledTask.shortStatus() = when {
     activeToken != null -> R.string.automation_running
     pendingTrial != null -> R.string.task_center_pending
     needsReview -> status.runLabel()
+    status == ScheduledStatus.MISSED || status == ScheduledStatus.QUIET -> R.string.task_center_skipped
     status == ScheduledStatus.COMPLETE && schedule.kind == ScheduleKind.ONCE && !enabled -> R.string.automation_complete
     !enabled -> R.string.task_center_paused
     status == ScheduledStatus.BUSY -> R.string.task_center_skipped

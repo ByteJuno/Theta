@@ -289,4 +289,52 @@ class ScheduledTasksTest {
         assertTrue(TaskDelivery.REVIEW.shouldNotify(previous, same.copy(status = ScheduledStatus.INTERRUPTED)))
         assertFalse(TaskDelivery.SILENT.shouldNotify(null, same.copy(status = ScheduledStatus.ATTENTION)))
     }
+
+    @Test fun lateOccurrenceAdvancesOnlyOnceWithoutAdmittingAModelOrLosingPendingTrial() = runBlocking {
+        for (duringQuietHours in listOf(false, true)) {
+            val store = ScheduledTaskStore(Files.createTempDirectory("task-late").toFile())
+            val scheduler = Scheduler()
+            var clock = Instant.parse("2026-12-14T08:00:00Z").toEpochMilli()
+            val runtime = ScheduledTasks(store, scheduler) { clock }
+            val quiet = QuietHours(java.time.LocalTime.of(23, 0), java.time.LocalTime.of(7, 30))
+            val old = task().copy(schedule = TaskSchedule(ScheduleKind.DAILY, "UTC", "09:00", quiet = quiet, catchUpMinutes = 5),
+                status = ScheduledStatus.COMPLETE, lastAt = 800, summary = "old", sessionId = "old-session")
+            runtime.initialize()
+            runtime.save(old)
+            val (saved, scheduled) = scheduler.queued.last()
+            runtime.trial(saved.id)
+            val trial = scheduler.queued.last().second
+            clock = if (duringQuietHours) Instant.parse("2026-12-14T23:30:00Z").toEpochMilli() else saved.nextAt!! + 300001L
+            assertEquals(TaskClaim.Ignored, runtime.claim(saved.id, saved.revision, scheduled, false))
+            assertEquals(TaskClaim.Ignored, runtime.claim(saved.id, saved.revision, scheduled, false))
+            val skipped = store.read().tasks.single()
+            assertEquals(if (duringQuietHours) ScheduledStatus.QUIET else ScheduledStatus.MISSED, skipped.status)
+            assertNull(skipped.sessionId)
+            assertNull(skipped.activeToken)
+            assertEquals(listOf(null, "old-session"), skipped.runs.map { it.sessionId })
+            assertEquals(Instant.parse("2026-12-15T09:00:00Z").toEpochMilli(), skipped.nextAt)
+            assertEquals(3, scheduler.queued.size)
+            assertTrue(runtime.claim(saved.id, saved.revision, trial, true) is TaskClaim.Accepted)
+            runtime.finish(saved.id, trial, ScheduledOutcome(ScheduledStatus.COMPLETE))
+            assertEquals(skipped.nextAt, store.read().tasks.single().nextAt)
+        }
+    }
+
+    @Test fun lateOneTimeScheduleDoesNotResurrectOnColdStart() = runBlocking {
+        val store = ScheduledTaskStore(Files.createTempDirectory("task-missed").toFile())
+        val scheduler = Scheduler()
+        var clock = Instant.parse("2026-12-14T08:00:00Z").toEpochMilli()
+        val runtime = ScheduledTasks(store, scheduler) { clock }
+        runtime.initialize()
+        runtime.save(task().copy(schedule = TaskSchedule(ScheduleKind.ONCE, "UTC", "09:00", "2026-12-14", catchUpMinutes = 0)))
+        val (saved, token) = scheduler.queued.single()
+        clock = saved.nextAt!! + 120001L
+        assertEquals(TaskClaim.Ignored, runtime.claim(saved.id, saved.revision, token, false))
+        val skipped = store.read().tasks.single()
+        assertFalse(skipped.enabled)
+        assertNull(skipped.nextAt)
+        assertEquals(ScheduledStatus.MISSED, skipped.runs.single().status)
+        ScheduledTasks(store, scheduler) { clock }.initialize()
+        assertEquals(1, scheduler.queued.size)
+    }
 }

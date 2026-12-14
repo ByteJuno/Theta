@@ -43,13 +43,17 @@ internal fun TaskSchedule.preview(now: Instant = Instant.now()): List<String> =
     generateSequence(next(now)) { next(it) }.take(3).map { formattedInstant(it.toEpochMilli(), zone) }.toList()
 
 internal fun scheduleFromFields(kindName: String, zone: String, time: String, date: String,
-    weekdays: List<Int>, interval: String, cron: String): TaskSchedule? = runCatching {
+    weekdays: List<Int>, interval: String, cron: String, quietStart: String? = null, quietEnd: String? = null,
+    catchUpMinutes: Int? = null): TaskSchedule? = runCatching {
     val kind = ScheduleKind.valueOf(kindName)
     val days = if (kind == ScheduleKind.WEEKLY) weekdays.sorted() else listOf(1)
     TaskSchedule(kind, zone.trim(), LocalTime.parse(time.trim()).toString(), date.trim(),
         weekday = days.first(), weekdays = days.toSet(),
         intervalMinutes = if (kind == ScheduleKind.INTERVAL) interval.toInt() else 60,
-        cron = if (kind == ScheduleKind.CRON) cron.trim() else WEEKDAY_CRON)
+        cron = if (kind == ScheduleKind.CRON) cron.trim() else WEEKDAY_CRON,
+        quiet = if (kind == ScheduleKind.ONCE || quietStart == null) null else
+            QuietHours(LocalTime.parse(quietStart), LocalTime.parse(requireNotNull(quietEnd))),
+        catchUpMinutes = catchUpMinutes)
 }.getOrNull()
 
 internal object AutomationUiKeys {
@@ -57,6 +61,7 @@ internal object AutomationUiKeys {
     const val PROMPT = "automation-prompt"
     const val CRON = "automation-cron"
     const val INTERVAL = "automation-interval"
+    const val WINDOW = "automation-window"
     const val SAVE = "automation-save"
 }
 

@@ -60,4 +60,21 @@
     <string name="task_center_delivery_diff_hint">Notify on the first result, then only if the status or saved summary changes.</string>
     <string name="task_center_delivery_review_hint">Notify only for failures, interruptions, safe mode or results that need review.</string>
     <string name="task_center_delivery_silent_hint">Results stay in run history. Android still shows an active task while it runs.</string>
+    <string name="task_timing_quiet">Quiet hours</string>
+    <string name="task_timing_quiet_help">Scheduled runs only</string>
+    <string name="task_timing_from">Start</string>
+    <string name="task_timing_until">End</string>
+    <string name="task_timing_delay">Late runs</string>
+    <string name="task_timing_window">Catch up within a limit</string>
+    <string name="task_timing_skip">Skip</string>
+    <string name="task_timing_always">Catch up once</string>
+    <string name="task_timing_minutes">Time limit in minutes</string>
+    <string name="task_timing_tolerance">Grace period of 2 minutes</string>
+    <string name="task_timing_invalid_window">Enter a limit of 5–1440 minutes.</string>
+    <string name="task_timing_invalid_range">Start and end must be different.</string>
+    <string name="task_timing_no_slot">No matching time outside quiet hours.</string>
+    <string name="task_timing_quiet_skipped">Skipped during quiet hours</string>
+    <string name="task_timing_late_skipped">Skipped after the time limit</string>
+    <string name="task_timing_quiet_label">Quiet hours · %1$s – %2$s</string>
+    <string name="task_timing_window_label">Catch up once within %1$d min</string>
 </resources>

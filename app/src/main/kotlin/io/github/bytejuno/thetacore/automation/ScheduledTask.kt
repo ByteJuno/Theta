@@ -5,7 +5,7 @@ import java.time.*
 import java.util.UUID
 
 internal enum class ScheduleKind { ONCE, DAILY, WEEKLY, INTERVAL, CRON }
-internal enum class ScheduledStatus { READY, RUNNING, COMPLETE, ATTENTION, FAILED, SAFE_MODE, BUSY, INTERRUPTED }
+internal enum class ScheduledStatus { READY, RUNNING, COMPLETE, ATTENTION, FAILED, SAFE_MODE, BUSY, INTERRUPTED, QUIET, MISSED }
 
 /** A named zone is part of the definition, so travel cannot silently change a task's time. */
 internal data class TaskSchedule(
@@ -17,27 +17,41 @@ internal data class TaskSchedule(
     val weekdays: Set<Int> = setOf(weekday),
     val intervalMinutes: Int = 60,
     val cron: String = WEEKDAY_CRON,
+    val quiet: QuietHours? = null,
+    val catchUpMinutes: Int? = null,
 ) {
-    private val calendar = if (kind == ScheduleKind.CRON) CronSchedule(cron) else null
+    private val calendar = if (kind == ScheduleKind.CRON) CronSchedule(cron, quiet) else null
     init {
         ZoneId.of(zone); LocalTime.parse(time)
         require(weekday in weekdays && weekdays.all { it in 1..7 })
         require(intervalMinutes in MIN_INTERVAL_MINUTES..MAX_INTERVAL_MINUTES)
         require(cron.length <= MAX_CRON_LENGTH)
+        require(catchUpMinutes == null || catchUpMinutes == 0 || catchUpMinutes in MIN_CATCH_UP_MINUTES..MAX_CATCH_UP_MINUTES)
+        require(kind != ScheduleKind.ONCE || quiet == null)
         if (kind == ScheduleKind.ONCE) LocalDate.parse(requireNotNull(date))
     }
     fun next(after: Instant): Instant? {
         val zoneId = ZoneId.of(zone)
         if (calendar != null) return calendar.next(after, zoneId)
-        if (kind == ScheduleKind.INTERVAL) return after.plusSeconds(60L * intervalMinutes)
+        if (kind == ScheduleKind.INTERVAL) {
+            // Keep the interval grid. At most 1440 distinct local minutes exist in a day.
+            var candidate = after
+            repeat(1440) {
+                candidate = candidate.plusSeconds(60L * intervalMinutes)
+                if (quiet == null || candidate.atZone(zoneId).toLocalTime() !in quiet) return candidate
+            }
+            return null
+        }
         val localTime = LocalTime.parse(time)
         if (kind == ScheduleKind.ONCE) return LocalDate.parse(date).atTime(localTime).atZone(zoneId).toInstant()
             .takeIf { it > after }
         val today = after.atZone(zoneId).toLocalDate()
+        if (quiet != null && localTime in quiet) return null
         // atZone advances DST gaps and chooses the first offset in an overlap: once per date.
-        return (0..7).asSequence().map { today.plusDays(it.toLong()) }
+        return (0..14).asSequence().map { today.plusDays(it.toLong()) }
             .filter { kind != ScheduleKind.WEEKLY || it.dayOfWeek.value in weekdays }
-            .map { it.atTime(localTime).atZone(zoneId).toInstant() }.first { it > after }
+            .map { it.atTime(localTime).atZone(zoneId) }
+            .filter { quiet == null || it.toLocalTime() !in quiet }.map { it.toInstant() }.firstOrNull { it > after }
     }
 }
 

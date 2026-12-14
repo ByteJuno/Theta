@@ -53,7 +53,10 @@ internal object TaskBookSerializer : Serializer<TaskBook> {
                 ScheduledTask(text("id"), text("revision"), text("name"), text("prompt"),
                     TaskSchedule(ScheduleKind.valueOf(text("kind")), text("zone"), text("time"), optional("date"), text("weekday").toInt(),
                         weekdays = o["weekdays"]?.jsonArray?.map { it.jsonPrimitive.int }?.toSet() ?: setOf(text("weekday").toInt()),
-                        intervalMinutes = optional("interval")?.toInt() ?: 60, cron = optional("cron") ?: WEEKDAY_CRON),
+                        intervalMinutes = optional("interval")?.toInt() ?: 60, cron = optional("cron") ?: WEEKDAY_CRON,
+                        quiet = optional("quietStart")?.let {
+                            QuietHours(java.time.LocalTime.parse(it), java.time.LocalTime.parse(text("quietEnd")))
+                        }, catchUpMinutes = optional("catchUp")?.toInt()),
                     ModelRef(text("provider"), text("model")), optional("persona"),
                     o.getValue("enabled").jsonPrimitive.boolean, optional("nextAt")?.toLong(), optional("lastAt")?.toLong(),
                     ScheduledStatus.valueOf(text("status")), text("summary"), optional("session"), optional("active"), optional("lastToken"), optional("trial"),
@@ -95,6 +98,8 @@ internal object TaskBookSerializer : Serializer<TaskBook> {
                 if (task.schedule.weekdays.size > 1) putJsonArray("weekdays") { task.schedule.weekdays.sorted().forEach { add(it) } }
                 if (task.schedule.intervalMinutes != 60) put("interval", task.schedule.intervalMinutes)
                 if (task.schedule.cron != WEEKDAY_CRON) put("cron", task.schedule.cron)
+                task.schedule.quiet?.let { put("quietStart", it.start.toString()); put("quietEnd", it.end.toString()) }
+                task.schedule.catchUpMinutes?.let { put("catchUp", it) }
                 put("provider", task.model.providerId); put("model", task.model.modelId); put("persona", task.personaId)
                 put("enabled", task.enabled); put("nextAt", task.nextAt); put("lastAt", task.lastAt)
                 put("status", task.status.name); put("summary", task.summary); put("session", task.sessionId)

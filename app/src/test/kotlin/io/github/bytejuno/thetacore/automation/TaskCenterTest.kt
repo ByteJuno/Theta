@@ -238,6 +238,32 @@ class TaskCenterTest {
         }
     }
 
+    @Test fun editingAnExistingSchedulePreservesItsLatePolicyUntilChanged() {
+        val choices = AutomationChoices(ProviderCatalog(listOf(ConfiguredProvider(
+            ProviderConnection("local", "本地", "https://example.invalid/v1"), listOf(EnabledModel("Atlas")))),
+            ModelBindings(ModelRef("local", "Atlas"))), emptyList())
+        var saved: ScheduledTask? = null
+        val source = task(2)
+        render(content = { AutomationEditor({ choices }, source, false, null, {}, { saved = it }) }) {
+            rule.onNodeWithText("不限时补跑一次").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText("免打扰时段").performScrollTo().performClick()
+            rule.onNodeWithText("23:00").assertExists()
+            rule.onNodeWithText("07:30").assertExists()
+            rule.onNodeWithText("错过计划时").performScrollTo().performClick()
+            rule.onNodeWithText("限时补跑一次").performClick()
+            val field = rule.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag(AutomationUiKeys.WINDOW)))
+            field.performScrollTo().performTextReplacement("4")
+            rule.onNodeWithTag(AutomationUiKeys.SAVE).performScrollTo().assertIsNotEnabled()
+            field.performScrollTo().performTextReplacement("60")
+            rule.onNodeWithText("免打扰时段").performScrollTo()
+            capture("tasks-timing.png")
+            rule.onNodeWithTag(AutomationUiKeys.SAVE).performScrollTo().performClick()
+            assertEquals(60, saved?.schedule?.catchUpMinutes)
+            assertEquals("23:00", saved?.schedule?.quiet?.start?.toString())
+            assertEquals("07:30", saved?.schedule?.quiet?.end?.toString())
+        }
+    }
+
     @Test fun editorValidatesScheduleAndSavesThePreviewedRule() {
         val choices = AutomationChoices(ProviderCatalog(listOf(ConfiguredProvider(
             ProviderConnection("local", "本地", "https://example.invalid/v1"), listOf(EnabledModel("Atlas")))),

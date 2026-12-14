@@ -17,6 +17,13 @@ admission rules and settings components in both Miuix and Material 3.
   start. Numeric five-field Cron supports lists, steps, ranges and Sunday 0 or 7.
   Cron skips missing minutes and runs a repeated local minute once. Android may
   delay scheduled work. A test run leaves the next scheduled time unchanged.
+- Optional quiet hours use the saved time zone and may cross midnight. Both
+  previews and worker admission observe them for recurring tasks. Manual tests
+  and one-time dates are exempt. A delayed work item can be skipped, caught up
+  once within 5 to 1440 minutes, or caught up once without a limit. New tasks
+  default to 180 minutes. Older definitions retain their unlimited policy.
+  Skip mode tolerates two minutes of scheduler jitter. A missed occurrence is
+  recorded without starting a model or creating a session.
 - The timeline distinguishes tests from scheduled runs. Each row links to its own
   session where available. Up to 50 results per task share the existing 2 MB
   file limit. Older rows are trimmed first. History contains a short preview,
@@ -27,9 +34,10 @@ admission rules and settings components in both Miuix and Material 3.
   summaries, limited to 2000 characters. Foreground stop actions stay available.
 - Older builds cannot read Cron or interval schedule kinds. They can also drop
   secondary weekdays. Keep a backup made before upgrading when testing locally.
-- The Android 13 emulator exercised real WorkManager dispatch against a local
-  fixture. Vendor power management, real model output, quiet hours, missed-run
-  preferences and Eta's task notebook remain outside this verification.
+- The Android 13 emulator exercised WorkManager dispatch against a local fixture
+  and restored an edited quiet period and delay limit after a cold restart.
+  Vendor power management, real model output and Eta's task notebook remain
+  outside this verification.
 
 ## Generated images, 2026-12-15
 

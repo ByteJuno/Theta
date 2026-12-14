@@ -217,6 +217,15 @@ private fun TaskDetails(task: ScheduledTask, busy: Boolean, controls: TaskContro
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(task.name, style = MaterialTheme.typography.titleLarge)
                 Text(task.schedule.label(strings), color = colors.onSurfaceVariant)
+                task.schedule.quiet?.let {
+                    Text(strings.get(R.string.task_timing_quiet_label, it.start, it.end),
+                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
+                val delayRule = task.schedule.catchUpMinutes?.takeIf { it > 0 }?.let {
+                    strings.get(R.string.task_timing_window_label, it)
+                } ?: strings.get(task.schedule.latePolicy().label)
+                Text(strings.get(R.string.task_center_run_info, strings.get(R.string.task_timing_delay), delayRule),
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 if (task.enabled) task.nextAt?.let { Text(strings.get(R.string.automation_next, formattedInstant(it, task.schedule.zone))) }
                 if (expired) Text(strings.get(R.string.task_center_expired), color = colors.error)
                 Text(task.model.modelId, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
