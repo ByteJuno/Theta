@@ -2,6 +2,8 @@ package io.github.bytejuno.thetacore.settings
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.Dp
@@ -43,7 +45,10 @@ internal fun MiuixSettingsCard(content: @Composable ColumnScope.() -> Unit) {
                 color = if (colors.surface.luminance() < .5f) colors.surfaceContainerLow else colors.surfaceContainerLowest,
                 contentColor = colors.onSurface,
             ),
-            content = content,
+            content = {
+                // Miuix and Material use distinct content color locals.
+                CompositionLocalProvider(LocalContentColor provides colors.onSurface) { content() }
+            },
         )
     }
 }

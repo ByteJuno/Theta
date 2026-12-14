@@ -39,28 +39,24 @@ internal fun parseDateUtcMillis(raw: String): Long? =
 internal fun formatDateFromUtcMillis(millis: Long): String =
     Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate().toString()
 
-internal fun previewNextRunLabel(
-    kindName: String,
-    zone: String,
-    time: String,
-    date: String,
-    weekday: Int,
-    now: Instant = Instant.now(),
-): String? = runCatching {
-    val schedule = TaskSchedule(
-        kind = ScheduleKind.valueOf(kindName),
-        zone = zone.trim(),
-        time = LocalTime.parse(time.trim()).toString(),
-        date = date.trim(),
-        weekday = weekday,
-    )
-    val next = schedule.next(now) ?: return null
-    formattedInstant(next.toEpochMilli(), schedule.zone)
+internal fun TaskSchedule.preview(now: Instant = Instant.now()): List<String> =
+    generateSequence(next(now)) { next(it) }.take(3).map { formattedInstant(it.toEpochMilli(), zone) }.toList()
+
+internal fun scheduleFromFields(kindName: String, zone: String, time: String, date: String,
+    weekdays: List<Int>, interval: String, cron: String): TaskSchedule? = runCatching {
+    val kind = ScheduleKind.valueOf(kindName)
+    val days = if (kind == ScheduleKind.WEEKLY) weekdays.sorted() else listOf(1)
+    TaskSchedule(kind, zone.trim(), LocalTime.parse(time.trim()).toString(), date.trim(),
+        weekday = days.first(), weekdays = days.toSet(),
+        intervalMinutes = if (kind == ScheduleKind.INTERVAL) interval.toInt() else 60,
+        cron = if (kind == ScheduleKind.CRON) cron.trim() else WEEKDAY_CRON)
 }.getOrNull()
 
 internal object AutomationUiKeys {
     const val NAME = "automation-name"
     const val PROMPT = "automation-prompt"
+    const val CRON = "automation-cron"
+    const val INTERVAL = "automation-interval"
     const val SAVE = "automation-save"
 }
 

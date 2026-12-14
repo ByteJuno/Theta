@@ -1,0 +1,278 @@
+package io.github.bytejuno.thetacore.automation
+
+import android.app.Application
+import android.graphics.Bitmap
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.unit.Density
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.provider.*
+import io.github.bytejuno.thetacore.ui.theme.ThetaTheme
+import io.github.bytejuno.thetacore.ui.theme.UiStyle
+import io.github.bytejuno.thetacore.ui.theme.themePreferenceStore
+import kotlinx.coroutines.runBlocking
+import java.io.File
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [33], qualifiers = "zh-w360dp-h760dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class TaskCenterTest {
+    @get:Rule val rule = createEmptyComposeRule()
+    private fun task(i: Int) = ScheduledTask(
+        name = when (i) { 0 -> "早间简报"; 1 -> "项目进度汇总"; 2 -> "每周计划"; else -> "阅读笔记 $i" },
+        prompt = if (i == 1) "整理工作区本周的交付清单" else "汇总本周的阅读笔记",
+        schedule = TaskSchedule(if (i == 2) ScheduleKind.WEEKLY else ScheduleKind.DAILY, "Asia/Shanghai", "09:00"),
+        model = ModelRef("local", if (i == 1) "Aurora" else "Atlas"), enabled = i != 1 && i != 99,
+        nextAt = 1797296400000L + i * 86400000L, lastAt = if (i == 1) 1797206400000L else null,
+        status = if (i == 1) ScheduledStatus.FAILED else ScheduledStatus.READY,
+        summary = if (i == 1) "模型暂时不可用，请重新选择。" else "", sessionId = if (i == 1) "source" else null,
+        activeToken = if (i == 0) "active" else null,
+    )
+    private var result: String? = null
+    private var opened: TaskPreset? = null
+    private var edited: String? = null
+    private var toggled: Pair<String, Boolean>? = null
+    private val controls = TaskControls({ opened = it }, { edited = it.id }, { t, on -> toggled = t.id to on },
+        { fail("unexpected trial") }, { fail("unexpected deletion") }, { result = it })
+
+    private fun render(scale: Float = 1f, dark: Boolean = false, content: @Composable () -> Unit, style: UiStyle = UiStyle.HYPER,
+        verify: (ComponentActivity) -> Unit) {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            runBlocking { themePreferenceStore(activity).setUiStyle(style) }
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
+                    ThetaTheme(systemDark = dark) { content() }
+                }
+            } })
+            rule.waitForIdle()
+            verify(activity)
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    private fun capture(name: String) {
+        val root = System.getenv("THETA_UI_EVIDENCE") ?: return
+        File(root, name).outputStream().use {
+            check(rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+        }
+    }
+
+    @Test fun orderPrioritizesRunningThenReviewThenUpcomingAndSearchMatchesEveryTerm() {
+        val tasks = List(100, ::task).reversed()
+        assertEquals(listOf(0, 1, 2, 3), tasks.directory(TaskScope.ALL, "").take(4).map { 99 - tasks.indexOf(it) })
+        assertEquals(listOf("项目进度汇总"), tasks.directory(TaskScope.REVIEW, "交付 auROra 不可用").map { it.name })
+        assertEquals(98, tasks.directory(TaskScope.ACTIVE, "").size)
+        assertEquals(2, tasks.directory(TaskScope.PAUSED, "").size)
+        assertTrue(tasks.directory(TaskScope.ACTIVE, "Aurora").isEmpty())
+        assertEquals(R.string.task_center_pending, task(1).copy(pendingTrial = "trial").shortStatus())
+    }
+
+    @Test fun hundredTasksFilterOpenDetailsAndPreserveSearchOnReturn() {
+        val book = TaskBook(List(100, ::task))
+        render(content = { TaskCenter(book, false, null, null, {}, controls) }) { activity ->
+            rule.onNodeWithText("已启用 98 / 100").assertIsDisplayed()
+            rule.onNodeWithText("早间简报").assertIsDisplayed()
+            capture("tasks-hundred.png")
+            rule.onNodeWithText("需处理").performClick()
+            rule.onNodeWithText("早间简报").assertDoesNotExist()
+            rule.onNode(hasSetTextAction()).performTextInput("交付 Aurora")
+            rule.onNodeWithText("项目进度汇总").performClick()
+            rule.onNodeWithText("任务详情").assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.automation_failed)).assertIsDisplayed()
+            capture("tasks-detail.png")
+            rule.onNodeWithText("查看结果会话").performScrollTo().performClick()
+            assertEquals("source", result)
+            rule.onNodeWithContentDescription("返回").performClick()
+            rule.onNodeWithText("交付 Aurora").assertExists()
+            rule.onNodeWithContentDescription("清除搜索").performClick()
+            rule.onNodeWithText("早间简报").assertDoesNotExist()
+            rule.onNodeWithText("全部").performClick()
+            rule.onNodeWithText("早间简报").assertIsDisplayed()
+            rule.onNode(hasSetTextAction()).performTextInput("笔记 99")
+            rule.onNodeWithText("阅读笔记 99").assertIsDisplayed()
+            rule.onNodeWithContentDescription("启用阅读笔记 99").performClick()
+            assertEquals(book.tasks.last().id to true, toggled)
+            rule.onNodeWithText("任务详情").assertDoesNotExist()
+        }
+    }
+
+    @Test fun changingRunUpdatesTheOpenDetailAndDeletingItRestoresTheDirectory() {
+        val state = mutableStateOf(TaskBook(listOf(task(0))))
+        render(dark = true, content = { TaskCenter(state.value, false, null, null, {}, controls) }) { activity ->
+            rule.onNodeWithText("早间简报").performClick()
+            rule.onNodeWithText(activity.getString(R.string.automation_trial)).assertIsNotEnabled()
+            rule.onNodeWithText("编辑任务").assertIsNotEnabled()
+            val finished = state.value.tasks.single().copy(status = ScheduledStatus.COMPLETE,
+                activeToken = null, enabled = false, summary = "简报已生成")
+            rule.runOnIdle { state.value = TaskBook(listOf(finished)) }
+            rule.onNodeWithText("已完成").assertIsDisplayed()
+            rule.onNodeWithText("简报已生成").assertIsDisplayed()
+            rule.onNodeWithText("编辑任务").performClick()
+            assertEquals(finished.id, edited)
+            rule.runOnIdle { state.value = TaskBook() }
+            rule.onNodeWithText("任务详情").assertDoesNotExist()
+            rule.onNodeWithText("每周计划").performClick()
+            assertEquals(TaskPreset.WEEKLY, opened)
+        }
+    }
+
+    @Test @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
+    fun largeTextKeepsSearchAndClearReachable() {
+        val book = TaskBook(listOf(task(1), task(2), task(3)))
+        render(1.6f, true, { TaskCenter(book, false, null, null, {}, controls) }) {
+            rule.onNode(hasSetTextAction()).performTextInput("不可匹配的关键词")
+            rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("清除筛选"))
+            rule.onNodeWithText("清除筛选").performClick()
+            rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("项目进度汇总"))
+            rule.onNodeWithText("项目进度汇总").assertIsDisplayed()
+            capture("tasks-large-dark.png")
+        }
+    }
+
+    @Test fun templateRequiresSavingAndCannotBindDisabledOrImageOnlyProviders() {
+        val off = ProviderConnection("off", "停用", "https://example.invalid/v1", enabled = false)
+        val choices = AutomationChoices(ProviderCatalog(listOf(
+            ConfiguredProvider(off, listOf(EnabledModel("ghost"))),
+            ConfiguredProvider(off.copy(providerId = "on", enabled = true, displayName = "本地"),
+                listOf(EnabledModel("art", chat = false, image = true)) + List(12) { EnabledModel("atlas-$it") })
+        ), ModelBindings(ModelRef("off", "ghost"))), List(10) { "role-$it" to "助手 $it" })
+        var saved: ScheduledTask? = null
+        render(content = { AutomationEditor({ choices }, null, false, null, {}, { saved = it }, TaskPreset.WEEKLY) }) {
+            rule.onNodeWithText("每周计划").assertExists()
+            rule.onNodeWithTag(AutomationUiKeys.SAVE).performScrollTo().assertIsNotEnabled()
+            rule.onNodeWithText("绑定模型").performScrollTo().performClick()
+            rule.onNodeWithText("ghost").assertDoesNotExist()
+            rule.onNodeWithText("art").assertDoesNotExist()
+            rule.onAllNodes(hasSetTextAction()).onLast().performTextInput("atlas-11")
+            rule.onAllNodesWithText("atlas-11").onLast().performClick()
+            rule.onNodeWithText("绑定人设").performScrollTo().performClick()
+            rule.onAllNodes(hasSetTextAction()).onLast().performTextInput("助手 8")
+            rule.onAllNodesWithText("助手 8").onLast().performClick()
+            assertNull(saved)
+            rule.onNodeWithTag(AutomationUiKeys.SAVE).performScrollTo().performClick()
+            assertEquals(ModelRef("on", "atlas-11"), saved?.model)
+            assertEquals("role-8", saved?.personaId)
+            assertEquals(ScheduleKind.WEEKLY, saved?.schedule?.kind)
+            assertEquals(1, saved?.schedule?.weekday)
+        }
+    }
+
+    @Test fun materialRestoresTheVisibleRowAfterOpeningAnOffscreenTask() {
+        val book = TaskBook(List(100, ::task))
+        render(style = UiStyle.MATERIAL3, content = { TaskCenter(book, false, null, null, {}, controls) }) {
+            rule.onNode(hasScrollToIndexAction()).performScrollToIndex(78)
+            rule.onNodeWithText("阅读笔记 77").assertIsDisplayed().performClick()
+            rule.onNodeWithText("任务详情").assertIsDisplayed()
+            rule.onNodeWithContentDescription("返回").performClick()
+            rule.onNodeWithText("阅读笔记 77").assertIsDisplayed()
+            rule.onNodeWithText("早间简报").assertDoesNotExist()
+        }
+    }
+
+    @Test fun expiredOnceTaskBlocksEnablingInBothSurfaces() {
+        val row = task(3).copy(enabled = false, schedule = TaskSchedule(ScheduleKind.ONCE, "UTC", "09:00", "2001-01-01"))
+        render(content = { TaskCenter(TaskBook(listOf(row)), false, null, null, {}, controls) }) { activity ->
+            rule.onNodeWithContentDescription("启用阅读笔记 3").assertIsNotEnabled()
+            rule.onNodeWithText(row.name).performClick()
+            rule.onNodeWithText(activity.getString(R.string.task_center_expired)).assertIsDisplayed()
+            rule.onNodeWithText("启用").assertIsNotEnabled()
+            rule.onNodeWithText("编辑任务").assertIsEnabled()
+        }
+    }
+
+    @Test fun historyFiltersOpenTheSpecificOlderSessionAndDoNotClaimAnActiveScheduleIsPaused() {
+        val run = TaskRun(1797206400000L, 1797206404800L, true, ScheduledStatus.FAILED, "first", "Atlas",
+            "Asia/Shanghai", "需要检查模型是否可用。")
+        val active = task(1).copy(enabled = true, runs = listOf(run, run.copy(status = ScheduledStatus.COMPLETE,
+            sessionId = "second", trial = false, preview = "已整理四项进展。")))
+        render(dark = true, content = { TaskCenter(TaskBook(listOf(active)), false, null, null, {}, controls) }) { activity ->
+            rule.onNodeWithText(active.name).performClick()
+            rule.onNodeWithText(activity.getString(R.string.automation_failed)).assertDoesNotExist()
+            rule.onNodeWithText("运行记录").performScrollTo().performClick()
+            rule.onAllNodesWithText("Atlas · 4 秒").assertCountEquals(2)
+            rule.onNodeWithText("手动试跑").assertIsDisplayed()
+            rule.onNodeWithText("计划执行").assertIsDisplayed()
+            capture("tasks-history.png")
+            rule.onAllNodesWithText("查看结果会话").onLast().performClick()
+            assertEquals("second", result)
+            rule.onNodeWithText("需处理").performClick()
+            rule.onNodeWithText("计划执行").assertDoesNotExist()
+            rule.onNodeWithText("查看结果会话").performClick()
+            assertEquals("first", result)
+            rule.onNodeWithContentDescription("返回").performClick()
+            rule.onNodeWithText("任务详情").assertExists()
+        }
+    }
+
+    @Test fun newTaskOpensEvenWhenFilteredOutAndReturningKeepsTheSearch() {
+        val before = TaskBook(listOf(task(1)))
+        val added = task(2)
+        val state = mutableStateOf(before)
+        val created = mutableStateOf<String?>(null)
+        render(content = { TaskCenter(state.value, false, null, null, {}, controls,
+            createdId = created.value, onCreatedShown = { created.value = null }) }) {
+            rule.onNode(hasSetTextAction()).performTextInput("Aurora")
+            rule.runOnIdle { created.value = added.id }
+            rule.waitForIdle()
+            rule.runOnIdle { state.value = TaskBook(before.tasks + added) }
+            rule.onNodeWithText("任务详情").assertIsDisplayed()
+            rule.onNodeWithText("每周计划").assertIsDisplayed()
+            rule.onNodeWithContentDescription("返回").performClick()
+            rule.onNodeWithText("每周计划").assertDoesNotExist()
+            rule.onNode(hasSetTextAction() and hasText("Aurora")).assertExists()
+            assertNull(created.value)
+        }
+    }
+
+    @Test fun editorValidatesScheduleAndSavesThePreviewedRule() {
+        val choices = AutomationChoices(ProviderCatalog(listOf(ConfiguredProvider(
+            ProviderConnection("local", "本地", "https://example.invalid/v1"), listOf(EnabledModel("Atlas")))),
+            ModelBindings(ModelRef("local", "Atlas"))), emptyList())
+        var saved: ScheduledTask? = null
+        render(content = { AutomationEditor({ choices }, task(2), false, null, {}, { saved = it }) }) {
+            val save = rule.onNodeWithTag(AutomationUiKeys.SAVE)
+            rule.onNodeWithText("星期一").performScrollTo().performClick()
+            save.performScrollTo().assertIsNotEnabled()
+            rule.onNodeWithText("星期三").performScrollTo().performClick()
+            rule.onNodeWithText("星期五").performScrollTo().performClick()
+            capture("tasks-weekdays.png")
+            save.performScrollTo().performClick()
+            assertEquals(setOf(3, 5), saved?.schedule?.weekdays)
+            rule.onNodeWithText("每周").performScrollTo().performClick()
+            rule.onNodeWithText("固定间隔").performClick()
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag(AutomationUiKeys.INTERVAL))).performScrollTo().performTextReplacement("2")
+            save.performScrollTo().assertIsNotEnabled()
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag(AutomationUiKeys.INTERVAL))).performScrollTo().performTextReplacement("45")
+            save.performScrollTo().performClick()
+            assertEquals(45, saved?.schedule?.intervalMinutes)
+            rule.onNodeWithText("固定间隔").performScrollTo().performClick()
+            rule.onNodeWithText("Cron").performClick()
+            val field = rule.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag(AutomationUiKeys.CRON)))
+            field.performScrollTo().performTextReplacement("0 9 31 2 *")
+            save.performScrollTo().assertIsNotEnabled()
+            field.performScrollTo().performTextReplacement("30 8 * * 1-5")
+            rule.onNodeWithText("查看时区与夏令时规则").performScrollTo()
+            capture("tasks-cron.png")
+            rule.onNodeWithText("结果通知").performScrollTo().performClick()
+            rule.onNodeWithText("仅结果变化时").performClick()
+            save.performScrollTo().performClick()
+            assertEquals(ScheduleKind.CRON, saved?.schedule?.kind)
+            assertEquals("30 8 * * 1-5", saved?.schedule?.cron)
+            assertEquals(TaskDelivery.CHANGED, saved?.delivery)
+        }
+    }
+}

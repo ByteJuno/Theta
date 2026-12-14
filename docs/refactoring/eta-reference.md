@@ -1,5 +1,36 @@
 # Eta-informed Theta refactoring
 
+## Scheduled tasks, 2026-12-15
+
+Reference interactions come from Mangi-11/Eta 4.0.1 at `437ffbd`, specifically
+`ScheduledTasksScreen`, `ScheduledTaskEditorScreen`, `ScheduledTaskDetailScreen` and
+`ScheduledTaskScheduleCalculator`. Theta uses its own task book, WorkManager
+admission rules and settings components in both Miuix and Material 3.
+
+- Search up to 100 tasks by name, prompt, model, time zone, schedule or summary.
+  Filter by active, paused or needs review. Opening details preserves the list
+  position and search. A saved new task opens even when the search excludes it.
+- Templates prefill an editor. Saving is required before a schedule is created.
+  It offers enabled chat models, personas, a time zone and up to three previews.
+- Once and daily keep the original calendar rules. Weekly accepts several days.
+  Intervals run every 5 to 10080 minutes from activation or the previous scheduled
+  start. Numeric five-field Cron supports lists, steps, ranges and Sunday 0 or 7.
+  Cron skips missing minutes and runs a repeated local minute once. Android may
+  delay scheduled work. A test run leaves the next scheduled time unchanged.
+- The timeline distinguishes tests from scheduled runs. Each row links to its own
+  session where available. Up to 50 results per task share the existing 2 MB
+  file limit. Older rows are trimmed first. History contains a short preview,
+  never the work token. Configuration exports omit the new timeline. An earlier
+  book can supply its latest result without an invented duration or model.
+- Result notifications default to every run. Users may choose changed results,
+  review only or in-app only. Change detection compares status and trimmed saved
+  summaries, limited to 2000 characters. Foreground stop actions stay available.
+- Older builds cannot read Cron or interval schedule kinds. They can also drop
+  secondary weekdays. Keep a backup made before upgrading when testing locally.
+- The Android 13 emulator exercised real WorkManager dispatch against a local
+  fixture. Vendor power management, real model output, quiet hours, missed-run
+  preferences and Eta's task notebook remain outside this verification.
+
 ## Generated images, 2026-12-15
 
 The reference is Mangi-11/Eta 4.0.1 at `437ffbd`. The relevant screens are

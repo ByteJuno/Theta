@@ -4,7 +4,7 @@ import io.github.bytejuno.thetacore.provider.ModelRef
 import java.time.*
 import java.util.UUID
 
-internal enum class ScheduleKind { ONCE, DAILY, WEEKLY }
+internal enum class ScheduleKind { ONCE, DAILY, WEEKLY, INTERVAL, CRON }
 internal enum class ScheduledStatus { READY, RUNNING, COMPLETE, ATTENTION, FAILED, SAFE_MODE, BUSY, INTERRUPTED }
 
 /** A named zone is part of the definition, so travel cannot silently change a task's time. */
@@ -14,21 +14,29 @@ internal data class TaskSchedule(
     val time: String,
     val date: String? = null,
     val weekday: Int = 1,
+    val weekdays: Set<Int> = setOf(weekday),
+    val intervalMinutes: Int = 60,
+    val cron: String = WEEKDAY_CRON,
 ) {
+    private val calendar = if (kind == ScheduleKind.CRON) CronSchedule(cron) else null
     init {
         ZoneId.of(zone); LocalTime.parse(time)
-        require(weekday in 1..7)
+        require(weekday in weekdays && weekdays.all { it in 1..7 })
+        require(intervalMinutes in MIN_INTERVAL_MINUTES..MAX_INTERVAL_MINUTES)
+        require(cron.length <= MAX_CRON_LENGTH)
         if (kind == ScheduleKind.ONCE) LocalDate.parse(requireNotNull(date))
     }
     fun next(after: Instant): Instant? {
         val zoneId = ZoneId.of(zone)
+        if (calendar != null) return calendar.next(after, zoneId)
+        if (kind == ScheduleKind.INTERVAL) return after.plusSeconds(60L * intervalMinutes)
         val localTime = LocalTime.parse(time)
         if (kind == ScheduleKind.ONCE) return LocalDate.parse(date).atTime(localTime).atZone(zoneId).toInstant()
             .takeIf { it > after }
         val today = after.atZone(zoneId).toLocalDate()
         // atZone advances DST gaps and chooses the first offset in an overlap: once per date.
         return (0..7).asSequence().map { today.plusDays(it.toLong()) }
-            .filter { kind != ScheduleKind.WEEKLY || it.dayOfWeek.value == weekday }
+            .filter { kind != ScheduleKind.WEEKLY || it.dayOfWeek.value in weekdays }
             .map { it.atTime(localTime).atZone(zoneId).toInstant() }.first { it > after }
     }
 }
@@ -50,6 +58,8 @@ internal data class ScheduledTask(
     val activeToken: String? = null,
     val lastToken: String? = null,
     val pendingTrial: String? = null,
+    val runs: List<TaskRun> = emptyList(),
+    val delivery: TaskDelivery = TaskDelivery.ALWAYS,
 ) {
     init {
         UUID.fromString(id); UUID.fromString(revision)
@@ -59,6 +69,7 @@ internal data class ScheduledTask(
         require(model.modelId.isNotBlank() && model.modelId.length <= 256)
         require(personaId == null || personaId.length <= 512)
         require(summary.length <= 2000)
+        require(runs.size <= TASK_RUN_LIMIT)
     }
 }
 

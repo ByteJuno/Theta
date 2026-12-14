@@ -25,7 +25,9 @@ internal class ScheduledTaskStore(directory: File) {
     }
     val data get() = store.data
     suspend fun read() = data.first()
-    suspend fun update(change: (TaskBook) -> TaskBook) = store.updateData(change)
+    suspend fun update(change: (TaskBook) -> TaskBook) = store.updateData {
+        TaskBookSerializer.fitHistory(change(it))
+    }
     companion object { private val stores = mutableMapOf<String, DataStore<TaskBook>>() }
 }
 
@@ -36,11 +38,12 @@ private object TaskBookOkioSerializer : OkioSerializer<TaskBook> {
 }
 
 internal object TaskBookSerializer : Serializer<TaskBook> {
+    private const val MAX_BYTES = 2_000_000
     override val defaultValue = TaskBook()
     override suspend fun readFrom(input: InputStream): TaskBook {
-        val bytes = input.readNBytes(2_000_001)
+        val bytes = input.readNBytes(MAX_BYTES + 1)
         try {
-            require(bytes.size <= 2_000_000)
+            require(bytes.size <= MAX_BYTES)
             val root = Json.parseToJsonElement(bytes.toString(Charsets.UTF_8)).jsonObject
             require(root.getValue("version").jsonPrimitive.int == 1)
             val tasks = root.getValue("tasks").jsonArray.map { element ->
@@ -48,31 +51,69 @@ internal object TaskBookSerializer : Serializer<TaskBook> {
                 fun text(key: String) = o.getValue(key).jsonPrimitive.content
                 fun optional(key: String) = o[key]?.takeUnless { it == JsonNull }?.jsonPrimitive?.content
                 ScheduledTask(text("id"), text("revision"), text("name"), text("prompt"),
-                    TaskSchedule(ScheduleKind.valueOf(text("kind")), text("zone"), text("time"), optional("date"), text("weekday").toInt()),
+                    TaskSchedule(ScheduleKind.valueOf(text("kind")), text("zone"), text("time"), optional("date"), text("weekday").toInt(),
+                        weekdays = o["weekdays"]?.jsonArray?.map { it.jsonPrimitive.int }?.toSet() ?: setOf(text("weekday").toInt()),
+                        intervalMinutes = optional("interval")?.toInt() ?: 60, cron = optional("cron") ?: WEEKDAY_CRON),
                     ModelRef(text("provider"), text("model")), optional("persona"),
                     o.getValue("enabled").jsonPrimitive.boolean, optional("nextAt")?.toLong(), optional("lastAt")?.toLong(),
-                    ScheduledStatus.valueOf(text("status")), text("summary"), optional("session"), optional("active"), optional("lastToken"), optional("trial"))
+                    ScheduledStatus.valueOf(text("status")), text("summary"), optional("session"), optional("active"), optional("lastToken"), optional("trial"),
+                    runs = (o["runs"] as? JsonArray).orEmpty().take(TASK_RUN_LIMIT).mapNotNull(::decodeRun),
+                    delivery = optional("delivery")?.let(TaskDelivery::valueOf) ?: TaskDelivery.ALWAYS)
             }
             require(tasks.size <= 100 && tasks.distinctBy { it.id }.size == tasks.size)
             return TaskBook(tasks, root["recovered"]?.jsonPrimitive?.boolean ?: false)
         } catch (error: Exception) { throw CorruptionException("Invalid scheduled tasks", error) }
     }
-    override suspend fun writeTo(t: TaskBook, output: OutputStream) {
+    // Optional history must never make the scheduler lose its authoritative task definitions.
+    private fun decodeRun(element: JsonElement): TaskRun? = try {
+        val row = element.jsonObject
+        fun value(key: String) = row[key]?.jsonPrimitive?.contentOrNull
+        TaskRun(row.getValue("start").jsonPrimitive.long, value("end")?.toLong(), value("trial")?.toBooleanStrict(),
+            ScheduledStatus.valueOf(row.getValue("status").jsonPrimitive.content), value("session"),
+            value("model"), value("zone"), value("preview").orEmpty())
+    } catch (_: Exception) { null }
+
+    // Trim the oldest rows evenly under the original file limit. Keep the same data in memory and on disk.
+    fun fitHistory(book: TaskBook): TaskBook {
+        var limit = book.tasks.maxOfOrNull { it.runs.size } ?: 0
+        var result = book
+        while (limit > 0 && encode(result).size > MAX_BYTES) {
+            limit /= 2
+            result = book.copy(tasks = book.tasks.map { it.copy(runs = it.runs.take(limit)) })
+        }
+        return result
+    }
+
+    private fun encode(t: TaskBook): ByteArray {
         require(t.tasks.size <= 100 && t.tasks.distinctBy { it.id }.size == t.tasks.size)
-        val bytes = buildJsonObject {
+        return buildJsonObject {
             put("version", 1); put("recovered", t.recovered)
             putJsonArray("tasks") { t.tasks.forEach { task -> addJsonObject {
                 put("id", task.id); put("revision", task.revision); put("name", task.name); put("prompt", task.prompt)
                 put("kind", task.schedule.kind.name); put("zone", task.schedule.zone); put("time", task.schedule.time)
                 put("date", task.schedule.date); put("weekday", task.schedule.weekday)
+                if (task.schedule.weekdays.size > 1) putJsonArray("weekdays") { task.schedule.weekdays.sorted().forEach { add(it) } }
+                if (task.schedule.intervalMinutes != 60) put("interval", task.schedule.intervalMinutes)
+                if (task.schedule.cron != WEEKDAY_CRON) put("cron", task.schedule.cron)
                 put("provider", task.model.providerId); put("model", task.model.modelId); put("persona", task.personaId)
                 put("enabled", task.enabled); put("nextAt", task.nextAt); put("lastAt", task.lastAt)
                 put("status", task.status.name); put("summary", task.summary); put("session", task.sessionId)
                 put("active", task.activeToken); put("lastToken", task.lastToken)
                 put("trial", task.pendingTrial)
+                if (task.delivery != TaskDelivery.ALWAYS) put("delivery", task.delivery.name)
+                if (task.runs.isNotEmpty()) putJsonArray("runs") {
+                    task.runs.forEach { run -> addJsonObject {
+                        put("start", run.startedAt); put("end", run.finishedAt); put("trial", run.trial)
+                        put("status", run.status.name); put("session", run.sessionId); put("model", run.modelId)
+                        put("zone", run.zone); put("preview", run.preview)
+                    } }
+                }
             } } }
         }.toString().toByteArray(Charsets.UTF_8)
-        require(bytes.size <= 2_000_000)
+    }
+    override suspend fun writeTo(t: TaskBook, output: OutputStream) {
+        val bytes = encode(t)
+        require(bytes.size <= MAX_BYTES)
         output.write(bytes)
     }
 }

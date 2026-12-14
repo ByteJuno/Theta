@@ -1,0 +1,272 @@
+package io.github.bytejuno.thetacore.automation
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.settings.*
+import io.github.bytejuno.thetacore.ui.theme.*
+import io.github.bytejuno.thetacore.uiStrings
+
+internal class TaskControls(
+    val add: (TaskPreset?) -> Unit,
+    val edit: (ScheduledTask) -> Unit,
+    val toggle: (ScheduledTask, Boolean) -> Unit,
+    val trial: (ScheduledTask) -> Unit,
+    val delete: (ScheduledTask) -> Unit,
+    val result: (String) -> Unit,
+)
+
+@Composable
+internal fun TaskCenter(book: TaskBook?, busy: Boolean, error: Int?, feedback: Int?,
+    back: () -> Unit, controls: TaskControls, createdId: String? = null, onCreatedShown: () -> Unit = {},
+    notice: @Composable () -> Unit = {}) {
+    val strings = uiStrings()
+    val colors = MaterialTheme.colorScheme
+    val focus = LocalFocusManager.current
+    val list = rememberLazyListState()
+    var query by rememberSaveable { mutableStateOf(String()) }
+    var filter by rememberSaveable { mutableStateOf(TaskScope.ALL) }
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var templates by rememberSaveable { mutableStateOf(false) }
+    val tasks = book?.tasks.orEmpty()
+    if (createdId != null && tasks.any { it.id == createdId }) {
+        LaunchedEffect(createdId) {
+            selectedId = createdId
+            templates = false
+            onCreatedShown()
+        }
+    }
+    val selected = tasks.firstOrNull { it.id == selectedId }
+    if (book != null && selectedId != null && selected == null) {
+        LaunchedEffect(selectedId) { selectedId = null }
+    }
+    if (selected != null) {
+        TaskDetails(selected, busy, controls, error, feedback) { selectedId = null }
+        return
+    }
+    val visible = remember(tasks, filter, query) { tasks.directory(filter, query) }
+    val canAdd = !busy && book != null && tasks.size < 100
+    val reset: () -> Unit = {
+        query = String()
+        filter = TaskScope.ALL
+        list.requestScrollToItem(0)
+        focus.clearFocus()
+    }
+    ToolsPage(strings.get(R.string.automation_title), back, actions = {
+        if (tasks.isNotEmpty()) AddAction(R.string.automation_add, canAdd) { controls.add(null) }
+    }) {
+        if (busy || book == null && error == null) ThetaLinearProgress(Modifier.fillMaxWidth())
+        if (error != null) TaskMessage(error, null)
+        if (tasks.isNotEmpty()) {
+            ThetaTextField(query, { query = it; list.requestScrollToItem(0) },
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp), singleLine = true,
+                leadingIcon = { Icon(painterResource(R.drawable.ic_chat_search), null, tint = colors.onSurfaceVariant) },
+                placeholder = { Text(strings.get(R.string.task_center_search), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                trailingIcon = if (query.isEmpty()) null else ({
+                    IconButton(onClick = { query = String(); list.requestScrollToItem(0); focus.clearFocus() }) {
+                        Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.chat_search_clear), tint = colors.onSurfaceVariant)
+                    }
+                }))
+        }
+        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    notice()
+                    if (book?.recovered == true) SettingsHintText(strings.get(R.string.automation_recovered))
+                    if (error == null) TaskMessage(null, feedback)
+                    if (tasks.isNotEmpty()) {
+                        FlowRow(Modifier.fillMaxWidth().padding(start = 6.dp), horizontalArrangement = Arrangement.SpaceBetween,
+                            itemVerticalAlignment = Alignment.CenterVertically) {
+                            Text(strings.get(R.string.task_center_overview, tasks.count { it.enabled }, tasks.size),
+                                style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+                            TextButton({ templates = !templates }, enabled = canAdd) {
+                                Text(strings.get(R.string.task_center_templates))
+                                ThetaExpandChevron(templates)
+                            }
+                        }
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            TaskScope.entries.forEach { scope ->
+                                ThetaFilterChip(filter == scope, {
+                                    filter = scope
+                                    focus.clearFocus()
+                                    list.requestScrollToItem(0)
+                                }, strings.get(scope.title))
+                            }
+                        }
+                    }
+                }
+            }
+            if (book != null && tasks.isEmpty()) item {
+                SettingsEmptyStateCard(R.drawable.ic_settings_automation,
+                    strings.get(R.string.settings_automation_empty_title), strings.get(R.string.settings_automation_empty_hint),
+                    strings.get(R.string.automation_add), canAdd, { controls.add(null) })
+            }
+            if (book != null && (tasks.isEmpty() || templates)) item {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (tasks.isEmpty()) SettingsSectionTitle(strings.get(R.string.task_center_templates))
+                    SettingsCard {
+                        TaskPreset.entries.forEachIndexed { index, preset ->
+                            if (index != 0) SettingsCardDivider()
+                            Row(Modifier.fillMaxWidth().clickable(enabled = canAdd) { controls.add(preset) }
+                                .padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(strings.get(preset.title), style = MaterialTheme.typography.titleMedium)
+                                    Text(strings.get(preset.prompt), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                }
+                                Text(preset.time, Modifier.padding(start = 10.dp), style = MaterialTheme.typography.labelLarge,
+                                    color = colors.primary)
+                            }
+                        }
+                    }
+                }
+            }
+            if (tasks.isNotEmpty() && visible.isEmpty()) item {
+                SettingsEmptyStateCard(R.drawable.ic_chat_search, strings.get(R.string.task_center_empty),
+                    strings.get(R.string.task_center_search), strings.get(R.string.task_center_reset), onAction = reset)
+            }
+            items(visible, key = { it.id }) { task ->
+                TaskRow(task, busy, controls) { focus.clearFocus(); selectedId = task.id }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TaskMessage(error: Int?, feedback: Int?) {
+    val colors = MaterialTheme.colorScheme
+    val text = error ?: feedback ?: return
+    Text(uiStrings().get(text), Modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.bodySmall,
+        color = if (error != null) colors.error else colors.primary)
+}
+
+@Composable
+private fun TaskRow(task: ScheduledTask, busy: Boolean, controls: TaskControls, open: () -> Unit) {
+    val strings = uiStrings()
+    val colors = MaterialTheme.colorScheme
+    val label = strings.get(R.string.task_center_toggle, task.name)
+    SettingsCard {
+        Column(Modifier.fillMaxWidth().clickable(onClick = open).padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(task.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(task.schedule.label(strings), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
+                ThetaSwitch(task.enabled, { controls.toggle(task, it) }, enabled = !busy && !task.expired && (!task.inProgress || task.enabled),
+                    modifier = Modifier.semantics { contentDescription = label })
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(strings.get(task.shortStatus()), style = MaterialTheme.typography.labelMedium, color = when {
+                    task.needsReview -> colors.error
+                    task.enabled || task.inProgress -> colors.primary
+                    else -> colors.onSurfaceVariant
+                })
+                Text(task.model.modelId, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant)
+                Icon(painterResource(R.drawable.ic_settings_chevron), null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
+            }
+            if (task.expired) Text(strings.get(R.string.task_center_expired), style = MaterialTheme.typography.bodySmall, color = colors.error)
+            if (task.enabled) task.nextAt?.let {
+                Text(strings.get(R.string.automation_next, formattedInstant(it, task.schedule.zone)),
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
+            if (task.summary.isNotBlank()) Text(task.summary, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun TaskDetails(task: ScheduledTask, busy: Boolean, controls: TaskControls, error: Int?, feedback: Int?, back: () -> Unit) {
+    val strings = uiStrings()
+    val colors = MaterialTheme.colorScheme
+    val editable = !busy && !task.inProgress
+    val expired = task.expired
+    var history by rememberSaveable(task.id) { mutableStateOf(false) }
+    if (history) {
+        TaskHistory(task, controls.result) { history = false }
+        return
+    }
+    SettingsPage(strings.get(R.string.task_center_detail), back, headerAction = {
+        ItemMenu(strings.get(R.string.item_actions, task.name), listOf(
+            ItemAction(R.string.automation_edit, editable) { controls.edit(task) },
+            ItemAction(R.string.automation_delete, !busy) { controls.delete(task) },
+        ))
+    }) {
+        TaskMessage(error, feedback)
+        SettingsCard {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(task.name, style = MaterialTheme.typography.titleLarge)
+                Text(task.schedule.label(strings), color = colors.onSurfaceVariant)
+                if (task.enabled) task.nextAt?.let { Text(strings.get(R.string.automation_next, formattedInstant(it, task.schedule.zone))) }
+                if (expired) Text(strings.get(R.string.task_center_expired), color = colors.error)
+                Text(task.model.modelId, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                Text(strings.get(R.string.task_center_run_info, strings.get(R.string.task_center_delivery), strings.get(task.delivery.title)),
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
+            SettingsCardDivider()
+            SettingsSwitchRow(strings.get(R.string.automation_enabled), task.enabled, { controls.toggle(task, it) },
+                enabled = !busy && !expired && (task.enabled || !task.inProgress))
+        }
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ThetaPrimaryButton({ controls.trial(task) }, enabled = editable) { Text(strings.get(R.string.automation_trial)) }
+            ThetaSecondaryButton({ controls.edit(task) }, enabled = editable) { Text(strings.get(R.string.automation_edit)) }
+        }
+        SettingsSectionTitle(strings.get(R.string.task_center_last_result))
+        SettingsCard {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(strings.get(when {
+                    task.inProgress -> task.shortStatus()
+                    task.status == ScheduledStatus.READY && task.lastAt == null -> R.string.task_center_never_run
+                    task.enabled && task.needsReview -> task.status.runLabel()
+                    else -> scheduledStatusLabel(task.status)
+                }),
+                    color = if (task.needsReview && !task.inProgress) colors.error else colors.onSurface)
+                task.lastAt?.let { Text(strings.get(R.string.automation_last, formattedInstant(it, task.schedule.zone)),
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
+                if (task.summary.isNotBlank()) {
+                    var expanded by rememberSaveable(task.id, task.lastAt) { mutableStateOf(false) }
+                    var truncated by remember(task.summary) { mutableStateOf(false) }
+                    SelectionContainer {
+                        Text(task.summary, maxLines = if (expanded) Int.MAX_VALUE else 5, overflow = TextOverflow.Ellipsis,
+                            onTextLayout = { if (!expanded) truncated = it.hasVisualOverflow })
+                    }
+                    if (truncated || expanded) TextButton({ expanded = !expanded }) {
+                        Text(strings.get(if (expanded) R.string.chat_nav_collapse_message else R.string.chat_nav_expand_message))
+                    }
+                }
+                task.sessionId?.let { session ->
+                    TextButton({ controls.result(session) }) { Text(strings.get(R.string.automation_result)) }
+                }
+            }
+            val count = task.completedRuns().size + if (task.activeToken != null) 1 else 0
+            if (count > 0) {
+                SettingsCardDivider()
+                SettingsLink(strings.get(R.string.task_center_history), strings.get(R.string.task_center_run_count, count)) {
+                    history = true
+                }
+            }
+        }
+        SettingsSectionTitle(strings.get(R.string.automation_prompt))
+        SettingsCard { SelectionContainer { Text(task.prompt, Modifier.fillMaxWidth().padding(16.dp)) } }
+    }
+}

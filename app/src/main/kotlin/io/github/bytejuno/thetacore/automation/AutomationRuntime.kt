@@ -64,14 +64,13 @@ class AutomationWorker(context: Context, parameters: WorkerParameters) : Corouti
         val token = inputData.getString("token") ?: return@withContext Result.failure()
         runtime.tasks.initialize()
         var outcome = ScheduledOutcome(ScheduledStatus.INTERRUPTED)
-        var claimed = false
+        var accepted: TaskClaim.Accepted? = null
         try {
             val task = when (val claim = runtime.tasks.claim(id, revision, token, inputData.getBoolean("trial", false))) {
-                is TaskClaim.Accepted -> claim.task
+                is TaskClaim.Accepted -> { accepted = claim; claim.task }
                 TaskClaim.Retry -> return@withContext Result.retry()
                 TaskClaim.Ignored -> return@withContext Result.success()
             }
-            claimed = true
             val presence = object : ChatTaskPresence {
                 override suspend fun update(executionId: String, progress: ChatTaskProgress) {
                     setForeground(automationForeground(host, task, executionId))
@@ -83,7 +82,11 @@ class AutomationWorker(context: Context, parameters: WorkerParameters) : Corouti
         catch (_: Exception) { outcome = ScheduledOutcome(ScheduledStatus.FAILED) }
         finally { withContext(NonCancellable) {
             // A duplicate delivery which failed admission must never finish the live occurrence.
-            if (claimed) runtime.tasks.finish(id, token, outcome)?.let { notifyAutomation(host, it) }
+            accepted?.let { claim ->
+                runtime.tasks.finish(id, token, outcome)?.let { result ->
+                    if (result.delivery.shouldNotify(claim.previous, result)) notifyAutomation(host, result)
+                }
+            }
         } }
         Result.success()
     }

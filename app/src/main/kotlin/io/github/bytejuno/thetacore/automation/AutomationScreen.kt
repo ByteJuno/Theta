@@ -1,11 +1,12 @@
 package io.github.bytejuno.thetacore.automation
 
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
-import io.github.bytejuno.thetacore.settings.SettingsSwitchRow
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaPageWindow
 import android.Manifest
@@ -18,29 +19,31 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import io.github.bytejuno.thetacore.settings.AddAction
-import io.github.bytejuno.thetacore.settings.ItemMenu
-import io.github.bytejuno.thetacore.settings.ItemAction
 import io.github.bytejuno.thetacore.settings.SettingsCard
-import io.github.bytejuno.thetacore.settings.SettingsEmptyStateCard
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaConfirmDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaDropdownMenu
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
+import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
+import io.github.bytejuno.thetacore.settings.SettingsHintText
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import androidx.compose.foundation.clickable
-import io.github.bytejuno.thetacore.settings.SettingsCardDivider
-import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
 import io.github.bytejuno.thetacore.provider.ModelRef
+import io.github.bytejuno.thetacore.provider.ModelPurpose
+import io.github.bytejuno.thetacore.provider.ProviderCatalog
+import io.github.bytejuno.thetacore.provider.ProviderModelSheet
+import io.github.bytejuno.thetacore.chat.ChatChoiceDirectory
+import io.github.bytejuno.thetacore.chat.ChatChoiceRow
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import io.github.bytejuno.thetacore.settings.SettingsPage
 import io.github.bytejuno.thetacore.uiStrings
 import java.time.*
@@ -58,7 +61,9 @@ internal fun AutomationScreen(
     var error by remember { mutableStateOf<Int?>(null) }
     var busy by remember { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf(false) }
+    var preset by rememberSaveable { mutableStateOf<TaskPreset?>(null) }
     var editId by rememberSaveable { mutableStateOf<String?>(null) }
+    var createdId by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<ScheduledTask?>(null) }
     var feedback by remember { mutableStateOf<Int?>(null) }
     var notifications by remember { mutableStateOf(host.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) }
@@ -70,106 +75,72 @@ internal fun AutomationScreen(
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { error = R.string.automation_storage_error }
     }
-    fun mutate(action: suspend () -> Unit) {
+    fun mutate(message: Int?, newId: String? = null, action: suspend () -> Unit) {
         if (busy) return
         busy = true; error = null; feedback = null
         scope.launch {
-            try { withContext(Dispatchers.IO) { action() }; editing = false; deleting = null; feedback = R.string.automation_saved }
+            try {
+                withContext(Dispatchers.IO) { action() }
+                createdId = newId
+                editing = false
+                deleting = null
+                feedback = message
+            }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (_: IllegalArgumentException) { error = R.string.automation_invalid }
             catch (_: Exception) { error = R.string.automation_storage_error }
             finally { busy = false }
         }
     }
+    LaunchedEffect(feedback) {
+        if (feedback != null) { delay(3000); feedback = null }
+    }
+    val pages = rememberSaveableStateHolder()
     if (editing) {
-        AutomationEditor(
-            loadChoices = { loadAutomationChoices(host) },
-            task = book?.tasks?.firstOrNull { it.id == editId },
-            busy = busy,
-            error = error,
+        val task = book?.tasks?.firstOrNull { it.id == editId }
+        if (editId != null && task == null) {
+            SettingsPage(strings.get(R.string.automation_edit), { editing = false }) {
+                if (book == null && error == null) ThetaLinearProgress(Modifier.fillMaxWidth())
+                else Text(strings.get(error ?: R.string.task_center_missing_task))
+            }
+        } else AutomationEditor(
+            loadChoices = { loadAutomationChoices(host) }, task = task, preset = preset,
+            busy = busy, error = error,
             back = { if (!busy) { editing = false; error = null } },
-            save = { task -> mutate { runtime.tasks.save(task) } },
+            save = { saved -> mutate(R.string.task_center_notice_saved, saved.id.takeIf { task == null }) { runtime.tasks.save(saved) } },
         )
         return
     }
-    val tokens = LocalThetaThemeTokens.current
-    val colors = MaterialTheme.colorScheme
-    val canAdd = !busy && book?.tasks?.size?.let { it < 100 } == true
-    fun startAdd() { editId = null; editing = true }
-    SettingsPage(strings.get(R.string.automation_title), back, headerAction = {
-        if (book?.tasks?.isNotEmpty() == true) AddAction(R.string.automation_add, canAdd, ::startAdd)
-    }) {
-        io.github.bytejuno.thetacore.settings.SettingsHintText(strings.get(R.string.automation_explanation))
-        if (!notifications) {
-            SettingsCard {
-                Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(strings.get(R.string.automation_notification_off), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+    fun startEditor(task: ScheduledTask?, template: TaskPreset?) {
+        if (busy) return
+        feedback = null
+        error = null
+        editId = task?.id
+        preset = template
+        editing = true
+    }
+    pages.SaveableStateProvider(R.string.automation_title) {
+        TaskCenter(book, busy, error, feedback, back, TaskControls(
+            add = { startEditor(null, it) }, edit = { startEditor(it, null) },
+            toggle = { task, enabled ->
+                if (enabled && task.schedule.kind == ScheduleKind.ONCE && task.schedule.next(Instant.now()) == null) {
+                    error = R.string.task_center_expired
+                } else mutate(if (enabled) R.string.task_center_notice_on else R.string.task_center_notice_off) {
+                    runtime.tasks.enable(task.id, enabled)
+                }
+            },
+            trial = { task -> mutate(null) { runtime.tasks.trial(task.id) } },
+            delete = { deleting = it },
+            result = { session -> host.startActivity(automationSessionIntent(host, session)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) },
+        ), createdId = createdId, onCreatedShown = { createdId = null }) {
+            if (!notifications) SettingsCard {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(strings.get(R.string.automation_notification_off), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                     ThetaSecondaryButton(onClick = { permission.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
                         Text(strings.get(R.string.automation_notifications))
                     }
-                }
-            }
-        }
-        error?.let {
-            SettingsCard {
-                Text(strings.get(it), Modifier.fillMaxWidth().padding(tokens.pageInset), color = colors.error, style = MaterialTheme.typography.bodySmall)
-            }
-        }
-        feedback?.let {
-            Text(strings.get(it), Modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.bodySmall, color = colors.primary)
-        }
-        val current = book
-        if (current == null) { if (error == null) ThetaLinearProgress(Modifier.fillMaxWidth()) }
-        else {
-            if (current.recovered) {
-                SettingsCard {
-                    Text(strings.get(R.string.automation_recovered), Modifier.fillMaxWidth().padding(tokens.pageInset),
-                        color = colors.error, style = MaterialTheme.typography.bodySmall)
-                }
-            }
-            if (current.tasks.isEmpty()) {
-                SettingsEmptyStateCard(
-                    icon = R.drawable.ic_settings_automation,
-                    title = strings.get(R.string.settings_automation_empty_title),
-                    message = strings.get(R.string.settings_automation_empty_hint),
-                    actionLabel = strings.get(R.string.automation_add),
-                    actionEnabled = canAdd,
-                    onAction = ::startAdd,
-                )
-            }
-            current.tasks.sortedBy { it.name }.forEach { task ->
-                SettingsCard {
-                    Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(task.name, style = MaterialTheme.typography.titleMedium)
-                                if (task.enabled) task.nextAt?.let {
-                                    Text(strings.get(R.string.automation_next, formattedInstant(it, task.schedule.zone)),
-                                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                                }
-                                SettingsStatusBadge(strings.get(scheduledStatusLabel(task.status)), positive = task.enabled)
-                            }
-                            ItemMenu(strings.get(R.string.item_actions, task.name), listOf(
-                                ItemAction(R.string.automation_edit, !busy && task.activeToken == null) { editId = task.id; editing = true },
-                                ItemAction(R.string.automation_trial, !busy && task.activeToken == null) { mutate { runtime.tasks.trial(task.id) } },
-                                ItemAction(R.string.automation_delete, !busy) { deleting = task },
-                            ))
-                        }
-                        task.lastAt?.let {
-                            Text(strings.get(R.string.automation_last, formattedInstant(it, task.schedule.zone)),
-                                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                        }
-                        if (task.summary.isNotBlank()) Text(task.summary, style = MaterialTheme.typography.bodySmall)
-
-                        task.sessionId?.let { session ->
-                            TextButton(onClick = { host.startActivity(automationSessionIntent(host, session).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }) {
-                                Text(strings.get(R.string.automation_result))
-                            }
-                        }
-                    }
-                    SettingsCardDivider(insetStart = 0.dp)
-                    SettingsSwitchRow(strings.get(R.string.automation_enabled), task.enabled,
-                        enabled = !busy, onCheckedChange = { enabled -> mutate { runtime.tasks.enable(task.id, enabled) } })
                 }
             }
         }
@@ -183,7 +154,7 @@ internal fun AutomationScreen(
             confirmEnabled = !busy,
             dismissEnabled = !busy,
             destructive = true,
-            onConfirm = { mutate { runtime.tasks.delete(task.id) } },
+            onConfirm = { mutate(R.string.task_center_notice_deleted) { runtime.tasks.delete(task.id) } },
             onDismiss = { if (!busy) deleting = null },
         )
     }
@@ -198,24 +169,31 @@ internal fun AutomationEditor(
     error: Int?,
     back: () -> Unit,
     save: (ScheduledTask) -> Unit,
+    preset: TaskPreset? = null,
 ) {
     val strings = uiStrings()
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
     val deviceZone = remember { ZoneId.systemDefault().id }
-    var name by rememberSaveable { mutableStateOf(task?.name.orEmpty()) }
-    var prompt by rememberSaveable { mutableStateOf(task?.prompt.orEmpty()) }
-    var kind by rememberSaveable { mutableStateOf(task?.schedule?.kind?.name ?: ScheduleKind.DAILY.name) }
-    var time by rememberSaveable { mutableStateOf(task?.schedule?.time ?: LocalTime.of(9, 0).toString()) }
+    var name by rememberSaveable { mutableStateOf(task?.name ?: preset?.let { strings.get(it.title) }.orEmpty()) }
+    var prompt by rememberSaveable { mutableStateOf(task?.prompt ?: preset?.let { strings.get(it.prompt) }.orEmpty()) }
+    var kind by rememberSaveable { mutableStateOf(task?.schedule?.kind?.name ?: preset?.kind?.name ?: ScheduleKind.DAILY.name) }
+    var time by rememberSaveable { mutableStateOf(task?.schedule?.time ?: preset?.time ?: LocalTime.of(9, 0).toString()) }
     var date by rememberSaveable { mutableStateOf(task?.schedule?.date ?: LocalDate.now().plusDays(1).toString()) }
     var zone by rememberSaveable { mutableStateOf(task?.schedule?.zone ?: deviceZone) }
     var customZoneMode by rememberSaveable {
         mutableStateOf(zone != deviceZone && zone !in COMMON_TIME_ZONES)
     }
-    var weekday by rememberSaveable { mutableIntStateOf(task?.schedule?.weekday ?: 1) }
+    var weekdays by rememberSaveable { mutableStateOf(task?.schedule?.weekdays?.sorted() ?: listOf(1)) }
+    var interval by rememberSaveable { mutableStateOf((task?.schedule?.intervalMinutes ?: 60).toString()) }
+    var cron by rememberSaveable { mutableStateOf(task?.schedule?.cron ?: WEEKDAY_CRON) }
+    var delivery by rememberSaveable { mutableStateOf(task?.delivery ?: TaskDelivery.ALWAYS) }
     var provider by rememberSaveable { mutableStateOf(task?.model?.providerId) }
     var model by rememberSaveable { mutableStateOf(task?.model?.modelId) }
     var persona by rememberSaveable { mutableStateOf(task?.personaId) }
+    var modelSheet by remember { mutableStateOf(false) }
+    var personaSheet by remember { mutableStateOf(false) }
+    var catalog by remember { mutableStateOf(ProviderCatalog()) }
     var models by remember { mutableStateOf<List<Pair<ModelRef, String>>>(emptyList()) }
     var personas by remember { mutableStateOf<List<Pair<String?, String>>>(emptyList()) }
     var loaded by remember { mutableStateOf(false) }
@@ -228,12 +206,16 @@ internal fun AutomationEditor(
     LaunchedEffect(Unit) {
         try {
             val choices = loadChoices()
-            val catalog = choices.catalog
-            models = catalog.providers.flatMap { p -> p.models.filter { it.chat }.map {
+            catalog = choices.catalog
+            models = catalog.providers.filter { it.connection.enabled }.flatMap { p -> p.models.filter { it.chat }.map {
                 ModelRef(p.connection.providerId, it.modelId) to strings.get(R.string.automation_model_label, p.connection.displayName, it.label)
             } }
             personas = choices.personas
-            if (provider == null) { provider = catalog.bindings.activeChatModelRef?.providerId; model = catalog.bindings.activeChatModelRef?.modelId }
+            if (provider == null) {
+                val default = catalog.bindings.activeChatModelRef?.takeIf { ref -> models.any { it.first == ref } }
+                provider = default?.providerId
+                model = default?.modelId
+            }
             loaded = true
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { loadFailed = true }
@@ -246,9 +228,11 @@ internal fun AutomationEditor(
         }
         base
     }
-    val nextPreview = remember(kind, zone, time, date, weekday) {
-        previewNextRunLabel(kind, zone, time, date, weekday)
+    val schedule = remember(kind, zone, time, date, weekdays, interval, cron) {
+        scheduleFromFields(kind, zone, time, date, weekdays, interval, cron)
     }
+    val previews = remember(schedule) { schedule?.preview().orEmpty() }
+    val nextPreview = previews.firstOrNull()
     SettingsPage(strings.get(if (task == null) R.string.automation_add else R.string.automation_edit), back, canGoBack = !busy) {
         SettingsCard {
             Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -258,13 +242,38 @@ internal fun AutomationEditor(
                     ScheduleKind.ONCE -> R.string.automation_once
                     ScheduleKind.DAILY -> R.string.automation_daily
                     ScheduleKind.WEEKLY -> R.string.automation_weekly
+                    ScheduleKind.INTERVAL -> R.string.task_center_interval
+                    ScheduleKind.CRON -> R.string.task_center_cron
                 }) }, !busy) { kind = it }
-                AutomationSelector(strings.get(R.string.automation_pick_time), time, !busy) { showTimePicker = true }
+                when (kind) {
+                    ScheduleKind.CRON.name -> {
+                        ThetaTextField(cron, { cron = it },
+                            Modifier.fillMaxWidth().testTag(AutomationUiKeys.CRON), singleLine = true,
+                            enabled = !busy, label = { Text(strings.get(R.string.task_center_cron_label)) })
+                        SettingsHintText(strings.get(R.string.task_center_cron_hint, WEEKDAY_CRON))
+                    }
+                    ScheduleKind.INTERVAL.name -> {
+                        ThetaTextField(interval, { interval = it }, Modifier.fillMaxWidth().testTag(AutomationUiKeys.INTERVAL),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true, enabled = !busy, label = { Text(strings.get(R.string.task_center_minutes)) })
+                        SettingsHintText(strings.get(R.string.task_center_interval_hint, MIN_INTERVAL_MINUTES, MAX_INTERVAL_MINUTES))
+                    }
+                    else -> AutomationSelector(strings.get(R.string.automation_pick_time), time, !busy) { showTimePicker = true }
+                }
                 if (kind == ScheduleKind.ONCE.name) {
                     AutomationSelector(strings.get(R.string.automation_pick_date), date, !busy) { showDatePicker = true }
                 }
-                if (kind == ScheduleKind.WEEKLY.name) AutomationChoice(strings.get(R.string.automation_weekday), weekday.toString(),
-                    automationWeekdays.mapIndexed { i, label -> (i + 1).toString() to strings.get(label) }, !busy) { weekday = it.toInt() }
+                if (kind == ScheduleKind.WEEKLY.name) {
+                    Text(strings.get(R.string.automation_weekday), style = MaterialTheme.typography.bodyLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        automationWeekdays.forEachIndexed { index, label ->
+                            val day = index + 1
+                            ThetaFilterChip(day in weekdays, {
+                                weekdays = if (day in weekdays) weekdays - day else weekdays + day
+                            }, strings.get(label), enabled = !busy)
+                        }
+                    }
+                }
                 val selectedZoneChoice = if (customZoneMode) CUSTOM_TIME_ZONE_KEY else zone
                 AutomationChoice(strings.get(R.string.automation_pick_zone), selectedZoneChoice, zoneChoices, !busy) { picked ->
                     if (picked == CUSTOM_TIME_ZONE_KEY) {
@@ -283,10 +292,16 @@ internal fun AutomationEditor(
             Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     if (nextPreview != null) strings.get(R.string.automation_next_preview, nextPreview)
-                    else strings.get(R.string.automation_next_preview_invalid),
+                    else strings.get(when {
+                        kind == ScheduleKind.CRON.name && runCatching { ZoneId.of(zone.trim()) }.isSuccess -> R.string.task_center_invalid_cron
+                        kind == ScheduleKind.INTERVAL.name && interval.toIntOrNull() !in MIN_INTERVAL_MINUTES..MAX_INTERVAL_MINUTES -> R.string.task_center_invalid_interval
+                        kind == ScheduleKind.WEEKLY.name && weekdays.isEmpty() -> R.string.task_center_invalid_days
+                        else -> R.string.automation_next_preview_invalid
+                    }),
                     style = MaterialTheme.typography.titleSmall,
                     color = if (nextPreview != null) colors.primary else colors.error,
                 )
+                previews.drop(1).forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
                 Text(
                     strings.get(R.string.automation_delay_short),
                     style = MaterialTheme.typography.bodySmall,
@@ -308,7 +323,11 @@ internal fun AutomationEditor(
                 }
                 ThetaExpandable(dstExpanded) {
                     Text(
-                        strings.get(R.string.automation_timing),
+                        strings.get(when (kind) {
+                            ScheduleKind.INTERVAL.name -> R.string.task_center_interval_timing
+                            ScheduleKind.CRON.name -> R.string.task_center_cron_timing
+                            else -> R.string.automation_timing
+                        }),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                     )
@@ -319,28 +338,65 @@ internal fun AutomationEditor(
         if (loadFailed) Text(strings.get(R.string.automation_storage_error), color = MaterialTheme.colorScheme.error)
         SettingsCard {
             Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val selectedModel = models.indexOfFirst { it.first == ModelRef(provider.orEmpty(), model.orEmpty()) }.toString()
-                AutomationChoice(strings.get(R.string.automation_model), selectedModel, models.mapIndexed { i, p -> i.toString() to p.second }, !busy) {
-                    val ref = models[it.toInt()].first; provider = ref.providerId; model = ref.modelId
+                val ref = models.firstOrNull { it.first.providerId == provider && it.first.modelId == model }
+                AutomationSelector(strings.get(R.string.automation_model), ref?.second ?: strings.get(R.string.automation_select),
+                    !busy && models.isNotEmpty()) { modelSheet = true }
+                if (loaded && provider != null && ref == null) Text(strings.get(R.string.task_center_missing_model), color = colors.error)
+                val choices = listOf(String() to strings.get(R.string.automation_no_persona)) +
+                    personas.mapNotNull { (id, label) -> id?.let { it to label } }
+                if (choices.size <= 6) AutomationChoice(strings.get(R.string.automation_persona), persona.orEmpty(),
+                    choices, !busy) { persona = it.ifBlank { null } }
+                else AutomationSelector(strings.get(R.string.automation_persona),
+                    choices.firstOrNull { it.first == persona.orEmpty() }?.second ?: strings.get(R.string.automation_select), !busy) {
+                    personaSheet = true
                 }
-                AutomationChoice(strings.get(R.string.automation_persona), persona.orEmpty(),
-                    listOf("" to strings.get(R.string.automation_no_persona)) + personas.map { it.first.orEmpty() to it.second }, !busy) { persona = it.ifBlank { null } }
+            }
+        }
+        SettingsCard {
+            Column(Modifier.fillMaxWidth().padding(horizontal = tokens.pageInset, vertical = 8.dp)) {
+                AutomationChoice(strings.get(R.string.task_center_delivery), delivery.name,
+                    TaskDelivery.entries.map { it.name to strings.get(it.title) }, !busy) { delivery = TaskDelivery.valueOf(it) }
+                if (delivery != TaskDelivery.ALWAYS) SettingsHintText(strings.get(when (delivery) {
+                    TaskDelivery.CHANGED -> R.string.task_center_delivery_diff_hint
+                    TaskDelivery.REVIEW -> R.string.task_center_delivery_review_hint
+                    else -> R.string.task_center_delivery_silent_hint
+                }))
             }
         }
         if (loaded && models.isEmpty()) Text(strings.get(R.string.automation_no_models))
         if (invalid) Text(strings.get(R.string.automation_invalid), color = MaterialTheme.colorScheme.error)
         error?.let { Text(strings.get(it), color = MaterialTheme.colorScheme.error) }
-        ThetaPrimaryButton(enabled = !busy && loaded && models.isNotEmpty(), onClick = {
+        val available = models.any { it.first.providerId == provider && it.first.modelId == model }
+        val canSchedule = nextPreview != null || (task?.enabled == false && schedule?.kind == ScheduleKind.ONCE)
+        ThetaPrimaryButton(enabled = !busy && loaded && available && canSchedule, onClick = {
             try {
                 val ref = ModelRef(requireNotNull(provider), requireNotNull(model))
                 require(models.any { it.first == ref } && (persona == null || personas.any { it.first == persona }))
-                val schedule = TaskSchedule(ScheduleKind.valueOf(kind), zone.trim(), LocalTime.parse(time.trim()).toString(), date.trim(), weekday)
+                requireNotNull(schedule)
                 val next = schedule.next(Instant.now()); require(next != null || task?.enabled == false)
                 val saved = if (task == null) ScheduledTask(name = name.trim(), prompt = prompt.trim(), schedule = schedule, model = ref, personaId = persona)
                     else task.copy(name = name.trim(), prompt = prompt.trim(), schedule = schedule, model = ref, personaId = persona)
-                invalid = false; save(saved)
+                invalid = false; save(saved.copy(delivery = delivery))
             } catch (_: Exception) { invalid = true }
         }, modifier = Modifier.fillMaxWidth().testTag(AutomationUiKeys.SAVE)) { Text(strings.get(R.string.automation_save)) }
+    }
+    if (modelSheet) {
+        val current = models.firstOrNull { it.first.providerId == provider && it.first.modelId == model }?.first
+        ProviderModelSheet(catalog.copy(bindings = catalog.bindings.copy(activeChatModelRef = current)),
+            ModelPurpose.CHAT, enabled = !busy, busy = busy, error = null,
+            header = { Text(strings.get(R.string.automation_model), style = MaterialTheme.typography.titleLarge) }, close = { modelSheet = false }, select = { ref ->
+                if (ref != null) { provider = ref.providerId; model = ref.modelId }
+                modelSheet = false
+            })
+    }
+    if (personaSheet) ThetaDialog(title = strings.get(R.string.automation_persona), onDismissRequest = { personaSheet = false },
+        confirmLabel = strings.get(R.string.chat_close), onConfirm = { personaSheet = false }, wide = true) {
+        ChatChoiceDirectory(personas.filter { it.first != null }, { it.first.orEmpty() }, { it.second },
+            R.string.chat_persona_search, R.string.chat_persona_no_match, shortcuts = {
+                ChatChoiceRow(strings.get(R.string.automation_no_persona), persona == null, !busy) { persona = null; personaSheet = false }
+            }) { entry ->
+            ChatChoiceRow(entry.second, persona == entry.first, !busy) { persona = entry.first; personaSheet = false }
+        }
     }
     if (showTimePicker) {
         val (initHour, initMinute) = parseHourMinute(time)

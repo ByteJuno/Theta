@@ -12,7 +12,7 @@ internal interface TaskScheduler {
 }
 
 internal sealed interface TaskClaim {
-    data class Accepted(val task: ScheduledTask) : TaskClaim
+    data class Accepted(val task: ScheduledTask, val previous: ScheduledOutcome?) : TaskClaim
     data object Retry : TaskClaim
     data object Ignored : TaskClaim
 }
@@ -30,7 +30,7 @@ internal class ScheduledTasks(
         if (initialized) return@withLock
         val book = store.update { b -> b.copy(tasks = b.tasks.map {
             if (it.activeToken == null) it else it.copy(enabled = false, nextAt = null, activeToken = null,
-                pendingTrial = null, status = ScheduledStatus.INTERRUPTED)
+                pendingTrial = null, status = ScheduledStatus.INTERRUPTED).recordResult(finishedAt = null)
         }) }
         book.tasks.forEach {
             if (it.enabled) schedule(it) else if (it.pendingTrial == null) scheduler.cancel(it.id)
@@ -44,7 +44,7 @@ internal class ScheduledTasks(
         // Completion or disabling may win the gate after the editor captured its snapshot.
         // Only definition fields belong to the editor; retain the current outcome and pause.
         val edited = existing?.copy(name = task.name, prompt = task.prompt, schedule = task.schedule,
-            model = task.model, personaId = task.personaId) ?: task
+            model = task.model, personaId = task.personaId, delivery = task.delivery) ?: task
         val next = edited.schedule.next(Instant.ofEpochMilli(now()))?.toEpochMilli()
         require(!edited.enabled || next != null)
         val saved = edited.copy(revision = UUID.randomUUID().toString(), nextAt = next.takeIf { edited.enabled },
@@ -87,10 +87,10 @@ internal class ScheduledTasks(
         // Result.retry keeps it live now, rather than reviving a stranded request on cold start.
         if (task.activeToken != null) return@withLock TaskClaim.Retry
         val next = if (trial) task.nextAt else task.schedule.next(Instant.ofEpochMilli(now()))?.toEpochMilli()
-        val claimed = task.copy(activeToken = token, lastToken = token, lastAt = now(), status = ScheduledStatus.RUNNING,
+        val claimed = task.copy(runs = task.completedRuns(), activeToken = token, lastToken = token, lastAt = now(), status = ScheduledStatus.RUNNING,
             summary = "", sessionId = null, nextAt = next, pendingTrial = task.pendingTrial.takeUnless { trial }, enabled = task.enabled && (trial || next != null))
         store.update { b -> b.copy(tasks = b.tasks.map { if (it.id == id) claimed else it }) }
-        TaskClaim.Accepted(claimed)
+        TaskClaim.Accepted(claimed, task.lastAt?.let { ScheduledOutcome(task.status, task.summary) })
     }
     suspend fun bound(id: String, token: String, session: String) = gate.withLock {
         val task = requireNotNull(store.read().tasks.firstOrNull { it.id == id && it.activeToken == token })
@@ -104,6 +104,7 @@ internal class ScheduledTasks(
         val stop = outcome.status in setOf(ScheduledStatus.ATTENTION, ScheduledStatus.INTERRUPTED, ScheduledStatus.SAFE_MODE, ScheduledStatus.FAILED)
         val saved = task.copy(activeToken = null, status = outcome.status, summary = outcome.summary.take(2000),
             enabled = task.enabled && !stop, nextAt = task.nextAt.takeUnless { stop }, pendingTrial = task.pendingTrial.takeUnless { stop })
+            .recordResult(now())
         store.update { b -> b.copy(tasks = b.tasks.map { if (it.id == id) saved else it }) }
         if (saved.enabled) schedule(saved)
         // No self-cancellation: stale requests reject themselves against the durable definition.
