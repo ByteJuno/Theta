@@ -68,7 +68,11 @@ internal fun ChatQueueStatus(snapshot: ChatUiSnapshot, actions: ChatUiActions) {
                         .background(if (item.held) colors.tertiary else colors.primary),
                 )
                 Text(
-                    text = strings.get(if (item.held) R.string.chat_controls_queue_held else R.string.chat_controls_queued),
+                    text = strings.get(when {
+                        item.held -> R.string.chat_controls_queue_held
+                        item.insertAtBoundary -> R.string.chat_insert_pending
+                        else -> R.string.chat_controls_queued
+                    }),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Medium,
                     color = if (item.held) colors.tertiary else colors.primary,
@@ -168,6 +172,12 @@ internal fun ChatRunningSendActions(snapshot: ChatUiSnapshot, actions: ChatUiAct
         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        if (snapshot.chat.canInsertInstruction && draft.images.isEmpty() && draft.documents.isEmpty() &&
+            snapshot.chat.acceptsTaskSupplement(snapshot.chat.executionId)) {
+            TextButton(onClick = actions.insertInstruction, enabled = editable) {
+                Text(strings.get(R.string.chat_insert_instruction))
+            }
+        }
         ThetaTonalButton(onClick = { actions.queue(false) }, enabled = editable, cornerRadius = 12.dp) {
             Text(strings.get(R.string.chat_controls_queue))
         }

@@ -8,6 +8,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ChatContextBudgetAndRecoveryTest {
+    @Test fun savedWindowCannotExpandSmallerTargetAfterSwitch() {
+        assertEquals(8_192L, effectiveChatWindow(128_000L, 8_192L))
+        assertEquals(8_192L, effectiveChatWindow(8_192L, 128_000L))
+        assertEquals(8_192L, effectiveChatWindow(8_192L, null))
+        assertEquals(8_192L, effectiveChatWindow(null, 8_192L))
+        assertNull(effectiveChatWindow(null, null))
+    }
+
     @Test fun tokenEstimatorScalesUtf8BytesAndDiscountsOpaqueReasoningReplay() {
         val config = OpenAiResponsesConfig("p", "https://example.invalid/v1", setOf("gpt-6.2-sol"))
         val codec = OpenAiResponsesCodec(config)

@@ -72,7 +72,7 @@ internal fun ChatComposerContent(
     val activeRef = snapshot.models.catalog.bindings.activeChatModelRef
     val activeProvider = snapshot.models.catalog.providers.firstOrNull { it.connection.providerId == activeRef?.providerId }
     val activeModel = activeProvider?.models?.firstOrNull { it.modelId == activeRef?.modelId }
-    val effectiveWindow = state.contextWindowTokens ?: activeModel?.contextWindow?.toLong()
+    val effectiveWindow = effectiveChatWindow(state.contextWindowTokens, activeModel?.contextWindow?.toLong())
     val reasoningChoices = remember(activeProvider?.connection?.protocol, activeModel?.modelId, activeModel?.reasoningLevels, activeModel?.parameters?.reasoningLevel) {
         if (activeProvider == null || activeModel == null || activeProvider.connection.protocol == io.github.bytejuno.thetacore.chat.PLUGIN_PROTOCOL_TAG) {
             emptyList()

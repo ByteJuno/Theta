@@ -657,6 +657,18 @@ open class SqliteRunHistory internal constructor(
     @Synchronized override fun append(expectedRevision: Long, messages: List<Message>) =
         appendBatch(expectedRevision, messages, null, false)
 
+    /** Does not create a run, replace its accounting, or consume any recovery token. */
+    @Synchronized fun appendChatSupplement(expectedRevision: Long, identity: RunIdentity, text: String,
+        draft: ComposerConsumption?) {
+        ready()
+        require(runActive && !identity.unattended && identity.sessionId == sessionId)
+        require(identity.taskChainId == chatTaskChainId() && text.isNotBlank() && text.length <= 32_000)
+        val accounting = requireNotNull(loadAccounting(identity.taskChainId))
+        check(accounting.runId == identity.runId && accounting.unattended == false)
+        check(!hasPendingIntent() && loadBarrier() == null && retryReconciliation() == null)
+        appendBatch(expectedRevision, listOf(message(Role.USER, textPart(text))), null, false, draft = draft)
+    }
+
     @Synchronized fun appendChatInput(expectedRevision: Long, input: Message, identity: RunIdentity,
         draft: ComposerConsumption? = null) {
         ready()

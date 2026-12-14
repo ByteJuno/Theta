@@ -97,6 +97,40 @@ class CrossModelReasoningAndCompactionTest {
         }
     }
 
+    @Test fun `short target compacts foreign replay using encodable estimates and retains the latest input`() = runTest {
+        val f = RunFixture()
+        val folder = temp.newFolder("short-target").toPath()
+        TestRunHistory.create(folder, "session", Durability.PROCESS_CRASH_ONLY).use { history ->
+            val replay = replayData("old", "large", "foreign")
+            history.append(0, listOf(message(Role.USER, textPart("old task")),
+                message(Role.ASSISTANT, reasoningPart("summary", replay), textPart("x".repeat(5000))),
+                message(Role.USER, textPart("continue here"))))
+            val provider = CapturingStrictProvider("small")
+            val hooks = object : AgentRunHooks {
+                override val hasCompactionHook = true
+                override suspend fun onCompactContext(identity: RunIdentity, messages: List<Message>,
+                    reference: String, goal: String, contextWindowTokens: Long?) = "Old task completed"
+            }
+            val budget = ContextBudget({ request ->
+                val parts = request.messages.flatMap { it.parts }
+                check(parts.none { it.replay != null }) { "Cannot encode foreign metadata" }
+                parts.filterIsInstance<ContentPart.Text>().sumOf { it.text.length.toLong() }
+            }, { 1024L }, 128L)
+            val result = AgentRunLoop(RunIdentity("chain", "session", "small-run"),
+                ModelTarget("small-provider", provider, NoAuthCredentials), chatRequest("small") { tools = f.request().tools }, history,
+                LedgerToolExecutor(f.ledger, f.gate, f.definitions, f.bridge, RunApprovals { Decision.ALLOW_ONCE }),
+                budget = budget, hooks = hooks,
+                contextPolicy = ContextPolicy("continue", priorMessageCount = 2, dropIncompatibleReasoning = true)
+            ).run()
+            assertEquals(RunState.COMPLETED, result.state)
+            val sent = provider.seenRequests.single().messages
+            assertEquals(2, sent.size)
+            assertEquals("continue here", (sent.last().parts.single() as ContentPart.Text).text)
+            assertEquals(2, history.loadView()?.sourceCount)
+            assertEquals("foreign", history.snapshot().messages[1].parts.first().replay?.payload)
+        }
+    }
+
     @Test fun `manual context compaction writes derived VIEW without altering source history`() = runTest {
         val f = RunFixture()
         val folder = temp.newFolder("manual-compact").toPath()

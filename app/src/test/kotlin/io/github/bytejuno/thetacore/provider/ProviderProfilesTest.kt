@@ -296,7 +296,14 @@ class ProviderProfilesTest {
     }
 
     @Test
-    fun switchingActiveProfileMidRunDoesNotMutateInFlightRunAndAppliesToNextRunWithReplayCheck(): Unit = runBlocking {
+    fun switchingActiveProfileMidRunDoesNotMutateInFlightRunAndAppliesToNextRunWithReplayCheck() =
+        verifyProfileSwitch(automaticChat = false)
+
+    @Test
+    fun automaticChatSwitchesWithoutSendingForeignReasoningOrLosingTheOriginal() =
+        verifyProfileSwitch(automaticChat = true)
+
+    private fun verifyProfileSwitch(automaticChat: Boolean): Unit = runBlocking {
         val root = Files.createTempDirectory("theta-profile-chat-run").toFile()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         var storeHandle: AndroidAgentStore? = null
@@ -384,6 +391,7 @@ class ProviderProfilesTest {
                 configuration = settingsStore::snapshotForNewRun,
                 diagnostic = { failures += it },
                 targetForRun = { snapshot -> snapshot.target(transport) },
+                autoCompactByDefault = automaticChat,
             )
             owner.open().join()
             owner.send("Hello turn 1").join()
@@ -419,7 +427,7 @@ class ProviderProfilesTest {
             assertEquals("You are Beta.", secondMessages[0].jsonObject.getValue("content").jsonPrimitive.content)
             assertTrue(secondCall.third.contains("Alpha reply"))
 
-            // Also verify incompatible reasoning replay pauses cleanly for checkpoint summary instead of crashing!
+            // Start a separate conversation with a native reasoning response.
             settingsStore.selectActiveProfile("alpha")
             emitReasoning = true
             owner.newSession().join()
@@ -427,12 +435,31 @@ class ProviderProfilesTest {
             withTimeout(5_000) { while (owner.state.value.active) delay(25) }
             assertEquals(RunState.COMPLETED, owner.state.value.result?.state)
 
-            // Switch to Beta (different model/host) after Alpha recorded reasoning replay -> pauses cleanly for checkpoint!
+            val originalSession = owner.state.value.sessionId
+            assertEquals(3, recordedCalls.size)
+            emitReasoning = false
             settingsStore.selectActiveProfile("beta")
             owner.send("Follow up on Beta").join()
             withTimeout(5_000) { while (owner.state.value.active) delay(25) }
-            assertEquals(RunState.PAUSED, owner.state.value.result?.state)
-            assertTrue(owner.state.value.result?.reason.orEmpty().contains("Replay incompatible"))
+            assertEquals(originalSession, owner.state.value.sessionId)
+            if (automaticChat) {
+                assertEquals(RunState.COMPLETED, owner.state.value.result?.state)
+                assertEquals(4, recordedCalls.size)
+                val beta = recordedCalls.last()
+                assertEquals("https://beta.example/v1/chat/completions", beta.first)
+                assertEquals("sk-beta", beta.second)
+                assertTrue(beta.third.contains("Reasoned"))
+                assertTrue(beta.third.contains("Follow up on Beta"))
+                assertFalse(beta.third.contains("secret thought"))
+                assertFalse(beta.third.contains("reasoning_content"))
+                assertTrue(owner.state.value.messages.flatMap { it.parts }.any {
+                    it is ContentPart.Reasoning && it.replay != null
+                })
+            } else {
+                assertEquals(RunState.PAUSED, owner.state.value.result?.state)
+                assertTrue(owner.state.value.result?.reason.orEmpty().contains("Replay incompatible"))
+                assertEquals(3, recordedCalls.size)
+            }
             assertTrue(failures.toString(), failures.isEmpty())
         } finally {
             scope.cancel()

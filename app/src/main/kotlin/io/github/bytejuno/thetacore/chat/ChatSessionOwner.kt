@@ -286,7 +286,7 @@ internal class ChatSessionOwner(
                 groups = mutable.value.groups, selectedGroup = mutable.value.selectedGroup,
                 sessions = mutable.value.sessions,
                 moreSessionsAvailable = sessions.size == 50, sessionId = key,
-                active = running != null, executionId = running?.executionId,
+                active = running != null, executionId = running?.executionId, canInsertInstruction = running?.interactive == true,
                 activeSessionIds = activeIds, activeExecutionIds = executionIds,
                 timelineTiming = running?.timelineTiming)
             pageState(disk, null, activeForDisk = running != null)(initial).also { admit(disk) }
@@ -517,15 +517,17 @@ internal class ChatSessionOwner(
         val host = requireNotNull(tools)
         val sid = disk.sessionId
         val snapshot = sessionConfiguration(sid)
+        val runId = UUID.randomUUID().toString()
         mutable.update { it.copy(compacting = true, error = null, notice = null) }
         try {
             val context = disk.chatContext()
-            val window = context?.contextWindowTokens ?: snapshot.contextWindowTokens ?: DEFAULT_AUTO_SUMMARY_WINDOW_TOKENS
+            val effectiveWindow = effectiveChatWindow(disk.chatContextWindow(), snapshot.contextWindowTokens)
+            val window = effectiveWindow ?: DEFAULT_AUTO_SUMMARY_WINDOW_TOKENS
             val chain = disk.chatTaskChainId()
-            val identity = RunIdentity(chain, sid, UUID.randomUUID().toString(), unattended = false)
+            val identity = RunIdentity(chain, sid, runId, unattended = false)
             val definitions = (host.catalog.frozen(identity.runId) ?: host.catalog.freeze(identity.runId)).values.toList()
             val prompts = promptSnapshot()
-            val request = configuredRequest(snapshot, prompts, definitions, window)
+            val request = configuredRequest(snapshot, prompts, definitions, effectiveWindow)
             val mediaReader = MediaContentReader { blob ->
                 io.github.bytejuno.thetacore.plugin.sharedBlobBytes(host, blob.id)
                     ?: host.sessionStore?.privateImages?.readUserImage(sid, blob.id)
@@ -557,25 +559,22 @@ internal class ChatSessionOwner(
                 goal = context?.goal ?: "Conversation",
                 hooks = hooks,
             )
-            host.finishChatRun(identity.runId)
             refresh()
             if (result.compacted) {
                 synchronized(sessionMetaLock) { sessionFailureDetails.remove(sid) }
                 mutable.update {
                     it.copy(
-                        compacting = false,
                         failureDetail = null,
                         notice = R.string.chat_context_compacted,
                     )
                 }
             } else {
-                mutable.update { it.copy(compacting = false, notice = R.string.chat_context_compact_skipped) }
+                mutable.update { it.copy(notice = R.string.chat_context_compact_skipped) }
             }
-        } catch (cancelled: CancellationException) {
+        } finally {
+            // Do not leave the composer stuck or leak a frozen catalog on failure/cancellation.
             mutable.update { it.copy(compacting = false) }
-            throw cancelled
-        } catch (error: Exception) {
-            report(error)
+            try { host.finishChatRun(runId) } catch (error: Exception) { recordDiagnostic(error) }
         }
     }
 
@@ -907,7 +906,8 @@ internal class ChatSessionOwner(
         acceptMessage: Boolean = false, acceptDraft: ChatDraftReceipt? = null): String {
         check(disk.sessionId !in activeRuns)
         val running = requireNotNull(identity ?: pending?.identity)
-        val run = ChatSessionRun(disk.sessionId, disk, running.runId, executionId, scheduled)
+        val run = ChatSessionRun(disk.sessionId, disk, running.runId, executionId, scheduled,
+            interactive = identity != null && !running.unattended && scheduled == null)
         activeRuns[disk.sessionId] = run
         activePreviews[disk.sessionId] = run
         io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime.bindExecution(running.runId, executionId)
@@ -918,7 +918,7 @@ internal class ChatSessionOwner(
                 it.copy(
                     acceptedMessages = if (acceptMessage) it.acceptedMessages + 1 else it.acceptedMessages,
                     acceptedDraft = if (acceptMessage) acceptDraft ?: it.acceptedDraft else it.acceptedDraft,
-                    active = true, error = null, failureDetail = null, notice = null, draft = "", executionId = executionId,
+                    active = true, canInsertInstruction = run.interactive, error = null, failureDetail = null, notice = null, draft = "", executionId = executionId,
                     activeSessionIds = activeIds, activeExecutionIds = executionIds,
                     timelineTiming = run.timelineTiming,
                 ).withReasoningAdjustment(snapshot)
@@ -1042,14 +1042,14 @@ internal class ChatSessionOwner(
                     stats.copy(lastInputTokens = sessionState.lastInputTokens)
                 } else stats
             }
-            val finalSnapshot = sessionState.copy(active = false, draft = "", notice = notice,
+            val finalSnapshot = sessionState.copy(active = false, canInsertInstruction = false, draft = "", notice = notice,
                 error = if (isDisplayed) mutable.value.error ?: runError else runError,
                 failureDetail = failureDetail, usageStats = usageStats,
                 activeSessionIds = activeIds, activeExecutionIds = executionIds, timelineTiming = run.timelineTiming)
             // Publish idle before completing SDK/scheduled/entry listeners; clients may
             // immediately send their next turn after observing terminal completion.
             mutable.update {
-                if (isDisplayed) it.copy(active = false, draft = "", notice = notice, executionId = null,
+                if (isDisplayed) it.copy(active = false, canInsertInstruction = false, draft = "", notice = notice, executionId = null,
                     error = finalSnapshot.error, failureDetail = failureDetail, usageStats = usageStats,
                     activeSessionIds = activeIds, activeExecutionIds = executionIds,
                     timelineTiming = run.timelineTiming)
@@ -1110,7 +1110,7 @@ internal class ChatSessionOwner(
             val id = requireNotNull(identity)
             tools!!.bindModels(id.runId, config)
             val context = requireNotNull(disk.chatContext())
-            val window = context.contextWindowTokens ?: config.contextWindowTokens
+            val window = effectiveChatWindow(context.contextWindowTokens, config.contextWindowTokens)
             val definitions = (tools!!.catalog.frozen(id.runId) ?: tools!!.catalog.freeze(id.runId)).values.toList()
             val prompts = run.prompts {
                 val query = disk.page(null, 40).messages.lastOrNull { it.role == Role.USER }?.parts
@@ -1134,7 +1134,7 @@ internal class ChatSessionOwner(
             val requestBudget = ContextBudget(estimateTokens, { window })
             val effectiveSummaryWindow = when {
                 !allowAutoSummary -> null
-                context.summaryWindowTokens != null -> context.summaryWindowTokens
+                context.summaryWindowTokens != null -> effectiveChatWindow(context.summaryWindowTokens, window)
                 autoCompactByDefault && !id.unattended -> window ?: DEFAULT_AUTO_SUMMARY_WINDOW_TOKENS
                 else -> null
             }
@@ -1233,7 +1233,14 @@ internal class ChatSessionOwner(
                             liveThoughtState.value = updatedThought
                         }
                     }
-                }).runChatTask()
+                }).runChatTask { revision ->
+                    if (!run.interactive || !controls.hasQueued(run.sessionId)) false
+                    else gate.withLock {
+                        currentCoroutineContext().ensureActive()
+                        check(activeRuns[run.sessionId] === run)
+                        controls.admitSupplement(disk, id, run.executionId, revision)
+                    }
+                }
             val finishedAtMs = timelineNowMillis()
             synchronized(sessionMetaLock) {
                 if (result.state == RunState.COMPLETED) {
@@ -1290,7 +1297,8 @@ internal class ChatSessionOwner(
             // Existing provider feedback handles missing/decryption failures on an attempted run.
             return false
         }
-        val request = configuredRequest(config, promptSnapshot(), checkpoint.catalog, disk.chatContextWindow())
+        val request = configuredRequest(config, promptSnapshot(), checkpoint.catalog,
+            effectiveChatWindow(disk.chatContextWindow(), config.contextWindowTokens))
         val reader = MediaContentReader { blob -> tools?.let { io.github.bytejuno.thetacore.plugin.sharedBlobBytes(it, blob.id) ?: it.sessionStore?.privateImages?.readUserImage(disk.sessionId, blob.id) } }
         val target = targetWithMediaForRun?.invoke(config, reader) ?: targetForRun(config)
         return !disk.checkpointSettingsMatch(checkpoint.id, target.id, request, target.provider.contextConfigurationKey())

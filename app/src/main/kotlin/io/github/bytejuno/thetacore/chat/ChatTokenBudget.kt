@@ -6,6 +6,13 @@ import io.github.bytejuno.thetacore.agent.protocol.ContentPart
 /** Fallback summary chunking window when auto-compaction is enabled on a model with an unknown window. */
 internal const val DEFAULT_AUTO_SUMMARY_WINDOW_TOKENS = 128_000L
 
+/** A saved session limit can constrain a larger model, never expand a smaller one. */
+internal fun effectiveChatWindow(saved: Long?, model: Long?): Long? = when {
+    saved == null -> model
+    model == null -> saved
+    else -> minOf(saved, model)
+}
+
 private const val TOKEN_ESTIMATE_OVERHEAD = 256L
 private const val BYTES_PER_TOKEN_ESTIMATE = 3L
 private const val OPAQUE_REPLAY_WEIGHT_DIVISOR = 16L

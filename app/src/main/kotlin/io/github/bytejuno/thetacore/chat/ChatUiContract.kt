@@ -85,4 +85,5 @@ internal data class ChatUiActions(
     val compactContext: () -> Unit = {},
     val selectReasoningLevel: (String?) -> Unit = {},
     val sendSuggestion: (String) -> Unit = {},
+    val insertInstruction: () -> Unit = {},
 )

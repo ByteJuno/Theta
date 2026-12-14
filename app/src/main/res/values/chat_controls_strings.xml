@@ -16,4 +16,6 @@
     <string name="chat_controls_fork_send">Send in new chat</string>
     <string name="chat_controls_recovery_required">Finish the run and resolve any recovery before creating a new chat from this message.</string>
     <string name="chat_running_hint">Add a message: queue or stop and send</string>
+    <string name="chat_insert_instruction">Insert instruction</string>
+    <string name="chat_insert_pending">Next step or after reply</string>
 </resources>
