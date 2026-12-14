@@ -23,19 +23,13 @@ internal data class ModelChoice(
 )
 
 internal fun ProviderCatalog.choices(purpose: ModelPurpose, query: String, providerIdFilter: String? = null): List<ModelChoice> {
-    val terms = query.trim().split(Regex("\\s+")).filter(String::isNotEmpty)
     return providers.filter { it.connection.enabled && (providerIdFilter == null || it.connection.providerId == providerIdFilter) }.flatMap { (connection, models) ->
         models.filter(purpose::accepts)
-            .filter { model ->
-                terms.all { term ->
-                    connection.displayName.contains(term, true) || model.label.contains(term, true) ||
-                        model.modelId.contains(term, true)
-                }
-            }
             .map { ModelChoice(ModelRef(connection.providerId, it.modelId), it.label, connection.displayName,
                 connection.protocol, connection.baseUrl, connection.noAuth, it.contextWindow,
                 it.parameters.reasoningLevel != null || !it.reasoningLevels.isNullOrEmpty()) }
     }.sortedByDescending { it.ref == purpose.active(this) }
+        .modelResults(query) { rank(it.ref.modelId, it.label, it.provider) }
 }
 
 internal fun ModelChoice.listKey() = buildString {

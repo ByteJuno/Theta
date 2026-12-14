@@ -3,7 +3,11 @@ package io.github.bytejuno.thetacore.provider
 import io.github.bytejuno.thetacore.ui.theme.ThetaBottomSheet
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
+import io.github.bytejuno.thetacore.chat.ChatChoiceDirectory
+import io.github.bytejuno.thetacore.chat.ChatChoiceRow
+import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
+import io.github.bytejuno.thetacore.settings.SettingsCard
+import io.github.bytejuno.thetacore.settings.SettingsLink
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
@@ -238,9 +242,30 @@ private fun ModelChoiceRow(label: String, provider: String?, selected: Boolean, 
 @Composable
 private fun ProviderFilterRow(providers: List<ConfiguredProvider>, selected: String?, enabled: Boolean, change: (String?) -> Unit) {
     val strings = uiStrings()
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { ThetaFilterChip(selected == null, { change(null) }, strings.get(R.string.provider_filter_all), enabled = enabled) }
-        items(providers, key = { it.connection.providerId }) { provider ->
+    val all = strings.get(R.string.provider_filter_all)
+    if (providers.size > 5) {
+        var open by rememberSaveable { mutableStateOf(false) }
+        val current = providers.firstOrNull { it.connection.providerId == selected }
+        SettingsCard {
+            SettingsLink(current?.connection?.displayName ?: strings.get(R.string.model_directory_all_providers),
+                strings.get(R.string.model_directory_provider_count, providers.size), enabled = enabled) { open = true }
+        }
+        if (open) ThetaDialog(title = strings.get(R.string.model_directory_filter), wide = true,
+            onDismissRequest = { open = false }, confirmLabel = strings.get(R.string.chat_close), onConfirm = { open = false }) {
+            ChatChoiceDirectory(providers, { it.connection.providerId }, { it.connection.displayName },
+                R.string.model_directory_provider_search, R.string.model_directory_provider_empty,
+                shortcuts = { ChatChoiceRow(all, current == null, enabled) { change(null); open = false } }) { p ->
+                ChatChoiceRow(p.connection.displayName, selected == p.connection.providerId, enabled) {
+                    change(p.connection.providerId)
+                    open = false
+                }
+            }
+        }
+        return
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ThetaFilterChip(selected == null, { change(null) }, all, enabled = enabled)
+        providers.forEach { provider ->
             ThetaFilterChip(selected == provider.connection.providerId, { change(provider.connection.providerId) }, provider.connection.displayName,
                 enabled = enabled, leadingIcon = { LlmBrandBadge(resolveProviderBrand(provider.connection), size = 16.dp, framed = false) })
         }

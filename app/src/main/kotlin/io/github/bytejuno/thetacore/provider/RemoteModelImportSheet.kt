@@ -10,7 +10,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
@@ -24,48 +23,66 @@ internal fun RemoteModelImportSheet(ids: List<String>, added: Set<String>, proto
     endpoint: String, enabled: Boolean, close: () -> Unit, add: (List<String>) -> Unit) {
     val strings = uiStrings()
     val hyper = LocalThetaThemeTokens.current.hyper
+    val candidates = remember(ids, added) { RemoteCandidates(ids, added) }
     var query by remember { mutableStateOf(String()) }
     var hideAdded by remember { mutableStateOf(true) }
     var hideNonChat by remember { mutableStateOf(true) }
-    var selected by remember { mutableStateOf(emptySet<String>()) }
-    val visible = remember(ids, added, query, hideAdded, hideNonChat) {
-        ids.distinct().filter { it.contains(query.trim(), true) && (!hideAdded || it !in added) &&
-            (!hideNonChat || !isLikelyNonChatModelId(it)) }
+    var reviewing by remember(candidates) { mutableStateOf(false) }
+    var selected by remember(candidates) { mutableStateOf(emptySet<String>()) }
+    val chosen = remember(candidates, selected) { candidates.chosen(selected) }
+    val results = remember(candidates, query, hideAdded, hideNonChat) { candidates.results(query, hideAdded, hideNonChat) }
+    val visible = if (reviewing) chosen else results
+    val selectable = remember(visible, added) { visible.filterNotTo(linkedSetOf()) { it in added } }
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    val remaining = candidates.capacity - selected.size
+    LaunchedEffect(query, hideAdded, hideNonChat, reviewing) { list.scrollToItem(0) }
+    fun select(next: Set<String>) {
+        if (next.size > candidates.capacity) return
+        selected = next
+        if (next.isEmpty()) reviewing = false
     }
     ThetaBottomSheet(onDismissRequest = close, skipPartiallyExpanded = true) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = if (hyper) 0.dp else 16.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = if (hyper) 0.dp else 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(strings.get(R.string.model_remote_title), style = MaterialTheme.typography.titleLarge)
-            ThetaTextField(query, { query = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(strings.get(R.string.chat_models_filter)) },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_chat_search), null) },
-                trailingIcon = if (query.isNotEmpty()) { { IconButton(onClick = { query = String() }, modifier = Modifier.size(48.dp)) {
-                    Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.chat_search_clear))
-                } } } else null)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ThetaFilterChip(hideAdded, { hideAdded = !hideAdded }, strings.get(R.string.model_remote_hide_added))
-                ThetaFilterChip(hideNonChat, { hideNonChat = !hideNonChat }, strings.get(R.string.model_remote_hide_non_chat))
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(enabled = enabled, onClick = { selected = selected + visible.filterNot { it in added } }) { Text(strings.get(R.string.model_remote_select_all)) }
-                TextButton(enabled = enabled, onClick = { selected = selected - visible.toSet() }) { Text(strings.get(R.string.model_remote_deselect_all)) }
-            }
-            LazyColumn(Modifier.weight(1f, fill = false).heightIn(min = 48.dp).then(if (hyper) Modifier.overScrollVertical() else Modifier)) {
+            if (!reviewing) DirectorySearch(query, enabled, R.string.chat_models_filter) { query = it }
+            LazyColumn(Modifier.weight(1f, fill = false).then(if (hyper) Modifier.overScrollVertical() else Modifier),
+                state = list, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (!reviewing) item(key = -1) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ThetaFilterChip(hideAdded, { hideAdded = !hideAdded }, strings.get(R.string.model_remote_hide_added))
+                        ThetaFilterChip(hideNonChat, { hideNonChat = !hideNonChat }, strings.get(R.string.model_remote_hide_non_chat))
+                    }
+                }
+                item(key = -2) {
+                    Text(strings.get(R.string.model_directory_remaining, visible.size, remaining),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                item(key = -3) {
+                    ModelBatchActions(selectable, selected, reviewing, enabled, candidates.capacity, { reviewing = it }, ::select)
+                }
                 if (visible.isEmpty()) item { Text(strings.get(R.string.model_remote_empty), Modifier.padding(16.dp)) }
                 items(visible, key = { it }) { id ->
                     val source = remember(id) { MutableInteractionSource() }
-                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).hyperPressScale(enabled && id !in added, source)
-                        .toggleable(id in selected || id in added, interactionSource = source, indication = if (hyper) null else LocalIndication.current,
-                        enabled = enabled && id !in added, role = Role.Checkbox, onValueChange = { checked ->
-                            selected = if (checked) selected + id else selected - id
-                        }).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ThetaCheckbox(id in selected || id in added, null, enabled = enabled && id !in added)
+                    val checked = id in selected || id in added
+                    val canToggle = enabled && id !in added && (checked || remaining > 0)
+                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).hyperPressScale(canToggle, source)
+                        .toggleable(checked, interactionSource = source, indication = if (hyper) null else LocalIndication.current,
+                            enabled = canToggle, role = Role.Checkbox, onValueChange = { select(if (it) selected + id else selected - id) })
+                        .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ThetaCheckbox(checked, null, enabled = canToggle)
                         LlmBrandBadge(resolveModelBrand(id, providerName = providerName, baseUrl = endpoint, protocol = protocol), size = 24.dp)
-                        Text(id, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Column(Modifier.weight(1f)) {
+                            Text(id, style = MaterialTheme.typography.bodyMedium)
+                            if (id in added) Text(strings.get(R.string.model_directory_added),
+                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
             }
-            ThetaTonalButton(enabled = enabled && selected.isNotEmpty(), onClick = { add(ids.distinct().filter { it in selected && it !in added }) }, modifier = Modifier.fillMaxWidth()) {
-                Text(strings.get(R.string.model_remote_add_count, selected.size))
+            ThetaTonalButton(enabled = enabled && chosen.isNotEmpty(), onClick = { add(chosen) }, modifier = Modifier.fillMaxWidth()) {
+                Text(strings.get(R.string.model_remote_add_count, chosen.size))
             }
         }
     }

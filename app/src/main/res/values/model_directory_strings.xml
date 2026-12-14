@@ -1,0 +1,20 @@
+<resources>
+    <string name="model_directory_selected">Selected · %1$d</string>
+    <string name="model_directory_clear">Clear selection</string>
+    <string name="model_directory_remaining">Found %1$d · Remaining capacity %2$d</string>
+    <string name="model_directory_refine">Too many results to add at once. Narrow the search or pick individual models.</string>
+    <string name="model_directory_added">Already added</string>
+    <string name="model_directory_manage">Models · %1$d</string>
+    <string name="model_directory_hint">Search, edit or remove multiple models</string>
+    <string name="model_directory_remove">Remove selected (%1$d)</string>
+    <string name="model_directory_remove_body">Save the provider to apply this change.</string>
+    <string name="model_directory_remove_default">Your selection includes a default model. Saving the provider may switch or clear that default.</string>
+    <string name="model_directory_full">Model limit reached (%1$d). Remove a model to add another.</string>
+    <string name="model_directory_all_providers">All providers</string>
+    <string name="model_directory_provider_count">Filter by provider · %1$d</string>
+    <string name="model_directory_filter">Choose a provider</string>
+    <string name="model_directory_provider_search">Search providers</string>
+    <string name="model_directory_provider_empty">No matching providers</string>
+    <string name="model_directory_hidden">Selected outside this search · %1$d</string>
+    <string name="model_directory_remove_all">This clears the model list. Add at least one model before saving the provider.</string>
+</resources>

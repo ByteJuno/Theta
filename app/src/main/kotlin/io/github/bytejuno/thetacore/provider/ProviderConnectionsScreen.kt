@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import io.github.bytejuno.thetacore.*
 import io.github.bytejuno.thetacore.plugin.ProviderTemplateProtocol
 import io.github.bytejuno.thetacore.R
@@ -57,6 +58,7 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
     val store = host.providerSettings
     val scope = rememberCoroutineScope()
     var catalog by remember { mutableStateOf(ProviderCatalog()) }
+    var directoryQuery by remember { mutableStateOf(String()) }
     var templates by remember { mutableStateOf<List<ProviderTemplate>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
@@ -84,7 +86,7 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
     var deleteConfirmation by remember { mutableStateOf(false) }
     var testingConnection by remember { mutableStateOf(false) }
     var testCount by remember { mutableStateOf<Int?>(null) }
-    var testLatency by remember { mutableStateOf(0L) }
+    var testLatency by remember { mutableLongStateOf(0L) }
     var testFailure by remember { mutableStateOf<Int?>(null) }
     var templateSource by remember { mutableStateOf<ProviderTemplate?>(null) }
 
@@ -231,10 +233,15 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                             actionEnabled = editable,
                             onAction = { page = ProviderPage.ADD; saved = false },
                         )
-                        SettingsItemGroup(catalog.providers.size) { index ->
-                            val p = catalog.providers[index]
+                        if (catalog.providers.size > 5 || directoryQuery.isNotEmpty()) {
+                            DirectorySearch(directoryQuery, editable, R.string.providers_search) { directoryQuery = it }
+                        }
+                        val matches = remember(catalog, directoryQuery) { catalog.providers.providerResults(directoryQuery) }
+                        if (matches.isEmpty() && catalog.providers.isNotEmpty()) Text(strings.get(R.string.model_directory_provider_empty))
+                        SettingsItemGroup(matches.size) { index ->
+                            val p = matches[index]
                             SettingsLink(if (p.connection.enabled) p.connection.displayName else strings.get(R.string.provider_disabled_name, p.connection.displayName),
-                                strings.get(R.string.providers_count, android.net.Uri.parse(p.connection.baseUrl).host.orEmpty(), p.models.size),
+                                strings.get(R.string.providers_count, p.connection.baseUrl.toUri().host.orEmpty(), p.models.size),
                                 leadingContent = { LlmBrandBadge(resolveProviderBrand(p.connection), size = 36.dp) },
                                 enabled = editable) { edit(p) }
                         }
@@ -248,7 +255,7 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                             SettingsItemGroup(presets.size) { index ->
                                 val preset = presets[index]
                                 SettingsLink(strings.get(preset.displayNameRes),
-                                    strings.get(R.string.providers_count, android.net.Uri.parse(preset.baseUrl).host.orEmpty(), preset.starterModels.size),
+                                    strings.get(R.string.providers_count, preset.baseUrl.toUri().host.orEmpty(), preset.starterModels.size),
                                     leadingContent = { LlmBrandBadge(preset.brand, size = 34.dp) }, enabled = editable) {
                                     edit(null)
                                     protocol = preset.protocol
@@ -362,7 +369,10 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                                 if (fetched.isNotEmpty()) ThetaSecondaryButton(enabled = editable, onClick = { remoteSheet = true }) { Text(strings.get(R.string.model_remote_title)) }
                                 SettingsSectionTitle(strings.get(R.string.providers_manual_add_title))
                                 ThetaTextField(custom, { custom = it }, enabled = editable, label = { Text(strings.get(R.string.providers_model_id_label)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                ThetaTonalButton(enabled = editable && custom.isNotBlank() && custom.length <= 256, onClick = {
+                                if (models.size >= PROVIDER_MODEL_LIMIT) Text(strings.get(R.string.model_directory_full, PROVIDER_MODEL_LIMIT),
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                ThetaTonalButton(enabled = editable && custom.isNotBlank() && custom.length <= 256 &&
+                                    (models.size < PROVIDER_MODEL_LIMIT || models.any { it.modelId == custom.trim() }), onClick = {
                                     if (models.none { it.modelId == custom.trim() }) models = models + EnabledModel(custom.trim())
                                     selectedModel = custom.trim(); custom = ""
                                 }) { Text(strings.get(R.string.providers_add_model)) }

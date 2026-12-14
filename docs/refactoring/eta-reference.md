@@ -1,5 +1,31 @@
 # Eta-informed Theta refactoring
 
+## Provider and model directories, 2026-12-15
+
+Eta 4.0.1 (`437ffbd`) informs search and batch selection in
+`ModelProviderListScreen`, `RemoteModelImportSheet` and `ModelSearchQuery`.
+Theta applies the same search rules to configured models, the provider list,
+chat and image pickers, and IDs returned by the provider. Exact names rank
+first. Search accepts multiple fields, punctuation differences and abbreviations
+such as `v4flash`. Model identity still uses the unmodified provider and model IDs.
+
+- Show up to five providers as wrapping choices. Larger sets open a vertical,
+  searchable directory. Changing the provider leaves the model query intact.
+- Keep short lists of configured models inline. Above eight, keep the defaults
+  accessible on the page and put all models in a lazy, searchable sheet.
+- Track a selection across queries, review the entire selection, and distinguish
+  clearing the selection from deselecting only matches. Confirm removal with
+  the hidden count and the impact on defaults. Only saving the provider persists edits.
+- Enforce the existing 256-model storage limit during manual and remote adds.
+  When the filtered set exceeds the remaining capacity, keep individual choices
+  available and disable selecting the entire set. Preserve the order supplied by
+  the model client and never duplicate an existing model.
+
+Tests exercise 2,048 candidates, 120 configured models, 30 providers and a
+320 dp Material screen with enlarged text. On an Android 13 emulator a local
+HTTP fixture returned 304 model IDs. After both import passes and a cold restart
+the provider had 135 models with both default bindings unchanged.
+
 ## Long-term memory, 2026-12-15
 
 Eta 4.0.1 (`437ffbd`) provides the interaction reference in

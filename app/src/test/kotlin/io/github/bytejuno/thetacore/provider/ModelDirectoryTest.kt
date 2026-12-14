@@ -1,0 +1,161 @@
+package io.github.bytejuno.thetacore.provider
+
+import android.app.Application
+import android.graphics.Bitmap
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.unit.Density
+import io.github.bytejuno.thetacore.ui.theme.*
+import java.io.File
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [33], qualifiers = "zh-w360dp-h760dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ModelDirectoryTest {
+    @get:Rule val rule = createEmptyComposeRule()
+
+    private fun screen(style: UiStyle = UiStyle.HYPER, scale: Float = 1f, content: @Composable () -> Unit, test: () -> Unit) {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            runBlocking { themePreferenceStore(activity).setUiStyle(style) }
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
+                    ThetaTheme(systemDark = style == UiStyle.HYPER) { content() }
+                }
+            } })
+            test()
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    private fun capture(name: String) {
+        val root = System.getenv("THETA_UI_EVIDENCE") ?: return
+        File(root, name).outputStream().use {
+            check(rule.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+        }
+    }
+    private fun text(value: String) = rule.onNodeWithText(value)
+    private fun input(value: String) = rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(value)
+
+    @Test fun rankedSearchPreservesIdentityAndMatchesAcrossAliasAndProvider() {
+        val ids = listOf("deepseek-v4.1-flash", "v4-flash", "V4Flash", "v4flash-extra", "flash-v5")
+        assertEquals(listOf("V4Flash", "v4flash-extra", "v4-flash", "deepseek-v4.1-flash"),
+            ids.modelResults("v4flash") { rank(it) })
+        assertNotNull(ModelLookup("云端 v4flash 写作").rank(ids.first(), "写作助手", "云端服务"))
+        assertNull(ModelLookup("124").rank("v12-3.4"))
+        assertNull(ModelLookup("flash beginner").rank(ids.first()))
+        assertEquals(listOf("deepseek-v4.1-flash"), ids.modelResults("DEEP seek/flash") { rank(it) })
+    }
+
+    @Test fun candidatesKeepProviderOrderAndIgnoreDuplicatesAndUnavailableIds() {
+        val c = RemoteCandidates(listOf("b", "b", "embedding", "a", "existing", " ", "X".repeat(257)), setOf("existing"))
+        assertEquals(listOf("b", "a"), c.results("", true, true))
+        assertEquals(listOf("embedding"), c.results("embedding", true, false))
+        assertEquals(listOf("b", "a"), c.chosen(setOf("a", "existing", "b", "removed")))
+        assertEquals(255, c.capacity)
+    }
+
+    @Test fun largeProviderFilterSearchesVerticallyAndKeepsTheModelQuery() {
+        val providers = List(30) { i ->
+            ConfiguredProvider(ProviderConnection("lab-$i", "实验室 $i", "https://example.invalid"),
+                listOf(EnabledModel("aurora-$i", alias = "轻量版 $i")))
+        }
+        assertEquals(listOf(providers.last()), providers.providerResults("实验室 轻量 29"))
+        assertTrue(providers.providerResults("unknown").isEmpty())
+        var picked: ModelRef? = null
+        screen(content = {
+            ProviderModelSheet(ProviderCatalog(providers), ModelPurpose.CHAT, true, false, null, {}, { picked = it })
+        }) {
+            input("aurora")
+            text("全部服务商").performClick()
+            rule.onAllNodes(hasSetTextAction()).onLast().performTextReplacement("实验室 29")
+            rule.onAllNodesWithText("实验室 29").onLast().performClick()
+            text("轻量版 29").assertIsDisplayed().performClick()
+            text("轻量版 0").assertDoesNotExist()
+            text("aurora").assertExists()
+            assertEquals(ModelRef("lab-29", "aurora-29"), picked)
+        }
+    }
+
+    @Test fun crossQuerySelectionReviewAndCapacityWith2048Models() {
+        val ids = listOf("existing", "deepseek-v4.1-flash", "aurora-pro", "aurora-lite") + List(2044) { "model-$it" }
+        var models = emptyList<String>()
+        val added = setOf("existing") + List(253) { "local-$it" }
+        screen(content = { RemoteModelImportSheet(ids, added, "openai", "Cloud", "", true, {}) { models = it } }) {
+            text("全选").assertIsNotEnabled()
+            text("model-2043").assertDoesNotExist()
+            capture("directory-import.png")
+            input("v4flash")
+            text("全选").assertIsEnabled().performClick()
+            input("aurora")
+            text("全选").assertIsNotEnabled()
+            text("aurora-pro").performClick()
+            text("aurora-lite").assertIsNotEnabled()
+            text("已选 2").performClick()
+            text("deepseek-v4.1-flash").assertExists()
+            text("aurora-lite").assertDoesNotExist()
+            capture("directory-selection.png")
+            text("aurora-pro").performClick()
+            text("已选 1").performClick()
+            text("aurora-lite").assertIsEnabled().performClick()
+            text("添加 2 个模型").performClick()
+            assertEquals(listOf("deepseek-v4.1-flash", "aurora-lite"), models)
+        }
+    }
+
+    @Test fun configuredDirectoryCanFindAnAliasAndCancelDefaultRemoval() {
+        val models = List(120) { EnabledModel("model-$it", alias = if (it == 112) "中文写作" else null) }
+        val catalog = ProviderCatalog(bindings = ModelBindings(activeChatModelRef = ModelRef("cloud", "model-112")))
+        var next = models
+        screen(content = { Column { ConfiguredModelRows(models, catalog, "cloud", "openai", "Cloud", "", false, true,
+            edit = { fail() }, change = { next = it }) } }) {
+            text("model-119").assertDoesNotExist()
+            text("模型管理 · 120").performClick()
+            input("写作 112")
+            text("批量选择").performClick()
+            text("全选").performClick()
+            capture("directory-configured.png")
+            text("移除 1 个模型").performClick()
+            rule.onNodeWithText("已选模型中包含默认模型", substring = true).assertExists()
+            text("取消").performClick()
+            assertEquals(models, next)
+            input("model-119")
+            text("移除 1 个模型").performClick()
+            rule.onNodeWithText("有 1 个已选模型不在当前搜索结果中。", substring = true).assertExists()
+            text("取消").performClick()
+            text("移除 1 个模型").performClick()
+            text("删除所选").performClick()
+            assertEquals(models.filterNot { it.modelId == "model-112" }, next)
+        }
+    }
+
+    @Test @Config(qualifiers = "zh-w320dp-h550dp-mdpi")
+    fun compactMaterialSheetCanIncludeNonChatAndClearSelections() {
+        screen(UiStyle.MATERIAL3, scale = 1.45f, content = {
+            RemoteModelImportSheet(listOf("embedding", "existing", "chat"), setOf("existing"), "openai", "Cloud", "", true, {}, {})
+        }) {
+            text("隐藏非聊天模型").performScrollTo().performClick()
+            text("隐藏已添加的模型").performScrollTo().performClick()
+            text("全选").performScrollTo().performClick()
+            text("添加 2 个模型").assertIsDisplayed()
+            text("已选 2").performScrollTo().performClick()
+            text("清空已选").performScrollTo().performClick()
+            text("添加 0 个模型").assertIsNotEnabled()
+        }
+    }
+}

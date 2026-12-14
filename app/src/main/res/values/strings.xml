@@ -563,7 +563,7 @@
     <string name="model_remote_hide_added">Hide added models</string>
     <string name="model_remote_hide_non_chat">Hide non-chat models</string>
     <string name="model_remote_empty">No matching models</string>
-    <string name="model_remote_add_count">Add %1$d models</string>
+    <string name="model_remote_add_count">Add selected (%1$d)</string>
     <string name="model_edit_title">Edit model</string>
     <string name="model_context_window">Context window</string>
     <string name="model_context_window_hint">Tokens, from 1,024 to 10,000,000. Leave blank for the default.</string>
