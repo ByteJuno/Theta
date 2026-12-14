@@ -54,12 +54,12 @@ suspend fun compactSessionContext(
         atomicEnds += i
     }
     if (atomicEnds.isEmpty()) return ManualCompactionResult(false)
-    // Prefer keeping the latest turn verbatim; if everything is in the latest turn, compact up to all messages.
-    val splitIndex = atomicEnds.dropLast(1).lastOrNull { it > baseCount }
-        ?: atomicEnds.lastOrNull { it > baseCount }
-        ?: return ManualCompactionResult(false)
-    val deltaSlice = source.messages.subList(baseCount, splitIndex)
-    if (deltaSlice.none { it.role != Role.USER }) return ManualCompactionResult(false)
+    // Prefer keeping the latest turn verbatim; if only the full range contains a completed assistant/tool turn, compact all.
+    val splitIndex = atomicEnds.dropLast(1).lastOrNull { end ->
+        end > baseCount && source.messages.subList(baseCount, end).any { it.role != Role.USER }
+    } ?: atomicEnds.lastOrNull { end ->
+        end > baseCount && source.messages.subList(baseCount, end).any { it.role != Role.USER }
+    } ?: return ManualCompactionResult(false)
     val toSummarize = if (existing == null) source.messages.subList(0, splitIndex)
         else listOf(existing.prefixMessage()) + source.messages.subList(existing.sourceCount, splitIndex)
     val beforeMessages = existing?.messages(source.messages) ?: source.messages
@@ -73,12 +73,20 @@ suspend fun compactSessionContext(
     } catch (_: Throwable) {
         null
     }
-    val summary = hookSummary?.takeIf { it.isNotBlank() } ?: ContextSummarizer(
+    val summarizer = ContextSummarizer(
         summaryModel,
         journal,
         timeouts,
         disk::createSummarySpool,
-    ) { disk.revision() == source.revision }.compact(toSummarize, reference)
+    ) { disk.revision() == source.revision }
+    val summary = hookSummary?.takeIf { it.isNotBlank() }
+        ?: summarizer.compact(toSummarize, reference)
+        ?: run {
+            // Fallback when legacy images or reasoning replay caused ContextSummarizer to reject media/memory:
+            // compact text + compact media placeholders without mutating original durable history.
+            val sanitized = stripMediaAndReplayForCompaction(toSummarize) ?: return@run null
+            summarizer.compact(sanitized, reference)
+        }
         ?: return ManualCompactionResult(false, beforeEstimatedTokens = beforeTokens)
     val saved = ContextCheckpoint(
         id = UUID.randomUUID().toString(),
@@ -111,4 +119,47 @@ suspend fun compactSessionContext(
         beforeEstimatedTokens = beforeTokens,
         afterEstimatedTokens = afterTokens,
     )
+}
+
+private fun stripMediaAndReplayForCompaction(messages: List<Message>): List<Message>? {
+    var changed = false
+    val cleaned = messages.map { msg ->
+        var msgChanged = false
+        val nextParts = msg.parts.mapNotNull { part ->
+            when (part) {
+                is ContentPart.Media -> {
+                    msgChanged = true; changed = true
+                    textPart("[User image omitted during compaction: ${part.blob.mimeType}; blob ${part.blob.id}]")
+                }
+                is ContentPart.Reasoning -> {
+                    msgChanged = true; changed = true
+                    part.summary?.takeIf { it.isNotBlank() }?.let(::textPart)
+                }
+                is ContentPart.ToolResult -> {
+                    var trChanged = false
+                    val nextContent = part.content.map { child ->
+                        if (child is ContentPart.Media) {
+                            trChanged = true; msgChanged = true; changed = true
+                            textPart("[Tool media omitted during compaction: ${child.blob.mimeType}; blob ${child.blob.id}]")
+                        } else child
+                    }
+                    if (trChanged) toolResultPart(part.callId, nextContent, part.isError) else part
+                }
+                else -> if (part.replay != null) {
+                    msgChanged = true; changed = true
+                    when (part) {
+                        is ContentPart.Text -> textPart(part.text)
+                        is ContentPart.ToolCall -> toolCallPart(part.binding, part.name, part.argsJson)
+                        else -> part
+                    }
+                } else part
+            }
+        }
+        when {
+            !msgChanged -> msg
+            nextParts.isNotEmpty() -> message(msg.role, *nextParts.toTypedArray(), cacheBreakpoint = msg.cacheBreakpoint)
+            else -> message(msg.role, textPart("[Omitted during compaction]"), cacheBreakpoint = msg.cacheBreakpoint)
+        }
+    }
+    return if (changed) cleaned else null
 }

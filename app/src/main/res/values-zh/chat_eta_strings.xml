@@ -16,6 +16,10 @@
     <string name="chat_err_switch_model">切换模型</string>
     <string name="chat_err_open_providers">服务商设置</string>
     <string name="chat_err_compact_now">压缩上下文</string>
+    <string name="chat_err_memory_budget">请求超出本地内存限制</string>
+    <string name="chat_err_memory_budget_hint">历史图片或请求内容超出了设备内存上限，调大模型上下文窗口无效；请点击「压缩上下文」「重试」或新建对话。</string>
+    <string name="chat_err_window_ceiling_hint">模型上下文窗口已达上限（1,000,000 token），无法继续调大；请点击「压缩上下文」或新建对话。</string>
+    <string name="chat_err_new_chat">新建对话</string>
     <string name="chat_err_changed_send_hint">直接发送新消息即可使用当前模型继续对话。</string>
 
     <!-- Composer status banners -->

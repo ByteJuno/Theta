@@ -10,8 +10,8 @@ import java.util.Locale
 import java.util.UUID
 
 internal const val MAX_USER_IMAGES_PER_MESSAGE = ImageLimits.PER_MESSAGE
-/** Keep each stored user image well within ImagePayloadBudget (64 MiB peak ≈ 3.76 MiB total raw across 4 images). */
-internal const val SAFE_USER_IMAGE_BYTES = 900_000
+/** Keep each stored user image well within ImagePayloadBudget (64 MiB peak; 4 × 750 KB ≈ 51 MiB, leaving headroom for tool screenshots). */
+internal const val SAFE_USER_IMAGE_BYTES = 750_000
 private const val SAFE_USER_IMAGE_MAX_EDGE = 2048
 internal const val IMAGE_ONLY_GOAL_FALLBACK = "[image]"
 internal val ALLOWED_USER_IMAGE_MIMES = setOf("image/jpeg", "image/png", "image/webp")

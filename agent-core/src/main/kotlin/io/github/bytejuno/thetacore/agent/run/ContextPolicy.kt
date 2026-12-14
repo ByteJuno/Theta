@@ -72,6 +72,9 @@ data class ContextPolicy(
     val dropIncompatibleReasoning: Boolean = false,
     /** When true, fresh user input supersedes a non-server-unresolved REVIEW pause from an earlier revision. */
     val supersedeStaleReview: Boolean = false,
+    /** When true, evicts older images and stale reasoning replay from the outbound request view if compaction
+     * cannot reduce the request below [RequestViewLimit]; original durable history is never mutated. */
+    val trimMemoryInRequestView: Boolean = false,
 ) {
     init {
         require(goal.isNotBlank() && priorMessageCount >= 0)

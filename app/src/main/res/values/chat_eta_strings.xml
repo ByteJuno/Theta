@@ -16,6 +16,10 @@
     <string name="chat_err_switch_model">Switch model</string>
     <string name="chat_err_open_providers">Provider settings</string>
     <string name="chat_err_compact_now">Compact context</string>
+    <string name="chat_err_memory_budget">Request exceeded local memory limit</string>
+    <string name="chat_err_memory_budget_hint">History images or content exceeded the device memory ceiling. Raising the model token window will not fix this; compact context, retry, or start a new chat.</string>
+    <string name="chat_err_window_ceiling_hint">Context window is already at the 1,000,000-token maximum. Compact context or start a new chat to continue.</string>
+    <string name="chat_err_new_chat">New chat</string>
     <string name="chat_err_changed_send_hint">Send a new message to continue with the current model.</string>
 
     <!-- Composer status banners -->

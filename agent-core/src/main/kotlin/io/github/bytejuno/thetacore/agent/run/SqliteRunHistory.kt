@@ -158,6 +158,32 @@ open class SqliteRunHistory internal constructor(
             writeValue("chat-chain", UUID.randomUUID().toString())
         }
     }
+    /** Clears a non-server-unresolved PAUSED status after manual context compaction commits a clean VIEW checkpoint. */
+    @Synchronized fun clearCompactedPauseResult() {
+        ready()
+        if (loadBarrier() != null || retryReconciliation() != null) return
+        val checkpoint = loadCheckpoint()
+        if (checkpoint == null || checkpoint.kind != "VIEW" || checkpoint.serverUnresolved) return
+        transaction("clear-compacted-pause") {
+            if (hasValue("chat-result")) {
+                val current = chatResult()
+                if (current != null && current.state == RunState.PAUSED && !current.serverExecutionUnknown) {
+                    deleteValue("chat-result")
+                }
+            }
+        }
+    }
+    /** Diagnoses why the active request view exceeds [limit], returning null when admitted. */
+    @Synchronized fun diagnoseRequestMemory(limit: RequestViewLimit): RequestMemoryRejection? {
+        ready()
+        val source = snapshot()
+        val view = loadView()?.takeIf {
+            it.version == 1 && it.sourceRevision <= source.revision && it.sourceCount in 0..source.messages.size &&
+                it.sourceDigest == verifiedSourceDigest(source, it.sourceCount)
+        }
+        val active = view?.messages(source.messages) ?: source.messages
+        return limit.diagnose(active)
+    }
     @Synchronized fun saveChatInterruption() {
         ready()
         val accounting = loadAccounting(chatTaskChainId())

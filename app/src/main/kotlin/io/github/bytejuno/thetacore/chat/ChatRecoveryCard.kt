@@ -48,6 +48,7 @@ internal fun ChatRecoveryCard(
     switchModel: (() -> Unit)? = null,
     openProviders: (() -> Unit)? = null,
     onCompact: (() -> Unit)? = null,
+    onNewSession: (() -> Unit)? = null,
     recover: (ChatRecoveryToken, ChatRecoveryAction, Long?, Boolean) -> Unit,
 ) {
     val strings = uiStrings()
@@ -68,8 +69,10 @@ internal fun ChatRecoveryCard(
     val outcome = state.result?.let(::chatOutcome)
     val protocolFailure = outcome == R.string.chat_protocol_generic || outcome == R.string.chat_protocol_call ||
         outcome == R.string.chat_protocol_end
-    val requiresWindow = ChatRecoveryAction.READMIT in actions || outcome == R.string.chat_pause_context
-    val hasWindow = ChatRecoveryAction.SUMMARIZE in actions && (requiresWindow || outcome != R.string.chat_pause_step_limit)
+    val memoryBudgetPause = isMemoryBudgetPause(state.checkpoint) || isMemoryBudgetReason(state.result)
+    val windowAtCeiling = isRecoveryWindowAtCeiling(state)
+    val requiresWindow = !windowAtCeiling && (ChatRecoveryAction.READMIT in actions || outcome == R.string.chat_pause_context)
+    val hasWindow = !windowAtCeiling && ChatRecoveryAction.SUMMARIZE in actions && (requiresWindow || outcome != R.string.chat_pause_step_limit)
     var showSettings by rememberSaveable(state.sessionId, token) { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val tokens = LocalThetaThemeTokens.current
@@ -92,7 +95,8 @@ internal fun ChatRecoveryCard(
         shouldOfferModelSwitch(state.result, state.failureDetail)
     val offerProviders = openProviders != null && token?.identity?.unattended != true && isAuthOrProviderIssue
     val offerCompact = onCompact != null && token?.identity?.unattended != true && !state.compacting &&
-        state.messages.size >= 2 && shouldOfferCompaction(state.result, state.failureDetail)
+        state.messages.size >= 2 && (shouldOfferCompaction(state.result, state.failureDetail) || memoryBudgetPause || windowAtCeiling)
+    val offerNewChat = onNewSession != null && token?.identity?.unattended != true && (memoryBudgetPause || windowAtCeiling)
     val hasCopyableError = !detailText.isNullOrBlank() || !badgeText.isNullOrBlank() || !diagnosticText.isNullOrBlank()
 
     val cardContent: @Composable () -> Unit = {
@@ -191,8 +195,21 @@ internal fun ChatRecoveryCard(
                         color = colors.onSurfaceVariant,
                     )
                 }
+                if (memoryBudgetPause) {
+                    Text(
+                        strings.get(R.string.chat_err_memory_budget_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                } else if (windowAtCeiling) {
+                    Text(
+                        strings.get(R.string.chat_err_window_ceiling_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
                 val directActions = actions.filter { it != ChatRecoveryAction.READMIT && it != ChatRecoveryAction.SUMMARIZE }
-                if (directActions.isNotEmpty() || offerCompact || offerSwitchModel || offerProviders) {
+                if (directActions.isNotEmpty() || offerCompact || offerNewChat || offerSwitchModel || offerProviders) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -205,8 +222,19 @@ internal fun ChatRecoveryCard(
                             }) { Text(strings.get(recoveryLabel(action))) }
                         }
                         if (offerCompact && onCompact != null) {
-                            ThetaSecondaryButton(onClick = onCompact) {
-                                Text(strings.get(R.string.chat_err_compact_now))
+                            if (directActions.isEmpty()) {
+                                ThetaPrimaryButton(onClick = onCompact) {
+                                    Text(strings.get(R.string.chat_err_compact_now))
+                                }
+                            } else {
+                                ThetaSecondaryButton(onClick = onCompact) {
+                                    Text(strings.get(R.string.chat_err_compact_now))
+                                }
+                            }
+                        }
+                        if (offerNewChat && onNewSession != null) {
+                            ThetaSecondaryButton(onClick = onNewSession) {
+                                Text(strings.get(R.string.chat_err_new_chat))
                             }
                         }
                         if (offerSwitchModel && switchModel != null) {
@@ -321,13 +349,15 @@ internal fun ChatRecoveryCard(
                     }
                     if (hasWindow) Text(strings.get(R.string.chat_summary_notice), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     state.checkpoint?.let {
-                        Text(strings.get(R.string.chat_checkpoint_counts, it.steps, it.retries), style = MaterialTheme.typography.bodySmall)
-                        Text(strings.get(R.string.checkpoint_identifier, it.id), style = MaterialTheme.typography.bodySmall)
-                        Text(strings.get(R.string.checkpoint_run, it.previousRunId), style = MaterialTheme.typography.bodySmall)
-                        Text(strings.get(R.string.checkpoint_diagnostic, strings.get(diagnosticReason(it.reason))), style = MaterialTheme.typography.bodySmall)
+                        if (diagnosticText.isNullOrBlank()) {
+                            Text(strings.get(R.string.chat_checkpoint_counts, it.steps, it.retries), style = MaterialTheme.typography.bodySmall)
+                            Text(strings.get(R.string.checkpoint_diagnostic, strings.get(diagnosticReason(it.reason))), style = MaterialTheme.typography.bodySmall)
+                        }
+                        Text(strings.get(R.string.checkpoint_identifier, it.id), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        Text(strings.get(R.string.checkpoint_run, it.previousRunId), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
                     state.reconciliation?.let {
-                        Text(strings.get(R.string.checkpoint_diagnostic, strings.get(diagnosticReason(it.reason))), style = MaterialTheme.typography.bodySmall)
+                        Text(strings.get(R.string.checkpoint_diagnostic, strings.get(diagnosticReason(it.reason))), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
                 }
             }

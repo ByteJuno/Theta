@@ -177,7 +177,7 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
     val showOutlinePill = qaOnly || (turns.size >= 2 && (!state.active || readingHistory))
     val showJumpBottom = readingHistory && (timelineEntries.isNotEmpty() || stream.isNotEmpty())
     val bottomChrome = chromePadding.calculateBottomPadding()
-    val navigationClearance = if (showOutlinePill || showJumpBottom) 68.dp else 16.dp
+    val navigationClearance = if (showOutlinePill || showJumpBottom) 80.dp else 16.dp
 
     LaunchedEffect(bottomChrome, state.showingOlder, pageActive) {
         withFrameNanos { }
@@ -293,6 +293,7 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
                     switchModel = { picking = true },
                     openProviders = actions.providers,
                     onCompact = actions.compactContext,
+                    onNewSession = actions.newSession,
                 ) { token, action, window, confirmed ->
                     actions.recover(token, action, window, confirmed)
                 }
