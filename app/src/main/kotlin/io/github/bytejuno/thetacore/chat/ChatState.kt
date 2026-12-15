@@ -51,6 +51,7 @@ internal data class ChatState(
     val groups: List<SessionGroup> = emptyList(),
     val currentGroup: SessionGroup? = null,
     val character: CharacterChat? = null,
+    val characterPortrait: ByteArray? = null,
     val selectedGroup: SessionGroupFilter = SessionGroupFilter.All,
     val activeSessionIds: Set<String> = emptySet(),
     val activeExecutionIds: Map<String, String> = emptyMap(),

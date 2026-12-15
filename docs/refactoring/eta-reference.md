@@ -13,8 +13,18 @@ card updates its linked profiles for future runs. Deleting a card keeps the
 latest snapshot in existing chats. Forks copy the story into an independent
 session. Personal memory reads, writes and extraction stay out of story runs.
 The integration uses the existing tool catalog and leaves plugins unchanged.
-The initial implementation supports explicit notes, selected greetings and
-keyword entries. Extended macro and world-entry behavior is tracked separately.
+Message actions can merge visible excerpts into an editable notes draft.
+The same local world-entry evaluator runs in the editor and the chat path.
+The editor can try a dialogue before saving and reports direct and linked
+matches, budget exclusions and approximate token use. The preview assumes
+a 16k window. Real requests use the selected window when available.
+Entries support additional keys, case and whole-word matching, scan depth,
+recursive links, ordering, priority, before/after sections and an estimated
+budget capped at 6,000 tokens. At most 64 recent dialogue messages are
+considered, up to 2,048 trailing characters per message. Unsupported scripts,
+probability rules and timed triggers are retained in the file and skipped.
+Macro expansion is bounded, unknown names remain literal. Automatic story
+memory tools and arbitrary card scripting are outside this implementation.
 
 ## Importing project guidance, 2026-12-15
 

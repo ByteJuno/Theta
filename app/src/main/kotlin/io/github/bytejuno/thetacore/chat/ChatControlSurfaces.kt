@@ -226,6 +226,13 @@ internal fun ChatMessageActions(
     val enabled = snapshot.canFork(point)
     var copied by remember(message) { mutableStateOf(false) }
     var menu by remember(message) { mutableStateOf(false) }
+    val story = snapshot.chat.character
+    val session = snapshot.chat.sessionId
+    var addingNote by remember(session, message, story?.characterId) { mutableStateOf(false) }
+    val canAddNote = story != null && session != null && actions.saveStory != null && text.isNotBlank()
+    if (addingNote && story != null && session != null && actions.saveStory != null) {
+        CharacterStoryEditor(session, story, actions.saveStory, append = text) { addingNote = false }
+    }
     LaunchedEffect(copied) {
         if (copied) {
             delay(1800)
@@ -275,6 +282,10 @@ internal fun ChatMessageActions(
                     text = { Text(copyLabel) },
                     enabled = text.isNotEmpty(),
                     onClick = { menu = false; copyText() },
+                )
+                if (canAddNote) DropdownMenuItem(
+                    text = { Text(strings.get(R.string.character_story_add)) },
+                    onClick = { menu = false; addingNote = true },
                 )
                 DropdownMenuItem(
                     enabled = enabled,

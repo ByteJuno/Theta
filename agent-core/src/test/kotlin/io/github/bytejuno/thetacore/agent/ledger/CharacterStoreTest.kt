@@ -73,6 +73,11 @@ class CharacterStoreTest {
             val library = SessionMetadataStore(db).characters
             val card = CharacterCard("🌱".repeat(64))
             assertFailsWith<IllegalArgumentException> { library.save(null, card.copy(name = card.name + "x")) }
+            assertFailsWith<IllegalArgumentException> { library.save(null, card.copy(name = "Jun\u202E")) }
+            assertFailsWith<IllegalArgumentException> { library.save(null, card.copy(loreDepth = 65)) }
+            assertFailsWith<IllegalArgumentException> { library.save(null, card.copy(loreBudget = -1)) }
+            assertFailsWith<IllegalArgumentException> { library.save(null, card.copy(lore = listOf(
+                CharacterLore(listOf("sea"), "waves", secondary = listOf(""))))) }
             assertFailsWith<IllegalArgumentException> { library.save(null, card.copy(greeting = "\u0000")) }
             assertFailsWith<IllegalArgumentException> { library.save(null, card, portrait = ByteArray(262145)) }
             val profile = assertNotNull(library.save(null, card))

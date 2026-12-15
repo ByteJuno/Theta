@@ -49,7 +49,8 @@ internal object CharacterFiles {
             personality = body.string("personality"), scenario = body.string("scenario"), greeting = body.string("first_mes"),
             examples = body.string("mes_example"), instructions = body.string("system_prompt"),
             alternatives = body.strings("alternate_greetings"), tags = body.strings("tags"), author = body.string("creator"),
-            lore = lore, source = root.toString()).checked()
+            lore = lore, source = root.toString(), loreDepth = book?.number("scan_depth")?.coerceIn(0, 64) ?: 6,
+            loreBudget = book?.number("token_budget")?.coerceAtLeast(0), recursive = book?.flag("recursive_scanning") == true).checked()
         val favorite = (body["extensions"] as? JsonObject)?.flag("fav") ?: root.flag("fav") ?: false
         return ImportedCharacter(card, favorite, data.takeIf { png })
     }
@@ -57,11 +58,37 @@ internal object CharacterFiles {
     private fun JsonObject.lore(index: Int): CharacterLore? {
         if (flag("enabled") == false) return null
         val keys = strings("keys").filter(String::isNotBlank)
+        val secondary = if (flag("selective") == true) strings("secondary_keys").filter(String::isNotBlank) else emptyList()
         val always = flag("constant") == true
         val text = string("content")
-        return if (text.isBlank() || (!always && keys.isEmpty())) null else CharacterLore(keys, text, always, index)
+        if (text.isBlank() || (!always && (keys.isEmpty() || flag("selective") == true && secondary.isEmpty()))) return null
+        val ext = get("extensions") as? JsonObject ?: JsonObject(emptyMap())
+        // Keep unsupported rules in the source card. Dropping just the condition would activate the wrong entry.
+        if (ext.flag("useProbability") != false && ext["probability"] != null && ext["probability"] != JsonNull &&
+            (ext["probability"] as? JsonPrimitive)?.doubleOrNull != 100.0) return null
+        if (flag("use_regex") != false && (keys + secondary).any { it.startsWith('/') && it.lastIndexOf('/') > 0 }) return null
+        if (text.lineSequence().any { it.trimStart().startsWith("@@") } || string("position") !in setOf("", "before_char", "after_char")) return null
+        if (ext.number("position")?.let { it !in 0..1 } == true || ext.hasExtraConditions()) return null
+        return CharacterLore(keys, text, always, index, secondary, flag("case_sensitive") ?: ext.flag("case_sensitive") ?: false,
+            number("priority") ?: 0, number("insertion_order") ?: 0, ext.number("scan_depth")?.coerceIn(0, 64),
+            ext.number("position")?.let { it == 0 } ?: (string("position") == "before_char"),
+            ext.flag("match_whole_words") == true)
     }
 
+    private fun JsonObject.hasExtraConditions(): Boolean {
+        val rules = listOf("selectiveLogic", "sticky", "cooldown", "delay", "delay_until_recursion", "group",
+            "automation_id", "triggers", "vectorized", "match_persona_description", "match_character_description",
+            "match_character_personality", "match_character_depth_prompt", "match_scenario", "match_creator_notes",
+            "exclude_recursion", "prevent_recursion", "ignore_budget")
+        return rules.any { key -> when (val value = get(key)) {
+            null, JsonNull -> false
+            is JsonArray -> value.isNotEmpty()
+            is JsonObject -> value.isNotEmpty()
+            is JsonPrimitive -> value.content.isNotBlank() && value.booleanOrNull != false && value.doubleOrNull != 0.0
+        } }
+    }
+
+    private fun JsonObject.number(name: String) = (get(name) as? JsonPrimitive)?.intOrNull
     private fun JsonObject.flag(name: String) = (get(name) as? JsonPrimitive)?.booleanOrNull
     private fun JsonObject.string(name: String): String {
         val item = get(name) ?: return ""
@@ -103,17 +130,30 @@ internal object CharacterFiles {
         val extensions = (body["extensions"] as? JsonObject).orEmpty()
         body["extensions"] = JsonObject(extensions + ("fav" to JsonPrimitive(favorite)))
         val book = body["character_book"] as? JsonObject
-        if (card.lore.isNotEmpty() || book != null) {
+        if (card.lore.isNotEmpty() || book != null || card.loreDepth != 6 || card.loreBudget != null || card.recursive) {
             val entries = (book?.get("entries") as? JsonArray).orEmpty()
             val edited = card.lore.filter { it.sourceIndex != null }.associateBy { it.sourceIndex }
-            fun encode(entry: CharacterLore, index: Int, previous: JsonObject? = null): JsonObject {
+            fun encode(entry: CharacterLore, previous: JsonObject? = null): JsonObject {
                 val result = previous.orEmpty().toMutableMap()
                 result["keys"] = JsonArray(entry.keys.map(::JsonPrimitive))
                 result["constant"] = JsonPrimitive(entry.always)
                 result["content"] = JsonPrimitive(entry.text)
                 result["enabled"] = JsonPrimitive(true)
-                result.putIfAbsent("insertion_order", JsonPrimitive(index))
-                result.putIfAbsent("extensions", JsonObject(emptyMap()))
+                result["insertion_order"] = JsonPrimitive(entry.order)
+                result["priority"] = JsonPrimitive(entry.priority)
+                result["case_sensitive"] = JsonPrimitive(entry.caseSensitive)
+                result["selective"] = JsonPrimitive(entry.secondary.isNotEmpty())
+                if (entry.secondary.isNotEmpty() || previous?.flag("selective") == true) {
+                    result["secondary_keys"] = JsonArray(entry.secondary.map(::JsonPrimitive))
+                }
+                result["position"] = JsonPrimitive(if (entry.before) "before_char" else "after_char")
+                result["use_regex"] = JsonPrimitive(false)
+                val ext = (result["extensions"] as? JsonObject).orEmpty().toMutableMap()
+                if (entry.depth == null) ext.remove("scan_depth") else ext["scan_depth"] = JsonPrimitive(requireNotNull(entry.depth))
+                ext["match_whole_words"] = JsonPrimitive(entry.wholeWords)
+                if ("case_sensitive" in ext) ext["case_sensitive"] = JsonPrimitive(entry.caseSensitive)
+                if ("position" in ext) ext["position"] = JsonPrimitive(if (entry.before) 0 else 1)
+                result["extensions"] = JsonObject(ext)
                 return JsonObject(result)
             }
             val merged = buildJsonArray {
@@ -121,12 +161,16 @@ internal object CharacterFiles {
                     val old = item.jsonObject.lore(index)
                     val entry = edited[index]
                     if (old == null || old == entry) add(item)
-                    else if (entry != null) add(encode(entry, index, item.jsonObject))
+                    else if (entry != null) add(encode(entry, item.jsonObject))
                 }
-                var next = entries.size
-                for (entry in card.lore) if (entry.sourceIndex !in entries.indices) add(encode(entry, next++))
+                for (entry in card.lore) if (entry.sourceIndex !in entries.indices) add(encode(entry))
             }
-            body["character_book"] = JsonObject(book.orEmpty() + ("entries" to merged))
+            val updated = book.orEmpty().toMutableMap()
+            updated["entries"] = merged
+            updated["scan_depth"] = JsonPrimitive(card.loreDepth)
+            updated["recursive_scanning"] = JsonPrimitive(card.recursive)
+            if (card.loreBudget == null) updated.remove("token_budget") else updated["token_budget"] = JsonPrimitive(requireNotNull(card.loreBudget))
+            body["character_book"] = JsonObject(updated)
         }
         val v3 = original.string("spec") == "chara_card_v3"
         val root = if ("data" in original) original.toMutableMap() else mutableMapOf()

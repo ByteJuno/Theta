@@ -174,6 +174,54 @@ class ChatControlSurfacesTest {
     @Test @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
     fun chineseSmallScreenLargeTextControlsRemainReachable() = exercise(2f, true)
 
+    @Test fun captureStoryNotePreviewsTheMergedTextAndNeverChangesAnOrdinaryChat() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val reply = message(Role.ASSISTANT, textPart("Meet at the pier."))
+            val story = io.github.bytejuno.thetacore.agent.ledger.CharacterChat("jun",
+                io.github.bytejuno.thetacore.agent.ledger.CharacterCard("Jun"), "Kai", notes = "First day.")
+            var chat by mutableStateOf(ChatState(loading = false, sessionId = "story", character = story,
+                messages = listOf(reply), historyRevision = 1))
+            val saves = mutableListOf<String>()
+            val ui = actions().copy(saveStory = { id, before, name, description, notes ->
+                assertEquals("story", id)
+                assertEquals(story, before)
+                assertEquals("Kai", name)
+                assertEquals("", description)
+                saves.add(notes)
+                true
+            })
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                val snapshot = ChatUiSnapshot(chat, ModelSelectionState(), ChatApprovalSettings(), ChatPersonaState(busy = false),
+                    "", ChatDraftSnapshot("", emptyList(), null), 0)
+                MaterialTheme { Column { ChatReadingFlow(snapshot, ui) } }
+            } })
+            val add = activity.getString(R.string.character_story_add)
+            fun menu() = rule.onNodeWithContentDescription(activity.getString(R.string.chat_message_actions)).performClick()
+            fun open() {
+                menu()
+                rule.onNodeWithText(add).performClick()
+                rule.mainClock.advanceTimeBy(750)
+            }
+            open()
+            rule.onNode(hasSetTextAction()).assertTextContains("First day.\n\nMeet at the pier.")
+            rule.onNodeWithText(activity.getString(R.string.cancel)).performClick()
+            assertTrue(saves.isEmpty())
+            open()
+            rule.onNode(hasSetTextAction()).performTextReplacement("First day. Meet at noon.")
+            rule.onNodeWithText(activity.getString(R.string.chat_save)).performClick()
+            rule.runOnIdle { assertEquals(listOf("First day. Meet at noon."), saves) }
+            open()
+            rule.runOnIdle { chat = chat.copy(sessionId = "normal", character = null) }
+            rule.mainClock.advanceTimeBy(1000)
+            rule.onAllNodes(hasSetTextAction()).assertCountEquals(0)
+            menu()
+            rule.onNodeWithText(add).assertDoesNotExist()
+            assertEquals(1, saves.size)
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun toolTurnShowsOneCardAndOnlyVisibleRepliesHaveActions() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {

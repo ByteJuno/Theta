@@ -30,8 +30,19 @@ internal class EditableLore(private val initial: CharacterLore) {
     var keys by mutableStateOf(initial.keys.joinToString())
     var text by mutableStateOf(initial.text)
     var always by mutableStateOf(initial.always)
+    var secondary by mutableStateOf(initial.secondary.joinToString())
+    var caseSensitive by mutableStateOf(initial.caseSensitive)
+    var wholeWords by mutableStateOf(initial.wholeWords)
+    var before by mutableStateOf(initial.before)
+    var depth by mutableStateOf(initial.depth?.toString().orEmpty())
+    var priority by mutableStateOf(initial.priority.toString())
+    var order by mutableStateOf(initial.order.toString())
+    var advanced by mutableStateOf(false)
+    fun valid() = (depth.isBlank() || depth.toIntOrNull() in 0..64) && priority.toIntOrNull() != null && order.toIntOrNull() != null
     fun build() = initial.copy(keys = if (keys == initial.keys.joinToString()) initial.keys else keys.terms(),
-        text = text, always = always)
+        secondary = if (secondary == initial.secondary.joinToString()) initial.secondary else secondary.terms(),
+        text = text, always = always, depth = depth.toIntOrNull(), priority = priority.toIntOrNull() ?: 0,
+        order = order.toIntOrNull() ?: 0, caseSensitive = caseSensitive, wholeWords = wholeWords, before = before)
 }
 
 /** Retained through configuration changes without putting an image or the original JSON into saved state. */
@@ -42,11 +53,15 @@ internal class CharacterEdit(val expected: LocalCharacter? = null, val imported:
     var favorite by mutableStateOf(initialFavorite)
     var image by mutableStateOf(imported?.image)
     var tags by mutableStateOf(original.tags.joinToString())
+    var depth by mutableStateOf(original.loreDepth.toString())
+    var budget by mutableStateOf(original.loreBudget?.toString().orEmpty())
     val greetings = original.alternatives.toMutableStateList()
     val lore = original.lore.map(::EditableLore).toMutableStateList()
+    fun validNumbers() = depth.toIntOrNull() in 0..64 && (budget.isBlank() || (budget.toIntOrNull() ?: -1) >= 0) && lore.all { it.valid() }
     fun build() = card.copy(name = card.name.trim(), alternatives = greetings.toList(),
+        loreDepth = depth.toIntOrNull() ?: 6, loreBudget = budget.toIntOrNull(),
         tags = if (tags == original.tags.joinToString()) original.tags else tags.terms(), lore = lore.map { it.build() })
-    fun dirty() = card != original || favorite != initialFavorite || image !== imported?.image || build() != original
+    fun dirty() = card != original || favorite != initialFavorite || image !== imported?.image || !validNumbers() || build() != original
 }
 
 @Composable
@@ -58,6 +73,8 @@ internal fun CharacterEditor(draft: CharacterEdit, actions: CharacterLibraryActi
     val scroll = rememberLazyListState()
     var advanced by rememberSaveable { mutableStateOf(false) }
     var world by rememberSaveable { mutableStateOf(false) }
+    var testing by remember { mutableStateOf<CharacterChat?>(null) }
+    val numbersValid by remember(draft) { derivedStateOf { draft.validNumbers() } }
     var discard by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableIntStateOf(0) }
@@ -153,25 +170,21 @@ internal fun CharacterEditor(draft: CharacterEdit, actions: CharacterLibraryActi
                 }
             }
             item {
-                ThetaSecondaryButton(onClick = { world = !world }, modifier = Modifier.fillMaxWidth()) {
-                    Text(strings.get(R.string.character_lore_count, draft.lore.size))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThetaSecondaryButton(onClick = { world = !world }, modifier = Modifier.weight(1f)) {
+                        Text(strings.get(R.string.character_lore_count, draft.lore.size))
+                    }
+                    if (draft.lore.isNotEmpty()) TextButton(onClick = {
+                        val snapshot = draft.build()
+                        if (runCatching { snapshot.checked() }.isFailure) error = R.string.character_invalid
+                        else { error = 0; testing = CharacterChat(expected?.id.orEmpty(), snapshot) }
+                    }, enabled = numbersValid && !busy) { Text(strings.get(R.string.character_world_test)) }
                 }
             }
             if (world) {
-                item { Text(strings.get(R.string.character_lore_hint), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                item { WorldOptions(draft, busy) }
                 itemsIndexed(draft.lore) { index, entry ->
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(strings.get(R.string.character_lore_always), Modifier.weight(1f))
-                            ThetaSwitch(entry.always, { entry.always = it }, enabled = !busy)
-                            IconButton(onClick = { draft.lore.removeAt(index) }, enabled = !busy) {
-                                Icon(painterResource(R.drawable.ic_chat_delete), strings.get(R.string.character_remove))
-                            }
-                        }
-                        if (!entry.always) EditorField(R.string.character_lore_keywords, entry.keys, busy, 1) { entry.keys = it }
-                        EditorField(R.string.character_lore_text, entry.text, busy) { entry.text = it }
-                    }
+                    WorldEditorItem(index, entry, busy) { draft.lore.remove(entry) }
                 }
                 item {
                     TextButton(onClick = { draft.lore.add(EditableLore(CharacterLore(emptyList(), ""))) },
@@ -179,21 +192,22 @@ internal fun CharacterEditor(draft: CharacterEdit, actions: CharacterLibraryActi
                 }
             }
         }
-        if (error != 0) Text(strings.get(error), Modifier.padding(horizontal = 16.dp),
+        if (!numbersValid || error != 0) Text(strings.get(if (numbersValid) error else R.string.character_world_numbers), Modifier.padding(horizontal = 16.dp),
             color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
         val copy = error == R.string.character_changed
         ThetaPrimaryButton(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            enabled = !busy && card.name.isNotBlank(), onClick = { save(copy) }) {
+            enabled = numbersValid && !busy && card.name.isNotBlank(), onClick = { save(copy) }) {
             Text(strings.get(if (copy) R.string.character_copy else R.string.chat_save))
         }
     }
+    testing?.let { WorldTestSheet(it) { testing = null } }
     if (discard) ThetaDialog(title = strings.get(R.string.character_check_changes), onDismissRequest = { discard = false },
         confirmLabel = strings.get(R.string.character_discard), dismissLabel = strings.get(R.string.character_keep),
         destructive = true, onConfirm = back) { Text(strings.get(R.string.character_unsaved)) }
 }
 
 @Composable
-private fun EditorField(label: Int, value: String, busy: Boolean, lines: Int = 2, change: (String) -> Unit) {
+internal fun EditorField(label: Int, value: String, busy: Boolean, lines: Int = 2, change: (String) -> Unit) {
     val strings = uiStrings()
     ThetaTextField(value, change, Modifier.fillMaxWidth(), enabled = !busy, label = { Text(strings.get(label)) },
         singleLine = lines == 1, minLines = lines, maxLines = if (lines == 1) 1 else 7)

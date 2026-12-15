@@ -140,7 +140,7 @@ class CharacterLibraryTest {
             assertEquals(original, before)
             saved = listOf(id, name, profile, notes)
             false
-        }, { dismissed = true }) }) {
+        }, dismiss = { dismissed = true }) }) {
             text("保存").assertIsNotEnabled()
             enter(2, "带着一张手绘地图，在港口和云岚碰面。")
             capture("notes", true)
@@ -150,6 +150,49 @@ class CharacterLibraryTest {
             text("这段对话的设定已更改，请重新打开后再试。").assertIsDisplayed()
         }
     }
+    @Test fun excerptCanBeReviewedAndTrimmedBeforeTheStoryChanges() {
+        val original = CharacterChat("0", first, "小夏", notes = "云岚是镇上的向导。")
+        var saved: String? = null
+        val line = "我们在黄昏的码头碰面，一起等最后一班船。"
+        show(content = { CharacterStoryEditor("chat", original, { _, _, _, _, notes -> saved = notes; true }, line) {} }) {
+            val merged = original.notes + "\n\n" + line
+            rule.onNode(hasSetTextAction()).assertTextContains(merged)
+            assertEquals(merged, original.copy(notes = merged).withExcerpt(line))
+            capture("excerpt", true)
+            enter(0, "船".repeat(8001))
+            text("保存").assertIsNotEnabled()
+            assertNull(saved)
+            enter(0, merged)
+            tap("保存")
+            assertEquals(merged, saved)
+        }
+    }
+
+    @Test fun worldPreviewUsesTheUnsavedDraftAndDoesNotSaveOrStartAChat() {
+        val setup = first.copy(lore = listOf(CharacterLore(listOf("码头"), "最后一班船在日落时离开。", secondary = listOf("黄昏")),
+            CharacterLore(listOf("船"), "船长和{{char}}是老朋友。")), recursive = true)
+        val edit = CharacterEdit(imported = ImportedCharacter(setup, false, null))
+        edit.lore.first().text = "最后一班船在日落前离港。"
+        show(content = { CharacterEditor(edit, actions, {}, { fail() }) }) {
+            rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("试一试"))
+            tap("试一试")
+            val sample = rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+            sample.performTextReplacement("港口的码头")
+            settle()
+            rule.waitUntil(10000) { rule.onAllNodesWithText("没有触发条目").fetchSemanticsNodes().isNotEmpty() }
+            sample.performTextReplacement("黄昏时，我们在码头碰面。")
+            settle()
+            rule.waitUntil(10000) { rule.onAllNodesWithText("船长和云岚是老朋友。").fetchSemanticsNodes().isNotEmpty() }
+            settle()
+            text("最后一班船在日落前离港。").assertIsDisplayed()
+            capture("world", true)
+            tap("关闭")
+            assertEquals(6, cards.size)
+            assertNull(started)
+            assertTrue(edit.dirty())
+        }
+    }
+
     @Test fun importedImageIsResampledBeforeSavingAndRemainsExportable() {
         val original = Bitmap.createBitmap(1152, 576, Bitmap.Config.ARGB_8888)
         val png = ByteArrayOutputStream().apply { original.compress(Bitmap.CompressFormat.PNG, 100, this) }.toByteArray()

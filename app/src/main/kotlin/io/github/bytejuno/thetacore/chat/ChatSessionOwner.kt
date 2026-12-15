@@ -250,14 +250,20 @@ internal class ChatSessionOwner(
                 val saved = characters().save(expected, card, favorite, portrait)
                 if (saved != null && mutable.value.character?.characterId == saved.id) {
                     val current = history?.sessionId?.let { characters().forSession(it) }
-                    mutable.update { it.copy(character = current) }
+                    mutable.update { it.copy(character = current, characterPortrait = portrait ?: it.characterPortrait) }
                 }
                 saved
             }
         }
 
     suspend fun deleteCharacter(expected: LocalCharacter) = withContext(Dispatchers.IO) {
-        gate.withLock { characters().delete(expected) }
+        gate.withLock {
+            val removed = characters().delete(expected)
+            if (removed && mutable.value.character?.characterId == expected.id) {
+                mutable.update { it.copy(characterPortrait = null) }
+            }
+            removed
+        }
     }
 
     suspend fun startCharacter(profile: LocalCharacter, name: String, description: String, greeting: String) =
@@ -426,8 +432,10 @@ internal class ChatSessionOwner(
                 active = running != null, executionId = running?.executionId,
                 activeSessionIds = activeIds, activeExecutionIds = executionIds,
                 timelineTiming = running?.timelineTiming)
-            pageState(disk, null, activeForDisk = running != null)(initial).also { admit(disk) }
-                .copy(character = store.sessionMetadata.characters.forSession(key))
+            val nextPage = pageState(disk, null, activeForDisk = running != null)(initial)
+            admit(disk)
+            val story = store.sessionMetadata.characters.forSession(key)
+            nextPage.copy(character = story, characterPortrait = story?.let { store.sessionMetadata.characters.portrait(it.characterId) })
         } catch (error: Throwable) {
             if (ownsNewHandle) disk.close()
             if (id == null) host.ledger.deleteSession(key)

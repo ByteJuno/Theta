@@ -124,16 +124,20 @@ private fun MiuixChromeButton(icon: Int, label: String, enabled: Boolean, showBa
     }
 }
 
+internal val LocalStoryName = androidx.compose.runtime.compositionLocalOf<String?> { null }
+
 @Composable
 internal fun ChatAssistantLabel(modelLabel: String? = null) {
     val strings = uiStrings()
-    val appName = strings.get(R.string.app_name)
+    val storyName = LocalStoryName.current
+    val appName = storyName ?: strings.get(R.string.app_name)
     val label = if (modelLabel.isNullOrBlank()) appName
         else strings.get(R.string.chat_shell_assistant_model, appName, modelLabel)
     val colors = MaterialTheme.colorScheme
     Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Image(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(24.dp))
+        if (storyName == null) Image(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(24.dp))
+        else StoryAvatar(storyName, LocalStoryPortrait.current, Modifier.size(24.dp), small = true)
         Text(label, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
     }

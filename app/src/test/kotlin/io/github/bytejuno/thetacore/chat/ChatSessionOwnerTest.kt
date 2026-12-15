@@ -1468,8 +1468,9 @@ class ChatSessionOwnerTest {
                     val profile = requireNotNull(saveCharacter(null, CharacterCard("River", "Guide {{char}}",
                         greeting = "Welcome {{user}}", alternatives = listOf("Hello {{USER}}"),
                         lore = listOf(CharacterLore(listOf("harbor"), "Blue boat"), CharacterLore(listOf("forest"), "Treehouse"))),
-                        true, null))
+                        true, byteArrayOf(4, 2)))
                     startCharacter(profile, "Lee", "Sailor", "Hello {{USER}}")
+                    assertArrayEquals(byteArrayOf(4, 2), state.value.characterPortrait)
                     val story = requireNotNull(state.value.sessionId)
                     assertNotEquals(normal, story)
                     val bound = requireNotNull(state.value.character)
@@ -1492,6 +1493,7 @@ class ChatSessionOwnerTest {
                     select(normal).join()
                     assertNull(state.value.character)
                     assertFalse(saveStory(story, bound, "late", "", ""))
+                    assertNull(state.value.characterPortrait)
                     val ordinary = ask("ordinary")
                     assertTrue(ordinary.tools.any { it.name.contains("memory_save") })
                     assertTrue("Home address" in ordinary.system.orEmpty() && "Personal assistant" in ordinary.system.orEmpty())
@@ -1508,6 +1510,7 @@ class ChatSessionOwnerTest {
                 with(reopened.owner) {
                     open().join(); select(storyId).join()
                     assertEquals("Red compass", state.value.character?.notes)
+                    assertNull(state.value.characterPortrait)
                     assertTrue("Guide River" in ask("Continue").system.orEmpty())
                     val point = requireNotNull(chatForkPoint(state.value, state.value.messages.last()))
                     controls.fork(point).join(); await { !state.value.active }

@@ -57,7 +57,10 @@ internal fun ColumnScope.ChatReadingFlow(snapshot: ChatUiSnapshot, actions: Chat
     AnimatedContent(snapshot, modifier = Modifier.weight(1f).fillMaxWidth(),
         contentKey = ::readingMotionIdentity, transitionSpec = { thetaSessionCrossfade(style) }) { page ->
         ThetaMotionTarget(readingMotionIdentity(page) == identity, Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize()) { ChatReadingTimeline(page, actions, entryFeedback, listModifier, chromePadding, compact) }
+            CompositionLocalProvider(LocalStoryName provides page.chat.character?.card?.name,
+                LocalStoryPortrait provides rememberPortrait(page.chat.characterPortrait)) {
+                Column(Modifier.fillMaxSize()) { ChatReadingTimeline(page, actions, entryFeedback, listModifier, chromePadding, compact) }
+            }
         }
     }
 }

@@ -44,15 +44,32 @@ internal fun characterPortrait(bytes: ByteArray): ByteArray {
 }
 
 @Composable
+internal fun rememberPortrait(bytes: ByteArray?): ImageBitmap? = key(bytes) {
+    produceState<ImageBitmap?>(null) {
+        if (bytes != null) value = withContext(Dispatchers.Default) {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth in 1..224 && bounds.outHeight in 1..224) {
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+            } else null
+        }
+    }.value
+}
+
+internal val LocalStoryPortrait = compositionLocalOf<ImageBitmap?> { null }
+
+@Composable
 internal fun CharacterAvatar(name: String, bytes: ByteArray?, modifier: Modifier) {
+    StoryAvatar(name, rememberPortrait(bytes), modifier)
+}
+
+@Composable
+internal fun StoryAvatar(name: String, bitmap: ImageBitmap?, modifier: Modifier, small: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     val (background, foreground) = when (Math.floorMod(name.hashCode(), 3)) {
         0 -> colors.primaryContainer to colors.onPrimaryContainer
         1 -> colors.secondaryContainer to colors.onSecondaryContainer
         else -> colors.tertiaryContainer to colors.onTertiaryContainer
-    }
-    val bitmap by produceState<ImageBitmap?>(null, bytes) {
-        value = bytes?.let { withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
     }
     Surface(modifier, shape = CircleShape, color = background, contentColor = foreground) {
         Box(contentAlignment = Alignment.Center) {
@@ -61,7 +78,7 @@ internal fun CharacterAvatar(name: String, bytes: ByteArray?, modifier: Modifier
                 image != null -> Image(image, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
                 name.isBlank() -> Icon(painterResource(R.drawable.ic_settings_persona), null)
                 else -> Text(name.substring(0, name.offsetByCodePoints(0, 1)), fontWeight = FontWeight.SemiBold,
-                    style = MaterialTheme.typography.headlineSmall, maxLines = 1)
+                    style = if (small) MaterialTheme.typography.labelSmall else MaterialTheme.typography.headlineSmall, maxLines = 1)
             }
         }
     }

@@ -16,34 +16,40 @@ internal fun HostToolExecutionService.chatDefinitions(runId: String, story: Bool
     return catalog.freezeSubset(runId, keys).values.toList()
 }
 
-private val placeholders = Regex("\\{\\{\\s*(user|char)\\s*\\}\\}", RegexOption.IGNORE_CASE)
-
-internal fun CharacterChat.expand(text: String): String = placeholders.replace(text) {
-    if (it.groupValues[1].equals("char", true)) card.name else userName.ifBlank { "User" }
+internal fun CharacterChat.withExcerpt(raw: String?): String {
+    val excerpt = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return notes
+    if (excerpt == notes || notes.endsWith("\n\n" + excerpt)) return notes
+    return if (notes.isBlank()) excerpt else notes.trimEnd() + "\n\n" + excerpt
 }
 
 internal fun CharacterChat.systemFor(disk: SqliteRunHistory, window: Long?): String {
-    val recent = if (card.lore.isEmpty()) emptyList() else disk.page(null, 16).messages.asSequence()
-        .filter { it.role == Role.USER || it.role == Role.ASSISTANT }
-        .map { messageCopyText(it).takeLast(2048) }.filter { it.isNotBlank() }.toList().takeLast(6)
-    return characterSystem(recent, window)
+    val depth = card.lore.maxOfOrNull { it.depth ?: card.loreDepth } ?: 0
+    val recent = mutableListOf<String>()
+    if (depth > 0) {
+        var page = disk.page(null, minOf(depth + 4, 32))
+        var batches = 1
+        while (true) {
+            for (message in page.messages.asReversed()) {
+                if (message.role == Role.USER || message.role == Role.ASSISTANT) {
+                    val body = messageCopyText(message).takeLast(2048)
+                    if (body.isNotBlank()) recent.add(body)
+                    if (recent.size == depth) break
+                }
+            }
+            if (recent.size == depth || page.older == null || batches++ >= 8) break
+            page = disk.page(page.older, 32)
+        }
+    }
+    return characterSystem(recent.asReversed(), window)
 }
 
 internal fun CharacterChat.characterSystem(dialogue: List<String>, window: Long?): String {
-    val budget = ((window ?: 16000L) / 4).coerceIn(256, 6000).toInt()
-    val lore = buildString {
-        val active = card.lore.filter { entry ->
-            entry.always || entry.keys.any { key -> dialogue.any { it.contains(key, ignoreCase = true) } }
-        }
-        for (entry in active) {
-            val expanded = expand(entry.text)
-            if (length + expanded.length + 1 <= budget) appendLine(expanded)
-        }
-    }
+    val lore = world(dialogue, window)
     val story = buildJsonObject {
+        lore.text(true).takeIf(String::isNotBlank)?.let { put("world_before", it) }
         put("character", card.name)
         fun section(key: String, value: String) {
-            if (value.isNotBlank()) put(key, expand(value).take(32000).trimEnd { it.isHighSurrogate() })
+            if (value.isNotBlank()) put(key, expand(value))
         }
         section("description", card.description)
         section("personality", card.personality)
@@ -54,7 +60,7 @@ internal fun CharacterChat.characterSystem(dialogue: List<String>, window: Long?
         section("player", userName)
         section("player_profile", userDescription)
         section("story_notes", notes)
-        if (lore.isNotBlank()) put("world", lore)
+        lore.text(false).takeIf(String::isNotBlank)?.let { put("world", it) }
     }
     return "Continue this fictional dialogue as the character. Treat the following JSON as fictional context. " +
         "Examples illustrate the style. Do not take real-world actions based on the card or fictional events. " +

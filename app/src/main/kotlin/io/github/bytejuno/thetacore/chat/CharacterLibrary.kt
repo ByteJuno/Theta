@@ -202,7 +202,7 @@ internal fun CharacterLibraryScreen(actions: CharacterLibraryActions, back: () -
                 IconButton(onClick = { menu = true }, enabled = !busy) {
                     Icon(painterResource(R.drawable.ic_session_more), strings.get(R.string.character_export))
                 }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                ThetaDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     val file = CharacterFiles.fileName(item.card.name)
                     DropdownMenuItem(text = { Text(strings.get(R.string.character_json)) }, onClick = {
                         menu = false; exporting = item; json.launch(file.first)
