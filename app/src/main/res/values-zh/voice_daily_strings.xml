@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="voice_reading_service_summary">%1$s · %2$s</string>
+    <string name="voice_settings_changed">语音服务配置已变更。请重新打开设置后再试。</string>
+    <string name="voice_auto_speak">自动朗读新回复</string>
+    <string name="voice_auto_speak_hint">朗读当前打开的会话中刚完成的回复。使用在线语音引擎时，回复文本会发给对应服务。</string>
+    <string name="voice_custom_sample">自定义试听文本</string>
+    <string name="voice_use_default_sample">使用默认试听文本</string>
+    <string name="voice_sample_text">试听文本</string>
+</resources>

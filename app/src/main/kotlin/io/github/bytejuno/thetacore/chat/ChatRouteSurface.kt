@@ -254,7 +254,8 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         LocalMemoryNoticeContent provides {
             io.github.bytejuno.thetacore.memory.MemoryNoticePill(host, state.sessionId) { settings.open(SettingsDestination.MEMORY) }
         }) {
-        io.github.bytejuno.thetacore.voice.ChatVoicePlayback(state, chatVisible) {
+        io.github.bytejuno.thetacore.voice.ChatVoicePlayback(state, chatVisible,
+            allowAutomatic = quick == null && activeCustomSurface == null) {
             SettingsRouteMotion(settings.navigation) { page ->
                 if (page == null && quick != null) io.github.bytejuno.thetacore.entry.QuickEntrySurface(snapshot, actions, quick, autoStartVoiceToken)
                 else if (page == null && activeCustomSurface != null) CustomChatSurfaceHost(

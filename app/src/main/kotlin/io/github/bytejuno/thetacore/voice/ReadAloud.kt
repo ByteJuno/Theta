@@ -7,6 +7,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.protocol.ContentPart
 import io.github.bytejuno.thetacore.agent.protocol.Message
@@ -18,18 +23,20 @@ private val LocalPlayback = compositionLocalOf<Playback?> { null }
 
 @Composable
 internal fun ChatVoicePlayback(state: ChatState, visible: Boolean,
-    createOutput: (() -> SpeechOutput)? = null, content: @Composable () -> Unit) {
+    createOutput: (() -> SpeechOutput)? = null, allowAutomatic: Boolean = true, content: @Composable () -> Unit) {
     val context = LocalContext.current.applicationContext
     val preference = voicePreference(voiceStore())
     val config = remoteVoiceState()
     val playback = if (visible && preference?.enabled == true && (createOutput != null || config.loaded) &&
         !state.active && !state.loading && state.sessionId != null) {
-        key(context, if (createOutput == null) config else null, state.sessionId, state.executionId, state.acceptedMessages) {
+        key(context, if (createOutput == null) config.reading else null, config.error, state.sessionId, state.executionId, state.acceptedMessages) {
             val reader = remember { ReplyReader(createOutput ?: { voiceSpeechOutput(context, config) }) }
-            ReleaseVoiceOnExit(reader, reader::close)
+            ReleaseVoiceOnExit(reader, reader::close, onPause = true)
             Playback(reader, preference.ratePercent / 100f)
         }
     } else null
+    AutoReadNewReply(state, playback, allowAutomatic && visible && preference?.autoSpeak == true &&
+        (createOutput != null || config.loaded && config.error == null))
     CompositionLocalProvider(LocalPlayback provides playback, content = content)
     if (playback?.reader?.failed == true) {
         val strings = uiStrings()
@@ -40,6 +47,23 @@ internal fun ChatVoicePlayback(state: ChatState, visible: Boolean,
             dismissLabel = null,
             onDismiss = null,
         ) { Text(strings.get(playback.reader.error ?: R.string.voice_read_failed)) }
+    }
+}
+
+@Composable
+private fun AutoReadNewReply(state: ChatState, playback: Playback?, enabled: Boolean) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycleState by lifecycle.currentStateAsState()
+    val eligible = enabled && lifecycleState == Lifecycle.State.RESUMED && !state.loading && !state.showingOlder
+    val auto = remember { AutoReplySpeech() }
+    val codeLabel = uiStrings().get(R.string.voice_code)
+    LaunchedEffect(eligible, state.sessionId, state.active, state.executionId, state.completedSpeechExecution, playback) {
+        val reply = auto.next(state, eligible) ?: return@LaunchedEffect
+        val reader = playback?.reader ?: return@LaunchedEffect
+        if (reader.current != null) return@LaunchedEffect
+        val text = withContext(Dispatchers.Default) { spokenReply(reply, codeLabel) }
+        if (text.isNotBlank() && reader.current == null && lifecycle.currentState == Lifecycle.State.RESUMED)
+            reader.toggle(reply, text, playback.rate)
     }
 }
 

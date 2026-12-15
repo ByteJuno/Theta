@@ -43,6 +43,7 @@ internal data class ChatState(
     val result: RunResult? = null,
     val summaryWindowTokens: Long? = null,
     val executionId: String? = null,
+    val completedSpeechExecution: String? = null,
     val contextWindowTokens: Long? = null,
     val recovery: ChatRecoveryToken? = null,
     val personaUnavailable: Boolean = false,

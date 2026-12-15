@@ -12,8 +12,8 @@ import okio.BufferedSource
 import okio.FileSystem
 import okio.Path.Companion.toOkioPath
 
-internal data class VoicePreference(val enabled: Boolean = true, val ratePercent: Int = 100) {
-    init { require(ratePercent in 50..200) }
+internal data class VoicePreference(val enabled: Boolean = true, val ratePercent: Int = 100, val autoSpeak: Boolean = false) {
+    init { require(ratePercent in 50..200 && (enabled || !autoSpeak)) }
 }
 
 internal object VoicePreferences {
@@ -27,16 +27,21 @@ internal object VoicePreferences {
     }
 }
 
-private object VoiceSerializer : OkioSerializer<VoicePreference> {
+internal object VoiceSerializer : OkioSerializer<VoicePreference> {
     override val defaultValue = VoicePreference()
     override suspend fun readFrom(source: BufferedSource): VoicePreference {
         if (!source.request(2)) throw CorruptionException("Short voice preference")
         val flag = source.readByte().toInt()
         val rate = source.readByte().toInt() and 255
-        if (flag !in 0..1 || rate !in 50..200 || !source.exhausted()) throw CorruptionException("Invalid voice preference")
-        return VoicePreference(flag == 1, rate)
+        if (flag !in 0..2 || rate !in 50..200 || !source.exhausted()) throw CorruptionException("Invalid voice preference")
+        return VoicePreference(enabled = flag != 0, ratePercent = rate, autoSpeak = flag == 2)
     }
     override suspend fun writeTo(t: VoicePreference, sink: BufferedSink) {
-        sink.writeByte(if (t.enabled) 1 else 0).writeByte(t.ratePercent)
+        val flag = when {
+            t.autoSpeak -> 2
+            t.enabled -> 1
+            else -> 0
+        }
+        sink.writeByte(flag).writeByte(t.ratePercent)
     }
 }

@@ -1114,6 +1114,7 @@ internal class ChatSessionOwner(
                     acceptedMessages = if (acceptMessage) it.acceptedMessages + 1 else it.acceptedMessages,
                     acceptedDraft = if (acceptMessage) acceptDraft ?: it.acceptedDraft else it.acceptedDraft,
                     active = true, error = null, failureDetail = null, notice = null, draft = "", executionId = executionId,
+                    completedSpeechExecution = null,
                     activeSessionIds = activeIds, activeExecutionIds = executionIds,
                     timelineTiming = run.timelineTiming,
                 ).withReasoningAdjustment(snapshot)
@@ -1246,7 +1247,11 @@ internal class ChatSessionOwner(
             // Publish idle before completing SDK/scheduled/entry listeners; clients may
             // immediately send their next turn after observing terminal completion.
             mutable.update {
-                if (isDisplayed) it.copy(active = false, draft = "", notice = notice, executionId = null,
+                if (isDisplayed && it.sessionId == run.sessionId) it.copy(active = false, draft = "", notice = notice, executionId = null,
+                    completedSpeechExecution = run.executionId.takeIf { _ ->
+                        !identity.unattended && run.scheduled == null && notice == R.string.chat_complete &&
+                            finalSnapshot.error == null && !finalSnapshot.pending && finalSnapshot.result?.state == RunState.COMPLETED
+                    },
                     error = finalSnapshot.error, failureDetail = failureDetail, usageStats = usageStats,
                     activeSessionIds = activeIds, activeExecutionIds = executionIds,
                     timelineTiming = run.timelineTiming)

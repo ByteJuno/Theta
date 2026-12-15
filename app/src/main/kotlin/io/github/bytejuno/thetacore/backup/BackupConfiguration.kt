@@ -7,6 +7,7 @@ import io.github.bytejuno.thetacore.chat.*
 import io.github.bytejuno.thetacore.ui.theme.ThemePreferenceSerializer
 import io.github.bytejuno.thetacore.ui.theme.ThemePreferenceStore
 import io.github.bytejuno.thetacore.voice.VoicePreferences
+import io.github.bytejuno.thetacore.voice.VoiceSerializer
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import java.io.File
@@ -31,11 +32,10 @@ internal fun backupConfiguration(context: Context): List<BackupTarget> {
             output.outputStream().use { PersonaSerializer.writeTo(PersonaSettings(ownerRoot).current(), it) }
         } }, { file -> runBlocking { file.inputStream().use { PersonaSerializer.readFrom(it) } }; Unit }),
         config("voice-preferences", { output -> runBlocking {
-            val preference = VoicePreferences.inDirectory(ownerRoot).data.first()
-            output.writeBytes(byteArrayOf(if (preference.enabled) 1 else 0, preference.ratePercent.toByte()))
-        } }, { file -> val bytes = file.readBytes()
-            require(bytes.size == 2 && bytes[0].toInt() in 0..1 && (bytes[1].toInt() and 255) in 50..200)
-        }),
+            val buffer = Buffer()
+            VoiceSerializer.writeTo(VoicePreferences.inDirectory(ownerRoot).data.first(), buffer)
+            output.writeBytes(buffer.readByteArray())
+        } }, { file -> runBlocking { VoiceSerializer.readFrom(Buffer().write(file.readBytes())) }; Unit }),
         config("scheduled-tasks.json", { output -> runBlocking {
             val book = ScheduledTaskStore(ownerRoot).read()
             output.outputStream().use { TaskBookSerializer.writeTo(book.copy(tasks = book.tasks.map {

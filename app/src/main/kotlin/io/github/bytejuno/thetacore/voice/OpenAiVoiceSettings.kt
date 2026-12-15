@@ -2,6 +2,8 @@ package io.github.bytejuno.thetacore.voice
 
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -11,9 +13,12 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
+import io.github.bytejuno.thetacore.settings.SettingsLink
+import io.github.bytejuno.thetacore.settings.SettingsHintText
 import io.github.bytejuno.thetacore.settings.SettingsRadioRow
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.settings.SettingsSwitchRow
+import io.github.bytejuno.thetacore.ui.theme.ThetaBottomSheet
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
@@ -31,82 +36,125 @@ internal fun remoteVoiceState(): VoiceConfigState {
 }
 
 @Composable
-internal fun OpenAiVoiceSettings(state: VoiceConfigState) {
+internal fun OpenAiVoiceSettings(state: VoiceConfigState, onOpen: () -> Unit) {
     val context = LocalContext.current.applicationContext
     val store = remember(context) { OpenAiVoiceConfigStore.forContext(context) }
-    val scope = rememberCoroutineScope()
-    var failure by remember { mutableStateOf<Int?>(null) }
-    var saving by remember { mutableStateOf(false) }
-    OpenAiVoiceSettingsContent(state, saving, failure) { config, replacement ->
-        saving = true
-        scope.launch {
-            try {
-                withContext(Dispatchers.IO) { store.save(config, replacement) }
-                failure = null
-            } catch (error: VoiceFailure) { failure = error.resource }
-            finally { saving = false }
-        }
+    OpenAiVoiceSettingsContent(state, onOpen) { service, revision, config, replacement ->
+        withContext(Dispatchers.IO) { store.save(service, config, replacement, revision) }
     }
 }
 
 @Composable
-internal fun OpenAiVoiceSettingsContent(state: VoiceConfigState, saving: Boolean = false, failure: Int? = null,
-    save: (OpenAiVoiceConfig, String?) -> Unit) {
+internal fun OpenAiVoiceSettingsContent(state: VoiceConfigState, onOpen: () -> Unit = {},
+    save: suspend (VoiceService, Long, OpenAiVoiceConfig, String?) -> Unit,
+) {
     val strings = uiStrings()
-    val tokens = LocalThetaThemeTokens.current
-    val empty = strings.get(R.string.voice_empty_value)
-    var config by remember(state) { mutableStateOf(state.config) }
-    // Credentials must never enter saved-instance state or be read back into an editable field.
-    var key by remember(state) { mutableStateOf(empty) }
-    var clearKey by remember(state) { mutableStateOf(false) }
-    val enabled = state.loaded && state.error == null && !saving
+    var editing by remember { mutableStateOf<VoiceService?>(null) }
     SettingsSectionTitle(strings.get(R.string.voice_engines_title))
     SettingsCard {
-        Text(strings.get(R.string.voice_asr_engine), Modifier.padding(horizontal = tokens.pageInset, vertical = 10.dp),
-            style = MaterialTheme.typography.titleSmall)
-        EngineChoices(config.asrEngine, enabled) { config = config.copy(asrEngine = it) }
-        SettingsCardDivider(insetStart = 0.dp)
-        Text(strings.get(R.string.voice_tts_engine), Modifier.padding(horizontal = tokens.pageInset, vertical = 10.dp),
-            style = MaterialTheme.typography.titleSmall)
-        EngineChoices(config.ttsEngine, enabled) { config = config.copy(ttsEngine = it) }
+        VoiceService.entries.forEachIndexed { index, service ->
+            if (index > 0) SettingsCardDivider()
+            val config = state[service].config
+            val available = state.loaded && state.error == null
+            val summary = if (!available) null else if (config.engine(service) == VoiceEngineMode.SYSTEM)
+                strings.get(R.string.voice_engine_system)
+            else if (service == VoiceService.INPUT) config.asrModel
+            else strings.get(R.string.voice_reading_service_summary, config.ttsModel, config.ttsVoice)
+            SettingsLink(strings.get(service.title), summary, enabled = available, onClick = {
+                onOpen()
+                editing = service
+            })
+        }
     }
-    if (config.remote) {
-        SettingsSectionTitle(strings.get(R.string.batch_d_voice_connection))
-        SettingsCard {
-            SettingsSwitchRow(title = strings.get(R.string.voice_no_auth),
-                subtitle = strings.get(R.string.voice_no_auth_hint), checked = config.noAuth, enabled = enabled,
-                onCheckedChange = { if (enabled) config = config.copy(noAuth = it) })
-            SettingsCardDivider(insetStart = 0.dp)
-            Column(Modifier.fillMaxWidth().padding(horizontal = tokens.pageInset, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                VoiceConfigField(config.baseUrl, R.string.voice_base_url, enabled) { config = config.copy(baseUrl = it) }
-                if (!config.noAuth) {
-                    ThetaTextField(value = key, onValueChange = { key = it; clearKey = false },
-                        modifier = Modifier.fillMaxWidth(), enabled = enabled, singleLine = true,
-                        label = { Text(strings.get(R.string.voice_api_key)) },
-                        visualTransformation = PasswordVisualTransformation(),
-                        supportingText = { Text(strings.get(if (state.hasKey && !clearKey) R.string.voice_key_retained else R.string.voice_key_required)) })
-                    if (state.hasKey) ThetaSecondaryButton(enabled = enabled, onClick = { key = empty; clearKey = true }) {
-                        Text(strings.get(if (clearKey) R.string.voice_key_will_clear else R.string.voice_clear_key))
+    state.error?.let { SettingsHintText(strings.get(it)) }
+    editing?.let { service ->
+        // Keep the original revision while editing so changes from another window cannot be lost.
+        val initial = remember(service) { state[service] }
+        VoiceServiceSheet(service, initial, close = { editing = null }) { config, replacement ->
+            save(service, initial.revision, config, replacement)
+        }
+    }
+}
+
+private val VoiceService.title: Int
+    get() = if (this == VoiceService.INPUT) R.string.voice_asr_engine else R.string.voice_tts_engine
+
+@Composable
+private fun VoiceServiceSheet(service: VoiceService, initial: VoiceServiceState, close: () -> Unit,
+    save: suspend (OpenAiVoiceConfig, String?) -> Unit,
+) {
+    val strings = uiStrings()
+    val tokens = LocalThetaThemeTokens.current
+    val scope = rememberCoroutineScope()
+    var config by remember(service, initial) { mutableStateOf(initial.config) }
+    // Keep credentials out of saved-instance state and never populate the field from disk.
+    var key by remember(service, initial) { mutableStateOf("") }
+    var clearKey by remember(service, initial) { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<Int?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    val remote = config.engine(service) == VoiceEngineMode.OPENAI_COMPATIBLE
+    ThetaBottomSheet(onDismissRequest = { if (!saving) close() }, skipPartiallyExpanded = true) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()
+            .padding(horizontal = if (tokens.hyper) 0.dp else tokens.pageInset),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(strings.get(service.title), Modifier.padding(horizontal = tokens.pageInset),
+                style = MaterialTheme.typography.titleLarge)
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SettingsCard {
+                    EngineChoices(config.engine(service), !saving) { config = config.withEngine(service, it) }
+                }
+                if (remote) {
+                    SettingsSectionTitle(strings.get(R.string.batch_d_voice_connection))
+                    SettingsCard {
+                        SettingsSwitchRow(title = strings.get(R.string.voice_no_auth),
+                            subtitle = strings.get(R.string.voice_no_auth_hint), checked = config.noAuth, enabled = !saving,
+                            onCheckedChange = { config = config.copy(noAuth = it) })
+                        SettingsCardDivider()
+                        Column(Modifier.fillMaxWidth().padding(horizontal = tokens.pageInset, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            VoiceConfigField(config.baseUrl, R.string.voice_base_url, !saving) { config = config.copy(baseUrl = it) }
+                            if (!config.noAuth) {
+                                ThetaTextField(value = key, onValueChange = { key = it; clearKey = false },
+                                    modifier = Modifier.fillMaxWidth(), enabled = !saving, singleLine = true,
+                                    label = { Text(strings.get(R.string.voice_api_key)) },
+                                    visualTransformation = PasswordVisualTransformation(),
+                                    supportingText = { Text(strings.get(if (clearKey) R.string.voice_key_will_clear
+                                        else if (initial.hasKey) R.string.voice_key_retained else R.string.voice_key_required)) })
+                                if (initial.hasKey && !clearKey) ThetaSecondaryButton(enabled = !saving, onClick = {
+                                    key = ""
+                                    clearKey = true
+                                }) { Text(strings.get(R.string.voice_clear_key)) }
+                            }
+                            if (service == VoiceService.INPUT) {
+                                VoiceConfigField(config.asrModel, R.string.voice_asr_model, !saving) { config = config.copy(asrModel = it) }
+                                VoiceConfigField(config.asrLanguage, R.string.voice_asr_language, !saving) { config = config.copy(asrLanguage = it) }
+                            } else {
+                                VoiceConfigField(config.ttsModel, R.string.voice_tts_model, !saving) { config = config.copy(ttsModel = it) }
+                                VoiceConfigField(config.ttsVoice, R.string.voice_tts_voice, !saving) { config = config.copy(ttsVoice = it) }
+                            }
+                        }
                     }
                 }
-                if (config.asrEngine == VoiceEngineMode.OPENAI_COMPATIBLE) {
-                    VoiceConfigField(config.asrModel, R.string.voice_asr_model, enabled) { config = config.copy(asrModel = it) }
-                    VoiceConfigField(config.asrLanguage, R.string.voice_asr_language, enabled) { config = config.copy(asrLanguage = it) }
-                }
-                if (config.ttsEngine == VoiceEngineMode.OPENAI_COMPATIBLE) {
-                    VoiceConfigField(config.ttsModel, R.string.voice_tts_model, enabled) { config = config.copy(ttsModel = it) }
-                    VoiceConfigField(config.ttsVoice, R.string.voice_tts_voice, enabled) { config = config.copy(ttsVoice = it) }
+            }
+            failure?.let { Text(strings.get(it), Modifier.padding(horizontal = tokens.pageInset), color = MaterialTheme.colorScheme.error) }
+            Column(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ThetaPrimaryButton(modifier = Modifier.fillMaxWidth(), enabled = !saving, onClick = {
+                    saving = true
+                    failure = null
+                    scope.launch {
+                        try {
+                            save(config, if (clearKey || key.isNotEmpty()) key else null)
+                            close()
+                        } catch (error: VoiceFailure) { failure = error.resource }
+                        finally { saving = false }
+                    }
+                }) { Text(strings.get(R.string.voice_save_config)) }
+                ThetaSecondaryButton(modifier = Modifier.fillMaxWidth(), enabled = !saving, onClick = close) {
+                    Text(strings.get(R.string.cancel))
                 }
             }
         }
-    }
-    (failure ?: state.error)?.let { Text(strings.get(it), color = MaterialTheme.colorScheme.error) }
-    // Keep a way to commit a pending switch back to System without showing remote fields.
-    if (config.remote || config != state.config) {
-        ThetaPrimaryButton(modifier = Modifier.fillMaxWidth(), enabled = enabled, onClick = {
-            save(config, if (clearKey || key.isNotEmpty()) key else null)
-        }) { Text(strings.get(R.string.voice_save_config)) }
     }
 }
 

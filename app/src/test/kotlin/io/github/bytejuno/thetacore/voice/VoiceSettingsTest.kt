@@ -33,7 +33,7 @@ class VoiceSettingsTest {
         try {
             activity.get().setContent {
                 val current = owner
-                ReleaseVoiceOnExit(current) { released.add(current) }
+                ReleaseVoiceOnExit(current, { released.add(current) })
             }
             compose.runOnIdle { owner = Any() }
             compose.runOnIdle { assertEquals(listOf(first), released) }
@@ -44,47 +44,48 @@ class VoiceSettingsTest {
     @Test fun independentlySwitchesEnginesAndKeepsOrClearsSavedMaskedKey() {
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         val context = activity.get()
-        var state by mutableStateOf(VoiceConfigState(hasKey = true, loaded = true))
-        var saved: OpenAiVoiceConfig? = null
+        var state by mutableStateOf(VoiceConfigState(input = VoiceServiceState(hasKey = true), loaded = true))
         var replacement: String? = "not saved"
         fun text(id: Int) = context.getString(id)
-        fun save() { compose.onNodeWithText(text(R.string.voice_save_config)).performScrollTo().performClick() }
+        fun node(id: Int) = compose.onNodeWithText(text(id))
+        fun save() = node(R.string.voice_save_config).performClick()
         try {
             context.setContent {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    OpenAiVoiceSettingsContent(state) { config, key ->
-                        saved = config; replacement = key
-                        state = VoiceConfigState(config, key?.isNotEmpty() ?: state.hasKey, loaded = true)
+                    OpenAiVoiceSettingsContent(state) { service, revision, config, key ->
+                        replacement = key
+                        val profile = VoiceServiceState(config, key?.isNotEmpty() ?: state[service].hasKey, revision + 1)
+                        state = if (service == VoiceService.INPUT) state.copy(input = profile) else state.copy(reading = profile)
                     }
                 }
             }
-            compose.onNodeWithText(text(R.string.voice_base_url)).assertDoesNotExist()
-            compose.onAllNodesWithText(text(R.string.voice_engine_openai))[0].performClick()
-            compose.onNodeWithText(text(R.string.voice_base_url)).assertExists()
-            compose.onNodeWithText(text(R.string.voice_key_retained)).assertExists()
+            node(R.string.voice_base_url).assertDoesNotExist()
+            node(R.string.voice_asr_engine).performClick()
+            node(R.string.voice_engine_openai).performClick()
+            node(R.string.voice_base_url).assertExists()
+            node(R.string.voice_key_retained).assertExists()
+            node(R.string.voice_tts_voice).assertDoesNotExist()
             save()
             compose.runOnIdle {
-                assertEquals(VoiceEngineMode.OPENAI_COMPATIBLE, saved!!.asrEngine)
-                assertEquals(VoiceEngineMode.SYSTEM, saved!!.ttsEngine)
+                assertEquals(VoiceEngineMode.OPENAI_COMPATIBLE, state.input.config.asrEngine)
+                assertEquals(VoiceEngineMode.SYSTEM, state.reading.config.ttsEngine)
                 assertNull(replacement)
             }
-            compose.onAllNodesWithText(text(R.string.voice_engine_openai))[1].performScrollTo().performClick()
-            compose.onNodeWithText(text(R.string.voice_api_key)).performScrollTo().performTextInput("new-key")
-            compose.onNodeWithText(text(R.string.voice_api_key)).assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
+            node(R.string.voice_tts_engine).performClick()
+            node(R.string.voice_engine_openai).performClick()
+            node(R.string.voice_api_key).performScrollTo().performTextInput("new-key")
+            node(R.string.voice_api_key).assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
+            node(R.string.voice_asr_model).assertDoesNotExist()
             save()
             compose.runOnIdle {
-                assertEquals(VoiceEngineMode.OPENAI_COMPATIBLE, saved!!.ttsEngine)
+                assertEquals(VoiceEngineMode.OPENAI_COMPATIBLE, state.reading.config.ttsEngine)
                 assertEquals("new-key", replacement)
             }
-            compose.onNodeWithText(text(R.string.voice_clear_key)).performScrollTo().performClick()
-            compose.onNodeWithText(text(R.string.voice_key_will_clear)).assertExists()
+            node(R.string.voice_tts_engine).performClick()
+            node(R.string.voice_clear_key).performScrollTo().performClick()
+            node(R.string.voice_key_will_clear).assertExists()
             save()
-            compose.runOnIdle { assertEquals("", replacement) }
-            compose.onAllNodesWithText(text(R.string.voice_engine_system))[0].performScrollTo().performClick()
-            compose.onAllNodesWithText(text(R.string.voice_engine_system))[1].performScrollTo().performClick()
-            compose.onNodeWithText(text(R.string.voice_base_url)).assertDoesNotExist()
-            save()
-            compose.runOnIdle { assertEquals(VoiceEngineMode.SYSTEM, saved!!.asrEngine); assertEquals(VoiceEngineMode.SYSTEM, saved!!.ttsEngine) }
+            compose.runOnIdle { assertEquals("", replacement); assertTrue(state.input.hasKey); assertFalse(state.reading.hasKey) }
         } finally { activity.pause().stop().destroy() }
     }
 
@@ -92,13 +93,15 @@ class VoiceSettingsTest {
     fun rendersChineseConfigurationErrorAndExplicitNoAuthChoice() {
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         val context = activity.get()
-        val state = VoiceConfigState(OpenAiVoiceConfig(asrEngine = VoiceEngineMode.OPENAI_COMPATIBLE), loaded = true)
+        val state = VoiceConfigState(input = VoiceServiceState(OpenAiVoiceConfig(asrEngine = VoiceEngineMode.OPENAI_COMPATIBLE)), loaded = true)
         try {
             context.setContent { Column(Modifier.verticalScroll(rememberScrollState())) {
-                OpenAiVoiceSettingsContent(state, failure = R.string.voice_invalid_config) { _, _ -> }
+                OpenAiVoiceSettingsContent(state) { _, _, _, _ -> throw VoiceFailure(R.string.voice_invalid_config) }
             } }
+            compose.onNodeWithText(context.getString(R.string.voice_asr_engine)).performClick()
             compose.onNodeWithText(context.getString(R.string.voice_no_auth)).assertExists()
-            compose.onNodeWithText(context.getString(R.string.voice_invalid_config)).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText(context.getString(R.string.voice_save_config)).performClick()
+            compose.onNodeWithText(context.getString(R.string.voice_invalid_config)).assertIsDisplayed()
             compose.onNodeWithText(context.getString(R.string.voice_no_auth)).performScrollTo().performClick()
             compose.onNodeWithText(context.getString(R.string.voice_api_key)).assertDoesNotExist()
         } finally { activity.pause().stop().destroy() }

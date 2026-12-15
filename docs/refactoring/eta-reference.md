@@ -1,5 +1,23 @@
 # Eta-informed Theta refactoring
 
+## Voice input and reply playback, 2026-12-16
+
+Eta 4.0.1 (437ffbd) informed the separate recognition and synthesis
+settings, the voice preview and the automatic playback option. Theta uses
+its own Miuix settings cards and sheets and its existing Android and OpenAI
+compatible voice engines. A shared version 1 voice record supplies the
+initial connection for both engines. Saving either service upgrades the
+encrypted record and changes only that service. A saved key cannot follow
+a changed endpoint without explicit replacement. Credentials remain outside
+portable backups. Older releases cannot read the new voice service record.
+
+Automatic playback starts disabled. It acts on a matching successful chat
+completion observed while the full chat is visible, and playback stops
+when the activity pauses. History, scheduled runs and quick entry do not
+trigger it. The opt-in and reading speed are preserved in portable backups.
+Vendor-specific speech protocols and production microphone and audio
+validation remain outside this change.
+
 ## Built-in delegation and restoring the selected chat, 2026-12-15
 
 Eta 4.0.1 (437ffbd) informed the settings controls, queue states and the

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="voice_reading_service_summary">%1$s · %2$s</string>
+    <string name="voice_settings_changed">The voice service settings changed. Reopen them and try again.</string>
+    <string name="voice_auto_speak">Read new replies automatically</string>
+    <string name="voice_auto_speak_hint">Reads completed replies in the open chat. An online speech engine receives the reply text.</string>
+    <string name="voice_custom_sample">Use custom preview text</string>
+    <string name="voice_use_default_sample">Use default preview text</string>
+    <string name="voice_sample_text">Preview text</string>
+</resources>

@@ -43,6 +43,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSlider
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.uiStrings
 import java.io.IOException
 import kotlin.math.roundToInt
@@ -128,10 +129,12 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
     val context = LocalContext.current.applicationContext
     val outputFactory by rememberUpdatedState(createOutput)
     val remote = remoteVoiceState()
-    val reader = remember(context, if (createOutput == null) remote else null) {
+    val reader = remember(context, if (createOutput == null) remote.reading else null, remote.loaded, remote.error) {
         ReplyReader { outputFactory?.invoke() ?: voiceSpeechOutput(context, remote) }
     }
     val previewKey = remember { Any() }
+    var customSample by remember { mutableStateOf(false) }
+    var sampleText by remember { mutableStateOf("") }
     ReleaseVoiceOnExit(reader, reader::close)
     LaunchedEffect(preference?.enabled, preference?.ratePercent) { reader.close() }
     val tokens = LocalThetaThemeTokens.current
@@ -156,7 +159,7 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
                 SettingsSwitchRow(
                     title = strings.get(R.string.voice_enable),
                     checked = preference.enabled,
-                    onCheckedChange = { on -> update { it.copy(enabled = on) } },
+                    onCheckedChange = { on -> update { it.copy(enabled = on, autoSpeak = on && it.autoSpeak) } },
                 )
                 SettingsCardDivider()
                 var rate by remember(preference.ratePercent) { mutableFloatStateOf(preference.ratePercent.toFloat()) }
@@ -202,7 +205,8 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
                             textAlign = TextAlign.End, style = MaterialTheme.typography.labelSmall,
                             color = if (preference.enabled) colors.onSurfaceVariant else colors.disabledContentColor)
                     }
-                    val sample = strings.get(R.string.system_settings_voice_sample)
+                    val sample = sampleText.takeIf { customSample && it.isNotBlank() }
+                        ?: strings.get(R.string.system_settings_voice_sample)
                     ThetaSecondaryButton(enabled = preference.enabled, onClick = {
                         reader.toggle(previewKey, sample, rate.roundToInt() / 100f)
                     }) {
@@ -210,10 +214,26 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
                     }
                     if (reader.failed) Text(strings.get(reader.error ?: R.string.system_settings_voice_unavailable),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    ThetaSecondaryButton(enabled = preference.enabled, onClick = {
+                        reader.close()
+                        customSample = !customSample
+                    }) {
+                        Text(strings.get(if (customSample) R.string.voice_use_default_sample else R.string.voice_custom_sample))
+                    }
+                    if (customSample) ThetaTextField(value = sampleText, onValueChange = {
+                        reader.close()
+                        sampleText = it.take(500)
+                    }, modifier = Modifier.fillMaxWidth(), enabled = preference.enabled, maxLines = 3,
+                        label = { Text(strings.get(R.string.voice_sample_text)) })
                 }
+                SettingsCardDivider()
+                SettingsSwitchRow(title = strings.get(R.string.voice_auto_speak),
+                    subtitle = strings.get(R.string.voice_auto_speak_hint),
+                    checked = preference.autoSpeak, enabled = preference.enabled,
+                    onCheckedChange = { on -> update { it.copy(autoSpeak = it.enabled && on) } })
             }
         }
-        OpenAiVoiceSettings(remote)
+        OpenAiVoiceSettings(remote, reader::close)
         if (wakeupPreference != null && onWakeupChange != null) {
             val context = LocalContext.current
             var micGranted by remember(context) {

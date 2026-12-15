@@ -15,6 +15,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 
 internal enum class VoiceEngineMode { SYSTEM, OPENAI_COMPATIBLE }
+internal enum class VoiceService { INPUT, READING }
 
 internal data class OpenAiVoiceConfig(
     val asrEngine: VoiceEngineMode = VoiceEngineMode.SYSTEM,
@@ -26,7 +27,10 @@ internal data class OpenAiVoiceConfig(
     val ttsVoice: String = "alloy",
     val noAuth: Boolean = false,
 ) {
-    val remote: Boolean get() = asrEngine == VoiceEngineMode.OPENAI_COMPATIBLE || ttsEngine == VoiceEngineMode.OPENAI_COMPATIBLE
+    fun engine(service: VoiceService): VoiceEngineMode = if (service == VoiceService.INPUT) asrEngine else ttsEngine
+
+    fun withEngine(service: VoiceService, mode: VoiceEngineMode): OpenAiVoiceConfig =
+        if (service == VoiceService.INPUT) copy(asrEngine = mode) else copy(ttsEngine = mode)
 
     fun normalized(): OpenAiVoiceConfig {
         val raw = baseUrl.trim()
@@ -54,47 +58,65 @@ internal class VoiceCredentials(val config: OpenAiVoiceConfig, private val key: 
     }
 }
 
-internal data class VoiceConfigState(
+internal data class VoiceServiceState(
     val config: OpenAiVoiceConfig = OpenAiVoiceConfig(),
     val hasKey: Boolean = false,
-    val loaded: Boolean = false,
-    val error: Int? = null,
     val revision: Long = 0,
 )
 
-/** Independent encrypted atomic record; the original two-byte DataStore is never touched. */
+internal data class VoiceConfigState(
+    val input: VoiceServiceState = VoiceServiceState(),
+    val reading: VoiceServiceState = VoiceServiceState(),
+    val loaded: Boolean = false,
+    val error: Int? = null,
+) {
+    operator fun get(service: VoiceService): VoiceServiceState = if (service == VoiceService.INPUT) input else reading
+}
+
+/** Two independent service profiles share an encrypted, atomically replaced file. */
 internal class OpenAiVoiceConfigStore(private val directory: File, private val cipher: SecretCipher) {
     private val file = File(directory, "voice-openai.bin")
     private val mutableState = MutableStateFlow(VoiceConfigState())
     val state = mutableState.asStateFlow()
 
+    private class Profile(val config: OpenAiVoiceConfig = OpenAiVoiceConfig(), val key: String = "") {
+        fun publicState(revision: Long) = VoiceServiceState(config, key.isNotEmpty(), revision)
+    }
+    private class Services(val input: Profile = Profile(), val reading: Profile = Profile()) {
+        operator fun get(service: VoiceService): Profile = if (service == VoiceService.INPUT) input else reading
+        fun set(service: VoiceService, profile: Profile): Services =
+            if (service == VoiceService.INPUT) Services(profile, reading) else Services(input, profile)
+    }
+
     @Synchronized fun refresh() {
+        val previous = state.value
         try {
-            val (config, key) = read()
-            mutableState.value = VoiceConfigState(config, key.isNotEmpty(), loaded = true, revision = mutableState.value.revision)
-        } catch (_: Exception) {
-            mutableState.value = VoiceConfigState(loaded = true, error = R.string.voice_config_failed)
+            publish(read(), previous.input.revision, previous.reading.revision)
+        } catch (_: VoiceFailure) {
+            mutableState.value = previous.copy(loaded = true, error = R.string.voice_config_failed)
         }
     }
 
-    @Synchronized fun credentials(): VoiceCredentials {
-        val (config, key) = read()
-        return VoiceCredentials(config, key)
+    @Synchronized fun credentials(service: VoiceService, expectedRevision: Long? = null): VoiceCredentials {
+        checkRevision(service, expectedRevision)
+        val profile = read()[service]
+        return VoiceCredentials(profile.config, profile.key)
     }
 
-    /** null retains the saved key; an empty value explicitly clears it. */
-    @Synchronized fun save(value: OpenAiVoiceConfig, replacementKey: String? = null) {
-        val config = value.normalized()
-        val (previous, savedKey) = read()
-        if (replacementKey == null && savedKey.isNotEmpty() && !config.noAuth && previous.baseUrl != config.baseUrl)
+    /** null retains only this service's key; an empty value explicitly clears it. */
+    @Synchronized fun save(service: VoiceService, value: OpenAiVoiceConfig, replacementKey: String? = null,
+        expectedRevision: Long? = null) {
+        checkRevision(service, expectedRevision)
+        val config = value.scopedTo(service).normalized()
+        val services = read()
+        val old = services[service]
+        if (replacementKey == null && old.key.isNotEmpty() && !config.noAuth && old.config.baseUrl != config.baseUrl)
             throw VoiceFailure(R.string.voice_endpoint_key_changed)
-        val key = if (config.noAuth) "" else replacementKey ?: savedKey
+        val key = if (config.noAuth) "" else replacementKey ?: old.key
         if (key.length > 8192 || key.any { it.code !in 33..126 }) throw VoiceFailure(R.string.voice_invalid_config)
-        val plain = JSONObject().put("version", 1).put("asrEngine", config.asrEngine.name)
-            .put("ttsEngine", config.ttsEngine.name).put("baseUrl", config.baseUrl)
-            .put("asrModel", config.asrModel).put("asrLanguage", config.asrLanguage)
-            .put("ttsModel", config.ttsModel).put("ttsVoice", config.ttsVoice)
-            .put("noAuth", config.noAuth).put("apiKey", key).toString().toByteArray(Charsets.UTF_8)
+        val updated = services.set(service, Profile(config, key))
+        val plain = JSONObject().put("version", 2).put("input", encode(updated.input, VoiceService.INPUT))
+            .put("reading", encode(updated.reading, VoiceService.READING)).toString().toByteArray(Charsets.UTF_8)
         try {
             val encrypted = cipher.encrypt(plain)
             directory.mkdirs()
@@ -103,26 +125,64 @@ internal class OpenAiVoiceConfigStore(private val directory: File, private val c
                 temporary.outputStream().use { it.write(encrypted); it.fd.sync() }
                 Files.move(temporary.toPath(), file.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
             } finally { temporary.delete() }
-            mutableState.value = VoiceConfigState(config, key.isNotEmpty(), loaded = true, revision = mutableState.value.revision + 1)
+            val previous = state.value
+            publish(updated, previous.input.revision + if (service == VoiceService.INPUT) 1 else 0,
+                previous.reading.revision + if (service == VoiceService.READING) 1 else 0)
         } catch (_: Exception) { throw VoiceFailure(R.string.voice_config_failed) }
         finally { plain.fill(0) }
     }
 
-    private fun read(): Pair<OpenAiVoiceConfig, String> {
-        if (!file.exists()) return OpenAiVoiceConfig() to ""
+    private fun checkRevision(service: VoiceService, expected: Long?) {
+        if (expected != null && (state.value.error != null || state.value[service].revision != expected))
+            throw VoiceFailure(R.string.voice_settings_changed)
+    }
+
+    private fun publish(services: Services, inputRevision: Long, readingRevision: Long) {
+        mutableState.value = VoiceConfigState(services.input.publicState(inputRevision),
+            services.reading.publicState(readingRevision), loaded = true)
+    }
+
+    private fun read(): Services {
+        if (!file.exists()) return Services()
         try {
-            if (file.length() > 32768) throw IOException()
+            if (file.length() > 131072) throw IOException()
             val plain = cipher.decrypt(file.readBytes())
             try {
                 val json = JSONObject(plain.toString(Charsets.UTF_8))
-                check(json.getInt("version") == 1)
-                val config = OpenAiVoiceConfig(VoiceEngineMode.valueOf(json.getString("asrEngine")),
-                    VoiceEngineMode.valueOf(json.getString("ttsEngine")), json.getString("baseUrl"),
-                    json.getString("asrModel"), json.getString("asrLanguage"), json.getString("ttsModel"),
-                    json.getString("ttsVoice"), json.getBoolean("noAuth")).normalized()
-                return config to json.getString("apiKey")
+                return when (json.getInt("version")) {
+                    1 -> Services(decode(json, VoiceService.INPUT, legacy = true),
+                        decode(json, VoiceService.READING, legacy = true))
+                    2 -> Services(decode(json.getJSONObject("input"), VoiceService.INPUT),
+                        decode(json.getJSONObject("reading"), VoiceService.READING))
+                    else -> throw IOException()
+                }
             } finally { plain.fill(0) }
         } catch (_: Exception) { throw VoiceFailure(R.string.voice_config_failed) }
+    }
+
+    private fun encode(profile: Profile, service: VoiceService): JSONObject = with(profile.config) {
+        JSONObject().put("engine", engine(service).name).put("baseUrl", baseUrl)
+            .put("noAuth", noAuth).put("apiKey", profile.key).apply {
+                if (service == VoiceService.INPUT) put("asrModel", asrModel).put("asrLanguage", asrLanguage)
+                else put("ttsModel", ttsModel).put("ttsVoice", ttsVoice)
+            }
+    }
+
+    private fun decode(json: JSONObject, service: VoiceService, legacy: Boolean = false): Profile {
+        val engineKey = if (!legacy) "engine" else if (service == VoiceService.INPUT) "asrEngine" else "ttsEngine"
+        val connection = OpenAiVoiceConfig(baseUrl = json.getString("baseUrl"), noAuth = json.getBoolean("noAuth"))
+            .withEngine(service, VoiceEngineMode.valueOf(json.getString(engineKey)))
+        val config = (if (service == VoiceService.INPUT) connection.copy(asrModel = json.getString("asrModel"),
+            asrLanguage = json.getString("asrLanguage")) else connection.copy(ttsModel = json.getString("ttsModel"),
+            ttsVoice = json.getString("ttsVoice"))).normalized()
+        return Profile(config, if (config.noAuth) "" else json.getString("apiKey"))
+    }
+
+    private fun OpenAiVoiceConfig.scopedTo(service: VoiceService): OpenAiVoiceConfig {
+        val defaults = OpenAiVoiceConfig()
+        return if (service == VoiceService.INPUT) copy(ttsEngine = defaults.ttsEngine,
+            ttsModel = defaults.ttsModel, ttsVoice = defaults.ttsVoice) else copy(asrEngine = defaults.asrEngine,
+            asrModel = defaults.asrModel, asrLanguage = defaults.asrLanguage)
     }
 
     companion object {

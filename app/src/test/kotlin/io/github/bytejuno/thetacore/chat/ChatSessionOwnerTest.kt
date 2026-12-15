@@ -1362,6 +1362,7 @@ class ChatSessionOwnerTest {
             for (text in listOf("帮我写一个画猫的提示词", "解释生图 API")) {
                 fixture.owner.send(text).join(); await { !fixture.owner.state.value.active }
                 assertEquals(R.string.chat_complete, fixture.owner.state.value.notice)
+                assertNotNull(fixture.owner.state.value.completedSpeechExecution)
             }
             assertEquals(0, executions.get())
             assertTrue(fixture.owner.state.value.records.isEmpty())
@@ -3028,6 +3029,7 @@ class ChatSessionOwnerTest {
                 fixture.owner.open().join(); fixture.owner.send("goal").join()
                 await { !fixture.owner.state.value.active }
                 assertNotEquals(R.string.chat_complete, fixture.owner.state.value.notice)
+                assertNull(fixture.owner.state.value.completedSpeechExecution)
                 assertEquals(ChatTaskProgress.Model, presence.events.first().second)
                 assertNull(presence.events.last().second)
             } finally { fixture.close(); root.deleteRecursively() }
