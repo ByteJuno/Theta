@@ -1,0 +1,29 @@
+<resources>
+    <string name="browser_read_title">Browser</string>
+    <string name="browser_read_empty">Browse the web</string>
+    <string name="browser_read_hint">Enter an address or search</string>
+    <string name="browser_read_engine">Enter a URL or search with DuckDuckGo.</string>
+    <string name="browser_read_edit">Edit address</string>
+    <string name="browser_read_go">Go</string>
+    <string name="browser_read_stop">Stop loading</string>
+    <string name="browser_read_menu">Page options</string>
+    <string name="browser_read_copy">Copy address</string>
+    <string name="browser_read_external">Open in another browser</string>
+    <string name="browser_read_invalid">Check the address or enter search terms.</string>
+    <string name="browser_read_error">Could not open the page. Try again.</string>
+    <string name="browser_read_close">Close current page</string>
+    <string name="browser_read_find">Find on page</string>
+    <string name="browser_read_prev">Previous match</string>
+    <string name="browser_read_next">Next match</string>
+    <string name="browser_read_count">%1$d / %2$d</string>
+    <string name="browser_read_none">No matches</string>
+    <string name="browser_read_source">Read in Theta</string>
+    <string name="browser_read_done">Return to Theta</string>
+    <string name="browser_read_return_sources">Back to sources</string>
+    <string name="browser_read_clear">Clear browsing data</string>
+    <string name="browser_read_clear_confirm">Clear</string>
+    <string name="browser_read_clear_description">This closes the page and clears history, cache, cookies and site storage across chats in the built-in browser. You may need to sign in again. Your chats are kept.</string>
+    <string name="browser_read_clear_error">Could not finish clearing browsing data. Try again.</string>
+    <string name="browser_read_cleared">Browsing data cleared</string>
+    <string name="browser_read_start">Enter address</string>
+</resources>

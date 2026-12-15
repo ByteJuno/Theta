@@ -67,7 +67,17 @@ class SharedBrowserAndBridgesTest {
         onApproval = { _, _ -> true },
     )
 
-    private class FakeBrowserBackend : SharedBrowserBackend {
+    internal class FakeBrowserBackend : SharedBrowserBackend {
+        var pageListener: ((BrowserPageInfo) -> Unit)? = null
+        var beforeOpen: suspend () -> Unit = {}
+        var stops = 0
+        var clears = 0
+        override suspend fun clearBrowsingData(): BrowserPageInfo {
+            clears++
+            return closePage()
+        }
+        override fun observePage(listener: (BrowserPageInfo) -> Unit) { pageListener = listener }
+        override suspend fun stopLoading(): BrowserPageInfo { stops++; return currentPage() }
         var url: String = ""
         var title: String = ""
         var bodyText: String = ""
@@ -75,6 +85,7 @@ class SharedBrowserAndBridgesTest {
         val actions = mutableListOf<BrowserActionRequest>()
 
         override suspend fun open(url: String, waitUntil: String, timeoutMs: Long): BrowserPageInfo {
+            beforeOpen()
             this.url = AndroidWebViewBrowserBackend.normalizeBrowserUrl(url)
             this.title = "Page: ${this.url}"
             this.bodyText = "Rendered content of ${this.url}"

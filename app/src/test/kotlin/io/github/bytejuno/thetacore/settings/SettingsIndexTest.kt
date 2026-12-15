@@ -21,6 +21,7 @@ class SettingsIndexTest {
         assertEquals(listOf(SettingsDestination.WORKSPACE), matches("工作区 export"))
         assertEquals(listOf(SettingsDestination.TERMINAL), matches("终端 shell"))
         assertEquals(listOf(SettingsDestination.GALLERY), matches("图片画廊"))
+        assertEquals(listOf(SettingsDestination.WEB_SEARCH), matches("网页阅读 browser"))
         assertEquals(listOf(SettingsDestination.GALLERY), matches("generated pictures"))
         assertEquals(listOf(SettingsDestination.CHARACTERS), matches("角色卡 世界书"))
         assertEquals(listOf(SettingsDestination.CHARACTERS), matches("character roleplay"))

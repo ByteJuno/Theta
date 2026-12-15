@@ -21,7 +21,7 @@ internal val hubSections = listOf(
         SettingsEntry(R.string.gallery_title, SettingsDestination.GALLERY, R.drawable.ic_chat_gallery,
             "图片画廊 生图 图片作品 AI image gallery generated pictures"),
         SettingsEntry(R.string.web_title, SettingsDestination.WEB_SEARCH, R.drawable.ic_settings_web,
-            "联网搜索 搜索引擎 web search DuckDuckGo Brave Tavily SearXNG API key"),
+            "联网搜索 搜索引擎 浏览器 网页阅读 web search browser DuckDuckGo Brave Tavily SearXNG API key"),
         SettingsEntry(R.string.automation_title, SettingsDestination.AUTOMATION, R.drawable.ic_settings_automation,
             "定时任务 自动化 计划 schedule automation timer"),
         SettingsEntry(R.string.mcp_title, SettingsDestination.MCP, R.drawable.ic_settings_mcp,

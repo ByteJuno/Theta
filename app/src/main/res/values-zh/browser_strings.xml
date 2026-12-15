@@ -1,0 +1,29 @@
+<resources>
+    <string name="browser_read_title">内置浏览器</string>
+    <string name="browser_read_empty">浏览网页</string>
+    <string name="browser_read_hint">输入网址或搜索内容</string>
+    <string name="browser_read_engine">关键词将通过 DuckDuckGo 搜索。</string>
+    <string name="browser_read_edit">编辑网址</string>
+    <string name="browser_read_go">前往</string>
+    <string name="browser_read_stop">停止加载</string>
+    <string name="browser_read_menu">网页选项</string>
+    <string name="browser_read_copy">复制网址</string>
+    <string name="browser_read_external">用其他浏览器打开</string>
+    <string name="browser_read_invalid">请检查网址，或输入搜索关键词。</string>
+    <string name="browser_read_error">无法打开网页，请稍后再试。</string>
+    <string name="browser_read_close">关闭当前网页</string>
+    <string name="browser_read_find">在网页内查找</string>
+    <string name="browser_read_prev">上一个匹配项</string>
+    <string name="browser_read_next">下一个匹配项</string>
+    <string name="browser_read_count">%1$d / %2$d</string>
+    <string name="browser_read_none">无匹配</string>
+    <string name="browser_read_source">用内置浏览器阅读</string>
+    <string name="browser_read_done">返回 Theta</string>
+    <string name="browser_read_return_sources">返回来源</string>
+    <string name="browser_read_clear">清除浏览数据</string>
+    <string name="browser_read_clear_confirm">清除</string>
+    <string name="browser_read_clear_description">关闭网页并清除内置浏览器的历史、缓存、Cookie 和网站存储。所有会话共用这些数据，网站可能需要重新登录。聊天记录会保留。</string>
+    <string name="browser_read_clear_error">未能完成清除，请重试。</string>
+    <string name="browser_read_cleared">已清除浏览数据</string>
+    <string name="browser_read_start">输入网址或关键词</string>
+</resources>

@@ -2,6 +2,7 @@ package io.github.bytejuno.thetacore.chat
 
 import android.content.ClipData
 import android.widget.Toast
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -10,6 +11,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
@@ -19,6 +21,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.MainActivity
+import io.github.bytejuno.thetacore.browser.BrowserRuntime
+import io.github.bytejuno.thetacore.browser.SharedBrowserController
 import io.github.bytejuno.thetacore.agent.ledger.InvocationRecord
 import io.github.bytejuno.thetacore.chat.markdown.MarkdownDocument
 import io.github.bytejuno.thetacore.chat.markdown.openMarkdownLink
@@ -45,7 +50,32 @@ internal fun ReplySources(session: String?, documents: Map<Int, MarkdownDocument
     var open by rememberSaveable { mutableStateOf(false) }
     ThetaFilterChip(false, { open = true }, uiStrings().get(R.string.sources_count, sources.size),
         leadingIcon = { Icon(painterResource(R.drawable.ic_settings_web), null, Modifier.size(16.dp)) })
-    if (open) ReplySourcesSheet(sources) { open = false }
+    if (open) {
+        val context = LocalContext.current
+        if (LocalActivity.current is MainActivity) {
+            val reader = remember(context) { BrowserRuntime.get(context).controller }
+            ReplySourcesReader(sources, reader) { open = false }
+        } else ReplySourcesSheet(sources) { open = false }
+    }
+}
+
+/** The sheet owns a separate window. Hide it while reading, keeping its state and launch scope. */
+@Composable
+internal fun ReplySourcesReader(sources: List<ReplySource>, reader: SharedBrowserController, close: () -> Unit) {
+    val holder = rememberSaveableStateHolder()
+    val scope = rememberCoroutineScope()
+    val page by reader.state.collectAsState()
+    val context = LocalContext.current
+    val failure = uiStrings().get(R.string.browser_read_error)
+    if (!page.takeoverActive) holder.SaveableStateProvider(0) {
+        ReplySourcesSheet(sources, read = if (page.recoverySuspended || page.clearingData) null else { url ->
+            scope.launch {
+                try { reader.visitFromSource(url) }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { Toast.makeText(context, failure, Toast.LENGTH_SHORT).show() }
+            }
+        }, close = close)
+    }
 }
 
 private val ReplySourceKind.label get() = when (this) {
@@ -55,7 +85,7 @@ private val ReplySourceKind.label get() = when (this) {
 }
 
 @Composable
-internal fun ReplySourcesSheet(sources: List<ReplySource>, close: () -> Unit) {
+internal fun ReplySourcesSheet(sources: List<ReplySource>, read: ((String) -> Unit)? = null, close: () -> Unit) {
     val strings = uiStrings()
     val hyper = LocalThetaThemeTokens.current.hyper
     val context = LocalContext.current
@@ -67,7 +97,10 @@ internal fun ReplySourcesSheet(sources: List<ReplySource>, close: () -> Unit) {
     val visible = remember(sources, query, filter) { filterReplySources(sources, filter, query) }
     val list = rememberLazyListState()
     var copied by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(query, filter) { list.scrollToItem(0) }
+    fun select(kind: ReplySourceKind?) {
+        filter = kind
+        list.requestScrollToItem(0)
+    }
     LaunchedEffect(copied) { if (copied != null) { delay(1600); copied = null } }
     fun copy(text: String) {
         scope.launch {
@@ -85,19 +118,19 @@ internal fun ReplySourcesSheet(sources: List<ReplySource>, close: () -> Unit) {
                 Text(strings.get(R.string.sources_count, visible.size), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 TextButton(onClick = close) { Text(strings.get(R.string.chat_close)) }
             }
-            if (sources.size > 5) ThetaTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(),
+            if (sources.size > 5) ThetaTextField(query, { query = it; list.requestScrollToItem(0) }, modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text(strings.get(R.string.sources_hint)) }, singleLine = true)
             LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), state = list,
                 verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
                 if (kinds.size > 1) item {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ThetaFilterChip(filter == null, { filter = null }, strings.get(R.string.sources_all))
-                        kinds.forEach { kind -> ThetaFilterChip(filter == kind, { filter = kind }, strings.get(kind.label)) }
+                        ThetaFilterChip(filter == null, { select(null) }, strings.get(R.string.sources_all))
+                        kinds.forEach { kind -> ThetaFilterChip(filter == kind, { select(kind) }, strings.get(kind.label)) }
                     }
                 }
                 if (visible.isEmpty()) item {
                     Text(strings.get(R.string.sources_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    TextButton({ filter = null; query = String() }) { Text(strings.get(R.string.sources_reset)) }
+                    TextButton({ select(null); query = String() }) { Text(strings.get(R.string.sources_reset)) }
                 }
                 itemsIndexed(visible, key = { _, item -> item.url }) { index, item ->
                     SettingsCard {
@@ -109,7 +142,7 @@ internal fun ReplySourcesSheet(sources: List<ReplySource>, close: () -> Unit) {
                                 style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
                             if (item.excerpt.isNotBlank()) Text(item.excerpt, maxLines = 3, overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            var expanded by remember { mutableStateOf(false) }
+                            var expanded by rememberSaveable { mutableStateOf(false) }
                             if (expanded) SelectionContainer { Text(item.url, style = MaterialTheme.typography.bodySmall) }
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 item.kinds.forEach { kind -> Text(strings.get(kind.label), style = MaterialTheme.typography.labelSmall,
@@ -118,6 +151,9 @@ internal fun ReplySourcesSheet(sources: List<ReplySource>, close: () -> Unit) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 TextButton({ expanded = !expanded }, modifier = Modifier.weight(1f)) {
                                     Text(strings.get(if (expanded) R.string.sources_collapse else R.string.sources_address))
+                                }
+                                if (read != null) IconButton({ read(item.url) }) {
+                                    Icon(painterResource(R.drawable.ic_settings_web), strings.get(R.string.browser_read_source), Modifier.size(20.dp))
                                 }
                                 IconButton({ copy(item.url) }) {
                                     Icon(painterResource(if (copied == item.url) R.drawable.ic_chat_copied else R.drawable.ic_chat_copy),

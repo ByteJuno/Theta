@@ -13,6 +13,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.VisualTransformation
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.browser.BrowserRuntime
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsPage
@@ -79,7 +80,14 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
     }
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
-    SettingsPage(strings.get(R.string.web_title), close, canGoBack = !busy) {
+    val context = LocalContext.current
+    val browser = remember(context) { BrowserRuntime.get(context).controller }
+    val page by browser.state.collectAsState()
+    SettingsPage(strings.get(R.string.web_title), close, canGoBack = !busy, headerAction = {
+        TextButton(enabled = !busy && !page.recoverySuspended && !page.clearingData, onClick = {
+            browser.showFromSettings()
+        }) { Text(strings.get(R.string.browser_read_title), color = colors.primary) }
+    }) {
         if (loading || busy) ThetaLinearProgress(Modifier.fillMaxWidth())
         val activeBackendName = strings.get(when (original?.backend ?: SearchBackend.DUCKDUCKGO) {
             SearchBackend.DUCKDUCKGO -> R.string.settings_web_default_short

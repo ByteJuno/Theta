@@ -9,6 +9,7 @@ import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import io.github.bytejuno.thetacore.sdk.BrowserActionRequest
@@ -21,6 +22,7 @@ import io.github.bytejuno.thetacore.sdk.browserSnapshot
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -37,6 +39,10 @@ import kotlin.coroutines.resume
 
 /** Injectable backend seam so browser logic and tools can be verified in deterministic JVM tests. */
 internal interface SharedBrowserBackend {
+    fun observePage(listener: (BrowserPageInfo) -> Unit) {}
+    suspend fun stopLoading(): BrowserPageInfo = currentPage()
+    suspend fun closePage(): BrowserPageInfo = open(BLANK_PAGE, "none", 0)
+    suspend fun clearBrowsingData(): BrowserPageInfo
     suspend fun open(url: String, waitUntil: String, timeoutMs: Long): BrowserPageInfo
     suspend fun currentPage(): BrowserPageInfo
     suspend fun snapshot(
@@ -75,6 +81,16 @@ internal class AndroidWebViewBrowserBackend(
     @Volatile private var pageFinishedSignal: CompletableDeferred<Unit>? = null
     @Volatile private var lastUrl: String = ""
     @Volatile private var lastTitle: String = ""
+    private var pageListener: ((BrowserPageInfo) -> Unit)? = null
+    private var closingPage = false
+    private var blankReady: CompletableDeferred<Unit>? = null
+
+    override fun observePage(listener: (BrowserPageInfo) -> Unit) { pageListener = listener }
+
+    private fun notifyPage(view: WebView?) {
+        pageListener?.invoke(browserPageInfo(lastUrl, lastTitle, loading,
+            view?.canGoBack() == true, view?.canGoForward() == true))
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun ensureWebViewOnMain(): WebView {
@@ -90,18 +106,46 @@ internal class AndroidWebViewBrowserBackend(
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             CookieManager.getInstance().setAcceptCookie(true)
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-            webChromeClient = WebChromeClient()
+            webChromeClient = object : WebChromeClient() {
+                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                    // Chromium reports progress before onPageStarted when a link is waiting for headers.
+                    if (!loading && newProgress in 1..99 && !closingPage) {
+                        loading = true
+                        notifyPage(view)
+                    }
+                }
+
+                override fun onReceivedTitle(view: WebView?, title: String?) {
+                    lastTitle = title.orEmpty()
+                    notifyPage(view)
+                }
+            }
             webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                    if (url != BLANK_PAGE) closingPage = false
                     loading = true
+                    lastTitle = ""
                     if (!url.isNullOrBlank()) lastUrl = url
+                    notifyPage(view)
+                }
+
+                override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                    if (!url.isNullOrBlank()) lastUrl = url
+                    notifyPage(view)
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
+                    if (!url.isNullOrBlank() && view?.url != null && view.url != url) return
+                    if (closingPage && url == BLANK_PAGE) {
+                        view?.clearHistory()
+                        closingPage = false
+                        blankReady?.complete(Unit)
+                    }
                     loading = false
                     if (!url.isNullOrBlank()) lastUrl = url
                     view?.title?.let { lastTitle = it }
                     pageFinishedSignal?.complete(Unit)
+                    notifyPage(view)
                 }
             }
             measure(
@@ -134,6 +178,43 @@ internal class AndroidWebViewBrowserBackend(
             }
         }
         return currentPage()
+    }
+
+    override suspend fun closePage(): BrowserPageInfo = withContext(Dispatchers.Main.immediate) {
+        stopLoading()
+        closingPage = true
+        lastTitle = ""
+        lastUrl = BLANK_PAGE
+        ensureWebViewOnMain().loadUrl(BLANK_PAGE)
+        browserPageInfo(url = BLANK_PAGE)
+    }
+
+    /** Only the explicit user confirmation clears site data. Let the old document unload first. */
+    override suspend fun clearBrowsingData(): BrowserPageInfo = withContext(NonCancellable + Dispatchers.Main.immediate) {
+        val view = ensureWebViewOnMain()
+        val ready = CompletableDeferred<Unit>()
+        blankReady = ready
+        try {
+            closePage()
+            check(withTimeoutOrNull(8_000) { ready.await() } != null && view.url == BLANK_PAGE)
+        } finally { blankReady = null }
+        view.clearCache(true)
+        WebStorage.getInstance().deleteAllData()
+        val manager = CookieManager.getInstance()
+        val removed = CompletableDeferred<Unit>()
+        manager.removeAllCookies { removed.complete(Unit) }
+        check(withTimeoutOrNull(8_000) { removed.await() } != null)
+        withContext(Dispatchers.IO) { manager.flush() }
+        currentPage()
+    }
+
+    override suspend fun stopLoading(): BrowserPageInfo = withContext(Dispatchers.Main.immediate) {
+        webView?.stopLoading()
+        loading = false
+        lastUrl = webView?.url.orEmpty()
+        lastTitle = webView?.title.orEmpty()
+        pageFinishedSignal?.complete(Unit)
+        currentPage()
     }
 
     override suspend fun currentPage(): BrowserPageInfo = withContext(Dispatchers.Main.immediate) {

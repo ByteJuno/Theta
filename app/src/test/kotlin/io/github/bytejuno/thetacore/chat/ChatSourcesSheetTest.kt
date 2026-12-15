@@ -14,6 +14,8 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.Density
 import io.github.bytejuno.thetacore.ui.theme.*
+import io.github.bytejuno.thetacore.browser.SharedBrowserAndBridgesTest
+import io.github.bytejuno.thetacore.browser.SharedBrowserController
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -31,6 +33,8 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ChatSourcesSheetTest {
     @get:Rule val rule = createEmptyComposeRule()
+    private val backend = SharedBrowserAndBridgesTest.FakeBrowserBackend()
+    private val reader = SharedBrowserController(backend)
     private val rows = listOf(
         ReplySource("https://docs.example.org/guide", "项目入门指南", "docs.example.org", setOf(ReplySourceKind.ANSWER, ReplySourceKind.FETCH)),
         ReplySource("https://docs.example.org/changes", "版本更新记录", "docs.example.org", setOf(ReplySourceKind.ANSWER)),
@@ -44,7 +48,7 @@ class ChatSourcesSheetTest {
             runBlocking { themePreferenceStore(activity).setUiStyle(style) }
             activity.setContentView(ComposeView(activity).apply { setContent {
                 CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
-                    ThetaTheme(systemDark = style == UiStyle.HYPER) { ReplySourcesSheet(rows) {} }
+                    ThetaTheme(systemDark = style == UiStyle.HYPER) { ReplySourcesReader(rows, reader) {} }
                 }
             } })
             rule.waitUntil(10000) { rule.onAllNodesWithText("项目入门指南").fetchSemanticsNodes().isNotEmpty() }
@@ -90,7 +94,27 @@ class ChatSourcesSheetTest {
         text("来源与链接 · 11").assertIsDisplayed()
         field.performTextReplacement("Journal 待办")
         text("每周回顾").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithContentDescription("用内置浏览器阅读").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithContentDescription("在浏览器打开").assertIsDisplayed()
         capture("sources-narrow.png")
         text("关闭").assertIsDisplayed()
+        rule.onNodeWithContentDescription("用内置浏览器阅读").performClick()
+        rule.waitForIdle()
+        assertEquals(rows[2].url, backend.url)
+        text("每周回顾").assertDoesNotExist()
+        rule.runOnIdle { runBlocking { reader.finishManualTakeover() } }
+        rule.mainClock.advanceTimeBy(850)
+        text("来源与链接 · 1").assertIsDisplayed()
+        text("Journal 待办").assertIsDisplayed()
+    }
+
+    @Test fun returningFromAnArticleKeepsTheLastCardInView() = show(UiStyle.HYPER) {
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(rows.size)
+        rule.onAllNodesWithContentDescription("用内置浏览器阅读").onLast().performScrollTo().performClick()
+        rule.waitForIdle()
+        assertEquals(rows.last().url, backend.url)
+        rule.runOnIdle { runBlocking { reader.finishManualTakeover() } }
+        rule.mainClock.advanceTimeBy(850)
+        text("参考文章 8").assertIsDisplayed()
     }
 }

@@ -1,5 +1,15 @@
 # Eta-informed Theta refactoring
 
+## Reading web sources, 2026-12-15
+
+Eta 4.0.1 (437ffbd) informed address editing, navigation and closing a page
+in the shared browser. Theta uses its existing WebView and theme components.
+The manual address bar interprets keywords only on submission. Reply links
+are absolute HTTP(S) addresses. Returning to the source list restores its
+filter, query and position. In-page search highlights matching text without
+submitting it to a search engine. Closing the page clears its navigation
+history. Clearing shared site data is a separate, confirmed action.
+
 ## Character library and separate stories, 2026-12-15
 
 Eta 4.0.1 (437ffbd) informed the library grid, editor, alternate greetings,
