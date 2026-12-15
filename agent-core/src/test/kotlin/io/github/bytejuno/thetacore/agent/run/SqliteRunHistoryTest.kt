@@ -20,6 +20,23 @@ class SqliteRunHistoryTest {
     }
     private fun canonical(messages: List<Message>) = messages.map(HistoryCodec::encodeMessage)
 
+    @Test fun firstAdmissionRemainsIdentifiableAfterCompletionAndReopen() {
+        for (background in listOf(true, false)) {
+            val path = Files.createTempDirectory("history-admission")
+            TestRunHistory.create(path, durability = durability).use { disk ->
+                val id = disk.sessionId
+                assertFalse(disk.startedUnattended())
+                disk.saveChatContext(ChatTaskContext(id, "Read", 0))
+                disk.appendChatInput(0, user("Read"), RunIdentity(id, id, "initial", background))
+                disk.appendChatAnswer(disk.revision(), message(Role.ASSISTANT, textPart("Done")),
+                    RunAccounting(id, id, "initial", 1, 0, background), rotateChain = true)
+                assertNotEquals(id, disk.chatTaskChainId())
+                assertEquals(background, disk.startedUnattended())
+            }
+            TestRunHistory.open(path, durability).use { assertEquals(background, it.startedUnattended()) }
+        }
+    }
+
     @Test fun messageSearchLocatesExactOldReplyWithoutMaterializingTheInterveningPages() {
         TestRunHistory.create(Files.createTempDirectory("history-search"), durability = durability).use { h ->
             val answer = "🙂".repeat(200) + "北京 River WALK" + "正文".repeat(200)

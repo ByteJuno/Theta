@@ -74,6 +74,8 @@ internal data class ScheduledTask(
     val pendingTrial: String? = null,
     val runs: List<TaskRun> = emptyList(),
     val delivery: TaskDelivery = TaskDelivery.ALWAYS,
+    val notebook: TaskNotebook = TaskNotebook(),
+    val notebookNeedsReview: Boolean = false,
 ) {
     init {
         UUID.fromString(id); UUID.fromString(revision)
@@ -88,4 +90,12 @@ internal data class ScheduledTask(
 }
 
 internal data class TaskBook(val tasks: List<ScheduledTask> = emptyList(), val recovered: Boolean = false)
-internal data class ScheduledOutcome(val status: ScheduledStatus, val summary: String = "")
+internal data class ScheduledOutcome(val status: ScheduledStatus, val summary: String = "",
+    val progress: String? = null, val report: TaskReport? = null)
+
+internal fun ScheduledTask.runTools(token: String): Set<String> = buildSet {
+    if (token.startsWith(revision + ":")) {
+        if (notebook.carryResult) add(TASK_PROGRESS_KEY)
+        if (delivery == TaskDelivery.IMPORTANT) add(TASK_REPORT_KEY)
+    }
+}

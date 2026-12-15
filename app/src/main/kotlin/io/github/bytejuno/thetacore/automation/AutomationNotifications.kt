@@ -17,12 +17,18 @@ private const val AUTOMATION_CHANNEL = "scheduled_tasks"
 internal enum class TaskDelivery(val title: Int) {
     ALWAYS(R.string.task_center_delivery_always),
     CHANGED(R.string.task_center_delivery_changed),
+    IMPORTANT(R.string.task_notebook_important),
     REVIEW(R.string.task_center_delivery_review),
     SILENT(R.string.task_center_delivery_silent);
 
-    fun shouldNotify(previous: ScheduledOutcome?, result: ScheduledTask): Boolean = when (this) {
+    fun shouldNotify(previous: ScheduledOutcome?, result: ScheduledTask, report: TaskReport? = null): Boolean = when (this) {
         ALWAYS -> true
         CHANGED -> previous == null || previous.status != result.status || previous.summary.trim() != result.summary.trim()
+        IMPORTANT -> when {
+            result.needsReview || previous == null || previous.status != result.status -> true
+            result.status == ScheduledStatus.COMPLETE && report != null -> report.changed
+            else -> CHANGED.shouldNotify(previous, result)
+        }
         REVIEW -> result.needsReview
         SILENT -> false
     }

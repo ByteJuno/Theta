@@ -22,7 +22,7 @@ internal enum class TaskScope(val title: Int) {
     }
 }
 
-internal val ScheduledTask.needsReview get() = status.needsReview
+internal val ScheduledTask.needsReview get() = notebookNeedsReview || status.needsReview
 
 internal val ScheduledStatus.needsReview get() = when (this) {
     ScheduledStatus.FAILED, ScheduledStatus.ATTENTION, ScheduledStatus.SAFE_MODE, ScheduledStatus.INTERRUPTED -> true
@@ -43,6 +43,7 @@ internal fun ScheduledStatus.runLabel() = when (this) {
 }
 
 internal fun ScheduledTask.shortStatus() = when {
+    notebookNeedsReview -> R.string.task_center_review
     activeToken != null -> R.string.automation_running
     pendingTrial != null -> R.string.task_center_pending
     needsReview -> status.runLabel()
@@ -70,6 +71,7 @@ internal fun List<ScheduledTask>.directory(scope: TaskScope, query: String): Lis
         scope.includes(task) && terms.all { term ->
             task.name.contains(term, true) || task.model.modelId.contains(term, true) ||
                 task.prompt.contains(term, true) || task.summary.contains(term, true) ||
+                task.notebook.note.contains(term, true) || task.notebook.result.contains(term, true) ||
                 task.schedule.zone.contains(term, true) || when (task.schedule.kind) {
                     ScheduleKind.CRON -> task.schedule.cron.contains(term, true)
                     ScheduleKind.INTERVAL -> task.schedule.intervalMinutes.toString().contains(term)

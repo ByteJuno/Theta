@@ -36,9 +36,11 @@ internal class AutomationRuntime(val host: ThetaApplication) {
             val snapshot = host.providerSettings.snapshotForScheduledRun(task.model)
             val data = host.plugins.activePromptData()
             val persona = task.personaId?.let { id -> requireNotNull(data.personas.singleOrNull { it.id == id }) }
-            val prompts = ChatPromptSnapshot(data, persona, memorySection = MemoryPrompt.section(
-                requireNotNull(host.hostTools().sessionStore).memories.promptEntries()))
-            host.chat.scheduledRuns.run(task.prompt, ScheduledChatContext(snapshot, prompts, presence),
+            val memory = MemoryPrompt.section(requireNotNull(host.hostTools().sessionStore).memories.promptEntries())
+            val scheduledTools = task.runTools(token)
+            val prompts = ChatPromptSnapshot(data, persona, memorySection = task.notebook.appendTo(memory, scheduledTools))
+            host.chat.scheduledRuns.run(task.prompt, ScheduledChatContext(snapshot, prompts, presence,
+                scheduledTools = scheduledTools),
                 admitted = { !blocked() && tasks.admitted(task.id, task.revision, token) },
                 bound = { tasks.bound(task.id, token, it) })
         }
@@ -84,7 +86,11 @@ class AutomationWorker(context: Context, parameters: WorkerParameters) : Corouti
             // A duplicate delivery which failed admission must never finish the live occurrence.
             accepted?.let { claim ->
                 runtime.tasks.finish(id, token, outcome)?.let { result ->
-                    if (result.delivery.shouldNotify(claim.previous, result)) notifyAutomation(host, result)
+                    val report = outcome.report?.takeIf { result.status == ScheduledStatus.COMPLETE &&
+                        TASK_REPORT_KEY in claim.task.runTools(token) }
+                    if (result.delivery.shouldNotify(claim.previous, result, report)) {
+                        notifyAutomation(host, if (report == null) result else result.copy(summary = report.summary))
+                    }
                 }
             }
         } }

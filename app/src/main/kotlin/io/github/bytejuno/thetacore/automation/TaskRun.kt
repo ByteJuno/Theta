@@ -11,6 +11,7 @@ internal data class TaskRun(
     val modelId: String?,
     val zone: String?,
     val preview: String,
+    val report: TaskReport? = null,
 ) {
     init {
         require(status != ScheduledStatus.READY && status != ScheduledStatus.RUNNING)
@@ -18,6 +19,8 @@ internal data class TaskRun(
         require(sessionId == null || sessionId.length <= 512)
         require(modelId == null || modelId.length <= 256)
         require(preview.length <= 180)
+        require(report == null || (trial == false && status == ScheduledStatus.COMPLETE &&
+            report.summary.isNotBlank() && report.summary.length <= 300))
         if (zone != null) java.time.ZoneId.of(zone)
     }
 }
@@ -36,7 +39,7 @@ internal fun ScheduledTask.completedRuns(): List<TaskRun> = runs.ifEmpty {
     listOfNotNull(snapshotRun(null, legacy = true))
 }
 
-internal fun ScheduledTask.recordResult(finishedAt: Long?): ScheduledTask {
+internal fun ScheduledTask.recordResult(finishedAt: Long?, report: TaskReport? = null): ScheduledTask {
     val result = snapshotRun(finishedAt) ?: return this
-    return copy(runs = listOf(result) + runs.take(TASK_RUN_LIMIT - 1))
+    return copy(runs = listOf(result.copy(report = report)) + runs.take(TASK_RUN_LIMIT - 1))
 }

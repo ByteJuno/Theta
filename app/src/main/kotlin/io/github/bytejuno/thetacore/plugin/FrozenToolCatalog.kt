@@ -3,6 +3,8 @@ package io.github.bytejuno.thetacore.plugin
 import io.github.bytejuno.thetacore.agent.execution.ModelToolNames
 import io.github.bytejuno.thetacore.agent.execution.Schema202012Validator
 import io.github.bytejuno.thetacore.agent.ledger.*
+import io.github.bytejuno.thetacore.automation.TASK_PROGRESS_KEY
+import io.github.bytejuno.thetacore.automation.TASK_REPORT_KEY
 import io.github.bytejuno.thetacore.sdk.*
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
@@ -533,7 +535,7 @@ internal class FrozenToolCatalog(
     }
     fun freeze(runId: String): Map<String, FrozenDefinition> = freezeSubset(runId, null)
 
-    fun freezeSubset(runId: String, allowedToolKeys: Set<String>?): Map<String, FrozenDefinition> = gate.withGate {
+    fun freezeSubset(runId: String, allowedToolKeys: Set<String>?, scheduledTools: Set<String> = emptySet()): Map<String, FrozenDefinition> = gate.withGate {
         gate.checkFreshness()
         runs[runId]?.let { return@withGate LinkedHashMap(it) }
         // Existing persisted runs MUST reuse their original frozen mapping across restarts,
@@ -541,10 +543,8 @@ internal class FrozenToolCatalog(
         store?.loadRunCatalog(runId)?.let { persisted ->
             return@withGate restoreLocked(runId, persisted)
         }
-        val selected = if (allowedToolKeys == null) {
-            entries
-        } else {
-            entries.filterKeys { it in allowedToolKeys }
+        val selected = entries.filterKeys { key ->
+            (!key.isScheduledOnly() || key in scheduledTools) && (allowedToolKeys == null || key in allowedToolKeys)
         }
         val names = ModelToolNames.allocate(selected.keys)
         val snapshot = selected.values.map { entry ->
@@ -611,7 +611,10 @@ internal class FrozenToolCatalog(
         Unit
     }
     fun definition(runId: String, name: String): FrozenDefinition? = gate.withGate { runs[runId]?.get(name) }
-    fun registeredDefinitions(): List<FrozenDefinition> = gate.withGate { entries.values.map { it.definition } }
+    private fun String.isScheduledOnly() = this == TASK_PROGRESS_KEY || this == TASK_REPORT_KEY
+    fun registeredDefinitions(includeScheduled: Boolean = false): List<FrozenDefinition> = gate.withGate {
+        entries.values.mapNotNull { entry -> entry.definition.takeIf { includeScheduled || !it.toolKey.isScheduledOnly() } }
+    }
     fun toolForKey(key: String): Tool? = gate.withGate { entries[key]?.tool }
     /** Null means this run has no frozen catalog here, which says nothing about whether a name is unknown. */
     fun frozen(runId: String): Map<String, FrozenDefinition>? = gate.withGate { runs[runId]?.let { LinkedHashMap(it) } }

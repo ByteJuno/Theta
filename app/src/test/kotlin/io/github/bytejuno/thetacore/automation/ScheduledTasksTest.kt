@@ -43,6 +43,134 @@ class ScheduledTasksTest {
     private fun task() = ScheduledTask(name = "Daily", prompt = "Read headlines", model = ModelRef("provider", "model"),
         schedule = TaskSchedule(ScheduleKind.DAILY, "UTC", "09:00"))
 
+    @Test fun notebookRetainsTheMostRecentScheduledSuccessAcrossTrialsFailuresAndEdits() = runBlocking {
+        val scheduler = Scheduler()
+        var now = Instant.parse("2026-12-16T08:00:00Z").toEpochMilli()
+        val store = ScheduledTaskStore(Files.createTempDirectory("task-notebook").toFile())
+        val tasks = ScheduledTasks(store, scheduler) { now }
+        tasks.save(task())
+        val first = store.read().tasks.single()
+        val notebook = TaskNotebook("Keep the release number", true)
+        assertTrue(tasks.saveNotebook(first, notebook))
+        assertFalse(tasks.saveNotebook(first, TaskNotebook("stale")))
+        assertEquals(first.copy(notebook = notebook), store.read().tasks.single())
+        assertEquals(1, scheduler.queued.size)
+        val token = scheduler.queued.single().second
+        now = first.nextAt!!
+        val claim = tasks.claim(first.id, first.revision, token, false) as TaskClaim.Accepted
+        assertEquals(notebook, claim.task.notebook)
+        assertFalse(tasks.saveNotebook(claim.task, TaskNotebook()))
+        now += 4400
+        val done = tasks.finish(first.id, token, ScheduledOutcome(ScheduledStatus.COMPLETE, "Release notes", "Version 13"))!!
+        assertEquals("Release notes", done.summary)
+        assertEquals(notebook.copy(result = "Version 13", updatedAt = now), done.notebook)
+        assertFalse(tasks.saveNotebook(first.copy(notebook = notebook), TaskNotebook()))
+        tasks.save(first.copy(name = "new label"))
+        val edited = store.read().tasks.single()
+        assertEquals(done.notebook, edited.notebook)
+        tasks.trial(first.id)
+        val trial = scheduler.queued.last().second
+        val test = tasks.claim(first.id, edited.revision, trial, true) as TaskClaim.Accepted
+        assertTrue(test.task.notebook.appendTo("").contains("Version 13"))
+        assertEquals(done.notebook, tasks.finish(first.id, trial, ScheduledOutcome(ScheduledStatus.COMPLETE, "trial"))!!.notebook)
+        now = edited.nextAt!!
+        val next = scheduler.queued.last().second
+        val actual = tasks.claim(first.id, edited.revision, next, false) as TaskClaim.Accepted
+        assertEquals(done.notebook, actual.task.notebook)
+        val failed = tasks.finish(first.id, next, ScheduledOutcome(ScheduledStatus.FAILED, "unavailable"))!!
+        assertEquals(done.notebook, failed.notebook)
+        assertEquals(failed, listOf(failed, task()).directory(TaskScope.ALL, "release 13").single())
+        val cleared = failed.notebook.edited(failed.notebook.note, carry = false, clear = false)
+        assertTrue(tasks.saveNotebook(failed, cleared))
+        val saved = store.read().tasks.single()
+        assertEquals(failed.copy(notebook = TaskNotebook(notebook.note)), saved)
+        tasks.delete(first.id)
+        assertFalse(tasks.saveNotebook(saved, notebook))
+        assertTrue(store.read().tasks.isEmpty())
+    }
+
+    @Test fun importantDeliveryRespectsFirstResultErrorsAndTaskScope() {
+        val previous = ScheduledOutcome(ScheduledStatus.COMPLETE, "chapter 1")
+        val current = task().copy(status = ScheduledStatus.COMPLETE, delivery = TaskDelivery.IMPORTANT,
+            notebook = TaskNotebook(carryResult = true), summary = "still chapter 1")
+        val stable = TaskReport(false, "nothing new")
+        val delivery = current.delivery
+        assertTrue(delivery.shouldNotify(null, current, stable))
+        assertFalse(delivery.shouldNotify(previous, current, stable))
+        assertTrue(delivery.shouldNotify(previous, current))
+        assertTrue(delivery.shouldNotify(previous, current.copy(summary = "chapter 1"), stable.copy(changed = true)))
+        val error = current.copy(status = ScheduledStatus.FAILED)
+        assertTrue(delivery.shouldNotify(ScheduledOutcome(ScheduledStatus.FAILED), error, stable))
+        assertTrue(current.runTools("trial-x").isEmpty())
+        val token = current.revision + ":10"
+        assertEquals(setOf(TASK_PROGRESS_KEY, TASK_REPORT_KEY), current.runTools(token))
+        assertEquals(setOf(TASK_REPORT_KEY), current.copy(notebook = TaskNotebook()).runTools(token))
+        assertEquals(setOf(TASK_PROGRESS_KEY), current.copy(delivery = TaskDelivery.SILENT).runTools(token))
+    }
+
+    @Test fun damagedProgressPausesOnlyItsTaskUntilTheNoteIsReviewed() = runBlocking {
+        val others = task().copy(nextAt = 3000L)
+        val affected = task().copy(nextAt = 5000L, pendingTrial = "trial-42",
+            notebook = TaskNotebook("preserve", true).withResult("last chapter", 4200))
+        val out = java.io.ByteArrayOutputStream()
+        TaskBookSerializer.writeTo(TaskBook(listOf(others, affected)), out)
+        val damaged = out.toString("UTF-8").replace("\"resultTime\":4200", "\"resultTime\":{}")
+        val dir = Files.createTempDirectory("task-isolation").toFile()
+        dir.resolve("scheduled-tasks.json").writeText(damaged)
+        val store = ScheduledTaskStore(dir)
+        val scheduler = Scheduler()
+        val runtime = ScheduledTasks(store, scheduler) { 0L }
+        runtime.initialize()
+        val paused = store.read().tasks.last()
+        assertEquals(others, scheduler.queued.single().first)
+        assertTrue(paused.notebookNeedsReview && paused.needsReview)
+        assertFalse(paused.inProgress || paused.enabled)
+        assertEquals("preserve", paused.notebook.note)
+        assertTrue(runCatching { runtime.trial(paused.id) }.isFailure)
+        assertTrue(runCatching { runtime.enable(paused.id, true) }.isFailure)
+        assertTrue(runtime.saveNotebook(paused, paused.notebook))
+        runtime.enable(paused.id, true)
+        assertEquals(2, scheduler.queued.size)
+        assertFalse(store.read().tasks.last().notebookNeedsReview)
+    }
+
+    @Test fun automaticProgressFitsWithoutOverwritingOtherNotesAtTheSizeLimit() = runBlocking {
+        val running = task().copy(activeToken = "run", status = ScheduledStatus.RUNNING, lastAt = 123,
+            nextAt = 5000L, notebook = TaskNotebook("manual", true).withResult("old", 110))
+        val rows = List(62) { task().copy(prompt = "p".repeat(30000), notebook = TaskNotebook("manual")) } + running
+        val extra = List(5) { task() }
+        val bytes = java.io.ByteArrayOutputStream()
+        TaskBookSerializer.writeTo(TaskBook(rows + extra), bytes)
+        val padding = (2_000_000 - bytes.size() - 2900) / extra.size
+        val book = TaskBook(extra.map { it.copy(prompt = "x".repeat(it.prompt.length + padding)) } + rows)
+        val completed = running.copy(activeToken = null, status = ScheduledStatus.COMPLETE, summary = "a".repeat(2000),
+            notebook = running.notebook.withResult("a".repeat(2000), 1000)).recordResult(1000)
+        val result = TaskBookSerializer.fitCompletion(book, completed)
+        val out = java.io.ByteArrayOutputStream()
+        TaskBookSerializer.writeTo(result, out)
+        assertEquals(book.tasks.dropLast(1), result.tasks.dropLast(1))
+        assertEquals(completed.copy(notebook = running.notebook), result.tasks.last())
+        assertEquals(result, TaskBookSerializer.readFrom(out.toByteArray().inputStream()))
+    }
+
+    @Test fun notebookIsOptionalAndBoundedAndQuotesUntrustedContents() = runBlocking {
+        val original = task()
+        assertEquals("existing", original.notebook.appendTo("existing"))
+        val note = TaskNotebook("line\n\"quoted\"", true).withResult("x".repeat(1999) + "🌎", 42)
+        assertEquals(1999, note.result.length)
+        assertTrue(note.appendTo("existing").startsWith("existing\n\n"))
+        assertTrue(note.appendTo("").contains("line\\n\\\"quoted\\\""))
+        assertEquals(note, note.withResult(" ", 99))
+        assertEquals(TaskNotebook(), TaskNotebook().withResult("disabled", 42))
+        assertThrows(IllegalArgumentException::class.java) { TaskNotebook("n".repeat(2001)) }
+        val history = task().copy(notebook = note, delivery = TaskDelivery.IMPORTANT, lastAt = 41L, lastToken = "scheduled",
+            status = ScheduledStatus.COMPLETE).recordResult(42L, TaskReport(false, "Already read"))
+        val pair = TaskBook(listOf(original, history))
+        val out = java.io.ByteArrayOutputStream()
+        TaskBookSerializer.writeTo(pair, out)
+        assertEquals(pair, TaskBookSerializer.readFrom(out.toByteArray().inputStream()))
+    }
+
     @Test fun persistenceDisableDeleteAndStaleOccurrenceAreAuthoritative() = runBlocking {
         val dir = Files.createTempDirectory("tasks").toFile()
         val scheduler = Scheduler()

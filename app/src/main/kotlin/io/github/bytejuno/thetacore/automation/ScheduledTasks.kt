@@ -53,9 +53,24 @@ internal class ScheduledTasks(
         scheduler.cancel(saved.id)
         if (saved.enabled) schedule(saved)
     }
+    suspend fun saveNotebook(expected: ScheduledTask, value: TaskNotebook): Boolean = gate.withLock {
+        // Keep the scheduled occurrence and any pending work intact. A stale edit must never
+        // overwrite a completed result, a different task definition or a deleted task.
+        var saved = false
+        store.update { book ->
+            val current = book.tasks.firstOrNull { it.id == expected.id } ?: return@update book
+            if (current.inProgress || current.revision != expected.revision || current.notebook != expected.notebook ||
+                current.notebookNeedsReview != expected.notebookNeedsReview) return@update book
+            saved = true
+            book.copy(tasks = book.tasks.map {
+                if (it.id == current.id) it.copy(notebook = value, notebookNeedsReview = false) else it
+            })
+        }
+        saved
+    }
     suspend fun enable(id: String, enabled: Boolean) = gate.withLock {
         val old = requireNotNull(store.read().tasks.firstOrNull { it.id == id })
-        check(!enabled || old.activeToken == null)
+        check(!enabled || old.activeToken == null && !old.notebookNeedsReview)
         val next = old.schedule.next(Instant.ofEpochMilli(now()))?.toEpochMilli()
         require(!enabled || next != null)
         val saved = old.copy(enabled = enabled, nextAt = next, pendingTrial = null, revision = UUID.randomUUID().toString())
@@ -69,7 +84,7 @@ internal class ScheduledTasks(
     }
     suspend fun trial(id: String) = gate.withLock {
         val task = requireNotNull(store.read().tasks.firstOrNull { it.id == id })
-        check(task.activeToken == null)
+        check(task.activeToken == null && !task.notebookNeedsReview)
         val token = "trial-${UUID.randomUUID()}"
         val saved = task.copy(pendingTrial = token)
         store.update { b -> b.copy(tasks = b.tasks.map { if (it.id == id) saved else it }) }
@@ -111,10 +126,14 @@ internal class ScheduledTasks(
     suspend fun finish(id: String, token: String, outcome: ScheduledOutcome): ScheduledTask? = gate.withLock {
         val task = store.read().tasks.firstOrNull { it.id == id && it.activeToken == token } ?: return@withLock null
         val stop = outcome.status in setOf(ScheduledStatus.ATTENTION, ScheduledStatus.INTERRUPTED, ScheduledStatus.SAFE_MODE, ScheduledStatus.FAILED)
-        val saved = task.copy(activeToken = null, status = outcome.status, summary = outcome.summary.take(2000),
+        val finished = now()
+        val summary = outcome.summary.take(2000).dropLastWhile { it.isHighSurrogate() }
+        val tools = if (outcome.status == ScheduledStatus.COMPLETE) task.runTools(token) else emptySet()
+        val notebook = if (TASK_PROGRESS_KEY in tools) task.notebook.withResult(outcome.progress ?: summary, finished) else task.notebook
+        val report = outcome.report?.takeIf { TASK_REPORT_KEY in tools }
+        val saved = store.complete(task.copy(activeToken = null, status = outcome.status, summary = summary, notebook = notebook,
             enabled = task.enabled && !stop, nextAt = task.nextAt.takeUnless { stop }, pendingTrial = task.pendingTrial.takeUnless { stop })
-            .recordResult(now())
-        store.update { b -> b.copy(tasks = b.tasks.map { if (it.id == id) saved else it }) }
+            .recordResult(finished, report))
         if (saved.enabled) schedule(saved)
         // No self-cancellation: stale requests reject themselves against the durable definition.
         saved

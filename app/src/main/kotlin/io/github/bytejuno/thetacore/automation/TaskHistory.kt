@@ -66,6 +66,13 @@ internal fun TaskHistory(task: ScheduledTask, open: (String) -> Unit, back: () -
                         val info = if (run.modelId != null && duration != null)
                             strings.get(R.string.task_center_run_info, run.modelId, duration) else run.modelId ?: duration
                         if (info != null) Text(info, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        run.report?.let { report ->
+                            Text(strings.get(if (report.changed) R.string.task_notebook_changed else R.string.task_notebook_unchanged),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (report.changed) colors.primary else colors.onSurfaceVariant)
+                            if (report.summary != run.preview) Text(report.summary,
+                                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        }
                         if (run.preview.isNotBlank()) Text(run.preview, style = MaterialTheme.typography.bodyMedium)
                     }
                     run.sessionId?.let { id ->

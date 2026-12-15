@@ -9,7 +9,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 internal data class ScheduledChatContext(val model: OpenAiRunSnapshot, val prompts: ChatPromptSnapshot,
-    val presence: ChatTaskPresence, val completion: CompletableDeferred<ScheduledOutcome> = CompletableDeferred())
+    val presence: ChatTaskPresence, val completion: CompletableDeferred<ScheduledOutcome> = CompletableDeferred(),
+    val scheduledTools: Set<String> = emptySet())
 
 internal class ChatScheduledRuns(
     private val gate: Mutex,

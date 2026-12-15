@@ -26,7 +26,7 @@
     <string name="automation_edit">编辑任务</string>
     <string name="automation_delete">删除任务</string>
     <string name="automation_delete_confirm">删除“%1$s”并取消其调度？已有会话记录会保留。</string>
-    <string name="automation_trial">立即试跑（无人值守）</string>
+    <string name="automation_trial">立即试运行</string>
     <string name="automation_result">查看结果会话</string>
     <string name="automation_last">最近运行：%1$s</string>
     <string name="automation_next">下次计划运行：%1$s</string>

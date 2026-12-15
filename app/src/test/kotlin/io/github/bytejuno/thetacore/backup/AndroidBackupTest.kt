@@ -8,6 +8,7 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import io.github.bytejuno.thetacore.agent.ledger.AgentDatabase
 import io.github.bytejuno.thetacore.agent.ledger.ApprovalMode
+import io.github.bytejuno.thetacore.automation.*
 import io.github.bytejuno.thetacore.agent.ledger.Risk
 import io.github.bytejuno.thetacore.chat.ChatApprovalSettingsStore
 import io.github.bytejuno.thetacore.agent.protocol.Role
@@ -76,6 +77,23 @@ class AndroidBackupTest {
         val exported = temporary.newFile("reexport.properties")
         requireNotNull(restore.snapshot)(exported)
         assertTrue(exported.readText().contains("mode=FULL_AUTO"))
+    }
+
+    @Test fun scheduledBackupRestoresNotesAndProgressWithoutReplayingPendingWork() = runBlocking {
+        val source = context(temporary.newFolder("task-source"))
+        val target = context(temporary.newFolder("task-target"))
+        val task = ScheduledTask(name = "Review", prompt = "Read", model = io.github.bytejuno.thetacore.provider.ModelRef("test", "local"),
+            schedule = TaskSchedule(ScheduleKind.DAILY, "UTC", "09:00"), notebook = TaskNotebook("manual", true).withResult("chapter 4", 4200L),
+            lastToken = "old", pendingTrial = "trial-private", lastAt = 4200L, status = ScheduledStatus.COMPLETE).recordResult(4800L)
+        ScheduledTaskStore(source.noBackupFilesDir).update { TaskBook(listOf(task)) }
+        val location = "config/scheduled-tasks.json"
+        val export = backupConfiguration(source).single { it.prefix == location }
+        val archive = File(temporary.root, "task-backup.zip")
+        BackupEngine(listOf(export), source.cacheDir, "v1").export(archive, setOf(BackupSection.CONFIG))
+        val restore = backupConfiguration(target).single { it.prefix == location }
+        BackupEngine(listOf(restore), target.cacheDir, "v2").restore(archive, setOf(BackupSection.CONFIG))
+        val read = ScheduledTaskStore(target.noBackupFilesDir).read().tasks.single()
+        assertEquals(task.copy(pendingTrial = null, lastToken = null, runs = emptyList()), read)
     }
 
     @Test fun actualStoresMigrateBetweenRootsWithoutCredentialsAndRebindScriptPaths() = runBlocking {

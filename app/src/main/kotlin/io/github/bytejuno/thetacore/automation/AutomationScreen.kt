@@ -132,6 +132,11 @@ internal fun AutomationScreen(
             },
             trial = { task -> mutate(null) { runtime.tasks.trial(task.id) } },
             delete = { deleting = it },
+            saveNotebook = { task, value ->
+                val saved = withContext(Dispatchers.IO) { runtime.tasks.saveNotebook(task, value) }
+                if (saved) { error = null; feedback = R.string.task_notebook_done }
+                saved
+            },
             result = { session -> host.startActivity(automationSessionIntent(host, session)
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) },
         ), createdId = createdId, onCreatedShown = { createdId = null }) {
@@ -391,6 +396,7 @@ internal fun AutomationEditor(
                     TaskDelivery.entries.map { it.name to strings.get(it.title) }, !busy) { delivery = TaskDelivery.valueOf(it) }
                 if (delivery != TaskDelivery.ALWAYS) SettingsHintText(strings.get(when (delivery) {
                     TaskDelivery.CHANGED -> R.string.task_center_delivery_diff_hint
+                    TaskDelivery.IMPORTANT -> R.string.task_notebook_important_hint
                     TaskDelivery.REVIEW -> R.string.task_center_delivery_review_hint
                     else -> R.string.task_center_delivery_silent_hint
                 }))

@@ -171,6 +171,10 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
             try {
                 approvalSettings.ensureLoaded()
                 plugins.initializeHostTools(approvalSettings.policy()).also {
+                    it.catalog.registerHost(io.github.bytejuno.thetacore.automation.TASK_PROGRESS_KEY, "1",
+                        io.github.bytejuno.thetacore.automation.TaskProgressTool())
+                    it.catalog.registerHost(io.github.bytejuno.thetacore.automation.TASK_REPORT_KEY, "1",
+                        io.github.bytejuno.thetacore.automation.TaskReportTool())
                     mcp.attach(it.catalog)
                     Log.i("ThetaHostTools", "Host tools initialized")
                 }

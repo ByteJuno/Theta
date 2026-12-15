@@ -5,6 +5,8 @@ import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.agent.run.*
 import io.github.bytejuno.thetacore.automation.ScheduledOutcome
 import io.github.bytejuno.thetacore.automation.ScheduledStatus
+import io.github.bytejuno.thetacore.automation.lastTaskProgress
+import io.github.bytejuno.thetacore.automation.lastTaskReport
 import io.github.bytejuno.thetacore.plugin.HostToolExecutionService
 
 /** Called under the chat writer gate before releasing the admitted execution. The UI page and
@@ -32,7 +34,8 @@ internal fun scheduledOutcome(host: HostToolExecutionService?, history: SqliteRu
     }
     val summary = disk.page(null, 40).messages.lastOrNull { it.role == Role.ASSISTANT }
         ?.parts?.filterIsInstance<ContentPart.Text>()?.joinToString("") { it.text }.orEmpty().take(2000)
-    ScheduledOutcome(status, summary)
+    if (status == ScheduledStatus.COMPLETE) ScheduledOutcome(status, summary, records.lastTaskProgress(), records.lastTaskReport())
+    else ScheduledOutcome(status, summary)
 } catch (_: Exception) {
     // A read/identity failure cannot establish safe completion or keep recurrence enabled.
     ScheduledOutcome(ScheduledStatus.ATTENTION)

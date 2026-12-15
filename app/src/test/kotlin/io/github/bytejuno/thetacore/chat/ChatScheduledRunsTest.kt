@@ -17,6 +17,63 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ChatScheduledRunsTest {
+    @Test fun progressIsPrivateToEnabledScheduledRunsAndUsesTheLastSuccessfulMarker() = runBlocking {
+        val store = AndroidAgentStore.open(Files.createTempDirectory("progress-kernel").toFile(), BundledSQLiteDriver())
+        val budget = PluginExecutionBudget()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val host = HostToolBridgeRoot(budget).initialize(policy = ApprovalPolicy(mode = { ApprovalMode.FULL_AUTO })) { store }
+            host.catalog.registerHost(TASK_PROGRESS_KEY, "1", TaskProgressTool())
+            host.catalog.registerHost(TASK_REPORT_KEY, "1", TaskReportTool())
+            val both = setOf(TASK_PROGRESS_KEY, TASK_REPORT_KEY)
+            assertFalse(host.catalog.registeredDefinitions().any { it.toolKey == TASK_PROGRESS_KEY })
+            assertFalse(host.chatDefinitions("ordinary", false).any { it.toolKey == TASK_PROGRESS_KEY })
+            assertTrue(host.catalog.freezeSubset("child", setOf(TASK_PROGRESS_KEY)).isEmpty())
+            val scheduled = host.chatDefinitions("no-children", false, subagents = false, scheduledTools = setOf(TASK_PROGRESS_KEY))
+            assertFalse(scheduled.any { it.toolKey == TASK_REPORT_KEY })
+            assertTrue(scheduled.any { it.toolKey == TASK_PROGRESS_KEY })
+            val turns = AtomicInteger()
+            val model = object : ModelProvider {
+                override fun executionMode(request: ChatRequest) = ModelExecutionMode.GENERATION_ONLY
+                override fun chat(request: ChatRequest, auth: Credentials) = flow {
+                    val turn = turns.incrementAndGet()
+                    assertEquals(turn <= 4, request.tools.any { it.name == "host_task_progress" })
+                    assertEquals(turn <= 4, request.tools.any { it.name == "host_task_report" })
+                    emit(Events.started("step-$turn", request.model))
+                    if (turn <= 2) {
+                        emit(Events.toolStart(0, "wire-$turn", "host_task_progress"))
+                        emit(Events.toolDelta(0, buildJsonObject { put("progress", "chapter $turn") }.toString()))
+                        emit(Events.end(0))
+                        emit(Events.finished(FinishReason.TOOL_CALLS))
+                    } else if (turn == 3) {
+                        emit(Events.toolStart(0, "wire-$turn", "host_task_report"))
+                        emit(Events.toolDelta(0, buildJsonObject { put("changed", false); put("summary", "All caught up") }.toString()))
+                        emit(Events.end(0))
+                        emit(Events.finished(FinishReason.TOOL_CALLS))
+                    } else {
+                        emit(Events.text(0, "Weekly recap")); emit(Events.end(0)); emit(Events.finished(FinishReason.STOP))
+                    }
+                }
+            }
+            val snapshot = OpenAiRunSnapshot(OpenAiProviderSettings("test", "https://example.invalid/v1", "scheduled"), ApiKeyCredentials("test"))
+            val extracted = CompletableDeferred<Unit>()
+            val owner = ChatSessionOwner(scope, { host }, { error("no interactive snapshot") },
+                onAssistantTurnCompleted = { _, _ -> extracted.complete(Unit) },
+                targetForRun = { ModelTarget("test", model, Credentials { "test" }) })
+            suspend fun run(enabled: Boolean) = withTimeout(12_000) {
+                owner.scheduledRuns.run("Read", ScheduledChatContext(snapshot, ChatPromptSnapshot(), ChatTaskPresence.None,
+                    scheduledTools = if (enabled) both else emptySet()), { true }, {})
+            }
+            assertEquals(ScheduledOutcome(ScheduledStatus.COMPLETE, "Weekly recap", "chapter 2", TaskReport(false, "All caught up")), run(true))
+            val scheduledSession = requireNotNull(owner.state.value.sessionId)
+            assertNull(owner.memoryConversation(scheduledSession))
+            assertEquals(ScheduledOutcome(ScheduledStatus.COMPLETE, "Weekly recap"), run(false))
+            assertNull(owner.memoryConversation(scheduledSession))
+            assertFalse(extracted.isCompleted)
+            assertEquals(5, turns.get())
+        } finally { scope.coroutineContext[Job]!!.cancelAndJoin(); budget.close(); store.close() }
+    }
+
     @Test fun scheduledKernelAllowsAllRisksInFullAutoAndRejectsOptInAskOrDeny() = runBlocking {
         for (risk in listOf(ToolRisk.READ, ToolRisk.WRITE, ToolRisk.DEVICE_CONTROL, ToolRisk.ROOT)) {
             val root = Files.createTempDirectory("scheduled-kernel").toFile()

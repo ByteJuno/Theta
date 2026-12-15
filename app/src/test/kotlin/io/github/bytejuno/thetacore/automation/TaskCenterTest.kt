@@ -81,6 +81,86 @@ class TaskCenterTest {
         assertEquals(R.string.task_center_pending, task(1).copy(pendingTrial = "trial").shortStatus())
     }
 
+    @Test fun compareBothNotesAfterRecreationAndRecoverTheNewerCopy() {
+        var visible by mutableStateOf(true)
+        var current by mutableStateOf(task(2).copy(notebook = TaskNotebook("读到第 18 期")))
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+                if (visible) {
+                    holder.SaveableStateProvider(current.id) {
+                        ThetaTheme(systemDark = false) {
+                            TaskNotebookScreen(current, { _, _ -> error("unexpected save") }, {})
+                        }
+                    }
+                }
+            } })
+            rule.onNode(hasSetTextAction()).performTextReplacement("从第 19 期开始")
+            rule.runOnIdle { visible = false }
+            rule.onNode(hasSetTextAction()).assertDoesNotExist()
+            rule.runOnIdle {
+                current = current.copy(notebook = TaskNotebook("周一已读到第 20 期"))
+                visible = true
+            }
+            rule.onNodeWithText("保存记事本").assertIsNotEnabled()
+            rule.onNodeWithText("从第 19 期开始").assertExists()
+            rule.onNodeWithText("周一已读到第 20 期").performScrollTo()
+            rule.onNodeWithText("保留备注并刷新进度").performScrollTo()
+            capture("notebook-compare.png")
+            rule.onNodeWithText("改用已保存的备注").performScrollTo().performClick()
+            rule.onNode(hasSetTextAction()).assertTextContains("周一已读到第 20 期")
+            rule.onNodeWithText("保存记事本").assertIsNotEnabled()
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun notebookCanUndoClearAndKeepsTypedNotesWhenANewResultArrives() {
+        val note = TaskNotebook("沿用上周的阅读清单", true).withResult("已读完第 18 期，共 6 篇。", 1797296400000L)
+        var current by mutableStateOf(task(2).copy(notebook = note))
+        var saved: TaskNotebook? = null
+        var closed = false
+        render(dark = true, content = {
+            TaskNotebookScreen(current, { snapshot, value ->
+                assertEquals(current, snapshot)
+                saved = value
+                true
+            }) { closed = true }
+        }) {
+            rule.onNodeWithText("保存记事本").assertIsNotEnabled()
+            capture("notebook-dark.png")
+            rule.onNodeWithText("清除进度").performScrollTo().performClick()
+            rule.onNodeWithText("撤销清除").performScrollTo().performClick()
+            rule.onNodeWithText(note.result).assertExists()
+            rule.onNode(hasSetTextAction()).performTextReplacement("补看新刊")
+            rule.runOnIdle { current = current.copy(notebook = note.withResult("第 19 期", 1797382800000L)) }
+            rule.onNodeWithText("保存记事本").assertIsNotEnabled()
+            rule.onNodeWithText("保留备注并刷新进度").performScrollTo().performClick()
+            rule.onNodeWithText("第 19 期").assertExists()
+            rule.onNodeWithText("补看新刊").assertExists()
+            rule.onNodeWithText("保存记事本").performScrollTo().performClick()
+            rule.waitForIdle()
+            assertTrue(closed)
+            assertEquals(current.notebook.copy(note = "补看新刊"), saved)
+        }
+    }
+
+    @Test @Config(qualifiers = "en-w320dp-h640dp-mdpi")
+    fun notebookEntryRemainsReachableWithLargeTextAndProtectsOverLimitEdits() {
+        val book = TaskBook(listOf(task(2)))
+        render(scale = 1.25f, content = { TaskCenter(book, false, null, null, {}, controls) }) {
+            rule.onNodeWithText("每周计划").performClick()
+            rule.onNodeWithText("Task notebook").performScrollTo().performClick()
+            rule.onNodeWithText("Remember progress").performScrollTo().performClick()
+            rule.onNodeWithText("Save notebook").performScrollTo().assertIsEnabled()
+            capture("notebook-large.png")
+            rule.onNode(hasSetTextAction()).performTextReplacement("a".repeat(2001))
+            rule.onNodeWithText("Save notebook").performScrollTo().assertIsNotEnabled()
+            rule.onNode(hasSetTextAction()).performTextReplacement("chapter 2")
+            rule.onNodeWithText("Save notebook").performScrollTo().assertIsEnabled()
+        }
+    }
+
     @Test fun hundredTasksFilterOpenDetailsAndPreserveSearchOnReturn() {
         val book = TaskBook(List(100, ::task))
         render(content = { TaskCenter(book, false, null, null, {}, controls) }) { activity ->
@@ -198,7 +278,7 @@ class TaskCenterTest {
         val run = TaskRun(1797206400000L, 1797206404800L, true, ScheduledStatus.FAILED, "first", "Atlas",
             "Asia/Shanghai", "需要检查模型是否可用。")
         val active = task(1).copy(enabled = true, runs = listOf(run, run.copy(status = ScheduledStatus.COMPLETE,
-            sessionId = "second", trial = false, preview = "已整理四项进展。")))
+            sessionId = "second", trial = false, preview = "已整理四项进展。", report = TaskReport(false, "项目状态与上周一致。"))))
         render(dark = true, content = { TaskCenter(TaskBook(listOf(active)), false, null, null, {}, controls) }) { activity ->
             rule.onNodeWithText(active.name).performClick()
             rule.onNodeWithText(activity.getString(R.string.automation_failed)).assertDoesNotExist()
@@ -206,6 +286,8 @@ class TaskCenterTest {
             rule.onAllNodesWithText("Atlas · 4 秒").assertCountEquals(2)
             rule.onNodeWithText("手动试跑").assertIsDisplayed()
             rule.onNodeWithText("计划执行").assertIsDisplayed()
+            rule.onNodeWithText("模型报告无重要变化").assertExists()
+            capture("notebook-history.png")
             capture("tasks-history.png")
             rule.onAllNodesWithText("查看结果会话").onLast().performClick()
             assertEquals("second", result)
@@ -299,6 +381,12 @@ class TaskCenterTest {
             assertEquals(ScheduleKind.CRON, saved?.schedule?.kind)
             assertEquals("30 8 * * 1-5", saved?.schedule?.cron)
             assertEquals(TaskDelivery.CHANGED, saved?.delivery)
+            rule.onNodeWithText("结果通知").performScrollTo().performClick()
+            rule.onNodeWithText("仅重要变化时").performClick()
+            save.performScrollTo().assertIsEnabled()
+            capture("notebook-notifications.png")
+            save.performClick()
+            assertEquals(TaskDelivery.IMPORTANT, saved?.delivery)
         }
     }
 }

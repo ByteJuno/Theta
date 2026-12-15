@@ -8,7 +8,7 @@
     <string name="task_center_failed">Failed</string>
     <string name="task_center_interrupted">Interrupted</string>
     <string name="task_center_skipped">Skipped</string>
-    <string name="task_center_search">Search tasks, prompts or models</string>
+    <string name="task_center_search">Search tasks, notes, prompts or models</string>
     <string name="task_center_empty">No matching tasks</string>
     <string name="task_center_reset">Clear filters</string>
     <string name="task_center_detail">Task details</string>

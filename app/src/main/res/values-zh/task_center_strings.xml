@@ -8,7 +8,7 @@
     <string name="task_center_failed">运行失败</string>
     <string name="task_center_interrupted">运行中断</string>
     <string name="task_center_skipped">已跳过</string>
-    <string name="task_center_search">搜索任务、提示词或模型</string>
+    <string name="task_center_search">搜索任务、备注、提示词或模型</string>
     <string name="task_center_empty">没有匹配的任务</string>
     <string name="task_center_reset">清除筛选</string>
     <string name="task_center_detail">任务详情</string>

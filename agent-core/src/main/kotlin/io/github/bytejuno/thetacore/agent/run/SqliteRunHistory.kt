@@ -267,6 +267,10 @@ open class SqliteRunHistory private constructor(
     @Synchronized fun accountingSteps(taskChainId: String): Int = loadAccounting(taskChainId)?.steps ?: 0
     @Synchronized fun accountingRetries(taskChainId: String): Int = loadAccounting(taskChainId)?.retries ?: 0
 
+    /** A new history starts on the session ID. Successful completion rotates the active chain,
+     * so its recovery identity cannot tell us whether this history started unattended. */
+    @Synchronized fun startedUnattended(): Boolean = loadAccounting(sessionId)?.unattended == true
+
     @Synchronized internal fun loadAccounting(taskChainId: String): RunAccounting? {
         ready()
         val path = accountingPath(taskChainId)

@@ -28,6 +28,9 @@ internal class ScheduledTaskStore(directory: File) {
     suspend fun update(change: (TaskBook) -> TaskBook) = store.updateData {
         TaskBookSerializer.fitHistory(change(it))
     }
+    suspend fun complete(completed: ScheduledTask): ScheduledTask = store.updateData { book ->
+        TaskBookSerializer.fitCompletion(book, completed)
+    }.tasks.single { it.id == completed.id }
     companion object { private val stores = mutableMapOf<String, DataStore<TaskBook>>() }
 }
 
@@ -50,7 +53,18 @@ internal object TaskBookSerializer : Serializer<TaskBook> {
                 val o = element.jsonObject
                 fun text(key: String) = o.getValue(key).jsonPrimitive.content
                 fun optional(key: String) = o[key]?.takeUnless { it == JsonNull }?.jsonPrimitive?.content
-                ScheduledTask(text("id"), text("revision"), text("name"), text("prompt"),
+                // A malformed optional notebook must not invalidate unrelated schedules. Pause
+                // the affected task until the user has checked what could be recovered.
+                var review = o.containsKey("notebookNeedsReview")
+                val note = try {
+                    o["note"]?.jsonPrimitive?.let { require(it.isString && it.content.length <= TASK_NOTE_LIMIT); it.content }.orEmpty()
+                } catch (_: IllegalArgumentException) { review = true; "" }
+                val notebook = try {
+                    val carry = optional("carryResult")?.toBooleanStrict() ?: false
+                    val result = o["previousResult"]?.jsonPrimitive?.let { require(it.isString); it.content }.orEmpty()
+                    TaskNotebook(note, carry, result, optional("resultTime")?.toLong())
+                } catch (_: IllegalArgumentException) { review = true; TaskNotebook(note) }
+                val task = ScheduledTask(text("id"), text("revision"), text("name"), text("prompt"),
                     TaskSchedule(ScheduleKind.valueOf(text("kind")), text("zone"), text("time"), optional("date"), text("weekday").toInt(),
                         weekdays = o["weekdays"]?.jsonArray?.map { it.jsonPrimitive.int }?.toSet() ?: setOf(text("weekday").toInt()),
                         intervalMinutes = optional("interval")?.toInt() ?: 60, cron = optional("cron") ?: WEEKDAY_CRON,
@@ -61,7 +75,11 @@ internal object TaskBookSerializer : Serializer<TaskBook> {
                     o.getValue("enabled").jsonPrimitive.boolean, optional("nextAt")?.toLong(), optional("lastAt")?.toLong(),
                     ScheduledStatus.valueOf(text("status")), text("summary"), optional("session"), optional("active"), optional("lastToken"), optional("trial"),
                     runs = (o["runs"] as? JsonArray).orEmpty().take(TASK_RUN_LIMIT).mapNotNull(::decodeRun),
-                    delivery = optional("delivery")?.let(TaskDelivery::valueOf) ?: TaskDelivery.ALWAYS)
+                    delivery = if (o["importantChanges"] == JsonPrimitive(true)) TaskDelivery.IMPORTANT
+                        else optional("delivery")?.let(TaskDelivery::valueOf) ?: TaskDelivery.ALWAYS,
+                    notebook = notebook)
+                if (review) task.copy(enabled = false, nextAt = null, activeToken = null, pendingTrial = null,
+                    notebookNeedsReview = true) else task
             }
             require(tasks.size <= 100 && tasks.distinctBy { it.id }.size == tasks.size)
             return TaskBook(tasks, root["recovered"]?.jsonPrimitive?.boolean ?: false)
@@ -73,7 +91,8 @@ internal object TaskBookSerializer : Serializer<TaskBook> {
         fun value(key: String) = row[key]?.jsonPrimitive?.contentOrNull
         TaskRun(row.getValue("start").jsonPrimitive.long, value("end")?.toLong(), value("trial")?.toBooleanStrict(),
             ScheduledStatus.valueOf(row.getValue("status").jsonPrimitive.content), value("session"),
-            value("model"), value("zone"), value("preview").orEmpty())
+            value("model"), value("zone"), value("preview").orEmpty(),
+            value("changed")?.toBooleanStrictOrNull()?.let { TaskReport(it, value("report").orEmpty()) })
     } catch (_: Exception) { null }
 
     // Trim the oldest rows evenly under the original file limit. Keep the same data in memory and on disk.
@@ -85,6 +104,22 @@ internal object TaskBookSerializer : Serializer<TaskBook> {
             result = book.copy(tasks = book.tasks.map { it.copy(runs = it.runs.take(limit)) })
         }
         return result
+    }
+
+    // Never strand a completed claim when an automatic excerpt would exceed the file budget.
+    fun fitCompletion(book: TaskBook, completed: ScheduledTask): TaskBook {
+        val before = book.tasks.single { it.id == completed.id }
+        fun replace(value: ScheduledTask) = fitHistory(book.copy(tasks = book.tasks.map {
+            if (it.id == value.id) value else it
+        }))
+        val full = replace(completed)
+        if (encode(full).size <= MAX_BYTES) return full
+        val reduced = completed.copy(notebook = before.notebook)
+        if (before.notebook != completed.notebook) {
+            val withoutProgress = replace(reduced)
+            if (encode(withoutProgress).size <= MAX_BYTES) return withoutProgress
+        }
+        return replace(reduced.copy(summary = ""))
     }
 
     private fun encode(t: TaskBook): ByteArray {
@@ -105,12 +140,26 @@ internal object TaskBookSerializer : Serializer<TaskBook> {
                 put("status", task.status.name); put("summary", task.summary); put("session", task.sessionId)
                 put("active", task.activeToken); put("lastToken", task.lastToken)
                 put("trial", task.pendingTrial)
-                if (task.delivery != TaskDelivery.ALWAYS) put("delivery", task.delivery.name)
+                // Older clients can still decode the task using their summary comparison mode.
+                if (task.delivery == TaskDelivery.IMPORTANT) {
+                    put("delivery", TaskDelivery.CHANGED.name)
+                    put("importantChanges", true)
+                } else if (task.delivery != TaskDelivery.ALWAYS) put("delivery", task.delivery.name)
+                if (task.notebookNeedsReview) put("notebookNeedsReview", true)
+                with(task.notebook) {
+                    if (note.isNotEmpty()) put("note", note)
+                    if (carryResult) put("carryResult", true)
+                    if (result.isNotEmpty()) {
+                        put("previousResult", result)
+                        put("resultTime", updatedAt)
+                    }
+                }
                 if (task.runs.isNotEmpty()) putJsonArray("runs") {
                     task.runs.forEach { run -> addJsonObject {
                         put("start", run.startedAt); put("end", run.finishedAt); put("trial", run.trial)
                         put("status", run.status.name); put("session", run.sessionId); put("model", run.modelId)
                         put("zone", run.zone); put("preview", run.preview)
+                        run.report?.let { put("changed", it.changed); put("report", it.summary) }
                     } }
                 }
             } } }

@@ -26,7 +26,7 @@
     <string name="automation_edit">Edit task</string>
     <string name="automation_delete">Delete task</string>
     <string name="automation_delete_confirm">Delete “%1$s” and cancel its scheduled work? Existing chat history is kept.</string>
-    <string name="automation_trial">Run now (unattended)</string>
+    <string name="automation_trial">Test run</string>
     <string name="automation_result">View result session</string>
     <string name="automation_last">Last run: %1$s</string>
     <string name="automation_next">Next planned run: %1$s</string>

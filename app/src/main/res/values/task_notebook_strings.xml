@@ -1,0 +1,31 @@
+<resources>
+    <string name="task_notebook_title">Task notebook</string>
+    <string name="task_notebook_empty">Add a note or carry progress between runs</string>
+    <string name="task_notebook_enabled">Include the last successful result next time</string>
+    <string name="task_notebook_note">Notes for this task</string>
+    <string name="task_notebook_hint">Notes go to the model for this task only, including test runs.</string>
+    <string name="task_notebook_example">For example, track only issues published after issue 18.</string>
+    <string name="task_notebook_carry">Remember progress</string>
+    <string name="task_notebook_explain">After a successful scheduled run, save the progress marker or a reply excerpt (character limit %1$d). Test runs only read progress.</string>
+    <string name="task_notebook_record">Record task progress</string>
+    <string name="task_notebook_report">Report important changes</string>
+    <string name="task_notebook_important">Important changes only</string>
+    <string name="task_notebook_important_hint">Always notify on the first result, status changes and issues. Skip alerts when the model reports no important changes. Otherwise compare summaries if no report is available. Enable progress in the notebook to help with comparisons.</string>
+    <string name="task_notebook_previous">Last progress</string>
+    <string name="task_notebook_waiting">Progress will appear after the next successful scheduled run.</string>
+    <string name="task_notebook_clear">Clear progress</string>
+    <string name="task_notebook_removed">Saving clears the last progress entry. Run history stays available.</string>
+    <string name="task_notebook_undo">Undo clear</string>
+    <string name="task_notebook_count">%1$d / %2$d</string>
+    <string name="task_notebook_save">Save notebook</string>
+    <string name="task_notebook_busy">You can save once this run has finished.</string>
+    <string name="task_notebook_conflict">The task changed. Review the latest progress before saving.</string>
+    <string name="task_notebook_refresh">Keep notes and reload progress</string>
+    <string name="task_notebook_latest">Notes saved elsewhere</string>
+    <string name="task_notebook_blank">Notes cleared</string>
+    <string name="task_notebook_restore">Use saved notes</string>
+    <string name="task_notebook_damaged">Some notebook data could not be read. This task is paused. Check the notes and progress before enabling it again.</string>
+    <string name="task_notebook_done">Notebook saved</string>
+    <string name="task_notebook_changed">Model reported an important change</string>
+    <string name="task_notebook_unchanged">Model reported no important changes</string>
+</resources>

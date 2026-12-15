@@ -29,6 +29,7 @@ internal class TaskControls(
     val trial: (ScheduledTask) -> Unit,
     val delete: (ScheduledTask) -> Unit,
     val result: (String) -> Unit,
+    val saveNotebook: suspend (ScheduledTask, TaskNotebook) -> Boolean = { _, _ -> false },
 )
 
 @Composable
@@ -170,7 +171,8 @@ private fun TaskRow(task: ScheduledTask, busy: Boolean, controls: TaskControls, 
                     Text(task.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(task.schedule.label(strings), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
-                ThetaSwitch(task.enabled, { controls.toggle(task, it) }, enabled = !busy && !task.expired && (!task.inProgress || task.enabled),
+                ThetaSwitch(task.enabled, { controls.toggle(task, it) }, enabled = !busy && !task.expired &&
+                    !task.notebookNeedsReview && (!task.inProgress || task.enabled),
                     modifier = Modifier.semantics { contentDescription = label })
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -202,6 +204,11 @@ private fun TaskDetails(task: ScheduledTask, busy: Boolean, controls: TaskContro
     val editable = !busy && !task.inProgress
     val expired = task.expired
     var history by rememberSaveable(task.id) { mutableStateOf(false) }
+    var notebook by rememberSaveable(task.id) { mutableStateOf(false) }
+    if (notebook) {
+        TaskNotebookScreen(task, controls.saveNotebook) { notebook = false }
+        return
+    }
     if (history) {
         TaskHistory(task, controls.result) { history = false }
         return
@@ -234,12 +241,13 @@ private fun TaskDetails(task: ScheduledTask, busy: Boolean, controls: TaskContro
             }
             SettingsCardDivider()
             SettingsSwitchRow(strings.get(R.string.automation_enabled), task.enabled, { controls.toggle(task, it) },
-                enabled = !busy && !expired && (task.enabled || !task.inProgress))
+                enabled = !busy && !expired && !task.notebookNeedsReview && (task.enabled || !task.inProgress))
         }
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            ThetaPrimaryButton({ controls.trial(task) }, enabled = editable) { Text(strings.get(R.string.automation_trial)) }
+            ThetaPrimaryButton({ controls.trial(task) }, enabled = editable && !task.notebookNeedsReview) { Text(strings.get(R.string.automation_trial)) }
             ThetaSecondaryButton({ controls.edit(task) }, enabled = editable) { Text(strings.get(R.string.automation_edit)) }
         }
+        if (task.notebookNeedsReview) SettingsHintText(strings.get(R.string.task_notebook_damaged))
         SettingsSectionTitle(strings.get(R.string.task_center_last_result))
         SettingsCard {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -274,6 +282,12 @@ private fun TaskDetails(task: ScheduledTask, busy: Boolean, controls: TaskContro
                     history = true
                 }
             }
+        }
+        SettingsCard {
+            val summary = task.notebook.note.ifBlank { task.notebook.result }.take(120).dropLastWhile { it.isHighSurrogate() }
+            SettingsLink(strings.get(R.string.task_notebook_title), summary.ifBlank {
+                strings.get(if (task.notebook.carryResult) R.string.task_notebook_enabled else R.string.task_notebook_empty)
+            }, enabled = !busy) { notebook = true }
         }
         SettingsSectionTitle(strings.get(R.string.automation_prompt))
         SettingsCard { SelectionContainer { Text(task.prompt, Modifier.fillMaxWidth().padding(16.dp)) } }

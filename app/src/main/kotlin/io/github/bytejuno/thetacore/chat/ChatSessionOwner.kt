@@ -1430,7 +1430,8 @@ internal class ChatSessionOwner(
             tools!!.bindModels(id.runId, config)
             val context = requireNotNull(disk.chatContext())
             val window = context.contextWindowTokens ?: config.contextWindowTokens
-            val definitions = requireNotNull(tools).chatDefinitions(id.runId, run.character != null, subagentsEnabled())
+            val definitions = requireNotNull(tools).chatDefinitions(id.runId, run.character != null, subagentsEnabled(),
+                scheduledTools = if (id.unattended) run.scheduled?.scheduledTools.orEmpty() else emptySet())
             val prompts = if (run.character != null) ChatPromptSnapshot() else run.prompts {
                 val query = disk.page(null, 40).messages.lastOrNull { it.role == Role.USER }?.parts
                     ?.filterIsInstance<ContentPart.Text>()?.joinToString("\n") { it.text }
@@ -1557,14 +1558,17 @@ internal class ChatSessionOwner(
                 }
             }
             disk.saveChatResult(result)
-            if (result.state == RunState.COMPLETED && onAssistantTurnCompleted != null && run.character == null) {
+            if (result.state == RunState.COMPLETED && onAssistantTurnCompleted != null && run.character == null &&
+                run.scheduled == null && !id.unattended) {
                 // Capture before the owner can switch sessions; extraction is independent of the send lifecycle.
                 try {
-                    val completedMessages = disk.snapshot().messages
-                    scope.launch(Dispatchers.IO) {
-                        try { onAssistantTurnCompleted.invoke(disk.sessionId, completedMessages) }
-                        catch (cancelled: CancellationException) { throw cancelled }
-                        catch (_: Exception) { /* Memory maintenance must not fail the chat. */ }
+                    if (!disk.startedUnattended()) {
+                        val completedMessages = disk.snapshot().messages
+                        scope.launch(Dispatchers.IO) {
+                            try { onAssistantTurnCompleted.invoke(disk.sessionId, completedMessages) }
+                            catch (cancelled: CancellationException) { throw cancelled }
+                            catch (_: Exception) { /* Memory maintenance must not fail the chat. */ }
+                        }
                     }
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { /* A maintenance snapshot failure cannot change a completed chat result. */ }
@@ -1581,13 +1585,11 @@ internal class ChatSessionOwner(
         if (sessionId in activeRuns) return@withLock null
         val store = (tools ?: service()).sessionStore ?: return@withLock null
         if (store.sessionMetadata.isDelegated(sessionId) || store.sessionMetadata.characters.forSession(sessionId) != null) return@withLock null
+        fun read(disk: SqliteRunHistory) = if (disk.startedUnattended()) null else
+            io.github.bytejuno.thetacore.memory.MemoryConversation(sessionId, disk.snapshot().messages)
         if (sessionId == history?.sessionId) {
-            if (mutable.value.pending) null else history?.let {
-                io.github.bytejuno.thetacore.memory.MemoryConversation(sessionId, it.snapshot().messages)
-            }
-        } else store.openHistory(sessionId).use {
-            io.github.bytejuno.thetacore.memory.MemoryConversation(sessionId, it.snapshot().messages)
-        }
+            if (mutable.value.pending) null else history?.let(::read)
+        } else store.openHistory(sessionId).use(::read)
     }
 
     private suspend fun checkpointSettingsChanged(checkpoint: CheckpointInfo, disk: SqliteRunHistory = requireNotNull(history)): Boolean {

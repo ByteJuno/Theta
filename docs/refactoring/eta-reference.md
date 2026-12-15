@@ -585,3 +585,24 @@ existing ledger and per-session writer gate, not copied upstream code.
 No layout, model-selection, compaction or permission-policy change in this batch.
 A cooperative timeout cannot preempt blocking native/custom callbacks. The other
 existing PRs remain separate; CI and real-device acceptance are still required.
+
+## Batch 3: scheduled task notebook
+
+Eta 4.0.1 reference points include `ScheduledTaskDetailScreen`,
+`ScheduledTaskRunContext`, and the scheduled task tool executor. Theta now gives
+each scheduled task an optional private note and an opt-in progress marker. The
+note is attached to that task occurrence only. A completed scheduled run may
+save the last valid marker or a short reply excerpt. Trial runs can read it but
+cannot replace it. Failed, interrupted, and empty runs leave the previous
+progress intact.
+
+The Miuix notebook view supports editing, clearing, undoing a clear, and reviewing
+stale state after a concurrent run. Progress tools are built into the host and
+are granted only to eligible scheduled runs. No plugin SDK surface was changed.
+Existing task JSON keeps working because the notebook fields are optional. The
+model receives the note as task-scoped context, not as global memory.
+
+Validation covers storage, trial and failure behavior, concurrent edits, result
+limits, backup, and the progress tool boundary. The emulator cold-start check
+used its stored sample task. Real model execution and physical-device scheduling
+remain unverified.

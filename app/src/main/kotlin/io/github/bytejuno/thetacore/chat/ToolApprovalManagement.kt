@@ -12,7 +12,7 @@ internal data class ToolApprovalSnapshot(
 /** Takes only detached host metadata. No plugin callback or audit mutation. */
 internal fun toolApprovalSnapshot(service: HostToolExecutionService, settings: ChatApprovalSettings): ToolApprovalSnapshot =
     service.catalog.gate.withGate {
-        val registered = service.catalog.registeredDefinitions().associateBy { it.toolKey }
+        val registered = service.catalog.registeredDefinitions(includeScheduled = true).associateBy { it.toolKey }
         val tools = (service.ledger.approvalTools().associateBy { it.toolKey } + registered).values.sortedBy { it.toolKey }
         val revocable = service.ledger.permanentGrants().filter { it.receiptId !in settings.revokedReceipts }
         val grants = revocable.filter { grant ->
