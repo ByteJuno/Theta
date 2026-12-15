@@ -5,6 +5,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SettingsNavigationTest {
+    @Test fun projectFilesPassTheirDirectoryToTerminalAndReleaseItWhenLeaving() {
+        val navigator = SettingsNavigator()
+        val folder = java.io.File("sample").absolutePath
+        navigator.openProject(SettingsDestination.WORKSPACE, folder)
+        navigator.open(SettingsDestination.TERMINAL)
+        assertEquals(folder, navigator.navigation.projectDirectory)
+        navigator.back()
+        assertEquals(folder, navigator.navigation.projectDirectory)
+        navigator.back()
+        navigator.open(SettingsDestination.WORKSPACE)
+        assertNull(navigator.navigation.projectDirectory)
+    }
+
     @Test fun returningFromUnrelatedSettingsDoesNotRefreshTheChatHistoryPage() {
         for (destination in SettingsDestination.entries.filter { it != SettingsDestination.CHAT && it != SettingsDestination.HOME }) {
             for (throughHub in listOf(false, true)) {

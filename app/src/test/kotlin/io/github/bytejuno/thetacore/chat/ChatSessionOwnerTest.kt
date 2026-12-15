@@ -8,6 +8,7 @@ import io.github.bytejuno.thetacore.agent.provider.openai.*
 import io.github.bytejuno.thetacore.agent.run.*
 import io.github.bytejuno.thetacore.plugin.*
 import io.github.bytejuno.thetacore.sdk.*
+import io.github.bytejuno.thetacore.workspace.ProjectDirectories
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -1368,6 +1369,74 @@ class ChatSessionOwnerTest {
         } finally { root.deleteRecursively() }
     }
 
+    @Test fun projectMoveDuringAToolCallUsesTheNewFolderOnlyOnTheNextTurn() = runBlocking {
+        val root = Files.createTempDirectory("project-running").toFile().canonicalFile
+        val original = File(root, "original").apply { mkdir() }
+        val next = File(root, "next").apply { mkdir() }
+        val called = CompletableDeferred<ToolEnv>()
+        val proceed = CompletableDeferred<Unit>()
+        val directories = ProjectDirectories()
+        val visited = java.util.concurrent.CopyOnWriteArrayList<File?>()
+        val reader = object : Tool {
+            override val id = "write"
+            override val spec = ToolSpec(id, "read location", schema, risk = ToolRisk.READ, timeoutMs = 15_000)
+            override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult {
+                called.complete(env)
+                proceed.await()
+                visited.add(directories.directory(env))
+                return ToolResult("done", effect = ToolEffect.NONE)
+            }
+        }
+        val model = object : ModelProvider {
+            private var index = 0
+            override fun executionMode(request: ChatRequest) = ModelExecutionMode.GENERATION_ONLY
+            override fun chat(request: ChatRequest, auth: Credentials): Flow<ModelEvent> = flow {
+                assertFalse(root.path in request.system.orEmpty())
+                emit(Events.started("request-$index", "model"))
+                if (++index % 2 == 1) {
+                    emit(Events.toolStart(0, "wire-$index", "host_clock"))
+                    emit(Events.toolDelta(0, "{}"))
+                    emit(Events.end(0))
+                    emit(Events.finished(FinishReason.TOOL_CALLS))
+                } else {
+                    emit(Events.text(0, "done"))
+                    emit(Events.end(0))
+                    emit(Events.finished(FinishReason.STOP))
+                }
+            }
+        }
+        val f = fixture(root, AtomicInteger(), model, reader, projectDirectories = directories)
+        try {
+            with(f.owner) {
+                open().join()
+                val session = requireNotNull(state.value.sessionId)
+                sessions.createGroup("original", setOf(session)).join()
+                assertTrue(saveProject(requireNotNull(state.value.currentGroup), "", original.path))
+                sessions.createGroup("next").join()
+                val destination = state.value.groups.single { it.name == "next" }
+                assertTrue(saveProject(destination, "", next.path))
+                sendDirectText(session, "read first").join()
+                val env = withTimeout(10000) { called.await() }
+                assertEquals(original.path, f.store.sessionMetadata.runDirectory(session, env.runId))
+                sessions.assignSessionGroup(setOf(session), destination.id).join()
+                assertEquals(next.path, state.value.currentGroup?.workingDirectory)
+                proceed.complete(Unit)
+                await { !state.value.active }
+                assertEquals(listOf(original), visited)
+                assertNull(directories.directory(env))
+                assertEquals("", f.store.sessionMetadata.runDirectory(session, env.runId))
+                sendDirectText(session, "read again").join()
+                await { !state.value.active }
+                assertEquals(listOf(original, next), visited)
+                assertTrue(f.failures.toString(), f.failures.isEmpty())
+            }
+        } finally {
+            proceed.complete(Unit)
+            f.close()
+            root.deleteRecursively()
+        }
+    }
+
     @Test fun projectPreferencesFollowMembershipAcrossFiltersMovesAndReopening() = runBlocking {
         val root = Files.createTempDirectory("chat-projects").toFile()
         val systems = java.util.concurrent.CopyOnWriteArrayList<String>()
@@ -1397,12 +1466,13 @@ class ChatSessionOwnerTest {
                     open().join()
                     val id = requireNotNull(state.value.sessionId)
                     sessions.createGroup("Hidden group name", setOf(id)).join()
-                    val one = requireNotNull(state.value.currentGroup).id
-                    assertTrue(saveProjectInstructions(one, "", " project-one "))
-                    assertFalse(saveProjectInstructions(one, "", "stale edit"))
+                    val initial = requireNotNull(state.value.currentGroup)
+                    val one = initial.id
+                    assertTrue(saveProject(initial, " project-one ", ""))
+                    assertFalse(saveProject(initial, "stale edit", ""))
                     sessions.createGroup("Another").join()
                     val two = state.value.groups.single { it.id != one }.id
-                    assertTrue(saveProjectInstructions(two, "", "project-two"))
+                    assertTrue(saveProject(state.value.groups.single { it.id == two }, "project-two", ""))
                     sessions.selectGroup(SessionGroupFilter.Group(two)).join()
                     assertEquals(one, state.value.currentGroup?.id)
                     checkTurn("project-one")
@@ -1426,12 +1496,12 @@ class ChatSessionOwnerTest {
                     select(first).join()
                     val project = requireNotNull(state.value.currentGroup)
                     checkTurn("project-one")
-                    assertTrue(saveProjectInstructions(project.id, "project-one", ""))
+                    assertTrue(saveProject(project, "", ""))
                     checkTurn(null)
-                    assertTrue(saveProjectInstructions(project.id, "", "project-one"))
+                    assertTrue(saveProject(requireNotNull(state.value.currentGroup), "project-one", ""))
                     sessions.deleteGroup(project.id).join()
                     assertNull(state.value.currentGroup)
-                    assertFalse(saveProjectInstructions(project.id, "project-one", "stale edit"))
+                    assertFalse(saveProject(project, "stale edit", ""))
                     checkTurn(null)
                 }
             } finally { reopened.close() }
@@ -2110,23 +2180,26 @@ class ChatSessionOwnerTest {
         attendedStepBudget: Int = DEFAULT_ATTENDED_STEP_BUDGET,
         policy: ApprovalPolicy = ApprovalPolicy(mode = { ApprovalMode.STRICT }),
         webTools: List<Tool> = emptyList(),
+        projectDirectories: ProjectDirectories = ProjectDirectories(),
         fault: (SqliteWriteStage) -> Unit = {}): Fixture {
         val store = AndroidAgentStore.open(root, BundledSQLiteDriver(), fault)
         val host = HostToolBridgeRoot(budget, hostTool).initialize(imageTool = imageTool, policy = policy, webTools = webTools) { store }
-        return Fixture(store, budget, host, provider, ImageAttachments(store.privateImages), presence, snapshot, userImageValidator, attendedStepBudget)
+        return Fixture(store, budget, host, provider, ImageAttachments(store.privateImages), presence, snapshot,
+            userImageValidator, attendedStepBudget, projectDirectories)
     }
     private inner class Fixture(val store: AndroidAgentStore, val budget: PluginExecutionBudget,
         val host: HostToolExecutionService, provider: ModelProvider, images: ImageAttachments,
         presence: ChatTaskPresence = ChatTaskPresence.None,
         snapshot: () -> OpenAiRunSnapshot,
         userImageValidator: (ByteArray) -> ValidatedUserImage = ::validateAndDecodeAndroidUserImage,
-        attendedStepBudget: Int = DEFAULT_ATTENDED_STEP_BUDGET) {
+        attendedStepBudget: Int = DEFAULT_ATTENDED_STEP_BUDGET,
+        projectDirectories: ProjectDirectories = ProjectDirectories()) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val failures = mutableListOf<Throwable>()
         val owner = ChatSessionOwner(scope, { host }, snapshot,
             { synchronized(failures) { failures += it } }, { ModelTarget("test", provider, Credentials { "test-key" }) },
             imageAttachments = images, presence = presence, userImageValidator = userImageValidator,
-            attendedStepBudget = attendedStepBudget)
+            attendedStepBudget = attendedStepBudget, projectDirectories = projectDirectories)
         suspend fun close() {
             owner.stop().join()
             await { !owner.state.value.active }

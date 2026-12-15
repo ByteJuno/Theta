@@ -1,4 +1,17 @@
 <resources>
+    <string name="project_settings">Project settings</string>
+    <string name="project_folder">Working folder</string>
+    <string name="project_default">Use default workspace</string>
+    <string name="project_files">Project files</string>
+    <string name="project_choose">Choose folder</string>
+    <string name="project_use">Use this folder</string>
+    <string name="project_path">Android folder path</string>
+    <string name="project_go">Open</string>
+    <string name="project_no_folders">No subfolders here</string>
+    <string name="project_folder_error">This folder is unavailable. Choose another folder.</string>
+    <string name="project_linux_workspace">Linux uses folders inside the shared workspace.</string>
+    <string name="project_follow">Restore default</string>
+    <string name="project_folder_search">Filter folders</string>
     <string name="project_instructions">Project instructions</string>
     <string name="project_add_named">Add instructions for %1$s</string>
     <string name="project_edit_named">Edit instructions for %1$s</string>

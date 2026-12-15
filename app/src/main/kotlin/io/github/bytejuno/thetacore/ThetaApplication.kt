@@ -84,6 +84,7 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
                 io.github.bytejuno.thetacore.plugin.resolveModelSnapshot(ref?.providerId, ref?.modelId, plugins.modelProviders, providerSettings)
             },
             onSessionDeleted = { sessionChatModels.set(it, null) },
+            projectDirectories = io.github.bytejuno.thetacore.workspace.WorkspaceManager.get(this).projects,
             diagnostic = { error ->
             Log.e("ThetaChat", "Chat operation failed: ${error.javaClass.simpleName}")
         }, targetForRun = io.github.bytejuno.thetacore.chat.sharedTargetFactory(modelTransport),

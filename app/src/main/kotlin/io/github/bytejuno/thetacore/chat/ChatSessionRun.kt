@@ -16,6 +16,7 @@ internal class ChatSessionRun(
     val executionId: String,
     val scheduled: ScheduledChatContext? = null,
     val projectInstructions: String = "",
+    val projectDirectory: String = "",
 ) {
     var job: Job? = null
     var timelineTiming = TimelineTiming(runId, timelineNowMillis())

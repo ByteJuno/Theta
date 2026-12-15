@@ -1,4 +1,17 @@
 <resources>
+    <string name="project_settings">项目设置</string>
+    <string name="project_folder">工作目录</string>
+    <string name="project_default">跟随工作区</string>
+    <string name="project_files">项目文件</string>
+    <string name="project_choose">选择文件夹</string>
+    <string name="project_use">使用此文件夹</string>
+    <string name="project_path">Android 文件夹路径</string>
+    <string name="project_go">打开</string>
+    <string name="project_no_folders">这里没有子文件夹</string>
+    <string name="project_folder_error">文件夹不可用，请重新选择。</string>
+    <string name="project_linux_workspace">Linux 可使用共享工作区内的文件夹。</string>
+    <string name="project_follow">恢复默认</string>
+    <string name="project_folder_search">搜索文件夹</string>
     <string name="project_instructions">项目说明</string>
     <string name="project_add_named">为“%1$s”添加项目说明</string>
     <string name="project_edit_named">编辑“%1$s”的项目说明</string>

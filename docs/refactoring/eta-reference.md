@@ -1,5 +1,26 @@
 # Eta-informed Theta refactoring
 
+## Project folders and launch icon, 2026-12-15
+
+The reference for optional folders is Eta 4.0.1 (`437ffbd`), in
+`ProjectWorkingDirSection`, `ProjectRunContext` and `ProjectEmptyChatState`.
+Theta lets a group use the shared workspace or choose a readable folder.
+Only a configured project shows file and terminal shortcuts on its welcome
+screen. The picker supports search, new folders, manual paths and restoring
+the default. The brief and directory save together with a conflict check.
+
+Schema 18 stores the optional directory and a per-run selection for tool
+recovery. Interactive runs keep their original directory when a chat moves.
+Relative file operations and terminal launches use that selection. Missing
+directories fail explicitly, as do Linux launches outside the shared mount.
+This setting changes the working directory and leaves absolute path access
+rules intact. Unattended runs keep their existing workspace behavior.
+
+Both Android splash themes reference the app's rounded vector mark with
+a 22% inset. Android 13 cold starts in light and dark mode confirmed the
+original approximate footprint and larger corners. Launcher masks stay
+system-owned.
+
 ## Project instructions, 2026-12-15
 
 Eta 4.0.1 (`437ffbd`) associates conversations with projects and supplies

@@ -39,8 +39,9 @@ class SessionProjectTest {
             activity.setContentView(ComposeView(activity).apply { setContent {
                 CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
                     ThetaTheme(systemDark = style == UiStyle.HYPER) {
-                        ProjectWelcome(group, false) { id, before, after ->
-                            saves.add(Triple(id, before, after))
+                        ProjectWelcome(group, false) { before, after, directory ->
+                            saves.add(Triple(before.id, before.instructions, after))
+                            if (accept) group = before.copy(instructions = after, workingDirectory = directory)
                             if (!accept) group = group.copy(instructions = "其他窗口的版本")
                             accept
                         }
@@ -61,6 +62,40 @@ class SessionProjectTest {
             check(rule.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
         }
     }
+    @Test fun folderPickerKeepsDraftAndCanRestoreDefaultAfterAFolderDisappears() {
+        val root = java.nio.file.Files.createTempDirectory("project-picker").toFile().canonicalFile
+        try {
+            val entries = List(8) { index -> File(root, "步道$index").apply { mkdir() } }
+            group = group.copy(workingDirectory = root.path)
+            show(UiStyle.HYPER, 1f) {
+                val edit = rule.onNode(hasSetTextAction())
+                edit.performTextReplacement("每段路线标注海拔。")
+                text("工作目录").performScrollTo().performClick()
+                rule.waitUntil(10000) { rule.onAllNodesWithText("步道0").fetchSemanticsNodes().isNotEmpty() }
+                rule.mainClock.advanceTimeBy(850)
+                edit.performTextReplacement("步道7")
+                text("步道0").assertDoesNotExist()
+                rule.onNode(hasText("步道7") and !hasSetTextAction()).performClick()
+                rule.waitUntil(10000) { rule.onAllNodesWithText("这里没有子文件夹").fetchSemanticsNodes().isNotEmpty() }
+                text("使用此文件夹").performClick()
+                edit.assertTextContains("每段路线标注海拔。")
+                text("保存").performClick()
+                rule.waitForIdle()
+                assertEquals(entries.last().path, group.workingDirectory)
+                assertTrue(entries.last().delete())
+                text(group.name).performClick()
+                text("工作目录").performScrollTo().performClick()
+                rule.waitUntil(10000) { rule.onAllNodesWithText("文件夹不可用，请重新选择。").fetchSemanticsNodes().isNotEmpty() }
+                text("使用此文件夹").assertIsNotEnabled()
+                text("恢复默认").performClick()
+                text("保存").performClick()
+                rule.waitForIdle()
+                assertEquals("", group.workingDirectory)
+                assertEquals("每段路线标注海拔。", group.instructions)
+            }
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun conflictKeepsEditsAndReloadIsExplicit() = show(UiStyle.HYPER, 1f) {
         val initial = group.instructions
         text("保存").assertIsNotEnabled()

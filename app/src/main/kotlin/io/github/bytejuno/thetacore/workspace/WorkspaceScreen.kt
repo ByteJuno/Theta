@@ -24,16 +24,21 @@ import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.*
 
 @Composable
-internal fun WorkspaceScreen(manager: WorkspaceManager, back: () -> Unit, settings: () -> Unit, terminal: () -> Unit) {
+internal fun WorkspaceScreen(manager: WorkspaceManager, back: () -> Unit, settings: () -> Unit, terminal: () -> Unit,
+    projectDirectory: String? = null) {
     val config by manager.config.collectAsState()
-    key(config.activeRootPath) {
-        val browser = remember { WorkspaceBrowser(config.activeRootDir) }
-        WorkspaceFiles(browser, back, settings, terminal)
+    key(projectDirectory, config.activeRootPath) {
+        val browser = remember {
+            if (projectDirectory == null) WorkspaceBrowser(config.activeRootDir)
+            else WorkspaceBrowser(java.io.File(projectDirectory), project = true)
+        }
+        WorkspaceFiles(browser, back, settings, terminal, projectDirectory)
     }
 }
 
 @Composable
-private fun WorkspaceFiles(browser: WorkspaceBrowser, back: () -> Unit, settings: () -> Unit, terminal: () -> Unit) {
+private fun WorkspaceFiles(browser: WorkspaceBrowser, back: () -> Unit, settings: () -> Unit, terminal: () -> Unit,
+    projectDirectory: String?) {
     val strings = uiStrings()
     val resolver = LocalContext.current.contentResolver
     val scope = rememberCoroutineScope()
@@ -84,7 +89,7 @@ private fun WorkspaceFiles(browser: WorkspaceBrowser, back: () -> Unit, settings
         if (path.isEmpty()) back() else path = path.substringBeforeLast('/', "")
     }
     val shown = remember(entries, query) { entries.orEmpty().filter { it.name.contains(query.trim(), true) } }
-    ToolsPage(strings.get(R.string.drawer_workspace), ::up, actions = {
+    ToolsPage(strings.get(if (projectDirectory == null) R.string.drawer_workspace else R.string.project_files), ::up, actions = {
         IconButton(enabled = !busy, onClick = { revision++; notice = null }) {
             Icon(painterResource(R.drawable.ic_chat_refresh), strings.get(R.string.mcp_refresh))
         }
@@ -116,7 +121,7 @@ private fun WorkspaceFiles(browser: WorkspaceBrowser, back: () -> Unit, settings
                     }
                 }
                 notice?.let { message -> item { SettingsHintText(message) } }
-                item { SettingsSectionTitle(path.ifEmpty { strings.get(R.string.files_root) }) }
+                item { SettingsSectionTitle(path.ifEmpty { projectDirectory ?: strings.get(R.string.files_root) }) }
                 if (path.isNotEmpty()) item {
                     SettingsCard { SettingsLink(strings.get(R.string.files_up), null, R.drawable.ic_settings_back, !busy, onClick = ::up) }
                 }

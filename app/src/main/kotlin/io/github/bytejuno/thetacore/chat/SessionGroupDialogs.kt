@@ -105,8 +105,8 @@ internal fun SessionGroupManager(groups: List<SessionGroup>, enabled: Boolean, a
     }
     if (!managing) return
     when {
-        project != null && actions.saveProjectInstructions != null ->
-            ProjectEditor(project, actions.saveProjectInstructions) { projectId = null }
+        project != null && actions.saveProject != null ->
+            ProjectEditor(project, actions.saveProject) { projectId = null }
         creating || editing != null -> GroupNameDialog(groups, editing, enabled,
             if (editing == null) R.string.session_group_create else R.string.session_group_rename,
             dismiss = { creating = false; editingId = null }) { name ->
@@ -145,9 +145,9 @@ internal fun SessionGroupManager(groups: List<SessionGroup>, enabled: Boolean, a
                     TextButton(onClick = { editingId = group.id }, enabled = enabled, modifier = Modifier.weight(1f)) {
                         Text(group.name, Modifier.fillMaxWidth(), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    if (actions.saveProjectInstructions != null) {
+                    if (actions.saveProject != null) {
                         IconButton(onClick = { projectId = group.id }, enabled = enabled) {
-                            val configured = group.instructions.isNotBlank()
+                            val configured = group.instructions.isNotBlank() || group.workingDirectory.isNotEmpty()
                             Icon(painterResource(R.drawable.ic_chat_edit),
                                 strings.get(if (configured) R.string.project_edit_named else R.string.project_add_named, group.name),
                                 tint = if (configured) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)

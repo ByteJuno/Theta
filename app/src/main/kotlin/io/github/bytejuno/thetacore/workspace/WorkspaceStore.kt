@@ -71,7 +71,8 @@ internal class WorkspaceManager(
             return dir
         }
 
-    val operations: WorkspaceFileOperations = WorkspaceFileOperations(rootDirProvider = ::rootDir)
+    val projects = ProjectDirectories()
+    val operations = WorkspaceFileOperations(rootDirProvider = ::rootDir, projects = projects)
 
     fun setCustomRoot(path: String?) {
         val clean = path?.trim()?.takeIf { it.isNotEmpty() }

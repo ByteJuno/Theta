@@ -269,8 +269,8 @@ internal fun ChatWelcome(access: ChatModelAccess, actions: ChatUiActions, compac
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 16.dp),
     ) {
-        if (project != null && actions.saveProjectInstructions != null) {
-            ProjectWelcome(project, compact, actions.saveProjectInstructions)
+        if (project != null && actions.saveProject != null) {
+            ProjectWelcome(project, compact, actions.openProjectFiles, actions.openProjectTerminal, actions.saveProject)
         } else {
             if (!compact) Image(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(48.dp))
             Text(strings.get(R.string.reading_welcome),

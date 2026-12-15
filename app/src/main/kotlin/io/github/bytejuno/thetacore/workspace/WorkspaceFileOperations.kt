@@ -1,6 +1,7 @@
 package io.github.bytejuno.thetacore.workspace
 
 import io.github.bytejuno.thetacore.sdk.WorkspaceBridge
+import io.github.bytejuno.thetacore.sdk.ToolEnv
 import io.github.bytejuno.thetacore.sdk.WorkspaceEditResult
 import io.github.bytejuno.thetacore.sdk.WorkspaceEntry
 import io.github.bytejuno.thetacore.sdk.WorkspaceGlobResult
@@ -45,7 +46,13 @@ private const val BINARY_SNIFF_BYTES = 8_192
 internal class WorkspaceFileOperations(
     private val rootDirProvider: () -> File,
     private val maxPageBytes: Int = WORKSPACE_MAX_PAGE_BYTES,
+    private val projects: ProjectDirectories? = null,
 ) : WorkspaceBridge {
+
+    fun forRun(env: ToolEnv): WorkspaceFileOperations {
+        val project = projects?.directory(env) ?: return this
+        return WorkspaceFileOperations({ project }, maxPageBytes)
+    }
 
     override val rootDir: File get() = rootDirProvider()
 

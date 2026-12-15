@@ -4,6 +4,8 @@ import io.github.bytejuno.thetacore.sdk.ToolEnv
 import io.github.bytejuno.thetacore.sdk.ToolRisk
 import java.io.File
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.async
+import kotlinx.coroutines.Dispatchers
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
@@ -30,6 +32,59 @@ class WorkspaceFileToolsTest {
         onProgress = { _, _ -> },
         onApproval = { _, _ -> true },
     )
+
+    @Test fun concurrentProjectsResolveEveryRelativeToolAgainstItsOwnFolder() = runBlocking {
+        val base = tempFolder.newFolder("shared").canonicalFile
+        val first = tempFolder.newFolder("first").canonicalFile
+        val second = tempFolder.newFolder("second").canonicalFile
+        val manager = WorkspaceManager(base, FileWorkspaceConfigStore(tempFolder.root.resolve("config.json")))
+        val tools = workspaceBuiltInTools(manager.operations).associateBy { it.id }
+        val other = ToolEnv("run-2", "session-2", "call-2", false, { _, _ -> })
+        suspend fun exercise(env: ToolEnv, folder: File, value: String) {
+            manager.projects.bind(env.sessionId, env.runId, folder.path)
+            val path = "src/README.md"
+            val file = buildJsonObject { put("path", path) }
+            val write = tools.getValue("fs_write").call(buildJsonObject {
+                put("path", path)
+                put("content", value)
+            }, env)
+            assertFalse(write.text, write.isError)
+            assertTrue(value in tools.getValue("fs_read").call(file, env).text)
+            val edit = tools.getValue("fs_edit").call(buildJsonObject {
+                put("path", path)
+                put("oldText", value)
+                put("newText", value.uppercase())
+            }, env)
+            assertFalse(edit.text, edit.isError)
+            assertEquals(value.uppercase(), File(folder, path).readText())
+            val list = tools.getValue("fs_list").call(buildJsonObject { put("recursive", true) }, env)
+            assertTrue("README.md" in list.text)
+            for ((id, pattern) in listOf("fs_glob" to "**/*.md", "fs_grep" to value.uppercase())) {
+                val result = tools.getValue(id).call(buildJsonObject { put("pattern", pattern) }, env)
+                assertEquals(1, result.structured?.jsonObject?.get("matches")?.jsonArray?.size)
+            }
+        }
+        val a = async(Dispatchers.IO) { exercise(testEnv, first, "alpha") }
+        val b = async(Dispatchers.IO) { exercise(other, second, "bravo") }
+        a.await()
+        b.await()
+        assertEquals(base, manager.operations.rootDir)
+        val unattended = ToolEnv(testEnv.runId, testEnv.sessionId, "silent", true, { _, _ -> })
+        assertEquals(base, manager.operations.forRun(unattended).rootDir)
+        val mixed = ToolEnv(other.runId, testEnv.sessionId, "mixed", false, { _, _ -> })
+        assertEquals(base, manager.operations.forRun(mixed).rootDir)
+        manager.projects.release(testEnv.sessionId, testEnv.runId)
+        assertEquals(base, manager.operations.forRun(testEnv).rootDir)
+        assertEquals(second, manager.operations.forRun(other).rootDir)
+        assertTrue(second.renameTo(tempFolder.root.resolve("moved")))
+        val result = tools.getValue("fs_write").call(buildJsonObject {
+            put("path", "lost.txt")
+            put("content", "wrong folder")
+        }, other)
+        assertTrue(result.isError)
+        assertFalse(second.exists())
+        assertFalse(base.resolve("lost.txt").exists())
+    }
 
     @Test
     fun readWriteEditListGlobGrepAndDirectAbsolutePathWork() = runBlocking {

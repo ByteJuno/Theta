@@ -9,6 +9,7 @@ import io.github.bytejuno.thetacore.sdk.ToolResult
 import io.github.bytejuno.thetacore.sdk.ToolRisk
 import io.github.bytejuno.thetacore.sdk.ToolSpec
 import io.github.bytejuno.thetacore.sdk.terminalExecRequest
+import io.github.bytejuno.thetacore.workspace.ProjectDirectories
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -33,10 +34,11 @@ internal data class LinuxHostEnvironment(
 internal fun terminalBuiltInTools(
     bridge: TerminalBridge,
     linuxManager: LinuxEnvironmentManager? = null,
+    projects: ProjectDirectories = ProjectDirectories(),
     hostEnvironmentProvider: () -> LinuxHostEnvironment = { LinuxHostEnvironment() },
 ): List<Tool> = listOf(
-    TerminalExecTool(bridge),
-    TerminalBgManageTool(bridge, linuxManager, hostEnvironmentProvider),
+    TerminalExecTool(bridge, projects),
+    TerminalBgManageTool(bridge, linuxManager, projects, hostEnvironmentProvider),
 )
 
 private fun parseTerminalMode(raw: String?): TerminalMode = when (raw?.trim()?.lowercase()) {
@@ -56,7 +58,7 @@ private fun parseEnvMap(obj: JsonObject?): Map<String, String> {
     }
 }
 
-private class TerminalExecTool(private val bridge: TerminalBridge) : Tool {
+private class TerminalExecTool(private val bridge: TerminalBridge, private val projects: ProjectDirectories) : Tool {
     override val id = "terminal_exec"
     override val spec = ToolSpec(
         name = "terminal_exec",
@@ -96,7 +98,7 @@ private class TerminalExecTool(private val bridge: TerminalBridge) : Tool {
                 this.workingDirectory = workingDir
                 this.environment = envMap
                 this.timeoutMs = timeoutMs
-            },
+            }.inProject(projects.directory(env)),
         )
         val text = buildString {
             append("mode=").append(res.mode.name.lowercase())
@@ -130,6 +132,7 @@ private class TerminalExecTool(private val bridge: TerminalBridge) : Tool {
 private class TerminalBgManageTool(
     private val bridge: TerminalBridge,
     private val linuxManager: LinuxEnvironmentManager?,
+    private val projects: ProjectDirectories,
     private val hostEnvironmentProvider: () -> LinuxHostEnvironment,
 ) : Tool {
     override val id = "terminal_bg_manage"
@@ -197,7 +200,7 @@ private class TerminalBgManageTool(
                         this.mode = mode
                         this.workingDirectory = workDir
                         this.environment = envMap
-                    },
+                    }.inProject(projects.directory(env)),
                     label = label,
                 )
                 val structured = buildJsonObject {

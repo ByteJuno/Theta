@@ -10,6 +10,9 @@ import io.github.bytejuno.thetacore.agent.transport.ModelTransport
 import io.github.bytejuno.thetacore.agent.transport.OkHttpModelTransport
 import io.github.bytejuno.thetacore.plugin.HostToolExecutionService
 import io.github.bytejuno.thetacore.provider.ProviderSettingsException
+import io.github.bytejuno.thetacore.workspace.ProjectDirectories
+import io.github.bytejuno.thetacore.workspace.requireProjectDirectory
+import java.io.File
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -60,6 +63,7 @@ internal class ChatSessionOwner(
     private val sessionConfiguration: (String) -> OpenAiRunSnapshot = { configuration() },
     private val onSessionDeleted: (String) -> Unit = {},
     private val onAssistantTurnCompleted: (suspend (String, List<Message>) -> Unit)? = null,
+    private val projectDirectories: ProjectDirectories = ProjectDirectories(),
 ) {
     init { require(attendedStepBudget == null || attendedStepBudget >= 0) }
 
@@ -232,10 +236,11 @@ internal class ChatSessionOwner(
         selectInternal(id, requireNotNull(tools!!.sessionStore).sessionPreviews())
     }
     fun moreSessions() = sessions.more()
-    suspend fun saveProjectInstructions(id: String, expected: String, raw: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun saveProject(expected: SessionGroup, raw: String, directory: String): Boolean = withContext(Dispatchers.IO) {
+        if (directory.isNotEmpty() && expected.workingDirectory != directory) requireProjectDirectory(File(directory))
         gate.withLock {
             val metadata = requireNotNull(tools?.sessionStore).sessionMetadata
-            val saved = metadata.updateInstructions(id, expected, raw)
+            val saved = metadata.updateProject(expected, raw, directory)
             sessions.reload()
             saved
         }
@@ -619,7 +624,7 @@ internal class ChatSessionOwner(
             val identity = RunIdentity(chain, sid, UUID.randomUUID().toString(), unattended = false)
             val definitions = (host.catalog.frozen(identity.runId) ?: host.catalog.freeze(identity.runId)).values.toList()
             val prompts = promptSnapshot()
-            val request = configuredRequest(snapshot, prompts, definitions, window, projectInstructions(sid))
+            val request = configuredRequest(snapshot, prompts, definitions, window, projectForSession(sid).guidance())
             val mediaReader = MediaContentReader { blob ->
                 io.github.bytejuno.thetacore.plugin.sharedBlobBytes(host, blob.id)
                     ?: host.sessionStore?.privateImages?.readUserImage(sid, blob.id)
@@ -960,6 +965,10 @@ internal class ChatSessionOwner(
         disk.append(disk.revision(), listOf(pending.assistant, results))
         disk.saveChatInterruption()
         host.finishChatRun(pending.identity.runId)
+        val metadata = host.sessionStore?.sessionMetadata
+        if (!metadata?.runDirectory(disk.sessionId, pending.identity.runId).isNullOrEmpty()) {
+            metadata?.forgetRunDirectory(disk.sessionId, pending.identity.runId)
+        }
     }
     private suspend fun approval(run: ChatSessionRun, request: ApprovalRequest): Decision? {
         gate.withLock { controls.awaitingDecision(run.sessionId) }
@@ -1018,8 +1027,13 @@ internal class ChatSessionOwner(
         check(disk.sessionId !in activeRuns)
         val running = requireNotNull(identity ?: pending?.identity)
         // Snapshot membership under the operation gate. Later moves only affect future turns.
-        val project = if (running.unattended || scheduled != null) "" else projectInstructions(disk.sessionId)
-        val run = ChatSessionRun(disk.sessionId, disk, running.runId, executionId, scheduled, project)
+        val interactive = !running.unattended && scheduled == null
+        val project = if (interactive && pending == null) projectForSession(disk.sessionId) else null
+        val directory = if (interactive && pending != null) {
+            tools?.sessionStore?.sessionMetadata?.runDirectory(disk.sessionId, running.runId).orEmpty()
+        } else project?.workingDirectory.orEmpty()
+        val run = ChatSessionRun(disk.sessionId, disk, running.runId, executionId, scheduled,
+            project.guidance(), directory)
         activeRuns[disk.sessionId] = run
         activePreviews[disk.sessionId] = run
         io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime.bindExecution(running.runId, executionId)
@@ -1112,6 +1126,7 @@ internal class ChatSessionOwner(
         // protects the history until queue hand-off below is complete.
         activeRuns.remove(run.sessionId)
         activePreviews.remove(run.sessionId)
+        if (run.projectDirectory.isNotEmpty()) projectDirectories.release(run.sessionId, run.runId)
         run.stream.close()
         if (isDisplayed) liveThoughtState.value = ""
         var sessionState = ChatState(loading = false, sessionId = run.sessionId,
@@ -1125,7 +1140,12 @@ internal class ChatSessionOwner(
             catch (error: Exception) { failed(error) }
             val host = tools
             try {
-                if (!run.history.hasPendingIntent()) requireNotNull(host).finishChatRun(run.runId)
+                if (!run.history.hasPendingIntent()) {
+                    requireNotNull(host).finishChatRun(run.runId)
+                    if (run.projectDirectory.isNotEmpty()) {
+                        host.sessionStore?.sessionMetadata?.forgetRunDirectory(run.sessionId, run.runId)
+                    }
+                }
             } catch (error: Exception) { failed(error) }
             // A host cleanup failure must not skip reading the committed answer/recovery.
             try {
@@ -1187,6 +1207,13 @@ internal class ChatSessionOwner(
     private suspend fun executeChat(run: ChatSessionRun, snapshot: OpenAiRunSnapshot?, pending: PendingHistoryStep?, identity: RunIdentity?,
         resumeId: String?, readmitId: String?, allowAutoSummary: Boolean = true): Int {
         val disk = run.history
+        if (run.projectDirectory.isNotEmpty()) {
+            if (pending == null) {
+                requireNotNull(tools?.sessionStore).sessionMetadata.rememberRunDirectory(
+                    run.sessionId, run.runId, run.projectDirectory)
+            }
+            projectDirectories.bind(run.sessionId, run.runId, run.projectDirectory)
+        }
         if (pending != null) {
             val calls = pending.assistant.parts.filterIsInstance<ContentPart.ToolCall>().map { part ->
                 object : CollectedCall {
@@ -1382,15 +1409,22 @@ internal class ChatSessionOwner(
             // Existing provider feedback handles missing/decryption failures on an attempted run.
             return false
         }
-        val project = if (checkpoint.nextIdentity?.unattended == true) "" else projectInstructions(disk.sessionId)
+        val project = if (checkpoint.nextIdentity?.unattended == true) "" else projectForSession(disk.sessionId).guidance()
         val request = configuredRequest(config, promptSnapshot(), checkpoint.catalog, disk.chatContextWindow(), project)
         val reader = MediaContentReader { blob -> tools?.let { io.github.bytejuno.thetacore.plugin.sharedBlobBytes(it, blob.id) ?: it.sessionStore?.privateImages?.readUserImage(disk.sessionId, blob.id) } }
         val target = targetWithMediaForRun?.invoke(config, reader) ?: targetForRun(config)
         return !disk.checkpointSettingsMatch(checkpoint.id, target.id, request, target.provider.contextConfigurationKey())
     }
 
-    private fun projectInstructions(sessionId: String): String =
-        tools?.sessionStore?.sessionMetadata?.groupForSession(sessionId)?.instructions.orEmpty()
+    private fun projectForSession(sessionId: String) = tools?.sessionStore?.sessionMetadata?.groupForSession(sessionId)
+
+    private fun SessionGroup?.guidance(): String {
+        if (this == null || workingDirectory.isEmpty()) return this?.instructions.orEmpty()
+        // Make a folder change visible to checkpoint matching without sending the device path.
+        val reference = UUID.nameUUIDFromBytes(workingDirectory.toByteArray())
+        val note = "File and terminal tools use the project folder ($reference) for relative paths."
+        return if (instructions.isEmpty()) note else instructions + "\n\n" + note
+    }
 
     private fun configuredRequest(config: OpenAiRunSnapshot, prompts: ChatPromptSnapshot,
         definitions: List<FrozenDefinition>, window: Long?, project: String): ChatRequest {

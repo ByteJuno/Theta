@@ -22,11 +22,17 @@ internal fun createSessionMetadataSchema(db: SQLiteConnection) {
         sort_order INTEGER NOT NULL DEFAULT 0,
         created_at INTEGER NOT NULL
     ) WITHOUT ROWID""")
-    val hasInstructions = db.prepare("PRAGMA table_info(session_groups)").use { q ->
-        while (q.step()) if (q.getText(1) == "instructions") return@use true
-        false
+    val groupColumns = db.prepare("PRAGMA table_info(session_groups)").use { q ->
+        buildSet { while (q.step()) add(q.getText(1)) }
     }
-    if (!hasInstructions) db.execute("ALTER TABLE session_groups ADD COLUMN instructions TEXT NOT NULL DEFAULT '' CHECK(length(instructions) <= 4000)")
+    if ("instructions" !in groupColumns) db.execute("ALTER TABLE session_groups ADD COLUMN instructions TEXT NOT NULL DEFAULT '' CHECK(length(instructions) <= 4000)")
+    if ("working_directory" !in groupColumns) db.execute("ALTER TABLE session_groups ADD COLUMN working_directory TEXT NOT NULL DEFAULT '' CHECK(length(working_directory) <= 4096)")
+    // One admitted run per session. Pending tool calls keep their original directory across restarts and moves.
+    db.execute("""CREATE TABLE IF NOT EXISTS session_project_runs (
+        session_id TEXT PRIMARY KEY NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
+        run_id TEXT NOT NULL,
+        directory TEXT NOT NULL CHECK(length(directory) BETWEEN 1 AND 4096)
+    ) WITHOUT ROWID""")
     if ("group_id" !in columns) db.execute("ALTER TABLE sessions ADD COLUMN group_id TEXT")
     db.execute("CREATE INDEX IF NOT EXISTS sessions_group_order ON sessions(group_id, pinned DESC, session_id DESC)")
 }
@@ -44,34 +50,75 @@ data class SessionListPage(val sessions: List<SessionPreview>, val cursor: Strin
 
 class SessionMetadataStore(private val database: AgentDatabase) {
     fun listGroups(): List<SessionGroup> = database.access {
-        database.connection.prepare("SELECT group_id, name, sort_order, created_at, instructions FROM session_groups ORDER BY sort_order, created_at, group_id").use { q ->
+        database.connection.prepare("SELECT group_id, name, sort_order, created_at, instructions, working_directory FROM session_groups ORDER BY sort_order, created_at, group_id").use { q ->
             buildList {
-                while (q.step()) add(SessionGroup(q.getText(0), q.getText(1), q.getLong(2).toInt(), q.getLong(3), q.getText(4)))
+                while (q.step()) add(q.readGroup())
             }
         }
     }
 
     /** Membership belongs to a durable session, independent of the drawer's current filter. */
     fun groupForSession(sessionId: String): SessionGroup? = database.access {
-        database.connection.prepare("""SELECT g.group_id,g.name,g.sort_order,g.created_at,g.instructions
+        database.connection.prepare("""SELECT g.group_id,g.name,g.sort_order,g.created_at,g.instructions,g.working_directory
             FROM sessions s JOIN session_groups g ON s.group_id=g.group_id WHERE s.session_id=?""").use { q ->
             q.bindText(1, sessionId)
-            if (!q.step()) null else SessionGroup(q.getText(0), q.getText(1), q.getLong(2).toInt(), q.getLong(3), q.getText(4))
+            if (q.step()) q.readGroup() else null
         }
     }
 
-    fun updateInstructions(id: String, expected: String, raw: String): Boolean = database.access {
+    private fun androidx.sqlite.SQLiteStatement.readGroup() =
+        SessionGroup(getText(0), getText(1), getLong(2).toInt(), getLong(3), getText(4), getText(5))
+
+    fun updateProject(expected: SessionGroup, raw: String, directory: String): Boolean = database.access {
         val value = normalizedProjectInstructions(raw)
-        val current = listGroups().firstOrNull { it.id == id } ?: return@access false
-        if (current.instructions != expected) return@access false
-        if (current.instructions != value) database.transaction {
-            database.connection.prepare("UPDATE session_groups SET instructions=? WHERE group_id=?").use {
+        validateProjectDirectory(directory)
+        val current = database.connection.prepare("""SELECT group_id, name, sort_order, created_at, instructions, working_directory
+            FROM session_groups WHERE group_id=?""").use { q ->
+            q.bindText(1, expected.id)
+            if (q.step()) q.readGroup() else return@access false
+        }
+        if (current.instructions != expected.instructions || current.workingDirectory != expected.workingDirectory) return@access false
+        if (current.instructions != value || current.workingDirectory != directory) database.transaction {
+            database.connection.prepare("UPDATE session_groups SET instructions=?, working_directory=? WHERE group_id=?").use {
                 it.bindText(1, value)
-                it.bindText(2, id)
+                it.bindText(2, directory)
+                it.bindText(3, expected.id)
                 it.step()
             }
         }
         true
+    }
+
+    fun rememberRunDirectory(sessionId: String, runId: String, directory: String) = database.access {
+        validateProjectDirectory(directory)
+        require(runId.isNotBlank() && directory.isNotEmpty())
+        requireSession(sessionId)
+        database.transaction {
+            database.connection.prepare("INSERT OR REPLACE INTO session_project_runs(session_id, run_id, directory) VALUES(?,?,?)").use {
+                it.bindText(1, sessionId)
+                it.bindText(2, runId)
+                it.bindText(3, directory)
+                it.step()
+            }
+        }
+        Unit
+    }
+
+    fun runDirectory(sessionId: String, runId: String): String = database.access {
+        database.connection.prepare("SELECT directory FROM session_project_runs WHERE session_id=? AND run_id=?").use {
+            it.bindText(1, sessionId)
+            it.bindText(2, runId)
+            if (it.step()) it.getText(0) else ""
+        }
+    }
+
+    fun forgetRunDirectory(sessionId: String, runId: String) = database.transaction {
+        database.connection.prepare("DELETE FROM session_project_runs WHERE session_id=? AND run_id=?").use {
+            it.bindText(1, sessionId)
+            it.bindText(2, runId)
+            it.step()
+        }
+        Unit
     }
 
     fun createGroup(name: String): SessionGroup = createGroup(name, null)

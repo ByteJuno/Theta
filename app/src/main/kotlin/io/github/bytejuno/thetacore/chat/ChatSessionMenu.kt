@@ -36,9 +36,13 @@ internal fun ChatSessionMenu(entry: SessionPreview, enabled: Boolean, actions: C
             Icon(painterResource(R.drawable.ic_session_more), strings.get(R.string.session_more))
         }
         ThetaDropdownMenu(expanded && enabled, { expanded = false }) {
-            if (project != null && actions.saveProjectInstructions != null) {
-                DropdownMenuItem(text = { Text(strings.get(R.string.project_instructions)) },
+            if (project != null && actions.saveProject != null) {
+                DropdownMenuItem(text = { Text(strings.get(R.string.project_settings)) },
                     onClick = { expanded = false; editingProject = true })
+                if (project.workingDirectory.isNotEmpty() && actions.openProjectFiles != null) {
+                    DropdownMenuItem(text = { Text(strings.get(R.string.project_files)) },
+                        onClick = { expanded = false; actions.openProjectFiles(project) })
+                }
             }
             DropdownMenuItem(text = { Text(strings.get(R.string.session_group_move)) }, onClick = { expanded = false; moving = true })
             if (selectMultiple != null) DropdownMenuItem(text = { Text(strings.get(R.string.drawer_select_multiple)) },
@@ -54,8 +58,8 @@ internal fun ChatSessionMenu(entry: SessionPreview, enabled: Boolean, actions: C
         actions.renameSession(entry.sessionId, title); renaming = false
     }
     if (moving) SessionGroupMove(listOf(entry), groups, enabled, actions) { moving = false }
-    if (editingProject && project != null && actions.saveProjectInstructions != null) {
-        ProjectEditor(project, actions.saveProjectInstructions) { editingProject = false }
+    if (editingProject && project != null && actions.saveProject != null) {
+        ProjectEditor(project, actions.saveProject) { editingProject = false }
     }
 }
 

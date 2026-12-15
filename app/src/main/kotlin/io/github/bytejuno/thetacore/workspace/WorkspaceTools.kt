@@ -53,7 +53,7 @@ private class FsReadTool(private val ops: WorkspaceFileOperations) : Tool {
             ?: return@runWorkspaceTool ToolResult("Missing required 'path' argument", isError = true, effect = ToolEffect.NONE)
         val offset = args["offset"]?.jsonPrimitive?.intOrNull ?: 1
         val limit = args["limit"]?.jsonPrimitive?.intOrNull ?: WORKSPACE_DEFAULT_READ_LIMIT
-        val res = ops.readFile(path, offsetLine = offset, limitLines = limit)
+        val res = ops.forRun(env).readFile(path, offsetLine = offset, limitLines = limit)
         val numbered = if (res.content.isEmpty()) {
             ""
         } else {
@@ -115,7 +115,7 @@ private class FsWriteTool(private val ops: WorkspaceFileOperations) : Tool {
             ?: return@runWorkspaceTool ToolResult("Missing required 'content' argument", isError = true, effect = ToolEffect.NONE)
         val append = args["append"]?.jsonPrimitive?.booleanOrNull ?: false
         val createDirs = args["createDirs"]?.jsonPrimitive?.booleanOrNull ?: true
-        val res = ops.writeFile(path, content, append = append, createDirs = createDirs)
+        val res = ops.forRun(env).writeFile(path, content, append = append, createDirs = createDirs)
         val structured = buildJsonObject {
             put("path", res.path)
             put("bytesWritten", res.bytesWritten)
@@ -160,7 +160,7 @@ private class FsEditTool(private val ops: WorkspaceFileOperations) : Tool {
         val newText = args["newText"]?.jsonPrimitive?.contentOrNull
             ?: return@runWorkspaceTool ToolResult("Missing required 'newText' argument", isError = true, effect = ToolEffect.NONE)
         val replaceAll = args["replaceAll"]?.jsonPrimitive?.booleanOrNull ?: false
-        val res = ops.editFile(path, oldText, newText, replaceAll = replaceAll)
+        val res = ops.forRun(env).editFile(path, oldText, newText, replaceAll = replaceAll)
         val structured = buildJsonObject {
             put("path", res.path)
             put("replacements", res.replacements)
@@ -194,7 +194,7 @@ private class FsListTool(private val ops: WorkspaceFileOperations) : Tool {
         val path = args["path"]?.jsonPrimitive?.contentOrNull
         val recursive = args["recursive"]?.jsonPrimitive?.booleanOrNull ?: false
         val maxEntries = args["maxEntries"]?.jsonPrimitive?.intOrNull ?: 200
-        val res = ops.listDir(path = path, recursive = recursive, maxEntries = maxEntries)
+        val res = ops.forRun(env).listDir(path = path, recursive = recursive, maxEntries = maxEntries)
         val text = buildString {
             append("Directory: ${res.directory} (${res.entries.size} entries")
             if (res.truncated) append(", truncated=true")
@@ -251,7 +251,7 @@ private class FsGlobTool(private val ops: WorkspaceFileOperations) : Tool {
             ?: return@runWorkspaceTool ToolResult("Missing required 'pattern' argument", isError = true, effect = ToolEffect.NONE)
         val rootPath = args["path"]?.jsonPrimitive?.contentOrNull
         val maxResults = args["maxResults"]?.jsonPrimitive?.intOrNull ?: 200
-        val res = ops.glob(pattern = pattern, rootPath = rootPath, maxResults = maxResults)
+        val res = ops.forRun(env).glob(pattern = pattern, rootPath = rootPath, maxResults = maxResults)
         val text = buildString {
             append("Glob '${res.pattern}' in ${res.root}: ${res.matches.size} match(es)")
             if (res.truncated) append(" (truncated)")
@@ -299,7 +299,7 @@ private class FsGrepTool(private val ops: WorkspaceFileOperations) : Tool {
         val ignoreCase = args["ignoreCase"]?.jsonPrimitive?.booleanOrNull ?: false
         val glob = args["glob"]?.jsonPrimitive?.contentOrNull
         val maxMatches = args["maxMatches"]?.jsonPrimitive?.intOrNull ?: 200
-        val res = ops.grep(
+        val res = ops.forRun(env).grep(
             pattern = pattern,
             path = path,
             isRegex = isRegex,

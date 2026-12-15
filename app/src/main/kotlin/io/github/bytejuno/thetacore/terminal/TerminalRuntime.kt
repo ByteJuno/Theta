@@ -88,7 +88,7 @@ internal class TerminalRuntime(context: Context) {
         shizukuExecutor = AndroidShizukuCommandExecutor(app),
     )
 
-    fun tools(): List<Tool> = terminalBuiltInTools(executor, linuxEnvironment) {
+    fun tools(): List<Tool> = terminalBuiltInTools(executor, linuxEnvironment, WorkspaceManager.get(app).projects) {
         LinuxHostEnvironment(
             supportedAbis = Build.SUPPORTED_ABIS?.toList().orEmpty(),
             rootReady = RootRuntime.rootReady,

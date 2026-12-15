@@ -15,6 +15,8 @@ class SessionMetadataStoreTest {
             for (id in listOf("a", "b")) SqliteRunHistory.create(db, id).close()
             val group = SessionMetadataStore(db).createGroup("Project", "a")
             db.transaction {
+                db.connection.execute("DROP TABLE session_project_runs")
+                db.connection.execute("ALTER TABLE session_groups DROP COLUMN working_directory")
                 db.connection.execute("ALTER TABLE session_groups DROP COLUMN instructions")
                 db.connection.execute("PRAGMA user_version=16")
             }
@@ -24,9 +26,9 @@ class SessionMetadataStoreTest {
             val store = SessionMetadataStore(db)
             assertEquals(group, store.groupForSession("a"))
             assertNull(store.groupForSession("b"))
-            assertTrue(store.updateInstructions(group.id, "", "  Use SI units.\r\nKeep tables. "))
-            assertFalse(store.updateInstructions(group.id, "", "stale"))
-            assertFailsWith<IllegalArgumentException> { store.updateInstructions(group.id, "", "x\u0000y") }
+            assertTrue(store.updateProject(group, "  Use SI units.\r\nKeep tables. ", ""))
+            assertFalse(store.updateProject(group, "stale", ""))
+            assertFailsWith<IllegalArgumentException> { store.updateProject(group, "x\u0000y", "") }
             assertFailsWith<IllegalArgumentException> { normalizedProjectInstructions("🌏".repeat(4001)) }
             assertEquals("🌏".repeat(4000), normalizedProjectInstructions("🌏".repeat(4000)))
             store.assignGroupToSessions(setOf("a", "b"), group.id)
@@ -39,11 +41,52 @@ class SessionMetadataStoreTest {
             assertEquals(updated, store.groupForSession("b"))
             store.assignGroup("a", null)
             assertNull(store.groupForSession("a"))
-            assertTrue(store.updateInstructions(group.id, updated.instructions, ""))
+            assertTrue(store.updateProject(updated, "", ""))
             assertEquals("", store.groupForSession("b")?.instructions)
             store.deleteGroup(group.id)
             assertNull(store.groupForSession("b"))
-            assertFalse(store.updateInstructions(group.id, "", "stale"))
+            assertFalse(store.updateProject(group, "stale", ""))
+        }
+    }
+
+    @Test fun version17WorkspaceAndPendingDirectorySurviveMovesAndReopen() {
+        val file = file()
+        val directory = file.resolveSibling("original").toAbsolutePath().toString()
+        val other = file.resolveSibling("different").toAbsolutePath().toString()
+        AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            SqliteRunHistory.create(db, "chat").close()
+            val store = SessionMetadataStore(db)
+            val group = store.createGroup("group", "chat")
+            assertTrue(store.updateProject(group, "brief", ""))
+            db.transaction {
+                db.connection.execute("DROP TABLE session_project_runs")
+                db.connection.execute("ALTER TABLE session_groups DROP COLUMN working_directory")
+                db.connection.execute("PRAGMA user_version=17")
+            }
+        }
+        AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            val store = SessionMetadataStore(db)
+            val before = requireNotNull(store.groupForSession("chat"))
+            assertEquals("brief", before.instructions)
+            assertEquals("", before.workingDirectory)
+            assertFailsWith<IllegalArgumentException> { store.updateProject(before, "", "../relative") }
+            assertTrue(store.updateProject(before, before.instructions, directory))
+            assertFalse(store.updateProject(before, "stale", other))
+            store.rememberRunDirectory("chat", "run", directory)
+            store.createGroup("moved", "chat")
+            assertEquals(directory, store.listGroups().single { it.id == before.id }.workingDirectory)
+            store.deleteGroup(before.id)
+        }
+        AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            val store = SessionMetadataStore(db)
+            assertEquals(directory, store.runDirectory("chat", "run"))
+            assertEquals("", store.runDirectory("chat", "other"))
+            assertEquals("", store.runDirectory("other", "run"))
+            store.rememberRunDirectory("chat", "new", other)
+            store.forgetRunDirectory("chat", "run")
+            assertEquals(other, store.runDirectory("chat", "new"))
+            store.forgetRunDirectory("chat", "new")
+            assertEquals("", store.runDirectory("chat", "new"))
         }
     }
 

@@ -4,8 +4,17 @@ import io.github.bytejuno.thetacore.agent.run.HistoryCodec
 
 const val SESSION_GROUP_LIMIT = 50
 const val PROJECT_INSTRUCTIONS_LIMIT = 4000
-data class SessionGroup(val id: String, val name: String, val sortOrder: Int, val createdAt: Long,
-    val instructions: String = "")
+data class SessionGroup(
+    val id: String, val name: String, val sortOrder: Int, val createdAt: Long,
+    val instructions: String = "",
+    val workingDirectory: String = "",
+)
+
+internal fun validateProjectDirectory(path: String) {
+    require(path.length <= 4096 && path.none { it.isISOControl() })
+    HistoryCodec.requireUtf8(path)
+    require(path.isEmpty() || java.io.File(path).isAbsolute)
+}
 
 fun normalizedProjectInstructions(raw: String): String {
     val value = raw.replace("\r\n", "\n").replace('\r', '\n').trim()

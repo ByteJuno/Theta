@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -25,10 +26,13 @@ import io.github.bytejuno.thetacore.sdk.*
 import io.github.bytejuno.thetacore.settings.*
 import io.github.bytejuno.thetacore.ui.theme.*
 import io.github.bytejuno.thetacore.uiStrings
+import io.github.bytejuno.thetacore.workspace.WorkspaceManager
+import java.io.File
 import kotlinx.coroutines.*
 
 @Composable
-internal fun TerminalScreen(executor: TerminalBridge, back: () -> Unit, settings: () -> Unit) {
+internal fun TerminalScreen(executor: TerminalBridge, back: () -> Unit, settings: () -> Unit,
+    projectDirectory: String? = null) {
     val strings = uiStrings()
     val scope = rememberCoroutineScope()
     val owner = LocalLifecycleOwner.current
@@ -39,6 +43,17 @@ internal fun TerminalScreen(executor: TerminalBridge, back: () -> Unit, settings
     var refresh by remember { mutableIntStateOf(0) }
     var command by remember { mutableStateOf("") }
     var linux by rememberSaveable { mutableStateOf(false) }
+    val project = remember(projectDirectory) { projectDirectory?.let(::File) }
+    val canUseLinux = if (project == null) true else {
+        val context = LocalContext.current
+        val config by remember(context) { WorkspaceManager.get(context) }.config.collectAsState()
+        val mapped by produceState(false, project, config.activeRootPath) {
+            value = withContext(Dispatchers.IO) {
+                runCatching { project.toPath().startsWith(config.activeRootDir.canonicalFile.toPath()) }.getOrDefault(false)
+            }
+        }
+        mapped
+    }
     var sessions by remember { mutableStateOf<List<TerminalSessionInfo>?>(null) }
     var output by remember(selected) { mutableStateOf<TerminalOutputChunk?>(null) }
     val session = sessions?.firstOrNull { it.sessionId == selected }
@@ -94,19 +109,23 @@ internal fun TerminalScreen(executor: TerminalBridge, back: () -> Unit, settings
                 item {
                     SettingsCard {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (projectDirectory != null) SettingsHintText(projectDirectory)
                             ThetaTextField(command, { command = it.take(8192) }, Modifier.fillMaxWidth(), enabled = !busy,
                                 placeholder = { Text(strings.get(R.string.console_command)) }, maxLines = 5)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 FilterChip(!linux, { linux = false }, { Text(strings.get(R.string.console_shell)) }, enabled = !busy)
-                                FilterChip(linux, { linux = true }, { Text(strings.get(R.string.console_linux)) }, enabled = !busy)
+                                FilterChip(linux, { linux = true }, { Text(strings.get(R.string.console_linux)) }, enabled = !busy && canUseLinux)
                             }
-                            ThetaPrimaryButton(enabled = !busy && command.isNotBlank(), modifier = Modifier.fillMaxWidth(),
+                            if (!canUseLinux) SettingsHintText(strings.get(R.string.project_linux_workspace))
+                            ThetaPrimaryButton(enabled = !busy && command.isNotBlank() && (!linux || canUseLinux), modifier = Modifier.fillMaxWidth(),
                                 onClick = {
                                     val task = command
                                     val mode = if (linux) TerminalMode.LINUX else TerminalMode.SHELL
                                     perform {
-                                        val created = executor.startSession(terminalExecRequest(task) { this.mode = mode })
+                                        val created = withContext(Dispatchers.IO) {
+                                            executor.startSession(terminalExecRequest(task) { this.mode = mode }.inProject(project))
+                                        }
                                         selected = created.sessionId
                                         command = ""
                                     }

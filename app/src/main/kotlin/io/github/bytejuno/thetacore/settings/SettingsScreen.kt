@@ -22,7 +22,7 @@ import io.github.bytejuno.thetacore.chat.*
 @Composable
 internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestination,
     navigate: (SettingsDestination) -> Unit, back: () -> Unit, personaEnabled: Boolean, onPlugins: (() -> Unit)? = null,
-    galleryActions: GalleryActions? = null) {
+    galleryActions: GalleryActions? = null, projectDirectory: String? = null) {
     val strings = uiStrings()
     when (destination) {
         SettingsDestination.HOME -> {
@@ -55,11 +55,13 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
         SettingsDestination.HOST_CAPABILITIES -> HostCapabilitiesScreen(host, back)
         SettingsDestination.WORKSPACE -> io.github.bytejuno.thetacore.workspace.WorkspaceScreen(
             io.github.bytejuno.thetacore.workspace.WorkspaceManager.get(host), back,
+            projectDirectory = projectDirectory,
             settings = { navigate(SettingsDestination.HOST_CAPABILITIES) },
             terminal = { navigate(SettingsDestination.TERMINAL) },
         )
         SettingsDestination.TERMINAL -> io.github.bytejuno.thetacore.terminal.TerminalScreen(
             io.github.bytejuno.thetacore.terminal.TerminalRuntime.get(host).executor, back,
+            projectDirectory = projectDirectory,
             settings = { navigate(SettingsDestination.HOST_CAPABILITIES) },
         )
         SettingsDestination.GALLERY -> GeneratedImageGalleryScreen(remember(host) { GeneratedImages(host::hostTools) },

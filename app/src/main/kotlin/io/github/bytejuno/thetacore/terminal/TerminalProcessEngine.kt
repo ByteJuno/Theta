@@ -14,6 +14,7 @@ import io.github.bytejuno.thetacore.screen.virtualdisplay.ShizukuAccess
 import io.github.bytejuno.thetacore.sdk.LinuxEnvironmentInfo
 import io.github.bytejuno.thetacore.sdk.TerminalBridge
 import io.github.bytejuno.thetacore.sdk.TerminalExecRequest
+import io.github.bytejuno.thetacore.workspace.requireProjectDirectory
 import io.github.bytejuno.thetacore.sdk.TerminalExecResult
 import io.github.bytejuno.thetacore.sdk.TerminalMode
 import io.github.bytejuno.thetacore.sdk.TerminalOutputChunk
@@ -552,7 +553,12 @@ internal class HostTerminalExecutor(
         val containerDir = if (requestedPath.startsWith(workspacePath)) {
             val relative = workspacePath.relativize(requestedPath).toString().replace(File.separatorChar, '/')
             if (relative.isEmpty()) "/workspace" else "/workspace/$relative"
-        } else "/workspace"
+        } else {
+            require(request !is ProjectTerminalRequest) {
+                "Linux cannot access this project folder. Choose a folder inside the shared workspace or use the local shell."
+            }
+            "/workspace"
+        }
         val environment = linuxManager.buildEnvironmentOverrides() + request.environment
         require(environment.keys.all { ENV_KEY_PATTERN.matches(it) }) { "Invalid Linux environment variable name" }
         val envArgs = environment.map { (key, value) -> shellSingleQuote("$key=$value") }.joinToString(" ")
@@ -855,4 +861,15 @@ internal class HostTerminalExecutor(
     private companion object {
         val ENV_KEY_PATTERN = Regex("[A-Za-z_][A-Za-z0-9_]*")
     }
+}
+
+/** Only project launches require an exact Linux mapping. Keep the regular bridge defaults for other requests. */
+internal fun TerminalExecRequest.inProject(directory: File?): TerminalExecRequest =
+    if (directory == null) this else ProjectTerminalRequest(this, requireProjectDirectory(directory))
+
+private class ProjectTerminalRequest(request: TerminalExecRequest, directory: File) : TerminalExecRequest by request {
+    override val workingDirectory = request.workingDirectory?.trim()?.takeIf { it.isNotEmpty() }?.let {
+        val target = File(it)
+        if (target.isAbsolute) target.path else File(directory, it).path
+    } ?: directory.path
 }

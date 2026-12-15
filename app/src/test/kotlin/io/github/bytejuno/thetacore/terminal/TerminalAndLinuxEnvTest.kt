@@ -92,6 +92,38 @@ class TerminalAndLinuxEnvTest {
         }
     }
 
+    @Test fun projectFolderAppliesToForegroundAndBackgroundSessions() = runBlocking {
+        val workspace = tempFolder.newFolder("workspace").canonicalFile
+        val folder = File(workspace, "project one").apply { mkdir() }
+        val nested = File(folder, "sub").apply { mkdir() }
+        val projects = io.github.bytejuno.thetacore.workspace.ProjectDirectories()
+        projects.bind(testEnv.sessionId, testEnv.runId, folder.path)
+        val workingDirs = mutableListOf<File>()
+        val executor = HostTerminalExecutor({ workspace }, LocalShellBackend { spec ->
+            workingDirs.add(spec.workingDirectory)
+            FakeManagedProcess()
+        }, LinuxEnvironmentManager(tempFolder.newFolder("linux")))
+        val tools = terminalBuiltInTools(executor, projects = projects).associateBy { it.id }
+        val exec = tools.getValue("terminal_exec")
+        val command = buildJsonObject { put("command", "pwd") }
+        assertFalse(exec.call(command, testEnv).isError)
+        val background = tools.getValue("terminal_bg_manage").call(buildJsonObject {
+            put("action", "start")
+            put("command", "pwd")
+            put("workingDirectory", "sub")
+        }, testEnv)
+        assertFalse(background.text, background.isError)
+        assertFalse(exec.call(buildJsonObject {
+            put("command", "pwd")
+            put("workingDirectory", workspace.path)
+        }, testEnv).isError)
+        projects.release(testEnv.sessionId, testEnv.runId)
+        assertFalse(exec.call(command, testEnv).isError)
+        assertEquals(listOf(folder, nested, workspace, workspace), workingDirs)
+        executor.stopAllSessions()
+        Unit
+    }
+
     @Test
     fun foregroundExecCollectsOutputAndCleansUpOnTimeoutAndCancel() = runBlocking {
         val workDir = tempFolder.newFolder("ws")
@@ -645,6 +677,11 @@ class TerminalAndLinuxEnvTest {
             val outside = executor.exec(terminalExecRequest("pwd") { mode = TerminalMode.LINUX; workingDirectory = tempFolder.root.absolutePath })
             assertTrue(outside.isSuccess)
             assertFalse(specs.last().command.contains("/workspace/.."))
+            val launches = specs.size
+            val unmapped = terminalExecRequest("pwd") { mode = TerminalMode.LINUX }.inProject(tempFolder.root.canonicalFile)
+            assertFalse(executor.exec(unmapped).isSuccess)
+            assertThrows(IllegalArgumentException::class.java) { runBlocking { executor.startSession(unmapped) } }
+            assertEquals(launches, specs.size)
             manager.remove()
         }
     }

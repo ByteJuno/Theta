@@ -20,13 +20,13 @@ internal const val FILE_PREVIEW_BYTES = 16 * 1024
 internal data class BrowserEntry(val path: String, val name: String, val folder: Boolean, val size: Long)
 internal data class FilePreview(val text: String?, val truncated: Boolean)
 
-internal class WorkspaceBrowser(private val root: File) {
+internal class WorkspaceBrowser(private val root: File, private val project: Boolean = false) {
     private fun validName(name: String) = name.isNotBlank() && name != "." && name != ".." &&
         name.none { it == '/' || it == '\\' || it.isISOControl() }
 
     private fun resolve(relative: String): File {
-        var target = root.canonicalFile
-        check(target.isDirectory || target.mkdirs() || target.isDirectory)
+        var target = if (project) requireProjectDirectory(root) else root.canonicalFile
+        if (!project) check(target.isDirectory || target.mkdirs() || target.isDirectory)
         if (relative.isEmpty()) return target
         for (part in relative.split('/')) {
             require(validName(part))
