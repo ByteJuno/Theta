@@ -24,6 +24,7 @@ internal class McpManager(private val store: McpConnectionStore, private val sco
     private val mutex = Mutex()
     private val exchanging = mutableMapOf<String, String>()
     private val states = MutableStateFlow<List<McpConnectionView>>(emptyList())
+    val calls = McpCalls()
     val connections: StateFlow<List<McpConnectionView>> = states.asStateFlow()
     private val errors = MutableStateFlow(false)
     val loadFailed: StateFlow<Boolean> = errors.asStateFlow()
@@ -37,7 +38,7 @@ internal class McpManager(private val store: McpConnectionStore, private val sco
     internal fun exportSecrets(): List<String> = store.read().flatMap {
         listOfNotNull(it.token, it.grant?.access, it.grant?.refresh, it.login?.verifier)
     }
-    private class Binding(val connection: McpConnection) {
+    private class Binding(val connection: McpConnection, val source: McpCallSource) {
         val version = connection.revision
         val requests = McpRequestScope()
         lateinit var tokens: McpTokenSource
@@ -84,6 +85,7 @@ internal class McpManager(private val store: McpConnectionStore, private val sco
             credentials { store.save(value) }
             grantRefreshes.remove(value.id)
             stopLocked(value.id)
+            if (old != null && old.url != value.url) calls.disconnect(value.id, forget = true)
             states.value = (states.value.filterNot { it.id == value.id } + view(value, if (enabled) "refreshing" else "disabled"))
             if (enabled) startLocked(value)
         } }
@@ -94,6 +96,7 @@ internal class McpManager(private val store: McpConnectionStore, private val sco
             credentials { store.replaceUnreadable(value) }
             grantRefreshes.clear()
             bindings.keys.toList().forEach(::stopLocked)
+            calls.clear()
             states.value = listOf(view(value, "disabled"))
             errors.value = false; recovery.value = false
         } }
@@ -112,6 +115,7 @@ internal class McpManager(private val store: McpConnectionStore, private val sco
     suspend fun delete(id: String) = withContext(Dispatchers.IO) { mutex.withLock {
         stopLocked(id); update(id, "disabled", 0)
         credentials { store.delete(id) }
+        calls.disconnect(id, forget = true)
         grantRefreshes.remove(id)
         states.value = states.value.filterNot { it.id == id }
     } }
@@ -183,6 +187,7 @@ internal class McpManager(private val store: McpConnectionStore, private val sco
         credentials { store.save(record) }
         grantRefreshes.remove(record.id)
         stopLocked(record.id)
+        if (states.value.any { it.id == record.id && it.url != record.url }) calls.disconnect(record.id, forget = true)
         states.value = states.value.filterNot { it.id == record.id } + view(record, if (record.enabled) "refreshing" else "disabled")
         if (record.enabled) startLocked(record)
     }
@@ -203,7 +208,7 @@ internal class McpManager(private val store: McpConnectionStore, private val sco
     private fun startLocked(connection: McpConnection) {
         if (connection.oauthClient != null && connection.grant == null) return
         if (!admissionAllowedLocked() || catalog == null) return
-        val b = Binding(connection)
+        val b = Binding(connection, calls.connect(connection.id))
         if (connection.oauthClient != null) b.tokens = tokens(b)
         b.client = client(b)
         bindings[connection.id] = b
@@ -255,6 +260,7 @@ internal class McpManager(private val store: McpConnectionStore, private val sco
         }
     }
     private fun stopLocked(id: String) {
+        calls.disconnect(id)
         val stop = {
             catalog?.revokeMcp(id)
             bindings.remove(id)?.let {
@@ -304,7 +310,7 @@ internal class McpManager(private val store: McpConnectionStore, private val sco
                     if (!admissionAllowedLocked() || bindings[b.connection.id] !== b || b.client !== refreshClient) return@withLock
                     val installed = target.gate.withGate {
                         if (b.invalidations.get() != epoch) return@withGate false
-                        target.replaceMcp(b.connection.id, b.version, directory.tools.map { McpTool(refreshClient, it) })
+                        target.replaceMcp(b.connection.id, b.version, directory.tools.map { McpTool(refreshClient, it, b.source) })
                         target.gate.setFreshness("mcp/${b.connection.id}", target.mcpKeys(b.connection.id), directory.ttlMs) {
                             scope.launch { mutex.withLock { if (bindings[b.connection.id] === b) requestRefreshLocked(b) } }
                         }

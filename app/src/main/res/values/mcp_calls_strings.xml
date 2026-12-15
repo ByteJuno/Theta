@@ -1,0 +1,25 @@
+<resources>
+    <string name="mcp_calls_title">Tool calls</string>
+    <string name="mcp_calls_entry">Review outgoing and incoming calls</string>
+    <string name="mcp_calls_hint">Calls from the past 24 hours stay in memory, up to %1$d. Arguments and responses are excluded.</string>
+    <string name="mcp_calls_query">Search tools or connections</string>
+    <string name="mcp_calls_clear">Clear history</string>
+    <string name="mcp_calls_confirm">Clear all tool calls?</string>
+    <string name="mcp_calls_detail">Includes hidden calls. Running tasks will continue.</string>
+    <string name="mcp_calls_all">All</string>
+    <string name="mcp_calls_host">Incoming</string>
+    <string name="mcp_calls_client">Outgoing</string>
+    <string name="mcp_calls_issues">Issues</string>
+    <string name="mcp_calls_outgoing">Outgoing · %1$s</string>
+    <string name="mcp_calls_unknown_tool">Unknown tool</string>
+    <string name="mcp_calls_other">External service</string>
+    <string name="mcp_calls_none">No tool calls yet</string>
+    <string name="mcp_calls_miss">No matching calls</string>
+    <string name="mcp_calls_ok">Success</string>
+    <string name="mcp_calls_failed">Tool error</string>
+    <string name="mcp_calls_running">Running</string>
+    <string name="mcp_calls_cancelled">Cancelled</string>
+    <string name="mcp_calls_unknown">Unknown result</string>
+    <string name="mcp_calls_elapsed">%1$s · %2$d ms</string>
+    <string name="mcp_calls_counts">Calls %1$d · Issues %2$d</string>
+</resources>

@@ -460,7 +460,7 @@
     <string name="chat_provider_template_models">Preset models (tap to select, or edit / fetch below)</string>
     <string name="chat_provider_target_host">Confirm target host before saving: %1$s</string>
     <string name="mcp_title">MCP connections</string>
-    <string name="mcp_notice">Connect external tools. Each tool uses the normal approval and result ledger. Review the destination before enabling.</string>
+    <string name="mcp_notice">When a connection is enabled, its tools are available in chat.</string>
     <string name="mcp_error">Could not load or save MCP settings. Check the address and credentials, then retry. Existing records are preserved.</string>
     <string name="mcp_retry">Retry</string>
     <string name="mcp_empty">No MCP connections yet. Add one or import a data package preset.</string>

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -45,6 +46,7 @@ internal fun RemoteControlSettingsScreen(host: ThetaApplication, back: () -> Uni
     RemoteControlSettingsContent(
         state = uiState,
         copiedNotice = copiedNotice,
+        historyPage = { close -> io.github.bytejuno.thetacore.mcp.McpCallHistory(host.mcp, true, close) },
         back = back,
         onUpdate = { transform ->
             copiedNotice = false
@@ -65,6 +67,7 @@ internal fun RemoteControlSettingsContent(
     back: () -> Unit,
     onUpdate: ((RemoteControlConfig) -> RemoteControlConfig) -> Unit,
     onCopyMcpUrl: (String) -> Unit,
+    historyPage: (@Composable (() -> Unit) -> Unit)? = null,
 ) {
     val strings = uiStrings()
     val tokens = LocalThetaThemeTokens.current
@@ -75,11 +78,22 @@ internal fun RemoteControlSettingsContent(
     var portText by remember(cfg.port) { mutableStateOf(cfg.port.toString()) }
     var tokenText by remember(cfg.bearerToken) { mutableStateOf(cfg.bearerToken) }
     var passphraseText by remember(cfg.intentPassphrase) { mutableStateOf(cfg.intentPassphrase) }
+    var history by remember { mutableStateOf(false) }
+    if (history && historyPage != null) {
+        historyPage { history = false }
+        return
+    }
 
     val parsedPort = portText.trim().toIntOrNull()
     val portInvalid = parsedPort == null || parsedPort !in 1024..65535
 
-    SettingsPage(strings.get(R.string.remote_ctrl_title), back) {
+    SettingsPage(strings.get(R.string.remote_ctrl_title), back, headerAction = {
+        if (historyPage != null) TextButton(onClick = {
+            tokenVisible = false
+            passphraseVisible = false
+            history = true
+        }) { Text(strings.get(R.string.mcp_calls_title)) }
+    }) {
         if (state.recoverySuspended) {
             SettingsCard {
                 Column(Modifier.fillMaxWidth().padding(tokens.pageInset)) {

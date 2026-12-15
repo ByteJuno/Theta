@@ -1,5 +1,22 @@
 # Eta-informed Theta refactoring
 
+## Local and external tool activity, 2026-12-16
+
+Eta 4.0.1 (437ffbd) provides a 24-hour, in-memory view of MCP server calls.
+Theta groups host tool invocations from external control and outbound MCP
+tool calls on one searchable page, available from both settings entries.
+A proxied call can have both a host entry and an outbound entry. Discovery,
+connection setup and requests that never enter the tool dispatcher are excluded.
+
+The activity view keeps up to 200 metadata rows in process memory. It expires
+old entries on activity and while visible. Completion updates an existing row
+by sequence number, so clearing the view never restores old entries or cancels
+operations. Connection deletion and endpoint changes discard the corresponding
+outbound entries. The only names recorded are registered tool identifiers.
+Durations use a monotonic clock. Exceptions propagate as before and are shown
+as unknown results. Arguments, returned content, URL, headers and exception
+text are excluded. This is separate from the existing conversation ledger.
+
 ## Terminal sessions and output, 2026-12-16
 
 Eta 4.0.1 (437ffbd) offers a session picker, restart and a console key row.

@@ -3,6 +3,8 @@ package io.github.bytejuno.thetacore.settings
 import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -69,6 +71,7 @@ class RemoteControlSettingsUiTest {
                             uiState = uiState.copy(config = next, running = next.httpEnabled)
                         },
                         onCopyMcpUrl = { url -> copiedUrl = url },
+                        historyPage = { close -> TextButton(onClick = close) { Text("Return to settings") } },
                     )
                 }
             }
@@ -86,6 +89,9 @@ class RemoteControlSettingsUiTest {
             composeRule.onNodeWithText("18790").performScrollTo().performTextClearance()
             composeRule.onNodeWithText("Listen port (1024-65535)").performTextInput("19001")
             composeRule.onNodeWithText("Optional Bearer Token").performScrollTo().performTextInput("my-secret")
+            composeRule.onNodeWithText("Tool calls").performClick()
+            composeRule.onNodeWithText("Return to settings").performClick()
+            composeRule.onNodeWithText("19001").performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithText("Apply HTTP & MCP settings").performScrollTo().performClick()
             composeRule.waitForIdle()
 

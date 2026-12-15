@@ -68,7 +68,8 @@ internal fun TerminalDirectory(rows: List<TerminalSessionInfo>, selected: String
                 TextButton(onClick = { choose(null) }) { Text(strings.get(R.string.console_fresh)) }
             }
             ThetaTextField(query, { query = it.take(256) }, Modifier.fillMaxWidth(), singleLine = true,
-                leadingIcon = { Icon(painterResource(R.drawable.ic_chat_search), null) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_chat_search), null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                 placeholder = { Text(strings.get(R.string.console_query)) })
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 TerminalFilter.entries.forEach { option ->

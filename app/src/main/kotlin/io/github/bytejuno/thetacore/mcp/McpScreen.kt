@@ -55,6 +55,7 @@ internal fun McpScreen(host: ThetaApplication, close: () -> Unit) {
     var selected by remember { mutableStateOf<McpConnectionView?>(null) }
     var preset by remember { mutableStateOf<McpPreset?>(null) }
     var replacing by remember { mutableStateOf(false) }
+    var history by remember { mutableStateOf(false) }
     fun action(block: suspend () -> Unit) {
         busy = true; error = false
         scope.launch {
@@ -72,10 +73,18 @@ internal fun McpScreen(host: ThetaApplication, close: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val canAdd = !busy && !loading && !loadFailed && !recoveryBlocked
     fun startAdd() { selected = null; preset = null; editing = true }
+    if (history) {
+        McpCallHistory(host.mcp, false) { history = false }
+        return
+    }
     if (!editing) SettingsPage(onBack = close, canGoBack = !busy, title = strings.get(R.string.mcp_title),
         headerAction = { if (connections.isNotEmpty()) AddAction(R.string.mcp_add, canAdd, ::startAdd) },
         content = {
-            SettingsHintText(strings.get(R.string.mcp_notice))
+            SettingsCard {
+                SettingsLink(strings.get(R.string.mcp_calls_title), strings.get(R.string.mcp_calls_entry),
+                    R.drawable.ic_chat_task, !busy) { history = true }
+            }
+            if (connections.isNotEmpty()) SettingsHintText(strings.get(R.string.mcp_notice))
             if (recoveryBlocked) {
                 SettingsCard {
                     Text(

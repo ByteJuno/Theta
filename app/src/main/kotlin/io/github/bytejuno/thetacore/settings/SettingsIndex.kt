@@ -29,7 +29,7 @@ internal val hubSections = listOf(
         SettingsEntry(R.string.automation_title, SettingsDestination.AUTOMATION, R.drawable.ic_settings_automation,
             "定时任务 自动化 计划 schedule automation timer"),
         SettingsEntry(R.string.mcp_title, SettingsDestination.MCP, R.drawable.ic_settings_mcp,
-            "MCP 连接 服务器 server endpoint"),
+            "MCP 连接 服务器 工具调用记录 调用历史 server endpoint tool calls history"),
     )),
     HubSection(R.string.settings_safety, listOf(
         SettingsEntry(R.string.chat_approval_settings, SettingsDestination.SAFETY, R.drawable.ic_settings_safety,

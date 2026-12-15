@@ -5,6 +5,7 @@ import io.github.bytejuno.thetacore.agent.execution.Schema202012Validator
 import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.agent.mcp.*
 import io.github.bytejuno.thetacore.plugin.*
+import io.github.bytejuno.thetacore.remote.invokeRemoteTool
 import io.github.bytejuno.thetacore.storage.*
 import io.github.bytejuno.thetacore.sdk.*
 import kotlinx.coroutines.*
@@ -193,6 +194,65 @@ class McpIntegrationTest {
                 runId = "new-run", stepId = "new-step", definition = next)
             val ready = (f.service.prepare(input) as Mutation.Applied).record
             assertEquals(Status.READY, ready.state)
+        }
+    }
+
+    @Test fun incomingDispatchLogsOnlyResolvedToolKeysAndKeepsUnknownInputOutOfHistory() = runBlocking {
+        Fixture().use { f ->
+            val history = McpCalls()
+            f.catalog.registerHost("host/forecast", "1", object : Tool {
+                override val id = "forecast"
+                override val spec = ToolSpec(id, "Test", schema)
+                override suspend fun call(args: JsonObject, env: ToolEnv) = ToolResult(text = "private forecast")
+            })
+            val args = buildJsonObject { put("city", "private city") }
+            val result = invokeRemoteTool(f.catalog, history, "forecast", args)
+            assertEquals("private forecast", result.text)
+            assertTrue(invokeRemoteTool(f.catalog, history, "private unresolved name", args).isError)
+            val rows = history.rows.value
+            assertEquals(listOf(null, "host/forecast"), rows.map { it.tool })
+            assertEquals(listOf(CallOutcome.ERROR, CallOutcome.OK), rows.map { it.outcome })
+            assertTrue(rows.all { it.connection == null })
+            assertFalse(rows.toString().contains("private"))
+        }
+    }
+
+    @Test fun managerRecordsOutgoingDispatchWithoutArgumentsOrResultAndForgetsDeletedServers() = runBlocking {
+        Server { request -> buildJsonObject {
+            when (request["method"]!!.jsonPrimitive.content) {
+                "server/discover" -> putJsonObject("result") { putJsonArray("supportedVersions") { add("2026-07-28") } }
+                "tools/list" -> putJsonObject("result") { put("ttlMs", 60_000); putJsonArray("tools") { add(buildJsonObject {
+                    put("name", "weather"); put("description", "Local"); put("inputSchema", schema)
+                }) } }
+                "tools/call" -> putJsonObject("result") { putJsonArray("content") { add(buildJsonObject {
+                    put("type", "text"); put("text", "private result")
+                }) } }
+                else -> putJsonObject("result") { }
+            }
+        } }.use { server ->
+            val dir = Files.createTempDirectory("theta-mcp-call-history").toFile()
+            try {
+                val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+                val store = McpConnectionStore(dir, AesGcmSecretCipher("mcp") { key })
+                store.save(McpConnection("connection", "Local", server.url, true))
+                Fixture().use { f ->
+                    val manager = McpManager(store, f.owner)
+                    manager.attach(f.catalog)
+                    await { manager.connections.value.single().ready }
+                    assertTrue(manager.calls.rows.value.isEmpty())
+                    val d = f.catalog.freeze("run").values.single()
+                    val r = f.approve(f.prepare(d, args = """{"city":"private city"}"""))
+                    f.service.dispatch(r.callId)
+                    f.service.runBridge().awaitTerminal(r.callId)
+                    val row = manager.calls.rows.value.single()
+                    assertEquals("connection", row.connection)
+                    assertEquals("weather", row.tool)
+                    assertEquals(CallOutcome.OK, row.outcome)
+                    assertFalse(row.toString().contains("private"))
+                    manager.delete("connection")
+                    assertTrue(manager.calls.rows.value.isEmpty())
+                }
+            } finally { dir.deleteRecursively() }
         }
     }
 

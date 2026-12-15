@@ -1,0 +1,25 @@
+<resources>
+    <string name="mcp_calls_title">工具调用记录</string>
+    <string name="mcp_calls_entry">查看外部调用和本机收到的请求</string>
+    <string name="mcp_calls_hint">仅在内存中保留近 24 小时的调用，最多 %1$d 条。不记录参数和返回内容。</string>
+    <string name="mcp_calls_query">搜索工具或连接名称</string>
+    <string name="mcp_calls_clear">清空记录</string>
+    <string name="mcp_calls_confirm">清空全部调用记录？</string>
+    <string name="mcp_calls_detail">包括未显示的记录。运行中的任务会继续。</string>
+    <string name="mcp_calls_all">全部</string>
+    <string name="mcp_calls_host">本机收到</string>
+    <string name="mcp_calls_client">调用外部</string>
+    <string name="mcp_calls_issues">异常</string>
+    <string name="mcp_calls_outgoing">调用外部 · %1$s</string>
+    <string name="mcp_calls_unknown_tool">未识别的工具</string>
+    <string name="mcp_calls_other">外部服务</string>
+    <string name="mcp_calls_none">暂无调用记录</string>
+    <string name="mcp_calls_miss">没有匹配的调用</string>
+    <string name="mcp_calls_ok">成功</string>
+    <string name="mcp_calls_failed">工具报错</string>
+    <string name="mcp_calls_running">运行中</string>
+    <string name="mcp_calls_cancelled">已取消</string>
+    <string name="mcp_calls_unknown">结果未知</string>
+    <string name="mcp_calls_elapsed">%1$s · %2$d 毫秒</string>
+    <string name="mcp_calls_counts">%1$d 条记录，%2$d 条异常</string>
+</resources>

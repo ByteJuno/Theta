@@ -460,7 +460,7 @@
     <string name="chat_provider_template_models">模板候选模型（点按选用，也可手动编辑或在线拉取）</string>
     <string name="chat_provider_target_host">保存前请确认目标主机域名：%1$s</string>
     <string name="mcp_title">MCP 连接</string>
-    <string name="mcp_notice">连接外部工具。每个工具均通过现有审批与调用账本执行。启用前请核对目标域名。</string>
+    <string name="mcp_notice">启用连接后，可在对话中使用该服务提供的工具。</string>
     <string name="mcp_error">无法读取或保存 MCP 设置。请检查地址和凭据后重试，已有记录仍保留。</string>
     <string name="mcp_retry">重试</string>
     <string name="mcp_empty">暂无 MCP 连接。可手动添加或导入数据包预设。</string>

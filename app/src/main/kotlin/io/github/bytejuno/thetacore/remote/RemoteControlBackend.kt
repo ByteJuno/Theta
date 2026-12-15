@@ -1,11 +1,14 @@
 package io.github.bytejuno.thetacore.remote
 
 import io.github.bytejuno.thetacore.ThetaApplication
+import io.github.bytejuno.thetacore.mcp.McpCalls
+import io.github.bytejuno.thetacore.plugin.FrozenToolCatalog
 import io.github.bytejuno.thetacore.agent.mcp.McpServerToolDescriptor
 import io.github.bytejuno.thetacore.agent.mcp.McpServerToolProvider
 import io.github.bytejuno.thetacore.agent.mcp.McpServerToolResult
 import io.github.bytejuno.thetacore.sdk.SubagentRunResult
 import io.github.bytejuno.thetacore.sdk.ToolEnv
+import io.github.bytejuno.thetacore.sdk.Tool
 import io.github.bytejuno.thetacore.sdk.ToolResult
 import io.github.bytejuno.thetacore.sdk.subagentTask
 import java.util.UUID
@@ -236,28 +239,38 @@ internal class HostRemoteControlBackend(
     }
 
     override suspend fun callTool(name: String, arguments: JsonObject): McpServerToolResult {
-        val service = app.hostTools()
-        val defs = service.catalog.registeredDefinitions()
-        val matched = defs.firstOrNull { it.toolKey == name }
-            ?: defs.firstOrNull { it.toolKey == "host/$name" }
-            ?: defs.firstOrNull { it.modelName == name }
-            ?: return McpServerToolResult("Tool not found: $name", isError = true)
-
-        val tool = service.catalog.toolForKey(matched.toolKey)
-            ?: return McpServerToolResult("Tool implementation unavailable: ${matched.toolKey}", isError = true)
-        val env = ToolEnv(
-            runId = "remote-" + UUID.randomUUID().toString().take(8),
-            sessionId = "remote-control",
-            callId = UUID.randomUUID().toString(),
-            unattended = true,
-            onProgress = { _, _ -> },
-            onApproval = { _, _ -> true },
-        )
-        val res: ToolResult = tool.call(arguments, env)
-        return McpServerToolResult(
-            text = res.text,
-            isError = res.isError,
-            structuredContent = res.structured,
-        )
+        return invokeRemoteTool(app.hostTools().catalog, app.mcp.calls, name, arguments)
     }
+}
+
+internal suspend fun invokeRemoteTool(catalog: FrozenToolCatalog, calls: McpCalls, name: String,
+    arguments: JsonObject): McpServerToolResult {
+    val defs = catalog.registeredDefinitions()
+    val matched = defs.firstOrNull { it.toolKey == name }
+        ?: defs.firstOrNull { it.toolKey == "host/$name" }
+        ?: defs.firstOrNull { it.modelName == name }
+    // Only catalog identifiers may appear in the history. Incoming names can be arbitrary text.
+    return calls.record(null, matched?.toolKey, McpServerToolResult::isError) {
+        val key = matched?.toolKey ?: return@record McpServerToolResult("Tool not found: $name", isError = true)
+        val tool = catalog.toolForKey(key)
+            ?: return@record McpServerToolResult("Tool implementation unavailable: $key", isError = true)
+        callResolved(tool, arguments)
+    }
+}
+
+private suspend fun callResolved(tool: Tool, arguments: JsonObject): McpServerToolResult {
+    val env = ToolEnv(
+        runId = "remote-" + UUID.randomUUID().toString().take(8),
+        sessionId = "remote-control",
+        callId = UUID.randomUUID().toString(),
+        unattended = true,
+        onProgress = { _, _ -> },
+        onApproval = { _, _ -> true },
+    )
+    val res: ToolResult = tool.call(arguments, env)
+    return McpServerToolResult(
+        text = res.text,
+        isError = res.isError,
+        structuredContent = res.structured,
+    )
 }
