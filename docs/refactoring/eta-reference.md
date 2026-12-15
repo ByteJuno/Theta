@@ -1,5 +1,28 @@
 # Eta-informed Theta refactoring
 
+## Context, request usage and summaries, 2026-12-15
+
+Eta 4.0.1 (`437ffbd`) groups model statistics in `ChatStatsPopover` and
+opens a summary from `ContextCompactionSheet`. Theta uses a single sheet
+with Overview, Requests and Summary tabs in both themes. The context ring
+opens Overview. A successful manual compaction links directly to Summary.
+
+- Use the final usage snapshot for each completed journal attempt. Only
+  retained chat requests supply the context estimate. Other requests still
+  count toward reported consumption. Page in batches of 20, identify partial
+  totals and show missing data explicitly. Model time and decode speed are
+  measured during the live run and exclude time between calls.
+- Read the current summary on demand after checking the session and verifying
+  the history prefix. Copy only the summary text. Save manual estimates with
+  the view in one transaction, using a separate value to preserve the existing
+  strict checkpoint format. Replacing the view clears outdated estimates.
+- A manual summary that does not reduce the estimated request size is skipped
+  unless it resolves a request memory limit. The attempted call can still incur
+  usage. Original messages and the previous summary remain intact on a skip.
+- Tests cover reopening SQLite, stale readers, missing reports, cumulative
+  streaming events, time spent waiting on tools, pagination, copying and retry,
+  large text, and keeping the summary action clear of floating navigation.
+
 ## Reply sources and links, 2026-12-15
 
 Eta 4.0.1 (`437ffbd`) shows web results under an answer through

@@ -35,8 +35,6 @@
     <!-- Context usage ring, popover & manual compaction -->
     <string name="chat_context_usage_title">Context &amp; usage</string>
     <string name="chat_context_usage_cd">Context usage: %1$s</string>
-    <string name="chat_context_current">Current context</string>
-    <string name="chat_context_total_tokens">Session total</string>
     <string name="chat_context_input_tokens">Input tokens</string>
     <string name="chat_context_output_tokens">Output tokens</string>
     <string name="chat_context_cache_read">Cache read</string>

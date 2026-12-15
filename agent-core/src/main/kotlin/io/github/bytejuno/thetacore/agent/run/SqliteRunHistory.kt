@@ -220,19 +220,23 @@ open class SqliteRunHistory internal constructor(
         require(sequence >= 0)
         var lastInput: Long? = null
         val replies = mutableListOf<JournalReply>()
+        val requests = mutableListOf<RequestUsage>()
         repeat(limit) {
             if (sequence > 0) {
                 val attempt = HistoryCodec.json.decodeFromString<StoredAttempt>(read<String>(journalPath(sequence)))
                 // Summary attempts have no disposition. Never label their usage as main input.
-                if (lastInput == null && attempt.complete && !attempt.cancelled && attempt.finish != null &&
-                    attempt.disposition == HistoryDisposition.KEEP.name) {
+                val kept = attempt.complete && !attempt.cancelled && attempt.finish != null &&
+                    attempt.disposition == HistoryDisposition.KEEP.name
+                if (attempt.complete) requests += RequestUsage(sequence, kept, attempt.tokenCounts())
+                if (lastInput == null && kept) {
                     lastInput = attempt.usage.firstOrNull()?.takeIf { it > 0 }
                 }
                 if (attempt.complete || includeUnfinished) attempt.reply()?.let(replies::add)
                 sequence--
             }
         }
-        return JournalPage(replies.reversed(), if (sequence > 0) sequence + 1 else null, lastInput)
+        val older = if (sequence > 0) sequence + 1 else null
+        return JournalPage(replies.reversed(), older, lastInput, RequestUsagePage(requests, older))
     }
 
     // Only a durably completed chat task rotates this pointer. Before this key existed,
@@ -370,6 +374,22 @@ open class SqliteRunHistory internal constructor(
         return if (hasValue("view")) read<ContextCheckpoint>("view") else null
     }
 
+    /** Only project the verified prefix on demand. Never expose goals, ledger entries or model instructions. */
+    @Synchronized fun contextSummary(): ContextSummary? {
+        val view = loadView() ?: return null
+        val text = view.summary?.takeIf { it.isNotBlank() } ?: return null
+        val source = runSnapshot()
+        if (view.version != 1 || view.sessionId != sessionId || view.sourceRevision > source.revision ||
+            view.sourceCount !in 1..source.messages.size ||
+            view.sourceDigest != verifiedSourceDigest(source, view.sourceCount)) return null
+        val estimates = if (!hasValue("view-estimates")) null else {
+            HistoryCodec.json.decodeFromString<CompactionEstimates>(read<String>("view-estimates"))
+                .takeIf { it.viewId == view.id }
+        }
+        return ContextSummary(text, view.sourceCount, source.messages.size - view.sourceCount,
+            estimates?.before, estimates?.after)
+    }
+
     @Synchronized internal fun verifiedSourceDigest(source: HistorySnapshot, count: Int): String {
         ready()
         require(count in 0..source.messages.size)
@@ -385,7 +405,7 @@ open class SqliteRunHistory internal constructor(
 
     /** Independent atomic derived-view commit under the SAME session lock. Never advances HEAD.
      * A stale checkpoint is not replayed; corrupt committed data fails closed and is retained. */
-    @Synchronized internal fun saveCheckpoint(value: ContextCheckpoint) {
+    @Synchronized internal fun saveCheckpoint(value: ContextCheckpoint, estimates: CompactionEstimates? = null) {
         ready()
         val source = runSnapshot() // validates the chain once per immutable head without retaining complete history
         require(value.sessionId == sessionId && value.sourceRevision == source.revision)
@@ -398,7 +418,12 @@ open class SqliteRunHistory internal constructor(
         require(value.kind in setOf("PAUSED", "COMPLETE") || value.summary != null)
         value.ledger.forEach { it.validate() }
         // View first: a crash may retain an unused view, never lose admission protection.
-        if (value.summary != null) write("view", value.copy(kind = "VIEW", nextRunId = null))
+        if (value.summary != null) transaction("view") {
+            // Keep the strict checkpoint wire format compatible with earlier readers.
+            writeValue("view", value.copy(kind = "VIEW", nextRunId = null))
+            if (estimates == null) deleteValue("view-estimates")
+            else writeValue("view-estimates", HistoryCodec.json.encodeToString(estimates))
+        }
         write(checkpointPath(), value)
     }
 

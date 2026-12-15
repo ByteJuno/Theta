@@ -1368,6 +1368,48 @@ class ChatSessionOwnerTest {
         } finally { root.deleteRecursively() }
     }
 
+    @Test fun usageReportsSurviveReopenAndStaleSessionReadersCannotCrossSessions() = runBlocking {
+        val root = Files.createTempDirectory("chat-insights-reopen").toFile()
+        val model = object : ModelProvider {
+            override fun executionMode(request: ChatRequest) = ModelExecutionMode.GENERATION_ONLY
+            override fun chat(request: ChatRequest, auth: Credentials): Flow<ModelEvent> = flow {
+                emit(Events.started("answer", "model"))
+                emit(Events.text(0, "review"))
+                emit(Events.usage(tokenUsage(100, outputTokens = 8)))
+                emit(Events.end(0))
+                emit(Events.usage(tokenUsage(100, 40, 20, 12, 3)))
+                emit(Events.finished(FinishReason.STOP))
+            }
+        }
+        try {
+            val f = fixture(root, AtomicInteger(), model)
+            val id = try {
+                f.owner.open().join()
+                val session = requireNotNull(f.owner.state.value.sessionId)
+                f.owner.sendDirectText(session, "report usage").join()
+                await { !f.owner.state.value.active }
+                assertEquals(112L, f.owner.state.value.usageStats.totalTokens)
+                session
+            } finally { f.close() }
+            val reopened = fixture(root, AtomicInteger(), model)
+            try {
+                reopened.owner.open().join()
+                val stats = reopened.owner.state.value.usageStats
+                assertEquals(112L, stats.contextTokens)
+                assertEquals(112L, stats.totalTokens)
+                assertEquals(40, stats.cacheHitPercent)
+                assertEquals(1, reopened.owner.readUsage(id, 2L).items.size)
+                assertNull(reopened.owner.readSummary(id))
+                reopened.owner.newSession().join()
+                assertEquals(0L, reopened.owner.state.value.usageStats.totalTokens)
+                assertTrue(runCatching { reopened.owner.readSummary(id) }.isFailure)
+                assertTrue(runCatching { reopened.owner.readUsage(id, 2L) }.isFailure)
+                reopened.owner.compactContext(id).join()
+                assertNull(reopened.owner.state.value.notice)
+            } finally { reopened.close() }
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun sourcesReadTruncatedHostFetchFromTheOriginalLedgerOnly() = runBlocking {
         val root = Files.createTempDirectory("chat-web-archive").toFile()
         val web = object : Tool {

@@ -2,6 +2,8 @@ package io.github.bytejuno.thetacore.chat
 
 import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.agent.protocol.*
+import io.github.bytejuno.thetacore.agent.run.ContextSummary
+import io.github.bytejuno.thetacore.agent.run.RequestUsagePage
 import io.github.bytejuno.thetacore.provider.ModelSelectionState
 import io.github.bytejuno.thetacore.provider.ModelRef
 import io.github.bytejuno.thetacore.plugin.BoundComposerAction
@@ -81,6 +83,8 @@ internal data class ChatUiActions(
     val steerQueue: () -> Unit = {},
     val recallQueue: (() -> Unit)? = null,
     val compactContext: () -> Unit = {},
+    val readUsage: (suspend (String, Long) -> RequestUsagePage)? = null,
+    val readSummary: (suspend (String) -> ContextSummary?)? = null,
     val selectReasoningLevel: (String?) -> Unit = {},
     val automation: () -> Unit = {},
     val workspace: () -> Unit = {},

@@ -247,6 +247,22 @@ internal class ChatSessionOwner(
             readChatMedia(requireNotNull(tools), sessionId, blobId)
         }
     }
+    suspend fun readUsage(sessionId: String, before: Long): RequestUsagePage = withContext(Dispatchers.IO) {
+        gate.withLock {
+            val disk = requireNotNull(history)
+            check(sessionId == mutable.value.sessionId && disk.sessionId == sessionId)
+            disk.journalPage(before, includeUnfinished = false).requests
+        }
+    }
+
+    suspend fun readSummary(sessionId: String): ContextSummary? = withContext(Dispatchers.IO) {
+        gate.withLock {
+            val disk = requireNotNull(history)
+            check(sessionId == mutable.value.sessionId && disk.sessionId == sessionId)
+            disk.contextSummary()
+        }
+    }
+
     suspend fun readWebResult(sessionId: String, callId: String): JsonObject? = withContext(Dispatchers.IO) {
         val ledger = gate.withLock { tools?.ledger?.takeIf { mutable.value.sessionId == sessionId } }
             ?: return@withContext null
@@ -484,11 +500,8 @@ internal class ChatSessionOwner(
             scheduledRecoveries = scheduledToolRecoveries(host.ledger, disk.sessionId),
             forkBlocked = activeForDisk || chatControlsBlocked(disk, host),
             failureDetail = effectiveFailure,
-            usageStats = currentUsageStats(disk.sessionId).let { stats ->
-                if (stats.lastInputTokens == null && journal.lastInputTokens != null) {
-                    stats.copy(lastInputTokens = journal.lastInputTokens)
-                } else stats
-            }) }
+            requests = journal.requests,
+            usageStats = currentUsageStats(disk.sessionId).withRequests(journal.requests.items)) }
     }
     private fun recoveryToken(disk: SqliteRunHistory, checkpoint: CheckpointInfo? = disk.checkpointInfo(),
         reconciliation: RetryReconciliation? = disk.retryReconciliation()): ChatRecoveryToken? {
@@ -583,7 +596,8 @@ internal class ChatSessionOwner(
         require(!pending.identity.unattended)
         start(disk, null, pending)
     }
-    fun compactContext() = launchOperation {
+    fun compactContext(sessionId: String? = mutable.value.sessionId) = launchOperation {
+        if (sessionId == null || mutable.value.sessionId != sessionId || history?.sessionId != sessionId) return@launchOperation
         val disk = history ?: return@launchOperation
         if (disk.sessionId in activeRuns || mutable.value.pending || mutable.value.compacting) return@launchOperation
         val host = requireNotNull(tools)
@@ -646,7 +660,8 @@ internal class ChatSessionOwner(
                     )
                 }
             } else {
-                mutable.update { it.copy(compacting = false, notice = R.string.chat_context_compact_skipped) }
+                val notice = if (result.noReduction) R.string.insights_no_reduction else R.string.chat_context_compact_skipped
+                mutable.update { it.copy(compacting = false, notice = notice) }
             }
         } catch (cancelled: CancellationException) {
             mutable.update { it.copy(compacting = false) }
@@ -1124,11 +1139,7 @@ internal class ChatSessionOwner(
             val endedAt = timelineNowMillis()
             run.timelineTiming = run.timelineTiming.observe(sessionState.records.values, endedAt).copy(endedAt = endedAt)
             val failureDetail = currentFailureDetail(run.sessionId)
-            val usageStats = currentUsageStats(run.sessionId).let { stats ->
-                if (stats.lastInputTokens == null && sessionState.lastInputTokens != null) {
-                    stats.copy(lastInputTokens = sessionState.lastInputTokens)
-                } else stats
-            }
+            val usageStats = currentUsageStats(run.sessionId).withRequests(sessionState.requests.items)
             val finalSnapshot = sessionState.copy(active = false, draft = "", notice = notice,
                 error = if (isDisplayed) mutable.value.error ?: runError else runError,
                 failureDetail = failureDetail, usageStats = usageStats,
@@ -1282,8 +1293,8 @@ internal class ChatSessionOwner(
                 requestViewLimit = runViewLimit,
                 beforeModelSubmit = { gate.withLock {
                     currentCoroutineContext().ensureActive()
-                    run.requestStartedAtMs = timelineNowMillis()
                     run.presence(presence).update(run.executionId, ChatTaskProgress.Model)
+                    run.modelTiming.start(timelineNowMillis())
                 } },
                 hooks = hooks,
                 refreshToolsAtStepBoundary = {
@@ -1294,28 +1305,9 @@ internal class ChatSessionOwner(
                 },
                 onEvent = { requestId, event ->
                     entrySessions.modelEvent(disk.sessionId, event)
-                    when (event) {
-                        is ModelEvent.TextDelta -> {
-                            if (run.firstTokenAtMs == null && event.text.isNotEmpty()) {
-                                run.firstTokenAtMs = timelineNowMillis()
-                            }
-                        }
-                        is ModelEvent.ReasoningDelta -> {
-                            if (run.firstTokenAtMs == null && event.text.isNotEmpty()) {
-                                run.firstTokenAtMs = timelineNowMillis()
-                            }
-                        }
-                        is ModelEvent.Usage -> {
-                            run.turnOutputTokens.addAndGet((event.usage.outputTokens ?: 0L).coerceAtLeast(0L))
-                            synchronized(sessionMetaLock) {
-                                val prev = sessionUsageStats[run.sessionId] ?: ChatUsageStats()
-                                sessionUsageStats[run.sessionId] = prev.recordStepUsage(event.usage)
-                            }
-                        }
-                        is ModelEvent.Failed -> {
-                            run.lastModelFailure = ChatFailureDetail.fromModelError(event.error)
-                        }
-                        else -> Unit
+                    run.modelTiming.observe(event, timelineNowMillis())
+                    if (event is ModelEvent.Failed) {
+                        run.lastModelFailure = ChatFailureDetail.fromModelError(event.error)
                     }
                     val updatedThought = run.stream.observe(requestId, event)
                     if (updatedThought != null) {
@@ -1328,16 +1320,8 @@ internal class ChatSessionOwner(
             synchronized(sessionMetaLock) {
                 if (result.state == RunState.COMPLETED) {
                     sessionFailureDetails.remove(run.sessionId)
-                    val totalMs = (finishedAtMs - run.turnStartedAtMs).coerceAtLeast(1L)
-                    val ttftMs = run.firstTokenAtMs?.let { (it - run.turnStartedAtMs).coerceAtLeast(0L) }
-                    val decodeMs = run.firstTokenAtMs?.let { (finishedAtMs - it).coerceAtLeast(1L) } ?: totalMs
                     val prev = sessionUsageStats[run.sessionId] ?: ChatUsageStats()
-                    sessionUsageStats[run.sessionId] = prev.recordTurnTiming(
-                        durationMs = totalMs,
-                        ttftMs = ttftMs,
-                        decodeMs = decodeMs,
-                        turnOutputTokens = run.turnOutputTokens.get().takeIf { it > 0L },
-                    )
+                    sessionUsageStats[run.sessionId] = run.modelTiming.finish(prev, finishedAtMs)
                 } else {
                     val failure = run.lastModelFailure ?: if (result.state == RunState.PAUSED &&
                         result.reason.startsWith("Request memory budget exceeded")

@@ -480,16 +480,17 @@ internal fun ChatComposerContent(
                             )
                         }
                     }
-                    val effectiveStats = if (state.usageStats.lastInputTokens == null && state.lastInputTokens != null) {
+                    val effectiveStats = if (state.requests.items.isEmpty() && state.usageStats.lastInputTokens == null && state.lastInputTokens != null) {
                         state.usageStats.copy(lastInputTokens = state.lastInputTokens)
                     } else state.usageStats
-                    if (!compact && state.messages.isNotEmpty() && (effectiveStats.hasTokenUsage || effectiveWindow != null || state.compacting)) {
+                    if (!compact && state.messages.isNotEmpty()) {
                         ChatContextUsageButton(
+                            state = state,
+                            actions = actions,
                             stats = effectiveStats,
                             contextWindow = effectiveWindow,
                             compacting = state.compacting,
                             canCompact = !state.active && !state.pending && !state.loading && state.messages.size >= 2,
-                            onCompact = actions.compactContext,
                         )
                     }
                     key(dictation) { io.github.bytejuno.thetacore.voice.MicrophoneButton(dictation, edit && state.sessionId != null) }

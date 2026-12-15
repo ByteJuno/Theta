@@ -1,6 +1,8 @@
 package io.github.bytejuno.thetacore.chat
 
+import io.github.bytejuno.thetacore.agent.protocol.ModelEvent
 import io.github.bytejuno.thetacore.agent.protocol.TokenUsage
+import io.github.bytejuno.thetacore.agent.run.RequestUsage
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -21,16 +23,18 @@ internal data class ChatUsageStats(
     val lastTurnTtftMs: Long? = null,
     val lastTurnDecodeMs: Long? = null,
     val lastTurnOutputTokens: Long? = null,
+    val lastTurnModelMs: Long? = null,
+    val lastTurnRequests: Int = 0,
     val turns: Int = 0,
     val steps: Int = 0,
 ) {
     val contextTokens: Long?
         get() = lastInputTokens?.let { input ->
-            input + (lastOutputTokens ?: 0L)
+            input.plusTokens(lastOutputTokens)
         }
 
     val totalTokens: Long
-        get() = totalInputTokens + totalOutputTokens
+        get() = totalInputTokens.plusTokens(totalOutputTokens)
 
     val hasTokenUsage: Boolean
         get() = lastInputTokens != null || totalTokens > 0L
@@ -58,24 +62,23 @@ internal data class ChatUsageStats(
         return (tokens.toDouble() / window.toDouble()).toFloat().coerceIn(0f, 1f)
     }
 
-    fun recordStepUsage(usage: TokenUsage): ChatUsageStats {
-        val input = usage.inputTokens?.coerceAtLeast(0L)
-        val output = usage.outputTokens?.coerceAtLeast(0L)
-        val cacheRead = usage.cacheReadTokens?.coerceAtLeast(0L)
-        val cacheWrite = usage.cacheWriteTokens?.coerceAtLeast(0L)
-        val reasoning = usage.reasoningTokens?.coerceAtLeast(0L)
+    /** Keep the context tied to one request. Never mix a previous output with a new input. */
+    fun withRequests(requests: List<RequestUsage>): ChatUsageStats {
+        val latest = requests.firstOrNull { it.kept }?.usage
+        val reported = requests.mapNotNull { it.usage }
+        fun sum(field: (TokenUsage) -> Long?) = reported.fold(0L) { total, item -> total.plusTokens(field(item)) }
         return copy(
-            lastInputTokens = input ?: lastInputTokens,
-            lastOutputTokens = output ?: lastOutputTokens,
-            lastCacheReadTokens = cacheRead ?: lastCacheReadTokens,
-            lastCacheWriteTokens = cacheWrite ?: lastCacheWriteTokens,
-            lastReasoningTokens = reasoning ?: lastReasoningTokens,
-            totalInputTokens = totalInputTokens + (input ?: 0L),
-            totalOutputTokens = totalOutputTokens + (output ?: 0L),
-            totalCacheReadTokens = totalCacheReadTokens + (cacheRead ?: 0L),
-            totalCacheWriteTokens = totalCacheWriteTokens + (cacheWrite ?: 0L),
-            totalReasoningTokens = totalReasoningTokens + (reasoning ?: 0L),
-            steps = steps + 1,
+            lastInputTokens = latest?.inputTokens?.coerceAtLeast(0L),
+            lastOutputTokens = latest?.outputTokens?.coerceAtLeast(0L),
+            lastCacheReadTokens = latest?.cacheReadTokens?.coerceAtLeast(0L),
+            lastCacheWriteTokens = latest?.cacheWriteTokens?.coerceAtLeast(0L),
+            lastReasoningTokens = latest?.reasoningTokens?.coerceAtLeast(0L),
+            totalInputTokens = sum { it.inputTokens },
+            totalOutputTokens = sum { it.outputTokens },
+            totalCacheReadTokens = sum { it.cacheReadTokens },
+            totalCacheWriteTokens = sum { it.cacheWriteTokens },
+            totalReasoningTokens = sum { it.reasoningTokens },
+            steps = reported.size,
         )
     }
 
@@ -85,12 +88,61 @@ internal data class ChatUsageStats(
         decodeMs: Long?,
         turnOutputTokens: Long?,
     ): ChatUsageStats = copy(
-        lastTurnDurationMs = durationMs?.takeIf { it > 0L } ?: lastTurnDurationMs,
-        lastTurnTtftMs = ttftMs?.takeIf { it > 0L } ?: lastTurnTtftMs,
-        lastTurnDecodeMs = decodeMs?.takeIf { it > 0L } ?: lastTurnDecodeMs,
-        lastTurnOutputTokens = turnOutputTokens?.takeIf { it > 0L } ?: lastTurnOutputTokens,
+        lastTurnDurationMs = durationMs?.takeIf { it > 0L },
+        lastTurnTtftMs = ttftMs?.takeIf { it >= 0L },
+        lastTurnDecodeMs = decodeMs?.takeIf { it > 0L },
+        lastTurnOutputTokens = turnOutputTokens?.takeIf { it > 0L },
         turns = turns + 1,
     )
+}
+
+private fun Long.plusTokens(tokens: Long?) = this + (tokens ?: 0L).coerceIn(0L, Long.MAX_VALUE - this)
+
+/** AgentRunLoop delivers requests serially. Only a terminal event commits a usage snapshot.
+ * Time between calls (tools, approvals and prefill of the next call) never counts as decoding. */
+internal class ChatModelTiming(private val turnStart: Long) {
+    private var started: Long? = null
+    private var first: Long? = null
+    private var firstInTurn: Long? = null
+    private var output: Long? = null
+    private var decodeMs = 0L
+    private var modelMs = 0L
+    private var tokens = 0L
+    private var requests = 0
+
+    fun start(now: Long) {
+        started = now
+        first = null
+        output = null
+    }
+
+    fun observe(event: ModelEvent, now: Long) {
+        val start = started ?: return
+        when (event) {
+            is ModelEvent.Usage -> output = event.usage.outputTokens
+            is ModelEvent.Finished, is ModelEvent.Failed -> {
+                started = null
+                requests++
+                modelMs += (now - start).coerceAtLeast(0L)
+                val count = output ?: return
+                val began = first ?: return
+                if (count > 0 && now > began) {
+                    decodeMs += now - began
+                    tokens = tokens.plusTokens(count)
+                }
+            }
+            else -> if (first == null && (event is ModelEvent.TextDelta && event.text.isNotEmpty() ||
+                event is ModelEvent.ReasoningDelta && event.text.isNotEmpty() || event is ModelEvent.ToolCallStart)) {
+                first = now
+                if (firstInTurn == null) firstInTurn = now
+            }
+        }
+    }
+
+    fun finish(previous: ChatUsageStats, now: Long) = previous.recordTurnTiming(
+        (now - turnStart).coerceAtLeast(1L), firstInTurn?.let { (it - turnStart).coerceAtLeast(0L) },
+        decodeMs, tokens,
+    ).copy(lastTurnModelMs = modelMs.takeIf { it > 0L }, lastTurnRequests = requests)
 }
 
 internal fun formatCompactTokens(tokens: Long, locale: Locale = Locale.ROOT): String {

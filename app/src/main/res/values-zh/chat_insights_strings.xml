@@ -1,0 +1,33 @@
+<resources>
+    <string name="insights_no_reduction">摘要未能节省空间，已保留原上下文。</string>
+    <string name="insights_open_summary">已压缩上下文 · 查看摘要</string>
+    <string name="insights_model_calls">模型请求次数</string>
+    <string name="insights_model_time">模型耗时</string>
+    <string name="insights_overview">概览</string>
+    <string name="insights_requests">请求</string>
+    <string name="insights_summary">摘要</string>
+    <string name="insights_context">最近一次对话请求</string>
+    <string name="insights_remaining">预计剩余空间</string>
+    <string name="insights_missing">未上报用量</string>
+    <string name="insights_unknown">未上报</string>
+    <string name="insights_no_requests">还没有已完成的请求。</string>
+    <string name="insights_reported">%2$d 次请求中有 %1$d 次上报用量</string>
+    <string name="insights_partial">已加载的请求</string>
+    <string name="insights_all">全部已记录的请求</string>
+    <string name="insights_write">缓存写入</string>
+    <string name="insights_request">对话请求 · %1$d</string>
+    <string name="insights_other">其他请求 · %1$d</string>
+    <string name="insights_note">统计包含摘要和未保留回复上报的用量。仅用保留在对话中的请求估算上下文。</string>
+    <string name="insights_older">加载更早的请求</string>
+    <string name="insights_loading">正在加载…</string>
+    <string name="insights_failed">读取本地记录失败。</string>
+    <string name="insights_retry">重试</string>
+    <string name="insights_summary_empty">还没有摘要。压缩后，模型会通过摘要了解较早的对话，原消息仍保留在历史中。</string>
+    <string name="insights_coverage">已摘要 %1$d 条消息 · 后续 %2$d 条</string>
+    <string name="insights_before">压缩前估算</string>
+    <string name="insights_post">压缩后估算</string>
+    <string name="insights_copy">复制摘要</string>
+    <string name="insights_copied">已复制摘要</string>
+    <string name="insights_copy_failed">无法复制摘要。</string>
+    <string name="insights_info">后续请求会用这段摘要代替较早的消息。原对话仍可查阅。</string>
+</resources>

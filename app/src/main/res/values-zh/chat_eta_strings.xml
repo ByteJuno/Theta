@@ -35,8 +35,6 @@
     <!-- Context usage ring, popover & manual compaction -->
     <string name="chat_context_usage_title">上下文与用量</string>
     <string name="chat_context_usage_cd">上下文占用：%1$s</string>
-    <string name="chat_context_current">当前上下文</string>
-    <string name="chat_context_total_tokens">本次会话累计</string>
     <string name="chat_context_input_tokens">输入 Token</string>
     <string name="chat_context_output_tokens">输出 Token</string>
     <string name="chat_context_cache_read">缓存读取</string>

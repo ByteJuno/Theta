@@ -146,6 +146,20 @@ class CrossModelReasoningAndCompactionTest {
             val view = assertNotNull(history.loadView())
             assertEquals("VIEW", view.kind)
             assertTrue(view.summary!!.contains("quantum computing basics"))
+            assertNull(history.contextSummary()?.beforeEstimatedTokens)
+            // A later oversized summary may incur usage, but must never replace the existing view.
+            for (candidate in listOf(1000L, 1800L)) {
+                val fixed = ContextBudget({ req -> if (req.messages.size == 1) candidate else 1000L }, { 16000L })
+                val skipped = compactSessionContext(history, RunIdentity("chain-1", "session", "next-$candidate"),
+                    target, chatRequest("m") { maxOutputTokens = 512 }, summaryModel, emptyList(), f.ledger,
+                    fixed, "Quantum Q&A")
+                assertTrue(skipped.noReduction)
+                assertFalse(skipped.compacted)
+                assertEquals(1512L, skipped.beforeEstimatedTokens)
+                assertEquals(candidate + 512, skipped.afterEstimatedTokens)
+                assertEquals(view, history.loadView())
+                assertEquals(view.id, history.loadCheckpoint()?.id)
+            }
             // Original 4 messages remain intact in durable history.
             assertEquals(4, history.snapshot().messages.size)
         }
@@ -270,7 +284,7 @@ class CrossModelReasoningAndCompactionTest {
                 disk = history,
                 identity = RunIdentity("chain-img", "session", "compact-img"),
                 target = target,
-                request = chatRequest("m"),
+                request = chatRequest("m") { maxOutputTokens = 512 },
                 summaryModel = summaryModel,
                 definitions = emptyList(),
                 ledger = f.ledger,
@@ -282,6 +296,25 @@ class CrossModelReasoningAndCompactionTest {
             assertNull(history.chatResult())
             assertEquals("VIEW", history.checkpointInfo()?.kind)
             assertEquals(3, history.snapshot().messages.size)
+            val summary = requireNotNull(history.contextSummary())
+            assertTrue(summary.text.contains("reviewed earlier screenshot"))
+            assertEquals(result.summarizedMessages, summary.coveredMessages)
+            assertEquals(3 - result.summarizedMessages, summary.remainingMessages)
+            assertEquals(result.beforeEstimatedTokens, summary.beforeEstimatedTokens)
+            assertEquals(result.afterEstimatedTokens, summary.afterEstimatedTokens)
+            assertTrue(summary.beforeEstimatedTokens != null && summary.afterEstimatedTokens != null)
+        }
+        TestRunHistory.open(folder, Durability.PROCESS_CRASH_ONLY).use { reopened ->
+            val original = requireNotNull(reopened.contextSummary())
+            assertTrue(original.beforeEstimatedTokens != null && original.afterEstimatedTokens != null)
+            val previous = requireNotNull(reopened.loadView())
+            reopened.saveCheckpoint(previous.copy(id = "replacement", summary = "Updated summary"))
+            val updated = requireNotNull(reopened.contextSummary())
+            assertEquals("Updated summary", updated.text)
+            assertNull(updated.beforeEstimatedTokens)
+            assertNull(updated.afterEstimatedTokens)
+            reopened.append(reopened.revision(), listOf(message(Role.ASSISTANT, textPart("Next reply"))))
+            assertEquals(updated.copy(remainingMessages = updated.remainingMessages + 1), reopened.contextSummary())
         }
     }
 }

@@ -55,6 +55,7 @@ internal data class ChatState(
     val timelineTiming: TimelineTiming? = null,
     val failureDetail: ChatFailureDetail? = null,
     val usageStats: ChatUsageStats = ChatUsageStats(),
+    val requests: RequestUsagePage = RequestUsagePage(),
     val compacting: Boolean = false,
     val followUps: List<ComposerFollowUp> = emptyList(),
 )

@@ -1,0 +1,33 @@
+<resources>
+    <string name="insights_no_reduction">The summary would not save space. Kept the original context.</string>
+    <string name="insights_open_summary">Context compacted · View summary</string>
+    <string name="insights_model_calls">Model requests</string>
+    <string name="insights_model_time">Model time</string>
+    <string name="insights_overview">Overview</string>
+    <string name="insights_requests">Requests</string>
+    <string name="insights_summary">Summary</string>
+    <string name="insights_context">Latest chat request</string>
+    <string name="insights_remaining">Estimated space left</string>
+    <string name="insights_missing">No usage reported</string>
+    <string name="insights_unknown">Not reported</string>
+    <string name="insights_no_requests">No completed requests yet.</string>
+    <string name="insights_reported">Requests with usage data · %1$d of %2$d</string>
+    <string name="insights_partial">Loaded requests only</string>
+    <string name="insights_all">All recorded requests</string>
+    <string name="insights_write">Cache writes</string>
+    <string name="insights_request">Chat request · %1$d</string>
+    <string name="insights_other">Other request · %1$d</string>
+    <string name="insights_note">Totals include reported usage for summaries and discarded responses. Only retained chat requests determine the context estimate.</string>
+    <string name="insights_older">Load earlier requests</string>
+    <string name="insights_loading">Loading…</string>
+    <string name="insights_failed">Could not read the local record.</string>
+    <string name="insights_retry">Try again</string>
+    <string name="insights_summary_empty">No summary yet. Compact the conversation to keep earlier details in a shorter form. Original messages stay in your history.</string>
+    <string name="insights_coverage">Messages summarized · %1$d  /  Newer · %2$d</string>
+    <string name="insights_before">Estimated before compaction</string>
+    <string name="insights_post">Estimated after compaction</string>
+    <string name="insights_copy">Copy summary</string>
+    <string name="insights_copied">Summary copied</string>
+    <string name="insights_copy_failed">Could not copy the summary.</string>
+    <string name="insights_info">The model uses this summary in place of the earlier messages. The original conversation is still available.</string>
+</resources>

@@ -144,6 +144,8 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         input = { call, request, answer -> owner.respondInput(call, request, answer) },
         userImage = owner::userImage, generatedImage = owner::image,
         readWebResult = owner::readWebResult,
+        readUsage = owner::readUsage,
+        readSummary = owner::readSummary,
         attachFromHistory = if (state.sessionId == null || operating ||
             !chatComposerAvailability(state, modelState.saving || persona.state.busy, composer).edit) null
         else { load ->
@@ -176,8 +178,9 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
             }
         },
         compactContext = {
-            if (!locked() && !state.compacting && state.sessionId != null) {
-                launchTask { owner.compactContext() }
+            val session = state.sessionId
+            if (!locked() && !state.compacting && session != null) {
+                launchTask { owner.compactContext(session) }
             }
         },
         selectReasoningLevel = { level ->

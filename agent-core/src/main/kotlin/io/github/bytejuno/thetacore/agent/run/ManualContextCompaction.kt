@@ -12,6 +12,7 @@ data class ManualCompactionResult(
     val summarizedMessages: Int = 0,
     val beforeEstimatedTokens: Long? = null,
     val afterEstimatedTokens: Long? = null,
+    val noReduction: Boolean = false,
 )
 
 /**
@@ -111,8 +112,17 @@ suspend fun compactSessionContext(
         pauseClass = "REVIEW",
         budgetKey = "",
     )
-    disk.saveCheckpoint(saved)
-    val afterTokens = runCatching { budget.tokens(copyRequest(request, saved.messages(source.messages))) }.getOrNull()
+    val afterMessages = saved.messages(source.messages)
+    val afterTokens = runCatching { budget.tokens(copyRequest(request, afterMessages)) }.getOrNull()
+    if (beforeTokens != null && afterTokens != null && afterTokens >= beforeTokens) {
+        // A media-heavy conversation can still be unblocked by a summary with a similar token count.
+        val limit = summaryModel.memoryLimit
+        if (limit.admits(beforeMessages) || !limit.admits(afterMessages)) {
+            return ManualCompactionResult(false, beforeEstimatedTokens = beforeTokens,
+                afterEstimatedTokens = afterTokens, noReduction = true)
+        }
+    }
+    disk.saveCheckpoint(saved, CompactionEstimates(saved.id, beforeTokens, afterTokens))
     return ManualCompactionResult(
         compacted = true,
         summarizedMessages = splitIndex,

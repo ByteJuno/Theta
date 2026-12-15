@@ -78,6 +78,12 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
 
     var qaOnly by rememberSaveable(state.sessionId) { mutableStateOf(false) }
     var showOutline by rememberSaveable(state.sessionId) { mutableStateOf(false) }
+    var inspectSummary by remember(state.sessionId) { mutableStateOf(false) }
+    if (inspectSummary && pageActive) {
+        ChatContextSheet(state, actions, state.usageStats, state.contextWindowTokens,
+            canCompact = !state.active && !state.pending && !state.loading && state.messages.size >= 2,
+            openSummary = true) { inspectSummary = false }
+    }
     var highlightedAbsoluteIndex by remember(state.sessionId) { mutableStateOf<Long?>(null) }
 
     LaunchedEffect(highlightedAbsoluteIndex) {
@@ -122,7 +128,7 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
             .collect { atRest -> if (atRest) tail.following = true }
     }
     LaunchedEffect(tail, historyEnd, state.showingOlder, state.loading, pageActive,
-        state.active, state.error, snapshot.draft.error, state.pending, stream.isNotEmpty(), liveReasoning.isNotBlank()) {
+        state.active, state.notice, state.error, snapshot.draft.error, state.pending, stream.isNotEmpty(), liveReasoning.isNotBlank()) {
         if (!pageActive || state.loading || state.showingOlder) return@LaunchedEffect
         if (appendedUserTurn(previousEnd, state)) tail.following = true
         previousEnd = historyEnd
@@ -324,7 +330,10 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
             }
             if (visibleNotice != null || (!showUnifiedErrorCard && chatDiagnostic(state) != null)) item(key = -16) {
                 Column {
-                    visibleNotice?.let { TimelineNotice(strings.get(it)) }
+                    if (visibleNotice == R.string.chat_context_compacted && actions.readSummary != null) {
+                        ThetaFilterChip(false, { inspectSummary = true }, strings.get(R.string.insights_open_summary),
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_chat_compact), null, Modifier.size(16.dp)) })
+                    } else visibleNotice?.let { TimelineNotice(strings.get(it)) }
                     if (!showUnifiedErrorCard) ChatDiagnostics(state)
                 }
             }

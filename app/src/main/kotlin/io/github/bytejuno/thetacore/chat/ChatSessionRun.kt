@@ -20,9 +20,7 @@ internal class ChatSessionRun(
     var timelineTiming = TimelineTiming(runId, timelineNowMillis())
     val stream = ChatRunStream()
     val turnStartedAtMs: Long = timelineNowMillis()
-    @Volatile var requestStartedAtMs: Long = turnStartedAtMs
-    @Volatile var firstTokenAtMs: Long? = null
-    val turnOutputTokens = java.util.concurrent.atomic.AtomicLong(0L)
+    val modelTiming = ChatModelTiming(turnStartedAtMs)
     @Volatile var lastModelFailure: ChatFailureDetail? = null
 
     fun previewText(): String = stream.previewText()

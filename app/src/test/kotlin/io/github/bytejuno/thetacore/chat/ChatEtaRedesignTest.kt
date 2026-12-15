@@ -118,6 +118,30 @@ class ChatEtaRedesignTest {
         rule.onNodeWithText(activity.getString(R.string.chat_thinking_tap_expand)).assertDoesNotExist()
     }
 
+    @Test fun compactionNoticeOpensSummaryWithoutAnotherModelCall() = withActivity(UiStyle.HYPER) { activity, view ->
+        var chat by mutableStateOf(ChatState(loading = false, sessionId = "s", messages = listOf(
+            message(Role.USER, textPart("Plan")), message(Role.ASSISTANT, textPart("First notes. ".repeat(80))),
+            message(Role.USER, textPart("What next?")), message(Role.ASSISTANT, textPart("Done")))))
+        val callbacks = actions().copy(readSummary = { session ->
+            assertEquals("s", session)
+            ContextSummary("Next, review the journal.", 2, 0)
+        }, compactContext = { fail("No repeat compaction") })
+        view.setContent {
+            ThetaTheme(systemDark = true) {
+                DefaultChatSurface(ChatUiSnapshot(chat, ModelSelectionState(loading = false), ChatApprovalSettings(),
+                    ChatPersonaState(), "", ChatDraftSnapshot("", emptyList(), null), 0), callbacks)
+            }
+        }
+        rule.runOnIdle { chat = chat.copy(notice = R.string.chat_context_compacted) }
+        rule.waitForIdle()
+        val marker = rule.onNodeWithText(activity.getString(R.string.insights_open_summary)).assertIsDisplayed()
+        val outline = rule.onNodeWithText(activity.getString(R.string.chat_nav_outline_count, 2))
+        assertTrue(marker.fetchSemanticsNode().boundsInRoot.bottom <= outline.fetchSemanticsNode().boundsInRoot.top)
+        marker.performClick()
+        rule.onNodeWithText("Next, review the journal.").assertIsDisplayed()
+        rule.onAllNodesWithText(activity.getString(R.string.insights_unknown)).assertCountEquals(2)
+    }
+
     @Test fun welcomeSuggestionsAndComposerControlsWorkInBothShells() = withActivity(UiStyle.MATERIAL3) { activity, view ->
         val model = EnabledModel(
             modelId = "o3-mini",

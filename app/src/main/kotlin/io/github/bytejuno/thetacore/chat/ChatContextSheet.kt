@@ -1,0 +1,234 @@
+package io.github.bytejuno.thetacore.chat
+
+import android.content.ClipData
+import android.widget.Toast
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.agent.run.ContextSummary
+import io.github.bytejuno.thetacore.agent.run.RequestUsage
+import io.github.bytejuno.thetacore.agent.run.RequestUsagePage
+import io.github.bytejuno.thetacore.settings.SettingsCard
+import io.github.bytejuno.thetacore.ui.theme.*
+import io.github.bytejuno.thetacore.uiStrings
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+
+private enum class InsightTab(val title: Int) {
+    OVERVIEW(R.string.insights_overview), REQUESTS(R.string.insights_requests), SUMMARY(R.string.insights_summary)
+}
+
+@Composable
+internal fun ChatContextSheet(state: ChatState, actions: ChatUiActions, stats: ChatUsageStats,
+    window: Long?, canCompact: Boolean, openSummary: Boolean = false, close: () -> Unit) {
+    val strings = uiStrings()
+    val hyper = LocalThetaThemeTokens.current.hyper
+    val session = state.sessionId
+    var tab by rememberSaveable(session) { mutableStateOf(if (openSummary) InsightTab.SUMMARY else InsightTab.OVERVIEW) }
+    var page by remember(session, state.requests) { mutableStateOf(state.requests) }
+    var busy by remember(session, state.requests) { mutableStateOf(false) }
+    var failed by remember(session, state.requests) { mutableStateOf(false) }
+    val totals = remember(page, stats) { if (page.items.isEmpty()) stats else stats.withRequests(page.items) }
+    val scope = rememberCoroutineScope()
+    ThetaBottomSheet(onDismissRequest = close, skipPartiallyExpanded = true) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.88f).navigationBarsPadding().padding(horizontal = if (hyper) 0.dp else 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(strings.get(R.string.chat_context_usage_title), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                TextButton(onClick = close) { Text(strings.get(R.string.chat_close)) }
+            }
+            ThetaSegmentedTabs(InsightTab.entries.map { strings.get(it.title) }, tab.ordinal,
+                { tab = InsightTab.entries[it] }, contentPadding = PaddingValues(0.dp))
+            val body = Modifier.fillMaxWidth().weight(1f)
+            if (tab == InsightTab.SUMMARY) {
+                SummaryDetails(session, actions.readSummary, body)
+            } else key(tab) {
+                LazyColumn(body, verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
+                    if (tab == InsightTab.OVERVIEW) {
+                        item { WindowDetails(totals, window) }
+                        if (page.items.isNotEmpty() || totals.hasTokenUsage) item { UsageTotals(page, totals) }
+                        if (stats.hasPerformanceStats) item {
+                            InsightCard(strings.get(R.string.chat_context_perf_title)) {
+                                if (stats.lastTurnRequests > 0) Metric(R.string.insights_model_calls, stats.lastTurnRequests.toString())
+                                stats.lastTurnModelMs?.let { Metric(R.string.insights_model_time, formatCompactDuration(it)) }
+                                stats.lastTurnTtftMs?.let { Metric(R.string.chat_context_ttft, formatCompactDuration(it)) }
+                                stats.tokensPerSecond?.let { Metric(R.string.chat_context_speed, formatTurnSpeedValue(it)) }
+                                stats.lastTurnDurationMs?.let { Metric(R.string.chat_context_duration, formatCompactDuration(it)) }
+                            }
+                        }
+                    } else {
+                        if (page.items.isEmpty()) item { Hint(R.string.insights_no_requests) }
+                        else item { Hint(R.string.insights_note) }
+                        items(page.items, key = { it.sequence }) { RequestDetails(it) }
+                    }
+                    val cursor = page.older
+                    val read = actions.readUsage
+                    if (cursor != null && session != null && read != null) item {
+                        if (failed) Hint(R.string.insights_failed)
+                        TextButton(modifier = Modifier.fillMaxWidth(), enabled = !busy, onClick = {
+                            if (!busy) {
+                                busy = true
+                                failed = false
+                                scope.launch {
+                                    try {
+                                        val older = read(session, cursor)
+                                        page = RequestUsagePage(page.items + older.items, older.older)
+                                    } catch (cancelled: CancellationException) { throw cancelled }
+                                    catch (_: Exception) { failed = true }
+                                    finally { busy = false }
+                                }
+                            }
+                        }) { Text(strings.get(if (busy) R.string.insights_loading else R.string.insights_older)) }
+                    }
+                }
+            }
+            if (canCompact || state.compacting) ThetaTonalButton(
+                onClick = { close(); actions.compactContext() }, enabled = canCompact && !state.compacting,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(strings.get(if (state.compacting) R.string.chat_context_compacting else R.string.chat_context_compact_action)) }
+        }
+    }
+}
+
+@Composable
+private fun WindowDetails(stats: ChatUsageStats, window: Long?) {
+    val strings = uiStrings()
+    InsightCard(strings.get(R.string.insights_context)) {
+        Text(formatContextSummary(stats.contextTokens, window) ?: strings.get(R.string.insights_missing),
+            style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+        stats.progress(window)?.let { fraction ->
+            LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+        }
+        if (window != null && window > 0) stats.contextTokens?.let {
+            Count(R.string.insights_remaining, (window - it).coerceAtLeast(0L))
+        }
+        stats.lastInputTokens?.let { Count(R.string.chat_context_input_tokens, it) }
+        stats.lastOutputTokens?.let { Count(R.string.chat_context_output_tokens, it) }
+    }
+}
+
+@Composable
+private fun UsageTotals(page: RequestUsagePage, stats: ChatUsageStats) {
+    val strings = uiStrings()
+    InsightCard(strings.get(if (page.older == null) R.string.insights_all else R.string.insights_partial)) {
+        if (page.items.isNotEmpty()) Text(strings.get(R.string.insights_reported, stats.steps, page.items.size),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (stats.steps > 0 || page.items.isEmpty()) {
+            if (page.items.isEmpty() || page.items.any { it.usage?.inputTokens != null || it.usage?.outputTokens != null }) {
+                Text(strings.get(R.string.chat_context_token_unit, formatExactTokens(stats.totalTokens)), style = MaterialTheme.typography.titleLarge)
+            }
+            Count(R.string.chat_context_input_tokens, stats.totalInputTokens.takeIf { page.items.isEmpty() || page.items.any { it.usage?.inputTokens != null } })
+            Count(R.string.chat_context_output_tokens, stats.totalOutputTokens.takeIf { page.items.isEmpty() || page.items.any { it.usage?.outputTokens != null } })
+            if (stats.totalCacheReadTokens > 0) Count(R.string.chat_context_cache_read, stats.totalCacheReadTokens)
+            stats.cacheHitPercent?.let { Metric(R.string.chat_context_cache_hit_pct, strings.get(R.string.chat_context_percent_value, it)) }
+            if (stats.totalCacheWriteTokens > 0) Count(R.string.insights_write, stats.totalCacheWriteTokens)
+            if (stats.totalReasoningTokens > 0) Count(R.string.chat_context_reasoning_tokens, stats.totalReasoningTokens)
+        }
+    }
+}
+
+@Composable
+private fun RequestDetails(request: RequestUsage) {
+    val strings = uiStrings()
+    InsightCard(strings.get(if (request.kept) R.string.insights_request else R.string.insights_other, request.sequence)) {
+        val usage = request.usage
+        if (usage == null) Hint(R.string.insights_missing) else {
+            Count(R.string.chat_context_input_tokens, usage.inputTokens)
+            Count(R.string.chat_context_output_tokens, usage.outputTokens)
+            usage.cacheReadTokens?.let { Count(R.string.chat_context_cache_read, it) }
+            usage.cacheWriteTokens?.let { Count(R.string.insights_write, it) }
+            usage.reasoningTokens?.let { Count(R.string.chat_context_reasoning_tokens, it) }
+        }
+    }
+}
+
+@Composable
+private fun SummaryDetails(session: String?, read: (suspend (String) -> ContextSummary?)?, modifier: Modifier) {
+    val strings = uiStrings()
+    val context = LocalContext.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    var value by remember(session) { mutableStateOf<ContextSummary?>(null) }
+    var failed by remember(session) { mutableStateOf(false) }
+    var busy by remember(session) { mutableStateOf(true) }
+    var retry by remember(session) { mutableIntStateOf(0) }
+    LaunchedEffect(session, retry) {
+        busy = true
+        failed = false
+        try { value = session?.let { read?.invoke(it) } }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { failed = true }
+        finally { busy = false }
+    }
+    val summary = value
+    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
+        when {
+            busy -> item { Hint(R.string.insights_loading) }
+            failed -> item {
+                Hint(R.string.insights_failed)
+                TextButton({ retry++ }) { Text(strings.get(R.string.insights_retry)) }
+            }
+            summary == null -> item { Hint(R.string.insights_summary_empty) }
+            else -> {
+                item {
+                    InsightCard(strings.get(R.string.insights_coverage, summary.coveredMessages, summary.remainingMessages)) {
+                        Count(R.string.insights_before, summary.beforeEstimatedTokens)
+                        Count(R.string.insights_post, summary.afterEstimatedTokens)
+                        TextButton(onClick = {
+                            scope.launch {
+                                val result = try {
+                                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(String(), summary.text)))
+                                    R.string.insights_copied
+                                } catch (cancelled: CancellationException) { throw cancelled }
+                                catch (_: Exception) { R.string.insights_copy_failed }
+                                Toast.makeText(context, strings.get(result), Toast.LENGTH_SHORT).show()
+                            }
+                        }) { Text(strings.get(R.string.insights_copy)) }
+                    }
+                }
+                item { SelectionContainer { Text(summary.text, style = MaterialTheme.typography.bodyMedium) } }
+                item { Hint(R.string.insights_info) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InsightCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+    SettingsCard {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            content()
+        }
+    }
+}
+
+@Composable
+private fun Hint(label: Int) {
+    Text(uiStrings().get(label), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun Count(label: Int, count: Long?) {
+    Metric(label, count?.let(::formatExactTokens) ?: uiStrings().get(R.string.insights_unknown))
+}
+
+@Composable
+private fun Metric(label: Int, value: String) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(uiStrings().get(label), Modifier.padding(end = 12.dp), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.labelLarge)
+    }
+}

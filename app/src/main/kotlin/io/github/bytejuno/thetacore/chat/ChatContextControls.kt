@@ -25,6 +25,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -46,7 +47,6 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaCircularProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaDropdownMenu
-import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import io.github.bytejuno.thetacore.uiStrings
@@ -183,24 +183,25 @@ internal fun ChatThinkingEffortChip(
 
 /**
  * Eta-inspired context usage circular ring button on Row 2 of the composer.
- * Clicking opens a clean usage & performance popover with one-tap manual context compaction.
+ * Clicking opens the session usage and summary sheet with one-tap manual context compaction.
  */
 @Composable
 internal fun ChatContextUsageButton(
+    state: ChatState,
+    actions: ChatUiActions,
     stats: ChatUsageStats,
     contextWindow: Long?,
     compacting: Boolean,
     canCompact: Boolean,
-    onCompact: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
-    val tokens = LocalThetaThemeTokens.current
-    var open by remember { mutableStateOf(false) }
+    var open by remember(state.sessionId) { mutableStateOf(false) }
     val progress = stats.progress(contextWindow)
     val summary = formatContextSummary(stats.contextTokens, contextWindow)
-        ?: if (contextWindow == null) strings.get(R.string.chat_context_no_limit)
+        ?: if (state.requests.items.isNotEmpty()) strings.get(R.string.insights_missing)
+        else if (contextWindow == null) strings.get(R.string.chat_context_no_limit)
         else strings.get(R.string.chat_context_no_usage)
     val ringColor = when {
         progress == null -> colors.onSurfaceVariant.copy(alpha = 0.45f)
@@ -250,104 +251,9 @@ internal fun ChatContextUsageButton(
                 }
             }
         }
-        ThetaDropdownMenu(
-            expanded = open,
-            onDismissRequest = { open = false },
-            offset = DpOffset(0.dp, (-8).dp),
-        ) {
-            Column(
-                modifier = Modifier
-                    .widthIn(min = 236.dp, max = 300.dp)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = strings.get(R.string.chat_context_usage_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = colors.onSurface,
-                    )
-                    if (stats.totalTokens > 0L) {
-                        Text(
-                            text = strings.get(R.string.chat_context_token_unit, formatCompactTokens(stats.totalTokens)),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.primary,
-                        )
-                    }
-                }
-                HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.4f))
-                StatsPopoverRow(strings.get(R.string.chat_context_current), summary)
-                if (stats.hasTokenUsage) {
-                    StatsPopoverRow(
-                        strings.get(R.string.chat_context_input_tokens),
-                        strings.get(R.string.chat_context_token_unit, formatExactTokens(stats.totalInputTokens)),
-                    )
-                    StatsPopoverRow(
-                        strings.get(R.string.chat_context_output_tokens),
-                        strings.get(R.string.chat_context_token_unit, formatExactTokens(stats.totalOutputTokens)),
-                    )
-                    if (stats.totalCacheReadTokens > 0L) {
-                        StatsPopoverRow(
-                            strings.get(R.string.chat_context_cache_read),
-                            strings.get(R.string.chat_context_token_unit, formatExactTokens(stats.totalCacheReadTokens)),
-                        )
-                        stats.cacheHitPercent?.let { hit ->
-                            StatsPopoverRow(
-                                strings.get(R.string.chat_context_cache_hit_pct),
-                                strings.get(R.string.chat_context_percent_value, hit),
-                            )
-                        }
-                    }
-                    if (stats.totalReasoningTokens > 0L) {
-                        StatsPopoverRow(
-                            strings.get(R.string.chat_context_reasoning_tokens),
-                            strings.get(R.string.chat_context_token_unit, formatExactTokens(stats.totalReasoningTokens)),
-                        )
-                    }
-                }
-                if (stats.hasPerformanceStats) {
-                    HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.35f))
-                    Text(
-                        text = strings.get(R.string.chat_context_perf_title),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.onSurfaceVariant,
-                    )
-                    stats.lastTurnTtftMs?.let { ttft ->
-                        StatsPopoverRow(strings.get(R.string.chat_context_ttft), formatCompactDuration(ttft))
-                    }
-                    stats.tokensPerSecond?.let { tps ->
-                        StatsPopoverRow(strings.get(R.string.chat_context_speed), formatTurnSpeedValue(tps))
-                    }
-                    stats.lastTurnDurationMs?.let { dur ->
-                        StatsPopoverRow(strings.get(R.string.chat_context_duration), formatCompactDuration(dur))
-                    }
-                }
-                if (canCompact || compacting) {
-                    Spacer(Modifier.size(2.dp))
-                    ThetaTonalButton(
-                        onClick = {
-                            open = false
-                            onCompact()
-                        },
-                        enabled = canCompact && !compacting,
-                        cornerRadius = if (tokens.hyper) 12.dp else 14.dp,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(painterResource(R.drawable.ic_chat_compact), null, Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            strings.get(
-                                if (compacting) R.string.chat_context_compacting else R.string.chat_context_compact_action,
-                            ),
-                        )
-                    }
-                }
-            }
-        }
+    }
+    if (open) key(state.sessionId) {
+        ChatContextSheet(state, actions, stats, contextWindow, canCompact) { open = false }
     }
 }
 
@@ -403,6 +309,8 @@ internal fun ChatTurnStatsPill(
                     color = colors.onSurface,
                 )
                 HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.4f))
+                if (stats.lastTurnRequests > 0) StatsPopoverRow(strings.get(R.string.insights_model_calls), stats.lastTurnRequests.toString())
+                stats.lastTurnModelMs?.let { StatsPopoverRow(strings.get(R.string.insights_model_time), formatCompactDuration(it)) }
                 stats.lastTurnTtftMs?.let { ttft ->
                     StatsPopoverRow(strings.get(R.string.chat_context_ttft), formatCompactDuration(ttft))
                 }

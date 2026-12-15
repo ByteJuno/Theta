@@ -9,6 +9,33 @@ import kotlin.test.*
 class StoredRunJournalTest {
     private val durability = Durability.PROCESS_CRASH_ONLY
 
+    @Test fun tokenPagesKeepRequestBoundariesAndExcludeAuxiliaryUsageFromContextAfterReopen() {
+        val root = Files.createTempDirectory("journal-usage")
+        val mode = ModelExecutionMode.GENERATION_ONLY
+        TestRunHistory.create(root, "session", durability).use { disk ->
+            val journal = StoredRunJournal(disk)
+            fun save(id: String, usage: TokenUsage?, disposition: HistoryDisposition?) {
+                journal.submitted(id, "target", mode)
+                journal.finished(ModelAttempt(id, "target", mode, message(Role.ASSISTANT, textPart(id)),
+                    Events.finished(FinishReason.STOP), usage, false, disposition))
+            }
+            save("older", null, HistoryDisposition.KEEP)
+            save("answer", tokenUsage(40, 12, 3, 9, 2), HistoryDisposition.KEEP)
+            save("summary", tokenUsage(84, outputTokens = 24), null)
+            journal.submitted("pending", "target", mode)
+        }
+        TestRunHistory.open(root, durability).use { disk ->
+            val page = disk.journalPage(limit = 3)
+            assertEquals(40L, page.lastInputTokens)
+            assertEquals(listOf(RequestUsage(3, false, tokenUsage(84, outputTokens = 24)),
+                RequestUsage(2, true, tokenUsage(40, 12, 3, 9, 2))), page.requests.items)
+            val older = disk.journalPage(page.requests.older).requests
+            assertEquals(listOf(RequestUsage(1, true, null)), older.items)
+            assertNull(older.older)
+            assertNull(disk.contextSummary())
+        }
+    }
+
     @Test fun discardedTruncationsPageAcrossReopenWithoutDuplicatingCommittedReplies() {
         val root = Files.createTempDirectory("journal-truncation")
         TestRunHistory.create(root, "session", durability).use { disk ->
