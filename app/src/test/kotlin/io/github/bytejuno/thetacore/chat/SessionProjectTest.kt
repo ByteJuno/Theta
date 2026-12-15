@@ -106,16 +106,20 @@ class SessionProjectTest {
                 File(root, "CLAUDE.md").writeText("没有预览的内容")
                 text("追加到说明").performClick()
                 val expected = "骑行优先。\n\n标注海拔。\n\n补充雨天路线。\n\n建议休息点。"
-                // The editor is a new sheet. Wait for its opening motion before tapping it again.
+                // The picker shares the editor window. Wait for the editor content to return.
                 waitForText("从文件导入说明")
                 edit.assertTextContains(expected)
                 assertTrue(saves.isEmpty())
                 capture("guide-editor.png")
-                openGuides()
-                waitForText("AGENTS.md")
-                text("标注海拔。").assertIsNotEnabled()
-                text("取消").performClick()
-                edit.assertTextContains(expected)
+                repeat(3) {
+                    openGuides()
+                    waitForText("AGENTS.md")
+                    text("标注海拔。").assertIsNotEnabled()
+                    text("取消").performClick()
+                    waitForText("从文件导入说明")
+                    edit.assertTextContains(expected)
+                    assertTrue(saves.isEmpty())
+                }
                 text("保存").performClick()
                 rule.waitForIdle()
                 assertEquals(expected, saves.single().third)

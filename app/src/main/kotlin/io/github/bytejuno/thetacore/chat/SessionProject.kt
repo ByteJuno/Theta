@@ -77,14 +77,6 @@ internal fun ProjectEditor(group: SessionGroup, save: SaveProject, dismiss: () -
     val count = input.codePointCount(0, input.length)
     val invalid = value == null || count > PROJECT_INSTRUCTIONS_LIMIT
     val inset = if (LocalThetaThemeTokens.current.hyper) 0.dp else 16.dp
-    if (importing && directory.isNotEmpty()) {
-        ProjectGuidePicker(directory, input, dismiss = { importing = false }) {
-            input = it
-            importing = false
-            failed = false
-        }
-        return
-    }
     if (choosing) {
         ProjectFolderPicker(directory, dismiss = { choosing = false }) {
             directory = it
@@ -93,7 +85,18 @@ internal fun ProjectEditor(group: SessionGroup, save: SaveProject, dismiss: () -
         }
         return
     }
-    ThetaBottomSheet(onDismissRequest = { if (!saving) dismiss() }, skipPartiallyExpanded = true) {
+    // Keep a single window while previewing files so an outgoing sheet cannot dismiss its successor.
+    ThetaBottomSheet(onDismissRequest = {
+        if (importing) importing = false else if (!saving) dismiss()
+    }, skipPartiallyExpanded = true) {
+        if (importing && directory.isNotEmpty()) {
+            ProjectGuidePicker(directory, input, dismiss = { importing = false }) {
+                input = it
+                importing = false
+                failed = false
+            }
+            return@ThetaBottomSheet
+        }
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = inset)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.get(R.string.project_settings), Modifier.weight(1f),

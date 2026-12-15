@@ -36,23 +36,21 @@ internal fun ProjectGuidePicker(directory: String, draft: String, dismiss: () ->
         catch (_: Exception) { failed = true }
     }
     val inset = if (LocalThetaThemeTokens.current.hyper) 0.dp else 16.dp
-    ThetaBottomSheet(onDismissRequest = dismiss, skipPartiallyExpanded = true) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = inset),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(strings.get(R.string.project_guide_import), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                TextButton(onClick = dismiss) { Text(strings.get(R.string.cancel)) }
+    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = inset),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(strings.get(R.string.project_guide_import), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            TextButton(onClick = dismiss) { Text(strings.get(R.string.cancel)) }
+        }
+        val loaded = guides
+        when {
+            failed || loaded?.isEmpty() == true -> {
+                Text(strings.get(if (failed) R.string.project_folder_error else R.string.project_guide_missing),
+                    color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = { refresh++ }) { Text(strings.get(R.string.project_guide_retry)) }
             }
-            val loaded = guides
-            when {
-                failed || loaded?.isEmpty() == true -> {
-                    Text(strings.get(if (failed) R.string.project_folder_error else R.string.project_guide_missing),
-                        color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-                    TextButton(onClick = { refresh++ }) { Text(strings.get(R.string.project_guide_retry)) }
-                }
-                loaded == null -> ThetaLinearProgress(Modifier.fillMaxWidth())
-                else -> GuideParagraphs(loaded, draft, append)
-            }
+            loaded == null -> ThetaLinearProgress(Modifier.fillMaxWidth())
+            else -> GuideParagraphs(loaded, draft, append)
         }
     }
 }
