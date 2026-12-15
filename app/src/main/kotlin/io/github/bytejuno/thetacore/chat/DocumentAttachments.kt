@@ -2,6 +2,7 @@ package io.github.bytejuno.thetacore.chat
 
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
+import io.github.bytejuno.thetacore.ui.theme.MessageTextSize
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaCircularProgress
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -136,7 +137,9 @@ internal fun SentDocumentText(text: String) {
     val presentation = remember(text) { documentMessagePresentation(text) }
     val strings = uiStrings()
     if (presentation.text.isNotEmpty()) androidx.compose.foundation.text.selection.SelectionContainer {
-        Text(presentation.text, style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 23.sp))
+        MessageTextSize {
+            Text(presentation.text, style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 23.sp))
+        }
     }
     for (document in presentation.documents) Column {
         Text(document.name, style = MaterialTheme.typography.bodyMedium)

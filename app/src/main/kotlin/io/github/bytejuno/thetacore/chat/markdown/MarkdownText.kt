@@ -9,6 +9,7 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.MessageTextSize
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import androidx.compose.foundation.horizontalScroll
@@ -78,7 +79,7 @@ internal fun MarkdownText(text: String, onParsed: ((MarkdownDocument) -> Unit)? 
                 Text(strings.get(R.string.markdown_large_message), style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            MarkdownBlocks(document.blocks)
+            MessageTextSize { MarkdownBlocks(document.blocks) }
         }
     }
 }

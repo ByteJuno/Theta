@@ -18,6 +18,32 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ThemePreferenceStoreTest {
+    @Test fun displaySizesFollowExistingAppearanceAcrossUpdatesAndBackupRoundTrips() = runBlocking {
+        val dir = Files.createTempDirectory("scaled-theme").toFile()
+        try {
+            val store = ThemePreferenceStore(dir)
+            val file = dir.resolve(ThemePreferenceStore.FILE_NAME)
+            file.writeText("""{"mode":"DARK","dynamic":false,"uiStyle":"MATERIAL3"}""")
+            assertEquals(DisplaySizes(), store.current().sizes)
+            store.setSizes(DisplaySizes(90, 150))
+            store.setDynamic(true)
+            val saved = ThemePreference(ThemeMode.DARK, true, null, UiStyle.MATERIAL3, DisplaySizes(90, 150))
+            assertEquals(saved, ThemePreferenceStore(dir).current())
+            val serializer = ThemePreferenceSerializer()
+            val backup = Buffer()
+            serializer.writeTo(saved, backup)
+            assertEquals(saved, serializer.readFrom(backup))
+            for (bad in listOf("0", "121", "99.5", "\"90\"", "null")) {
+                val data = Buffer().writeUtf8("""{"mode":"LIGHT","dynamic":false,"interfacePercent":$bad}""")
+                try { serializer.readFrom(data); fail("accepted $bad") } catch (_: CorruptionException) {}
+            }
+            assertTrue(runCatching { DisplaySizes(100, 151) }.isFailure)
+            store.setSizes(DisplaySizes())
+            assertFalse(file.readText().contains("Percent"))
+            assertEquals(saved.copy(sizes = DisplaySizes()), store.current())
+        } finally { dir.deleteRecursively() }
+    }
+
     @Test fun hyperBubbleColorPolicyKeepsWhiteTextReadableForStaticAndMutedDynamicPalettes() {
         val muted = androidx.compose.material3.lightColorScheme(primary = androidx.compose.ui.graphics.Color(0xFF4E5E8B))
         for (dark in listOf(false, true)) {

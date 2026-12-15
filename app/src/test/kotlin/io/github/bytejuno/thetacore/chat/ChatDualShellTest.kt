@@ -58,6 +58,27 @@ class ChatDualShellTest {
         } finally { controller.pause().stop().destroy() }
     }
 
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun messageScaleChangesBothSidesWithoutResizingComposerOrSend() = withActivity(UiStyle.HYPER) { activity, view ->
+        val chat = snapshot(ChatState(loading = false, sessionId = "resize", messages = listOf(
+            message(Role.USER, textPart("Question")), message(Role.ASSISTANT, textPart("Answer")))))
+        val draft = chat.copy(draft = chat.draft.copy(text = "Compose"))
+        var sizes by mutableStateOf(DisplaySizes())
+        view.setContent { ThetaTheme { DisplayScaling(sizes) { DefaultChatSurface(draft, actions()) } } }
+        fun measures(): List<Float> {
+            rule.mainClock.advanceTimeBy(800)
+            rule.waitForIdle()
+            return listOf(rule.onNodeWithText("Question"), rule.onNodeWithText("Answer"),
+                rule.onNode(hasSetTextAction()), rule.onNodeWithContentDescription(activity.getString(R.string.chat_send)))
+                .map { it.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.height }
+        }
+        val before = measures()
+        rule.runOnIdle { sizes = DisplaySizes(messagePercent = 150) }
+        val after = measures()
+        assertTrue("question, answer, input, send: $before -> $after", after[0] > before[0] && after[1] > before[1])
+        assertEquals(before.drop(2), after.drop(2))
+    }
+
     @Test fun materialIslandEditsSendsStopsAndAttachments() = exerciseShell(UiStyle.MATERIAL3)
     @Test fun miuixSoftwareGlassEditsSendsStopsAndAttachments() = exerciseShell(UiStyle.HYPER)
 

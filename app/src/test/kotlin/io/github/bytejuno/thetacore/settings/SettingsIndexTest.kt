@@ -23,6 +23,8 @@ class SettingsIndexTest {
         assertEquals(listOf(SettingsDestination.GALLERY), matches("图片画廊"))
         assertEquals(listOf(SettingsDestination.WEB_SEARCH), matches("网页阅读 browser"))
         assertEquals(listOf(SettingsDestination.SUBAGENTS), matches("子任务 parallel"))
+        assertEquals(listOf(SettingsDestination.APPEARANCE), matches("显示 字号"))
+        assertEquals(listOf(SettingsDestination.APPEARANCE), matches("font size"))
         assertEquals(listOf(SettingsDestination.CHAT_TITLES), matches("会话标题"))
         assertEquals(listOf(SettingsDestination.GALLERY), matches("generated pictures"))
         assertEquals(listOf(SettingsDestination.CHARACTERS), matches("角色卡 世界书"))

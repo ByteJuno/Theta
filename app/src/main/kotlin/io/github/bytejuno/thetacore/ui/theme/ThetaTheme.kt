@@ -171,10 +171,10 @@ internal fun ThetaTheme(systemDark: Boolean = isSystemInDarkTheme(), manager: io
             if (tokens.hyper) {
                 val miuixColors = remember(colors, dark) { miuixColorsFrom(colors, dark) }
                 CompositionLocalProvider(LocalSquircleEnabled provides squircleShaderSupported) {
-                    MiuixTheme(colors = miuixColors, content = content)
+                    DisplayScaling(preference.sizes) { MiuixTheme(colors = miuixColors, content = content) }
                 }
             } else {
-                content()
+                DisplayScaling(preference.sizes, content)
             }
         }
     }

@@ -1,0 +1,9 @@
+<resources>
+    <string name="display_size_title">显示与字号</string>
+    <string name="display_size_summary">界面 %1$d%% · 消息 %2$d%%</string>
+    <string name="display_size_ui">界面大小</string>
+    <string name="display_size_message">消息字号</string>
+    <string name="display_size_hint">界面大小影响整个应用。消息字号在此基础上单独调整提问和回复。</string>
+    <string name="display_size_less">减小%1$s</string>
+    <string name="display_size_more">增大%1$s</string>
+</resources>

@@ -1,5 +1,16 @@
 # Eta-informed Theta refactoring
 
+## Interface size and message text, 2026-12-16
+
+Eta 4.0.1 (437ffbd) provides a density setting in AppearanceSettingsScreen.
+Theta offers a preview of the built-in chat and separate controls for interface
+size (90–120%) and message text (85–150%). The latter applies to user messages
+and assistant Markdown. It leaves the composer and action buttons unchanged.
+Previews start from the device density even when the current theme has an
+active scale. Both percentages default to 100 and use the appearance backup
+codec. Older settings without percentages continue to load at their original
+size. Moving a slider or cancelling a preview leaves saved values intact.
+
 ## Conversation titles, 2026-12-16
 
 Eta 4.0.1 (437ffbd) exposes model selection and reasoning effort in

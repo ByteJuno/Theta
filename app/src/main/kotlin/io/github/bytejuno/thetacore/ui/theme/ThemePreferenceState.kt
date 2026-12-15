@@ -30,6 +30,7 @@ internal class ThemePreferenceState(private val store: ThemePreferenceStore, pri
         }
     }
     fun setUiStyle(style: UiStyle) = save { store.setUiStyle(style) }
+    fun setSizes(sizes: DisplaySizes) = save { store.setSizes(sizes) }
     fun setMode(mode: ThemeMode) = save { store.setMode(mode) }
     fun setDynamic(dynamic: Boolean) { themeUnavailable = false; save {
         if (manager != null) manager.selectThemePalette(dynamic) else store.setDynamic(dynamic)

@@ -1,0 +1,9 @@
+<resources>
+    <string name="display_size_title">Display and text</string>
+    <string name="display_size_summary">Interface %1$d%% · Messages %2$d%%</string>
+    <string name="display_size_ui">Interface size</string>
+    <string name="display_size_message">Message text size</string>
+    <string name="display_size_hint">Interface size scales the app. Message text size adjusts questions and replies on top of that.</string>
+    <string name="display_size_less">Decrease %1$s</string>
+    <string name="display_size_more">Increase %1$s</string>
+</resources>

@@ -46,6 +46,7 @@ internal fun AppearanceSettingsScreen(back: () -> Unit) {
                 state.setUiStyle(UiStyle.MATERIAL3)
             }
         }
+        DisplaySizeSettings(state, enabled)
         SettingsSectionTitle(strings.get(R.string.settings_theme_mode))
         SettingsCard {
             val modes = listOf(
@@ -141,7 +142,7 @@ internal fun ThemeChatPreview() {
                             .padding(horizontal = 14.dp, vertical = 8.dp),
                     ) {
                         CompositionLocalProvider(LocalContentColor provides tokens.onUserBubble) {
-                            Text(strings.get(R.string.settings_preview_user))
+                            MessageTextSize { Text(strings.get(R.string.settings_preview_user), style = MaterialTheme.typography.bodyLarge) }
                         }
                     }
                 }
@@ -152,10 +153,12 @@ internal fun ThemeChatPreview() {
                     color = tokens.userBubbleContainer,
                     contentColor = tokens.onUserBubble,
                 ) {
-                    Text(strings.get(R.string.settings_preview_user), Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
+                    MessageTextSize { Text(strings.get(R.string.settings_preview_user), Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                        style = MaterialTheme.typography.bodyLarge) }
                 }
             }
-            Text(strings.get(R.string.settings_preview_reply), color = tokens.assistantText)
+            MessageTextSize { Text(strings.get(R.string.settings_preview_reply), color = tokens.assistantText,
+                style = MaterialTheme.typography.bodyLarge) }
             Text(strings.get(R.string.chat_tool_complete), color = colors.primary, style = MaterialTheme.typography.labelMedium)
         }
     }

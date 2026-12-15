@@ -24,11 +24,21 @@ import okio.Path.Companion.toOkioPath
 
 internal enum class ThemeMode { SYSTEM, LIGHT, DARK }
 internal enum class UiStyle { MATERIAL3, HYPER }
+internal data class DisplaySizes(val interfacePercent: Int = 100, val messagePercent: Int = 100) {
+    init {
+        require(interfacePercent in INTERFACE_RANGE && messagePercent in MESSAGE_RANGE)
+    }
+    companion object {
+        val INTERFACE_RANGE = 90..120
+        val MESSAGE_RANGE = 85..150
+    }
+}
 internal data class ThemePreference(
     val mode: ThemeMode = ThemeMode.SYSTEM,
     val dynamic: Boolean = false,
     val themeKey: String? = null,
     val uiStyle: UiStyle = UiStyle.HYPER,
+    val sizes: DisplaySizes = DisplaySizes(),
 ) {
     fun isDark(systemDark: Boolean) = when (mode) {
         ThemeMode.SYSTEM -> systemDark
@@ -56,6 +66,7 @@ internal class ThemePreferenceStore(directory: File, private val legacyDynamic: 
         if (shared.committed.value?.preference != it) publish(it)
     } }
     suspend fun setUiStyle(style: UiStyle) { lock.withLock { persist(read().copy(uiStyle = style)) } }
+    suspend fun setSizes(sizes: DisplaySizes) { lock.withLock { persist(read().copy(sizes = sizes)) } }
     suspend fun setMode(mode: ThemeMode) { lock.withLock { persist(read().copy(mode = mode)) } }
     suspend fun setDynamic(dynamic: Boolean) { lock.withLock { persist(read().copy(dynamic = dynamic, themeKey = null)) } }
     suspend fun setTheme(key: String) { lock.withLock { persist(read().copy(themeKey = key, dynamic = false)) } }
@@ -137,7 +148,7 @@ internal class ThemePreferenceSerializer(legacyDynamic: Boolean = false) : OkioS
         try {
             require(bytes.size <= 4096)
             val value = Json.parseToJsonElement(bytes.toString(Charsets.UTF_8)).jsonObject
-            require(value.keys.all { it in setOf("mode", "dynamic", "themeKey", "uiStyle") })
+            require(value.keys.all { it in setOf("mode", "dynamic", "themeKey", "uiStyle", "interfacePercent", "messagePercent") })
             val mode = value.getValue("mode").jsonPrimitive
             val dynamic = value.getValue("dynamic").jsonPrimitive
             require(mode.isString && !dynamic.isString)
@@ -150,7 +161,9 @@ internal class ThemePreferenceSerializer(legacyDynamic: Boolean = false) : OkioS
                 require(it.isString)
                 UiStyle.valueOf(it.content)
             } ?: UiStyle.HYPER
-            return ThemePreference(ThemeMode.valueOf(mode.content), requireNotNull(dynamic.booleanOrNull), themeKey, style)
+            fun percent(key: String) = value[key]?.jsonPrimitive?.let { require(!it.isString); it.int } ?: 100
+            return ThemePreference(ThemeMode.valueOf(mode.content), requireNotNull(dynamic.booleanOrNull), themeKey, style,
+                DisplaySizes(percent("interfacePercent"), percent("messagePercent")))
         } catch (error: Exception) {
             throw CorruptionException("Invalid theme preference", error)
         }
@@ -161,6 +174,8 @@ internal class ThemePreferenceSerializer(legacyDynamic: Boolean = false) : OkioS
             put("dynamic", t.dynamic)
             put("themeKey", t.themeKey)
             put("uiStyle", t.uiStyle.name)
+            if (t.sizes.interfacePercent != 100) put("interfacePercent", t.sizes.interfacePercent)
+            if (t.sizes.messagePercent != 100) put("messagePercent", t.sizes.messagePercent)
         }.toString())
     }
 }
