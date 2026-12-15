@@ -3,6 +3,10 @@ package io.github.bytejuno.thetacore.chat
 import android.app.Application
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ComposeView
@@ -32,7 +36,8 @@ class SessionProjectTest {
     private var group by mutableStateOf(SessionGroup("one", "城市漫步计划", 0, 1, "路线以步行为主，标注沿途的公共交通和休息点。"))
     private val saves = mutableListOf<Triple<String, String, String>>()
     private var accept = true
-    private fun show(style: UiStyle, scale: Float, body: () -> Unit) {
+    private var compact by mutableStateOf(false)
+    private fun show(style: UiStyle, scale: Float, editor: Boolean = true, body: () -> Unit) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {
             val activity = controller.get()
@@ -40,33 +45,109 @@ class SessionProjectTest {
             activity.setContentView(ComposeView(activity).apply { setContent {
                 CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
                     ThetaTheme(systemDark = style == UiStyle.HYPER) {
-                        ProjectWelcome(group, false) { before, after, directory ->
-                            saves.add(Triple(before.id, before.instructions, after))
-                            if (accept) group = before.copy(instructions = after, workingDirectory = directory)
-                            if (!accept) group = group.copy(instructions = "其他窗口的版本")
-                            accept
+                        androidx.compose.material3.Surface(color = LocalThetaThemeTokens.current.canvas) {
+                            Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                ProjectWelcome(group, compact, files = {}, terminal = {}) { before, after, directory ->
+                                    saves.add(Triple(before.id, before.instructions, after))
+                                    if (accept) group = before.copy(instructions = after, workingDirectory = directory)
+                                    if (!accept) group = group.copy(instructions = "其他窗口的版本")
+                                    accept
+                                }
+                            }
                         }
                     }
                 }
             } })
-            rule.onNodeWithText(group.name).performClick()
-            rule.waitUntil(10000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+            if (editor) {
+                rule.onNodeWithText(group.name).performClick()
+                rule.waitUntil(10000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+            }
             rule.mainClock.advanceTimeBy(850)
             rule.waitForIdle()
             body()
         } finally { controller.pause().stop().destroy() }
     }
     private fun text(value: String) = rule.onNodeWithText(value)
-    private fun capture(name: String) {
+    private fun capture(name: String, dialog: Boolean = true) {
         val dir = System.getenv("THETA_UI_EVIDENCE") ?: return
         File(dir, name).outputStream().use {
-            check(rule.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+            val target = if (dialog) rule.onNode(isDialog()) else rule.onRoot()
+            check(target.captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
         }
     }
     private fun waitForText(label: String) {
         rule.waitUntil(10000) { rule.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
         rule.mainClock.advanceTimeBy(850)
         rule.waitForIdle()
+    }
+
+    @Test fun projectWelcomeShowsBothFilesAndOnlyLoadsCurrentTextOnTap() {
+        val root = java.nio.file.Files.createTempDirectory("trip").toFile().canonicalFile
+        try {
+            val project = root.resolve("滨江步道").apply { mkdir() }
+            val guide = project.resolve("AGENTS.md").apply { writeText("旧说明") }
+            project.resolve("CLAUDE.md").writeText("另一份说明")
+            group = group.copy(workingDirectory = project.path)
+            val original = group.instructions
+            val shortcut = "预览 AGENTS.md 和 CLAUDE.md"
+            show(UiStyle.HYPER, 1f, editor = false) {
+                waitForText(shortcut)
+                text("旧说明").assertDoesNotExist()
+                text(project.name).assertIsDisplayed()
+                text(project.path).assertDoesNotExist()
+                capture("project-home.png", dialog = false)
+                guide.writeText("改用最新路线。")
+                text(shortcut).performClick()
+                waitForText("改用最新路线。")
+                text("旧说明").assertDoesNotExist()
+                text("改用最新路线。").performClick()
+                capture("project-home-preview.png")
+                text("追加到说明").performClick()
+                waitForText("从文件导入说明")
+                assertTrue(saves.isEmpty())
+                assertEquals(original, group.instructions)
+                text("保存").performClick()
+                rule.waitForIdle()
+                assertEquals(original + "\n\n改用最新路线。", saves.single().third)
+            }
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test @Config(qualifiers = "en-w320dp-h640dp-mdpi")
+    fun projectSwitchesDropOldHintsAndEditsAndCompactModeLeavesSpaceForChat() {
+        val root = java.nio.file.Files.createTempDirectory("trips").toFile().canonicalFile
+        try {
+            val other = root.resolve("Other").apply { mkdir() }
+            root.resolve("AGENTS.md").writeText("Initial plans")
+            root.resolve("CLAUDE.md").writeText("Backup plans")
+            other.resolve("CLAUDE.md").writeText("Other plans")
+            group = group.copy(name = "Day trip", instructions = "Walk downtown.", workingDirectory = root.path)
+            show(UiStyle.MATERIAL3, 1.45f, editor = false) {
+                val both = "Preview AGENTS.md and CLAUDE.md"
+                waitForText(both)
+                text(both).assertIsDisplayed()
+                capture("project-home-pair-large.png", dialog = false)
+                rule.runOnIdle { compact = true }
+                text(both).assertDoesNotExist()
+                rule.runOnIdle { compact = false }
+                waitForText(both)
+                text(both).performClick()
+                waitForText("Initial plans")
+                rule.runOnIdle { group = group.copy(id = "two", workingDirectory = other.path) }
+                waitForText("Preview CLAUDE.md")
+                text("Initial plans").assertDoesNotExist()
+                text(both).assertDoesNotExist()
+                capture("project-home-large.png", dialog = false)
+                text("Preview CLAUDE.md").performClick()
+                waitForText("Other plans")
+                rule.runOnIdle { group = group.copy(instructions = "Changed elsewhere") }
+                rule.waitForIdle()
+                text("Other plans").assertDoesNotExist()
+                rule.onNode(hasSetTextAction()).assertTextContains("Walk downtown.")
+                assertTrue(saves.isEmpty())
+            }
+        } finally { root.deleteRecursively() }
     }
 
     private fun openGuides() {

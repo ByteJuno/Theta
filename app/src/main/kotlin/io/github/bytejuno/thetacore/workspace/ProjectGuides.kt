@@ -4,16 +4,28 @@ import io.github.bytejuno.thetacore.agent.ledger.PROJECT_INSTRUCTIONS_LIMIT
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.attribute.BasicFileAttributes
 
 /** Read only on an explicit preview request. Nothing here is attached to a chat request. */
 internal data class ProjectGuide(val fileName: String, val paragraphs: List<String>, val truncated: Boolean)
 
+/** Inspect metadata for the two direct children only. Preview checks the files again on demand. */
+internal fun projectGuideNames(directory: File): List<String> {
+    val root = requireProjectDirectory(directory)
+    return listOf("AGENTS.md", "CLAUDE.md").filter { name ->
+        val path = File(root, name).toPath()
+        try {
+            val info = Files.readAttributes(path, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+            info.isRegularFile && info.size() > 0 && Files.isReadable(path)
+        } catch (_: java.io.IOException) { false }
+        catch (_: SecurityException) { false }
+    }
+}
+
 internal fun readProjectGuides(directory: File): List<ProjectGuide> {
     val root = requireProjectDirectory(directory)
     val browser = WorkspaceBrowser(root, project = true)
-    return listOf("AGENTS.md", "CLAUDE.md").mapNotNull { name ->
-        val path = File(root, name).toPath()
-        if (!Files.isRegularFile(path, NOFOLLOW_LINKS)) return@mapNotNull null
+    return projectGuideNames(root).mapNotNull { name ->
         val preview = try { browser.preview(name, PROJECT_GUIDE_BYTES) }
         catch (_: java.io.IOException) { return@mapNotNull null }
         val text = preview.text?.removePrefix("\uFEFF")?.replace("\r\n", "\n")?.replace('\r', '\n')

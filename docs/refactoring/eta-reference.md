@@ -1,5 +1,20 @@
 # Eta-informed Theta refactoring
 
+## Project welcome and guide discovery, 2026-12-16
+
+Eta 4.0.1 (437ffbd) shows a working folder and a detected guide on the empty
+project screen. Theta shows the folder name and offers a shortcut to preview
+both AGENTS.md and CLAUDE.md. The full path remains in Project settings.
+Only configured projects are checked. Returning to the foreground or leaving
+the editor refreshes the two direct file names and metadata on the IO dispatcher.
+Compact mode skips the scan. No recursive discovery or automatic import occurs.
+
+The explicit preview rechecks the folder and opens the latest file contents.
+Both tabs share a draft. A concurrent project change hides the old preview
+and keeps the draft available for conflict resolution. The Android 13 check
+created two files from the project terminal, appended only the second guide,
+saved, restarted, and verified that the existing paragraph was disabled.
+
 ## Accent and night background, 2026-12-16
 
 Eta 4.0.1 (437ffbd) offers accent choices and pure black in the appearance

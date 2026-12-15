@@ -14,39 +14,59 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.PROJECT_INSTRUCTIONS_LIMIT
 import io.github.bytejuno.thetacore.agent.ledger.SessionGroup
 import io.github.bytejuno.thetacore.agent.ledger.normalizedProjectInstructions
 import io.github.bytejuno.thetacore.ui.theme.*
 import io.github.bytejuno.thetacore.uiStrings
+import io.github.bytejuno.thetacore.workspace.projectGuideNames
+import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal typealias SaveProject = suspend (SessionGroup, String, String) -> Boolean
+
+private enum class ProjectEntry { SETTINGS, GUIDES }
 
 @Composable
 internal fun ProjectWelcome(group: SessionGroup, compact: Boolean,
     files: ((SessionGroup) -> Unit)? = null, terminal: ((SessionGroup) -> Unit)? = null, save: SaveProject) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
-    var editing by rememberSaveable(group.id) { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { editing = true }
+    var entry by rememberSaveable(group.id) { mutableStateOf<ProjectEntry?>(null) }
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { entry = ProjectEntry.SETTINGS }
         .padding(horizontal = 10.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Icon(painterResource(R.drawable.ic_session_groups), null, Modifier.size(28.dp), tint = colors.primary)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(group.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (!compact) Text(group.instructions.ifBlank { strings.get(R.string.project_hint) },
-                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
-                maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (!compact && group.workingDirectory.isNotEmpty()) {
+                val folder = remember(group.workingDirectory) {
+                    File(group.workingDirectory).name.ifEmpty { group.workingDirectory }
+                }
+                Text(folder, style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.StartEllipsis)
+            }
+            if (!compact && (group.instructions.isNotBlank() || group.workingDirectory.isEmpty())) {
+                Text(group.instructions.ifBlank { strings.get(R.string.project_hint) },
+                    style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
+                    maxLines = 3, overflow = TextOverflow.Ellipsis)
+            }
         }
         Icon(painterResource(R.drawable.ic_chat_edit), strings.get(R.string.project_settings),
             Modifier.size(20.dp), tint = colors.primary)
     }
     if (!compact && group.workingDirectory.isNotEmpty()) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        ProjectGuideShortcut(group, entry == null) { entry = ProjectEntry.GUIDES }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (files != null) ThetaSecondaryButton(onClick = { files(group) }) {
                 Text(strings.get(R.string.project_files))
             }
@@ -55,11 +75,37 @@ internal fun ProjectWelcome(group: SessionGroup, compact: Boolean,
             }
         }
     }
-    if (editing) ProjectEditor(group, save) { editing = false }
+    if (entry != null) ProjectEditor(group, save, startWithGuide = entry == ProjectEntry.GUIDES) { entry = null }
 }
 
 @Composable
-internal fun ProjectEditor(group: SessionGroup, save: SaveProject, dismiss: () -> Unit) {
+private fun ProjectGuideShortcut(group: SessionGroup, available: Boolean, open: () -> Unit) {
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val active = available && LocalThetaPageActive.current && lifecycle == Lifecycle.State.RESUMED
+    val directory = group.workingDirectory
+    var names by remember(group.id, directory) { mutableStateOf(emptyList<String>()) }
+    LaunchedEffect(group.id, directory, active) {
+        if (!active) return@LaunchedEffect
+        names = withContext(Dispatchers.IO) {
+            try { projectGuideNames(File(directory)) }
+            catch (_: java.io.IOException) { emptyList() }
+            catch (_: IllegalArgumentException) { emptyList() }
+            catch (_: SecurityException) { emptyList() }
+        }
+    }
+    if (names.isEmpty()) return
+    val strings = uiStrings()
+    val description = if (names.size == 1) strings.get(R.string.project_guide_view, names.first())
+        else strings.get(R.string.project_guide_pair, names.first(), names.last())
+    ThetaTonalButton(onClick = open, enabled = active) {
+        Icon(painterResource(R.drawable.ic_chat_file), null, Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(description, style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+@Composable
+internal fun ProjectEditor(group: SessionGroup, save: SaveProject, startWithGuide: Boolean = false, dismiss: () -> Unit) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
@@ -67,7 +113,7 @@ internal fun ProjectEditor(group: SessionGroup, save: SaveProject, dismiss: () -
     var originalDirectory by rememberSaveable(group.id) { mutableStateOf(group.workingDirectory) }
     var directory by rememberSaveable(group.id) { mutableStateOf(group.workingDirectory) }
     var choosing by rememberSaveable(group.id) { mutableStateOf(false) }
-    var importing by rememberSaveable(group.id) { mutableStateOf(false) }
+    var importing by rememberSaveable(group.id) { mutableStateOf(startWithGuide) }
     var input by rememberSaveable(group.id) { mutableStateOf(group.instructions) }
     var saving by remember(group.id) { mutableStateOf(false) }
     var failed by rememberSaveable(group.id) { mutableStateOf(false) }
@@ -87,9 +133,9 @@ internal fun ProjectEditor(group: SessionGroup, save: SaveProject, dismiss: () -
     }
     // Keep a single window while previewing files so an outgoing sheet cannot dismiss its successor.
     ThetaBottomSheet(onDismissRequest = {
-        if (importing) importing = false else if (!saving) dismiss()
+        if (importing && !stale && directory.isNotEmpty()) importing = false else if (!saving) dismiss()
     }, skipPartiallyExpanded = true) {
-        if (importing && directory.isNotEmpty()) {
+        if (importing && !stale && directory.isNotEmpty()) {
             ProjectGuidePicker(directory, input, dismiss = { importing = false }) {
                 input = it
                 importing = false
@@ -143,6 +189,7 @@ internal fun ProjectEditor(group: SessionGroup, save: SaveProject, dismiss: () -
                     originalDirectory = group.workingDirectory
                     directory = originalDirectory
                     input = original
+                    importing = false
                     failed = false
                     conflict = false
                 }) { Text(strings.get(R.string.project_reload)) }

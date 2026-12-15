@@ -36,4 +36,6 @@
     <string name="project_failed">Could not save. Try again.</string>
     <string name="project_clear">Clear</string>
     <string name="project_delete_message">Delete “%1$s” and its instructions? Conversations will stay in All and Ungrouped.</string>
+    <string name="project_guide_view">Preview %1$s</string>
+    <string name="project_guide_pair">Preview %1$s and %2$s</string>
 </resources>

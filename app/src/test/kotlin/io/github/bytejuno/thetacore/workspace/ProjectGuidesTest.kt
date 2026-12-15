@@ -9,6 +9,24 @@ import org.junit.rules.TemporaryFolder
 class ProjectGuidesTest {
     @get:Rule val temp = TemporaryFolder()
 
+    @Test fun welcomeChecksDirectChildMetadataOnlyAndPreviewRevalidates() {
+        val root = temp.newFolder().canonicalFile
+        root.resolve("subfolder").mkdir()
+        root.resolve("subfolder/AGENTS.md").writeText("nested")
+        root.resolve("README.md").writeText("notes")
+        root.resolve("AGENTS.md").createNewFile()
+        root.resolve("CLAUDE.md").mkdir()
+        assertTrue(projectGuideNames(root).isEmpty())
+        root.resolve("AGENTS.md").writeBytes(byteArrayOf(-1))
+        assertEquals(listOf("AGENTS.md"), projectGuideNames(root))
+        assertTrue(readProjectGuides(root).isEmpty())
+        root.resolve("AGENTS.md").writeText("changed after discovery")
+        assertEquals(listOf("changed after discovery"), readProjectGuides(root).single().paragraphs)
+        assertTrue(root.resolve("AGENTS.md").delete())
+        assertTrue(projectGuideNames(root).isEmpty())
+        assertTrue(readProjectGuides(root).isEmpty())
+    }
+
     @Test fun onlyRecognizedFilesAreReadAndNewlinesAreNormalized() {
         val root = temp.newFolder().canonicalFile
         root.resolve("README.md").writeText("not a guide")
@@ -66,6 +84,7 @@ class ProjectGuidesTest {
         val link = runCatching { Files.createSymbolicLink(root.resolve("AGENTS.md").toPath(), inside.toPath()) }
         org.junit.Assume.assumeTrue(link.isSuccess)
         Files.createSymbolicLink(root.resolve("CLAUDE.md").toPath(), outside.toPath())
+        assertTrue(projectGuideNames(root).isEmpty())
         assertTrue(readProjectGuides(root).isEmpty())
     }
 }

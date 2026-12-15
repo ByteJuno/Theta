@@ -36,4 +36,6 @@
     <string name="project_failed">保存失败，请重试。</string>
     <string name="project_clear">清空</string>
     <string name="project_delete_message">删除“%1$s”和项目说明？会话仍会保留在“全部”和“未分组”中。</string>
+    <string name="project_guide_view">预览 %1$s</string>
+    <string name="project_guide_pair">预览 %1$s 和 %2$s</string>
 </resources>
