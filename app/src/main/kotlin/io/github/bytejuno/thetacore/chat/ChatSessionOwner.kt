@@ -236,6 +236,52 @@ internal class ChatSessionOwner(
         selectInternal(id, requireNotNull(tools!!.sessionStore).sessionPreviews())
     }
     fun moreSessions() = sessions.more()
+    private fun characters() = requireNotNull(tools?.sessionStore).sessionMetadata.characters
+
+    suspend fun characterLibrary() = withContext(Dispatchers.IO) {
+        gate.withLock { characters().list() }
+    }
+
+    suspend fun characterPortrait(id: String) = withContext(Dispatchers.IO) { characters().portrait(id) }
+
+    suspend fun saveCharacter(expected: LocalCharacter?, card: CharacterCard, favorite: Boolean, portrait: ByteArray?) =
+        withContext(Dispatchers.IO) {
+            gate.withLock {
+                val saved = characters().save(expected, card, favorite, portrait)
+                if (saved != null && mutable.value.character?.characterId == saved.id) {
+                    val current = history?.sessionId?.let { characters().forSession(it) }
+                    mutable.update { it.copy(character = current) }
+                }
+                saved
+            }
+        }
+
+    suspend fun deleteCharacter(expected: LocalCharacter) = withContext(Dispatchers.IO) {
+        gate.withLock { characters().delete(expected) }
+    }
+
+    suspend fun startCharacter(profile: LocalCharacter, name: String, description: String, greeting: String) =
+        withContext(Dispatchers.IO) {
+            gate.withLock {
+                val store = requireNotNull(tools?.sessionStore)
+                selectInternal(null, store.sessionPreviews()) { disk ->
+                    val chat = characters().bindNew(disk.sessionId, profile, name, description, greeting)
+                    sessions.admitNewSession(disk)
+                    store.sessionMetadata.rename(disk.sessionId, chat.card.name)
+                }
+            }
+        }
+
+    suspend fun saveStory(sessionId: String, expected: CharacterChat, name: String, description: String,
+        notes: String): Boolean = withContext(Dispatchers.IO) {
+        gate.withLock {
+            if (history?.sessionId != sessionId) return@withLock false
+            val saved = characters().updateStory(sessionId, expected, name, description, notes)
+            val current = characters().forSession(sessionId)
+            mutable.update { it.copy(character = current) }
+            saved
+        }
+    }
     suspend fun saveProject(expected: SessionGroup, raw: String, directory: String): Boolean = withContext(Dispatchers.IO) {
         if (directory.isNotEmpty() && expected.workingDirectory != directory) requireProjectDirectory(File(directory))
         gate.withLock {
@@ -381,6 +427,7 @@ internal class ChatSessionOwner(
                 activeSessionIds = activeIds, activeExecutionIds = executionIds,
                 timelineTiming = running?.timelineTiming)
             pageState(disk, null, activeForDisk = running != null)(initial).also { admit(disk) }
+                .copy(character = store.sessionMetadata.characters.forSession(key))
         } catch (error: Throwable) {
             if (ownsNewHandle) disk.close()
             if (id == null) host.ledger.deleteSession(key)
@@ -622,9 +669,11 @@ internal class ChatSessionOwner(
             val window = context?.contextWindowTokens ?: snapshot.contextWindowTokens ?: DEFAULT_AUTO_SUMMARY_WINDOW_TOKENS
             val chain = disk.chatTaskChainId()
             val identity = RunIdentity(chain, sid, UUID.randomUUID().toString(), unattended = false)
-            val definitions = (host.catalog.frozen(identity.runId) ?: host.catalog.freeze(identity.runId)).values.toList()
-            val prompts = promptSnapshot()
-            val request = configuredRequest(snapshot, prompts, definitions, window, projectForSession(sid).guidance())
+            val character = characters().forSession(sid)
+            val definitions = host.chatDefinitions(identity.runId, character != null)
+            val prompts = if (character == null) promptSnapshot() else ChatPromptSnapshot()
+            val request = configuredRequest(snapshot, prompts, definitions, window, projectForSession(sid).guidance(),
+                character?.systemFor(disk, window))
             val mediaReader = MediaContentReader { blob ->
                 io.github.bytejuno.thetacore.plugin.sharedBlobBytes(host, blob.id)
                     ?: host.sessionStore?.privateImages?.readUserImage(sid, blob.id)
@@ -1033,7 +1082,7 @@ internal class ChatSessionOwner(
             tools?.sessionStore?.sessionMetadata?.runDirectory(disk.sessionId, running.runId).orEmpty()
         } else project?.workingDirectory.orEmpty()
         val run = ChatSessionRun(disk.sessionId, disk, running.runId, executionId, scheduled,
-            project.guidance(), directory)
+            project.guidance(), directory, if (pending == null) characters().forSession(disk.sessionId) else null)
         activeRuns[disk.sessionId] = run
         activePreviews[disk.sessionId] = run
         io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime.bindExecution(running.runId, executionId)
@@ -1246,8 +1295,8 @@ internal class ChatSessionOwner(
             tools!!.bindModels(id.runId, config)
             val context = requireNotNull(disk.chatContext())
             val window = context.contextWindowTokens ?: config.contextWindowTokens
-            val definitions = (tools!!.catalog.frozen(id.runId) ?: tools!!.catalog.freeze(id.runId)).values.toList()
-            val prompts = run.prompts {
+            val definitions = requireNotNull(tools).chatDefinitions(id.runId, run.character != null)
+            val prompts = if (run.character != null) ChatPromptSnapshot() else run.prompts {
                 val query = disk.page(null, 40).messages.lastOrNull { it.role == Role.USER }?.parts
                     ?.filterIsInstance<ContentPart.Text>()?.joinToString("\n") { it.text }
                 queryPromptSnapshot?.invoke(query) ?: promptSnapshot()
@@ -1256,7 +1305,8 @@ internal class ChatSessionOwner(
             if (history?.sessionId == run.sessionId) {
                 mutable.update { it.copy(personaUnavailable = prompts.unavailable, personaRecovered = prompts.recovered) }
             }
-            val request = configuredRequest(config, prompts, definitions, window, run.projectInstructions)
+            val character = run.character?.takeUnless { id.unattended }?.systemFor(disk, window)
+            val request = configuredRequest(config, prompts, definitions, window, run.projectInstructions, character)
             val mediaReader = MediaContentReader { blob ->
                 tools?.let { io.github.bytejuno.thetacore.plugin.sharedBlobBytes(it, blob.id) ?: it.sessionStore?.privateImages?.readUserImage(disk.sessionId, blob.id) }
             }
@@ -1372,7 +1422,7 @@ internal class ChatSessionOwner(
                 }
             }
             disk.saveChatResult(result)
-            if (result.state == RunState.COMPLETED && onAssistantTurnCompleted != null) {
+            if (result.state == RunState.COMPLETED && onAssistantTurnCompleted != null && run.character == null) {
                 // Capture before the owner can switch sessions; extraction is independent of the send lifecycle.
                 try {
                     val completedMessages = disk.snapshot().messages
@@ -1395,6 +1445,7 @@ internal class ChatSessionOwner(
     internal suspend fun memoryConversation(sessionId: String): io.github.bytejuno.thetacore.memory.MemoryConversation? = gate.withLock {
         if (sessionId in activeRuns) return@withLock null
         val store = (tools ?: service()).sessionStore ?: return@withLock null
+        if (store.sessionMetadata.characters.forSession(sessionId) != null) return@withLock null
         if (sessionId == history?.sessionId) {
             if (mutable.value.pending) null else history?.let {
                 io.github.bytejuno.thetacore.memory.MemoryConversation(sessionId, it.snapshot().messages)
@@ -1410,7 +1461,11 @@ internal class ChatSessionOwner(
             return false
         }
         val project = if (checkpoint.nextIdentity?.unattended == true) "" else projectForSession(disk.sessionId).guidance()
-        val request = configuredRequest(config, promptSnapshot(), checkpoint.catalog, disk.chatContextWindow(), project)
+        val story = characters().forSession(disk.sessionId)
+        val prompts = if (story == null) promptSnapshot() else ChatPromptSnapshot()
+        val character = story?.takeUnless { checkpoint.nextIdentity?.unattended == true }
+            ?.systemFor(disk, disk.chatContextWindow() ?: config.contextWindowTokens)
+        val request = configuredRequest(config, prompts, checkpoint.catalog, disk.chatContextWindow(), project, character)
         val reader = MediaContentReader { blob -> tools?.let { io.github.bytejuno.thetacore.plugin.sharedBlobBytes(it, blob.id) ?: it.sessionStore?.privateImages?.readUserImage(disk.sessionId, blob.id) } }
         val target = targetWithMediaForRun?.invoke(config, reader) ?: targetForRun(config)
         return !disk.checkpointSettingsMatch(checkpoint.id, target.id, request, target.provider.contextConfigurationKey())
@@ -1427,7 +1482,7 @@ internal class ChatSessionOwner(
     }
 
     private fun configuredRequest(config: OpenAiRunSnapshot, prompts: ChatPromptSnapshot,
-        definitions: List<FrozenDefinition>, window: Long?, project: String): ChatRequest {
+        definitions: List<FrozenDefinition>, window: Long?, project: String, character: String?): ChatRequest {
         val reader = definitions.firstOrNull { it.toolKey == "host/skill_read" }?.modelName
         val configured = config.request {
             val baseSystem = io.github.bytejuno.thetacore.memory.systemWithMemory(prompts, system, reader)
@@ -1435,7 +1490,9 @@ internal class ChatSessionOwner(
                 if (!baseSystem.isNullOrBlank()) append(baseSystem).append("\n\n")
                 append("User preferences for this project:\n").append(project)
             }
-            system = io.github.bytejuno.thetacore.screen.ScreenPrompt.appendIfScreenToolsPresent(scoped, definitions)
+            val composed = if (character == null) scoped else listOfNotNull(scoped?.takeIf { it.isNotBlank() }, character)
+                .joinToString("\n\n")
+            system = io.github.bytejuno.thetacore.screen.ScreenPrompt.appendIfScreenToolsPresent(composed, definitions)
             tools = definitions.map {
                 modelTool(it.modelName, it.description, Json.parseToJsonElement(it.inputSchema).jsonObject)
             }

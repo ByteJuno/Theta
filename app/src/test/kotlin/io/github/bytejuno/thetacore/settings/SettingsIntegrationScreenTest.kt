@@ -68,9 +68,12 @@ class SettingsIntegrationScreenTest {
     fun settingsHomeRendersSeparatedRowsAtLargeFont() {
         screen(fontScale = 1.6f, dark = true, content = { SettingsHome({}, {}) }) { activity ->
             val first = rule.onNodeWithText(activity.getString(R.string.providers_title))
-            val second = rule.onNodeWithText(activity.getString(R.string.settings_personas_skills))
-            val gap = second.fetchSemanticsNode().boundsInRoot.top - first.fetchSemanticsNode().boundsInRoot.bottom
-            assertEquals(2f, gap, .1f)
+            val second = rule.onNodeWithText(activity.getString(R.string.character_library))
+            val third = rule.onNodeWithText(activity.getString(R.string.settings_personas_skills))
+            listOf(first, second, third).zipWithNext().forEach { (above, below) ->
+                val gap = below.fetchSemanticsNode().boundsInRoot.top - above.fetchSemanticsNode().boundsInRoot.bottom
+                assertEquals(2f, gap, .1f)
+            }
             System.getenv("THETA_UI_EVIDENCE")?.let { dir ->
                 java.io.File(dir, "settings-home-zh-dark-large.png").outputStream().use {
                     check(rule.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))

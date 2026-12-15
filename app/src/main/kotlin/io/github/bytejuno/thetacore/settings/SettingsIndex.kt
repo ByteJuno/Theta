@@ -10,6 +10,8 @@ internal val hubSections = listOf(
     HubSection(R.string.settings_models_agent, listOf(
         SettingsEntry(R.string.providers_title, SettingsDestination.PROVIDERS, R.drawable.ic_settings_models,
             "模型 服务商 对话 生图 接口 密钥 API key provider model image base url"),
+        SettingsEntry(R.string.character_library, SettingsDestination.CHARACTERS, R.drawable.ic_settings_persona,
+            "角色库 角色卡 剧情 世界书 酒馆 character card story roleplay SillyTavern PNG JSON"),
         SettingsEntry(R.string.settings_personas_skills, SettingsDestination.PERSONAS, R.drawable.ic_settings_persona,
             "助手 人设 技能 插件 assistant persona skill"),
         SettingsEntry(R.string.memory_title, SettingsDestination.MEMORY, R.drawable.ic_settings_memory,

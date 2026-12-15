@@ -1,0 +1,166 @@
+package io.github.bytejuno.thetacore.chat
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.unit.Density
+import io.github.bytejuno.thetacore.agent.ledger.*
+import io.github.bytejuno.thetacore.ui.theme.*
+import java.io.ByteArrayOutputStream
+import java.io.File
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [33], qualifiers = "zh-w360dp-h760dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class CharacterLibraryTest {
+    @get:Rule val rule = createEmptyComposeRule()
+    private val first = CharacterCard("云岚", "沿着江岸寻找小城的故事", greeting = "{{user}}，今天想去哪里？",
+        alternatives = listOf("{{user}}，要一起去码头吗？"), tags = listOf("向导", "旅行"), author = "River")
+    private val cards = listOf(first, CharacterCard("青禾", tags = listOf("手作", "园艺")),
+        CharacterCard("小满", tags = listOf("美食", "日常")), CharacterCard("乔木", tags = listOf("摄影", "旅行")),
+        CharacterCard("知远", tags = listOf("星空")), CharacterCard("亦安", tags = listOf("音乐")))
+        .mapIndexed { index, card -> LocalCharacter(index.toString(), 1L, card, index == 0, 1L) }.toMutableList()
+    private var conflict = false
+    private var started: CharacterChat? = null
+    private var returned = false
+    private val actions = CharacterLibraryActions({ cards.sortedByDescending { it.favorite } }, { null },
+        { old, card, favorite, _ ->
+            if (old != null && conflict) null else {
+                val item = LocalCharacter(old?.id ?: "new", (old?.revision ?: 0L) + 1, card, favorite, 1L)
+                cards.remove(old); cards.add(item); item
+            }
+        }, { cards.remove(it) }, { item, name, profile, greeting ->
+            started = CharacterChat(item.id, item.card, name, profile, greeting)
+        })
+
+    private fun show(style: UiStyle = UiStyle.HYPER, scale: Float = 1f, content: @Composable () -> Unit = {
+        CharacterLibraryScreen(actions, {}, { returned = true })
+    }, body: () -> Unit) {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            runBlocking { themePreferenceStore(activity).setUiStyle(style) }
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
+                    ThetaTheme(systemDark = style == UiStyle.HYPER) { content() }
+                }
+            } })
+            settle()
+            body()
+        } finally { controller.pause().stop().destroy() }
+    }
+    private fun settle() { rule.mainClock.advanceTimeBy(850); rule.waitForIdle() }
+    private fun capture(name: String, dialog: Boolean = false) {
+        val dir = System.getenv("THETA_UI_EVIDENCE") ?: return
+        val target = if (dialog) rule.onNode(isDialog()) else rule.onRoot()
+        File(dir, "character-" + name + ".png").outputStream().use {
+            check(target.captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+        }
+    }
+    private fun text(label: String) = rule.onNodeWithText(label)
+    private fun tap(label: String) { text(label).performClick(); settle() }
+    private fun icon(label: String) { rule.onNodeWithContentDescription(label).performClick(); settle() }
+    private fun enter(index: Int, value: String) {
+        rule.onAllNodes(hasSetTextAction())[index].performTextReplacement(value)
+        settle()
+    }
+    @Test fun searchFavoriteAndChooseAlternateGreetingWithOwnIdentity() = show {
+        text(first.name).assertIsDisplayed()
+        capture("library")
+        enter(0, "riVER 旅行")
+        text("乔木").assertDoesNotExist()
+        icon("取消收藏")
+        assertFalse(cards.first { it.id == "0" }.favorite)
+        tap("已收藏")
+        text("没有匹配的角色").assertIsDisplayed()
+        tap("全部角色")
+        icon("收藏角色")
+        tap(first.name)
+        text("User，今天想去哪里？").assertIsDisplayed()
+        tap("换一句")
+        rule.onAllNodes(hasSetTextAction() and hasAnyAncestor(isDialog()))[0].performTextReplacement("小夏")
+        rule.onAllNodes(hasSetTextAction() and hasAnyAncestor(isDialog()))[1].performTextReplacement("旅行作家")
+        settle()
+        text("小夏，要一起去码头吗？").assertIsDisplayed()
+        capture("identity", true)
+        tap("开始新对话")
+        assertTrue(returned)
+        assertEquals(CharacterChat("0", first, "小夏", "旅行作家", first.alternatives.single()), started)
+    }
+    @Test fun editingConflictDoesNotLoseDraftAndCanBeSavedAsCopy() = show {
+        tap(first.name)
+        icon("编辑角色")
+        enter(0, "雨岚")
+        capture("edit")
+        conflict = true
+        tap("保存")
+        text("另存为新角色").assertIsDisplayed()
+        assertEquals(6, cards.size)
+        tap("另存为新角色")
+        assertEquals("雨岚", cards.last().card.name)
+        assertEquals(first, cards.first().card)
+        tap("取消")
+        text("雨岚").assertIsDisplayed()
+    }
+    @Test fun emptyLibraryCreationAndDeletionWithLargeType() = show(UiStyle.MATERIAL3, 1.3f) {
+        icon("新建角色")
+        text("保存").assertIsNotEnabled()
+        enter(0, "春雨")
+        text("保存").assertIsDisplayed().performClick()
+        settle()
+        text("开始新对话").assertIsDisplayed()
+        capture("large", true)
+        icon("导出角色卡")
+        tap("删除角色")
+        rule.onNode(hasText("删除角色") and hasClickAction()).performClick()
+        settle()
+        assertFalse(cards.any { it.card.name == "春雨" })
+    }
+    @Test fun storyConflictKeepsSessionFieldsAndDoesNotCloseTheSheet() {
+        val original = CharacterChat("0", first, "阿南", "向导", notes = "初到港口")
+        var dismissed = false
+        var saved: List<String>? = null
+        show(content = { CharacterStoryEditor("chat", original, { id, before, name, profile, notes ->
+            assertEquals(original, before)
+            saved = listOf(id, name, profile, notes)
+            false
+        }, { dismissed = true }) }) {
+            text("保存").assertIsNotEnabled()
+            enter(2, "带着一张手绘地图，在港口和云岚碰面。")
+            capture("notes", true)
+            tap("保存")
+            assertEquals(listOf("chat", "阿南", "向导", "带着一张手绘地图，在港口和云岚碰面。"), saved)
+            assertFalse(dismissed)
+            text("这段对话的设定已更改，请重新打开后再试。").assertIsDisplayed()
+        }
+    }
+    @Test fun importedImageIsResampledBeforeSavingAndRemainsExportable() {
+        val original = Bitmap.createBitmap(1152, 576, Bitmap.Config.ARGB_8888)
+        val png = ByteArrayOutputStream().apply { original.compress(Bitmap.CompressFormat.PNG, 100, this) }.toByteArray()
+        original.recycle()
+        val image = characterPortrait(CharacterFiles.withPortrait(png, first, true))
+        assertTrue(image.size in 1..262144)
+        val decoded = BitmapFactory.decodeByteArray(image, 0, image.size)
+        assertEquals(224, decoded.width)
+        assertEquals(112, decoded.height)
+        assertThrows(IllegalArgumentException::class.java) { CharacterFiles.read(image.inputStream()) }
+        assertEquals(first, CharacterFiles.read(CharacterFiles.withPortrait(image, first, false).inputStream()).card.copy(source = ""))
+        assertThrows(IllegalArgumentException::class.java) { characterPortrait(ByteArray(3)) }
+    }
+}

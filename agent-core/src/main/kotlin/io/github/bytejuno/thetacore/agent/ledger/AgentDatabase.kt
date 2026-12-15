@@ -160,7 +160,7 @@ class AgentDatabase private constructor(
 
     companion object {
         const val FILE_NAME = "agent.db"
-        const val SCHEMA_VERSION = 18
+        const val SCHEMA_VERSION = 19
         private const val APPLICATION_ID = 0x54485441
         // On POSIX, closing ANY descriptor of a locked file can drop this process's lock.
         // Reject duplicate instances before even opening a second descriptor.
@@ -184,6 +184,7 @@ class AgentDatabase private constructor(
             connection.execute("CREATE INDEX content_owners ON invocation_contents(hash)")
             createHistorySchema(connection)
             createSessionMetadataSchema(connection)
+            createCharacterSchema(connection)
             createDeletionSchema(connection)
             createQuarantineSchema(connection)
             createPrivateImageSchema(connection)
@@ -244,6 +245,7 @@ class AgentDatabase private constructor(
             if (oldVersion < 15) io.github.bytejuno.thetacore.agent.memory.upgradeMemorySchemaToV15(connection)
             if (oldVersion < 16) addImageMetadata(connection)
             createSessionMetadataSchema(connection)
+            createCharacterSchema(connection)
             connection.execute("PRAGMA user_version=$SCHEMA_VERSION")
         }
 

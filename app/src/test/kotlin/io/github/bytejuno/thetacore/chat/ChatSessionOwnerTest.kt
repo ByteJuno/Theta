@@ -1437,6 +1437,88 @@ class ChatSessionOwnerTest {
         }
     }
 
+    @Test fun characterStoriesUseOnlyTheirOwnContextAndKeepOrdinaryChatsIntact() = runBlocking {
+        val folder = Files.createTempDirectory("story-isolation").toFile()
+        val requests = java.util.concurrent.CopyOnWriteArrayList<ChatRequest>()
+        val extracted = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val model = object : ModelProvider {
+            override fun executionMode(request: ChatRequest) = ModelExecutionMode.GENERATION_ONLY
+            override fun chat(request: ChatRequest, auth: Credentials): Flow<ModelEvent> = flow {
+                requests.add(request)
+                emit(Events.started("reply", "model"))
+                emit(Events.text(0, "received")); emit(Events.end(0)); emit(Events.finished(FinishReason.STOP))
+            }
+        }
+        suspend fun ChatSessionOwner.ask(question: String): ChatRequest {
+            val before = requests.size
+            sendDirectText(requireNotNull(state.value.sessionId), question).join()
+            await { !state.value.active }
+            assertEquals(before + 1, requests.size)
+            return requests.last()
+        }
+        val f = fixture(folder, AtomicInteger(), model, personalContext = {
+            ChatPromptSnapshot(persona = DataPersona("default", "Default", "Personal assistant"), memorySection = "Home address")
+        }, extracted = { sid, _ -> extracted.add(sid) })
+        try {
+            val storyId = try {
+                f.host.catalog.registerHost("host/memory_save", "1", tool(AtomicInteger()))
+                with(f.owner) {
+                    open().join()
+                    val normal = requireNotNull(state.value.sessionId)
+                    val profile = requireNotNull(saveCharacter(null, CharacterCard("River", "Guide {{char}}",
+                        greeting = "Welcome {{user}}", alternatives = listOf("Hello {{USER}}"),
+                        lore = listOf(CharacterLore(listOf("harbor"), "Blue boat"), CharacterLore(listOf("forest"), "Treehouse"))),
+                        true, null))
+                    startCharacter(profile, "Lee", "Sailor", "Hello {{USER}}")
+                    val story = requireNotNull(state.value.sessionId)
+                    assertNotEquals(normal, story)
+                    val bound = requireNotNull(state.value.character)
+                    assertTrue(saveStory(story, bound, "Lee", "Sailor", "Red compass"))
+                    val response = ask("To the HARBOR")
+                    val system = response.system.orEmpty()
+                    for (expected in listOf("Hello Lee", "Guide River", "Red compass", "Blue boat", "Sailor")) {
+                        assertTrue(expected, expected in system)
+                    }
+                    for (absent in listOf("Treehouse", "Home address", "Personal assistant", "Welcome Lee")) {
+                        assertFalse(absent, absent in system)
+                    }
+                    assertFalse(response.tools.any { it.name.contains("memory_save") })
+                    assertNull(memoryConversation(story))
+                    assertFalse(saveStory(story, bound, "stale", "", ""))
+                    startCharacter(profile, "Kai", "", profile.card.greeting)
+                    val next = ask("forest").system.orEmpty()
+                    assertTrue("Welcome Kai" in next && "Treehouse" in next)
+                    assertFalse("Red compass" in next || "Lee" in next || "Blue boat" in next)
+                    select(normal).join()
+                    assertNull(state.value.character)
+                    assertFalse(saveStory(story, bound, "late", "", ""))
+                    val ordinary = ask("ordinary")
+                    assertTrue(ordinary.tools.any { it.name.contains("memory_save") })
+                    assertTrue("Home address" in ordinary.system.orEmpty() && "Personal assistant" in ordinary.system.orEmpty())
+                    assertFalse("Guide River" in ordinary.system.orEmpty())
+                    await { normal in extracted }
+                    assertEquals(listOf(normal), extracted.toList())
+                    assertTrue(deleteCharacter(profile))
+                    assertTrue(characterLibrary().isEmpty())
+                    story
+                }
+            } finally { f.close() }
+            val reopened = fixture(folder, AtomicInteger(), model)
+            try {
+                with(reopened.owner) {
+                    open().join(); select(storyId).join()
+                    assertEquals("Red compass", state.value.character?.notes)
+                    assertTrue("Guide River" in ask("Continue").system.orEmpty())
+                    val point = requireNotNull(chatForkPoint(state.value, state.value.messages.last()))
+                    controls.fork(point).join(); await { !state.value.active }
+                    assertNotEquals(storyId, state.value.sessionId)
+                    assertEquals("Red compass", state.value.character?.notes)
+                    assertTrue("Guide River" in requests.last().system.orEmpty())
+                }
+            } finally { reopened.close() }
+        } finally { folder.deleteRecursively() }
+    }
+
     @Test fun projectPreferencesFollowMembershipAcrossFiltersMovesAndReopening() = runBlocking {
         val root = Files.createTempDirectory("chat-projects").toFile()
         val systems = java.util.concurrent.CopyOnWriteArrayList<String>()
@@ -2181,11 +2263,13 @@ class ChatSessionOwnerTest {
         policy: ApprovalPolicy = ApprovalPolicy(mode = { ApprovalMode.STRICT }),
         webTools: List<Tool> = emptyList(),
         projectDirectories: ProjectDirectories = ProjectDirectories(),
+        personalContext: suspend () -> ChatPromptSnapshot = { ChatPromptSnapshot() },
+        extracted: (suspend (String, List<Message>) -> Unit)? = null,
         fault: (SqliteWriteStage) -> Unit = {}): Fixture {
         val store = AndroidAgentStore.open(root, BundledSQLiteDriver(), fault)
         val host = HostToolBridgeRoot(budget, hostTool).initialize(imageTool = imageTool, policy = policy, webTools = webTools) { store }
         return Fixture(store, budget, host, provider, ImageAttachments(store.privateImages), presence, snapshot,
-            userImageValidator, attendedStepBudget, projectDirectories)
+            userImageValidator, attendedStepBudget, projectDirectories, personalContext, extracted)
     }
     private inner class Fixture(val store: AndroidAgentStore, val budget: PluginExecutionBudget,
         val host: HostToolExecutionService, provider: ModelProvider, images: ImageAttachments,
@@ -2193,13 +2277,16 @@ class ChatSessionOwnerTest {
         snapshot: () -> OpenAiRunSnapshot,
         userImageValidator: (ByteArray) -> ValidatedUserImage = ::validateAndDecodeAndroidUserImage,
         attendedStepBudget: Int = DEFAULT_ATTENDED_STEP_BUDGET,
-        projectDirectories: ProjectDirectories = ProjectDirectories()) {
+        projectDirectories: ProjectDirectories = ProjectDirectories(),
+        personalContext: suspend () -> ChatPromptSnapshot = { ChatPromptSnapshot() },
+        extracted: (suspend (String, List<Message>) -> Unit)? = null) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val failures = mutableListOf<Throwable>()
         val owner = ChatSessionOwner(scope, { host }, snapshot,
             { synchronized(failures) { failures += it } }, { ModelTarget("test", provider, Credentials { "test-key" }) },
             imageAttachments = images, presence = presence, userImageValidator = userImageValidator,
-            attendedStepBudget = attendedStepBudget, projectDirectories = projectDirectories)
+            attendedStepBudget = attendedStepBudget, projectDirectories = projectDirectories,
+            promptSnapshot = personalContext, onAssistantTurnCompleted = extracted)
         suspend fun close() {
             owner.stop().join()
             await { !owner.state.value.active }

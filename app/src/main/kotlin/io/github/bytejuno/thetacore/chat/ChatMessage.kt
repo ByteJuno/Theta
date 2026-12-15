@@ -259,7 +259,8 @@ internal fun ChatReasoning(summary: String) {
 
 @Composable
 internal fun ChatWelcome(access: ChatModelAccess, actions: ChatUiActions, compact: Boolean,
-    showSuggestions: Boolean, chooseModel: () -> Unit, project: SessionGroup? = null) {
+    showSuggestions: Boolean, chooseModel: () -> Unit, project: SessionGroup? = null,
+    character: io.github.bytejuno.thetacore.agent.ledger.CharacterChat? = null) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val hyper = LocalThetaThemeTokens.current.hyper
@@ -269,7 +270,9 @@ internal fun ChatWelcome(access: ChatModelAccess, actions: ChatUiActions, compac
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 16.dp),
     ) {
-        if (project != null && actions.saveProject != null) {
+        if (character != null) {
+            CharacterOpening(character, compact)
+        } else if (project != null && actions.saveProject != null) {
             ProjectWelcome(project, compact, actions.openProjectFiles, actions.openProjectTerminal, actions.saveProject)
         } else {
             if (!compact) Image(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(48.dp))
@@ -286,7 +289,7 @@ internal fun ChatWelcome(access: ChatModelAccess, actions: ChatUiActions, compac
             ThetaPrimaryButton(onClick = if (connect) actions.providers else chooseModel, cornerRadius = 16.dp) {
                 Text(strings.get(if (connect) R.string.providers_connect else R.string.chat_profile_unconfigured))
             }
-        } else if (!compact && showSuggestions) {
+        } else if (!compact && showSuggestions && character == null) {
             val suggestions = listOf(
                 Triple(R.drawable.ic_chat_task, R.string.chat_welcome_card_1_title, R.string.chat_welcome_card_1_prompt),
                 Triple(R.drawable.ic_chat_edit, R.string.chat_welcome_card_2_title, R.string.chat_welcome_card_2_prompt),

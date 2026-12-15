@@ -184,15 +184,22 @@ internal fun ColumnScope.ChatSessionDrawer(
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         if (!selecting && !searchActive && state.selectedGroup == SessionGroupFilter.All) item {
-            Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            val largeType = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f
+            FlowRow(Modifier.fillMaxWidth().padding(bottom = 6.dp), maxItemsInEachRow = if (largeType) 3 else 5,
+                itemVerticalAlignment = Alignment.CenterVertically) {
                 DrawerShortcut(R.drawable.ic_settings_models, strings.get(R.string.drawer_models), Modifier.weight(1f),
                     onClick = { closeDrawer(actions.providers) })
                 DrawerShortcut(R.drawable.ic_settings_automation, strings.get(R.string.drawer_tasks), Modifier.weight(1f),
                     onClick = { closeDrawer(actions.automation) })
-                DrawerShortcut(R.drawable.ic_settings_workspace, strings.get(R.string.drawer_workspace), Modifier.weight(1f),
+                DrawerShortcut(R.drawable.ic_settings_workspace,
+                    strings.get(if (actions.characters == null) R.string.drawer_workspace else R.string.character_drawer_files), Modifier.weight(1f),
                     onClick = { closeDrawer(actions.workspace) })
                 DrawerShortcut(R.drawable.ic_settings_memory, strings.get(R.string.drawer_memory), Modifier.weight(1f),
                     onClick = { closeDrawer(actions.memory) })
+                actions.characters?.let { open ->
+                    DrawerShortcut(R.drawable.ic_settings_persona, strings.get(R.string.character_shortcut), Modifier.weight(1f),
+                        onClick = { closeDrawer(open) })
+                }
             }
         }
         val filter = query.trim()

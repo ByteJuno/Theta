@@ -131,6 +131,8 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         settings = { settings.open(SettingsDestination.HOME) }, providers = { settings.open(SettingsDestination.PROVIDERS) },
         devicePermissions = { settings.open(SettingsDestination.DEVICE_PERMISSIONS) },
         personas = { settings.open(SettingsDestination.PERSONAS) },
+        characters = { if (!navigationLocked()) settings.open(SettingsDestination.CHARACTERS) },
+        saveStory = owner::saveStory,
         automation = { settings.open(SettingsDestination.AUTOMATION) },
         workspace = { settings.open(SettingsDestination.WORKSPACE) },
         generatedGallery = { if (!navigationLocked()) settings.open(SettingsDestination.GALLERY) },
@@ -264,6 +266,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
                 else if (page == null) DefaultChatSurface(snapshot, actions, autoStartVoiceToken)
                 else SettingsScreen(host, page, settings::open, ::backSettings, !locked(), onPluginsData ?: onPlugins,
                     projectDirectory = settings.navigation.projectDirectory,
+                    onCharacterStarted = { settings.returnToChat(); persona.load() },
                     galleryActions = if (page == SettingsDestination.GALLERY && destination == page) {
                         val currentId = state.sessionId
                         GalleryActions(currentId, openSession = { source ->

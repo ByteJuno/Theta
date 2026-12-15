@@ -21,6 +21,8 @@ import io.github.bytejuno.thetacore.uiStrings
 internal fun ChatModelSheet(snapshot: ChatUiSnapshot, actions: ChatUiActions, close: () -> Unit) {
     val state = snapshot.models
     val persona = snapshot.persona
+    val character = snapshot.chat.character
+    var story by rememberSaveable(snapshot.chat.sessionId) { mutableStateOf(false) }
     val strings = uiStrings()
     val busy = state.loading || state.saving || persona.busy
     val enabled = !busy && !snapshot.chat.active && !snapshot.chat.pending && !snapshot.chat.loading
@@ -28,6 +30,10 @@ internal fun ChatModelSheet(snapshot: ChatUiSnapshot, actions: ChatUiActions, cl
     var choosingPersona by rememberSaveable(snapshot.chat.sessionId) { mutableStateOf(false) }
     LaunchedEffect(requested, state) {
         if (requested != null && !state.saving && state.error == null && requested == state.catalog.bindings.activeChatModelRef) close()
+    }
+    if (story && character != null && actions.saveStory != null && snapshot.chat.sessionId != null) {
+        CharacterStoryEditor(snapshot.chat.sessionId, character, actions.saveStory) { story = false }
+        return
     }
     ProviderModelSheet(state.catalog, ModelPurpose.CHAT, enabled, busy, state.error, close,
         select = { ref ->
@@ -38,18 +44,28 @@ internal fun ChatModelSheet(snapshot: ChatUiSnapshot, actions: ChatUiActions, cl
             Column {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(strings.get(R.string.chat_session_model_title), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    actions.characters?.let { open ->
+                        TextButton(onClick = { close(); open() }, enabled = !busy) {
+                            Text(strings.get(R.string.character_library), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                     IconButton(onClick = { close(); actions.personas() }, enabled = !busy) {
                         Icon(painterResource(R.drawable.ic_settings_persona), strings.get(R.string.settings_personas_skills),
                             Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
                     }
                 }
-                if (persona.personas.isNotEmpty() || persona.error || persona.selection.unavailable || persona.selection.recovered) {
+                if (character != null && actions.saveStory != null) {
+                    TextButton(onClick = { story = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text(character.card.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(strings.get(R.string.character_story))
+                    }
+                } else if (persona.personas.isNotEmpty() || persona.error || persona.selection.unavailable || persona.selection.recovered) {
                     ChatPersonaChoices(persona, actions, enabled) { choosingPersona = true }
                 }
             }
         },
         groupByProvider = true, horizontalContentPadding = if (LocalThetaThemeTokens.current.hyper) 0.dp else 16.dp)
-    if (choosingPersona) {
+    if (choosingPersona && character == null) {
         fun choose(id: String?) {
             choosingPersona = false
             actions.selectPersona(id)

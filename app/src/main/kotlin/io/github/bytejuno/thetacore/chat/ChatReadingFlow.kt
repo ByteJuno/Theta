@@ -241,8 +241,12 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
                     ChatWelcome(remember(snapshot.models.catalog) { snapshot.models.catalog.chatModelAccess() },
                         actions, compact, showSuggestions = draft.text.isBlank() && draft.images.isEmpty() &&
                             draft.documents.isEmpty() && !draft.importing && !state.active && !state.pending,
-                        chooseModel = { choosing = true }, project = state.currentGroup)
+                        chooseModel = { choosing = true }, project = state.currentGroup, character = state.character)
                 }
+            }
+            if (state.character != null && state.messages.isNotEmpty() && state.messageOffset == 0L &&
+                state.character.greeting.isNotBlank()) item(key = -40) {
+                CharacterOpening(state.character, compact = false)
             }
             itemsIndexed(
                 items = timelineEntries,

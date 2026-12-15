@@ -17,6 +17,7 @@ internal class ChatSessionRun(
     val scheduled: ScheduledChatContext? = null,
     val projectInstructions: String = "",
     val projectDirectory: String = "",
+    val character: io.github.bytejuno.thetacore.agent.ledger.CharacterChat? = null,
 ) {
     var job: Job? = null
     var timelineTiming = TimelineTiming(runId, timelineNowMillis())

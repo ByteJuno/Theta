@@ -1,0 +1,86 @@
+package io.github.bytejuno.thetacore.agent.ledger
+
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import io.github.bytejuno.thetacore.agent.run.SqliteRunHistory
+import org.junit.Test
+import java.nio.file.Files
+import kotlin.test.*
+
+class CharacterStoreTest {
+    private fun path() = Files.createTempDirectory("character-library").resolve(AgentDatabase.FILE_NAME)
+
+    @Test fun migrationKeepsExistingProjectsAndCreatesEmptyLibrary() {
+        val file = path()
+        AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            SqliteRunHistory.create(db, "old").close()
+            val metadata = SessionMetadataStore(db)
+            metadata.createGroup("项目", "old")
+            db.transaction {
+                db.connection.execute("DROP TABLE character_chats")
+                db.connection.execute("DROP TABLE local_characters")
+                db.connection.execute("PRAGMA user_version=18")
+            }
+        }
+        AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            val metadata = SessionMetadataStore(db)
+            assertEquals("项目", metadata.groupForSession("old")?.name)
+            assertNull(metadata.characters.forSession("old"))
+            assertTrue(metadata.characters.list().isEmpty())
+            assertEquals(19L, db.connection.longValue("PRAGMA user_version"))
+        }
+    }
+
+    @Test fun bindForkAndDeletePreserveIndependentStoriesAcrossRestarts() {
+        val file = path()
+        AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            val library = SessionMetadataStore(db).characters
+            for (id in listOf("a", "b", "c")) SqliteRunHistory.create(db, id).close()
+            val card = CharacterCard("River", "Island guide", greeting = "Hello", alternatives = listOf("Welcome"),
+                lore = listOf(CharacterLore(listOf("port"), "Ships leave at dawn")), source = "raw")
+            val saved = assertNotNull(library.save(null, card, portrait = byteArrayOf(1,2,3)))
+            val other = assertNotNull(library.save(null, card, favorite = true))
+            assertEquals(other, library.list().first())
+            val a = library.bindNew("a", saved, "Me", "Visitor", "Welcome")
+            val b = library.bindNew("b", saved)
+            assertTrue(library.updateStory("a", a, "Myself", "Visitor", "Meet at pier"))
+            assertFalse(library.updateStory("a", a, "Someone", "", "stale"))
+            assertEquals(b, library.forSession("b"))
+            library.inherit("a", "c")
+            assertEquals(library.forSession("a"), library.forSession("c"))
+            val update = assertNotNull(library.save(saved, card.copy(name = "Tide")))
+            assertContentEquals(byteArrayOf(1,2,3), library.portrait(saved.id))
+            assertNull(library.save(saved, card))
+            assertFalse(library.delete(saved))
+            assertTrue(library.delete(update))
+            assertEquals(other, library.list().single())
+            assertNull(library.portrait(saved.id))
+        }
+        AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            val library = SessionMetadataStore(db).characters
+            val a = assertNotNull(library.forSession("a"))
+            assertEquals("Tide", a.card.name)
+            assertEquals("", a.card.source)
+            assertEquals("Welcome", a.greeting)
+            assertEquals("Meet at pier", a.notes)
+            assertEquals("", library.forSession("b")?.notes)
+            assertTrue(library.updateStory("c", a, "Fork", "", "Different path"))
+            assertEquals(a, library.forSession("a"))
+        }
+    }
+
+    @Test fun invalidInputAndMissingSessionDoNotPoisonDatabase() {
+        AgentDatabase.open(path(), BundledSQLiteDriver()).use { db ->
+            val library = SessionMetadataStore(db).characters
+            val card = CharacterCard("🌱".repeat(64))
+            assertFailsWith<IllegalArgumentException> { library.save(null, card.copy(name = card.name + "x")) }
+            assertFailsWith<IllegalArgumentException> { library.save(null, card.copy(greeting = "\u0000")) }
+            assertFailsWith<IllegalArgumentException> { library.save(null, card, portrait = ByteArray(262145)) }
+            val profile = assertNotNull(library.save(null, card))
+            assertFailsWith<IllegalArgumentException> { library.bindNew("missing", profile) }
+            SqliteRunHistory.create(db, "one").close()
+            val bound = library.bindNew("one", profile)
+            assertFailsWith<IllegalArgumentException> { library.bindNew("one", profile) }
+            assertEquals(bound, library.forSession("one"))
+        }
+    }
+}

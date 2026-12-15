@@ -71,6 +71,8 @@ internal data class ChatUiActions(
     val appendSpeech: (String) -> Unit = {},
     val devicePermissions: () -> Unit = {},
     val personas: () -> Unit = {},
+    val characters: (() -> Unit)? = null,
+    val saveStory: (suspend (String, CharacterChat, String, String, String) -> Boolean)? = null,
     val openExternalSession: (ExternalSessionGroup, String) -> Unit = { _, _ -> },
     val selectGroup: (SessionGroupFilter) -> Unit = {},
     val createGroup: (String, Set<String>) -> Unit = { _, _ -> },

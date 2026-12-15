@@ -49,6 +49,8 @@ fun normalizedSessionTitle(title: String?): String? {
 data class SessionListPage(val sessions: List<SessionPreview>, val cursor: String?, val hasMore: Boolean)
 
 class SessionMetadataStore(private val database: AgentDatabase) {
+    val characters = CharacterStore(database)
+
     fun listGroups(): List<SessionGroup> = database.access {
         database.connection.prepare("SELECT group_id, name, sort_order, created_at, instructions, working_directory FROM session_groups ORDER BY sort_order, created_at, group_id").use { q ->
             buildList {

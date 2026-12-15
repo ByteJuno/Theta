@@ -1,5 +1,21 @@
 # Eta-informed Theta refactoring
 
+## Character library and separate stories, 2026-12-15
+
+Eta 4.0.1 (437ffbd) informed the library grid, editor, alternate greetings,
+role identity, character cards and world entries. Theta uses its own Miuix
+and Material shells. Search combines terms across names, authors, tags and
+descriptions. Import opens a draft. JSON and PNG exports omit the session
+identity and story notes. Portraits are resized and encoded locally.
+
+Schema 19 stores the library and each session's story separately. Editing a
+card updates its linked profiles for future runs. Deleting a card keeps the
+latest snapshot in existing chats. Forks copy the story into an independent
+session. Personal memory reads, writes and extraction stay out of story runs.
+The integration uses the existing tool catalog and leaves plugins unchanged.
+The initial implementation supports explicit notes, selected greetings and
+keyword entries. Extended macro and world-entry behavior is tracked separately.
+
 ## Importing project guidance, 2026-12-15
 
 Eta 4.0.1 (`437ffbd`) discovers project guidance in `ProjectRunContext`.

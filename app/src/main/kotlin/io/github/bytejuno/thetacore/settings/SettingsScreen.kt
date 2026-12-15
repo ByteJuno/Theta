@@ -22,7 +22,7 @@ import io.github.bytejuno.thetacore.chat.*
 @Composable
 internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestination,
     navigate: (SettingsDestination) -> Unit, back: () -> Unit, personaEnabled: Boolean, onPlugins: (() -> Unit)? = null,
-    galleryActions: GalleryActions? = null, projectDirectory: String? = null) {
+    galleryActions: GalleryActions? = null, projectDirectory: String? = null, onCharacterStarted: () -> Unit = back) {
     val strings = uiStrings()
     when (destination) {
         SettingsDestination.HOME -> {
@@ -44,6 +44,7 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
             back = back,
         )
         SettingsDestination.MCP -> io.github.bytejuno.thetacore.mcp.McpScreen(host, back)
+        SettingsDestination.CHARACTERS -> CharacterLibraryScreen(remember(host) { CharacterLibraryActions(host.chat) }, back, onCharacterStarted)
         SettingsDestination.PERSONAS -> PersonaSettingsScreen(host, personaEnabled, back, onPlugins)
         SettingsDestination.APPEARANCE -> AppearanceSettingsScreen(back)
         SettingsDestination.VOICE -> io.github.bytejuno.thetacore.voice.VoiceSettings(back)

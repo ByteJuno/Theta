@@ -35,6 +35,7 @@ internal fun createChatFork(source: SqliteRunHistory, host: HostToolExecutionSer
     val id = "${System.currentTimeMillis()}-${UUID.randomUUID()}"
     try {
         store.createHistory(id).use { target ->
+            store.sessionMetadata.characters.inherit(source.sessionId, id)
             val retained = object : AbstractList<Message>() {
                 override val size = if (point.role == Role.ASSISTANT) selected else user + 1
                 override fun get(index: Int): Message {
