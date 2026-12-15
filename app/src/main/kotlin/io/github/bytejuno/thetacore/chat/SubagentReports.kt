@@ -1,0 +1,54 @@
+package io.github.bytejuno.thetacore.chat
+
+import io.github.bytejuno.thetacore.agent.ledger.InvocationRecord
+import io.github.bytejuno.thetacore.agent.ledger.Status
+import io.github.bytejuno.thetacore.subagent.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.json.*
+
+internal class SubagentReports(
+    val live: (String, String) -> Flow<List<Subtask>>,
+    val read: suspend (String, String) -> JsonObject?,
+)
+
+internal fun InvocationRecord.hasSubagentReceipt(session: String) =
+    input.sessionId == session && input.definition?.builtinToolKey == BUILTIN_SUBAGENT_KEY &&
+        (state == Status.SUCCEEDED || state == Status.FAILED) && result?.inconsistentRead == false &&
+        !recoveryPending && !restartRequired && result?.output?.warning == null
+
+private fun String.asObject() = try { Json.parseToJsonElement(this) as? JsonObject }
+    catch (_: IllegalArgumentException) { null }
+private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
+private fun JsonObject.count(key: String) = (get(key) as? JsonPrimitive)?.intOrNull?.takeIf { it >= 0 }
+
+/** Decode the parent's result only. Never follow a session or blob ID supplied in a model reply. */
+internal suspend fun subagentHistory(session: String, record: InvocationRecord,
+    read: (suspend (String, String) -> JsonObject?)?): List<Subtask> = withContext(Dispatchers.Default) {
+    if (!record.hasSubagentReceipt(session)) return@withContext emptyList()
+    val normalized = record.result?.text.orEmpty()
+    val inline = if (normalized.startsWith("[structured JSON]\n")) {
+        normalized.substringAfter('\n').substringBefore('\n').asObject()
+    } else null
+    val data = inline ?: try {
+        if (record.result?.output == null) null else read?.invoke(session, record.callId)
+    } catch (cancelled: CancellationException) { throw cancelled }
+    catch (_: Exception) { null }
+    val results = data?.get("results") as? JsonArray ?: return@withContext emptyList()
+    if (results.size !in 1..64) return@withContext emptyList()
+    val args = (record.executionArgs ?: record.input.argsJson).asObject()
+    val batch = args?.get("tasks") as? JsonArray
+    results.mapIndexed { i, item ->
+        val result = item as? JsonObject ?: return@withContext emptyList()
+        val phase = TaskStage.entries.firstOrNull { it.name == result.text("status") }
+            ?.takeUnless { it == TaskStage.RUNNING || it == TaskStage.QUEUED } ?: return@withContext emptyList()
+        val task = if (batch.isNullOrEmpty()) args else batch.getOrNull(i) as? JsonObject
+        val metrics = result["activity"] as? JsonObject
+        Subtask(prompt = task?.text("prompt").orEmpty().take(8192), stage = phase,
+            model = (metrics?.text("model") ?: task?.text("model_id"))?.take(160),
+            steps = result.count("steps") ?: 0, limit = metrics?.count("stepLimit"),
+            tools = metrics?.count("toolCalls") ?: 0,
+            tokens = (metrics?.get("tokens") as? JsonPrimitive)?.longOrNull?.takeIf { it >= 0 },
+            output = result.text("output"), reason = result.text("reason").take(2048))
+    }
+}

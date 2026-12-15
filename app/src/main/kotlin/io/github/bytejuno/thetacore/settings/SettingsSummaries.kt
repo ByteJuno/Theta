@@ -63,6 +63,7 @@ internal fun settingsSummaries(host: ThetaApplication): Map<SettingsDestination,
     val accessibility by ThetaAccessibilityService.readiness.collectAsState()
     val remoteState by io.github.bytejuno.thetacore.remote.RemoteControlRuntime.get(host).state.collectAsState()
     val voice = voicePreference(voiceStore())
+    val agents by host.builtinSubagents.preferences.collectAsState()
     val pack = LocalLocalePacks.current.selected
     val locales = LocalContext.current.getSystemService(LocaleManager::class.java).applicationLocales
     return buildMap {
@@ -84,6 +85,8 @@ internal fun settingsSummaries(host: ThetaApplication): Map<SettingsDestination,
         put(SettingsDestination.WORKSPACE, strings.get(R.string.files_summary))
         put(SettingsDestination.TERMINAL, strings.get(R.string.console_summary))
         put(SettingsDestination.CHARACTERS, strings.get(R.string.character_summary))
+        put(SettingsDestination.SUBAGENTS, if (agents.enabled) strings.get(R.string.subagents_summary, agents.parallel, agents.steps)
+            else strings.get(R.string.subagents_disabled))
         put(SettingsDestination.GALLERY, strings.get(R.string.gallery_hint))
         put(
             SettingsDestination.REMOTE_CONTROL,

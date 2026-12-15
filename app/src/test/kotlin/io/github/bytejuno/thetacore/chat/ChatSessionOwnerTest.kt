@@ -1635,6 +1635,83 @@ class ChatSessionOwnerTest {
         } finally { root.deleteRecursively() }
     }
 
+    @Test fun subagentWorkIsNotAChatAfterRestartOrAPersonalMemorySource() = runBlocking {
+        val root = Files.createTempDirectory("delegated-chats").toFile()
+        try {
+            val f = fixture(root, AtomicInteger(), provider(false))
+            val parent: String
+            val child: String
+            try {
+                f.owner.open().join()
+                parent = requireNotNull(f.owner.state.value.sessionId)
+                f.store.createHistory("z-existing").close()
+                f.owner.select("z-existing").join()
+                f.owner.select(parent).join()
+                child = f.store.createDelegatedHistory(parent).use {
+                    it.append(0, listOf(message(Role.USER, textPart("private scene"))))
+                    it.sessionId
+                }
+            } finally { f.close() }
+            val reopened = fixture(root, AtomicInteger(), provider(false))
+            try {
+                reopened.owner.open().join()
+                assertEquals(parent, reopened.owner.state.value.sessionId)
+                assertEquals(listOf(parent, "z-existing"), reopened.owner.state.value.sessions.map { it.sessionId })
+                assertNull(reopened.owner.memoryConversation(child))
+                reopened.owner.sessions.search("private scene").join()
+                assertTrue(reopened.owner.state.value.sessions.isEmpty())
+                reopened.owner.select(child).join()
+                assertEquals(parent, reopened.owner.state.value.sessionId)
+                reopened.owner.deleteCurrentSession(parent).join()
+                assertTrue(reopened.store.isSessionDeleted(child))
+                assertEquals("z-existing", reopened.store.sessionMetadata.selectedChat())
+            } finally { reopened.close() }
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test fun subagentReportReadsAnOversizedPartialFailureOnlyFromTheSameChat() = runBlocking {
+        val root = Files.createTempDirectory("chat-subagent-archive").toFile()
+        val answer = "archived answer".repeat(3500)
+        val delegate = object : Tool {
+            override val id = "subagent_run"
+            override val spec = ToolSpec(id, "Test batch", schema, risk = ToolRisk.READ, timeoutMs = 5_000)
+            override suspend fun call(args: JsonObject, env: ToolEnv) = ToolResult(
+                structured = Json.parseToJsonElement("""{"results":[
+                    {"output":"$answer","steps":3,"status":"COMPLETED","activity":{"model":"m","tokens":107,"toolCalls":2}},
+                    {"output":"","steps":1,"status":"FAILED","reason":"unavailable"}]}"""),
+                isError = true, effect = ToolEffect.NONE)
+        }
+        val f = fixture(root, AtomicInteger(), provider(false), webTools = listOf(delegate),
+            policy = ApprovalPolicy(mode = { ApprovalMode.FULL_AUTO }))
+        try {
+            f.owner.open().join()
+            val session = requireNotNull(f.owner.state.value.sessionId)
+            val run = "parent"
+            val def = f.host.catalog.freeze(run).values.single { it.toolKey == "host/subagent_run" }
+            val calls = ModelEventReducer("recorded", "request").apply {
+                listOf(Events.started("response", "model"), Events.toolStart(0, "wire", def.modelName),
+                    Events.toolDelta(0, "{}"), Events.end(0), Events.finished(FinishReason.TOOL_CALLS)).forEach(::accept)
+            }
+            val response = requireNotNull(f.host.executeStep(calls, "chain", session, run, "step"))
+            val id = (response.parts.single() as ContentPart.ToolResult).callId
+            val record = requireNotNull(f.host.ledger.get(id))
+            assertTrue(requireNotNull(record.result?.output).raw.sizeBytes > 32768)
+            assertTrue(subagentHistory(session, record, null).isEmpty())
+            val rows = subagentHistory(session, record, f.owner::readSubagentResult)
+            assertEquals(2, rows.size)
+            assertEquals(answer, rows.first().output)
+            assertEquals(107L, rows.first().tokens)
+            assertEquals(2, rows.first().tools)
+            assertTrue(rows.last().problem)
+            assertNull(rows.last().tokens)
+            assertEquals("unavailable", rows.last().reason)
+            assertNull(f.owner.readWebResult(session, id))
+            f.owner.newSession().join()
+            assertNull(f.owner.readSubagentResult(session, id))
+            assertNull(f.owner.readSubagentResult(requireNotNull(f.owner.state.value.sessionId), id))
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
     @Test fun sourcesReadTruncatedHostFetchFromTheOriginalLedgerOnly() = runBlocking {
         val root = Files.createTempDirectory("chat-web-archive").toFile()
         val web = object : Tool {

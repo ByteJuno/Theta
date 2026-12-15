@@ -316,7 +316,8 @@ internal class PluginManager(context: Context,
             browserTools = io.github.bytejuno.thetacore.browser.BrowserRuntime.get(app).tools(),
             scriptTools = io.github.bytejuno.thetacore.plugin.script.ScriptRuntime.get(app).tools(),
             notificationTool = io.github.bytejuno.thetacore.notification.recentNotificationsTool(app),
-            subagentTool = HostSubagentRunTool(::activeSessionBridge),
+            subagentTool = HostSubagentRunTool((app as? io.github.bytejuno.thetacore.ThetaApplication)?.builtinSubagents,
+                ::activeSessionBridge),
             agentHooks = agentHooks,
             memoryTools = { io.github.bytejuno.thetacore.memory.memoryTools(app, it) }) {
             AndroidAgentStore.open(app)

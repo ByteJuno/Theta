@@ -95,6 +95,8 @@ class SessionProjectTest {
                 File(root, "CLAUDE.md").writeText("没有预览的内容")
                 text("追加到说明").performClick()
                 val expected = "骑行优先。\n\n标注海拔。\n\n补充雨天路线。\n\n建议休息点。"
+                // The editor is a new sheet. Wait for its opening motion before tapping it again.
+                waitForText("从文件导入说明")
                 edit.assertTextContains(expected)
                 assertTrue(saves.isEmpty())
                 capture("guide-editor.png")

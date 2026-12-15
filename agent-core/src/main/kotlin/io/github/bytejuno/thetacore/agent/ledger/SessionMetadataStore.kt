@@ -16,6 +16,18 @@ internal fun createSessionMetadataSchema(db: SQLiteConnection) {
     if ("custom_title" !in columns) db.execute("ALTER TABLE sessions ADD COLUMN custom_title TEXT CHECK(custom_title IS NULL OR length(custom_title)<=120)")
     if ("pinned" !in columns) db.execute("ALTER TABLE sessions ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0 CHECK(pinned IN (0,1))")
     db.execute("CREATE INDEX IF NOT EXISTS sessions_pinned_order ON sessions(pinned DESC,session_id DESC)")
+    // Only the host can create this relation. Older SDK sessions may share a prefix with
+    // delegated work and remain ordinary chats unless an explicit link was recorded.
+    db.execute("""CREATE TABLE IF NOT EXISTS delegated_sessions (
+        session_id TEXT PRIMARY KEY NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
+        parent_id TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE RESTRICT,
+        CHECK(session_id <> parent_id)
+    ) WITHOUT ROWID""")
+    db.execute("CREATE INDEX IF NOT EXISTS delegated_parent ON delegated_sessions(parent_id)")
+    db.execute("""CREATE TABLE IF NOT EXISTS chat_selection (
+        slot INTEGER PRIMARY KEY CHECK(slot=1),
+        session_id TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE
+    )""")
     db.execute("""CREATE TABLE IF NOT EXISTS session_groups (
         group_id TEXT PRIMARY KEY NOT NULL,
         name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 48),
@@ -50,6 +62,31 @@ data class SessionListPage(val sessions: List<SessionPreview>, val cursor: Strin
 
 class SessionMetadataStore(private val database: AgentDatabase) {
     val characters = CharacterStore(database)
+
+    fun isDelegated(id: String): Boolean = database.access {
+        database.connection.prepare("SELECT 1 FROM delegated_sessions WHERE session_id=?").use {
+            it.bindText(1, id); it.step()
+        }
+    }
+
+    fun selectedChat(): String? = database.access {
+        database.connection.prepare("""SELECT session_id FROM chat_selection JOIN sessions USING(session_id)
+            WHERE slot=1 AND session_id NOT IN (SELECT session_id FROM delegated_sessions)""").use {
+            if (it.step()) it.getText(0) else null
+        }
+    }
+
+    /** Opening an older chat must not change its activity time, pinning or group. */
+    fun selectChat(id: String) = database.access {
+        if (selectedChat() == id) return@access
+        requireSession(id)
+        require(!isDelegated(id))
+        database.transaction {
+            database.connection.prepare("INSERT OR REPLACE INTO chat_selection(slot,session_id) VALUES(1,?)").use {
+                it.bindText(1, id); it.step(); Unit
+            }
+        }
+    }
 
     fun listGroups(): List<SessionGroup> = database.access {
         database.connection.prepare("SELECT group_id, name, sort_order, created_at, instructions, working_directory FROM session_groups ORDER BY sort_order, created_at, group_id").use { q ->
@@ -239,6 +276,7 @@ class SessionMetadataStore(private val database: AgentDatabase) {
         var more = false
         database.connection.prepare("""SELECT session_id FROM sessions
             WHERE (? IS NULL OR pinned < ? OR (pinned = ? AND session_id < ?))
+            AND session_id NOT IN (SELECT session_id FROM delegated_sessions)
             $membership ORDER BY pinned DESC, session_id DESC""").use { q ->
             if (before == null) q.bindNull(1) else q.bindText(1,before)
             q.bindLong(2, if (pinned) 1 else 0); q.bindLong(3, if (pinned) 1 else 0)

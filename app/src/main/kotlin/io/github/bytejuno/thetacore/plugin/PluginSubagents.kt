@@ -14,6 +14,7 @@ import io.github.bytejuno.thetacore.sdk.ToolSpec
 import io.github.bytejuno.thetacore.sdk.protocol.BlobRef
 import io.github.bytejuno.thetacore.sdk.protocol.blobRef
 import io.github.bytejuno.thetacore.sdk.subagentTask
+import io.github.bytejuno.thetacore.subagent.TrackedResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +54,7 @@ internal fun validSubagentTemplateId(id: String): Boolean =
  * multiple concurrent subagent tasks with custom prompts, templates, models, and tool subsets.
  */
 internal class HostSubagentRunTool(
+    private val builtin: io.github.bytejuno.thetacore.subagent.BuiltinSubagents? = null,
     private val bridgeProvider: () -> SessionBridge,
 ) : Tool {
     override val id: String = "subagent_run"
@@ -146,7 +148,14 @@ internal class HostSubagentRunTool(
             }
             listOf(parseTaskObject(args, env.sessionId))
         }
-        val outcomes = if (requests.size == 1) {
+        val outcomes = if (builtin != null) {
+            withSubagentCapacity {
+                builtin.run(env.callId, env.sessionId, requests) { task ->
+                    if (bridge is HostSessionBridge) bridge.runBuiltinSubagent(env.runId, task, this)
+                    else bridge.runSubagent(task)
+                }
+            }
+        } else if (requests.size == 1) {
             listOf(bridge.runSubagent(requests.single()))
         } else {
             bridge.runSubagents(requests)
@@ -267,6 +276,7 @@ private fun formatSubagentOutcomes(outcomes: List<SubagentRunResult>): ToolResul
                     put("output", r.outputText)
                     put("reason", r.reason)
                     put("steps", r.steps)
+                    if (r is TrackedResult) put("activity", r.metrics())
                     putJsonArray("blobs") {
                         r.blobs.forEach { blob ->
                             add(buildJsonObject {

@@ -1,0 +1,108 @@
+package io.github.bytejuno.thetacore.subagent
+
+import io.github.bytejuno.thetacore.agent.protocol.ChatRequest
+import io.github.bytejuno.thetacore.agent.run.*
+import io.github.bytejuno.thetacore.sdk.SubagentRunResult
+import io.github.bytejuno.thetacore.sdk.SubagentStatus
+import io.github.bytejuno.thetacore.sdk.SubagentTaskRequest
+import kotlinx.coroutines.flow.*
+import kotlinx.serialization.json.*
+
+internal enum class TaskStage { QUEUED, RUNNING, COMPLETED, PAUSED, FAILED, CANCELLED }
+
+internal data class Subtask(
+    val prompt: String,
+    val model: String? = null,
+    val stage: TaskStage = TaskStage.QUEUED,
+    val steps: Int = 0,
+    val limit: Int? = null,
+    val tools: Int = 0,
+    val currentTool: String? = null,
+    val tokens: Long? = null,
+    val output: String = "",
+    val reason: String = "",
+) {
+    val active get() = stage == TaskStage.RUNNING || stage == TaskStage.QUEUED
+    val problem get() = !active && stage != TaskStage.COMPLETED
+}
+
+/** Only active batches are retained. Histories read the parent's own existing tool receipt. */
+internal class SubagentMonitor {
+    private val active = MutableStateFlow<Map<Pair<String, String>, List<Subtask>>>(emptyMap())
+
+    fun observe(session: String, callId: String): Flow<List<Subtask>> = active
+        .map { it[session to callId].orEmpty() }.distinctUntilChanged()
+
+    fun start(session: String, callId: String, tasks: List<SubagentTaskRequest>): List<TaskProgress> {
+        val key = session to callId
+        val rows = tasks.map { Subtask(it.prompt.take(2048), it.modelId, limit = it.maxSteps) }
+        active.update { it + (key to rows) }
+        return rows.mapIndexed { index, initial ->
+            TaskProgress(initial) { row ->
+                active.update { all ->
+                    val batch = all[key] ?: return@update all
+                    all + (key to batch.toMutableList().apply { set(index, row) })
+                }
+            }
+        }
+    }
+
+    fun finish(session: String, callId: String) { active.update { it - (session to callId) } }
+}
+
+/** Receives only counters, public model/tool names and the final reply. No reasoning or tool arguments. */
+internal class TaskProgress(private var state: Subtask, private val publish: (Subtask) -> Unit) {
+    @Synchronized private fun update(change: (Subtask) -> Subtask): Subtask {
+        state = change(state)
+        publish(state)
+        return state
+    }
+
+    fun running() { update { it.copy(stage = TaskStage.RUNNING) } }
+
+    fun hooks(delegate: AgentRunHooks): AgentRunHooks = object : AgentRunHooks by delegate {
+        override suspend fun beforeModelRequest(identity: RunIdentity, step: Int, request: ChatRequest): ChatRequest {
+            val next = delegate.beforeModelRequest(identity, step, request)
+            update { it.copy(steps = step + 1, model = next.model, currentTool = null) }
+            return next
+        }
+
+        override suspend fun beforeToolCall(identity: RunIdentity, callId: String, toolKey: String,
+            modelToolName: String, argsJson: String): ToolHookDecision {
+            update { it.copy(tools = it.tools + 1, currentTool = toolKey.take(128)) }
+            return delegate.beforeToolCall(identity, callId, toolKey, modelToolName, argsJson)
+        }
+    }
+
+    fun journal(delegate: RunJournal): RunJournal = object : RunJournal by delegate {
+        override fun finished(attempt: ModelAttempt) {
+            delegate.finished(attempt)
+            val usage = attempt.usage ?: return
+            val counts = listOfNotNull(usage.inputTokens, usage.outputTokens)
+            if (counts.isEmpty()) return
+            update { row -> row.copy(tokens = counts.fold(row.tokens ?: 0L) { sum, n ->
+                sum + n.coerceIn(0L, Long.MAX_VALUE - sum)
+            }) }
+        }
+    }
+
+    fun finish(result: SubagentRunResult): SubagentRunResult {
+        val completed = update { it.copy(stage = when (result.status) {
+            SubagentStatus.COMPLETED -> TaskStage.COMPLETED
+            SubagentStatus.CANCELLED -> TaskStage.CANCELLED
+            SubagentStatus.FAILED -> TaskStage.FAILED
+            SubagentStatus.PAUSED -> TaskStage.PAUSED
+        }, steps = result.steps, currentTool = null, output = result.outputText.take(4096), reason = result.reason.take(512)) }
+        return TrackedResult(result, completed)
+    }
+}
+
+/** Added only to built-in results, never to plugin template or SDK calls. */
+internal class TrackedResult(result: SubagentRunResult, private val row: Subtask) : SubagentRunResult by result {
+    fun metrics() = buildJsonObject {
+        row.model?.let { put("model", it.take(160)) }
+        row.limit?.let { put("stepLimit", it) }
+        row.tokens?.let { put("tokens", it) }
+        put("toolCalls", row.tools)
+    }
+}

@@ -40,6 +40,7 @@ internal class AndroidAgentStore private constructor(
     fun sessionPreview(sessionId: String) = database.sessionPreview(sessionId)
     fun recentSessionPreviews(limit: Int = 5) = database.recentSessionPreviews(limit)
     fun createHistory(sessionId: String) = io.github.bytejuno.thetacore.agent.run.SqliteRunHistory.create(database, sessionId)
+    fun createDelegatedHistory(parentId: String) = io.github.bytejuno.thetacore.agent.run.SqliteRunHistory.createDelegated(database, parentId)
     fun openHistory(sessionId: String) = io.github.bytejuno.thetacore.agent.run.SqliteRunHistory.open(database, sessionId)
     override fun close() = synchronized(database) {
         // Check pins and close the owner before mutating the borrowed ledger. Holding

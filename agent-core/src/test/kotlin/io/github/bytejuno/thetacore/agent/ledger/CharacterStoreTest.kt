@@ -26,7 +26,7 @@ class CharacterStoreTest {
             assertEquals("项目", metadata.groupForSession("old")?.name)
             assertNull(metadata.characters.forSession("old"))
             assertTrue(metadata.characters.list().isEmpty())
-            assertEquals(19L, db.connection.longValue("PRAGMA user_version"))
+            assertEquals(AgentDatabase.SCHEMA_VERSION.toLong(), db.connection.longValue("PRAGMA user_version"))
         }
     }
 

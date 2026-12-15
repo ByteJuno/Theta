@@ -6,6 +6,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ChatRequestUsageTest {
+    @Test fun oneBufferedChunkDoesNotReportThousandsOfTokensPerSecond() {
+        val timing = ChatModelTiming(0L)
+        timing.start(20L)
+        timing.observe(Events.text(0, "buffered"), 1500L)
+        val usage = tokenUsage(inputTokens = 97, outputTokens = 23)
+        timing.observe(Events.usage(usage), 1501L)
+        timing.observe(Events.finished(FinishReason.STOP), 1501L)
+        val stats = timing.finish(ChatUsageStats(), 1510L).withRequests(listOf(RequestUsage(1, true, usage)))
+        assertNull(stats.tokensPerSecond)
+        assertEquals(120L, stats.totalTokens)
+        assertEquals(1500L, stats.lastTurnTtftMs)
+    }
+
     @Test fun repeatedStreamingReportsCountOnceAndWaitingForToolsDoesNotSlowDownDecoding() {
         val timing = ChatModelTiming(100L)
         timing.start(120L)

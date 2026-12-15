@@ -1,0 +1,146 @@
+package io.github.bytejuno.thetacore.chat
+
+import android.app.Application
+import android.graphics.Bitmap
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.unit.Density
+import io.github.bytejuno.thetacore.agent.ledger.*
+import io.github.bytejuno.thetacore.subagent.*
+import io.github.bytejuno.thetacore.ui.theme.*
+import java.io.File
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [33], qualifiers = "zh-w360dp-h800dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class SubagentCardTest {
+    @get:Rule val rule = createEmptyComposeRule()
+    private val tasks = listOf(
+        Subtask("查找本周更新的来源", "Standard", TaskStage.RUNNING, steps = 3, limit = 16,
+            tools = 2, currentTool = "host/web_search", tokens = 1420),
+        Subtask("整理时间线", "Compact", TaskStage.COMPLETED, steps = 2, tokens = 389, output = "已按发布时间整理好 5 条更新。"),
+        Subtask("核对版本说明", "Standard", TaskStage.FAILED, steps = 1, reason = "页面暂时无法打开"),
+        Subtask("检查日期", "Compact", TaskStage.RUNNING, steps = 1, limit = 16),
+    ) + (5..64).map { Subtask("整理第 $it 期周报", "Compact") }
+    private val live = MutableStateFlow(tasks)
+    private val definition = FrozenDefinition(BUILTIN_SUBAGENT_KEY, "host_subagent_run", "delegate", "test", "{}",
+        Risk.READ, Source.FIRST_PARTY, "host", "1", 1, true, null, false, null)
+    private val args = """{"tasks":[{"prompt":"写一首诗"},{"prompt":"译成英文"}]}"""
+    private val id = java.util.UUID.randomUUID().toString()
+    private val input = InvocationInput(BindingValue("openai", "request", null, 0, "wire", id), "chain", "s",
+        "run", "step", 0, args, definition, false, Risk.READ)
+    private val record = mutableStateOf(InvocationRecord(2, 1, input, definition.digest, Status.RUNNING, Risk.READ, args,
+        null, emptyList(), null, null, emptyList(), null, false, false))
+    private fun done(): InvocationRecord {
+        val payload = """{"results":[{"status":"COMPLETED","output":"山间月","steps":1},{"status":"PAUSED","reason":"budget","steps":4}]}"""
+        return record.value.copy(state = Status.SUCCEEDED, revision = 2, result = LogicalResult(Status.SUCCEEDED,
+            Effect.APPLIED, "[structured JSON]\n$payload\nignored summary", false))
+    }
+    private fun show(style: UiStyle = UiStyle.HYPER, scale: Float = 1f, body: () -> Unit) {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val reports = SubagentReports({ session, call ->
+                check(session == "s" && call == id); live
+            }, { _, _ -> error("compact results should not read blobs") })
+            runBlocking { themePreferenceStore(activity).setUiStyle(style) }
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
+                    ThetaTheme(systemDark = style == UiStyle.HYPER) { SubagentCard("Batch", record.value, null, reports) }
+                }
+            } })
+            settle()
+            text("Batch").performClick()
+            settle()
+            body()
+        } finally { controller.pause().stop().destroy() }
+    }
+    private fun settle() { rule.mainClock.advanceTimeBy(900); rule.waitForIdle() }
+    private fun text(label: String) = rule.onNodeWithText(label)
+    private fun capture(name: String) {
+        val dir = System.getenv("THETA_UI_EVIDENCE") ?: return
+        File(dir, "subagents-$name.png").outputStream().use {
+            check(rule.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+        }
+    }
+
+    @Test fun liveQueueKeepsIndicesSearchesAndFiltersFailedSiblings() = show {
+        text("子任务进度").assertIsDisplayed()
+        text("查找本周更新的来源").assertIsDisplayed()
+        capture("progress")
+        text("需关注 1").performClick()
+        settle()
+        text("页面暂时无法打开").assertIsDisplayed()
+        text("任务 3").assertIsDisplayed()
+        text("整理时间线").assertDoesNotExist()
+        capture("issues")
+        text("全部 64").performClick()
+        rule.onNode(hasSetTextAction()).performTextReplacement("64 期")
+        settle()
+        text("任务 64").assertIsDisplayed()
+        text("排队中").assertIsDisplayed()
+        live.value = tasks.dropLast(1) + tasks.last().copy(stage = TaskStage.RUNNING, steps = 1)
+        settle()
+        text("执行中").assertIsDisplayed()
+        text("关闭").performClick()
+        settle()
+        text("子任务进度").assertDoesNotExist()
+    }
+
+    @Test fun openSheetFollowsFinishedReceiptAndCanReopenWithNoRuntime() = show {
+        record.value = done()
+        live.value = emptyList()
+        rule.waitUntil(5000) { rule.onAllNodesWithText("山间月").fetchSemanticsNodes().isNotEmpty() }
+        settle()
+        text("已暂停").assertIsDisplayed()
+        text("写一首诗").assertIsDisplayed()
+        text("关闭").performClick()
+        settle()
+        text("Batch").performClick()
+        rule.waitUntil(5000) { rule.onAllNodesWithText("山间月").fetchSemanticsNodes().isNotEmpty() }
+        settle()
+        text("原始记录").performScrollTo().performClick()
+        text(args).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = "en-w320dp-h640dp-mdpi")
+    fun narrowMaterialSheetAllowsLongResultExpansionAndScrolling() {
+        live.value = listOf(Subtask("Check references", "Compact", TaskStage.COMPLETED,
+            steps = 2, output = (1..28).joinToString("\n") { "Reference $it" }), Subtask("Schedule review"))
+        show(UiStyle.MATERIAL3, 1.6f) {
+            text("Show full result").performScrollTo().performClick()
+            settle()
+            text("Show less").performScrollTo().assertIsDisplayed()
+            rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Schedule review"))
+            text("Schedule review").assertIsDisplayed()
+            capture("progress-large")
+            text("Close").assertIsDisplayed()
+        }
+    }
+
+    @Test fun aForeignOrUnconfirmedReceiptCannotSupplyResults() = runBlocking {
+        val done = done()
+        val foreign = done.input.copy(definition = definition.copy(owner = "third.party"))
+        for (row in listOf(done.copy(input = foreign), done.copy(recoveryPending = true),
+            done.copy(result = done.result!!.copy(inconsistentRead = true)), done.copy(restartRequired = true))) {
+            assertTrue(subagentHistory("s", row, null).isEmpty())
+        }
+        assertTrue(subagentHistory("other", done, null).isEmpty())
+        assertEquals(listOf("写一首诗", "译成英文"), subagentHistory("s", done, null).map { it.prompt })
+    }
+}

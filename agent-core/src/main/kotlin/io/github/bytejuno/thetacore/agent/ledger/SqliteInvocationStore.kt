@@ -307,6 +307,15 @@ class SqliteInvocationStore private constructor(
         catch (error: Exception) { throw StoreException("Cannot check session deletion", cause = error) }
     }
 
+    override fun delegatedSessions(parentId: String): Set<String> = synchronized(database) {
+        checkAdmission()
+        if (!HistoryCodec.isUtf8(parentId)) return@synchronized emptySet()
+        db.prepare("SELECT session_id FROM delegated_sessions WHERE parent_id=?").use { query ->
+            query.bindText(1, parentId)
+            buildSet { while (query.step()) add(query.getText(0)) }
+        }
+    }
+
     private fun deleteSession(sessionId: String) = synchronized(database) {
         checkAdmission()
         database.checkSessionDeletion(sessionId)
@@ -316,31 +325,36 @@ class SqliteInvocationStore private constructor(
             if (canHaveHistory) database.cleanSessionScratch(sessionId)
             return@synchronized
         }
-        val members = recordsById.values.filter { it.input.sessionId == sessionId }
+        // Children must go first because the parent link rejects orphaning. Check every
+        // handle before entering the transaction, including children without any tool calls.
+        val children = delegatedSessions(sessionId)
+        children.forEach(database::checkSessionDeletion)
+        val ids = children + sessionId
+        val members = recordsById.values.filter { it.input.sessionId in ids }
         require(members.all { it.state.terminal && it.instance?.state != InstanceState.UNCONFIRMED }) {
             "Session has unfinished invocations"
         }
         val hashes = members.flatMap { it.blobReferences() }.map { it.contentHash }.toSet() +
-            SessionDocumentBlobs(database).hashes(sessionId)
+            ids.flatMap { SessionDocumentBlobs(database).hashes(it) }
         try {
             database.transaction {
                 fault(SqliteWriteStage.AFTER_BEGIN)
-                database.markSessionDeleted(sessionId)
-                db.prepare("DELETE FROM private_image_attempts WHERE session_id=?").use {
-                    it.bindText(1, sessionId); it.step()
+                for (id in ids) {
+                    database.markSessionDeleted(id)
+                    db.prepare("DELETE FROM private_image_attempts WHERE session_id=?").use { it.bindText(1, id); it.step() }
+                    db.prepare("DELETE FROM document_blobs WHERE session_id=?").use { it.bindText(1, id); it.step() }
+                    if (canHaveHistory) for (table in listOf("history_values", "sessions")) {
+                        db.prepare("DELETE FROM $table WHERE session_id=?").use { it.bindText(1, id); it.step() }
+                    }
                 }
                 db.prepare("DELETE FROM invocation_contents WHERE call_id=?").use { statement ->
                     members.forEach { statement.bindText(1, it.callId); statement.step(); statement.reset() }
                 }
-                db.prepare("DELETE FROM document_blobs WHERE session_id=?").use { it.bindText(1, sessionId); it.step() }
                 hashes.forEach(::collectUnownedContent)
-                if (canHaveHistory) for (table in listOf("history_values", "sessions")) db.prepare("DELETE FROM $table WHERE session_id=?").use {
-                    it.bindText(1, sessionId); it.step()
-                }
                 fault(SqliteWriteStage.BEFORE_COMMIT)
             }
             fault(SqliteWriteStage.AFTER_COMMIT)
-            if (canHaveHistory) database.cleanSessionScratch(sessionId)
+            if (canHaveHistory) ids.forEach(database::cleanSessionScratch)
             roots = BlobReferenceIndex(recordsById.values.filterNot { isSessionDeleted(it.input.sessionId) })
             hashes.filter { hash -> !roots.ownsFile("$hash.blob") }.forEach {
                 manifests.remove(it)

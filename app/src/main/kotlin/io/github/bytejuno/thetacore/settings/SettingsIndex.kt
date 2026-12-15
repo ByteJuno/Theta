@@ -16,6 +16,8 @@ internal val hubSections = listOf(
             "助手 人设 技能 插件 assistant persona skill"),
         SettingsEntry(R.string.memory_title, SettingsDestination.MEMORY, R.drawable.ic_settings_memory,
             "记忆 偏好 memory memories"),
+        SettingsEntry(R.string.subagents_title, SettingsDestination.SUBAGENTS, R.drawable.ic_session_groups,
+            "子代理 子智能体 子任务 协作 并发 并行 分派 步数 推理 subagents delegation parallel concurrency reasoning steps"),
     )),
     HubSection(R.string.hub_tools, listOf(
         SettingsEntry(R.string.gallery_title, SettingsDestination.GALLERY, R.drawable.ic_chat_gallery,

@@ -126,7 +126,9 @@ internal class ChatModelTiming(private val turnStart: Long) {
                 modelMs += (now - start).coerceAtLeast(0L)
                 val count = output ?: return
                 val began = first ?: return
-                if (count > 0 && now > began) {
+                // Buffered responses can deliver every token and finish within one frame.
+                // Keep the usage, but do not infer a generation rate from a network flush.
+                if (count > 0 && now - began >= 50L) {
                     decodeMs += now - began
                     tokens = tokens.plusTokens(count)
                 }

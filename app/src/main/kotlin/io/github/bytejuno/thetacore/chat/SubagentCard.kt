@@ -1,0 +1,211 @@
+package io.github.bytejuno.thetacore.chat
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.agent.ledger.InvocationRecord
+import io.github.bytejuno.thetacore.agent.ledger.Status
+import io.github.bytejuno.thetacore.settings.SettingsCard
+import io.github.bytejuno.thetacore.settings.SettingsCardDivider
+import io.github.bytejuno.thetacore.subagent.*
+import io.github.bytejuno.thetacore.ui.theme.*
+import io.github.bytejuno.thetacore.uiStrings
+
+@Composable
+internal fun SubagentCard(title: String, record: InvocationRecord, elapsed: String?, reports: SubagentReports) {
+    val session = record.input.sessionId
+    val running = record.state == Status.RUNNING
+    val strings = uiStrings()
+    val colors = MaterialTheme.colorScheme
+    var open by rememberSaveable(session, record.callId) { mutableStateOf(false) }
+    val live = if (running) {
+        remember(session, record.callId, reports) { reports.live(session, record.callId) }
+            .collectAsState(emptyList()).value
+    } else emptyList()
+    val label = if (live.isNotEmpty()) strings.get(R.string.subagents_batch, live.count { !it.active }, live.size)
+        else strings.get(toolState(record))
+    Column(Modifier.fillMaxWidth().clickable(role = Role.Button) { open = true }.heightIn(min = 48.dp)
+        .padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            if (elapsed != null) Text(elapsed, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            ThetaExpandChevron(false)
+        }
+        Text(label, style = MaterialTheme.typography.bodySmall, color = when {
+            live.any { it.problem } || record.state == Status.FAILED -> colors.error
+            running -> colors.primary
+            else -> colors.onSurfaceVariant
+        })
+        if (live.isNotEmpty()) BatchBar(live)
+    }
+    if (open) {
+        // Older chats can contain many calls. Read only the opened receipt.
+        val history by produceState<List<Subtask>?>(null, record.callId, record.revision) {
+            if (!running) value = subagentHistory(session, record, reports.read)
+        }
+        val rows = if (running) live else history.orEmpty()
+        SubagentSheet(rows, rows.isEmpty() && (running || history == null), record.result?.text.orEmpty(),
+            record.executionArgs ?: record.input.argsJson, close = { open = false })
+    }
+}
+
+@Composable
+private fun BatchBar(rows: List<Subtask>) {
+    ThetaLinearProgress(progress = { rows.count { !it.active }.toFloat() / rows.size }, modifier = Modifier.fillMaxWidth())
+}
+
+private enum class TaskFilter { ALL, ACTIVE, ISSUES }
+
+@Composable
+internal fun SubagentSheet(rows: List<Subtask>, loading: Boolean, raw: String, args: String, close: () -> Unit) {
+    val strings = uiStrings()
+    val hyper = LocalThetaThemeTokens.current.hyper
+    val colors = MaterialTheme.colorScheme
+    var query by rememberSaveable { mutableStateOf(String()) }
+    var selected by rememberSaveable { mutableStateOf(TaskFilter.ALL) }
+    val list = rememberLazyListState()
+    val active = rows.count { it.active }
+    val issues = rows.count { it.problem }
+    val filter = when {
+        selected == TaskFilter.ACTIVE && active == 0 -> TaskFilter.ALL
+        selected == TaskFilter.ISSUES && issues == 0 -> TaskFilter.ALL
+        else -> selected
+    }
+    val visible = remember(rows, filter, query) {
+        val term = query.trim()
+        rows.indices.filter { index ->
+            val row = rows[index]
+            val show = when (filter) {
+                TaskFilter.ACTIVE -> row.active
+                TaskFilter.ISSUES -> row.problem
+                TaskFilter.ALL -> true
+            }
+            show && (term.isEmpty() || listOfNotNull(row.prompt, row.model, row.reason, row.output)
+                .any { it.contains(term, ignoreCase = true) })
+        }
+    }
+    fun choose(value: TaskFilter) { selected = value; list.requestScrollToItem(0) }
+    ThetaBottomSheet(close, skipPartiallyExpanded = true) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = if (hyper) 0.dp else 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(strings.get(R.string.subagents_inspector), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                TextButton(close) { Text(strings.get(R.string.chat_close)) }
+            }
+            if (rows.isNotEmpty()) {
+                Text(strings.get(R.string.subagents_batch, rows.size - active, rows.size),
+                    style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                BatchBar(rows)
+            }
+            if (rows.size > 5) ThetaTextField(query, { query = it; list.requestScrollToItem(0) },
+                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                placeholder = { Text(strings.get(R.string.subagents_find)) })
+            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), state = list,
+                verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 14.dp)) {
+                if (rows.size > 1 && (active > 0 || issues > 0)) item {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ThetaFilterChip(filter == TaskFilter.ALL, { choose(TaskFilter.ALL) }, strings.get(R.string.subagents_all, rows.size))
+                        if (active > 0) ThetaFilterChip(filter == TaskFilter.ACTIVE, { choose(TaskFilter.ACTIVE) },
+                            strings.get(R.string.subagents_active, active))
+                        if (issues > 0) ThetaFilterChip(filter == TaskFilter.ISSUES, { choose(TaskFilter.ISSUES) },
+                            strings.get(R.string.subagents_issues, issues))
+                    }
+                }
+                if (loading) item { Text(strings.get(R.string.subagents_pending)) }
+                if (!loading && rows.isNotEmpty() && visible.isEmpty()) item { Text(strings.get(R.string.subagents_empty_results)) }
+                items(visible, key = { it }) { index -> TaskRow(index + 1, rows[index]) }
+                if (!loading && raw.isNotBlank()) item {
+                    var details by rememberSaveable { mutableStateOf(false) }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (rows.isNotEmpty()) TextButton({ details = !details }) {
+                            Text(strings.get(if (details) R.string.chat_collapse else R.string.subagents_raw))
+                        }
+                        if (details || rows.isEmpty()) {
+                            Text(strings.get(R.string.chat_result), style = MaterialTheme.typography.titleSmall)
+                            SelectionContainer { Text(raw, style = MaterialTheme.typography.bodySmall) }
+                            Text(strings.get(R.string.chat_arguments), style = MaterialTheme.typography.titleSmall)
+                            SelectionContainer { Text(args, style = MaterialTheme.typography.bodySmall) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TaskRow(number: Int, row: Subtask) {
+    val strings = uiStrings()
+    val colors = MaterialTheme.colorScheme
+    val status = when (row.stage) {
+        TaskStage.RUNNING -> R.string.chat_tool_running
+        TaskStage.QUEUED -> R.string.subagents_queue
+        TaskStage.COMPLETED -> R.string.chat_tool_complete
+        TaskStage.CANCELLED -> R.string.subagents_cancelled
+        TaskStage.PAUSED -> R.string.subagents_paused
+        TaskStage.FAILED -> R.string.subagents_failure
+    }
+    val tint = when {
+        row.problem -> colors.error
+        row.stage == TaskStage.QUEUED -> colors.onSurfaceVariant
+        row.active -> colors.primary
+        else -> colors.secondary
+    }
+    val summary = buildList {
+        row.model?.takeIf { it.isNotBlank() }?.let { add(it) }
+        if (row.steps > 0) add(if (row.active && row.limit != null) strings.get(R.string.subagents_budget, row.steps, row.limit)
+            else strings.get(R.string.subagents_step, row.steps))
+        if (row.tools > 0) add(strings.get(R.string.subagents_calls, row.tools))
+        row.tokens?.let { add(strings.get(R.string.subagents_tokens, it)) }
+    }
+    SettingsCard {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(strings.get(R.string.subagents_number, number), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                Surface(shape = CircleShape, color = tint.copy(alpha = 0.10f), contentColor = tint) {
+                    Text(strings.get(status), Modifier.padding(horizontal = 10.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium)
+                }
+            }
+            if (row.prompt.isNotBlank()) SelectionContainer {
+                Text(row.prompt, style = MaterialTheme.typography.bodyLarge, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            }
+            if (summary.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                summary.forEach { field ->
+                    Text(field, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
+            }
+            row.currentTool?.let { tool ->
+                Text(builtinTitleForKey(tool)?.let { strings.get(it) } ?: tool, style = MaterialTheme.typography.bodyMedium,
+                    color = colors.primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            if (row.problem && row.reason.isNotBlank()) SelectionContainer {
+                Text(row.reason, style = MaterialTheme.typography.bodyMedium, color = colors.error)
+            }
+            if (row.output.isNotBlank()) {
+                var expanded by rememberSaveable { mutableStateOf(false) }
+                var clipped by remember(row.output) { mutableStateOf(false) }
+                SettingsCardDivider(0.dp)
+                SelectionContainer {
+                    Text(row.output, style = MaterialTheme.typography.bodyMedium,
+                        maxLines = if (expanded) Int.MAX_VALUE else 5, overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { if (!expanded) clipped = it.hasVisualOverflow })
+                }
+                if (clipped || expanded) TextButton({ expanded = !expanded }) {
+                    Text(strings.get(if (expanded) R.string.subagents_hide_result else R.string.subagents_expand_result))
+                }
+            }
+        }
+    }
+}

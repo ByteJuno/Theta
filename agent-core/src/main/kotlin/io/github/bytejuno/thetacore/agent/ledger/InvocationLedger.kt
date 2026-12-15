@@ -553,17 +553,19 @@ class InvocationLedger(
 
     /** Caller must first stop the session and close its history handles. Safety records remain. */
     fun sessionDeletionBlocked(sessionId: String): Boolean = gate.withGate {
-        all().any { it.input.sessionId == sessionId && (!it.state.terminal ||
-            it.instance?.state == InstanceState.UNCONFIRMED || it.recoveryPending || denialPending(it)) }
+        deletionBlocked(store.delegatedSessions(sessionId) + sessionId)
     }
+    private fun deletionBlocked(ids: Set<String>) = all().any { it.input.sessionId in ids &&
+        (!it.state.terminal || it.instance?.state == InstanceState.UNCONFIRMED || it.recoveryPending || denialPending(it)) }
     fun deleteSession(sessionId: String) = gate.withGate {
         require(sessionId.isNotBlank())
         check(!halted) { "Reopen storage required" }
-        require(!sessionDeletionBlocked(sessionId)) { "Session has unresolved execution or recovery" }
+        val ids = store.delegatedSessions(sessionId) + sessionId
+        require(!deletionBlocked(ids)) { "Session has unresolved execution or recovery" }
         try {
             val delete = deleteStoredSession ?: throw StoreException("Session deletion is not supported")
             delete(sessionId)
-            deletedSessions.add(sessionId)
+            deletedSessions.addAll(ids)
             blobRoots = BlobReferenceIndex(recordsById.values.filter { it.input.sessionId !in deletedSessions })
         } catch (error: StoreException) { if (error.uncertain) halted = true; throw error }
     }

@@ -74,6 +74,15 @@ internal fun ToolCard(
     val toolName = builtinToolTitle(call.name, record)?.let { strings.get(it) } ?: call.name
     val title = if (callNumber != null) strings.get(R.string.timeline_call_number, toolName, callNumber) else toolName
     val elapsed = durationMillis?.takeIf { it > 0 }?.let { strings.get(R.string.timeline_duration, it / 1000.0) }
+    if (record != null && record.input.definition?.builtinToolKey == io.github.bytejuno.thetacore.subagent.BUILTIN_SUBAGENT_KEY &&
+        actions.subagentReports != null && inputRequest == null && recovery == null && record.pending == null &&
+        record.result?.effect != Effect.UNKNOWN && !record.recoveryPending && !record.restartRequired &&
+        (record.state == Status.RUNNING || record.hasSubagentReceipt(record.input.sessionId))) {
+        key(record.input.sessionId, record.callId) {
+            SubagentCard(title, record, elapsed, actions.subagentReports)
+        }
+        return
+    }
     if (!visible) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (inTimeline) {

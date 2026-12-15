@@ -1018,7 +1018,15 @@ open class SqliteRunHistory internal constructor(
         /** Idempotent creation: a crash before COMMIT leaves no session; after it, retry opens
          * the existing session without resetting its revision, pending work, or checkpoints. */
         fun create(database: AgentDatabase, sessionId: String = UUID.randomUUID().toString(),
-                   fault: (HistoryWritePoint) -> Unit = {}): SqliteRunHistory {
+                   fault: (HistoryWritePoint) -> Unit = {}): SqliteRunHistory =
+            createHistory(database, sessionId, null, fault)
+
+        /** Insert the child and the parent link together. Neither can become visible by itself. */
+        fun createDelegated(database: AgentDatabase, parentId: String): SqliteRunHistory =
+            createHistory(database, UUID.randomUUID().toString(), parentId, {})
+
+        private fun createHistory(database: AgentDatabase, sessionId: String, parentId: String?,
+            fault: (HistoryWritePoint) -> Unit): SqliteRunHistory {
             database.bindSession(sessionId)
             try {
                 database.access {
@@ -1026,12 +1034,24 @@ open class SqliteRunHistory internal constructor(
                     val exists = database.connection.prepare("SELECT 1 FROM sessions WHERE session_id=?").use {
                         it.bindText(1, sessionId); it.step()
                     }
+                    if (parentId != null) {
+                        require(!exists && parentId.isNotBlank())
+                        require(database.connection.prepare("""SELECT 1 FROM sessions WHERE session_id=?
+                            AND session_id NOT IN (SELECT session_id FROM delegated_sessions)""").use {
+                            it.bindText(1, parentId); it.step()
+                        }) { "Parent chat unavailable" }
+                    }
                     if (!exists) {
                         // Bootstrap uses the same streaming writer as later updates, without reading HEAD.
                         database.transaction {
                             fault(HistoryWritePoint("create", HistoryWriteStage.AFTER_BEGIN))
                             database.connection.prepare("INSERT INTO sessions(session_id,revision) VALUES(?,0)").use {
                                 it.bindText(1, sessionId); it.step()
+                            }
+                            if (parentId != null) database.connection.prepare(
+                                "INSERT INTO delegated_sessions(session_id,parent_id) VALUES(?,?)"
+                            ).use {
+                                it.bindText(1, sessionId); it.bindText(2, parentId); it.step()
                             }
                             val head = HistoryHead(sessionId = sessionId, revision = 0, messageCount = 0, hash = EMPTY_HASH)
                             for ((name, initial) in listOf("head" to head, SESSION_PREVIEW_KEY to SESSION_PREVIEW_EMPTY)) {

@@ -146,6 +146,9 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         input = { call, request, answer -> owner.respondInput(call, request, answer) },
         userImage = owner::userImage, generatedImage = owner::image,
         readWebResult = owner::readWebResult,
+        subagentReports = remember(host, owner) {
+            SubagentReports(host.builtinSubagents::observe, owner::readSubagentResult)
+        },
         readUsage = owner::readUsage,
         readSummary = owner::readSummary,
         attachFromHistory = if (state.sessionId == null || operating ||

@@ -134,7 +134,8 @@ class AgentDatabase private constructor(
     /** Bounded host session index; contents stay in the existing shared history tables. */
     fun sessionIds(before: String? = null, limit: Int = 50): List<String> = access {
         require(limit in 1..100)
-        connection.prepare("SELECT session_id FROM sessions WHERE (? IS NULL OR session_id < ?) ORDER BY session_id DESC LIMIT ?").use { q ->
+        connection.prepare("""SELECT session_id FROM sessions WHERE (? IS NULL OR session_id < ?)
+            AND session_id NOT IN (SELECT session_id FROM delegated_sessions) ORDER BY session_id DESC LIMIT ?""").use { q ->
             if (before == null) { q.bindNull(1); q.bindNull(2) }
             else { q.bindText(1, before); q.bindText(2, before) }
             q.bindLong(3, limit.toLong())
@@ -152,6 +153,7 @@ class AgentDatabase private constructor(
     fun recentSessionPreviews(limit: Int = 5): List<SessionPreview> = access {
         require(limit in 1..100)
         connection.prepare("""SELECT session_id FROM sessions WHERE session_id NOT IN (SELECT session_id FROM deleted_sessions)
+            AND session_id NOT IN (SELECT session_id FROM delegated_sessions)
             ORDER BY updated_at DESC,session_id DESC LIMIT ?""").use { rows ->
             rows.bindLong(1, limit.toLong())
             buildList { while (rows.step()) add(readSessionPreview(rows.getText(0))) }
@@ -160,7 +162,7 @@ class AgentDatabase private constructor(
 
     companion object {
         const val FILE_NAME = "agent.db"
-        const val SCHEMA_VERSION = 19
+        const val SCHEMA_VERSION = 20
         private const val APPLICATION_ID = 0x54485441
         // On POSIX, closing ANY descriptor of a locked file can drop this process's lock.
         // Reject duplicate instances before even opening a second descriptor.

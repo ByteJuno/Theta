@@ -36,6 +36,9 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
             )
         }
         SettingsDestination.PROVIDERS -> ProviderScreen(host, back)
+        SettingsDestination.SUBAGENTS -> io.github.bytejuno.thetacore.subagent.SubagentSettingsScreen(host, back) {
+            navigate(SettingsDestination.PROVIDERS)
+        }
         SettingsDestination.SAFETY -> ChatApprovalDialog(host, back) { navigate(SettingsDestination.TOOLS) }
         SettingsDestination.TOOLS -> ToolApprovalDialog(host, back)
         SettingsDestination.MEMORY -> io.github.bytejuno.thetacore.memory.MemoryScreen(host, back)

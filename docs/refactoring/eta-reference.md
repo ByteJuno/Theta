@@ -1,5 +1,31 @@
 # Eta-informed Theta refactoring
 
+## Built-in delegation and restoring the selected chat, 2026-12-15
+
+Eta 4.0.1 (437ffbd) informed the settings controls, queue states and the
+expandable task inspector. Theta implements these with its own model picker,
+run hooks, journal and theme components. The default is four running tasks
+across chats and 24 steps per ordinary task. The batch limit is 64. The
+settings keep a provider/model reference, never a copy of its credentials.
+Built-in children inherit the parent run's tool scope, intersected with any
+requested and template limits. They cannot use the built-in delegation tool
+again. The SDK and direct template entry points keep their existing behavior.
+
+Only active task summaries live in memory. Completed cards use their own
+parent call's receipt, with an on-demand archive read up to 2 MiB when the
+inline summary is truncated. The inspector shows the current operation,
+steps and reported token counts. It does not replay private reasoning or
+resume an earlier child run. The ordinary raw tool record remains available.
+
+Schema 20 records links for new built-in children atomically with history
+creation. Cold start, paging, search and memory maintenance exclude linked
+children. Deleting a chat checks all children for pending work and removes
+their histories in the same transaction. Existing chats keep their identity,
+including older SDK sessions with the same naming convention as children.
+An explicit selection is stored separately from activity time. A background
+task cannot replace that selection. Very short buffered replies keep reported
+usage without deriving a throughput estimate from a sub-50 ms delivery burst.
+
 ## Reading web sources, 2026-12-15
 
 Eta 4.0.1 (437ffbd) informed address editing, navigation and closing a page

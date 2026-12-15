@@ -9,6 +9,59 @@ import java.nio.file.Files
 import kotlin.test.*
 
 class SessionMetadataStoreTest {
+    @Test fun version19KeepsLegacyChatsAndNewDelegationNeverOccupiesAChatSlot() {
+        val file = file()
+        AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            for (id in listOf("chat", "sub-existing")) SqliteRunHistory.create(db, id).close()
+            db.transaction {
+                db.connection.execute("DROP TABLE delegated_sessions")
+                db.connection.execute("DROP TABLE chat_selection")
+                db.connection.execute("PRAGMA user_version=19")
+            }
+        }
+        val children = AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            assertFailsWith<IllegalArgumentException> { SqliteRunHistory.createDelegated(db, "gone") }
+            List(8) { index ->
+                SqliteRunHistory.createDelegated(db, "chat").use { child ->
+                    child.append(0, listOf(message(Role.USER, textPart("private task $index"))))
+                    child.sessionId
+                }
+            }
+        }
+        AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            val metadata = SessionMetadataStore(db)
+            assertFalse(metadata.isDelegated("sub-existing"))
+            assertTrue(children.all(metadata::isDelegated))
+            assertNull(metadata.selectedChat())
+            metadata.selectChat("chat")
+            assertFailsWith<IllegalArgumentException> { metadata.selectChat(children.first()) }
+            assertEquals("chat", metadata.selectedChat())
+            assertFailsWith<IllegalArgumentException> { SqliteRunHistory.createDelegated(db, children.first()) }
+            assertEquals(listOf("sub-existing", "chat"), db.sessionIds())
+            assertEquals(db.sessionIds().toSet(), db.recentSessionPreviews().map { it.sessionId }.toSet())
+            assertTrue(metadata.page(query = "private task").sessions.isEmpty())
+            val first = metadata.page(limit = 1)
+            assertTrue(first.hasMore)
+            assertEquals("chat", metadata.page(first.cursor, limit = 1).sessions.single().sessionId)
+            SqliteInvocationStore.open(db).use { store ->
+                val ledger = InvocationLedger(store, DefinitionGate(), ArgumentsValidator { _, _ -> true })
+                SqliteRunHistory.open(db, children.last()).use {
+                    assertFailsWith<IllegalStateException> { ledger.deleteSession("chat") }
+                    assertTrue(children.none(store::isSessionDeleted))
+                }
+                ledger.deleteSession("chat")
+                assertNull(metadata.selectedChat())
+                assertTrue(children.all(store::isSessionDeleted))
+                assertEquals(listOf("sub-existing"), db.sessionIds())
+                assertTrue(store.delegatedSessions("chat").isEmpty())
+            }
+        }
+        AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            assertEquals(listOf("sub-existing"), db.sessionIds())
+            assertTrue(children.all(db::isSessionDeleted))
+        }
+    }
+
     @Test fun version16ProjectsMigrateWithoutChangingMembershipAndKeepEditsIsolated() {
         val file = file()
         val group = AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->

@@ -12,6 +12,8 @@ interface InvocationStore : Closeable {
      * when the shared owner is closed/uncertain. This does not revoke already executing effects. */
     fun checkAdmission() {}
     fun isSessionDeleted(sessionId: String): Boolean = false
+    /** Host-owned child histories removed in the same transaction as their parent. */
+    fun delegatedSessions(parentId: String): Set<String> = emptySet()
     fun records(): List<InvocationRecord>
     fun save(record: InvocationRecord, expectedRevision: Long?)
     /** Atomically commit full contents and their record references under the same writer ownership. */

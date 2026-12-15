@@ -36,6 +36,7 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
     internal val plugins by lazy { PluginManager(this) }
     internal val approvalSettings by lazy { io.github.bytejuno.thetacore.chat.ChatApprovalSettingsStore.android(this) }
     internal val sessionChatModels by lazy { io.github.bytejuno.thetacore.provider.SessionChatModels(this) }
+    internal val builtinSubagents by lazy { io.github.bytejuno.thetacore.subagent.createSubagents(this) }
     internal val providerSettings by lazy { io.github.bytejuno.thetacore.provider.OpenAiSettingsStore.android(this) }
     internal val imageSettings by lazy { io.github.bytejuno.thetacore.provider.OpenAiSettingsStore.images(this) }
     internal val mcp by lazy {
@@ -84,6 +85,7 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
                 io.github.bytejuno.thetacore.plugin.resolveModelSnapshot(ref?.providerId, ref?.modelId, plugins.modelProviders, providerSettings)
             },
             onSessionDeleted = { sessionChatModels.set(it, null) },
+            subagentsEnabled = { builtinSubagents.preferences.value.enabled },
             projectDirectories = io.github.bytejuno.thetacore.workspace.WorkspaceManager.get(this).projects,
             diagnostic = { error ->
             Log.e("ThetaChat", "Chat operation failed: ${error.javaClass.simpleName}")

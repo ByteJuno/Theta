@@ -64,6 +64,7 @@ internal class ChatSessionOwner(
     private val onSessionDeleted: (String) -> Unit = {},
     private val onAssistantTurnCompleted: (suspend (String, List<Message>) -> Unit)? = null,
     private val projectDirectories: ProjectDirectories = ProjectDirectories(),
+    private val subagentsEnabled: () -> Boolean = { true },
 ) {
     init { require(attendedStepBudget == null || attendedStepBudget >= 0) }
 
@@ -227,10 +228,10 @@ internal class ChatSessionOwner(
         tools = service()
         val store = requireNotNull(tools!!.sessionStore)
         val sessions = store.sessionPreviews()
-        selectInternal(sessions.firstOrNull()?.sessionId, sessions)
+        selectInternal(store.sessionMetadata.selectedChat() ?: sessions.firstOrNull()?.sessionId, sessions)
     }
     fun newSession() = launchOperation {
-        selectInternal(null, requireNotNull(tools!!.sessionStore).sessionPreviews(), sessions::admitNewSession)
+        selectInternal(null, requireNotNull(tools!!.sessionStore).sessionPreviews(), admit = sessions::admitNewSession)
     }
     fun select(id: String) = launchOperation {
         selectInternal(id, requireNotNull(tools!!.sessionStore).sessionPreviews())
@@ -328,12 +329,19 @@ internal class ChatSessionOwner(
         }
     }
 
-    suspend fun readWebResult(sessionId: String, callId: String): JsonObject? = withContext(Dispatchers.IO) {
+    suspend fun readWebResult(sessionId: String, callId: String): JsonObject? =
+        readToolReceipt(sessionId, callId, 524288, allowError = false) { it.webSourceKind(sessionId) != null }
+
+    suspend fun readSubagentResult(sessionId: String, callId: String): JsonObject? =
+        readToolReceipt(sessionId, callId, 2097152, allowError = true) { it.hasSubagentReceipt(sessionId) }
+
+    private suspend fun readToolReceipt(sessionId: String, callId: String, limit: Long, allowError: Boolean,
+        matches: (InvocationRecord) -> Boolean): JsonObject? = withContext(Dispatchers.IO) {
         val ledger = gate.withLock { tools?.ledger?.takeIf { mutable.value.sessionId == sessionId } }
             ?: return@withContext null
-        val record = ledger.get(callId)?.takeIf { it.webSourceKind(sessionId) != null } ?: return@withContext null
+        val record = ledger.get(callId)?.takeIf(matches) ?: return@withContext null
         val ref = record.result?.output?.raw ?: return@withContext null
-        if (ref.mimeType != "application/json" || ref.sizeBytes !in 1L..524288L) return@withContext null
+        if (ref.mimeType != "application/json" || ref.sizeBytes !in 1L..limit) return@withContext null
         val bytes = ByteArray(ref.sizeBytes.toInt())
         var offset = 0
         while (offset < bytes.size) {
@@ -345,7 +353,7 @@ internal class ChatSessionOwner(
             offset += chunk.size
         }
         val output = Json.decodeFromString(RawToolOutput.serializer(), bytes.decodeToString())
-        if (output.isError) null else output.structured as? JsonObject
+        if (mutable.value.sessionId != sessionId || output.isError && !allowError) null else output.structured as? JsonObject
     }
 
     fun deleteSession(id: String) = launchOperation {
@@ -402,7 +410,7 @@ internal class ChatSessionOwner(
             mutable.update { it.copy(draftSync = it.draftSync + 1) }
         }
     }
-    private suspend fun selectInternal(id: String?, sessions: List<SessionPreview>,
+    private suspend fun selectInternal(id: String?, sessions: List<SessionPreview>, rememberSelection: Boolean = true,
         admit: (SqliteRunHistory) -> Unit = {}) {
         val host = requireNotNull(tools)
         val store = requireNotNull(host.sessionStore)
@@ -410,9 +418,11 @@ internal class ChatSessionOwner(
         if (id != null && previous?.sessionId == id) {
             if (mutable.value.error != null) mutable.update { it.copy(error = null) }
             admit(previous)
+            if (rememberSelection) store.sessionMetadata.selectChat(id)
             return
         }
         val key = id ?: "${System.currentTimeMillis()}-${UUID.randomUUID()}"
+        require(id == null || !store.sessionMetadata.isDelegated(id)) { "Open delegated work in its parent chat" }
         val running = if (id != null) activeRuns[id] else null
         val disk = running?.history ?: if (id == null) store.createHistory(key) else store.openHistory(key)
         val ownsNewHandle = running == null
@@ -447,6 +457,7 @@ internal class ChatSessionOwner(
         liveThoughtState.value = running?.stream?.liveThought.orEmpty()
         this.sessions.reload()
         controls.selected()
+        if (rememberSelection) store.sessionMetadata.selectChat(key)
     }
 
     private fun prepareSelectedHistory(disk: SqliteRunHistory, host: HostToolExecutionService) {
@@ -678,7 +689,7 @@ internal class ChatSessionOwner(
             val chain = disk.chatTaskChainId()
             val identity = RunIdentity(chain, sid, UUID.randomUUID().toString(), unattended = false)
             val character = characters().forSession(sid)
-            val definitions = host.chatDefinitions(identity.runId, character != null)
+            val definitions = host.chatDefinitions(identity.runId, character != null, subagentsEnabled())
             val prompts = if (character == null) promptSnapshot() else ChatPromptSnapshot()
             val request = configuredRequest(snapshot, prompts, definitions, window, projectForSession(sid).guidance(),
                 character?.systemFor(disk, window))
@@ -758,7 +769,7 @@ internal class ChatSessionOwner(
             else -> configuration()
         }
         var identity: RunIdentity? = null
-        selectInternal(id, requireNotNull(host.sessionStore).sessionPreviews()) { disk ->
+        selectInternal(id, requireNotNull(host.sessionStore).sessionPreviews(), rememberSelection = !unattended) { disk ->
             admit(disk.sessionId)
             if (snapshot != null) {
                 disk.checkChatAdmission(host)
@@ -776,6 +787,7 @@ internal class ChatSessionOwner(
         check(id !in activeRuns)
         val snapshot = sessionConfiguration(id)
         val store = requireNotNull(host.sessionStore)
+        require(!store.sessionMetadata.isDelegated(id)) { "Cannot send directly to delegated work" }
         val disk = existing ?: store.openHistory(id)
         val ownsNewHandle = existing == null
         val identity = try {
@@ -1303,7 +1315,7 @@ internal class ChatSessionOwner(
             tools!!.bindModels(id.runId, config)
             val context = requireNotNull(disk.chatContext())
             val window = context.contextWindowTokens ?: config.contextWindowTokens
-            val definitions = requireNotNull(tools).chatDefinitions(id.runId, run.character != null)
+            val definitions = requireNotNull(tools).chatDefinitions(id.runId, run.character != null, subagentsEnabled())
             val prompts = if (run.character != null) ChatPromptSnapshot() else run.prompts {
                 val query = disk.page(null, 40).messages.lastOrNull { it.role == Role.USER }?.parts
                     ?.filterIsInstance<ContentPart.Text>()?.joinToString("\n") { it.text }
@@ -1453,7 +1465,7 @@ internal class ChatSessionOwner(
     internal suspend fun memoryConversation(sessionId: String): io.github.bytejuno.thetacore.memory.MemoryConversation? = gate.withLock {
         if (sessionId in activeRuns) return@withLock null
         val store = (tools ?: service()).sessionStore ?: return@withLock null
-        if (store.sessionMetadata.characters.forSession(sessionId) != null) return@withLock null
+        if (store.sessionMetadata.isDelegated(sessionId) || store.sessionMetadata.characters.forSession(sessionId) != null) return@withLock null
         if (sessionId == history?.sessionId) {
             if (mutable.value.pending) null else history?.let {
                 io.github.bytejuno.thetacore.memory.MemoryConversation(sessionId, it.snapshot().messages)

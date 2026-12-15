@@ -6,12 +6,18 @@ import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.agent.provider.openai.*
 import io.github.bytejuno.thetacore.agent.run.RunState
 import io.github.bytejuno.thetacore.chat.ImageAttachments
+import io.github.bytejuno.thetacore.chat.chatDefinitions
 import io.github.bytejuno.thetacore.plugin.tools.HostImageGenerationTool
 import io.github.bytejuno.thetacore.sdk.*
+import io.github.bytejuno.thetacore.subagent.BUILTIN_SUBAGENT_KEY
+import io.github.bytejuno.thetacore.subagent.BuiltinSubagents
+import io.github.bytejuno.thetacore.subagent.SubagentPreferences
+import io.github.bytejuno.thetacore.subagent.sampleCatalog
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -27,6 +33,125 @@ class SubagentRuntimeRegressionTest {
             override fun executionMode(request: ChatRequest) = ModelExecutionMode.GENERATION_ONLY
             override fun chat(request: ChatRequest, auth: Credentials) = flow { body(request) }
         }
+
+    @Test fun builtinTasksCannotRestoreToolsMissingFromAStoryOrFromTheUserSelection(): Unit = runBlocking {
+        val requests = mutableListOf<ChatRequest>()
+        val config = snapshot(provider { request ->
+            requests += request
+            emit(Events.started("r", "m")); emit(Events.text(0, "done")); emit(Events.end(0))
+            emit(Events.finished(FinishReason.STOP))
+        })
+        val clockOnly = object : SubagentTemplate {
+            override val id = "clock_only"
+            override val displayName = "Time"
+            override val description = "Clock only"
+            override val systemPrompt = "Report the time"
+            override val allowedTools = setOf("host/clock")
+        }
+        withService { service, _ ->
+            requireNotNull(service.sessionStore).createHistory("s").close()
+            val bridge = HostSessionBridge({ service }, HostBlobStore({ service }), { _, _ -> config },
+                { snapshot, reader -> snapshot.target(mediaReader = reader) },
+                templateLookup = { id -> clockOnly.takeIf { it.id == id } })
+            val runtime = BuiltinSubagents(SubagentPreferences(), {}) { sampleCatalog }
+            val tool = HostSubagentRunTool(runtime) { bridge }
+            service.catalog.registerHost(BUILTIN_SUBAGENT_KEY, "1", tool)
+            service.catalog.registerHost("host/memory_save", "1", object : Tool {
+                override val id = "memory_save"
+                override val spec = ToolSpec(id, id, buildJsonObject { put("type", "object") }, risk = ToolRisk.READ)
+                override suspend fun call(args: JsonObject, env: ToolEnv) = ToolResult("unused")
+            })
+            val story = service.chatDefinitions("story", story = true)
+            assertFalse(story.any { it.toolKey == "host/memory_save" })
+            assertTrue(service.chatDefinitions("ordinary", false).any { it.toolKey == "host/memory_save" })
+            val disabled = service.chatDefinitions("disabled", story = false, subagents = false)
+            assertTrue(disabled.any { it.toolKey == "host/memory_save" })
+            assertFalse(disabled.any { it.toolKey == BUILTIN_SUBAGENT_KEY })
+            val broad = listOf("host/clock", "host/memory_save", BUILTIN_SUBAGENT_KEY)
+            suspend fun send(run: String, keys: List<String>? = broad, template: String? = null) {
+                val result = tool.call(buildJsonObject {
+                    put("prompt", "draft")
+                    if (template != null) put("template_id", template)
+                    if (keys != null) putJsonArray("allowed_tools") { keys.forEach { add(it) } }
+                }, ToolEnv(run, "s", "call", false, { _, _ -> }))
+                assertFalse(result.text, result.isError)
+            }
+            send("story")
+            send("ordinary")
+            send("ordinary", template = clockOnly.id)
+            send("story", listOf("host/memory_save"))
+            send("story", null)
+            send("ordinary", emptyList())
+            assertTrue(requests[0].tools.single().name.contains("clock"))
+            assertEquals(2, requests[1].tools.size)
+            assertTrue(requests[1].tools.any { it.name.contains("memory_save") })
+            assertTrue(requests[2].tools.single().name.contains("clock"))
+            assertTrue(requests[3].tools.isEmpty())
+            assertEquals(story.size - 1, requests[4].tools.size)
+            assertFalse(requests[4].tools.any { it.name.contains("memory_save") })
+            assertTrue(requests[5].tools.isEmpty())
+            assertFalse(requests.any { request -> request.tools.any { it.name.contains("subagent_run") } })
+            assertTrue(runCatching { send("missing") }.exceptionOrNull() is IllegalArgumentException)
+            assertTrue(runCatching { send("disabled") }.exceptionOrNull() is IllegalArgumentException)
+            assertEquals(6, requests.size)
+        }
+    }
+
+    @Test fun builtinActivityUsesActualModelStepsAndUsageAndDropsLiveRowsOnExit(): Unit = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val config = snapshot(provider { request ->
+            emit(Events.started("r", "m"))
+            if (request.messages.none { it.role == Role.TOOL }) {
+                emit(Events.toolStart(0, "wire", request.tools.single().name))
+                emit(Events.toolDelta(0, "{}")); emit(Events.end(0))
+                emit(Events.usage(tokenUsage(inputTokens = 7, outputTokens = 3)))
+                emit(Events.finished(FinishReason.TOOL_CALLS))
+            } else {
+                gate.await()
+                emit(Events.text(0, "now")); emit(Events.end(0))
+                emit(Events.usage(tokenUsage(inputTokens = 18, outputTokens = 4)))
+                emit(Events.finished(FinishReason.STOP))
+            }
+        })
+        withService { service, _ ->
+            val store = requireNotNull(service.sessionStore)
+            store.createHistory("home").close()
+            val runtime = BuiltinSubagents(SubagentPreferences(), {}) { sampleCatalog }
+            val tool = HostSubagentRunTool(runtime) { bridge(service, config) }
+            service.catalog.registerHost(BUILTIN_SUBAGENT_KEY, "1", tool)
+            service.chatDefinitions("parent", false)
+            val rows = runtime.observe("home", "call")
+            val running = async {
+                tool.call(buildJsonObject {
+                    put("prompt", "time")
+                    putJsonArray("allowed_tools") { add("host/clock") }
+                }, ToolEnv("parent", "home", "call", false, { _, _ -> }))
+            }
+            try {
+                val live = withTimeout(10000) { rows.first { it.singleOrNull()?.steps == 2 }.single() }
+                assertEquals("m", live.model)
+                assertEquals(10L, live.tokens)
+                assertEquals(1, live.tools)
+                assertTrue(runtime.observe("other", "call").first().isEmpty())
+                assertTrue(runtime.observe("home", "different").first().isEmpty())
+            } finally { gate.complete(Unit) }
+            val output = running.await()
+            assertFalse(output.text, output.isError)
+            val row = output.structured!!.jsonObject.getValue("results").jsonArray.single().jsonObject
+            val metrics = row.getValue("activity").jsonObject
+            assertEquals(32L, metrics.getValue("tokens").jsonPrimitive.long)
+            assertEquals(1, metrics.getValue("toolCalls").jsonPrimitive.int)
+            assertEquals(2, row.getValue("steps").jsonPrimitive.int)
+            assertTrue(rows.first().isEmpty())
+            val child = row.getValue("sessionId").jsonPrimitive.content
+            assertTrue(store.sessionMetadata.isDelegated(child))
+            assertEquals(listOf("home"), store.sessionIds())
+            assertEquals("home", store.recentSessionPreviews().single().sessionId)
+            assertEquals("home", store.sessionMetadata.page().sessions.single().sessionId)
+            service.ledger.deleteSession("home")
+            assertTrue(store.isSessionDeleted(child))
+        }
+    }
 
     @Test fun selectedParametersAreInheritedBeforeExplicitChildOverrides(): Unit = runBlocking {
         val requests = mutableListOf<ChatRequest>()

@@ -103,4 +103,5 @@ internal data class ChatUiActions(
     val pauseQueue: (() -> Unit)? = null,
     val resumeQueue: (() -> Unit)? = null,
     val readWebResult: (suspend (String, String) -> JsonObject?)? = null,
+    val subagentReports: SubagentReports? = null,
 )

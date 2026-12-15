@@ -34,6 +34,8 @@ import io.github.bytejuno.thetacore.sdk.SubagentTaskRequest
 import io.github.bytejuno.thetacore.sdk.SubagentTemplate
 import io.github.bytejuno.thetacore.sdk.sessionSummary
 import io.github.bytejuno.thetacore.sdk.subagentRunResult
+import io.github.bytejuno.thetacore.subagent.BUILTIN_SUBAGENT_KEY
+import io.github.bytejuno.thetacore.subagent.TaskProgress
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -55,7 +57,7 @@ internal class HostSessionBridge(
     private val templateLookup: (String) -> SubagentTemplate? = { null },
 ) : SessionBridge {
 
-    private val orchestrator = SubagentOrchestrator(::prepareSubagentRun)
+    private val orchestrator = SubagentOrchestrator { prepareSubagentRun(it) }
 
     override suspend fun createSession(title: String?): String = withContext(Dispatchers.IO) {
         val service = serviceProvider()
@@ -98,8 +100,29 @@ internal class HostSessionBridge(
         orchestrator.runAll(requests.map { it.toSpec() }).map { it.toSdkResult() }
     }
 
-    private fun SubagentTaskRequest.toSpec(): SubagentRequestSpec {
-        val template = templateId?.let { requireNotNull(templateLookup(it)) { "Subagent template unavailable: $it" } }
+    /** Only the built-in delegation tool uses this path. Keep the parent run's restrictions,
+     * including the absence of personal memory tools in a character chat. Resolve template
+     * restrictions before narrowing the tool set so delegation cannot broaden them. */
+    internal suspend fun runBuiltinSubagent(parentRun: String, request: SubagentTaskRequest,
+        progress: TaskProgress): SubagentRunResult {
+        val parent = requireNotNull(serviceProvider().catalog.frozen(parentRun)) { "Parent run unavailable" }
+        require(parent.values.any { it.builtinToolKey == BUILTIN_SUBAGENT_KEY }) { "Delegation unavailable in parent run" }
+        val template = request.resolveTemplate()
+        val spec = request.toSpec(template)
+        val allowed = parent.values.asSequence().filter { definition ->
+            definition.toolKey != BUILTIN_SUBAGENT_KEY &&
+                spec.allowedToolKeys?.contains(definition.toolKey) != false &&
+                template?.allowedTools?.contains(definition.toolKey) != false
+        }.mapTo(linkedSetOf()) { it.toolKey }
+        val child = SubagentOrchestrator { prepareSubagentRun(it, progress) }
+        return child.runOne(spec.copy(allowedToolKeys = allowed)).toSdkResult()
+    }
+
+    private fun SubagentTaskRequest.resolveTemplate() = templateId?.let {
+        requireNotNull(templateLookup(it)) { "Subagent template unavailable: $it" }
+    }
+
+    private fun SubagentTaskRequest.toSpec(template: SubagentTemplate? = resolveTemplate()): SubagentRequestSpec {
         return SubagentRequestSpec(
             prompt = prompt,
             systemPrompt = systemPrompt ?: template?.systemPrompt,
@@ -113,7 +136,7 @@ internal class HostSessionBridge(
         )
     }
 
-    private suspend fun prepareSubagentRun(spec: SubagentRequestSpec): SubagentRunContext {
+    private suspend fun prepareSubagentRun(spec: SubagentRequestSpec, progress: TaskProgress? = null): SubagentRunContext {
         // withContext can discard a successfully prepared return value on prompt cancellation.
         // Keep cleanup owned outside that boundary until the caller has received the context.
         var closePrepared: (() -> Unit)? = null
@@ -122,9 +145,10 @@ internal class HostSessionBridge(
                 val service = serviceProvider()
                 val store = requireNotNull(service.sessionStore) { "Session store unavailable" }
                 val snapshot = resolveSnapshot(spec.providerId, spec.modelId)
-                val sessionId = "sub-${System.currentTimeMillis()}-${UUID.randomUUID()}"
                 val runId = UUID.randomUUID().toString()
-                val history = store.createHistory(sessionId)
+                val history = if (progress == null) store.createHistory("sub-${System.currentTimeMillis()}-${UUID.randomUUID()}")
+                    else store.createDelegatedHistory(requireNotNull(spec.parentSessionId))
+                val sessionId = history.sessionId
                 closePrepared = {
                     try { service.finishChatRun(runId) } finally { history.close() }
                 }
@@ -159,7 +183,9 @@ internal class HostSessionBridge(
                 )
                 val reader = combinedMediaReader(service, store, sessionId)
                 val target = targetForSnapshot(snapshot, reader)
-                val hooks = hooksProvider()
+                val baseHooks = hooksProvider()
+                val hooks = progress?.hooks(baseHooks) ?: baseHooks
+                val journal = StoredRunJournal(history)
                 val executor = LedgerToolExecutor(
                     ledger = service.ledger,
                     gate = service.catalog.gate,
@@ -182,7 +208,7 @@ internal class HostSessionBridge(
                         collectBlobsFromRun(service, sid, rid, msgs).map(SdkProtocolBridge::toProtoBlob)
                     },
                     onClose = checkNotNull(closePrepared),
-                    journal = StoredRunJournal(history),
+                    journal = progress?.journal(journal) ?: journal,
                     onResult = history::saveChatResult,
                     onInterrupted = history::saveChatInterruption,
                 )
