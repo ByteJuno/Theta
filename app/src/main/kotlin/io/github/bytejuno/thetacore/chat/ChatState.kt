@@ -49,6 +49,7 @@ internal data class ChatState(
     val personaRecovered: Boolean = false,
     val reasoningAdjustment: io.github.bytejuno.thetacore.agent.provider.openai.ReasoningLevelAdjustment? = null,
     val groups: List<SessionGroup> = emptyList(),
+    val currentGroup: SessionGroup? = null,
     val selectedGroup: SessionGroupFilter = SessionGroupFilter.All,
     val activeSessionIds: Set<String> = emptySet(),
     val activeExecutionIds: Map<String, String> = emptyMap(),

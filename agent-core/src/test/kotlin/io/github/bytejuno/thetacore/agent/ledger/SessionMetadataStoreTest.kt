@@ -9,6 +9,44 @@ import java.nio.file.Files
 import kotlin.test.*
 
 class SessionMetadataStoreTest {
+    @Test fun version16ProjectsMigrateWithoutChangingMembershipAndKeepEditsIsolated() {
+        val file = file()
+        val group = AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            for (id in listOf("a", "b")) SqliteRunHistory.create(db, id).close()
+            val group = SessionMetadataStore(db).createGroup("Project", "a")
+            db.transaction {
+                db.connection.execute("ALTER TABLE session_groups DROP COLUMN instructions")
+                db.connection.execute("PRAGMA user_version=16")
+            }
+            group
+        }
+        AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            val store = SessionMetadataStore(db)
+            assertEquals(group, store.groupForSession("a"))
+            assertNull(store.groupForSession("b"))
+            assertTrue(store.updateInstructions(group.id, "", "  Use SI units.\r\nKeep tables. "))
+            assertFalse(store.updateInstructions(group.id, "", "stale"))
+            assertFailsWith<IllegalArgumentException> { store.updateInstructions(group.id, "", "x\u0000y") }
+            assertFailsWith<IllegalArgumentException> { normalizedProjectInstructions("🌏".repeat(4001)) }
+            assertEquals("🌏".repeat(4000), normalizedProjectInstructions("🌏".repeat(4000)))
+            store.assignGroupToSessions(setOf("a", "b"), group.id)
+            store.renameGroup(group.id, "Research")
+        }
+        AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->
+            val store = SessionMetadataStore(db)
+            val updated = group.copy(name = "Research", instructions = "Use SI units.\nKeep tables.")
+            assertEquals(updated, store.groupForSession("a"))
+            assertEquals(updated, store.groupForSession("b"))
+            store.assignGroup("a", null)
+            assertNull(store.groupForSession("a"))
+            assertTrue(store.updateInstructions(group.id, updated.instructions, ""))
+            assertEquals("", store.groupForSession("b")?.instructions)
+            store.deleteGroup(group.id)
+            assertNull(store.groupForSession("b"))
+            assertFalse(store.updateInstructions(group.id, "", "stale"))
+        }
+    }
+
     @Test fun versionThirteenMigrationAndUpdatedTimePersistAcrossReopen() {
         val file = file()
         AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->

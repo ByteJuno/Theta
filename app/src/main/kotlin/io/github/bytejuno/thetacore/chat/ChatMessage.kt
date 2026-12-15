@@ -23,6 +23,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.agent.ledger.SessionGroup
 import io.github.bytejuno.thetacore.provider.ChatModelAccess
 import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.chat.markdown.MarkdownText
@@ -258,7 +259,7 @@ internal fun ChatReasoning(summary: String) {
 
 @Composable
 internal fun ChatWelcome(access: ChatModelAccess, actions: ChatUiActions, compact: Boolean,
-    showSuggestions: Boolean, chooseModel: () -> Unit) {
+    showSuggestions: Boolean, chooseModel: () -> Unit, project: SessionGroup? = null) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val hyper = LocalThetaThemeTokens.current.hyper
@@ -268,10 +269,14 @@ internal fun ChatWelcome(access: ChatModelAccess, actions: ChatUiActions, compac
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 16.dp),
     ) {
-        if (!compact) Image(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(48.dp))
-        Text(strings.get(R.string.reading_welcome),
-            style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        if (project != null && actions.saveProjectInstructions != null) {
+            ProjectWelcome(project, compact, actions.saveProjectInstructions)
+        } else {
+            if (!compact) Image(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(48.dp))
+            Text(strings.get(R.string.reading_welcome),
+                style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        }
         if (access != ChatModelAccess.READY) {
             val connect = access == ChatModelAccess.CONNECT
             if (!compact) Text(

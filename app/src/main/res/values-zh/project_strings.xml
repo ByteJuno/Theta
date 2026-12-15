@@ -1,0 +1,15 @@
+<resources>
+    <string name="project_instructions">项目说明</string>
+    <string name="project_add_named">为“%1$s”添加项目说明</string>
+    <string name="project_edit_named">编辑“%1$s”的项目说明</string>
+    <string name="project_hint">为这组会话添加目标或偏好</string>
+    <string name="project_scope">只用于组内会话的新消息。移动会话后，下一条消息按新分组的说明处理。</string>
+    <string name="project_placeholder">写下项目背景、常用术语或希望的回答格式。</string>
+    <string name="project_count">%1$d / %2$d</string>
+    <string name="project_invalid">请检查长度或移除不支持的字符。</string>
+    <string name="project_conflict">其他窗口已修改说明。你的编辑内容仍保留在这里。</string>
+    <string name="project_reload">载入已保存的版本</string>
+    <string name="project_failed">保存失败，请重试。</string>
+    <string name="project_clear">清空</string>
+    <string name="project_delete_message">删除“%1$s”和项目说明？会话仍会保留在“全部”和“未分组”中。</string>
+</resources>

@@ -55,6 +55,7 @@ internal class ChatSessionManagement(
     fun reload() {
         val metadata = store().sessionMetadata
         val groups = metadata.listGroups()
+        val currentGroup = state.value.sessionId?.let(metadata::groupForSession)
         val group = selectedGroup as? SessionGroupFilter.Group
         if (groups.isEmpty() || (group != null && groups.none { it.id == group.groupId })) {
             selectedGroup = SessionGroupFilter.All
@@ -62,7 +63,7 @@ internal class ChatSessionManagement(
         val page = metadata.page(query = query, groupFilter = selectedGroup)
         cursor = page.cursor
         state.update { it.copy(sessions = visible(page.sessions), moreSessionsAvailable = page.hasMore,
-            groups = groups, selectedGroup = selectedGroup) }
+            groups = groups, currentGroup = currentGroup, selectedGroup = selectedGroup) }
     }
     fun selectGroup(filter: SessionGroupFilter) = operation {
         ready()

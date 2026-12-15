@@ -202,6 +202,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         selectGroup = { filter -> navOperation { owner.sessions.selectGroup(filter).join() } },
         createGroup = { name, ids -> navOperation { owner.sessions.createGroup(name, ids).join() } },
         renameGroup = { id, name -> navOperation { owner.sessions.renameGroup(id, name).join() } },
+        saveProjectInstructions = owner::saveProjectInstructions,
         deleteGroup = { id -> navOperation { owner.sessions.deleteGroup(id).join() } },
         assignSessionGroup = { ids, group -> navOperation { owner.sessions.assignSessionGroup(ids, group).join() } },
         pinSession = { id, pinned -> navOperation { owner.sessions.pin(id, pinned).join() } },

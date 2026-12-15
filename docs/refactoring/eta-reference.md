@@ -1,5 +1,20 @@
 # Eta-informed Theta refactoring
 
+## Project instructions, 2026-12-15
+
+Eta 4.0.1 (`437ffbd`) associates conversations with projects and supplies
+project guidance to a run. Theta adds an editable brief to each existing
+session group. Open it from group management, the conversation menu or
+the project welcome screen. Version 17 adds the brief to existing groups
+with an empty default. Concurrent edits use the last saved text as a
+precondition and keep the local draft on conflict.
+
+Each interactive run takes its instructions from stored session membership.
+The drawer filter only controls browsing and the destination for new chats.
+Moving a chat affects subsequent requests. The same context participates in
+manual compression and checkpoint checks. Unattended requests and scheduled
+tasks use their own prompts. The session name and group label stay local.
+
 ## Context, request usage and summaries, 2026-12-15
 
 Eta 4.0.1 (`437ffbd`) groups model statistics in `ChatStatsPopover` and

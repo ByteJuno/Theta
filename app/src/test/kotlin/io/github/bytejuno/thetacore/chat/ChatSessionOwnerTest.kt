@@ -1368,6 +1368,76 @@ class ChatSessionOwnerTest {
         } finally { root.deleteRecursively() }
     }
 
+    @Test fun projectPreferencesFollowMembershipAcrossFiltersMovesAndReopening() = runBlocking {
+        val root = Files.createTempDirectory("chat-projects").toFile()
+        val systems = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val model = object : ModelProvider {
+            override fun executionMode(request: ChatRequest) = ModelExecutionMode.GENERATION_ONLY
+            override fun chat(request: ChatRequest, auth: Credentials): Flow<ModelEvent> = flow {
+                systems.add(request.system.orEmpty())
+                emit(Events.started("answer", "model"))
+                emit(Events.text(0, "received"))
+                emit(Events.end(0))
+                emit(Events.finished(FinishReason.STOP))
+            }
+        }
+        suspend fun ChatSessionOwner.checkTurn(expected: String?) {
+            val count = systems.size
+            sendDirectText(requireNotNull(state.value.sessionId), "Next question").join()
+            await { !state.value.active }
+            assertEquals(count + 1, systems.size)
+            assertEquals(expected == "project-one", "project-one" in systems.last())
+            assertEquals(expected == "project-two", "project-two" in systems.last())
+            assertFalse("Hidden group name" in systems.last())
+        }
+        try {
+            val f = fixture(root, AtomicInteger(), model)
+            val first = try {
+                with(f.owner) {
+                    open().join()
+                    val id = requireNotNull(state.value.sessionId)
+                    sessions.createGroup("Hidden group name", setOf(id)).join()
+                    val one = requireNotNull(state.value.currentGroup).id
+                    assertTrue(saveProjectInstructions(one, "", " project-one "))
+                    assertFalse(saveProjectInstructions(one, "", "stale edit"))
+                    sessions.createGroup("Another").join()
+                    val two = state.value.groups.single { it.id != one }.id
+                    assertTrue(saveProjectInstructions(two, "", "project-two"))
+                    sessions.selectGroup(SessionGroupFilter.Group(two)).join()
+                    assertEquals(one, state.value.currentGroup?.id)
+                    checkTurn("project-one")
+                    newSession().join()
+                    val second = requireNotNull(state.value.sessionId)
+                    assertEquals(two, state.value.currentGroup?.id)
+                    checkTurn("project-two")
+                    sessions.assignSessionGroup(setOf(id, second), one).join()
+                    checkTurn("project-one")
+                    val count = systems.size
+                    withTimeout(10000) { sdkSessions.send(second, "external", emptyList()) }
+                    assertEquals(count + 1, systems.size)
+                    assertFalse("project-one" in systems.last())
+                    id
+                }
+            } finally { f.close() }
+            val reopened = fixture(root, AtomicInteger(), model)
+            try {
+                with(reopened.owner) {
+                    open().join()
+                    select(first).join()
+                    val project = requireNotNull(state.value.currentGroup)
+                    checkTurn("project-one")
+                    assertTrue(saveProjectInstructions(project.id, "project-one", ""))
+                    checkTurn(null)
+                    assertTrue(saveProjectInstructions(project.id, "", "project-one"))
+                    sessions.deleteGroup(project.id).join()
+                    assertNull(state.value.currentGroup)
+                    assertFalse(saveProjectInstructions(project.id, "project-one", "stale edit"))
+                    checkTurn(null)
+                }
+            } finally { reopened.close() }
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun usageReportsSurviveReopenAndStaleSessionReadersCannotCrossSessions() = runBlocking {
         val root = Files.createTempDirectory("chat-insights-reopen").toFile()
         val model = object : ModelProvider {

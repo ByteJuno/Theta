@@ -1,0 +1,119 @@
+package io.github.bytejuno.thetacore.chat
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.agent.ledger.PROJECT_INSTRUCTIONS_LIMIT
+import io.github.bytejuno.thetacore.agent.ledger.SessionGroup
+import io.github.bytejuno.thetacore.agent.ledger.normalizedProjectInstructions
+import io.github.bytejuno.thetacore.ui.theme.*
+import io.github.bytejuno.thetacore.uiStrings
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+
+internal typealias SaveProject = suspend (String, String, String) -> Boolean
+
+@Composable
+internal fun ProjectWelcome(group: SessionGroup, compact: Boolean, save: SaveProject) {
+    val strings = uiStrings()
+    val colors = MaterialTheme.colorScheme
+    var editing by rememberSaveable(group.id) { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { editing = true }
+        .padding(horizontal = 10.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(painterResource(R.drawable.ic_session_groups), null, Modifier.size(28.dp), tint = colors.primary)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(group.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!compact) Text(group.instructions.ifBlank { strings.get(R.string.project_hint) },
+                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
+                maxLines = 3, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(painterResource(R.drawable.ic_chat_edit), strings.get(R.string.project_instructions),
+            Modifier.size(20.dp), tint = colors.primary)
+    }
+    if (editing) ProjectEditor(group, save) { editing = false }
+}
+
+@Composable
+internal fun ProjectEditor(group: SessionGroup, save: SaveProject, dismiss: () -> Unit) {
+    val strings = uiStrings()
+    val colors = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    var original by rememberSaveable(group.id) { mutableStateOf(group.instructions) }
+    var input by rememberSaveable(group.id) { mutableStateOf(group.instructions) }
+    var saving by remember(group.id) { mutableStateOf(false) }
+    var failed by rememberSaveable(group.id) { mutableStateOf(false) }
+    var conflict by rememberSaveable(group.id) { mutableStateOf(false) }
+    val stale = conflict || (!saving && group.instructions != original)
+    val value = remember(input) { runCatching { normalizedProjectInstructions(input) }.getOrNull() }
+    val count = input.codePointCount(0, input.length)
+    val invalid = value == null || count > PROJECT_INSTRUCTIONS_LIMIT
+    val inset = if (LocalThetaThemeTokens.current.hyper) 0.dp else 16.dp
+    ThetaBottomSheet(onDismissRequest = { if (!saving) dismiss() }, skipPartiallyExpanded = true) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = inset)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(strings.get(R.string.project_instructions), Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                TextButton(onClick = dismiss, enabled = !saving) { Text(strings.get(R.string.chat_close)) }
+            }
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(group.name, color = colors.primary, style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(strings.get(R.string.project_scope), color = colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium)
+                ThetaTextField(input, { input = it; failed = false }, Modifier.fillMaxWidth(),
+                    enabled = !saving, minLines = 4, maxLines = 8, isError = invalid,
+                    placeholder = { Text(strings.get(R.string.project_placeholder)) })
+                Text(strings.get(R.string.project_count, count, PROJECT_INSTRUCTIONS_LIMIT), Modifier.align(Alignment.End),
+                    color = if (invalid) colors.error else colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+                if (stale || invalid || failed) Text(strings.get(when {
+                    stale -> R.string.project_conflict
+                    invalid -> R.string.project_invalid
+                    else -> R.string.project_failed
+                }), color = colors.error, style = MaterialTheme.typography.bodyMedium)
+                if (stale) TextButton(onClick = {
+                    original = group.instructions
+                    input = original
+                    failed = false
+                    conflict = false
+                }) { Text(strings.get(R.string.project_reload)) }
+            }
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { input = ""; failed = false }, enabled = !saving && input.isNotEmpty()) {
+                    Text(strings.get(R.string.project_clear))
+                }
+                ThetaPrimaryButton(modifier = Modifier.weight(1f), enabled = !saving && !stale && !invalid && value != original,
+                    onClick = {
+                        if (saving || value == null) return@ThetaPrimaryButton
+                        saving = true
+                        scope.launch {
+                            try {
+                                if (save(group.id, original, value)) dismiss() else conflict = true
+                            } catch (cancel: CancellationException) {
+                                throw cancel
+                            } catch (_: Exception) {
+                                failed = true
+                            } finally {
+                                saving = false
+                            }
+                        }
+                    }) { Text(strings.get(R.string.chat_save)) }
+            }
+        }
+    }
+}

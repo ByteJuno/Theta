@@ -77,6 +77,7 @@ internal data class ChatUiActions(
     val renameGroup: (String, String) -> Unit = { _, _ -> },
     val deleteGroup: (String) -> Unit = {},
     val assignSessionGroup: (Set<String>, String?) -> Unit = { _, _ -> },
+    val saveProjectInstructions: (suspend (String, String, String) -> Boolean)? = null,
     val runSlashCommand: (SlashCommand, String) -> Unit = { _, _ -> },
     val sendDirectText: (String) -> Unit = {},
     val dismissPluginNotice: () -> Unit = {},

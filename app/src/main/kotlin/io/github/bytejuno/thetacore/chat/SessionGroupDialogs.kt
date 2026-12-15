@@ -95,6 +95,8 @@ internal fun SessionGroupManager(groups: List<SessionGroup>, enabled: Boolean, a
     var creating by rememberSaveable { mutableStateOf(false) }
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     var deletingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var projectId by rememberSaveable { mutableStateOf<String?>(null) }
+    val project = groups.find { it.id == projectId }
     val editing = groups.find { it.id == editingId }
     val deleting = groups.find { it.id == deletingId }
     if (trigger != null) trigger { managing = true }
@@ -103,6 +105,8 @@ internal fun SessionGroupManager(groups: List<SessionGroup>, enabled: Boolean, a
     }
     if (!managing) return
     when {
+        project != null && actions.saveProjectInstructions != null ->
+            ProjectEditor(project, actions.saveProjectInstructions) { projectId = null }
         creating || editing != null -> GroupNameDialog(groups, editing, enabled,
             if (editing == null) R.string.session_group_create else R.string.session_group_rename,
             dismiss = { creating = false; editingId = null }) { name ->
@@ -112,7 +116,8 @@ internal fun SessionGroupManager(groups: List<SessionGroup>, enabled: Boolean, a
         }
         deleting != null -> ThetaConfirmDialog(
             title = strings.get(R.string.session_group_delete),
-            message = strings.get(R.string.session_group_delete_message, deleting.name),
+            message = strings.get(if (deleting.instructions.isEmpty()) R.string.session_group_delete_message
+                else R.string.project_delete_message, deleting.name),
             confirmLabel = strings.get(R.string.session_group_delete),
             dismissLabel = strings.get(R.string.chat_close),
             confirmEnabled = enabled,
@@ -139,6 +144,14 @@ internal fun SessionGroupManager(groups: List<SessionGroup>, enabled: Boolean, a
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { editingId = group.id }, enabled = enabled, modifier = Modifier.weight(1f)) {
                         Text(group.name, Modifier.fillMaxWidth(), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (actions.saveProjectInstructions != null) {
+                        IconButton(onClick = { projectId = group.id }, enabled = enabled) {
+                            val configured = group.instructions.isNotBlank()
+                            Icon(painterResource(R.drawable.ic_chat_edit),
+                                strings.get(if (configured) R.string.project_edit_named else R.string.project_add_named, group.name),
+                                tint = if (configured) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                     IconButton(onClick = { deletingId = group.id }, enabled = enabled) {
                         Icon(painterResource(R.drawable.ic_chat_delete), strings.get(R.string.session_group_delete_named, group.name))

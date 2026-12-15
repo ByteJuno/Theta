@@ -3,7 +3,17 @@ package io.github.bytejuno.thetacore.agent.ledger
 import io.github.bytejuno.thetacore.agent.run.HistoryCodec
 
 const val SESSION_GROUP_LIMIT = 50
-data class SessionGroup(val id: String, val name: String, val sortOrder: Int, val createdAt: Long)
+const val PROJECT_INSTRUCTIONS_LIMIT = 4000
+data class SessionGroup(val id: String, val name: String, val sortOrder: Int, val createdAt: Long,
+    val instructions: String = "")
+
+fun normalizedProjectInstructions(raw: String): String {
+    val value = raw.replace("\r\n", "\n").replace('\r', '\n').trim()
+    require(value.codePointCount(0, value.length) <= PROJECT_INSTRUCTIONS_LIMIT)
+    HistoryCodec.requireUtf8(value)
+    require(value.none { it.isISOControl() && it != '\n' && it != '\t' })
+    return value
+}
 
 sealed interface SessionGroupFilter {
     data object All : SessionGroupFilter

@@ -29,11 +29,17 @@ internal fun ChatSessionMenu(entry: SessionPreview, enabled: Boolean, actions: C
     var expanded by remember { mutableStateOf(false) }
     var renaming by rememberSaveable(entry.sessionId) { mutableStateOf(false) }
     var moving by rememberSaveable(entry.sessionId) { mutableStateOf(false) }
+    val project = groups.firstOrNull { it.id == entry.groupId }
+    var editingProject by rememberSaveable(entry.sessionId, entry.groupId) { mutableStateOf(false) }
     Box {
         IconButton(onClick = { expanded = true }, enabled = enabled, modifier = Modifier.size(48.dp)) {
             Icon(painterResource(R.drawable.ic_session_more), strings.get(R.string.session_more))
         }
         ThetaDropdownMenu(expanded && enabled, { expanded = false }) {
+            if (project != null && actions.saveProjectInstructions != null) {
+                DropdownMenuItem(text = { Text(strings.get(R.string.project_instructions)) },
+                    onClick = { expanded = false; editingProject = true })
+            }
             DropdownMenuItem(text = { Text(strings.get(R.string.session_group_move)) }, onClick = { expanded = false; moving = true })
             if (selectMultiple != null) DropdownMenuItem(text = { Text(strings.get(R.string.drawer_select_multiple)) },
                 onClick = { expanded = false; selectMultiple() })
@@ -48,6 +54,9 @@ internal fun ChatSessionMenu(entry: SessionPreview, enabled: Boolean, actions: C
         actions.renameSession(entry.sessionId, title); renaming = false
     }
     if (moving) SessionGroupMove(listOf(entry), groups, enabled, actions) { moving = false }
+    if (editingProject && project != null && actions.saveProjectInstructions != null) {
+        ProjectEditor(project, actions.saveProjectInstructions) { editingProject = false }
+    }
 }
 
 @Composable

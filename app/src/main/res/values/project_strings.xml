@@ -1,0 +1,15 @@
+<resources>
+    <string name="project_instructions">Project instructions</string>
+    <string name="project_add_named">Add instructions for %1$s</string>
+    <string name="project_edit_named">Edit instructions for %1$s</string>
+    <string name="project_hint">Set goals and preferences for this group</string>
+    <string name="project_scope">Applies to new messages in this group. Moving a chat changes which instructions it uses.</string>
+    <string name="project_placeholder">Describe the project, preferred terms, or how replies should be formatted.</string>
+    <string name="project_count">%1$d / %2$d</string>
+    <string name="project_invalid">Check the length and remove unsupported characters.</string>
+    <string name="project_conflict">Instructions changed elsewhere. Your edits are still here.</string>
+    <string name="project_reload">Load saved version</string>
+    <string name="project_failed">Could not save. Try again.</string>
+    <string name="project_clear">Clear</string>
+    <string name="project_delete_message">Delete “%1$s” and its instructions? Conversations will stay in All and Ungrouped.</string>
+</resources>
