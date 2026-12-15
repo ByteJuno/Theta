@@ -36,13 +36,15 @@ import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 @Composable
-internal fun ChatQueueStatus(snapshot: ChatUiSnapshot, actions: ChatUiActions) {
+internal fun ChatQueueStatus(snapshot: ChatUiSnapshot, actions: ChatUiActions, manage: () -> Unit) {
     val item = snapshot.chat.queued ?: return
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val tokens = LocalThetaThemeTokens.current
-    val onRecall = actions.recallQueue ?: actions.cancelQueue
-    val attachmentCount = item.images.size + item.documents.size
+    val managed = item.entry != null
+    val blocked = managed && item.held && snapshot.chat.queueNeedsRecovery()
+    val onRecall = if (item.entry != null) manage else actions.recallQueue ?: actions.cancelQueue
+    val attachmentCount = item.attachmentCount
     val preview = remember(item.text) { singleLineQueuePreview(item.text) }
     val previewLabel = when {
         preview.isNotEmpty() -> preview
@@ -68,7 +70,12 @@ internal fun ChatQueueStatus(snapshot: ChatUiSnapshot, actions: ChatUiActions) {
                         .background(if (item.held) colors.tertiary else colors.primary),
                 )
                 Text(
-                    text = strings.get(if (item.held) R.string.chat_controls_queue_held else R.string.chat_controls_queued),
+                    text = strings.get(when {
+                        managed && item.held -> R.string.queue_paused_short
+                        managed -> R.string.queue_active
+                        item.held -> R.string.chat_controls_queue_held
+                        else -> R.string.chat_controls_queued
+                    }),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Medium,
                     color = if (item.held) colors.tertiary else colors.primary,
@@ -124,15 +131,32 @@ internal fun ChatQueueStatus(snapshot: ChatUiSnapshot, actions: ChatUiActions) {
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                TextButton(onClick = actions.cancelQueue) { Text(strings.get(R.string.chat_controls_cancel_queue)) }
-                TextButton(onClick = onRecall) { Text(strings.get(R.string.chat_controls_edit_queue)) }
-                if (item.held && !snapshot.chat.active) {
-                    TextButton(onClick = actions.sendQueue) { Text(strings.get(R.string.chat_controls_send_held)) }
+                if (actions.reviseQueue != null && item.external == null) TextButton(onClick = manage) {
+                    Text(strings.get(R.string.queue_open, 1 + snapshot.chat.followUps.size))
+                }
+                if (item.entry == null) {
+                    TextButton(onClick = actions.cancelQueue) { Text(strings.get(R.string.chat_controls_cancel_queue)) }
+                    TextButton(onClick = onRecall) { Text(strings.get(R.string.chat_controls_edit_queue)) }
+                }
+                if (managed && !item.held && !item.interrupt) actions.pauseQueue?.let { pause ->
+                    TextButton(onClick = pause) { Text(strings.get(R.string.queue_pause)) }
+                }
+                if (item.held && !snapshot.chat.active && !blocked) {
+                    TextButton(onClick = actions.sendQueue) {
+                        Text(strings.get(if (managed) R.string.queue_next else R.string.chat_controls_send_held))
+                    }
+                    if (managed && snapshot.chat.followUps.isNotEmpty()) actions.resumeQueue?.let { resume ->
+                        TextButton(onClick = resume) { Text(strings.get(R.string.queue_resume)) }
+                    }
                 }
             }
-            if (item.held) {
+            if (item.held && (!managed || blocked || snapshot.chat.active)) {
                 Text(
-                    text = strings.get(R.string.chat_controls_queue_help),
+                    text = strings.get(when {
+                        blocked -> R.string.queue_resolve
+                        managed -> R.string.queue_wait
+                        else -> R.string.chat_controls_queue_help
+                    }),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
@@ -159,7 +183,7 @@ internal fun ChatQueueStatus(snapshot: ChatUiSnapshot, actions: ChatUiActions) {
 
 @Composable
 internal fun ChatRunningSendActions(snapshot: ChatUiSnapshot, actions: ChatUiActions, editable: Boolean) {
-    if (!snapshot.chat.active || snapshot.chat.queued != null) return
+    if ((!snapshot.chat.active && snapshot.chat.queued == null) || snapshot.chat.queueLocksDraft()) return
     val draft = snapshot.draft
     val hasDraft = draft.text.isNotBlank() || draft.images.isNotEmpty() || draft.documents.isNotEmpty()
     if (!hasDraft) return
@@ -168,10 +192,11 @@ internal fun ChatRunningSendActions(snapshot: ChatUiSnapshot, actions: ChatUiAct
         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        ThetaTonalButton(onClick = { actions.queue(false) }, enabled = editable, cornerRadius = 12.dp) {
-            Text(strings.get(R.string.chat_controls_queue))
+        val full = snapshot.chat.followUps.size + 1 >= io.github.bytejuno.thetacore.agent.ledger.MAX_COMPOSER_FOLLOW_UPS
+        ThetaTonalButton(onClick = { actions.queue(false) }, enabled = editable && !full, cornerRadius = 12.dp) {
+            Text(strings.get(if (full) R.string.queue_full else R.string.chat_controls_queue))
         }
-        TextButton(onClick = { actions.queue(true) }, enabled = editable) {
+        if (snapshot.chat.active) TextButton(onClick = { actions.queue(true) }, enabled = editable && !full) {
             Icon(painterResource(R.drawable.ic_chat_bolt), null, Modifier.size(15.dp))
             Spacer(Modifier.width(4.dp))
             Text(strings.get(R.string.chat_controls_interrupt))

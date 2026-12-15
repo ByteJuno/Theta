@@ -39,7 +39,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         operating || composer.importing || models.state.value.saving || persona.state.busy
     fun navigationLocked(): Boolean = owner.state.value.loading ||
         operating || composer.importing || models.state.value.saving || persona.state.busy
-    fun draftLocked(): Boolean = owner.state.value.let { it.loading || it.queued != null || (it.pending && !it.active) } ||
+    fun draftLocked(): Boolean = owner.state.value.let { it.loading || it.queueLocksDraft() || (it.pending && !it.active) } ||
         operating || composer.importing || models.state.value.saving || persona.state.busy
     val exportSession = rememberSessionExporter(host, ::navigationLocked)
     fun backSettings() = backFromSettings(settings, { owner.latest() }, persona::load)
@@ -108,7 +108,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         moreSessions = { owner.sessions.more() }, older = { owner.older() }, latest = { owner.latest() },
         olderReplies = { owner.olderReplies() }, continueSavedStep = { launchTask { owner.continueSavedStep() } },
         edit = { text ->
-            if (liveComposer()) composer.edit(text)
+            if (!composer.transferring && liveComposer()) composer.edit(text)
         }, removeImage = { id -> if (!draftLocked() && liveComposer()) {
             composer.images = composer.images.filterNot { it.localId == id }; composer.error = null
         } },
@@ -127,7 +127,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
                 composer.error = null; launchTask { owner.send(text, images, receipt, composer.documents.toList()) }
                 requestNotifications()
             }
-        } }, stop = { owner.stop() }, plugins = onPlugins,
+        } }, stop = { owner.stop(expectedExecutionId = state.executionId) }, plugins = onPlugins,
         settings = { settings.open(SettingsDestination.HOME) }, providers = { settings.open(SettingsDestination.PROVIDERS) },
         devicePermissions = { settings.open(SettingsDestination.DEVICE_PERMISSIONS) },
         personas = { settings.open(SettingsDestination.PERSONAS) },
@@ -151,14 +151,22 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
             }
         },
         queue = { interrupt -> if (!draftLocked() && state.sessionId != null && liveComposer()) {
-            drafts.checkpoint()
-            val text = composer.input; val images = composer.images.toList(); val documents = composer.documents.toList()
-            val receipt = drafts.receipt(state.sessionId)
-            launchTask { owner.controls.enqueue(state.sessionId, text, images, documents, receipt, interrupt) }
+            launchTask { owner.moveQueueDraft(state, composer, interrupt = interrupt) }
         } },
+        recallEntry = { item, done -> owner.moveQueueDraft(state, composer, recall = item, done = done) },
+        appendQueueEdit = { text ->
+            val fits = composer.input.length + text.length + (if (composer.input.isEmpty()) 0 else 1) <= 32_000
+            if (!fits || !liveComposer() || draftLocked()) false else {
+                composer.appendDraftText(text)
+                true
+            }
+        },
+        reviseQueue = { request, done -> owner.controls.revise(request) { ok -> scope.launch { done(ok) } } },
         cancelQueue = { state.queued?.let { owner.controls.cancel(it.sessionId, it.id) } },
         sendQueue = { state.queued?.let { launchTask { owner.controls.sendHeld(it.sessionId, it.id) } } },
-        steerQueue = { state.queued?.let { launchTask { owner.controls.steer(it.sessionId, it.id) } } },
+        pauseQueue = { state.queued?.let { owner.controls.pause(it.sessionId, it.id) } },
+        resumeQueue = { state.queued?.let { launchTask { owner.controls.sendHeld(it.sessionId, it.id, state.pendingMessages()) } } },
+        steerQueue = { state.queued?.let { launchTask { owner.controls.steer(it.sessionId, it.id, state.executionId) } } },
         recallQueue = {
             state.queued?.let { item ->
                 owner.controls.cancel(item.sessionId, item.id)

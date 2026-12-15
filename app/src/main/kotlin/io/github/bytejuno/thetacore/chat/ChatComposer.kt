@@ -44,10 +44,11 @@ internal fun chatComposerAvailability(state: ChatState, savingModel: Boolean, dr
     return chatComposerAvailability(state, savingModel, ChatDraftSnapshot(draft.input, draft.images, draft.error, draft.documents, draft.importing))
 }
 internal fun chatComposerAvailability(state: ChatState, savingModel: Boolean, draft: ChatDraftSnapshot): ChatComposerAvailability {
-    val edit = !state.loading && state.queued == null && (!state.pending || state.active) &&
+    val edit = !state.loading && !state.queueLocksDraft() && (!state.pending || state.active) &&
         state.recovery?.identity?.unattended != true && !savingModel && !draft.importing
     return ChatComposerAvailability(edit, edit && (draft.images.size < MAX_USER_IMAGES_PER_MESSAGE || draft.documents.size < io.github.bytejuno.thetacore.agent.ledger.DocumentLimits.PER_MESSAGE),
-        edit && !state.active && state.sessionId != null && (draft.text.isNotBlank() || draft.images.isNotEmpty() || draft.documents.isNotEmpty()), state.active || state.pending)
+        edit && !state.active && state.queued == null && state.sessionId != null &&
+            (draft.text.isNotBlank() || draft.images.isNotEmpty() || draft.documents.isNotEmpty()), state.active || state.pending)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -71,6 +72,8 @@ internal fun ChatComposerContent(
     val stop = available.stop
     val send = available.send && !snapshot.models.loading
     var attachments by remember { mutableStateOf(false) }
+    var manageQueue by androidx.compose.runtime.saveable.rememberSaveable(state.sessionId) { mutableStateOf(false) }
+    if (manageQueue) FollowUpSheet(state, actions) { manageQueue = false }
 
     val activeRef = snapshot.models.catalog.bindings.activeChatModelRef
     val activeProvider = snapshot.models.catalog.providers.firstOrNull { it.connection.providerId == activeRef?.providerId }
@@ -204,7 +207,7 @@ internal fun ChatComposerContent(
             io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayChatStatus(state.executionId)
             ThetaExpandable(state.queued != null, Modifier.weight(1f, fill = false)) {
                 Column(Modifier.heightIn(max = if (compact) 120.dp else 240.dp)
-                    .verticalScroll(rememberScrollState())) { ChatQueueStatus(snapshot, actions) }
+                    .verticalScroll(rememberScrollState())) { ChatQueueStatus(snapshot, actions) { manageQueue = true } }
             }
             ThetaExpandable(draft.images.isNotEmpty() || draft.documents.isNotEmpty() || draft.importing,
                 Modifier.weight(1f, fill = false)) {

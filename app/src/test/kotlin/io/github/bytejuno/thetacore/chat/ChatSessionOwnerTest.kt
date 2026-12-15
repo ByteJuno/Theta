@@ -1367,6 +1367,206 @@ class ChatSessionOwnerTest {
             fixture.close()
         } finally { root.deleteRecursively() }
     }
+
+    @Test fun userStopPausesManagedQueueAndLateSteerCannotRestartIt() = runBlocking {
+        val root = Files.createTempDirectory("chat-queue-stop").toFile()
+        val release = CompletableDeferred<Unit>()
+        val model = provider(false, release)
+        val f = fixture(root, AtomicInteger(), model)
+        try {
+            val owner = f.owner
+            owner.open().join()
+            owner.send("running").join()
+            await { owner.state.value.draft == "hello" }
+            val session = requireNotNull(owner.state.value.sessionId)
+            val execution = requireNotNull(owner.state.value.executionId)
+            val draft = owner.composerDrafts[session]
+            for (text in listOf("one", "two")) {
+                draft.edit(text)
+                assertTrue(owner.transferDraft(owner.state.value, draft))
+            }
+            val pending = owner.state.value.pendingMessages()
+            owner.stop(expectedExecutionId = execution).join()
+            await { !owner.state.value.active && owner.state.value.queued?.held == true }
+            owner.controls.steer(session, pending.first().id, execution).join()
+            assertEquals(1, model.requests)
+            assertEquals(pending, f.store.composerDrafts.followUps(session))
+            assertTrue(owner.state.value.queued!!.held)
+            assertTrue(f.failures.toString(), f.failures.isEmpty())
+        } finally { release.complete(Unit); f.close(); root.deleteRecursively() }
+    }
+
+    @Test fun queueTransfersEachDraftAndResumesInOrderWithoutConsumingTheNextEdit() = runBlocking {
+        val root = Files.createTempDirectory("chat-managed-queue").toFile()
+        val release = CompletableDeferred<Unit>()
+        val model = provider(false, release)
+        val f = fixture(root, AtomicInteger(), model)
+        try {
+            val owner = f.owner
+            owner.open().join()
+            owner.send("first").join()
+            await { owner.state.value.draft == "hello" }
+            val initial = owner.state.value
+            val session = requireNotNull(initial.sessionId)
+            val draft = owner.composerDrafts[session]
+            draft.edit("second")
+            draft.documents = listOf(ComposerDocument("d", "note.txt", "text/plain", 4, "body"))
+            assertTrue(owner.transferDraft(initial, draft))
+            assertEquals("", draft.input)
+            assertTrue(draft.documents.isEmpty())
+            val first = requireNotNull(owner.state.value.queued)
+            assertEquals(1, first.attachmentCount)
+            draft.edit("third")
+            assertFalse(owner.transferDraft(initial, draft))
+            assertEquals("third", draft.input)
+            assertTrue(owner.transferDraft(owner.state.value, draft))
+            val beforePause = owner.state.value.pendingMessages()
+            assertEquals(listOf(1, 0), beforePause.map { it.attachments })
+            owner.controls.pause(session, first.id).join()
+            draft.edit("not yet")
+            owner.composerDrafts.checkpoint()
+            release.complete(Unit)
+            await { !owner.state.value.active && owner.state.value.queued?.held == true }
+            assertEquals(1, model.requests)
+            owner.controls.sendHeld(session, first.id, beforePause.reversed()).join()
+            assertEquals(1, model.requests)
+            owner.controls.sendHeld(session, first.id, beforePause).join()
+            await { !owner.state.value.active && model.requests == 3 && owner.state.value.queued == null }
+            val messages = owner.state.value.messages.filter { it.role == Role.USER }
+            assertEquals(listOf("first", "second", "third"), messages.map(::messageCopyText))
+            val files = messages.map { documentMessagePresentation((it.parts.single() as ContentPart.Text).text).documents }
+            assertEquals("note.txt", files[1].single().name)
+            assertTrue(files[2].isEmpty())
+            assertEquals("not yet", f.store.composerDrafts.read(session).text)
+            assertTrue(f.store.composerDrafts.followUps(session).isEmpty())
+            assertTrue(f.failures.toString(), f.failures.isEmpty())
+        } finally { release.complete(Unit); f.close(); root.deleteRecursively() }
+    }
+
+    @Test fun reopenPreservesTheFirstAttachmentOnlyMessageAndRecallMergesItWithFreshText() = runBlocking {
+        val root = Files.createTempDirectory("chat-restart-queue").toFile()
+        val model = provider(false)
+        val f = fixture(root, AtomicInteger(), model)
+        val expected = try {
+            f.owner.open().join()
+            val draft = f.owner.composerDrafts[f.owner.state.value.sessionId]
+            draft.images = listOf(PendingUserImage("photo", "image/png", byteArrayOf(1, 2, 3)))
+            assertTrue(f.owner.transferDraft(f.owner.state.value, draft))
+            draft.edit("second")
+            assertTrue(f.owner.transferDraft(f.owner.state.value, draft))
+            draft.edit("keep")
+            f.owner.composerDrafts.checkpoint()
+            f.owner.state.value.pendingMessages()
+        } finally { f.close() }
+        val next = fixture(root, AtomicInteger(), model)
+        try {
+            next.owner.open().join()
+            val current = next.owner.state.value
+            val draft = next.owner.composerDrafts[current.sessionId]
+            assertEquals(expected, current.pendingMessages())
+            assertTrue(requireNotNull(current.queued).held)
+            assertTrue(next.owner.transferDraft(current, draft, expected.first()))
+            assertEquals("keep", draft.input)
+            assertArrayEquals(byteArrayOf(1, 2, 3), draft.images.single().bytes)
+            assertEquals(expected.drop(1), next.owner.state.value.pendingMessages())
+            assertFalse(next.owner.transferDraft(current, draft, expected.first()))
+            assertEquals(1, draft.images.size)
+            assertTrue(next.owner.transferDraft(next.owner.state.value, draft, expected.last()))
+            assertEquals("keep\nsecond", draft.input)
+            assertNull(next.owner.state.value.queued)
+            assertEquals(0, model.requests)
+            assertTrue(next.failures.toString(), next.failures.isEmpty())
+        } finally { next.close(); root.deleteRecursively() }
+    }
+
+    @Test fun queuedTextsFollowTheEditedOrderAcrossSessionsAndConsumeOnlyTheirReceipts() = runBlocking {
+        val root = Files.createTempDirectory("chat-queue-order").toFile()
+        val release = CompletableDeferred<Unit>()
+        val model = provider(false, release)
+        val f = fixture(root, AtomicInteger(), model)
+        try {
+            val owner = f.owner
+            owner.open().join(); owner.send("first").join()
+            await { owner.state.value.draft == "hello" }
+            val id = requireNotNull(owner.state.value.sessionId)
+            val drafts = owner.composerDrafts
+            drafts[id].edit("second")
+            drafts[id].documents = listOf(ComposerDocument("doc", "note.txt", "text/plain", 4, "note"))
+            drafts.checkpoint()
+            owner.controls.enqueue(id, "second", emptyList(), drafts[id].documents, drafts.receipt(id), false).join()
+            val head = requireNotNull(owner.state.value.queued).id
+            val original = listOf(ComposerFollowUp("f4", "fourth"), ComposerFollowUp("f3", "third draft"), ComposerFollowUp("f5", "removed"))
+            val initial = QueueRevision(id, head, emptyList(), original)
+            owner.controls.revise(initial).join()
+            val revised = listOf(original[1].copy(text = "third"), original[0])
+            owner.controls.revise(QueueRevision(id, head, original, revised)).join()
+            var accepted = true
+            owner.controls.revise(initial) { accepted = it }.join()
+            assertFalse(accepted)
+            assertEquals(revised, owner.state.value.followUps)
+            assertEquals(revised, f.store.composerDrafts.followUps(id))
+            owner.newSession().join()
+            val other = requireNotNull(owner.state.value.sessionId)
+            assertNull(owner.state.value.queued)
+            assertTrue(owner.state.value.followUps.isEmpty())
+            owner.controls.revise(QueueRevision(id, head, revised, emptyList())) { accepted = it }.join()
+            assertFalse(accepted)
+            release.complete(Unit)
+            await { model.requests == 4 && id !in owner.state.value.activeSessionIds && !owner.controls.hasQueued(id) }
+            assertEquals(other, owner.state.value.sessionId)
+            assertTrue(owner.state.value.messages.isEmpty())
+            owner.select(id).join()
+            assertEquals(listOf("first", "second", "third", "fourth"),
+                owner.state.value.messages.filter { it.role == Role.USER }.map(::messageCopyText))
+            assertTrue(f.store.composerDrafts.read(id).documents.isEmpty())
+            assertTrue(f.store.composerDrafts.followUps(id).isEmpty())
+            assertFalse(f.store.composerDrafts.replaceFollowUps(id, emptyList(), revised))
+            assertTrue(f.failures.toString(), f.failures.isEmpty())
+        } finally { release.complete(Unit); f.close(); root.deleteRecursively() }
+    }
+
+    @Test fun reopenedFollowUpsWaitForExplicitSendAndPreserveAnUnrelatedDraft() = runBlocking {
+        val root = Files.createTempDirectory("chat-queue-reopen").toFile()
+        val rows = listOf(ComposerFollowUp("a", "queued one"), ComposerFollowUp("b", "queued two"))
+        val initial = fixture(root, AtomicInteger(), provider(false))
+        val session = try {
+            initial.owner.open().join()
+            val id = requireNotNull(initial.owner.state.value.sessionId)
+            initial.owner.composerDrafts[id].edit("unfinished")
+            initial.owner.composerDrafts.checkpoint()
+            assertTrue(initial.store.composerDrafts.replaceFollowUps(id, emptyList(), rows))
+            id
+        } finally { initial.close() }
+        try {
+            val model = provider(false)
+            val f = fixture(root, AtomicInteger(), model)
+            try {
+                f.owner.open().join()
+                assertEquals(rows, f.owner.state.value.pendingMessages())
+                assertTrue(requireNotNull(f.owner.state.value.queued).held)
+                assertEquals(0, model.requests)
+                f.owner.controls.sendHeld(session, "a").join()
+                await { !f.owner.state.value.active && f.owner.state.value.queued?.id == "b" }
+                assertTrue(requireNotNull(f.owner.state.value.queued).held)
+                assertEquals(rows.drop(1), f.store.composerDrafts.followUps(session))
+                assertEquals("unfinished", f.store.composerDrafts.read(session).text)
+                f.owner.controls.sendHeld(session, "a").join()
+                assertEquals(1, model.requests)
+                assertTrue(f.failures.toString(), f.failures.isEmpty())
+            } finally { f.close() }
+            val reopened = fixture(root, AtomicInteger(), model)
+            try {
+                reopened.owner.open().join()
+                assertEquals(rows.drop(1), reopened.owner.state.value.pendingMessages())
+                reopened.owner.controls.cancel(session, "b").join()
+                assertNull(reopened.owner.state.value.queued)
+                assertTrue(reopened.store.composerDrafts.followUps(session).isEmpty())
+                assertEquals("unfinished", reopened.owner.composerDrafts[session].input)
+                assertEquals(1, model.requests)
+            } finally { reopened.close() }
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun queuedDraftSendsOnlyAfterCompletionAndConsumesAttachmentsOnce() = runBlocking {
         val root = Files.createTempDirectory("chat-queue").toFile()
         val release = CompletableDeferred<Unit>()
@@ -1447,7 +1647,11 @@ class ChatSessionOwnerTest {
             f.owner.open().join(); f.owner.send("first").join(); entered.await()
             val id = f.owner.state.value.sessionId!!
             f.owner.controls.enqueue(id, "held", emptyList(), emptyList(), null, false).join()
-            release.complete(Unit); await { !f.owner.state.value.active }
+            val pending = listOf(ComposerFollowUp("more", "no unattended retry"))
+            f.owner.controls.revise(QueueRevision(id, f.owner.state.value.queued!!.id, emptyList(), pending)).join()
+            release.complete(Unit); await { !f.owner.state.value.active && f.owner.state.value.queued?.held == true }
+            assertEquals(pending, f.owner.state.value.pendingMessages())
+            assertEquals(pending, f.store.composerDrafts.followUps(id))
             assertTrue(f.owner.state.value.queued!!.held); assertEquals(1L, f.owner.state.value.acceptedMessages)
             val before = f.store.sessionIds()
             val point = chatForkPoint(f.owner.state.value, f.owner.state.value.messages.first())!!

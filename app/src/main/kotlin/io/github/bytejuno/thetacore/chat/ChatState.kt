@@ -56,4 +56,5 @@ internal data class ChatState(
     val failureDetail: ChatFailureDetail? = null,
     val usageStats: ChatUsageStats = ChatUsageStats(),
     val compacting: Boolean = false,
+    val followUps: List<ComposerFollowUp> = emptyList(),
 )

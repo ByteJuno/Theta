@@ -88,4 +88,9 @@ internal data class ChatUiActions(
     val sendSuggestion: (String) -> Unit = {},
     val attachFromHistory: ((suspend () -> ByteArray?) -> Unit)? = null,
     val generatedGallery: (() -> Unit)? = null,
+    val reviseQueue: ((QueueRevision, (Boolean) -> Unit) -> Unit)? = null,
+    val recallEntry: ((ComposerFollowUp, (Boolean) -> Unit) -> Unit)? = null,
+    val appendQueueEdit: ((String) -> Boolean)? = null,
+    val pauseQueue: (() -> Unit)? = null,
+    val resumeQueue: (() -> Unit)? = null,
 )

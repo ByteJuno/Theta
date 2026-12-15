@@ -35,8 +35,9 @@ internal class ChatComposerDraft(
     var documents by mutableStateOf(emptyList<ComposerDocument>())
     private var pickerImporting by mutableStateOf(false)
     var entryImporting by mutableStateOf(false)
+    var transferring by mutableStateOf(false)
     var importing: Boolean
-        get() = pickerImporting || entryImporting
+        get() = pickerImporting || entryImporting || transferring
         set(value) { pickerImporting = value }
     var error by mutableStateOf<Int?>(null)
 
@@ -139,6 +140,21 @@ internal class ChatComposerDrafts(private val store: () -> SessionComposerStore?
         checkpoint()
         draft.documents = store()?.read(id)?.documents.orEmpty()
         saved[id] = draft.identity()
+    }
+
+    /** After an atomic transfer, refresh the same shared draft object in both windows. */
+    fun applyQueueTransfer(id: String, draft: ChatComposerDraft, source: DraftIdentitySnapshot, committed: ComposerSnapshot) {
+        if (!isLiveDraft(id, draft)) return
+        val version = committed.version ?: UUID.randomUUID().toString()
+        if (draft.textVersion == source.textVersion) {
+            draft.input = committed.text
+            draft.textVersion = version
+        }
+        val existing = draft.images.associateBy { it.localId }
+        draft.images = committed.images.map { existing[it.id] ?: PendingUserImage(it.id, it.mime, it.bytes) }
+        draft.documents = committed.documents
+        saved[id] = SavedParts(version, committed.text.isEmpty(), committed.images.map { it.id }, committed.documents.map { it.id })
+        draft.error = null
     }
 
     fun hasCachedDraft(id: String): Boolean = id in sessions || id in saved
@@ -260,6 +276,10 @@ internal class ChatComposerDrafts(private val store: () -> SessionComposerStore?
 
     suspend fun autosave(id: String, draft: ChatComposerDraft) {
         if (draft.importing) return
+        saveInBackground(id, draft)
+    }
+
+    suspend fun saveInBackground(id: String, draft: ChatComposerDraft) {
         val task = prepareSave(id, draft) ?: return
         pending[id] = task
         try {

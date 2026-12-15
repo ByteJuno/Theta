@@ -1,0 +1,31 @@
+<resources>
+    <string name="queue_open">待发列表（%1$d）</string>
+    <string name="queue_title">待发列表 · %1$d/%2$d</string>
+    <string name="queue_order">上一条正常回复后，自动发送下一条。</string>
+    <string name="queue_first">首条草稿</string>
+    <string name="queue_hint">输入下一条消息</string>
+    <string name="queue_up">上移</string>
+    <string name="queue_edit">编辑</string>
+    <string name="queue_remove">移除</string>
+    <string name="queue_paused">已暂停。可手动发送下一条，其余消息仍会保留。</string>
+    <string name="queue_long">请将消息缩短到 32000 字符以内。</string>
+    <string name="queue_add">加入待发列表</string>
+    <string name="queue_full">待发列表已满</string>
+    <string name="queue_recall">撤回到草稿</string>
+    <string name="queue_move_failed">未能加入待发列表，请核对当前会话和剩余名额。</string>
+    <string name="queue_recall_failed">请检查草稿长度、附件数量和待发列表后重试。</string>
+    <string name="queue_files">%1$d 张图片 · %2$d 份文档</string>
+    <string name="queue_stale">当前消息已发出或移除，编辑内容仍保留在这里。</string>
+    <string name="queue_front">排在最前</string>
+    <string name="queue_steer">停止并先发这条</string>
+    <string name="queue_save_draft">保存为新草稿</string>
+    <string name="queue_empty">列表已空</string>
+    <string name="queue_conflict">列表有变化，请核对后再试。</string>
+    <string name="queue_active">待发送</string>
+    <string name="queue_paused_short">已暂停</string>
+    <string name="queue_pause">暂停排队</string>
+    <string name="queue_next">发送一条</string>
+    <string name="queue_resume">全部继续</string>
+    <string name="queue_resolve">请先处理上方暂停的任务，待发消息会保留。</string>
+    <string name="queue_wait">本轮结束后可继续发送，待发消息会保留。</string>
+</resources>

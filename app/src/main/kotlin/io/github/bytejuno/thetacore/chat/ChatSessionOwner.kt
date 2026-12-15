@@ -68,6 +68,44 @@ internal class ChatSessionOwner(
     internal val composerStore get() = tools?.sessionStore?.composerDrafts
     internal val composerDrafts by lazy { ChatComposerDrafts { composerStore } }
     private val gate = Mutex()
+
+    // The application owns this job so closing an Activity cannot interrupt publication of a committed move.
+    fun moveQueueDraft(expected: ChatState, draft: ChatComposerDraft, recall: ComposerFollowUp? = null,
+        interrupt: Boolean = false, done: (Boolean) -> Unit = {}) = scope.launch(Dispatchers.Main.immediate) {
+        done(transferDraft(expected, draft, recall, interrupt))
+    }
+
+    internal suspend fun transferDraft(expected: ChatState, draft: ChatComposerDraft,
+        recall: ComposerFollowUp? = null, interrupt: Boolean = false): Boolean {
+        val id = expected.sessionId ?: return false
+        if (draft.importing || !composerDrafts.isLiveDraft(id, draft) || state.value.sessionId != id) return false
+        draft.transferring = true
+        try {
+            val source = composerDrafts.identities(listOf(id)).single()
+            val text = draft.input
+            composerDrafts.saveInBackground(id, draft)
+            val result = withContext(Dispatchers.IO) {
+                gate.withLock {
+                    if (!controls.transfer(expected, source, text, recall, interrupt)) null
+                    else requireNotNull(composerStore).read(id)
+                }
+            }
+            if (result == null) {
+                draft.error = if (recall == null) R.string.queue_move_failed else R.string.queue_recall_failed
+                return false
+            }
+            composerDrafts.applyQueueTransfer(id, draft, source, result)
+            return true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            recordDiagnostic(failure)
+            draft.error = R.string.chat_draft_save_failed
+            return false
+        } finally {
+            draft.transferring = false
+        }
+    }
     private val activeRuns = linkedMapOf<String, ChatSessionRun>()
     private val activePreviews = java.util.concurrent.ConcurrentHashMap<String, ChatSessionRun>()
     private val sessionMetaLock = Any()
@@ -282,6 +320,7 @@ internal class ChatSessionOwner(
         cachedPageSession = null
         val next = try {
             if (running == null) prepareSelectedHistory(disk, host)
+            controls.restore(key)
             val (activeIds, executionIds) = activeSessionSnapshot()
             val initial = ChatState(loading = false, acceptedDraft = mutable.value.acceptedDraft,
                 acceptedMessages = mutable.value.acceptedMessages,
@@ -830,13 +869,17 @@ internal class ChatSessionOwner(
     fun stop(expectedExecutionId: String? = null, expectedPendingSessionId: String? = null,
         expectedPendingRequestId: String? = null) = launchOperation {
         if (expectedExecutionId != null) {
-            activeRuns.values.firstOrNull { it.executionId == expectedExecutionId }?.job?.cancel()
+            activeRuns.values.firstOrNull { it.executionId == expectedExecutionId }?.let { running ->
+                controls.userStopped(running.sessionId)
+                running.job?.cancel()
+            }
             return@launchOperation
         }
         val disk = history
         if (expectedPendingSessionId != null && (expectedPendingSessionId in activeRuns || disk?.sessionId != expectedPendingSessionId)) return@launchOperation
         val running = disk?.sessionId?.let { activeRuns[it] }
         if (running != null) {
+            controls.userStopped(running.sessionId)
             running.job?.cancel()
             return@launchOperation
         }

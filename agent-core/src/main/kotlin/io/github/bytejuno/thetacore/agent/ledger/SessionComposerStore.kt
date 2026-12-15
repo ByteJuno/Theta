@@ -31,6 +31,11 @@ class ComposerConsumption(
 class SessionComposerStore(private val database: AgentDatabase) {
     private val db get() = database.connection
 
+    val queue = ComposerQueue(database, this)
+    fun followUps(session: String) = queue.list(session)
+    fun replaceFollowUps(session: String, expected: List<ComposerFollowUp>, next: List<ComposerFollowUp>) =
+        queue.replace(session, expected, next)
+
     /** Identity-only reservation while a send validates its snapshot. No database lock or
      * content is retained across provider work; cancellation/failure releases the reservation. */
     fun reserveSubmission(session: String, receipt: ComposerConsumption): java.io.Closeable = database.access {
@@ -64,24 +69,35 @@ class SessionComposerStore(private val database: AgentDatabase) {
                 }
             }
         }
-        var version: String? = null
-        var text = ""
+        readParts(session)
+    }
+
+    internal fun readParts(session: String, queued: ComposerFollowUp? = null): ComposerSnapshot {
+        val imageKind = queued?.imageKind ?: "image"
+        val documentKind = queued?.documentKind ?: "document"
+        var version: String? = queued?.id
+        var text = queued?.text.orEmpty()
         val images = mutableListOf<ComposerImage>()
         val documents = mutableListOf<ComposerDocument>()
-        db.prepare("SELECT kind,id,value FROM composer_parts WHERE session_id=? AND value IS NOT NULL ORDER BY position,id").use { rows ->
+        db.prepare("""SELECT kind,id,value FROM composer_parts WHERE session_id=? AND value IS NOT NULL
+            AND kind IN (?,?,?) ORDER BY position,id""").use { rows ->
             rows.bindText(1, session)
+            rows.bindText(2, if (queued == null) "text" else "")
+            rows.bindText(3, imageKind)
+            rows.bindText(4, documentKind)
             while (rows.step()) {
                 val id = rows.getText(1)
                 if (rows.getText(0) == "text") {
                     version = id
                     text = rows.getText(2)
-                } else if (rows.getText(0) == "document") {
-                    if (documents.size < DocumentLimits.PER_MESSAGE) documents += readDocument(session, id, rows.getText(2))
-                } else if (rows.getText(0) == "image") {
+                } else if (rows.getText(0) == documentKind) {
+                    if (documents.size < DocumentLimits.PER_MESSAGE) documents += readDocument(session, id, rows.getText(2), documentKind)
+                } else if (rows.getText(0) == imageKind) {
                     val bytes = ByteArrayOutputStream()
-                    db.prepare("SELECT bytes FROM composer_chunks WHERE session_id=? AND kind='image' AND id=? ORDER BY ordinal").use { chunks ->
+                    db.prepare("SELECT bytes FROM composer_chunks WHERE session_id=? AND kind=? AND id=? ORDER BY ordinal").use { chunks ->
                         chunks.bindText(1, session)
-                        chunks.bindText(2, id)
+                        chunks.bindText(2, imageKind)
+                        chunks.bindText(3, id)
                         while (chunks.step()) {
                             val chunk = chunks.getBlob(0)
                             check(chunk.size in 1..CHUNK_SIZE && bytes.size() <= ImageLimits.BYTES - chunk.size)
@@ -92,7 +108,7 @@ class SessionComposerStore(private val database: AgentDatabase) {
                 }
             }
         }
-        ComposerSnapshot(version, text, images, documents)
+        return ComposerSnapshot(version, text, images, documents)
     }
 
     fun save(session: String, draft: ComposerSnapshot, previousImages: List<String>, textChanged: Boolean = true, previousDocuments: List<String> = emptyList()): Unit = database.transaction {
@@ -267,11 +283,11 @@ class SessionComposerStore(private val database: AgentDatabase) {
         }
     }
 
-    private fun readDocument(session: String, id: String, metadata: String): ComposerDocument {
+    private fun readDocument(session: String, id: String, metadata: String, kind: String): ComposerDocument {
         val value = Json.parseToJsonElement(metadata).jsonObject
         val output = ByteArrayOutputStream()
-        db.prepare("SELECT bytes FROM composer_chunks WHERE session_id=? AND kind='document' AND id=? ORDER BY ordinal").use {
-            it.bindText(1, session); it.bindText(2, id)
+        db.prepare("SELECT bytes FROM composer_chunks WHERE session_id=? AND kind=? AND id=? ORDER BY ordinal").use {
+            it.bindText(1, session); it.bindText(2, kind); it.bindText(3, id)
             while (it.step()) {
                 val bytes = it.getBlob(0)
                 check(bytes.size in 1..CHUNK_SIZE && output.size() <= DocumentLimits.CHARACTERS * 4 - bytes.size)
@@ -324,7 +340,11 @@ class SessionComposerStore(private val database: AgentDatabase) {
 
     internal fun consumeInTransaction(session: String, receipt: ComposerConsumption) {
         check(db.inTransaction())
-        for (version in receipt.versions) put(session, "text", version, 0, null)
+        for (version in receipt.versions) {
+            put(session, "text", version, 0, null)
+            // Remove the matching pending text in the same commit as history admission.
+            queue.removeInTransaction(session, version)
+        }
         for (id in receipt.imageIds) put(session, "image", id, 0, null)
         for (id in receipt.documentIds) put(session, "document", id, 0, null)
     }

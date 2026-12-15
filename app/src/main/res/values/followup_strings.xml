@@ -1,0 +1,31 @@
+<resources>
+    <string name="queue_open">Queue (%1$d)</string>
+    <string name="queue_title">Queue · %1$d/%2$d</string>
+    <string name="queue_order">Each message is sent after the previous reply finishes.</string>
+    <string name="queue_first">Current draft</string>
+    <string name="queue_hint">Write a follow-up</string>
+    <string name="queue_up">Move up</string>
+    <string name="queue_edit">Edit</string>
+    <string name="queue_remove">Remove</string>
+    <string name="queue_paused">Paused. Send the next message when ready. Remaining messages will stay paused.</string>
+    <string name="queue_long">Shorten the message to 32,000 characters or fewer.</string>
+    <string name="queue_add">Add to queue</string>
+    <string name="queue_full">Queue full</string>
+    <string name="queue_recall">Move to draft</string>
+    <string name="queue_move_failed">Could not queue this message. Check the conversation and available slots.</string>
+    <string name="queue_recall_failed">Check the draft length, attachment count and queue before trying again.</string>
+    <string name="queue_files">Images %1$d · Documents %2$d</string>
+    <string name="queue_stale">The message was sent or removed. Your edit is still here.</string>
+    <string name="queue_front">Move to front</string>
+    <string name="queue_steer">Stop and send first</string>
+    <string name="queue_save_draft">Save as a new draft</string>
+    <string name="queue_empty">Queue empty</string>
+    <string name="queue_conflict">The queue changed. Review it and try again.</string>
+    <string name="queue_active">Queued</string>
+    <string name="queue_paused_short">Paused</string>
+    <string name="queue_pause">Pause queue</string>
+    <string name="queue_next">Send one</string>
+    <string name="queue_resume">Resume all</string>
+    <string name="queue_resolve">Resolve the paused task above before sending. Your messages are saved.</string>
+    <string name="queue_wait">The queue will stay paused when this reply finishes.</string>
+</resources>

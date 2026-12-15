@@ -1,5 +1,30 @@
 # Eta-informed Theta refactoring
 
+## Conversation queues, 2026-12-15
+
+Eta 4.0.1 (`437ffbd`) informs the inline count and preview in
+`AgentChatQueueStrip` and the order, interruption and recall interactions in
+`AgentMessageQueueReducer`. Theta uses its own session coordinator and SQLite ledger.
+
+- During a reply, move up to eight messages per conversation from the ordinary
+  composer into the queue. Each can include images or documents. Only the entry
+  at the front loads its attachment bytes when dispatched. A dedicated sheet
+  supports editing the text, reordering, removing or moving an entry back to
+  the current draft. Conflicting edits preserve the user's text for recovery.
+- Store the order and attachment parts separately from the ordinary draft. Use
+  the existing composer tables. Moving a draft retires its original receipts.
+  Recording a user message removes the matching pending entry and attachment
+  chunks in the same transaction. SDK submissions keep their existing lifecycle.
+- After a normal reply, advance only the matching session and execution.
+  Stopping, recovery, a tool decision or process restart pauses the queue.
+  The user can send just one message or resume the list after the task clears.
+  Interrupting uses Theta's stop-and-send flow. It cancels the current reply
+  before admitting the selected message.
+- Tests cover attached messages, file chunks, stale changes, recall limits,
+  cold reopen, switching sessions during delivery, manual stop, queue order,
+  and the Miuix and Material layouts. Android 13 emulator checks used a local
+  streaming fixture. Live provider and physical device testing remain open.
+
 ## Provider and model directories, 2026-12-15
 
 Eta 4.0.1 (`437ffbd`) informs search and batch selection in
