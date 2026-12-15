@@ -30,7 +30,7 @@
     <string name="console_finished">%1$s · Finished %2$s</string>
     <string name="console_stop">Stop</string>
     <string name="console_remove">Remove</string>
-    <string name="console_truncated">Only part of the output is shown.</string>
+    <string name="console_truncated">Latest 64 KiB only</string>
     <string name="console_silent">No output yet</string>
     <string name="console_empty">Start a command here. Running sessions stay open when you leave this page.</string>
     <string name="console_error">Check the environment or refresh the session list.</string>

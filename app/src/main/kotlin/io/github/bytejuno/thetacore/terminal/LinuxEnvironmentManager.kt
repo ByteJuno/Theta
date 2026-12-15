@@ -447,7 +447,7 @@ internal class LinuxEnvironmentManager(
             linkCreator: (Path, Path) -> Unit = { destination, source -> Files.createLink(destination, source) },
         ) {
             Files.createDirectories(destDir.toPath())
-            val root = destDir.canonicalFile.toPath()
+            val root = destDir.toPath().toRealPath()
             val hardLinks = linkedMapOf<Path, String>()
             val directoryModes = linkedMapOf<Path, Long>()
             BufferedInputStream(FileInputStream(archiveFile)).use { raw ->
@@ -596,8 +596,14 @@ internal class LinuxEnvironmentManager(
             val target = root.resolve(name).normalize()
             if (!target.startsWith(root)) throw IOException("TAR entry escapes rootfs directory: $name")
             // Resolve the parent only: link targets themselves may be absolute container paths.
-            if (target != root && !target.parent.toFile().canonicalFile.toPath().startsWith(root)) {
-                throw IOException("TAR symbolic link parent escapes rootfs directory: $name")
+            if (target != root) {
+                // Resolve the nearest existing parent, including links left unresolved by
+                // File.canonicalFile on Windows. Missing directories are created later.
+                var parent = target.parent
+                while (parent != root && Files.notExists(parent, NOFOLLOW_LINKS)) parent = parent.parent
+                if (parent != root && !parent.toRealPath().startsWith(root)) {
+                    throw IOException("TAR symbolic link parent escapes rootfs directory: $name")
+                }
             }
             return target
         }
@@ -635,7 +641,7 @@ internal class LinuxEnvironmentManager(
         }
 
         internal fun prepareRootfs(directory: File) {
-            val root = directory.canonicalFile.toPath()
+            val root = directory.toPath().toRealPath()
             listOf("etc", "proc", "sys", "dev", "dev/pts", "tmp", "workspace", "root").forEach { name ->
                 val target = safeArchivePath(root, name)
                 if (Files.isSymbolicLink(target)) throw IOException("Unsafe rootfs mount directory: $name")

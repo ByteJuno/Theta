@@ -1,0 +1,26 @@
+<resources>
+    <string name="console_directory">切换终端会话</string>
+    <string name="console_query">搜索名称、目录或会话 ID</string>
+    <string name="console_all">全部 %1$d</string>
+    <string name="console_active">运行中 %1$d</string>
+    <string name="console_done">已结束 %1$d</string>
+    <string name="console_none">没有匹配的会话</string>
+    <string name="console_current">当前 · %1$s</string>
+    <string name="console_fresh">新建会话</string>
+    <string name="console_follow">跟随输出</string>
+    <string name="console_resume">回到最新</string>
+    <string name="console_updated">有新输出</string>
+    <string name="console_esc">Esc</string>
+    <string name="console_tab">Tab</string>
+    <string name="console_up">↑</string>
+    <string name="console_down">↓</string>
+    <string name="console_left">←</string>
+    <string name="console_right">→</string>
+    <string name="console_key_name">发送 %1$s</string>
+    <string name="console_name">会话名称（选填）</string>
+    <string name="console_add_name">添加名称</string>
+    <string name="console_detail">%1$s · %2$s</string>
+    <string name="console_count">终端会话 · %1$d</string>
+    <string name="console_edit_again">编辑后重新运行</string>
+    <string name="console_run_again">重新运行</string>
+</resources>

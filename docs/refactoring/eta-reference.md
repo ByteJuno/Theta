@@ -1,5 +1,27 @@
 # Eta-informed Theta refactoring
 
+## Terminal sessions and output, 2026-12-16
+
+Eta 4.0.1 (437ffbd) offers a session picker, restart and a console key row.
+Theta uses its own searchable Miuix sheet with live and completed counts.
+Labels are optional. The directory shows session IDs to distinguish repeated
+runs. A completed command launched from this screen can be edited and run
+again in its original directory. This starts a separate session. Commands and
+input drafts remain in memory only for the lifetime of the screen. No SDK or
+agent-provided commands are offered for replay.
+
+The UI follows the last 64 KiB of combined output, using a circular buffer
+only when needed. Dragging back or pausing holds the visible text while the
+process continues. SDK offset readers keep their original bounded prefix.
+Escape, Tab and cursor keys use raw stdin sequences. A line send appends LF.
+This is a pipe-based console with no PTY, job control or full-screen emulation.
+Only supervisor cleanup diagnostics are suppressed after command completion.
+
+The Android 13 check reached line 100000, edited the command to emit 12 lines,
+found the old result by a partial ID, then switched away from a pending draft
+and resumed live output. The default storage alias is resolved on first launch
+and the canonical folder is rechecked on each subsequent run.
+
 ## Project welcome and guide discovery, 2026-12-16
 
 Eta 4.0.1 (437ffbd) shows a working folder and a detected guide on the empty

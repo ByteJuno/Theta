@@ -1,0 +1,26 @@
+<resources>
+    <string name="console_directory">Switch terminal session</string>
+    <string name="console_query">Search name, folder or session ID</string>
+    <string name="console_all">All %1$d</string>
+    <string name="console_active">Live %1$d</string>
+    <string name="console_done">Done %1$d</string>
+    <string name="console_none">No matching sessions</string>
+    <string name="console_current">Current · %1$s</string>
+    <string name="console_fresh">New session</string>
+    <string name="console_follow">Following</string>
+    <string name="console_resume">Jump to latest</string>
+    <string name="console_updated">New output</string>
+    <string name="console_esc">Esc</string>
+    <string name="console_tab">Tab</string>
+    <string name="console_up">↑</string>
+    <string name="console_down">↓</string>
+    <string name="console_left">←</string>
+    <string name="console_right">→</string>
+    <string name="console_key_name">Send %1$s</string>
+    <string name="console_name">Session name (optional)</string>
+    <string name="console_add_name">Add name</string>
+    <string name="console_detail">%1$s · %2$s</string>
+    <string name="console_count">Sessions · %1$d</string>
+    <string name="console_edit_again">Edit and run again</string>
+    <string name="console_run_again">Run again</string>
+</resources>

@@ -92,6 +92,44 @@ class TerminalAndLinuxEnvTest {
         }
     }
 
+    @Test fun consoleKeepsRollingAfterToolPrefixIsFullAndSkipsSplitUtf8Characters() {
+        val buffer = CombinedOutputBuffer(maxBytes = 16, tailBytes = 8)
+        fun append(text: String) = text.toByteArray().let { buffer.append(it, it.size) }
+        append("12345678")
+        assertEquals(ConsoleTail("12345678", false), buffer.tail())
+        append("汉字")
+        assertEquals(ConsoleTail("78汉字", true), buffer.tail())
+        append("abc")
+        assertEquals(ConsoleTail("字abc", true), buffer.tail())
+        append("an oversized write ending in 🌱done")
+        assertEquals(ConsoleTail("🌱done", true), buffer.tail())
+        append("!")
+        assertEquals(ConsoleTail("done!", true), buffer.tail())
+        assertTrue(buffer.truncated)
+        assertEquals("12345678汉字ab", buffer.text())
+    }
+
+    @Test fun rawKeysAndLineEndingsReachManagedProcessIntact() = runBlocking {
+        val process = FakeManagedProcess(stayAliveUntilStopped = true)
+        val writes = mutableListOf<List<Byte>>()
+        val recorder = object : ManagedTerminalProcess by process {
+            override fun writeStdin(data: ByteArray) { writes.add(data.toList()) }
+        }
+        val root = tempFolder.newFolder("raw-keys")
+        val executor = HostTerminalExecutor({ root }, LocalShellBackend { recorder },
+            LinuxEnvironmentManager(tempFolder.newFolder("env-keys")))
+        val id = executor.startSession(terminalExecRequest("cat")).sessionId
+        try {
+            ConsoleKey.entries.forEach { executor.writeSessionInput(id, it.sequence, false) }
+            executor.writeSessionInput(id, "你好", true)
+            executor.writeSessionInput(id, "", true)
+            val expected = listOf(listOf(27), listOf(9), listOf(27, 91, 68), listOf(27, 91, 65),
+                listOf(27, 91, 66), listOf(27, 91, 67), listOf(228, 189, 160, 229, 165, 189, 10), listOf(10))
+            assertEquals(expected, writes.map { line -> line.map { it.toInt() and 255 } })
+        } finally { executor.stopSession(id) }
+        Unit
+    }
+
     @Test fun projectFolderAppliesToForegroundAndBackgroundSessions() = runBlocking {
         val workspace = tempFolder.newFolder("workspace").canonicalFile
         val folder = File(workspace, "project one").apply { mkdir() }
@@ -334,6 +372,9 @@ class TerminalAndLinuxEnvTest {
         val res = executor.exec("echo THETA_TERM_OK", mode = TerminalMode.SHELL, timeoutMs = 10_000L)
         assertTrue("Expected exit 0, got exit=${res.exitCode} err=${res.error} stderr=${res.stderr}", res.isSuccess)
         assertTrue("Unexpected stdout: ${res.stdout}", res.stdout.contains("THETA_TERM_OK"))
+        val diagnostic = executor.exec("echo DIAGNOSTIC >&2", mode = TerminalMode.SHELL, timeoutMs = 10_000L)
+        assertTrue(diagnostic.isSuccess)
+        assertEquals("DIAGNOSTIC", diagnostic.stderr.trim())
     }
 
     @Test

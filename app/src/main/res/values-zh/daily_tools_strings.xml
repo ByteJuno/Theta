@@ -30,7 +30,7 @@
     <string name="console_finished">%1$s · 已结束 %2$s</string>
     <string name="console_stop">停止</string>
     <string name="console_remove">移除</string>
-    <string name="console_truncated">输出较长，当前显示部分内容。</string>
+    <string name="console_truncated">仅显示最近 64 KiB</string>
     <string name="console_silent">暂无输出</string>
     <string name="console_empty">输入命令即可新建会话。离开页面后，运行中的会话仍会保留。</string>
     <string name="console_error">终端操作失败，请检查运行环境或刷新会话。</string>

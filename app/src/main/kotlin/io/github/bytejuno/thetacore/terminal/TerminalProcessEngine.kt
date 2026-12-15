@@ -66,6 +66,7 @@ internal interface ManagedTerminalProcess : AutoCloseable {
     fun readStdout(): String
     fun readStderr(): String
     fun readCombinedOutput(): String
+    fun consoleTail(): ConsoleTail = ConsoleTail(readCombinedOutput(), outputTruncated)
     fun writeStdin(data: ByteArray)
     fun requestStop()
     override fun close()
@@ -109,6 +110,7 @@ internal fun buildPosixSupervisorScript(
         fi
         ${cdPrefix}${shellSingleQuote(shellPath)} -c "${'$'}1"
         printf '%s' "${'$'}?" > "${'$'}d/code"
+        exec 2>/dev/null
         while [ ! -e "${'$'}d/done" ]; do sleep 0.05; done
     """.trimIndent()
     return """
@@ -139,6 +141,8 @@ internal fun buildPosixSupervisorScript(
             fi
             sleep 0.02
         done
+        # The launcher inherited the original stderr. Silence only supervisor job notifications.
+        exec 2>/dev/null
         printf done > "${'$'}d/done"
         case "${'$'}group" in ''|*[!0-9]*) ;; *)
             kill -TERM -- -"${'$'}group" 2>/dev/null || kill -TERM "${'$'}group" 2>/dev/null
@@ -186,13 +190,36 @@ internal class BoundedStreamCollector(
     fun text(): String = synchronized(bytes) { bytes.toString(Charsets.UTF_8.name()) }
 }
 
-internal class CombinedOutputBuffer(private val maxBytes: Int = TERMINAL_OUTPUT_BUFFER_BYTES) {
+internal data class ConsoleTail(val text: String, val clipped: Boolean)
+
+internal class CombinedOutputBuffer(
+    private val maxBytes: Int = TERMINAL_OUTPUT_BUFFER_BYTES,
+    private val tailBytes: Int = minOf(maxBytes, 64 * 1024),
+) {
     private val bytes = ByteArrayOutputStream()
+    // Keep the original prefix for offset-based readers. Only long sessions need a second buffer.
+    private var ring: ByteArray? = null
+    private var cursor = 0
+    private var cachedTail: ConsoleTail? = null
+    init { require(tailBytes in 1..maxBytes) }
     @Volatile var truncated: Boolean = false
         private set
 
     fun append(chunk: ByteArray, length: Int) {
         synchronized(bytes) {
+            cachedTail = null
+            if (ring != null || bytes.size() + length > tailBytes) {
+                val buffer = ring ?: ByteArray(tailBytes).also {
+                    bytes.toByteArray().copyInto(it)
+                    cursor = bytes.size() % tailBytes
+                    ring = it
+                }
+                val count = minOf(length, tailBytes)
+                val first = minOf(count, tailBytes - cursor)
+                chunk.copyInto(buffer, cursor, length - count, length - count + first)
+                chunk.copyInto(buffer, 0, length - count + first, length)
+                cursor = (cursor + count) % tailBytes
+            }
             val keep = minOf(length, (maxBytes - bytes.size()).coerceAtLeast(0))
             if (keep > 0) bytes.write(chunk, 0, keep)
             if (keep < length) truncated = true
@@ -200,6 +227,21 @@ internal class CombinedOutputBuffer(private val maxBytes: Int = TERMINAL_OUTPUT_
     }
 
     fun text(): String = synchronized(bytes) { bytes.toString(Charsets.UTF_8.name()) }
+
+    fun tail(): ConsoleTail = synchronized(bytes) {
+        cachedTail ?: run {
+            val buffer = ring
+            if (buffer == null) ConsoleTail(text(), false) else {
+                val ordered = ByteArray(tailBytes)
+                buffer.copyInto(ordered, 0, cursor)
+                buffer.copyInto(ordered, tailBytes - cursor, 0, cursor)
+                // A rolling window may start part way through a UTF-8 character.
+                var start = 0
+                while (start < ordered.size && ordered[start].toInt() and 0xc0 == 0x80) start++
+                ConsoleTail(String(ordered, start, ordered.size - start, Charsets.UTF_8), true)
+            }
+        }.also { cachedTail = it }
+    }
 }
 
 /**
@@ -212,7 +254,7 @@ internal class PosixProcessGroupBackend(
 
     override fun start(spec: TerminalStartSpec): ManagedTerminalProcess {
         if (!spec.workingDirectory.exists()) spec.workingDirectory.mkdirs()
-        val isWindows = System.getProperty("os.name", "").lowercase().contains("win")
+        val isWindows = System.getProperty("os.name").orEmpty().lowercase().contains("win")
         return if (isWindows) {
             startWindowsProcess(spec)
         } else {
@@ -300,6 +342,7 @@ private class PosixManagedProcess(
     override fun readStdout(): String = stdout.text()
     override fun readStderr(): String = stderr.text()
     override fun readCombinedOutput(): String = combined.text()
+    override fun consoleTail(): ConsoleTail = combined.tail()
 
     override fun writeStdin(data: ByteArray) {
         synchronized(stdin) {
@@ -350,6 +393,7 @@ private class DirectManagedProcess(private val process: Process) : ManagedTermin
     override fun readStdout(): String = stdout.text()
     override fun readStderr(): String = stderr.text()
     override fun readCombinedOutput(): String = combined.text()
+    override fun consoleTail(): ConsoleTail = combined.tail()
 
     override fun writeStdin(data: ByteArray) {
         synchronized(stdin) {
@@ -787,6 +831,8 @@ internal class HostTerminalExecutor(
             .sortedByDescending { it.startedAtMillis }
             .map { it.toInfo() }
     }
+
+    internal fun readConsoleTail(id: String): ConsoleTail? = sessions[id]?.process?.consoleTail()
 
     override suspend fun readSessionOutput(sessionId: String, offset: Long, maxChars: Int): TerminalOutputChunk {
         val session = sessions[sessionId] ?: throw IllegalArgumentException("Unknown terminal session: $sessionId")

@@ -41,10 +41,11 @@ class DailyToolsScreenTest {
     private fun waitText(value: String) {
         rule.waitUntil(10000) { rule.onAllNodesWithText(value).fetchSemanticsNodes().isNotEmpty() }
     }
-    private fun capture(name: String) {
+    private fun capture(name: String, dialog: Boolean = false) {
         val root = System.getenv("THETA_UI_EVIDENCE") ?: return
+        val node = if (dialog) rule.onNode(isDialog()) else rule.onRoot()
         File(root, name).outputStream().use {
-            check(rule.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+            check(node.captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
         }
     }
 
@@ -100,21 +101,179 @@ class DailyToolsScreenTest {
         }
     }
 
+    @Test fun directoryFiltersByStatusAndPathAndEachSessionKeepsItsOwnUnsentLine() {
+        val bridge = TestTerminal().apply { extra = true }
+        render({ TerminalScreen(bridge, {}, {}) }) { activity ->
+            fun switch() = rule.onNodeWithContentDescription(activity.getString(R.string.console_directory)).performClick()
+            waitText("同步日志")
+            rule.onNodeWithText("同步日志").performClick()
+            waitText("等待输入")
+            rule.onNode(hasSetTextAction()).performTextInput("draft one")
+            switch()
+            waitText("运行中 2")
+            capture("terminal-directory.png", dialog = true)
+            rule.onNodeWithText("已结束 12").performClick()
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput("rEpo 归档11")
+            rule.onNodeWithText("归档11").assertExists()
+            rule.onNodeWithText("归档1").assertDoesNotExist()
+            rule.onNodeWithText("运行中 2").performClick()
+            rule.onNodeWithText("没有匹配的会话").assertExists()
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement("web")
+            rule.onNodeWithText("网页预览").performClick()
+            waitText("服务已启动")
+            rule.onNodeWithText("等待输入").assertDoesNotExist()
+            rule.onNodeWithText("draft one").assertDoesNotExist()
+            rule.onNode(hasSetTextAction()).performTextInput("draft two")
+            rule.onNodeWithText("Tab").performClick()
+            rule.waitUntil(5000) { bridge.lastInput != null }
+            assertEquals(Triple("web", "\t", false), bridge.lastInput)
+            rule.onNodeWithText("draft two").assertExists()
+            rule.onNodeWithContentDescription(activity.getString(R.string.chat_send)).performClick()
+            waitText(activity.getString(R.string.console_error))
+            rule.onNodeWithText("draft two").assertExists()
+            switch()
+            rule.onNodeWithText("同步日志").performClick()
+            waitText("等待输入")
+            rule.onNodeWithText("draft one").assertExists()
+            rule.onNodeWithText("draft two").assertDoesNotExist()
+            switch()
+            rule.onNodeWithText("网页预览").performClick()
+            waitText("服务已启动")
+            rule.onNodeWithText("draft two").assertExists()
+        }
+    }
+
+    @Test fun pausingOutputKeepsTheVisibleTextUntilJumpToLatest() {
+        val bridge = TestTerminal().apply { received = (1..45).joinToString("\n") { "构建进度  $it / 100" } }
+        render({ TerminalScreen(bridge, {}, {}) }) { activity ->
+            waitText("同步日志")
+            rule.onNodeWithText("同步日志").performClick()
+            val old = bridge.received
+            waitText(old)
+            capture("terminal-output.png")
+            rule.onNodeWithText(old).performTouchInput { swipeDown() }
+            waitText("回到最新")
+            bridge.received = "保存完成"
+            rule.onNodeWithContentDescription(activity.getString(R.string.mcp_refresh)).performClick()
+            waitText("有新输出")
+            rule.onNodeWithText(old).assertExists()
+            rule.onNodeWithText("保存完成").assertDoesNotExist()
+            capture("terminal-paused.png")
+            rule.onNodeWithText("回到最新").performClick()
+            waitText("保存完成")
+            rule.onNodeWithText(old).assertDoesNotExist()
+        }
+    }
+
+    @Test fun rerunReviewsTheCommandAndRechecksOriginalFolderWithoutStoppingPriorSession() {
+        val bridge = TestTerminal().apply { finished = true }
+        val folder = temp.newFolder("docs").canonicalFile
+        render({ TerminalScreen(bridge, {}, {}, folder.path) }) { activity ->
+            waitText("同步日志")
+            rule.onNode(hasSetTextAction()).performTextInput("echo Original")
+            rule.onNodeWithText("添加名称").performClick()
+            rule.onAllNodes(hasSetTextAction())[1].performTextInput("本地任务")
+            rule.onNodeWithText(activity.getString(R.string.console_start)).performClick()
+            waitText("编辑后重新运行")
+            rule.onNodeWithText("编辑后重新运行").performClick()
+            rule.onNodeWithText("echo Original").assertExists()
+            assertEquals(1, bridge.starts)
+            rule.onNodeWithText(activity.getString(R.string.cancel)).performClick()
+            assertEquals(1, bridge.starts)
+            rule.onNodeWithText("编辑后重新运行").performClick()
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement("echo Next")
+            assertTrue(folder.delete())
+            rule.onNodeWithText("重新运行").performClick()
+            waitText(activity.getString(R.string.console_error))
+            assertEquals(1, bridge.starts)
+            rule.onNodeWithText("echo Next").assertExists()
+            assertTrue(folder.mkdir())
+            rule.onNodeWithText("重新运行").performClick()
+            rule.waitUntil(5000) { bridge.starts == 2 }
+            assertEquals("本地任务", bridge.lastLabel)
+            assertEquals("echo Next", bridge.request?.command)
+            assertEquals(folder.path, bridge.request?.workingDirectory)
+            assertNull(bridge.stopped)
+            waitText("第二次输出")
+            rule.onNodeWithContentDescription(activity.getString(R.string.console_directory)).performClick()
+            rule.onNodeWithText("已结束 2").performClick()
+            rule.onNode(hasText("本地任务") and hasAnyAncestor(isDialog())).performClick()
+            waitText("等待输入")
+        }
+    }
+
+    @Test fun defaultWorkspaceAliasUsesTheOriginalCanonicalLocationOnRerun() {
+        val folder = temp.newFolder("default").canonicalFile
+        val bridge = TestTerminal().apply {
+            finished = true
+            defaultDirectory = folder.resolve(".").path
+        }
+        render({ TerminalScreen(bridge, {}, {}) }) { activity ->
+            waitText("同步日志")
+            rule.onNode(hasSetTextAction()).performTextInput("pwd")
+            rule.onNodeWithText(activity.getString(R.string.console_start)).performClick()
+            waitText("编辑后重新运行")
+            bridge.defaultDirectory = temp.newFolder("other").path
+            rule.onNodeWithText("编辑后重新运行").performClick()
+            rule.onNodeWithText("重新运行").performClick()
+            waitText("第二次输出")
+            assertEquals(folder.path, bridge.request?.workingDirectory)
+        }
+    }
+
+    @Test @Config(qualifiers = "en-w320dp-h640dp-night-mdpi")
+    fun compactNightDirectoryCanSwitchToCompletedTaskAndNeverReplaysToolCommands() {
+        val bridge = TestTerminal().apply { extra = true }
+        render({ TerminalScreen(bridge, {}, {}) }) { activity ->
+            waitText("同步日志")
+            rule.onNodeWithContentDescription(activity.getString(R.string.console_directory)).performClick()
+            rule.onNodeWithText("Done 12").performClick()
+            capture("terminal-night.png", dialog = true)
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput("task-10")
+            rule.onNode(hasText("归档10") and hasAnyAncestor(isDialog())).performClick()
+            waitText("等待输入")
+            rule.onNodeWithText("Edit and run again").assertDoesNotExist()
+            rule.onNodeWithText("Remove").assertIsDisplayed()
+            assertEquals(0, bridge.starts)
+        }
+    }
+
     private class TestTerminal : TerminalBridge {
+        var finished = false
+        var defaultDirectory = ""
+        @Volatile var starts = 0
+        @Volatile var lastLabel: String? = null
+        private val created = java.util.concurrent.CopyOnWriteArrayList<TerminalSessionInfo>()
+        var extra = false
+        @Volatile var lastInput: Triple<String, String, Boolean>? = null
         @Volatile var request: TerminalExecRequest? = null
         @Volatile var stopped: String? = null
         @Volatile var received = "等待输入"
         override suspend fun startSession(request: TerminalExecRequest, label: String?): TerminalSessionInfo {
             this.request = request
-            return terminalSessionInfo("mine", mode = request.mode)
+            lastLabel = label
+            val info = terminalSessionInfo(if (starts == 0) "mine" else "next", label, request.mode,
+                workingDirectory = request.workingDirectory ?: defaultDirectory, running = !finished)
+            created += info
+            starts++
+            return info
         }
         override suspend fun listSessions() = buildList {
             add(terminalSessionInfo("other", "同步日志"))
-            if (request != null && stopped == null) add(terminalSessionInfo("mine", mode = requireNotNull(request).mode))
+            if (extra) {
+                add(terminalSessionInfo("web", "网页预览", workingDirectory = "/workspace/Preview"))
+                repeat(12) { add(terminalSessionInfo("task-$it", "归档$it", workingDirectory = "/home/Repo",
+                    running = false, exitCode = 0)) }
+            }
+            addAll(created.filterNot { it.sessionId == stopped })
         }
         override suspend fun readSessionOutput(sessionId: String, offset: Long, maxChars: Int) =
-            terminalOutputChunk(sessionId, received, received.length.toLong(), running = true)
+            if (sessionId == "web") terminalOutputChunk(sessionId, "服务已启动", 5, running = true)
+            else if (sessionId == "next") terminalOutputChunk(sessionId, "第二次输出", 5, running = false)
+            else terminalOutputChunk(sessionId, received, received.length.toLong(), running = true)
         override suspend fun writeSessionInput(sessionId: String, input: String, appendNewline: Boolean) {
+            lastInput = Triple(sessionId, input, appendNewline)
+            if (sessionId == "web" && !appendNewline) return
             check(sessionId == "mine" && appendNewline)
             received = input
         }
