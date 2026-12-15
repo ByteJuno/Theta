@@ -2,6 +2,12 @@ package io.github.bytejuno.thetacore.agent.ledger
 
 import java.io.Closeable
 
+/** Only the bound coordinator receives this capability. A batch must never fall back to a loop. */
+internal fun interface SessionDeletion : (String) -> Unit {
+    fun deleteTogether(ids: Set<String>)
+    override fun invoke(id: String) = deleteTogether(setOf(id))
+}
+
 /** Single writer for the entire host. Reads return detached values; save is revision CAS.
  * Any ambiguous acknowledgement MUST suspend all writes/claims until reopen and cold recovery.
  */

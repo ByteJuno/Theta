@@ -310,6 +310,25 @@ class SessionMetadataStoreTest {
         }
     }
 
+    @Test fun pinBatchChecksEveryMemberAndSurvivesReopening() {
+        val path = file()
+        val ids = setOf("one", "two")
+        AgentDatabase.open(path, BundledSQLiteDriver()).use { db ->
+            for (id in ids) SqliteRunHistory.create(db, id).close()
+            val metadata = SessionMetadataStore(db)
+            metadata.pin("one", true)
+            assertFailsWith<IllegalArgumentException> { metadata.pinSessions(ids + "missing", false) }
+            assertTrue(db.sessionPreview("one").pinned)
+            metadata.pinSessions(ids, true)
+        }
+        AgentDatabase.open(path, BundledSQLiteDriver()).use { db ->
+            val metadata = SessionMetadataStore(db)
+            assertTrue(ids.all { db.sessionPreview(it).pinned })
+            metadata.pinSessions(ids, false)
+            assertTrue(ids.none { db.sessionPreview(it).pinned })
+        }
+    }
+
     @Test fun batchMovesValidateAllMembersAndPersistWithoutLosingPinsOrHistory() {
         val file = file()
         val ids = setOf("first", "second")

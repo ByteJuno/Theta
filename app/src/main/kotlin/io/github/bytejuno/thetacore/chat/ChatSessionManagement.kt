@@ -102,6 +102,11 @@ internal class ChatSessionManagement(
     }
     fun rename(id: String, title: String?) = operation { ready(); store().sessionMetadata.rename(id,title); reload() }
     fun pin(id: String, pinned: Boolean) = operation { ready(); store().sessionMetadata.pin(id,pinned); reload() }
+    fun pinSessions(ids: Set<String>, pinned: Boolean) = operation {
+        ready()
+        store().sessionMetadata.pinSessions(ids, pinned)
+        reload()
+    }
     /** Supply deleteNewDocument only when the caller created and owns this particular document. */
     fun export(id: String, redactor: () -> ExportRedactor, output: () -> Writer,
                deleteNewDocument: (() -> Unit)? = null) = operation {

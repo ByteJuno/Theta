@@ -345,6 +345,34 @@ class ChatSessionOwnerTest {
         } finally { f.close(); root.deleteRecursively() }
     }
 
+    @Test fun batchDeleteRejectsStaleSelectionsAndReplacesTheCurrentChatOnlyOnce() = runBlocking {
+        val root = Files.createTempDirectory("batch-delete").toFile()
+        val f = fixture(root, AtomicInteger(), provider(false))
+        try {
+            val ids = setOf("one", "two", "three")
+            for (id in ids) f.store.createHistory(id).close()
+            f.owner.open().join()
+            f.owner.select("one").join()
+            f.owner.deleteSessions(setOf("one", "missing")).join()
+            assertEquals(R.string.drawer_selection_changed, f.owner.state.value.error)
+            assertEquals(ids, f.store.sessionIds().toSet())
+            val both = setOf("one", "two")
+            f.owner.sessions.pinSessions(both, true).join()
+            assertEquals(both, f.owner.state.value.sessions.filter { it.pinned }.map { it.sessionId }.toSet())
+            val sync = f.owner.state.value.draftSync
+            f.owner.deleteSessions(both).join()
+            assertEquals("three", f.owner.state.value.sessionId)
+            assertEquals(sync + 1, f.owner.state.value.draftSync)
+            assertEquals(listOf("three"), f.store.sessionIds().toList())
+            f.owner.newSession().join()
+            val last = requireNotNull(f.owner.state.value.sessionId)
+            f.owner.deleteSessions(setOf("three", last)).join()
+            assertEquals(1, f.store.sessionIds().size)
+            assertEquals(f.store.sessionIds().single(), f.owner.state.value.sessionId)
+            assertTrue(f.failures.toString(), f.failures.isEmpty())
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
     @Test fun sessionListRefreshPreservesOldSearchHitsAfterDeletingAndSelecting() = runBlocking {
         val root=Files.createTempDirectory("session-delete-search").toFile()
         val f=fixture(root,AtomicInteger(),provider(false))
@@ -1344,6 +1372,12 @@ class ChatSessionOwnerTest {
             cold.owner.deleteCurrentSession("blocked-session").join()
             assertTrue("blocked-session" in cold.store.sessionIds())
             assertEquals(R.string.chat_delete_recovery_required, cold.owner.state.value.error)
+            cold.store.createHistory("other").close()
+            cold.owner.select("other").join()
+            cold.owner.deleteSessions(setOf("other", "blocked-session")).join()
+            assertEquals(R.string.drawer_delete_busy, cold.owner.state.value.error)
+            assertEquals("other", cold.owner.state.value.sessionId)
+            assertEquals(setOf("other", "blocked-session"), cold.store.sessionIds().toSet())
             cold.close()
         } finally { root.deleteRecursively() }
     }

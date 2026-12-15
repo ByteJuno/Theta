@@ -48,7 +48,7 @@ class SqliteInvocationStore private constructor(
     override fun bindCoordinator(): (String) -> Unit = synchronized(database) {
         check(!closed && !bound) { "Store already has a coordinator" }
         bound = true
-        ::deleteSession
+        SessionDeletion(::deleteSessions)
     }
     override fun records(): List<InvocationRecord> { synchronized(database) {
         // Immutable last-confirmed projection remains available after an uncertain commit.
@@ -316,20 +316,18 @@ class SqliteInvocationStore private constructor(
         }
     }
 
-    private fun deleteSession(sessionId: String) = synchronized(database) {
+    private fun deleteSessions(sessionIds: Set<String>) = synchronized(database) {
         checkAdmission()
-        database.checkSessionDeletion(sessionId)
-        val canHaveHistory = HistoryCodec.isUtf8(sessionId)
+        sessionIds.forEach(database::checkSessionDeletion)
         // A previous attempt may have committed the tombstone before scratch cleanup.
-        if (isSessionDeleted(sessionId)) {
-            if (canHaveHistory) database.cleanSessionScratch(sessionId)
-            return@synchronized
-        }
+        val (deleted, parents) = sessionIds.partition(::isSessionDeleted)
+        deleted.filter(HistoryCodec::isUtf8).forEach(database::cleanSessionScratch)
+        if (parents.isEmpty()) return@synchronized
         // Children must go first because the parent link rejects orphaning. Check every
         // handle before entering the transaction, including children without any tool calls.
-        val children = delegatedSessions(sessionId)
+        val children = parents.flatMapTo(linkedSetOf(), ::delegatedSessions)
         children.forEach(database::checkSessionDeletion)
-        val ids = children + sessionId
+        val ids = children + parents
         val members = recordsById.values.filter { it.input.sessionId in ids }
         require(members.all { it.state.terminal && it.instance?.state != InstanceState.UNCONFIRMED }) {
             "Session has unfinished invocations"
@@ -343,7 +341,7 @@ class SqliteInvocationStore private constructor(
                     database.markSessionDeleted(id)
                     db.prepare("DELETE FROM private_image_attempts WHERE session_id=?").use { it.bindText(1, id); it.step() }
                     db.prepare("DELETE FROM document_blobs WHERE session_id=?").use { it.bindText(1, id); it.step() }
-                    if (canHaveHistory) for (table in listOf("history_values", "sessions")) {
+                    if (HistoryCodec.isUtf8(id)) for (table in listOf("history_values", "sessions")) {
                         db.prepare("DELETE FROM $table WHERE session_id=?").use { it.bindText(1, id); it.step() }
                     }
                 }
@@ -354,7 +352,7 @@ class SqliteInvocationStore private constructor(
                 fault(SqliteWriteStage.BEFORE_COMMIT)
             }
             fault(SqliteWriteStage.AFTER_COMMIT)
-            if (canHaveHistory) ids.forEach(database::cleanSessionScratch)
+            ids.filter(HistoryCodec::isUtf8).forEach(database::cleanSessionScratch)
             roots = BlobReferenceIndex(recordsById.values.filterNot { isSessionDeleted(it.input.sessionId) })
             hashes.filter { hash -> !roots.ownsFile("$hash.blob") }.forEach {
                 manifests.remove(it)

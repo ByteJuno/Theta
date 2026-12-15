@@ -1,4 +1,11 @@
 <resources>
+    <string name="drawer_batch_delete">删除</string>
+    <plurals name="drawer_delete_count">
+        <item quantity="other">删除 %1$d 个会话？</item>
+    </plurals>
+    <string name="drawer_delete_detail">这些会话中的消息、草稿和已保存的附件将一起删除，无法恢复。</string>
+    <string name="drawer_delete_busy">请先结束或恢复所选会话中的任务，再删除会话。</string>
+    <string name="drawer_selection_changed">会话列表已变化，请重新选择。</string>
     <string name="chat_image_attach_again">加入草稿</string>
     <string name="chat_draft_save_failed">草稿保存失败，输入的内容仍在当前会话中。</string>
     <string name="chat_wakeup_draft_full">添加内容后将超出字数限制，已保留原草稿。</string>

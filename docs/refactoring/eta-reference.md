@@ -1,5 +1,17 @@
 # Eta-informed Theta refactoring
 
+## Batch actions in the drawer, 2026-12-16
+
+The conversation pane in Eta 4.0.1 (437ffbd) provides batch move and delete.
+Theta places pin, move and delete in the bottom action row. If every chosen
+chat is pinned, the pin action unpins them. Mixed selections pin all. Cancel
+keeps the selection. The dialog shows the count and scrollable chat titles.
+The owner checks availability, active runs and pending steps for the whole
+selection. A single SQLite transaction removes the chosen histories and
+linked child histories while retaining content referenced by other chats.
+Tests inject failures both before and after commit and exercise an active
+run in a mixed selection. Pin changes use a separate atomic metadata update.
+
 ## Search across conversations, 2026-12-16
 
 Eta 4.0.1 (437ffbd) combines metadata and body matches in its conversation

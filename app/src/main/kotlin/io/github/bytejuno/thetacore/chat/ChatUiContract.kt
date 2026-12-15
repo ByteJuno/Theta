@@ -82,6 +82,8 @@ internal data class ChatUiActions(
     val renameGroup: (String, String) -> Unit = { _, _ -> },
     val deleteGroup: (String) -> Unit = {},
     val assignSessionGroup: (Set<String>, String?) -> Unit = { _, _ -> },
+    val deleteSessions: (Set<String>) -> Unit = {},
+    val pinSessions: (Set<String>, Boolean) -> Unit = { _, _ -> },
     val saveProject: SaveProject? = null,
     val openProjectFiles: ((SessionGroup) -> Unit)? = null,
     val openProjectTerminal: ((SessionGroup) -> Unit)? = null,

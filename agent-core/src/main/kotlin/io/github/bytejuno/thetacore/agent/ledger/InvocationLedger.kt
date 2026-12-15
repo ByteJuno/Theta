@@ -552,19 +552,24 @@ class InvocationLedger(
     }
 
     /** Caller must first stop the session and close its history handles. Safety records remain. */
-    fun sessionDeletionBlocked(sessionId: String): Boolean = gate.withGate {
-        deletionBlocked(store.delegatedSessions(sessionId) + sessionId)
+    fun sessionDeletionBlocked(sessionId: String): Boolean = sessionsDeletionBlocked(setOf(sessionId))
+    fun sessionsDeletionBlocked(sessionIds: Set<String>): Boolean = gate.withGate {
+        deletionBlocked(sessionIds.flatMapTo(linkedSetOf(), store::delegatedSessions) + sessionIds)
     }
     private fun deletionBlocked(ids: Set<String>) = all().any { it.input.sessionId in ids &&
         (!it.state.terminal || it.instance?.state == InstanceState.UNCONFIRMED || it.recoveryPending || denialPending(it)) }
-    fun deleteSession(sessionId: String) = gate.withGate {
-        require(sessionId.isNotBlank())
+    fun deleteSession(sessionId: String) = deleteSessions(setOf(sessionId))
+    fun deleteSessions(sessionIds: Set<String>) = gate.withGate {
+        val roots = sessionIds.toSet()
+        require(roots.isNotEmpty() && roots.none { it.isBlank() })
         check(!halted) { "Reopen storage required" }
-        val ids = store.delegatedSessions(sessionId) + sessionId
+        val ids = roots.flatMapTo(linkedSetOf(), store::delegatedSessions) + roots
         require(!deletionBlocked(ids)) { "Session has unresolved execution or recovery" }
         try {
             val delete = deleteStoredSession ?: throw StoreException("Session deletion is not supported")
-            delete(sessionId)
+            if (roots.size == 1) delete(roots.single())
+            else (delete as? SessionDeletion ?: throw StoreException("Atomic deletion is not supported"))
+                .deleteTogether(roots)
             deletedSessions.addAll(ids)
             blobRoots = BlobReferenceIndex(recordsById.values.filter { it.input.sessionId !in deletedSessions })
         } catch (error: StoreException) { if (error.uncertain) halted = true; throw error }

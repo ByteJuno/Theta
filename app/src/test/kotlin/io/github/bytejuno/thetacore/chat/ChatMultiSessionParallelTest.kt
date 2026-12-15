@@ -199,6 +199,13 @@ class ChatMultiSessionParallelTest {
             owner.send("task-b").join()
             await { owner.state.value.activeSessionIds == setOf(sessionA, sessionB) }
 
+            // An idle chat must not be removed if another selected chat is still running.
+            owner.deleteSessions(setOf(idleSession, sessionA)).join()
+            assertEquals(R.string.drawer_delete_busy, owner.state.value.error)
+            assertTrue(store.sessionIds().containsAll(listOf(idleSession, sessionA, sessionB)))
+            assertEquals(setOf(sessionA, sessionB), owner.state.value.activeSessionIds)
+            assertTrue(failures.isEmpty())
+
             // Deleting an idle session succeeds while two other sessions run.
             owner.deleteSession(idleSession).join()
             assertFalse(idleSession in store.sessionIds())

@@ -131,6 +131,27 @@ class SessionBlobTest {
         }
     }
 
+    @Test fun batchDeletionRecoversAllOrNoneWithoutRemovingSharedContent() {
+        for (stage in listOf(SqliteWriteStage.BEFORE_COMMIT, SqliteWriteStage.AFTER_COMMIT)) Fixture().use { f ->
+            val (_, first) = publish(f, "first", "a", byteArrayOf(1))
+            val (_, second) = publish(f, "second", "b", byteArrayOf(2))
+            val (_, kept) = publish(f, "kept", "c", byteArrayOf(2))
+            val ids = setOf("first", "second")
+            f.stage = stage
+            assertTrue(assertFailsWith<StoreException> { f.ledger.deleteSessions(ids) }.uncertain)
+            f.reopen()
+            for (id in ids) assertEquals(stage == SqliteWriteStage.AFTER_COMMIT, f.store.isSessionDeleted(id))
+            if (stage == SqliteWriteStage.BEFORE_COMMIT) {
+                assertContentEquals(byteArrayOf(1), f.ledger.readSessionBlob("first", first.id, 0).second)
+                assertContentEquals(byteArrayOf(2), f.ledger.readSessionBlob("second", second.id, 0).second)
+            }
+            f.ledger.deleteSessions(ids)
+            assertTrue(ids.all { f.store.isSessionDeleted(it) })
+            assertFalse(hasContent(f.directory, first.contentHash))
+            assertContentEquals(byteArrayOf(2), f.ledger.readSessionBlob("kept", kept.id, 0).second)
+        }
+    }
+
     @Test fun historyDeletionRequiresClosedHandleAndCannotBeRecreated(): Unit {
         val root = java.nio.file.Files.createTempDirectory("session-delete-history")
         try {

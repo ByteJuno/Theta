@@ -417,59 +417,59 @@ internal class ChatSessionOwner(
         if (mutable.value.sessionId != sessionId || output.isError && !allowError) null else output.structured as? JsonObject
     }
 
-    fun deleteSession(id: String) = launchOperation {
-        deleteSessionInternal(id)
+    fun deleteSession(id: String) = deleteSessions(setOf(id))
+    fun deleteSessions(ids: Set<String>): Job {
+        val selected = ids.toSet()
+        return launchOperation { deleteSessionsInternal(selected) }
     }
     fun deleteCurrentSession(expectedSessionId: String? = null) = launchOperation {
         check(expectedSessionId == null || mutable.value.sessionId == expectedSessionId)
-        deleteSessionInternal(requireNotNull(mutable.value.sessionId))
+        deleteSessionsInternal(setOf(requireNotNull(mutable.value.sessionId)))
     }
-    private suspend fun deleteSessionInternal(id: String) {
-        check(id !in activeRuns)
+    private suspend fun deleteSessionsInternal(ids: Set<String>) {
+        // Keep the existing single-session diagnostic for stale caller actions on a live run.
+        if (ids.size == 1) check(ids.single() !in activeRuns)
         val host = requireNotNull(tools)
         val store = requireNotNull(host.sessionStore)
-        if (history?.sessionId == id) {
-            val disk = requireNotNull(history)
-            if (mutable.value.pending || host.ledger.sessionDeletionBlocked(id) || disk.hasPendingIntent()) {
-                mutable.update { it.copy(error = R.string.chat_delete_recovery_required) }
-                return
-            }
-            history?.close()
+        val selected = history?.takeIf { it.sessionId in ids }
+        // Reject the entire selection before closing the displayed writer. The ledger
+        // rechecks execution records and delegated children when committing the batch.
+        if (ids.isEmpty() || ids.any { !store.sessionMetadata.isVisibleChat(it) }) {
+            mutable.update { it.copy(error = R.string.drawer_selection_changed) }
+            return
+        }
+        if (ids.any { it in activeRuns } || (selected != null && mutable.value.pending) ||
+            host.ledger.sessionsDeletionBlocked(ids) || ids.any { id ->
+                if (selected != null && id == selected.sessionId) selected.hasPendingIntent()
+                else store.openHistory(id).use { it.hasPendingIntent() || it.pendingStep(host.ledger) != null }
+            }) {
+            mutable.update { it.copy(error = if (ids.size > 1) R.string.drawer_delete_busy else R.string.chat_delete_recovery_required) }
+            return
+        }
+        if (selected != null) {
+            selected.close()
             history = null
             cachedPageSession = null
             cachedPage = null
-            try { host.ledger.deleteSession(id) }
-            catch (error: Exception) {
-                history = store.openHistory(id)
-                throw error
-            }
-            synchronized(sessionMetaLock) {
-                sessionFailureDetails.remove(id)
-                sessionUsageStats.remove(id)
-            }
-            controls.deleted(id)
-            onSessionDeleted(id)
-            val sessions = store.sessionPreviews()
-            selectInternal(sessions.firstOrNull()?.sessionId, sessions)
-            mutable.update { it.copy(draftSync = it.draftSync + 1) }
-        } else {
-            val blocked = host.ledger.sessionDeletionBlocked(id) || store.openHistory(id).use {
-                it.hasPendingIntent() || it.pendingStep(host.ledger) != null
-            }
-            if (blocked) {
-                mutable.update { it.copy(error = R.string.chat_delete_recovery_required) }
-                return
-            }
-            host.ledger.deleteSession(id)
-            synchronized(sessionMetaLock) {
-                sessionFailureDetails.remove(id)
-                sessionUsageStats.remove(id)
-            }
-            controls.deleted(id)
-            onSessionDeleted(id)
-            this.sessions.reload()
-            mutable.update { it.copy(draftSync = it.draftSync + 1) }
         }
+        try { host.ledger.deleteSessions(ids) }
+        catch (error: Exception) {
+            if (selected != null) history = store.openHistory(selected.sessionId)
+            throw error
+        }
+        for (id in ids) {
+            synchronized(sessionMetaLock) {
+                sessionFailureDetails.remove(id)
+                sessionUsageStats.remove(id)
+            }
+            controls.deleted(id)
+            onSessionDeleted(id)
+        }
+        if (selected != null) {
+            val remaining = store.sessionPreviews()
+            selectInternal(remaining.firstOrNull()?.sessionId, remaining)
+        } else sessions.reload()
+        mutable.update { it.copy(draftSync = it.draftSync + 1) }
     }
     private suspend fun selectInternal(id: String?, sessions: List<SessionPreview>, rememberSelection: Boolean = true,
         admit: (SqliteRunHistory) -> Unit = {}) {

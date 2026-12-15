@@ -244,6 +244,22 @@ class SessionMetadataStore(private val database: AgentDatabase) {
         update(id, "custom_title") { if (value == null) bindNull(1) else bindText(1, value) }
     }
     fun pin(id: String, pinned: Boolean) = update(id, "pinned") { bindLong(1, if (pinned) 1 else 0) }
+    fun pinSessions(sessionIds: Set<String>, pinned: Boolean) = database.access {
+        val ids = sessionIds.toList()
+        require(ids.isNotEmpty() && ids.all(::isVisibleChat))
+        database.transaction {
+            database.connection.prepare("UPDATE sessions SET pinned=? WHERE session_id=?").use { statement ->
+                for (id in ids) {
+                    statement.bindLong(1, if (pinned) 1 else 0)
+                    statement.bindText(2, id)
+                    statement.step()
+                    statement.reset()
+                }
+            }
+        }
+    }
+    fun isVisibleChat(id: String): Boolean = visibleRevision(id, SessionGroupFilter.All) != null
+
     private fun update(id: String, column: String, bind: androidx.sqlite.SQLiteStatement.() -> Unit) = database.access {
         requireSession(id)
         database.transaction {

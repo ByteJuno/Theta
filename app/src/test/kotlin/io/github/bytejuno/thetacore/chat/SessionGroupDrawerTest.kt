@@ -102,6 +102,76 @@ class SessionGroupDrawerTest {
     }
 
     @Test @Config(qualifiers = "zh-w360dp-h760dp-mdpi")
+    fun batchActionsVerifySelectionAndReactToLiveTasks() = exerciseBatch(true)
+
+    @Test @Config(qualifiers = "en-w320dp-h640dp-mdpi")
+    fun batchActionsStayReachableWithLargeText() = exerciseBatch(false)
+
+    private fun exerciseBatch(zh: Boolean) {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val rows = listOf(SessionPreview("a", if (zh) "整理本周会议纪要" else "Weekly notes"),
+                SessionPreview("b", if (zh) "下周项目安排" else "Next project"))
+            var active by mutableStateOf(emptySet<String>())
+            var pinned by mutableStateOf(setOf("a"))
+            val deleted = mutableListOf<Set<String>>()
+            val callbacks = actions().copy(deleteSessions = { deleted.add(it) }, pinSessions = { ids, value ->
+                pinned = if (value) pinned + ids else pinned - ids
+            })
+            activity.setContentView(ComposeView(activity).apply {
+                setContent {
+                    CompositionLocalProvider(LocalDensity provides Density(1f, if (zh) 1f else 1.4f)) {
+                        ThetaTheme(systemDark = zh) {
+                            val state = ChatState(loading = false, sessions = rows.map { it.copy(pinned = it.sessionId in pinned) },
+                                activeSessionIds = active)
+                            DefaultChatSurface(ChatUiSnapshot(state, ModelSelectionState(), ChatApprovalSettings(),
+                                ChatPersonaState(busy = false), "", ChatDraftSnapshot("", emptyList(), null), 0), callbacks)
+                        }
+                    }
+                }
+            })
+            fun row(i: Int) = rule.onNodeWithText(requireNotNull(rows[i].text))
+            fun text(id: Int) = rule.onNodeWithText(activity.getString(id))
+            fun select() {
+                row(0).performScrollTo().performTouchInput { longClick() }
+                row(1).performScrollTo().performClick()
+            }
+            fun capture(name: String, node: SemanticsNodeInteraction) {
+                val root = System.getenv("THETA_UI_EVIDENCE") ?: return
+                val file = name + if (zh) "-zh.png" else "-large.png"
+                File(root, file).apply { parentFile?.mkdirs() }.outputStream().use {
+                    check(node.captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                }
+            }
+            rule.onNodeWithContentDescription(activity.getString(R.string.chat_open_drawer)).performClick()
+            select()
+            fun confirm() = rule.onNode(hasText(activity.getString(R.string.drawer_batch_delete)) and hasAnyAncestor(isDialog()))
+            rule.onNode(hasText(activity.getString(R.string.session_pin)) and hasClickAction()).assertIsDisplayed().performClick()
+            rule.runOnIdle { assertEquals(setOf("a", "b"), pinned) }
+            select()
+            text(R.string.session_unpin).assertIsDisplayed().performClick()
+            rule.runOnIdle { assertTrue(pinned.isEmpty()) }
+            select()
+            text(R.string.session_group_move).assertIsDisplayed()
+            capture("batch-actions", rule.onRoot())
+            text(R.string.drawer_batch_delete).assertIsDisplayed().performClick()
+            rule.onNodeWithText(activity.resources.getQuantityString(R.plurals.drawer_delete_count, 2, 2)).assertIsDisplayed()
+            capture("batch-confirm", rule.onNode(isDialog()))
+            rule.runOnIdle { active = setOf("b") }
+            confirm().assertIsNotEnabled()
+            rule.onNode(hasText(activity.getString(R.string.cancel)) and hasAnyAncestor(isDialog())).performClick()
+            row(0).assertIsOn()
+            text(R.string.drawer_batch_delete).assertIsNotEnabled()
+            rule.runOnIdle { assertTrue(deleted.isEmpty()); active = emptySet() }
+            text(R.string.drawer_batch_delete).performClick()
+            confirm().assertIsDisplayed().assertIsEnabled().performClick()
+            rule.runOnIdle { assertEquals(setOf("a", "b"), deleted.single()) }
+            text(R.string.drawer_batch_delete).assertDoesNotExist()
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test @Config(qualifiers = "zh-w360dp-h760dp-mdpi")
     fun fiftyGroupsFilterMoveManageAndClearWithoutHorizontalScrolling() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {

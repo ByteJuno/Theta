@@ -1,4 +1,12 @@
 <resources>
+    <string name="drawer_batch_delete">Delete</string>
+    <plurals name="drawer_delete_count">
+        <item quantity="one">Delete %1$d chat?</item>
+        <item quantity="other">Delete %1$d chats?</item>
+    </plurals>
+    <string name="drawer_delete_detail">Messages, drafts and saved attachments in these chats will be removed. This cannot be undone.</string>
+    <string name="drawer_delete_busy">Finish or recover the selected tasks before deleting these chats.</string>
+    <string name="drawer_selection_changed">The chat list changed. Select the chats again.</string>
     <string name="chat_image_attach_again">Add to draft</string>
     <string name="chat_draft_save_failed">Could not save this draft. Your input is still here.</string>
     <string name="chat_wakeup_draft_full">The new text would exceed the draft limit. Your draft is unchanged.</string>

@@ -106,6 +106,8 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         newSession = { navOperation { owner.newSession().join() } },
         selectSession = { id -> navOperation { owner.select(id).join() } },
         deleteSession = { id -> navOperation { owner.deleteSession(id).join() } },
+        deleteSessions = { ids -> navOperation { owner.deleteSessions(ids).join() } },
+        pinSessions = { ids, pinned -> navOperation { owner.sessions.pinSessions(ids, pinned).join() } },
         moreSessions = { owner.sessions.more() }, older = { owner.older() }, latest = { owner.latest() },
         olderReplies = { owner.olderReplies() }, continueSavedStep = { launchTask { owner.continueSavedStep() } },
         edit = { text ->

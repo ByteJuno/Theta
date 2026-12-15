@@ -35,7 +35,7 @@ import io.github.bytejuno.thetacore.agent.ledger.SessionGroupFilter
 import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.sdk.ExternalSessionItem
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
-import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import top.yukonga.miuix.kmp.squircle.squircleSurface
@@ -97,6 +97,7 @@ internal fun ColumnScope.ChatSessionDrawer(
     var collapsedGroups by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     var selectedIds by remember(open, state.selectedGroup, query) { mutableStateOf(emptySet<String>()) }
     var moving by remember(open, state.selectedGroup, query) { mutableStateOf(false) }
+    var deleting by remember(open, state.selectedGroup, query, selectedIds) { mutableStateOf(false) }
     val selecting = selectedIds.isNotEmpty()
     val selectedRows = remember(state.sessions, selectedIds) {
         if (selectedIds.isEmpty()) emptyList() else state.sessions.filter { it.sessionId in selectedIds }
@@ -105,11 +106,11 @@ internal fun ColumnScope.ChatSessionDrawer(
         moving = false
         selectedIds = emptySet()
     }
-    // A refresh can replace a page. Never silently move only part of a selection.
+    // A refresh can replace a page. Never silently act on part of a selection.
     LaunchedEffect(selectedRows.size, selectedIds.size) {
         if (selectedRows.size != selectedIds.size) cancelSelection()
     }
-    BackHandler(open && selecting && !moving) { cancelSelection() }
+    BackHandler(open && selecting && !moving && !deleting) { cancelSelection() }
     val titleQuery = if (messageSearch) String() else query
     LaunchedEffect(open, titleQuery) { if (open) actions.searchSessions(titleQuery) }
     LaunchedEffect(open, snapshot.externalSessionGroups, externalRefreshSeq) {
@@ -477,9 +478,42 @@ internal fun ColumnScope.ChatSessionDrawer(
     }
     HorizontalDivider(thickness = 0.5.dp, color = colors.outlineVariant.copy(alpha = if (tokens.hyper) dividerAlpha else 0.4f))
     if (selecting) {
-        ThetaPrimaryButton(onClick = { moving = true }, enabled = enabled && selectedRows.size == selectedIds.size,
-            modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
-            Text(strings.get(R.string.session_group_move))
+        val ready = enabled && selectedRows.size == selectedIds.size
+        val allPinned = selectedRows.all { it.pinned }
+        val busy = selectedIds.any { it in runningIds } || (state.sessionId in selectedIds &&
+            (state.pending || state.toolInputs.isNotEmpty() || state.recoveries.isNotEmpty() || state.records.values.any { it.pending != null }))
+        if (busy) Text(strings.get(R.string.drawer_delete_busy), Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp)) {
+            DrawerShortcut(R.drawable.ic_session_pin, strings.get(if (allPinned) R.string.session_unpin else R.string.session_pin),
+                Modifier.weight(1f), enabled = ready, selectionAction = true) {
+                actions.pinSessions(selectedIds, !allPinned)
+                cancelSelection()
+            }
+            DrawerShortcut(R.drawable.ic_session_groups, strings.get(R.string.session_group_move), Modifier.weight(1.4f),
+                enabled = ready, selectionAction = true) { moving = true }
+            DrawerShortcut(R.drawable.ic_chat_delete, strings.get(R.string.drawer_batch_delete), Modifier.weight(1f),
+                enabled = ready && !busy, selectionAction = true, destructive = true) { deleting = true }
+        }
+        if (deleting && selectedRows.size == selectedIds.size) {
+            ThetaDialog(title = pluralStringResource(R.plurals.drawer_delete_count, selectedRows.size, selectedRows.size),
+                onDismissRequest = { deleting = false }, dismissLabel = strings.get(R.string.cancel),
+                destructive = true, confirmEnabled = ready && !busy,
+                confirmLabel = strings.get(R.string.drawer_batch_delete), onConfirm = {
+                    deleting = false
+                    actions.deleteSessions(selectedIds)
+                    cancelSelection()
+                }) {
+                Text(strings.get(if (busy) R.string.drawer_delete_busy else R.string.drawer_delete_detail),
+                    style = MaterialTheme.typography.bodyMedium)
+                LazyColumn(Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(max = 192.dp)) {
+                    items(selectedRows, key = { it.sessionId }) { row ->
+                        Text(row.title ?: strings.get(R.string.chat_session_number, state.sessions.indexOf(row) + 1),
+                            Modifier.fillMaxWidth().padding(vertical = 5.dp), style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
         }
         if (moving && selectedRows.size == selectedIds.size) {
             SessionGroupMove(selectedRows, state.groups, enabled, actions, onMoved = ::cancelSelection) { moving = false }
@@ -629,11 +663,12 @@ private fun DrawerSearch(
 }
 
 @Composable
-private fun DrawerShortcut(icon: Int, label: String, modifier: Modifier, badge: Int? = null, enabled: Boolean = true, onClick: () -> Unit) {
+private fun DrawerShortcut(icon: Int, label: String, modifier: Modifier, badge: Int? = null, enabled: Boolean = true,
+    selectionAction: Boolean = false, destructive: Boolean = false, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
-    val tint = colors.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.38f)
+    val tint = (if (destructive) colors.error else colors.onSurfaceVariant).copy(alpha = if (enabled) 1f else 0.38f)
     Column(modifier.hyperPressScale(enabled, source).clip(RoundedCornerShape(12.dp)).clickable(
         enabled = enabled, role = SemanticsRole.Button, interactionSource = source,
         indication = if (tokens.hyper) null else ripple(), onClick = onClick,
@@ -647,6 +682,8 @@ private fun DrawerShortcut(icon: Int, label: String, modifier: Modifier, badge: 
                     style = MaterialTheme.typography.labelSmall, color = tint)
             }
         }
-        Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = tint)
+        Text(label, style = if (selectionAction) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelSmall,
+            maxLines = if (selectionAction) 2 else 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            overflow = TextOverflow.Ellipsis, color = tint)
     }
 }
