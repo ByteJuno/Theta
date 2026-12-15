@@ -321,6 +321,44 @@ internal class ChatSessionOwner(
         }
     }
 
+    private fun selectedHistory(session: String, revision: Long): SqliteRunHistory {
+        val disk = requireNotNull(history)
+        val current = mutable.value
+        check(disk.sessionId == session && current.sessionId == session &&
+            current.historyRevision == revision && disk.revision() == revision)
+        return disk
+    }
+
+    suspend fun searchHistory(session: String, revision: Long, query: String): HistoryMatches = withContext(Dispatchers.IO) {
+        val disk = gate.withLock { selectedHistory(session, revision) }
+        val context = currentCoroutineContext()
+        val matches = disk.searchMessages(query) {
+            context.ensureActive()
+            val current = mutable.value
+            check(current.sessionId == session && current.historyRevision == revision)
+        }
+        gate.withLock { check(selectedHistory(session, revision) === disk) }
+        matches
+    }
+
+    /** A reading window belongs to the requesting screen. The live owner keeps its current
+     * page, pending controls, queue and stream even while a different screen reads history. */
+    suspend fun readMatch(hit: HistoryMatch): ChatState = withContext(Dispatchers.IO) {
+        val disk = gate.withLock { selectedHistory(hit.sessionId, hit.revision) }
+        val page = disk.readMatch(hit)
+        gate.withLock {
+            check(selectedHistory(hit.sessionId, hit.revision) === disk)
+            val host = requireNotNull(tools)
+            val records = page.messages.flatMap { it.parts.filterIsInstance<ContentPart.ToolCall>() }
+                .mapNotNull { host.ledger.get(it.binding.callId) }.associateBy { it.callId }
+            val current = mutable.value
+            ChatState(sessionId = hit.sessionId, historyRevision = hit.revision, loading = false,
+                messages = page.messages, messageOffset = page.totalMessages - page.messages.size,
+                character = current.character, characterPortrait = current.characterPortrait,
+                records = records, showingOlder = true, forkBlocked = current.forkBlocked)
+        }
+    }
+
     suspend fun readSummary(sessionId: String): ContextSummary? = withContext(Dispatchers.IO) {
         gate.withLock {
             val disk = requireNotNull(history)

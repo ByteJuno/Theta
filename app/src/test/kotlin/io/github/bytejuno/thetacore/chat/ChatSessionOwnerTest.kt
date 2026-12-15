@@ -266,6 +266,38 @@ class ChatSessionOwnerTest {
             assertTrue(f.failures.toString(), f.failures.isEmpty())
         } finally { f.close(); root.deleteRecursively() }
     }
+    @Test fun searchWindowDoesNotReplaceLiveTailAndRejectsSwitchesAndDeletion() = runBlocking {
+        val root = Files.createTempDirectory("read-search").toFile()
+        val f = fixture(root, AtomicInteger(), provider(false))
+        try {
+            f.store.createHistory("long").use { disk ->
+                repeat(55) { n -> disk.append(disk.revision(), listOf(
+                    message(Role.USER, textPart("question $n")),
+                    message(Role.ASSISTANT, textPart(if (n == 4) "沿河散步" else "answer $n")))) }
+            }
+            val owner = f.owner
+            owner.open().join()
+            owner.select("long").join()
+            val latest = owner.state.value
+            assertEquals(70L, latest.messageOffset)
+            val hit = owner.searchHistory("long", latest.historyRevision, "散步").items.single()
+            val window = owner.readMatch(hit)
+            assertTrue(window.showingOlder)
+            assertEquals(9L, hit.absoluteIndex)
+            assertEquals("沿河散步", messageCopyText(window.messages[(hit.absoluteIndex - window.messageOffset).toInt()]))
+            assertSame(latest, owner.state.value)
+            assertTrue(runCatching { owner.searchHistory("long", latest.historyRevision - 1, "散步") }.isFailure)
+            owner.newSession().join()
+            assertTrue(runCatching { owner.readMatch(hit) }.isFailure)
+            assertTrue(runCatching { owner.searchHistory("long", latest.historyRevision, "散步") }.isFailure)
+            owner.select("long").join()
+            owner.deleteCurrentSession("long").join()
+            assertFalse(owner.state.value.sessions.any { it.sessionId == "long" })
+            assertTrue(runCatching { owner.readMatch(hit) }.isFailure)
+            assertTrue(f.failures.toString(), f.failures.isEmpty())
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
     @Test fun sessionListRefreshPreservesOldSearchHitsAfterDeletingAndSelecting() = runBlocking {
         val root=Files.createTempDirectory("session-delete-search").toFile()
         val f=fixture(root,AtomicInteger(),provider(false))

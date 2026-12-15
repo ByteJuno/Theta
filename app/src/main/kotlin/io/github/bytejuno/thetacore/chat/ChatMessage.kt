@@ -49,6 +49,7 @@ internal fun ChatMessage(
     hideIntermediateReasoning: Boolean = false,
     isLatestAssistant: Boolean = false,
     messageIndex: Int = -1,
+    revealText: Boolean = false,
 ) {
     val tokens = LocalThetaThemeTokens.current
     val strings = uiStrings()
@@ -57,6 +58,7 @@ internal fun ChatMessage(
     val parsedParts = remember(state.sessionId, message) { mutableStateMapOf<Int, io.github.bytejuno.thetacore.chat.markdown.MarkdownDocument>() }
     val isLongUserText = remember(message) { isLongUserMessage(message) }
     var userExpanded by rememberSaveable(state.sessionId, message.hashCode()) { mutableStateOf(false) }
+    LaunchedEffect(revealText) { if (revealText && isLongUserText) userExpanded = true }
 
     val userMediaParts = remember(message) {
         if (message.role == Role.USER) message.parts.filterIsInstance<ContentPart.Media>() else emptyList()

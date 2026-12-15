@@ -3,6 +3,8 @@ package io.github.bytejuno.thetacore.chat
 import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.agent.run.ContextSummary
+import io.github.bytejuno.thetacore.agent.run.HistoryMatch
+import io.github.bytejuno.thetacore.agent.run.HistoryMatches
 import io.github.bytejuno.thetacore.agent.run.RequestUsagePage
 import io.github.bytejuno.thetacore.provider.ModelSelectionState
 import io.github.bytejuno.thetacore.provider.ModelRef
@@ -104,4 +106,6 @@ internal data class ChatUiActions(
     val resumeQueue: (() -> Unit)? = null,
     val readWebResult: (suspend (String, String) -> JsonObject?)? = null,
     val subagentReports: SubagentReports? = null,
+    val searchHistory: (suspend (String, Long, String) -> HistoryMatches)? = null,
+    val readMatch: (suspend (HistoryMatch) -> ChatState)? = null,
 )

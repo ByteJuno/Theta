@@ -8,7 +8,20 @@
     <string name="chat_nav_qa_only">仅看问答</string>
     <string name="chat_nav_qa_only_banner">仅看问答 · 显示完整过程</string>
     <string name="chat_nav_loading_older">正在加载更早消息…</string>
-    <string name="chat_nav_load_older_search">加载更早消息以搜索更多</string>
+    <string name="chat_nav_load_older_search">展开更早的对话</string>
+    <string name="chat_nav_searching">正在搜索整段会话…</string>
+    <string name="chat_nav_search_error">搜索未完成，点击重试</string>
+    <string name="chat_nav_match_error">无法打开这条消息，点击刷新结果</string>
+    <plurals name="chat_nav_search_more">
+        <item quantity="other">仅显示最近 %1$d 条匹配消息</item>
+    </plurals>
+    <plurals name="chat_nav_search_count">
+        <item quantity="other">匹配 %1$d 条消息</item>
+    </plurals>
+    <string name="chat_nav_search_user">我 · 第 %1$d 条</string>
+    <string name="chat_nav_search_assistant">助手 · 第 %1$d 条</string>
+    <string name="chat_nav_search_opening">正在定位消息…</string>
+    <string name="chat_nav_latest">回到最新</string>
     <string name="chat_nav_turn_tools">%1$d 步工具</string>
     <string name="chat_nav_turn_images">图片</string>
     <string name="chat_nav_expand_message">展开全文</string>

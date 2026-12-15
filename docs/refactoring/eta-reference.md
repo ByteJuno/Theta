@@ -1,5 +1,17 @@
 # Eta-informed Theta refactoring
 
+## In-conversation search, 2026-12-16
+
+The conversation navigation in Eta 4.0.1 (437ffbd) informed the outline and
+search interaction. In Theta the outline can now search committed user and
+assistant text across history pages. It scans the verified chain in reverse
+and retains at most 100 excerpts and cursors. A jump validates the session,
+revision and message position, then opens a separate reading window. The
+current draft, active stream, queue and the live page stay with their owner.
+A character greeting is outside the message numbering. Changing the query
+cancels work, and Latest returns to the current conversation. No schema
+change, additional text index or plugin API is required.
+
 ## Voice input and reply playback, 2026-12-16
 
 Eta 4.0.1 (437ffbd) informed the separate recognition and synthesis

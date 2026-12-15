@@ -521,6 +521,19 @@ open class SqliteRunHistory internal constructor(
         return value to messages
     }
     @Synchronized fun recent(limit: Int = 50): HistoryPage = page(null, limit)
+
+    /** Release the handle between transactions so reads cannot block an entire run. */
+    @Synchronized internal fun searchBoundary(): HistoryCursor {
+        ready()
+        return cursor()
+    }
+
+    @Synchronized internal fun searchBatch(end: HistoryCursor): HistoryPage {
+        ready()
+        checkRuntimeBatchSize(end.revision)
+        return page(end, 1)
+    }
+
     /** Chronological export with one bounded transaction resident; no full-history list or reversal.
      * Refuse oversized legacy batches before decoding, and verify the captured chain boundary.
      */

@@ -151,6 +151,8 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         },
         readUsage = owner::readUsage,
         readSummary = owner::readSummary,
+        searchHistory = owner::searchHistory,
+        readMatch = owner::readMatch,
         attachFromHistory = if (state.sessionId == null || operating ||
             !chatComposerAvailability(state, modelState.saving || persona.state.busy, composer).edit) null
         else { load ->

@@ -20,6 +20,40 @@ class SqliteRunHistoryTest {
     }
     private fun canonical(messages: List<Message>) = messages.map(HistoryCodec::encodeMessage)
 
+    @Test fun messageSearchLocatesExactOldReplyWithoutMaterializingTheInterveningPages() {
+        TestRunHistory.create(Files.createTempDirectory("history-search"), durability = durability).use { h ->
+            val answer = "🙂".repeat(200) + "北京 River WALK" + "正文".repeat(200)
+            h.append(0, listOf(user("old question"), message(Role.ASSISTANT, textPart(answer))))
+            h.append(1, pair())
+            repeat(85) { h.append(h.revision(), listOf(user("note $it"))) }
+            assertTrue(h.searchMessages("thought").items.isEmpty())
+            assertTrue(h.searchMessages("unknown").items.isEmpty())
+            assertTrue(h.searchMessages("signature").items.isEmpty())
+            val hit = h.searchMessages(" 北京 river ").items.single()
+            assertEquals(1L, hit.absoluteIndex)
+            assertEquals(Role.ASSISTANT, hit.role)
+            assertEquals("北京 River", hit.excerpt.substring(hit.start, hit.end))
+            assertTrue(hit.excerpt.length < 110)
+            assertTrue(HistoryCodec.isUtf8(hit.excerpt))
+            val page = h.readMatch(hit)
+            assertTrue(page.messages.size in 3..14)
+            assertEquals(answer, (page.messages[1].parts.single() as ContentPart.Text).text)
+            val capped = h.searchMessages("note", 2)
+            assertTrue(capped.truncated)
+            assertEquals(listOf(88L, 87L), capped.items.map { it.absoluteIndex })
+            assertFalse(h.searchMessages("note", 85).truncated)
+            var checks = 0
+            assertFailsWith<kotlinx.coroutines.CancellationException> {
+                h.searchMessages("old question") {
+                    assertFalse(Thread.holdsLock(h))
+                    if (++checks == 4) throw kotlinx.coroutines.CancellationException()
+                }
+            }
+            h.append(h.revision(), listOf(user("later")))
+            assertFails { h.readMatch(hit) }
+        }
+    }
+
     @Test fun pagingIsOrderedStableAtomicAndLossless() {
         val path = Files.createTempDirectory("history-pages")
         TestRunHistory.create(path, "session", durability).use { h ->

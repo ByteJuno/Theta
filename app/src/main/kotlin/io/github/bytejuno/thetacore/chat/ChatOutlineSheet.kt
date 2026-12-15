@@ -21,6 +21,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.agent.run.HistoryMatch
+import io.github.bytejuno.thetacore.agent.run.HistoryMatches
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
@@ -40,22 +42,30 @@ internal fun ChatOutlineSheet(
     onToggleQaOnly: () -> Unit,
     onLoadOlder: () -> Unit,
     onSelectTurn: (ConversationTurnSummary) -> Unit,
+    query: String,
+    onQuery: (String) -> Unit,
+    session: String?,
+    revision: Long,
+    search: (suspend (String, Long, String) -> HistoryMatches)?,
+    read: (suspend (HistoryMatch) -> ChatState)?,
+    onMatch: (HistoryMatch, ChatState) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
     val tokens = LocalThetaThemeTokens.current
-    var query by remember { mutableStateOf(String()) }
-    val filtered = remember(turns, query) { filterConversationTurns(turns, query) }
+    val needle = query.trim()
 
     ThetaBottomSheet(
         onDismissRequest = onDismiss,
+        skipPartiallyExpanded = true,
     ) {
         Column(
             Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .imePadding()
                 .padding(horizontal = if (tokens.hyper) 0.dp else 16.dp)
                 .padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -80,7 +90,7 @@ internal fun ChatOutlineSheet(
 
             ThetaTextField(
                 value = query,
-                onValueChange = { query = it },
+                onValueChange = { if (it.length <= 512) onQuery(it) },
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text(strings.get(R.string.chat_nav_search_hint), style = MaterialTheme.typography.bodyMedium) },
                 leadingIcon = {
@@ -88,7 +98,7 @@ internal fun ChatOutlineSheet(
                 },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
-                        TextButton(onClick = { query = String() }) {
+                        TextButton(onClick = { onQuery(String()) }) {
                             Text(strings.get(R.string.chat_nav_clear_search), style = MaterialTheme.typography.labelMedium)
                         }
                     }
@@ -98,6 +108,13 @@ internal fun ChatOutlineSheet(
                 containerColor = if (tokens.hyper && !isDark) colors.surfaceContainerLow else null,
             )
 
+            if (needle.isNotEmpty() && session != null && search != null && read != null) {
+                key(session, revision, needle) {
+                    ConversationMatches(session, revision, needle, search, read, onMatch)
+                }
+                return@Column
+            }
+            val filtered = remember(turns, query) { filterConversationTurns(turns, query) }
             if (hasOlder) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                     TextButton(enabled = !loadingOlder, onClick = onLoadOlder) {
@@ -123,7 +140,7 @@ internal fun ChatOutlineSheet(
                 }
             } else {
                 LazyColumn(
-                    Modifier.fillMaxWidth().heightIn(max = 420.dp).then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier),
+                    Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 420.dp).then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(filtered, key = { it.absoluteIndex }) { turn ->

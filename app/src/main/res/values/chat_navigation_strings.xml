@@ -8,7 +8,22 @@
     <string name="chat_nav_qa_only">Q&amp;A only</string>
     <string name="chat_nav_qa_only_banner">Q&amp;A only · Show all steps</string>
     <string name="chat_nav_loading_older">Loading earlier messages…</string>
-    <string name="chat_nav_load_older_search">Load earlier messages to search more</string>
+    <string name="chat_nav_load_older_search">Show earlier turns</string>
+    <string name="chat_nav_searching">Searching this conversation…</string>
+    <string name="chat_nav_search_error">Search failed. Tap to retry</string>
+    <string name="chat_nav_match_error">Message unavailable. Tap to refresh</string>
+    <plurals name="chat_nav_search_more">
+        <item quantity="one">Showing the latest %1$d match</item>
+        <item quantity="other">Showing the latest %1$d matches</item>
+    </plurals>
+    <plurals name="chat_nav_search_count">
+        <item quantity="one">%1$d matching message</item>
+        <item quantity="other">%1$d matching messages</item>
+    </plurals>
+    <string name="chat_nav_search_user">You · Message %1$d</string>
+    <string name="chat_nav_search_assistant">Assistant · Message %1$d</string>
+    <string name="chat_nav_search_opening">Opening message…</string>
+    <string name="chat_nav_latest">Latest</string>
     <string name="chat_nav_turn_tools">%1$d tool steps</string>
     <string name="chat_nav_turn_images">Image</string>
     <string name="chat_nav_expand_message">Show more</string>
