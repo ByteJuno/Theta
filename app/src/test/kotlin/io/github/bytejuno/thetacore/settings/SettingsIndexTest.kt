@@ -25,6 +25,8 @@ class SettingsIndexTest {
         assertEquals(listOf(SettingsDestination.SUBAGENTS), matches("子任务 parallel"))
         assertEquals(listOf(SettingsDestination.APPEARANCE), matches("显示 字号"))
         assertEquals(listOf(SettingsDestination.APPEARANCE), matches("font size"))
+        assertEquals(listOf(SettingsDestination.APPEARANCE), matches("纯黑 强调色"))
+        assertEquals(listOf(SettingsDestination.APPEARANCE), matches("accent wallpaper"))
         assertEquals(listOf(SettingsDestination.CHAT_TITLES), matches("会话标题"))
         assertEquals(listOf(SettingsDestination.GALLERY), matches("generated pictures"))
         assertEquals(listOf(SettingsDestination.CHARACTERS), matches("角色卡 世界书"))

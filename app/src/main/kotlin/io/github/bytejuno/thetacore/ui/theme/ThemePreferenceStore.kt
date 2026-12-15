@@ -39,6 +39,7 @@ internal data class ThemePreference(
     val themeKey: String? = null,
     val uiStyle: UiStyle = UiStyle.HYPER,
     val sizes: DisplaySizes = DisplaySizes(),
+    val palette: BuiltInPalette = BuiltInPalette(),
 ) {
     fun isDark(systemDark: Boolean) = when (mode) {
         ThemeMode.SYSTEM -> systemDark
@@ -67,6 +68,7 @@ internal class ThemePreferenceStore(directory: File, private val legacyDynamic: 
     } }
     suspend fun setUiStyle(style: UiStyle) { lock.withLock { persist(read().copy(uiStyle = style)) } }
     suspend fun setSizes(sizes: DisplaySizes) { lock.withLock { persist(read().copy(sizes = sizes)) } }
+    suspend fun setPalette(palette: BuiltInPalette) { lock.withLock { persist(read().copy(palette = palette)) } }
     suspend fun setMode(mode: ThemeMode) { lock.withLock { persist(read().copy(mode = mode)) } }
     suspend fun setDynamic(dynamic: Boolean) { lock.withLock { persist(read().copy(dynamic = dynamic, themeKey = null)) } }
     suspend fun setTheme(key: String) { lock.withLock { persist(read().copy(themeKey = key, dynamic = false)) } }
@@ -148,7 +150,8 @@ internal class ThemePreferenceSerializer(legacyDynamic: Boolean = false) : OkioS
         try {
             require(bytes.size <= 4096)
             val value = Json.parseToJsonElement(bytes.toString(Charsets.UTF_8)).jsonObject
-            require(value.keys.all { it in setOf("mode", "dynamic", "themeKey", "uiStyle", "interfacePercent", "messagePercent") })
+            require(value.keys.all { it in setOf("mode", "dynamic", "themeKey", "uiStyle", "interfacePercent", "messagePercent",
+                "accent", "nightSurface") })
             val mode = value.getValue("mode").jsonPrimitive
             val dynamic = value.getValue("dynamic").jsonPrimitive
             require(mode.isString && !dynamic.isString)
@@ -162,8 +165,11 @@ internal class ThemePreferenceSerializer(legacyDynamic: Boolean = false) : OkioS
                 UiStyle.valueOf(it.content)
             } ?: UiStyle.HYPER
             fun percent(key: String) = value[key]?.jsonPrimitive?.let { require(!it.isString); it.int } ?: 100
+            fun option(key: String) = value[key]?.jsonPrimitive?.let { require(it.isString); it.content }
+            val palette = BuiltInPalette(option("accent")?.let(Accent::valueOf) ?: Accent.COBALT,
+                option("nightSurface")?.let(NightSurface::valueOf) ?: NightSurface.DEFAULT)
             return ThemePreference(ThemeMode.valueOf(mode.content), requireNotNull(dynamic.booleanOrNull), themeKey, style,
-                DisplaySizes(percent("interfacePercent"), percent("messagePercent")))
+                DisplaySizes(percent("interfacePercent"), percent("messagePercent")), palette)
         } catch (error: Exception) {
             throw CorruptionException("Invalid theme preference", error)
         }
@@ -176,6 +182,8 @@ internal class ThemePreferenceSerializer(legacyDynamic: Boolean = false) : OkioS
             put("uiStyle", t.uiStyle.name)
             if (t.sizes.interfacePercent != 100) put("interfacePercent", t.sizes.interfacePercent)
             if (t.sizes.messagePercent != 100) put("messagePercent", t.sizes.messagePercent)
+            if (t.palette.accent != Accent.COBALT) put("accent", t.palette.accent.name)
+            if (t.palette.night != NightSurface.DEFAULT) put("nightSurface", t.palette.night.name)
         }.toString())
     }
 }

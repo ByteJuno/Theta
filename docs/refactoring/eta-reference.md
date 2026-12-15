@@ -1,5 +1,21 @@
 # Eta-informed Theta refactoring
 
+## Accent and night background, 2026-12-16
+
+Eta 4.0.1 (437ffbd) offers accent choices and pure black in the appearance
+screen. Theta adds a local light/dark chat preview, eight built-in accents and
+three night surfaces shared by Miuix and Material. The default respects the
+original surface for each style. Night changes leave light backgrounds alone.
+Wallpaper colors take precedence over the saved accent without erasing it.
+An active external theme keeps its existing colors and behavior. The preview
+uses the same color resolution as chat and does not write until Save.
+
+Tests cover 96 combinations of style, day/night, surface and accent. They
+check text, primary controls, containers and user bubbles at a 4.5 minimum
+contrast ratio and cover a backup restore with non-default sizes and colors.
+Android 13 checks include upgrade, process restart, a retained draft and dark
+chat with charcoal and black backgrounds.
+
 ## Interface size and message text, 2026-12-16
 
 Eta 4.0.1 (437ffbd) provides a density setting in AppearanceSettingsScreen.

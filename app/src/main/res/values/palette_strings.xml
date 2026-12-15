@@ -1,0 +1,21 @@
+<resources>
+    <string name="palette_title">Accent and night background</string>
+    <string name="palette_summary">%1$s · %2$s</string>
+    <string name="palette_built_in">Built-in colors</string>
+    <string name="palette_accent">Accent color</string>
+    <string name="palette_night">Night background</string>
+    <string name="palette_default">Default</string>
+    <string name="palette_black">Black</string>
+    <string name="palette_charcoal">Charcoal</string>
+    <string name="palette_wallpaper">Wallpaper</string>
+    <string name="palette_wallpaper_note">Wallpaper colors control the accent. Select built-in colors to choose your own.</string>
+    <string name="palette_cobalt">Cobalt</string>
+    <string name="palette_violet">Violet</string>
+    <string name="palette_rose">Rose</string>
+    <string name="palette_red">Red</string>
+    <string name="palette_orange">Orange</string>
+    <string name="palette_amber">Amber</string>
+    <string name="palette_green">Pine</string>
+    <string name="palette_teal">Teal</string>
+    <string name="palette_fallback">The selected theme is unavailable. Your previous built-in colors have been restored.</string>
+</resources>

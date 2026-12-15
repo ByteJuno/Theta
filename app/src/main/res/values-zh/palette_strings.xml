@@ -1,0 +1,21 @@
+<resources>
+    <string name="palette_title">强调色与夜间底色</string>
+    <string name="palette_summary">%1$s · %2$s</string>
+    <string name="palette_built_in">内置配色</string>
+    <string name="palette_accent">强调色</string>
+    <string name="palette_night">夜间底色</string>
+    <string name="palette_default">默认</string>
+    <string name="palette_black">纯黑</string>
+    <string name="palette_charcoal">深灰</string>
+    <string name="palette_wallpaper">跟随壁纸</string>
+    <string name="palette_wallpaper_note">强调色跟随壁纸。切回内置配色即可自选颜色。</string>
+    <string name="palette_cobalt">钴蓝</string>
+    <string name="palette_violet">鸢尾紫</string>
+    <string name="palette_rose">玫红</string>
+    <string name="palette_red">朱红</string>
+    <string name="palette_orange">橘橙</string>
+    <string name="palette_amber">琥珀</string>
+    <string name="palette_green">松绿</string>
+    <string name="palette_teal">青碧</string>
+    <string name="palette_fallback">所选主题已不可用，已恢复上次的内置配色。</string>
+</resources>

@@ -102,6 +102,54 @@ class DisplaySizeTest {
         assertEquals(UiStyle.MATERIAL3, runBlocking { store.current() }.uiStyle)
     }
 
+    @Test fun palettePreviewDoesNotChangeTheHostAndWallpaperKeepsTheSavedAccent() = show(UiStyle.HYPER, 1f) { store ->
+        fun waitFor(palette: BuiltInPalette) {
+            rule.waitUntil(8000) { !state.saving && state.preference.palette == palette }
+            settle()
+            assertEquals(palette, runBlocking { store.current() }.palette)
+        }
+        open("强调色与夜间底色")
+        text("保存").assertIsNotEnabled()
+        adjust("鸢尾紫")
+        open("深灰")
+        rule.onNodeWithContentDescription("鸢尾紫").assertIsSelected()
+        capture("palette-dark")
+        text("取消").performClick()
+        waitFor(BuiltInPalette())
+        open("强调色与夜间底色")
+        adjust("青碧")
+        open("深灰")
+        text("保存").performClick()
+        val chosen = BuiltInPalette(Accent.TEAL, NightSurface.CHARCOAL)
+        waitFor(chosen)
+        text("青碧 · 深灰").assertExists()
+        open("使用壁纸动态配色")
+        rule.waitUntil(8000) { state.preference.dynamic && !state.saving }
+        open("强调色与夜间底色")
+        rule.onNodeWithContentDescription("青碧").assertDoesNotExist()
+        open("纯黑")
+        text("保存").performClick()
+        waitFor(chosen.copy(night = NightSurface.BLACK))
+        open("内置配色")
+        rule.waitUntil(8000) { !state.preference.dynamic && !state.saving }
+        open("强调色与夜间底色")
+        rule.onNodeWithContentDescription("青碧").assertIsSelected()
+        open("恢复默认")
+        text("保存").performClick()
+        waitFor(BuiltInPalette())
+    }
+
+    @Test @Config(qualifiers = "en-w320dp-h640dp-mdpi")
+    fun palettePreviewKeepsSmallScreenActionsReachable() = show(UiStyle.MATERIAL3, 1.55f) { store ->
+        open("Accent and night background")
+        adjust("Violet")
+        open("Black")
+        capture("palette-large")
+        text("Save").assertIsDisplayed().performClick()
+        rule.waitUntil(8000) { !state.saving && state.preference.palette.night == NightSurface.BLACK }
+        assertEquals(BuiltInPalette(Accent.VIOLET, NightSurface.BLACK), runBlocking { store.current() }.palette)
+    }
+
     @Test fun nestedPreviewScalesOnceAndPreservesSystemFontScale() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {

@@ -69,13 +69,19 @@ internal fun AppearanceSettingsScreen(back: () -> Unit) {
             ) { state.setDynamic(true) }
             SettingsCardDivider()
             SettingsRadioRow(
-                strings.get(R.string.settings_theme_brand),
+                if (state.preference.palette.accent == Accent.COBALT) strings.get(R.string.settings_theme_brand)
+                    else strings.get(R.string.palette_built_in),
                 !selected && (state.preference.themeKey != null || !state.preference.dynamic),
                 enabled,
             ) { state.setDynamic(false) }
+            if (state.preference.themeKey == null) {
+                SettingsCardDivider()
+                PaletteSettings(state, enabled)
+            }
         }
         if (state.themeUnavailable) {
-            SettingsHintText(strings.get(R.string.plugin_theme_fallback))
+            SettingsHintText(strings.get(if (state.preference.palette == BuiltInPalette()) R.string.plugin_theme_fallback
+                else R.string.palette_fallback))
         }
         SettingsSectionTitle(strings.get(R.string.plugin_theme_heading))
         SettingsCard {
@@ -172,7 +178,7 @@ internal fun ThemeChatPreview() {
                 }
             } else {
                 Surface(
-                    color = colors.surfaceContainerLow,
+                    color = tokens.canvas,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) { previewContent() }

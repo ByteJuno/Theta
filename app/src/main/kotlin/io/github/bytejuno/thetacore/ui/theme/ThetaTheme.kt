@@ -2,7 +2,6 @@ package io.github.bytejuno.thetacore.ui.theme
 
 import android.app.Activity
 import android.content.ContextWrapper
-import android.os.Build
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -124,35 +123,19 @@ internal fun ThetaTheme(systemDark: Boolean = isSystemInDarkTheme(), manager: io
         }
     }
     val choices = rememberPluginThemeChoices(manager)
-    fun base(isDark: Boolean, dynamic: Boolean): ColorScheme = if (dynamic && Build.VERSION.SDK_INT >= 31) {
-        if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    } else thetaBrandScheme(isDark)
+    fun base(isDark: Boolean, dynamic: Boolean) = systemPalette(context, isDark, dynamic)
     val available = choices.themes.filter { theme -> listOf(false, true).all { mode ->
         resolvePluginTheme(theme, base(mode, theme.useDynamicColor), mode) != null
     } }
     val theme = available.singleOrNull { it.key == state.preference.themeKey }
     val resolved = theme?.let { resolvePluginTheme(it, base(dark, it.useDynamicColor), dark) }
     val preference = state.preference
-    val colors = when {
-        resolved != null -> resolved.colors
-        preference.uiStyle == UiStyle.HYPER && !preference.dynamic && preference.themeKey == null -> hyperBrandScheme(dark)
-        preference.uiStyle == UiStyle.HYPER && preference.dynamic && preference.themeKey == null ->
-            hyperSurfaceOverlay(base(dark, true), dark)
-        else -> base(dark, preference.themeKey == null && preference.dynamic)
-    }
-    val baseTokens = resolved?.tokens ?: thetaTokens(colors)
-    val (hyperBubbleBg, hyperBubbleFg) = if (resolved == null && preference.uiStyle == UiStyle.HYPER) {
-        hyperUserBubbleColors(colors, dark, preference.dynamic)
+    val (colors, tokens) = if (resolved != null) {
+        ThemeAppearance(resolved.colors, resolved.tokens.copy(uiStyle = preference.uiStyle))
     } else {
-        baseTokens.userBubbleContainer to baseTokens.onUserBubble
+        val fallback = if (preference.themeKey == null) preference else preference.copy(dynamic = false)
+        builtInTheme(fallback, dark, base(dark, fallback.dynamic))
     }
-    val tokens = baseTokens.copy(
-        uiStyle = preference.uiStyle,
-        userBubbleContainer = hyperBubbleBg,
-        onUserBubble = hyperBubbleFg,
-        capsuleContainer = if (resolved == null && preference.uiStyle == UiStyle.HYPER) baseTokens.composerContainer
-            else baseTokens.capsuleContainer,
-    )
     val preferenceRevision = state.revision
     LaunchedEffect(state.preference, preferenceRevision, state.loading, state.saving, choices.loading, available) {
         val key = state.preference.themeKey

@@ -18,6 +18,10 @@ import io.github.bytejuno.thetacore.mcp.McpConnection
 import io.github.bytejuno.thetacore.mcp.McpConnectionStore
 import io.github.bytejuno.thetacore.storage.AesGcmSecretCipher
 import io.github.bytejuno.thetacore.ui.theme.ThemeMode
+import io.github.bytejuno.thetacore.ui.theme.Accent
+import io.github.bytejuno.thetacore.ui.theme.BuiltInPalette
+import io.github.bytejuno.thetacore.ui.theme.DisplaySizes
+import io.github.bytejuno.thetacore.ui.theme.NightSurface
 import io.github.bytejuno.thetacore.ui.theme.ThemePreferenceStore
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
@@ -80,7 +84,10 @@ class AndroidBackupTest {
         val sourceCipher = cipher(); val targetCipher = cipher()
         val workspace = File(source.filesDir, "workspace").apply { mkdirs() }
         val targetWorkspace = File(target.filesDir, "workspace").apply { mkdirs() }
-        ThemePreferenceStore(source.noBackupFilesDir).setMode(ThemeMode.DARK)
+        val appearance = ThemePreferenceStore(source.noBackupFilesDir)
+        appearance.setMode(ThemeMode.DARK)
+        appearance.setSizes(DisplaySizes(95, 127))
+        appearance.setPalette(BuiltInPalette(Accent.TEAL, NightSurface.CHARCOAL))
         McpConnectionStore(source.noBackupFilesDir, sourceCipher).save(
             McpConnection("server", "Test server", "https://example.com/mcp", true, "NEVER-EXPORT-TOKEN"))
         write(source.noBackupFilesDir, "provider-credentials-v1/connections.bin", "NEVER-EXPORT-KEY")
@@ -124,7 +131,10 @@ class AndroidBackupTest {
         val engine = AndroidBackup.engine(target, targetCipher, targetWorkspace)
         engine.inspect(archive)
         engine.restore(archive, BackupSection.entries.toSet())
-        assertEquals(ThemeMode.DARK, ThemePreferenceStore(target.noBackupFilesDir).current().mode)
+        val restoredAppearance = ThemePreferenceStore(target.noBackupFilesDir).current()
+        assertEquals(ThemeMode.DARK, restoredAppearance.mode)
+        assertEquals(DisplaySizes(95, 127), restoredAppearance.sizes)
+        assertEquals(BuiltInPalette(Accent.TEAL, NightSurface.CHARCOAL), restoredAppearance.palette)
         val connection = McpConnectionStore(target.noBackupFilesDir, targetCipher).read().single()
         assertEquals("https://example.com/mcp", connection.url); assertFalse(connection.enabled); assertEquals("", connection.token)
         assertEquals("workspace", File(targetWorkspace, "notes/readme.txt").readText())
