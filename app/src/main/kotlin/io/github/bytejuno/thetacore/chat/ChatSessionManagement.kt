@@ -25,6 +25,7 @@ internal class ChatSessionManagement(
         val s = state.value
         id in s.activeSessionIds || (id == s.sessionId && (s.active || s.pending))
     },
+    private val onManualRename: (String) -> Unit = {},
 ) {
     private var query = ""
     private var selectedGroup: SessionGroupFilter = SessionGroupFilter.All
@@ -100,8 +101,18 @@ internal class ChatSessionManagement(
         ready()
         store().sessionMetadata.assignGroup(history.sessionId, group.groupId)
     }
-    fun rename(id: String, title: String?) = operation { ready(); store().sessionMetadata.rename(id,title); reload() }
+    fun rename(id: String, title: String?) = operation {
+        ready()
+        store().sessionMetadata.rename(id, title)
+        onManualRename(id)
+        reload()
+    }
     fun pin(id: String, pinned: Boolean) = operation { ready(); store().sessionMetadata.pin(id,pinned); reload() }
+    fun refreshTitle(id: String) {
+        if (query.isNotBlank()) return reload()
+        val updated = store().sessionPreview(id)
+        state.update { s -> s.copy(sessions = s.sessions.map { if (it.sessionId == id) updated else it }) }
+    }
     fun pinSessions(ids: Set<String>, pinned: Boolean) = operation {
         ready()
         store().sessionMetadata.pinSessions(ids, pinned)

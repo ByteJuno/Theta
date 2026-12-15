@@ -243,6 +243,15 @@ class SessionMetadataStore(private val database: AgentDatabase) {
         val value = normalizedSessionTitle(title)
         update(id, "custom_title") { if (value == null) bindNull(1) else bindText(1, value) }
     }
+    /** Called after an asynchronous suggestion. Keep user edits and newer history intact. */
+    fun applyFirstTitle(id: String, revision: Long, title: String): Boolean = database.access {
+        val value = requireNotNull(normalizedSessionTitle(title))
+        if (visibleRevision(id, SessionGroupFilter.All) != revision || metadata(id).customTitle != null) false
+        else {
+            rename(id, value)
+            true
+        }
+    }
     fun pin(id: String, pinned: Boolean) = update(id, "pinned") { bindLong(1, if (pinned) 1 else 0) }
     fun pinSessions(sessionIds: Set<String>, pinned: Boolean) = database.access {
         val ids = sessionIds.toList()

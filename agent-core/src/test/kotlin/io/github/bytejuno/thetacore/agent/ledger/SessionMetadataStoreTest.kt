@@ -310,6 +310,28 @@ class SessionMetadataStoreTest {
         }
     }
 
+    @Test fun firstTitleRequiresTheSameCommittedHistoryAndAnUnnamedChat() {
+        val path = file()
+        AgentDatabase.open(path, BundledSQLiteDriver()).use { db ->
+            val metadata = SessionMetadataStore(db)
+            SqliteRunHistory.create(db, "chat").use { history ->
+                history.append(0, listOf(message(Role.USER, textPart("First"))))
+                assertFalse(metadata.applyFirstTitle("chat", 0L, "Stale"))
+                assertFalse(metadata.applyFirstTitle("absent", 1L, "Missing"))
+                metadata.rename("chat", "Custom")
+                assertFalse(metadata.applyFirstTitle("chat", 1L, "Replace"))
+                assertEquals("Custom", db.sessionPreview("chat").customTitle)
+                metadata.rename("chat", null)
+                assertTrue(metadata.applyFirstTitle("chat", 1L, "First title"))
+                assertFalse(metadata.applyFirstTitle("chat", 1L, "Second title"))
+                assertEquals(1L, history.revision())
+            }
+        }
+        AgentDatabase.open(path, BundledSQLiteDriver()).use { db ->
+            assertEquals("First title", db.sessionPreview("chat").customTitle)
+        }
+    }
+
     @Test fun pinBatchChecksEveryMemberAndSurvivesReopening() {
         val path = file()
         val ids = setOf("one", "two")

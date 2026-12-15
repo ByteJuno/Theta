@@ -1,5 +1,23 @@
 # Eta-informed Theta refactoring
 
+## Conversation titles, 2026-12-16
+
+Eta 4.0.1 (437ffbd) exposes model selection and reasoning effort in
+ConversationTitleSettingsScreen. Theta offers these separately from chat and
+adds title length, reply excerpt control and an opt-in first-turn request.
+Only the original foreground text conversation may receive the suggestion.
+The title request contains up to 1200 question characters and optionally 800
+reply characters. No chat tools are registered. The existing memory sensitivity
+check skips flagged excerpts and generated titles. It is a heuristic.
+
+An unavailable model, invalid response or timeout leaves the first-question
+fallback in place. Switching chats keeps the job attached to its original
+session. Rename, deletion and a new turn cancel it. Configuration identity
+and a ledger revision check guard the final write. Old, delegated, scheduled,
+role and attachment-first sessions are excluded. The existing project editor
+now switches to file preview in the same sheet and keeps unsaved text through
+repeated imports and cancellations.
+
 ## Batch actions in the drawer, 2026-12-16
 
 The conversation pane in Eta 4.0.1 (437ffbd) provides batch move and delete.

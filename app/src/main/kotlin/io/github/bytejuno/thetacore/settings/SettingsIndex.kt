@@ -18,6 +18,8 @@ internal val hubSections = listOf(
             "记忆 偏好 memory memories"),
         SettingsEntry(R.string.subagents_title, SettingsDestination.SUBAGENTS, R.drawable.ic_session_groups,
             "子代理 子智能体 子任务 协作 并发 并行 分派 步数 推理 subagents delegation parallel concurrency reasoning steps"),
+        SettingsEntry(R.string.titles_page, SettingsDestination.CHAT_TITLES, R.drawable.ic_chat_edit,
+            "自动标题 会话标题 重命名 首轮 提问 摘要 auto title chat rename"),
     )),
     HubSection(R.string.hub_tools, listOf(
         SettingsEntry(R.string.gallery_title, SettingsDestination.GALLERY, R.drawable.ic_chat_gallery,

@@ -1,0 +1,103 @@
+package io.github.bytejuno.thetacore.settings
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.ThetaApplication
+import io.github.bytejuno.thetacore.provider.*
+import io.github.bytejuno.thetacore.subagent.reasoningResource
+import io.github.bytejuno.thetacore.subagent.subagentCatalog
+import io.github.bytejuno.thetacore.subagent.subagentLevels
+import io.github.bytejuno.thetacore.ui.theme.*
+import io.github.bytejuno.thetacore.uiStrings
+import kotlinx.coroutines.*
+
+@Composable
+internal fun WithChatCatalog(host: ThetaApplication, content: @Composable (ProviderCatalog?, Boolean, () -> Unit) -> Unit) {
+    val revision by host.providerSettings.revision.collectAsState()
+    val providers by host.plugins.modelProviders.providers.collectAsState()
+    val selected by host.plugins.modelProviders.selectedPluginModel.collectAsState()
+    var retry by remember { mutableIntStateOf(0) }
+    var models by remember { mutableStateOf<ProviderCatalog?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    LaunchedEffect(revision, providers, selected, retry) {
+        failed = false
+        models = null
+        try { models = withContext(Dispatchers.IO) { host.subagentCatalog() } }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { failed = true }
+    }
+    content(models, failed) { retry++ }
+}
+
+@Composable
+internal fun TaskModelCard(title: String, models: ProviderCatalog?, failed: Boolean, busy: Boolean,
+    pinned: ModelRef?, reasoning: String?, manage: () -> Unit, retry: () -> Unit, automatic: String? = null,
+    onModel: (ModelRef?, ProviderCatalog) -> Unit, onReasoning: (String?) -> Unit) {
+    val strings = uiStrings()
+    var picker by rememberSaveable { mutableStateOf(false) }
+    val enabled = !busy
+    val choices = remember(models) { models?.choices(ModelPurpose.CHAT, String()).orEmpty() }
+    val current = choices.firstOrNull { it.ref == (pinned ?: models?.bindings?.activeChatModelRef) }
+    val levels = remember(models, pinned) { models?.subagentLevels(pinned).orEmpty() }
+    val modelSummary = when {
+        current == null && pinned != null -> strings.get(R.string.subagents_missing, pinned.modelId)
+        current == null -> strings.get(R.string.subagents_empty)
+        pinned == null -> strings.get(R.string.subagents_following, current.label)
+        else -> strings.get(R.string.subagents_selected, current.provider, current.label)
+    }
+    SettingsSectionTitle(strings.get(R.string.subagents_models))
+    when {
+        failed -> SettingsEmptyStateCard(R.drawable.ic_settings_models, strings.get(R.string.subagents_load_failed),
+            strings.get(R.string.subagents_follow), strings.get(R.string.subagents_retry), onAction = retry)
+        models == null -> ThetaLinearProgress(Modifier.fillMaxWidth())
+        else -> SettingsCard {
+            SettingsLink(title, modelSummary, enabled = enabled) { picker = true }
+            if (current == null) {
+                SettingsCardDivider()
+                SettingsLink(strings.get(R.string.chat_profile_manage), null, enabled = enabled, onClick = manage)
+            }
+            if (levels.isNotEmpty()) {
+                SettingsCardDivider()
+                val options = listOfNotNull(automatic) + listOf(null) + levels
+                SettingsOptions(strings.get(R.string.subagents_reasoning), options,
+                    if (reasoning in options) reasoning else automatic, enabled, { level ->
+                        if (level != null && level == automatic) strings.get(R.string.titles_automatic)
+                        else reasoningResource(level)?.let { strings.get(it) } ?: level.orEmpty()
+                    }, onReasoning)
+            }
+        }
+    }
+    if (picker && models != null) {
+        ProviderModelSheet(catalog = models.copy(bindings = models.bindings.copy(activeChatModelRef = pinned)),
+            purpose = ModelPurpose.CHAT, enabled = enabled, busy = busy, error = null, close = { picker = false },
+            select = { picker = false; onModel(it, models) }, manage = { picker = false; manage() },
+            groupByProvider = true, header = {
+                Text(title, style = MaterialTheme.typography.titleLarge)
+                SettingsRadioRow(strings.get(R.string.subagents_follow), pinned == null, enabled,
+                    subtitle = models.availableChatModel()?.label) {
+                    picker = false
+                    onModel(null, models)
+                }
+            })
+    }
+}
+
+@Composable
+internal fun <T> SettingsOptions(title: String, choices: List<T>, selected: T, enabled: Boolean,
+    label: @Composable (T) -> String, select: (T) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            choices.forEach { choice ->
+                ThetaFilterChip(choice == selected, { select(choice) }, label(choice), enabled = enabled)
+            }
+        }
+    }
+}

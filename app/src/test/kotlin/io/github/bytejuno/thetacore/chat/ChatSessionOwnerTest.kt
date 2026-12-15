@@ -23,6 +23,134 @@ import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
 
 class ChatSessionOwnerTest {
+    @Test fun firstTitleUsesTheAdmittedModelAndDoesNotFollowNavigation() = runBlocking {
+        val root = Files.createTempDirectory("first-title").toFile()
+        val started = CompletableDeferred<Pair<TitleSeed, String>>()
+        val release = CompletableDeferred<Unit>()
+        val requests = AtomicInteger()
+        val titles = ChatTitles(TitlePreferences(enabled = true), {}) { seed, reply ->
+            requests.incrementAndGet()
+            started.complete(seed to reply)
+            release.await()
+            "“山城周末”"
+        }
+        val model = OpenAiRunSnapshot(OpenAiProviderSettings("test", "https://example.invalid/v1", "model"), ApiKeyCredentials("test-key"))
+        val f = fixture(root, AtomicInteger(), provider(false), snapshot = { model }, titles = titles)
+        try {
+            f.owner.open().join()
+            val first = requireNotNull(f.owner.state.value.sessionId)
+            f.owner.send("Weekend in Chongqing").join()
+            await("title request") { started.isCompleted }
+            val (seed, answer) = started.await()
+            assertSame(model, seed.chatModel)
+            assertEquals("Weekend in Chongqing", seed.question)
+            assertEquals("", answer)
+            f.owner.newSession().join()
+            val second = requireNotNull(f.owner.state.value.sessionId)
+            assertNotEquals(first, second)
+            release.complete(Unit)
+            await("title in the original row") { f.owner.state.value.sessions.any { it.sessionId == first && it.customTitle == "山城周末" } }
+            assertNull(f.store.sessionPreview(second).customTitle)
+            assertEquals(second, f.owner.state.value.sessionId)
+            f.owner.select(first).join()
+            f.owner.sessions.rename(first, null).join()
+            f.owner.send("What about Sunday?").join()
+            await { !f.owner.state.value.active }
+            assertNull(f.store.sessionPreview(first).customTitle)
+            assertEquals(1, requests.get())
+            assertTrue(f.failures.toString(), f.failures.isEmpty())
+        } finally { release.complete(Unit); f.close(); root.deleteRecursively() }
+    }
+
+    @Test fun slowTitlesAreCancelledByRenameDeleteAnotherTurnOrDisablingTheFeature() = runBlocking {
+        val root = Files.createTempDirectory("cancel-title").toFile()
+        val started = AtomicInteger()
+        val stopped = AtomicInteger()
+        val titles = ChatTitles(TitlePreferences(enabled = true, includeReply = true), {}) { _, answer ->
+            check(answer == "hello world")
+            started.incrementAndGet()
+            try { awaitCancellation() } finally { stopped.incrementAndGet() }
+        }
+        val f = fixture(root, AtomicInteger(), provider(false), titles = titles)
+        try {
+            f.owner.open().join()
+            repeat(4) { index ->
+                f.owner.newSession().join()
+                val id = requireNotNull(f.owner.state.value.sessionId)
+                f.owner.send("Question " + index).join()
+                await("title started " + index) { started.get() == index + 1 }
+                when (index) {
+                    0 -> f.owner.sessions.rename(id, "Manual").join()
+                    1 -> f.owner.deleteSession(id).join()
+                    2 -> f.owner.send("Next question").join()
+                    else -> titles.save(TitlePreferences())
+                }
+                await("title cancelled " + index) { stopped.get() == index + 1 && !f.owner.state.value.active }
+                when (index) {
+                    0 -> assertEquals("Manual", f.store.sessionPreview(id).customTitle)
+                    1 -> assertFalse(id in f.store.sessionIds())
+                    else -> assertNull(f.store.sessionPreview(id).customTitle)
+                }
+            }
+            f.owner.newSession().join()
+            f.owner.send("Disabled").join()
+            await { !f.owner.state.value.active }
+            assertEquals(4, started.get())
+            assertTrue(f.failures.toString(), f.failures.isEmpty())
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
+    @Test fun titleModelDoesNotReceiveFirstTurnsWithFilesImagesOrExistingNames() = runBlocking {
+        val root = Files.createTempDirectory("private-title").toFile()
+        val requests = AtomicInteger()
+        val titles = ChatTitles(TitlePreferences(enabled = true, includeReply = true), {}) { _, _ ->
+            requests.incrementAndGet()
+            "Unexpected"
+        }
+        val f = fixture(root, AtomicInteger(), visionProvider(), userImageValidator = ::acceptTestImage, titles = titles)
+        try {
+            f.owner.open().join()
+            repeat(4) { index ->
+                f.owner.newSession().join()
+                val id = requireNotNull(f.owner.state.value.sessionId)
+                when (index) {
+                    0 -> f.owner.send("look", listOf(PendingUserImage("img", "image/png", byteArrayOf(1, 2, 3)))).join()
+                    1 -> f.owner.send("read", documents = listOf(ComposerDocument("doc", "read.txt", "text/plain", 5, "hello"))).join()
+                    2 -> {
+                        f.owner.sessions.rename(id, "Manual").join()
+                        f.owner.send("Question").join()
+                    }
+                    else -> f.owner.send("First eligible question").join()
+                }
+                await { !f.owner.state.value.active }
+                assertEquals(2, f.owner.state.value.messages.size)
+                if (index < 3) assertEquals(if (index == 2) "Manual" else null, f.store.sessionPreview(id).customTitle)
+                else await { f.store.sessionPreview(id).customTitle == "Unexpected" }
+            }
+            assertEquals(1, requests.get())
+            assertTrue(f.failures.toString(), f.failures.isEmpty())
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
+    @Test fun failedTitleLeavesChatUsableAndNeverRetriesOnNextTurn() = runBlocking {
+        val root = Files.createTempDirectory("failed-title").toFile()
+        val requests = AtomicInteger()
+        val titles = ChatTitles(TitlePreferences(enabled = true), {}) { _, _ -> requests.incrementAndGet(); error("unavailable") }
+        val f = fixture(root, AtomicInteger(), provider(false), titles = titles)
+        try {
+            f.owner.open().join()
+            val id = requireNotNull(f.owner.state.value.sessionId)
+            f.owner.send("Keep original").join()
+            await { requests.get() == 1 && !f.owner.state.value.active }
+            f.owner.send("Next").join()
+            await { !f.owner.state.value.active }
+            assertEquals(1, requests.get())
+            assertNull(f.owner.state.value.error)
+            assertNull(f.store.sessionPreview(id).customTitle)
+            assertEquals(4, f.owner.state.value.messages.size)
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
     @Test fun timelineClockWorksWithoutAndroidRuntime() {
         val start = timelineNowMillis()
         assertTrue(timelineNowMillis() >= start)
@@ -2459,11 +2587,12 @@ class ChatSessionOwnerTest {
         projectDirectories: ProjectDirectories = ProjectDirectories(),
         personalContext: suspend () -> ChatPromptSnapshot = { ChatPromptSnapshot() },
         extracted: (suspend (String, List<Message>) -> Unit)? = null,
+        titles: ChatTitles? = null,
         fault: (SqliteWriteStage) -> Unit = {}): Fixture {
         val store = AndroidAgentStore.open(root, BundledSQLiteDriver(), fault)
         val host = HostToolBridgeRoot(budget, hostTool).initialize(imageTool = imageTool, policy = policy, webTools = webTools) { store }
         return Fixture(store, budget, host, provider, ImageAttachments(store.privateImages), presence, snapshot,
-            userImageValidator, attendedStepBudget, projectDirectories, personalContext, extracted)
+            userImageValidator, attendedStepBudget, projectDirectories, personalContext, extracted, titles)
     }
     private inner class Fixture(val store: AndroidAgentStore, val budget: PluginExecutionBudget,
         val host: HostToolExecutionService, provider: ModelProvider, images: ImageAttachments,
@@ -2473,14 +2602,14 @@ class ChatSessionOwnerTest {
         attendedStepBudget: Int = DEFAULT_ATTENDED_STEP_BUDGET,
         projectDirectories: ProjectDirectories = ProjectDirectories(),
         personalContext: suspend () -> ChatPromptSnapshot = { ChatPromptSnapshot() },
-        extracted: (suspend (String, List<Message>) -> Unit)? = null) {
+        extracted: (suspend (String, List<Message>) -> Unit)? = null, titles: ChatTitles? = null) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val failures = mutableListOf<Throwable>()
         val owner = ChatSessionOwner(scope, { host }, snapshot,
             { synchronized(failures) { failures += it } }, { ModelTarget("test", provider, Credentials { "test-key" }) },
             imageAttachments = images, presence = presence, userImageValidator = userImageValidator,
             attendedStepBudget = attendedStepBudget, projectDirectories = projectDirectories,
-            promptSnapshot = personalContext, onAssistantTurnCompleted = extracted)
+            promptSnapshot = personalContext, onAssistantTurnCompleted = extracted, chatTitles = titles)
         suspend fun close() {
             owner.stop().join()
             await { !owner.state.value.active }

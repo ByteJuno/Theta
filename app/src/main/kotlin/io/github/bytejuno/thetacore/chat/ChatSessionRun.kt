@@ -20,6 +20,7 @@ internal class ChatSessionRun(
     val character: io.github.bytejuno.thetacore.agent.ledger.CharacterChat? = null,
 ) {
     var job: Job? = null
+    var titleSeed: TitleSeed? = null
     var timelineTiming = TimelineTiming(runId, timelineNowMillis())
     val stream = ChatRunStream()
     val turnStartedAtMs: Long = timelineNowMillis()

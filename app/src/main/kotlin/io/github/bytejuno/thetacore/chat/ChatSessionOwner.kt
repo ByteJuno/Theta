@@ -65,6 +65,7 @@ internal class ChatSessionOwner(
     private val onAssistantTurnCompleted: (suspend (String, List<Message>) -> Unit)? = null,
     private val projectDirectories: ProjectDirectories = ProjectDirectories(),
     private val subagentsEnabled: () -> Boolean = { true },
+    private val chatTitles: ChatTitles? = null,
 ) {
     init { require(attendedStepBudget == null || attendedStepBudget >= 0) }
 
@@ -112,6 +113,11 @@ internal class ChatSessionOwner(
         }
     }
     private val activeRuns = linkedMapOf<String, ChatSessionRun>()
+    private val titleJobs = mutableMapOf<String, Job>()
+    private fun cancelTitle(id: String) {
+        activeRuns[id]?.titleSeed = null
+        titleJobs.remove(id)?.cancel()
+    }
     private val activePreviews = java.util.concurrent.ConcurrentHashMap<String, ChatSessionRun>()
     private val sessionMetaLock = Any()
     private val sessionFailureDetails = hashMapOf<String, ChatFailureDetail>()
@@ -141,6 +147,7 @@ internal class ChatSessionOwner(
         { history },
         { id -> tools?.ledger?.get(id)?.let { "${it.state.name} / ${it.result?.effect?.name ?: "NONE"}" } },
         { sid -> sid in activeRuns || (sid == history?.sessionId && mutable.value.pending) },
+        onManualRename = ::cancelTitle,
     )
     internal val scheduledRuns = ChatScheduledRuns(
         gate,
@@ -462,6 +469,7 @@ internal class ChatSessionOwner(
                 sessionFailureDetails.remove(id)
                 sessionUsageStats.remove(id)
             }
+            cancelTitle(id)
             controls.deleted(id)
             onSessionDeleted(id)
         }
@@ -923,8 +931,15 @@ internal class ChatSessionOwner(
             mediaPart(ProtocolMediaKind.IMAGE, blobRef(blobId, valid.mimeType, valid.bytes.size.toLong()))
         }
         // Attachment metadata is model input, but must not submit an empty composer's text identity.
+        val titleConfig = chatTitles?.preferences?.value?.takeIf {
+            it.enabled && documents.isEmpty() && images.isEmpty() && text.isNotBlank() && disk.revision() == 0L
+        }
         startAccepted(disk, snapshot, disk.appendUserInput(documentMessage(text, documents, store.documentBlobs, disk.sessionId),
             mediaParts, draft, hasTypedText = text.isNotBlank()), draft)
+        val run = activeRuns[disk.sessionId]
+        if (titleConfig != null && run != null && run.character == null && run.scheduled == null) {
+            run.titleSeed = TitleSeed(titleConfig, snapshot, text)
+        }
         return true
     }
 
@@ -1164,6 +1179,7 @@ internal class ChatSessionOwner(
         } else project?.workingDirectory.orEmpty()
         val run = ChatSessionRun(disk.sessionId, disk, running.runId, executionId, scheduled,
             project.guidance(), directory, if (pending == null) characters().forSession(disk.sessionId) else null)
+        cancelTitle(disk.sessionId)
         activeRuns[disk.sessionId] = run
         activePreviews[disk.sessionId] = run
         io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime.bindExecution(running.runId, executionId)
@@ -1305,14 +1321,17 @@ internal class ChatSessionOwner(
                 error = if (isDisplayed) mutable.value.error ?: runError else runError,
                 failureDetail = failureDetail, usageStats = usageStats,
                 activeSessionIds = activeIds, activeExecutionIds = executionIds, timelineTiming = run.timelineTiming)
+            val completed = !identity.unattended && run.scheduled == null && notice == R.string.chat_complete &&
+                finalSnapshot.error == null && !finalSnapshot.pending && finalSnapshot.result?.state == RunState.COMPLETED
+            if (completed && run.titleSeed != null) {
+                try { suggestTitle(run, finalSnapshot) }
+                catch (error: Exception) { recordDiagnostic(error) }
+            }
             // Publish idle before completing SDK/scheduled/entry listeners; clients may
             // immediately send their next turn after observing terminal completion.
             mutable.update {
                 if (isDisplayed && it.sessionId == run.sessionId) it.copy(active = false, draft = "", notice = notice, executionId = null,
-                    completedSpeechExecution = run.executionId.takeIf { _ ->
-                        !identity.unattended && run.scheduled == null && notice == R.string.chat_complete &&
-                            finalSnapshot.error == null && !finalSnapshot.pending && finalSnapshot.result?.state == RunState.COMPLETED
-                    },
+                    completedSpeechExecution = run.executionId.takeIf { completed },
                     error = finalSnapshot.error, failureDetail = failureDetail, usageStats = usageStats,
                     activeSessionIds = activeIds, activeExecutionIds = executionIds,
                     timelineTiming = run.timelineTiming)
@@ -1337,6 +1356,36 @@ internal class ChatSessionOwner(
                 try { run.history.close() } catch (error: Exception) { recordDiagnostic(error) }
             }
         }
+    }
+
+    private fun suggestTitle(run: ChatSessionRun, result: ChatState) {
+        val titles = chatTitles ?: return
+        val seed = run.titleSeed ?: return
+        val id = run.sessionId
+        val store = tools?.sessionStore ?: return
+        if (titles.preferences.value !== seed.config || store.sessionPreview(id).customTitle != null ||
+            !store.sessionMetadata.isVisibleChat(id)) return
+        val last = result.messages.lastOrNull() ?: return
+        if (last.role != Role.ASSISTANT || last.parts.any { it is ContentPart.ToolCall }) return
+        val reply = last.parts.filterIsInstance<ContentPart.Text>().joinToString("\n") { it.text }
+        if (reply.isBlank()) return
+        val revision = run.history.revision()
+        // No live history handle crosses the network call.
+        val job = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
+            val current = coroutineContext.job
+            try {
+                titles.suggest(seed, reply) { title ->
+                    gate.withLock {
+                        if (current.isActive && titleJobs[id] === current && titles.preferences.value === seed.config &&
+                            store.sessionMetadata.applyFirstTitle(id, revision, title)) sessions.refreshTitle(id)
+                    }
+                }
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (_: Exception) { /* The first question remains the fallback. */ }
+            finally { withContext(NonCancellable) { gate.withLock { titleJobs.remove(id, current) } } }
+        }
+        titleJobs[id] = job
+        job.start()
     }
 
     private suspend fun executeChat(run: ChatSessionRun, snapshot: OpenAiRunSnapshot?, pending: PendingHistoryStep?, identity: RunIdentity?,

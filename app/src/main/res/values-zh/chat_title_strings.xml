@@ -1,0 +1,15 @@
+<resources>
+    <string name="titles_page">会话标题</string>
+    <string name="titles_enabled">自动生成标题</string>
+    <string name="titles_hint">新会话首次收到回复后，额外调用一次模型为对话命名。</string>
+    <string name="titles_model">标题模型</string>
+    <string name="titles_automatic">自动（尽量少推理）</string>
+    <string name="titles_content">标题内容</string>
+    <string name="titles_reply">包含首条回复</string>
+    <string name="titles_reply_hint">开启后，标题模型也会收到首条回复的正文摘录。</string>
+    <string name="titles_length">标题长度上限</string>
+    <string name="titles_count">%1$d 字</string>
+    <string name="titles_summary">%1$s · 最多 %2$d 字</string>
+    <string name="titles_note">默认只发送首条提问的文字摘录。首轮有附件、摘录疑似含有敏感信息、角色对话或定时任务时跳过。生成失败时保留原来的标题。</string>
+    <string name="titles_manual">手动命名的会话将保留原名。</string>
+</resources>
