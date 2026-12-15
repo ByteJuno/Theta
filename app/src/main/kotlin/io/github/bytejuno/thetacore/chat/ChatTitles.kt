@@ -59,7 +59,17 @@ internal fun cleanChatTitle(raw: String, limit: Int): String? {
             it.isISOControl() || it == '\u2028' || it == '\u2029' || it == '<' || it == '>'
         } ||
         text.startsWith('#') || text.contains("~~~") || text.contains("\u0060\u0060\u0060")) return null
-    return runCatching { normalizedSessionTitle(text.titleExcerpt(limit)) }.getOrNull()
+    val shortened = text.titleExcerpt(limit)
+    val cut = shortened.length
+    val boundary = if (cut in 1 until text.length) {
+        // Avoid splitting a word or leaving a combining mark outside the visible title.
+        val words = java.text.BreakIterator.getWordInstance(java.util.Locale.ROOT).apply { setText(text) }
+        val wordStart = if (words.isBoundary(cut)) cut else words.preceding(cut)
+        val candidate = if (wordStart > 0 && text[wordStart - 1].isWhitespace()) wordStart else cut
+        val characters = java.text.BreakIterator.getCharacterInstance(java.util.Locale.ROOT).apply { setText(text) }
+        if (characters.isBoundary(candidate)) candidate else characters.preceding(candidate).coerceAtLeast(0)
+    } else cut
+    return runCatching { normalizedSessionTitle(text.take(boundary).trimEnd()) }.getOrNull()
 }
 
 internal fun titleRequest(seed: TitleSeed, reply: String, model: OpenAiRunSnapshot): ChatRequest {

@@ -18,6 +18,11 @@ role and attachment-first sessions are excluded. The existing project editor
 now switches to file preview in the same sheet and keeps unsaved text through
 repeated imports and cancellations.
 
+When a generated title exceeds its limit, prefer a complete word before
+a space-delimited cut. Use character boundaries for unspaced text and long
+words. An Android 13 test with the 12-character limit kept “Lakeside”
+from “Lakeside Walk” through a cold restart and left older titles intact.
+
 ## Batch actions in the drawer, 2026-12-16
 
 The conversation pane in Eta 4.0.1 (437ffbd) provides batch move and delete.

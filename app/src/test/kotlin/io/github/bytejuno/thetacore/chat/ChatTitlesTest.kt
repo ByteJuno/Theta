@@ -57,6 +57,15 @@ class ChatTitlesTest {
         assertEquals(1, requests)
     }
 
+    @Test fun shortenedTitlePrefersAWordBoundaryAndKeepsUnspacedLanguagesAndWholeCharacters() {
+        assertEquals("Lakeside", cleanChatTitle("Lakeside Walk", 12))
+        assertEquals("Lakeside Sun", cleanChatTitle("Lakeside Sun Walk", 12))
+        assertEquals("沿湖散步", cleanChatTitle("沿湖散步路线", 4))
+        assertEquals("长江🌿", cleanChatTitle("长江🌿漫步", 3))
+        assertEquals("Caf", cleanChatTitle("Cafe\u0301☀", 4))
+        assertEquals("abcdefgh", cleanChatTitle("abcdefghijkl", 8))
+    }
+
     @Test fun quickDisableAndReenableNeverRestoresAnOldRequest() = runBlocking {
         val initial = TitlePreferences(enabled = true)
         val started = CompletableDeferred<Unit>()
