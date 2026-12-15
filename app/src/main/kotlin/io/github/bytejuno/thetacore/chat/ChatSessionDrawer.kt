@@ -89,6 +89,8 @@ internal fun ColumnScope.ChatSessionDrawer(
     var query by rememberSaveable { mutableStateOf(String()) }
     var searching by remember(open) { mutableStateOf(false) }
     val searchActive = searching || query.isNotEmpty()
+    var messages by rememberSaveable { mutableStateOf(false) }
+    val messageSearch = searchActive && messages && actions.searchConversations != null && actions.openConversationMatch != null
     var externalStates by remember { mutableStateOf<Map<ExternalGroupKey, ExternalGroupState>>(emptyMap()) }
     var externalRefreshSeq by remember { mutableIntStateOf(0) }
     val enabled = !state.loading && !snapshot.models.saving && !snapshot.persona.busy && !snapshot.draft.importing
@@ -108,7 +110,8 @@ internal fun ColumnScope.ChatSessionDrawer(
         if (selectedRows.size != selectedIds.size) cancelSelection()
     }
     BackHandler(open && selecting && !moving) { cancelSelection() }
-    LaunchedEffect(open, query) { if (open) actions.searchSessions(query) }
+    val titleQuery = if (messageSearch) String() else query
+    LaunchedEffect(open, titleQuery) { if (open) actions.searchSessions(titleQuery) }
     LaunchedEffect(open, snapshot.externalSessionGroups, externalRefreshSeq) {
         if (!open || snapshot.externalSessionGroups.isEmpty()) return@LaunchedEffect
         snapshot.externalSessionGroups.forEach { group ->
@@ -150,6 +153,7 @@ internal fun ColumnScope.ChatSessionDrawer(
         }
         DrawerSearch(
             query = query,
+            messages = messageSearch,
             open = open,
             editing = searching,
             onEditingChange = { searching = it },
@@ -157,9 +161,16 @@ internal fun ColumnScope.ChatSessionDrawer(
             onCancel = {
                 query = String()
                 searching = false
+                messages = false
                 focus.clearFocus()
             },
         )
+        if (searchActive && actions.searchConversations != null && actions.openConversationMatch != null) {
+            io.github.bytejuno.thetacore.ui.theme.ThetaSegmentedTabs(
+                listOf(strings.get(R.string.chat_drawer_match_sessions), strings.get(R.string.chat_drawer_match_messages)),
+                selectedIndex = if (messages) 1 else 0, onSelect = { messages = it == 1 },
+                compact = true, contentPadding = PaddingValues(0.dp))
+        }
         // Searching keeps the group filter. Keep the scope and the way back to All visible.
         SessionGroupFilters(state, enabled, actions.selectGroup)
         if (!searchActive && !enabled) Text(
@@ -167,6 +178,16 @@ internal fun ColumnScope.ChatSessionDrawer(
             style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 4.dp),
         )
+    }
+    if (messageSearch && !selecting) {
+        val needle = query.trim()
+        if (open) key(state.selectedGroup, needle) {
+            DrawerMatches(state.selectedGroup, needle, enabled, requireNotNull(actions.searchConversations)) { hit ->
+                focus.clearFocus()
+                closeDrawer { actions.openConversationMatch.invoke(state.selectedGroup, needle, hit) }
+            }
+        }
+        return
     }
     val runningIds = remember(state.activeSessionIds, state.sessionId, state.active) {
         val selected = state.sessionId
@@ -505,6 +526,7 @@ private fun DrawerGroupHeader(label: String, collapsed: Boolean, toggle: () -> U
 @Composable
 private fun DrawerSearch(
     query: String,
+    messages: Boolean,
     open: Boolean,
     editing: Boolean,
     onEditingChange: (Boolean) -> Unit,
@@ -512,7 +534,7 @@ private fun DrawerSearch(
     onCancel: () -> Unit,
 ) {
     val strings = uiStrings()
-    val label = strings.get(R.string.chat_search_sessions)
+    val label = strings.get(if (messages) R.string.chat_drawer_match_hint else R.string.chat_search_sessions)
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
     val fieldColor = if (tokens.hyper) tokens.composerContainer else colors.surfaceContainerHigh
@@ -526,7 +548,8 @@ private fun DrawerSearch(
             val field: @Composable () -> Unit = {
                 Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+                    if (query.isEmpty()) Icon(painterResource(R.drawable.ic_chat_search), null,
+                        Modifier.size(18.dp), tint = colors.onSurfaceVariant)
                     BasicTextField(
                         value = query, onValueChange = onChange, singleLine = true,
                         modifier = Modifier.weight(1f).focusRequester(requester),

@@ -48,6 +48,88 @@ class ConversationSearchTest {
 
     @Test fun fullHistoryResultAccountsForGreetingAndReturnsToLiveTail() = exercise(UiStyle.HYPER)
 
+    @Test fun drawerMessagesCarryQueryToAnotherChatAndKeepScopeWhenSwitchingTabs() = drawer(UiStyle.HYPER)
+
+    @Test @Config(qualifiers = "en-w320dp-h640dp-mdpi")
+    fun smallDrawerAtLargeFontKeepsMessageNavigationReachable() = drawer(UiStyle.MATERIAL3)
+
+    private fun drawer(style: UiStyle) {
+        val hyper = style == UiStyle.HYPER
+        val folder = Files.createTempDirectory("drawer-matches").toFile()
+        val store = AndroidAgentStore.open(folder, BundledSQLiteDriver())
+        val disk = store.createHistory("trip")
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            runBlocking { themePreferenceStore(activity).setUiStyle(style) }
+            val group = store.sessionMetadata.createGroup(if (hyper) "杭州出行" else "Travel", "trip")
+            val scope = SessionGroupFilter.Group(group.id)
+            val needle = if (hyper) "日落" else "sunset"
+            val answer = if (hyper) "在长桥公园看日落，天黑后沿湖散步。" else "Watch the sunset by the lake."
+            val question = if (hyper) "西湖边哪里适合拍照？" else "Plan a walk"
+            disk.append(0, listOf(message(Role.USER, textPart(question)), message(Role.ASSISTANT, textPart(answer))))
+            val found = disk.searchMessages(needle).items.single()
+            val match = ConversationMatch(store.sessionPreview("trip"), 1, found)
+            val chat = ChatState(loading = false, sessionId = "home", groups = listOf(group), selectedGroup = scope)
+            var live by mutableStateOf(ChatUiSnapshot(chat, ModelSelectionState(), ChatApprovalSettings(),
+                ChatPersonaState(busy = false), "", ChatDraftSnapshot("未发送", emptyList(), null), 0))
+            var cancelled = false
+            var consumed = 0
+            val actions = ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
+                { _, _, _ -> }, { _, _, _ -> }, { _, _, _, _ -> }, { _, _, _ -> }, { _, _ -> null }, { _, _ -> null },
+                searchConversations = { filter, query -> kotlinx.coroutines.flow.flow {
+                    assertEquals(scope, filter)
+                    if (query == "慢") try { awaitCancellation() } finally { cancelled = true }
+                    emit(ConversationResults(if (query == needle) listOf(match) else emptyList(), 1, true))
+                } },
+                openConversationMatch = { filter, query, hit ->
+                    assertEquals(scope, filter)
+                    assertSame(found, hit)
+                    val next = chat.copy(sessionId = "trip", historyRevision = hit.revision, messages = disk.recent().messages)
+                    live = live.copy(chat = next, conversationJump = ConversationJump(hit, next.copy(showingOlder = true), query))
+                },
+                consumeConversationJump = { consumed++; live = live.copy(conversationJump = null) },
+                searchHistory = { _, _, query -> disk.searchMessages(query) }, readMatch = { live.chat })
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                CompositionLocalProvider(LocalDensity provides Density(1f, if (hyper) 1f else 1.4f)) {
+                    ThetaTheme(systemDark = hyper) { DefaultChatSurface(live, actions) }
+                }
+            } })
+            fun settle() { rule.mainClock.advanceTimeBy(840); rule.waitForIdle() }
+            fun text(id: Int) = rule.onNodeWithText(activity.getString(id))
+            fun query(value: String) { rule.onNode(hasSetTextAction() and isFocused()).performTextReplacement(value); settle() }
+            settle()
+            rule.onNodeWithContentDescription(activity.getString(R.string.chat_open_drawer)).performClick()
+            settle()
+            text(R.string.chat_search_sessions).performClick()
+            text(R.string.chat_drawer_match_messages).performClick()
+            query("慢")
+            query("无结果")
+            assertTrue(cancelled)
+            text(R.string.chat_nav_no_matches).assertIsDisplayed()
+            query(needle)
+            rule.onNodeWithText(answer).assertIsDisplayed()
+            text(R.string.chat_drawer_match_sessions).performClick()
+            rule.onNodeWithText(answer).assertDoesNotExist()
+            text(R.string.chat_drawer_match_messages).performClick()
+            settle()
+            rule.onNodeWithText(group.name).assertIsDisplayed()
+            rule.onNodeWithText(question).assertIsDisplayed()
+            rule.onNodeWithContentDescription(activity.getString(R.string.chat_drawer_new_chat)).assertIsDisplayed()
+            capture(if (hyper) "drawer-zh" else "drawer-en-large")
+            rule.onNodeWithText(answer).performClick()
+            settle()
+            assertEquals(1, consumed)
+            rule.onNodeWithText(answer).assertIsDisplayed()
+            text(R.string.chat_nav_outline).performClick()
+            settle()
+            rule.onNode(hasText(needle) and hasAnyAncestor(isDialog()) and hasSetTextAction()).assertIsDisplayed()
+        } finally {
+            controller.pause().stop().destroy()
+            disk.close(); store.close(); folder.deleteRecursively()
+        }
+    }
+
     @Test @Config(qualifiers = "en-w320dp-h640dp-mdpi")
     fun largeTextMaterialSearchRetainsQueryAndDropsOldResults() = exercise(UiStyle.MATERIAL3)
 

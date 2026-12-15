@@ -130,6 +130,19 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
 
     var initialScrollDone by remember(state.sessionId) { mutableStateOf(false) }
     val tail = remember(state.sessionId) { ChatTailAnchor() }
+    LaunchedEffect(live.conversationJump, pageActive, current.sessionId, current.loading) {
+        val jump = live.conversationJump ?: return@LaunchedEffect
+        if (!pageActive || current.loading) return@LaunchedEffect
+        if (jump.hit.sessionId == current.sessionId && jump.hit.revision == current.historyRevision) {
+            tail.following = false
+            qaOnly = false
+            window = jump.page
+            query = jump.query
+            target = jump.hit.absoluteIndex
+            showOutline = false
+        }
+        actions.consumeConversationJump(jump)
+    }
     fun returnToLatest() {
         target = null
         highlightedAbsoluteIndex = null

@@ -35,11 +35,14 @@ data class HistoryRecovery(val recovered: Boolean, val requiresDecision: Boolean
  * lock, so other sessions and ledger writes can progress. All share the uncertainty barrier.
  */
 @OptIn(ExperimentalSerializationApi::class)
-open class SqliteRunHistory internal constructor(
+open class SqliteRunHistory private constructor(
     private val database: AgentDatabase,
     val sessionId: String,
     private val fault: (HistoryWritePoint) -> Unit,
+    private val searchOnly: Boolean,
 ) : RunHistory, AutoCloseable {
+    internal constructor(database: AgentDatabase, sessionId: String, fault: (HistoryWritePoint) -> Unit) :
+        this(database, sessionId, fault, false)
     private val db = database.connection
     private var closed = false
     private var poisoned = false
@@ -57,8 +60,10 @@ open class SqliteRunHistory internal constructor(
         require(head.version == 1 && head.sessionId == sessionId && head.revision >= 0 && head.messageCount >= 0)
         require(head.revision == databaseRevision())
         if (head.revision == 0L) require(head.messageCount == 0L && head.hash == EMPTY_HASH)
-        else if (runtimeBatchBytes(head.revision) <= MAX_RUNTIME_BATCH_BYTES) batch(cursor())
-        else verifyEncodedHead()
+        else if (!searchOnly) {
+            if (runtimeBatchBytes(head.revision) <= MAX_RUNTIME_BATCH_BYTES) batch(cursor())
+            else verifyEncodedHead()
+        }
     }
     private fun databaseRevision(): Long = database.access { db.prepare("SELECT ${integerColumn("revision")} FROM sessions WHERE session_id=?").use {
         it.bindText(1, sessionId); require(it.step()); it.getLong(0)
@@ -69,21 +74,21 @@ open class SqliteRunHistory internal constructor(
         }
     }
     // Both the session binding and the database writer lock are held before cleanup.
-    private val summaryWorkspace = database.access { SummaryWorkspace(database.summaryDirectory(sessionId)) }
+    private val summaryWorkspace = if (searchOnly) null else database.access { SummaryWorkspace(database.summaryDirectory(sessionId)) }
     private var summarySpools = 0
 
     @Synchronized internal fun createSummarySpool(): SummarySpool {
         ready()
         database.retainOwner(sessionId)
         try {
-            val path = summaryWorkspace.create()
+            val path = checkNotNull(summaryWorkspace).create()
             summarySpools++
             return SummarySpool(path) { releaseSummarySpool(path) }
         } catch (error: Throwable) { database.releaseOwner(sessionId); throw error }
     }
 
     @Synchronized private fun releaseSummarySpool(path: Path) {
-        try { summaryWorkspace.delete(path) }
+        try { checkNotNull(summaryWorkspace).delete(path) }
         finally { summarySpools--; database.releaseOwner(sessionId) }
     }
 
@@ -1012,10 +1017,19 @@ open class SqliteRunHistory internal constructor(
             check(!runActive && summarySpools == 0) { "Cannot close history with an active run or summary spool" }
             verifiedChainHead = null
             verifiedDigests.clear()
-            closed = true; database.releaseSession(sessionId)
+            closed = true
+            if (!searchOnly) database.releaseSession(sessionId)
         }
     }
     companion object {
+        /** Snapshot only the head under the database monitor. This reader never binds a writer,
+         * touches scratch or escapes this method. searchBatch verifies each immutable transaction. */
+        internal fun latestMatch(database: AgentDatabase, id: String, query: String,
+            checkCancelled: () -> Unit): HistoryMatch? {
+            val reader = database.access { SqliteRunHistory(database, id, {}, searchOnly = true) }
+            return reader.use { it.findMessages(query, 1, false, checkCancelled).items.firstOrNull() }
+        }
+
         private const val EMPTY_HASH = "ROOT"
         private fun digest(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes)
             .joinToString("") { "%02x".format(it) }

@@ -9,6 +9,45 @@ import java.nio.file.Files
 import kotlin.test.*
 
 class SessionMetadataStoreTest {
+    @Test fun matchingUsesOnlyVisibleCommittedMessagesAndLeavesTheWriterBound() {
+        AgentDatabase.open(file(), BundledSQLiteDriver()).use { db ->
+            val metadata = SessionMetadataStore(db)
+            val all = SessionGroupFilter.All
+            val loose = SessionGroupFilter.Ungrouped
+            SqliteRunHistory.create(db, "trip").use { disk ->
+                disk.append(0, listOf(message(Role.USER, textPart("bridge")),
+                    message(Role.ASSISTANT, textPart("Walk over the bridge"))))
+                val hit = assertNotNull(metadata.latestMessageMatch("trip", "Bridge", loose))
+                assertEquals(1L, hit.absoluteIndex)
+                assertFailsWith<IllegalStateException> { SqliteRunHistory.open(db, "trip") }
+                val group = SessionGroupFilter.Group(metadata.createGroup("Travel", "trip").id)
+                assertNull(metadata.latestMessageMatch("trip", "bridge", loose))
+                assertFalse(metadata.containsMatch(hit, loose))
+                assertTrue(metadata.containsMatch(hit, group))
+                var checks = 0
+                assertNull(metadata.latestMessageMatch("trip", "bridge", group) {
+                    assertFalse(Thread.holdsLock(db))
+                    if (++checks == 2) disk.append(1, listOf(message(Role.USER, textPart("updated"))))
+                })
+                assertFalse(metadata.containsMatch(hit, all))
+                assertEquals(2L, disk.revision())
+                SqliteRunHistory.createDelegated(db, "trip").use { child ->
+                    child.append(0, listOf(message(Role.USER, textPart("bridge"))))
+                    assertNull(metadata.latestMessageMatch(child.sessionId, "bridge", all))
+                }
+                assertFailsWith<kotlinx.coroutines.CancellationException> {
+                    metadata.latestMessageMatch("trip", "absent", group) {
+                        if (++checks > 5) throw kotlinx.coroutines.CancellationException()
+                    }
+                }
+            }
+            SqliteRunHistory.open(db, "trip").use { disk ->
+                assertEquals(1L, metadata.latestMessageMatch("trip", "bridge", all)?.absoluteIndex)
+                assertEquals(2L, disk.revision())
+            }
+        }
+    }
+
     @Test fun version19KeepsLegacyChatsAndNewDelegationNeverOccupiesAChatSlot() {
         val file = file()
         AgentDatabase.open(file, BundledSQLiteDriver()).use { db ->

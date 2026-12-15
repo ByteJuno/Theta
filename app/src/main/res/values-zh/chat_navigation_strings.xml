@@ -28,4 +28,15 @@
     <string name="chat_nav_collapse_message">收起</string>
     <string name="chat_nav_turn_number">#%1$d</string>
     <string name="chat_nav_clear_search">清除</string>
+    <string name="chat_drawer_match_sessions">会话</string>
+    <string name="chat_drawer_match_messages">消息正文</string>
+    <string name="chat_drawer_match_hint">搜索消息正文</string>
+    <string name="chat_drawer_match_prompt">输入关键词，查找当前范围内的提问和回复。</string>
+    <string name="chat_drawer_match_progress">正在搜索会话…</string>
+    <string name="chat_drawer_match_limited">已显示前 100 个会话，试试更具体的关键词。</string>
+    <string name="chat_drawer_match_partial">部分会话读取失败，点击重试</string>
+    <string name="chat_drawer_match_changed">消息或分组已变化，请重新打开侧栏刷新结果。</string>
+    <plurals name="chat_drawer_match_count">
+        <item quantity="other">%1$d 个会话 · 每个显示最近一条</item>
+    </plurals>
 </resources>

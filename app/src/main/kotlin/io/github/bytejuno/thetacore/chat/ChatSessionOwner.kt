@@ -237,6 +237,25 @@ internal class ChatSessionOwner(
         selectInternal(id, requireNotNull(tools!!.sessionStore).sessionPreviews())
     }
     fun moreSessions() = sessions.more()
+    fun searchConversations(scope: SessionGroupFilter, query: String) = conversationSearch(scope, query) {
+        gate.withLock { requireNotNull(tools?.sessionStore).sessionMetadata }
+    }
+
+    suspend fun openConversationMatch(from: String?, scope: SessionGroupFilter, hit: HistoryMatch): ChatState =
+        withContext(Dispatchers.IO) {
+            gate.withLock {
+                val store = requireNotNull(tools?.sessionStore)
+                check(mutable.value.sessionId == from && mutable.value.selectedGroup == scope)
+                check(store.sessionMetadata.containsMatch(hit, scope))
+                currentCoroutineContext().ensureActive()
+                var page: HistoryPage? = null
+                // Validate the cursor before committing the selection, including for an active chat.
+                selectInternal(hit.sessionId, store.sessionPreviews()) { page = it.readMatch(hit) }
+                selectedHistory(hit.sessionId, hit.revision)
+                readingWindow(hit, requireNotNull(page))
+            }
+        }
+
     private fun characters() = requireNotNull(tools?.sessionStore).sessionMetadata.characters
 
     suspend fun characterLibrary() = withContext(Dispatchers.IO) {
@@ -348,15 +367,19 @@ internal class ChatSessionOwner(
         val page = disk.readMatch(hit)
         gate.withLock {
             check(selectedHistory(hit.sessionId, hit.revision) === disk)
-            val host = requireNotNull(tools)
-            val records = page.messages.flatMap { it.parts.filterIsInstance<ContentPart.ToolCall>() }
-                .mapNotNull { host.ledger.get(it.binding.callId) }.associateBy { it.callId }
-            val current = mutable.value
-            ChatState(sessionId = hit.sessionId, historyRevision = hit.revision, loading = false,
-                messages = page.messages, messageOffset = page.totalMessages - page.messages.size,
-                character = current.character, characterPortrait = current.characterPortrait,
-                records = records, showingOlder = true, forkBlocked = current.forkBlocked)
+            readingWindow(hit, page)
         }
+    }
+
+    private fun readingWindow(hit: HistoryMatch, page: HistoryPage): ChatState {
+        val host = requireNotNull(tools)
+        val records = page.messages.flatMap { it.parts.filterIsInstance<ContentPart.ToolCall>() }
+            .mapNotNull { host.ledger.get(it.binding.callId) }.associateBy { it.callId }
+        val current = mutable.value
+        return ChatState(sessionId = hit.sessionId, historyRevision = hit.revision, loading = false,
+            messages = page.messages, messageOffset = page.totalMessages - page.messages.size,
+            character = current.character, characterPortrait = current.characterPortrait,
+            records = records, showingOlder = true, forkBlocked = current.forkBlocked)
     }
 
     suspend fun readSummary(sessionId: String): ContextSummary? = withContext(Dispatchers.IO) {

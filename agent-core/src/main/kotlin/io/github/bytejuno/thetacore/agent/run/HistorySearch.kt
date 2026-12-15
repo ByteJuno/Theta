@@ -22,7 +22,10 @@ fun SqliteRunHistory.searchMessages(
     query: String,
     limit: Int = 100,
     checkCancelled: () -> Unit = {},
-): HistoryMatches {
+): HistoryMatches = findMessages(query, limit, true, checkCancelled)
+
+internal fun SqliteRunHistory.findMessages(query: String, limit: Int, detectMore: Boolean,
+    checkCancelled: () -> Unit): HistoryMatches {
     val needle = query.trim()
     require(needle.length in 1..512 && limit in 1..200)
     val head = searchBoundary()
@@ -57,6 +60,7 @@ fun SqliteRunHistory.searchMessages(
                 val position = current.messageCount - page.messages.size + index
                 hits += HistoryMatch(sessionId, head.revision, position, message.role, excerpt,
                     start, start + needle.length, context.first())
+                if (!detectMore && hits.size == limit) return HistoryMatches(hits, false)
                 break
             }
         }

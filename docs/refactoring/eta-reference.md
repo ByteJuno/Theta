@@ -1,5 +1,19 @@
 # Eta-informed Theta refactoring
 
+## Search across conversations, 2026-12-16
+
+Eta 4.0.1 (437ffbd) combines metadata and body matches in its conversation
+pane. Theta keeps the existing chat filter and adds a Messages tab in the
+same drawer, scoped to the selected group. It shows the newest matching
+excerpt per conversation in drawer order, for up to 100 conversations.
+The reader checks committed history in batches without attaching a writer,
+building a second index or updating summaries. Only user and assistant text
+is eligible. Delegated sessions, unfinished output and tool results stay out.
+Changing the query or group cancels the scan. Opening a result checks the
+original conversation, target membership, revision and message position
+before selecting the target. The outline retains the query for other matches.
+No database migration or plugin changes are needed for this feature.
+
 ## In-conversation search, 2026-12-16
 
 The conversation navigation in Eta 4.0.1 (437ffbd) informed the outline and

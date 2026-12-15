@@ -12,6 +12,7 @@ import io.github.bytejuno.thetacore.workspace.ProjectDirectories
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.last
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -266,6 +267,52 @@ class ChatSessionOwnerTest {
             assertTrue(f.failures.toString(), f.failures.isEmpty())
         } finally { f.close(); root.deleteRecursively() }
     }
+    @Test fun drawerSearchReachesBeyondSessionPagesAndGuardsStaleSelections() = runBlocking {
+        val root = Files.createTempDirectory("drawer-search").toFile()
+        val f = fixture(root, AtomicInteger(), provider(false))
+        try {
+            val owner = f.owner
+            val metadata = f.store.sessionMetadata
+            repeat(55) { n -> f.store.createHistory(n.toString().padStart(3, '0')).use { disk ->
+                disk.append(0, listOf(message(Role.USER, textPart("plan")),
+                    message(Role.ASSISTANT, textPart(if (n == 0 || n == 54) "visit the lake $n" else "rest"))))
+                if (n == 0) repeat(44) { disk.append(disk.revision(), listOf(message(Role.USER, textPart("day $it")))) }
+            } }
+            val group = SessionGroupFilter.Group(metadata.createGroup("Lake", "000").id)
+            f.store.createDelegatedHistory("000").use { it.append(0, listOf(message(Role.USER, textPart("lake")))) }
+            owner.open().join()
+            owner.select("054").join()
+            val all = SessionGroupFilter.All
+            val results = owner.searchConversations(all, "LAKE").last()
+            assertEquals(55, results.scanned)
+            assertTrue(results.complete && !results.limited && !results.partial)
+            assertEquals(listOf("054", "000"), results.items.map { it.preview.sessionId })
+            val hit = results.items.last().hit
+            assertEquals(1L, hit.absoluteIndex)
+            assertEquals("054", owner.state.value.sessionId)
+            assertEquals("054", metadata.selectedChat())
+            assertEquals("054", owner.searchConversations(SessionGroupFilter.Ungrouped, "lake").last().items.single().hit.sessionId)
+            assertEquals("000", owner.searchConversations(group, "lake").last().items.single().hit.sessionId)
+            assertTrue(runCatching { owner.openConversationMatch("054", group, hit) }.isFailure)
+            owner.sessions.selectGroup(group).join()
+            metadata.assignGroup("000", null)
+            assertTrue(runCatching { owner.openConversationMatch("054", group, hit) }.isFailure)
+            metadata.assignGroup("000", group.groupId)
+            assertTrue(runCatching { owner.openConversationMatch("wrong", group, hit) }.isFailure)
+            val reading = owner.openConversationMatch("054", group, hit)
+            assertEquals("000", metadata.selectedChat())
+            assertTrue(reading.showingOlder)
+            assertEquals("visit the lake 0", messageCopyText(reading.messages[1]))
+            assertFalse(owner.state.value.showingOlder)
+            assertEquals(6L, owner.state.value.messageOffset)
+            owner.select("054").join()
+            f.store.openHistory("000").use { it.append(it.revision(), listOf(message(Role.USER, textPart("change")))) }
+            assertTrue(runCatching { owner.openConversationMatch("054", group, hit) }.isFailure)
+            assertEquals("054", metadata.selectedChat())
+            assertTrue(f.failures.toString(), f.failures.isEmpty())
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
     @Test fun searchWindowDoesNotReplaceLiveTailAndRejectsSwitchesAndDeletion() = runBlocking {
         val root = Files.createTempDirectory("read-search").toFile()
         val f = fixture(root, AtomicInteger(), provider(false))

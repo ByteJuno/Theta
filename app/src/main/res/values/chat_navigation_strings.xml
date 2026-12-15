@@ -30,4 +30,16 @@
     <string name="chat_nav_collapse_message">Show less</string>
     <string name="chat_nav_turn_number">#%1$d</string>
     <string name="chat_nav_clear_search">Clear</string>
+    <string name="chat_drawer_match_sessions">Chats</string>
+    <string name="chat_drawer_match_messages">Messages</string>
+    <string name="chat_drawer_match_hint">Search messages</string>
+    <string name="chat_drawer_match_prompt">Search your messages and replies in this group.</string>
+    <string name="chat_drawer_match_progress">Searching chats…</string>
+    <string name="chat_drawer_match_limited">Showing the first 100 chats. Refine your search for more.</string>
+    <string name="chat_drawer_match_partial">Some chats could not be read. Tap to retry</string>
+    <string name="chat_drawer_match_changed">This message has changed or moved. Open search again to refresh the results.</string>
+    <plurals name="chat_drawer_match_count">
+        <item quantity="one">%1$d chat · Latest match</item>
+        <item quantity="other">%1$d chats · Latest match per chat</item>
+    </plurals>
 </resources>

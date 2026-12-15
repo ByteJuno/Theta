@@ -33,6 +33,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
     val toolInputDrafts = remember { ToolInputDrafts() }
     SideEffect { toolInputDrafts.retain(state.toolInputs.values.map { it.id }.toSet()) }
     var operating by remember { mutableStateOf(false) }
+    var conversationJump by remember { mutableStateOf<ConversationJump?>(null) }
     var error by remember { mutableStateOf<Int?>(null) }
     var pluginNotice by remember { mutableStateOf<String?>(null) }
     fun locked(): Boolean = owner.state.value.let { it.active || it.pending || it.loading } ||
@@ -63,7 +64,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         composerActions = activeComposerActions,
         recoveryMode = inRecoveryMode,
         pluginNotice = pluginNotice,
-        liveReasoning = liveReasoning)
+        liveReasoning = liveReasoning, conversationJump = conversationJump)
     fun liveComposer() = state.sessionId == owner.state.value.sessionId && drafts.isLiveDraft(state.sessionId, composer)
     fun sendDirectText(rawText: String) {
         val id = state.sessionId ?: return
@@ -153,6 +154,17 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         readSummary = owner::readSummary,
         searchHistory = owner::searchHistory,
         readMatch = owner::readMatch,
+        searchConversations = owner::searchConversations,
+        openConversationMatch = { group, query, hit ->
+            navOperation {
+                try {
+                    val page = owner.openConversationMatch(state.sessionId, group, hit)
+                    conversationJump = ConversationJump(hit, page, query)
+                } catch (cancel: CancellationException) { throw cancel }
+                catch (_: Exception) { error = R.string.chat_drawer_match_changed }
+            }
+        },
+        consumeConversationJump = { if (conversationJump === it) conversationJump = null },
         attachFromHistory = if (state.sessionId == null || operating ||
             !chatComposerAvailability(state, modelState.saving || persona.state.busy, composer).edit) null
         else { load ->

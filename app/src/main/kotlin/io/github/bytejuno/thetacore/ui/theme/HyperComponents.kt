@@ -543,6 +543,7 @@ internal fun ThetaSegmentedTabs(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+    compact: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     val count = labels.size.coerceAtLeast(1)
@@ -557,6 +558,8 @@ internal fun ThetaSegmentedTabs(
                         onClick = { onSelect(index) },
                         enabled = enabled,
                         shape = SegmentedButtonDefaults.itemShape(index = index, count = count),
+                        icon = { if (!compact) SegmentedButtonDefaults.Icon(selected) },
+                        contentPadding = if (compact) PaddingValues(horizontal = 4.dp) else SegmentedButtonDefaults.ContentPadding,
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { role = Role.Tab },
                         label = {
                             Text(

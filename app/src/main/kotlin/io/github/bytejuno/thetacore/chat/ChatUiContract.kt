@@ -30,6 +30,7 @@ internal data class ChatUiSnapshot(
     val recoveryMode: Boolean = false,
     val pluginNotice: String? = null,
     val liveReasoning: String = "",
+    val conversationJump: ConversationJump? = null,
 )
 internal data class ChatDraftSnapshot(val text: String, val images: List<PendingUserImage>, val error: Int?,
     val documents: List<ComposerDocument> = emptyList(), val importing: Boolean = false)
@@ -108,4 +109,7 @@ internal data class ChatUiActions(
     val subagentReports: SubagentReports? = null,
     val searchHistory: (suspend (String, Long, String) -> HistoryMatches)? = null,
     val readMatch: (suspend (HistoryMatch) -> ChatState)? = null,
+    val searchConversations: SearchConversations? = null,
+    val openConversationMatch: OpenConversationMatch? = null,
+    val consumeConversationJump: (ConversationJump) -> Unit = {},
 )

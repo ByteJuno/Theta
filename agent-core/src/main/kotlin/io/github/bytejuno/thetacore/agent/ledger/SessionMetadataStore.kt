@@ -2,6 +2,8 @@ package io.github.bytejuno.thetacore.agent.ledger
 
 import androidx.sqlite.SQLiteConnection
 import io.github.bytejuno.thetacore.agent.run.HistoryCodec
+import io.github.bytejuno.thetacore.agent.run.HistoryMatch
+import io.github.bytejuno.thetacore.agent.run.SqliteRunHistory
 import io.github.bytejuno.thetacore.agent.run.SessionPreview
 
 const val SESSION_TITLE_LIMIT = 120
@@ -259,6 +261,34 @@ class SessionMetadataStore(private val database: AgentDatabase) {
                 if (it.isNull(3)) null else it.getLong(3).takeIf { value -> value >= 0 })
         }
     }
+    /** Recheck visibility after scanning and again when the user opens a result. */
+    private fun visibleRevision(id: String, scope: SessionGroupFilter): Long? = database.access {
+        database.connection.prepare("""SELECT group_id, revision FROM sessions WHERE session_id=?
+            AND session_id NOT IN (SELECT session_id FROM delegated_sessions)""").use { q ->
+            q.bindText(1, id)
+            if (!q.step()) return@access null
+            val visible = when (scope) {
+                SessionGroupFilter.All -> true
+                SessionGroupFilter.Ungrouped -> q.isNull(0)
+                is SessionGroupFilter.Group -> !q.isNull(0) && q.getText(0) == scope.groupId
+            }
+            if (visible) q.getLong(1) else null
+        }
+    }
+
+    fun containsMatch(hit: HistoryMatch, scope: SessionGroupFilter): Boolean =
+        visibleRevision(hit.sessionId, scope) == hit.revision
+
+    fun latestMessageMatch(id: String, query: String, scope: SessionGroupFilter,
+        checkCancelled: () -> Unit = {}): HistoryMatch? {
+        require(query.trim().length in 1..512)
+        checkCancelled()
+        if (visibleRevision(id, scope) == null) return null
+        val hit = SqliteRunHistory.latestMatch(database, id, query.trim(), checkCancelled) ?: return null
+        checkCancelled()
+        return hit.takeIf { containsMatch(it, scope) }
+    }
+
     /** Scan bounded metadata rows, including old sessions outside the first visible page. */
     fun page(before: String? = null, query: String = "", limit: Int = 50,
              groupFilter: SessionGroupFilter = SessionGroupFilter.All): SessionListPage = database.access {

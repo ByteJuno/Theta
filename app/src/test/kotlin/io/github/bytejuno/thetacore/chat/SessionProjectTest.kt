@@ -7,6 +7,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.Density
@@ -68,6 +69,16 @@ class SessionProjectTest {
         rule.waitForIdle()
     }
 
+    private fun openGuides() {
+        // The editor button and the next sheet title share a label. Target the action even
+        // while the IME and the scroll container are still settling after a text edit.
+        val button = hasText("从文件导入说明") and hasClickAction()
+        rule.waitUntil(10000) { rule.onAllNodes(button).fetchSemanticsNodes().size == 1 }
+        rule.onNode(button).performScrollTo().assertIsDisplayed().assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitUntil(10000) { rule.onAllNodes(button).fetchSemanticsNodes().isEmpty() }
+    }
+
     @Test fun importsOnlySelectedParagraphsAndNeverSavesUntilTheEditorIsConfirmed() {
         val root = java.nio.file.Files.createTempDirectory("project-guides").toFile().canonicalFile
         try {
@@ -77,7 +88,7 @@ class SessionProjectTest {
             show(UiStyle.HYPER, 1f) {
                 val edit = rule.onNode(hasSetTextAction())
                 edit.performTextReplacement("骑行优先。")
-                text("从文件导入说明").performScrollTo().performClick()
+                openGuides()
                 waitForText("AGENTS.md")
                 text("追加到说明").assertIsNotEnabled()
                 val switcher = text("CLAUDE.md").getUnclippedBoundsInRoot().top
@@ -100,7 +111,7 @@ class SessionProjectTest {
                 edit.assertTextContains(expected)
                 assertTrue(saves.isEmpty())
                 capture("guide-editor.png")
-                text("从文件导入说明").performScrollTo().performClick()
+                openGuides()
                 waitForText("AGENTS.md")
                 text("标注海拔。").assertIsNotEnabled()
                 text("取消").performClick()
