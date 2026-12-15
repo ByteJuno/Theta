@@ -4,7 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
@@ -47,9 +47,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.withContext
 
+internal fun openMarkdownLink(context: Context, url: String, error: String) {
+    val safe = safeMarkdownUrl(url)
+    val opened = safe != null && runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, safe.toUri())
+            .addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.isSuccess
+    if (!opened) Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+}
+
 /** Keep the last completed parse visible while a conflated background parse catches up. */
 @Composable
-internal fun MarkdownText(text: String) {
+internal fun MarkdownText(text: String, onParsed: ((MarkdownDocument) -> Unit)? = null) {
     val latest by rememberUpdatedState(text)
     val parsed by produceState<MarkdownDocument?>(null) {
         snapshotFlow { latest }.conflate().collect { source ->
@@ -59,6 +68,9 @@ internal fun MarkdownText(text: String) {
     }
     val document = parsed?.takeIf { text.startsWith(it.source) }
         ?: remember(text) { plainMarkdownDocument(text) }
+    if (onParsed != null && parsed?.source == text) {
+        LaunchedEffect(document) { onParsed(document) }
+    }
     val strings = uiStrings()
     SelectionContainer {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -124,12 +136,7 @@ private fun rememberMarkdownAnnotatedString(runs: List<MarkdownRun>): AnnotatedS
                     else withLink(LinkAnnotation.Url(url,
                         TextLinkStyles(SpanStyle(color = colors.primary, textDecoration = TextDecoration.Underline)),
                         linkInteractionListener = {
-                            val safe = safeMarkdownUrl(url)
-                            val opened = safe != null && runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safe))
-                                    .addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                            }.isSuccess
-                            if (!opened) Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+                            openMarkdownLink(context, url, error)
                         })) { append(run.text) }
                 }
             }
@@ -274,4 +281,3 @@ private fun TableColumnAlignment.toTextAlign(): TextAlign = when (this) {
     TableColumnAlignment.CENTER -> TextAlign.Center
     TableColumnAlignment.RIGHT -> TextAlign.End
 }
-

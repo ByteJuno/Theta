@@ -265,6 +265,7 @@ private fun ColumnScope.ChatReadingTimeline(snapshot: ChatUiSnapshot, actions: C
                             showAssistantLabel = previousRole != Role.ASSISTANT,
                             hideIntermediateReasoning = qaOnly,
                             isLatestAssistant = position == latestAssistantEntryIndex,
+                            messageIndex = entry.messageIndex,
                         )
                         is ReadingTimelineEntry.CompletedToolGroup -> CompletedToolGroupRow(
                             entry = entry,

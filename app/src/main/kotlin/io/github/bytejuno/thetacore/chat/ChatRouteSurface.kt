@@ -143,6 +143,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         recover = { token, action, window, confirmed -> launchTask { owner.recover(token, action, window, confirmed) } },
         input = { call, request, answer -> owner.respondInput(call, request, answer) },
         userImage = owner::userImage, generatedImage = owner::image,
+        readWebResult = owner::readWebResult,
         attachFromHistory = if (state.sessionId == null || operating ||
             !chatComposerAvailability(state, modelState.saving || persona.state.busy, composer).edit) null
         else { load ->

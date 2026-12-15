@@ -1,0 +1,17 @@
+<resources>
+    <string name="sources_count">Sources and links · %1$d</string>
+    <string name="sources_answer">In reply</string>
+    <string name="sources_fetch">Read</string>
+    <string name="sources_search">Search results</string>
+    <string name="sources_all">All</string>
+    <string name="sources_hint">Search titles, domains or snippets</string>
+    <string name="sources_empty">No matching links</string>
+    <string name="sources_reset">Reset filters</string>
+    <string name="sources_number">%1$d  ·  %2$s</string>
+    <string name="sources_address">Full URL</string>
+    <string name="sources_collapse">Hide URL</string>
+    <string name="sources_copy">Copy URL</string>
+    <string name="sources_open">Open in browser</string>
+    <string name="sources_copy_list">Copy visible links (%1$d)</string>
+    <string name="sources_copy_error">Could not copy links. Narrow the list or copy one URL at a time.</string>
+</resources>

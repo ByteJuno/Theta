@@ -1,5 +1,28 @@
 # Eta-informed Theta refactoring
 
+## Reply sources and links, 2026-12-15
+
+Eta 4.0.1 (`437ffbd`) shows web results under an answer through
+`MessageSourcesPill` and `MessageSourcesSheetContent`. Its agent loop collects
+fetched and searched pages. Theta projects existing message and tool history
+into a filterable directory without changing the provider request or database.
+
+- Keep separate labels for links included in the answer, pages read by the
+  built-in web reader, and search results. A URL can have all three labels.
+  Deduplicate equivalent URI host and scheme spellings while retaining distinct
+  queries and fragments. A label describes origin and does not verify a claim.
+- Reuse the completed Markdown parse. Code, image targets, unrelated tools and
+  earlier questions cannot contribute web results. Validate browser links again
+  on click. Listing links loads no remote previews or website icons.
+- Only successful first-party web calls on the same page and session qualify.
+  Read up to 32 recent calls and show up to 100 distinct addresses. Fetch
+  metadata can survive truncation. If needed, recover structured output from
+  the original run's archive up to 512 KiB. Skip unavailable records.
+- The sheet offers origin filters, multi-word search, full URL inspection,
+  external browser opening, individual copying and copying all filtered URLs.
+  Tests include the actual host ledger and a local simulated web result. Android
+  emulator checks covered duplicate links, offline reopen, search and copy.
+
 ## Conversation queues, 2026-12-15
 
 Eta 4.0.1 (`437ffbd`) informs the inline count and preview in

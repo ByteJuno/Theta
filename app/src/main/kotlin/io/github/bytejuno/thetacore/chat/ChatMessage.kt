@@ -47,10 +47,13 @@ internal fun ChatMessage(
     showAssistantLabel: Boolean = true,
     hideIntermediateReasoning: Boolean = false,
     isLatestAssistant: Boolean = false,
+    messageIndex: Int = -1,
 ) {
     val tokens = LocalThetaThemeTokens.current
     val strings = uiStrings()
     val state = snapshot.chat
+    val isAnswer = remember(message) { message.role == Role.ASSISTANT && message.parts.none { it is ContentPart.ToolCall } }
+    val parsedParts = remember(state.sessionId, message) { mutableStateMapOf<Int, io.github.bytejuno.thetacore.chat.markdown.MarkdownDocument>() }
     val isLongUserText = remember(message) { isLongUserMessage(message) }
     var userExpanded by rememberSaveable(state.sessionId, message.hashCode()) { mutableStateOf(false) }
 
@@ -64,8 +67,8 @@ internal fun ChatMessage(
 
     val renderParts: @Composable (List<ContentPart>) -> Unit = { parts ->
         Column(verticalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
-            parts.forEach { part ->
-                if (!part.isTimelineContent()) return@forEach
+            parts.forEachIndexed { index, part ->
+                if (!part.isTimelineContent()) return@forEachIndexed
                 val partRecord = (part as? ContentPart.ToolCall)?.let { state.records[it.binding.callId] }
                 val customPartView = if (snapshot.messagePartRenderers.isNotEmpty()) {
                     buildChatMessagePartView(state.sessionId, message, part, partRecord)
@@ -77,7 +80,8 @@ internal fun ChatMessage(
                     is ContentPart.Text -> if (message.role == Role.USER) {
                         val displayText = if (isLongUserText && !userExpanded) clipLongUserText(part.text) else part.text
                         SentDocumentText(displayText)
-                    } else MarkdownText(part.text)
+                    } else if (isAnswer) MarkdownText(part.text) { parsedParts[index] = it }
+                    else MarkdownText(part.text)
                     is ContentPart.Media -> UserChatImage(part.blob, state.sessionId, actions.attachFromHistory, actions.userImage)
                     is ContentPart.Reasoning -> if (!hideIntermediateReasoning) part.summary?.let { ChatReasoning(it) }
                     is ContentPart.ToolCall -> ToolCard(
@@ -184,6 +188,12 @@ internal fun ChatMessage(
                 snapshot.models.catalog.model(snapshot.models.catalog.bindings.activeChatModelRef)?.label,
             )
             renderParts(message.parts)
+            if (isAnswer && showActions) key(state.sessionId, message) {
+                val web = remember(state.messages, state.records, state.sessionId, messageIndex) {
+                    webRecordsForAnswer(state, messageIndex)
+                }
+                ReplySources(state.sessionId, parsedParts.toMap(), web, actions.readWebResult)
+            }
             if (showActions) ChatMessageActions(message, snapshot, actions, showTurnStats = isLatestAssistant)
         }
     }

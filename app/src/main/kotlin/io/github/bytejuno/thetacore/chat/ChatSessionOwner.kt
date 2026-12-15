@@ -247,6 +247,26 @@ internal class ChatSessionOwner(
             readChatMedia(requireNotNull(tools), sessionId, blobId)
         }
     }
+    suspend fun readWebResult(sessionId: String, callId: String): JsonObject? = withContext(Dispatchers.IO) {
+        val ledger = gate.withLock { tools?.ledger?.takeIf { mutable.value.sessionId == sessionId } }
+            ?: return@withContext null
+        val record = ledger.get(callId)?.takeIf { it.webSourceKind(sessionId) != null } ?: return@withContext null
+        val ref = record.result?.output?.raw ?: return@withContext null
+        if (ref.mimeType != "application/json" || ref.sizeBytes !in 1L..524288L) return@withContext null
+        val bytes = ByteArray(ref.sizeBytes.toInt())
+        var offset = 0
+        while (offset < bytes.size) {
+            ensureActive()
+            if (mutable.value.sessionId != sessionId) return@withContext null
+            val (actual, chunk) = ledger.readBlob(record.input.runId, ref.id, offset.toLong(), minOf(8192, bytes.size - offset))
+            if (actual != ref || chunk.isEmpty()) return@withContext null
+            chunk.copyInto(bytes, offset)
+            offset += chunk.size
+        }
+        val output = Json.decodeFromString(RawToolOutput.serializer(), bytes.decodeToString())
+        if (output.isError) null else output.structured as? JsonObject
+    }
+
     fun deleteSession(id: String) = launchOperation {
         deleteSessionInternal(id)
     }

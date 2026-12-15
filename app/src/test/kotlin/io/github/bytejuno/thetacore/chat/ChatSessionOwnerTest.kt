@@ -1368,6 +1368,46 @@ class ChatSessionOwnerTest {
         } finally { root.deleteRecursively() }
     }
 
+    @Test fun sourcesReadTruncatedHostFetchFromTheOriginalLedgerOnly() = runBlocking {
+        val root = Files.createTempDirectory("chat-web-archive").toFile()
+        val web = object : Tool {
+            override val id = "web_fetch"
+            override val spec = ToolSpec(id, "Fetch test page", schema, risk = ToolRisk.READ, timeoutMs = 5_000)
+            override suspend fun call(args: JsonObject, env: ToolEnv) = ToolResult(
+                structured = kotlinx.serialization.json.buildJsonObject {
+                    put("url", kotlinx.serialization.json.JsonPrimitive("https://example.org/archive"))
+                    put("title", kotlinx.serialization.json.JsonPrimitive("Archived title"))
+                    put("text", kotlinx.serialization.json.JsonPrimitive("page content".repeat(8000)))
+                }, effect = ToolEffect.NONE)
+        }
+        val f = fixture(root, AtomicInteger(), provider(false), webTools = listOf(web),
+            policy = ApprovalPolicy(mode = { ApprovalMode.FULL_AUTO }))
+        try {
+            f.owner.open().join()
+            val session = requireNotNull(f.owner.state.value.sessionId)
+            val run = "web-run"
+            val def = f.host.catalog.freeze(run).values.single { it.toolKey == "host/web_fetch" }
+            val calls = ModelEventReducer("recorded", "request").apply {
+                listOf(Events.started("response", "model"), Events.toolStart(0, "wire", def.modelName),
+                    Events.toolDelta(0, "{}"), Events.end(0), Events.finished(FinishReason.TOOL_CALLS)).forEach(::accept)
+            }
+            val response = requireNotNull(f.host.executeStep(calls, "chain", session, run, "step"))
+            val id = (response.parts.single() as ContentPart.ToolResult).callId
+            val record = requireNotNull(f.host.ledger.get(id))
+            assertTrue(requireNotNull(record.result?.output).raw.sizeBytes > 32768)
+            assertEquals("Archived title", requireNotNull(f.owner.readWebResult(session, id))["title"]?.let {
+                (it as kotlinx.serialization.json.JsonPrimitive).content
+            })
+            assertEquals("Archived title", webReplySources(session, listOf(record), null).single().title)
+            val source = webReplySources(session, listOf(record), f.owner::readWebResult).single()
+            assertEquals("Archived title", source.title)
+            assertEquals("https://example.org/archive", source.url)
+            f.owner.newSession().join()
+            assertNull(f.owner.readWebResult(session, id))
+            assertNull(f.owner.readWebResult(requireNotNull(f.owner.state.value.sessionId), id))
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
     @Test fun userStopPausesManagedQueueAndLateSteerCannotRestartIt() = runBlocking {
         val root = Files.createTempDirectory("chat-queue-stop").toFile()
         val release = CompletableDeferred<Unit>()
@@ -1957,9 +1997,10 @@ class ChatSessionOwnerTest {
         userImageValidator: (ByteArray) -> ValidatedUserImage = ::validateAndDecodeAndroidUserImage,
         attendedStepBudget: Int = DEFAULT_ATTENDED_STEP_BUDGET,
         policy: ApprovalPolicy = ApprovalPolicy(mode = { ApprovalMode.STRICT }),
+        webTools: List<Tool> = emptyList(),
         fault: (SqliteWriteStage) -> Unit = {}): Fixture {
         val store = AndroidAgentStore.open(root, BundledSQLiteDriver(), fault)
-        val host = HostToolBridgeRoot(budget, hostTool).initialize(imageTool = imageTool, policy = policy) { store }
+        val host = HostToolBridgeRoot(budget, hostTool).initialize(imageTool = imageTool, policy = policy, webTools = webTools) { store }
         return Fixture(store, budget, host, provider, ImageAttachments(store.privateImages), presence, snapshot, userImageValidator, attendedStepBudget)
     }
     private inner class Fixture(val store: AndroidAgentStore, val budget: PluginExecutionBudget,
