@@ -67,6 +67,7 @@ internal fun ProjectEditor(group: SessionGroup, save: SaveProject, dismiss: () -
     var originalDirectory by rememberSaveable(group.id) { mutableStateOf(group.workingDirectory) }
     var directory by rememberSaveable(group.id) { mutableStateOf(group.workingDirectory) }
     var choosing by rememberSaveable(group.id) { mutableStateOf(false) }
+    var importing by rememberSaveable(group.id) { mutableStateOf(false) }
     var input by rememberSaveable(group.id) { mutableStateOf(group.instructions) }
     var saving by remember(group.id) { mutableStateOf(false) }
     var failed by rememberSaveable(group.id) { mutableStateOf(false) }
@@ -76,6 +77,14 @@ internal fun ProjectEditor(group: SessionGroup, save: SaveProject, dismiss: () -
     val count = input.codePointCount(0, input.length)
     val invalid = value == null || count > PROJECT_INSTRUCTIONS_LIMIT
     val inset = if (LocalThetaThemeTokens.current.hyper) 0.dp else 16.dp
+    if (importing && directory.isNotEmpty()) {
+        ProjectGuidePicker(directory, input, dismiss = { importing = false }) {
+            input = it
+            importing = false
+            failed = false
+        }
+        return
+    }
     if (choosing) {
         ProjectFolderPicker(directory, dismiss = { choosing = false }) {
             directory = it
@@ -113,6 +122,13 @@ internal fun ProjectEditor(group: SessionGroup, save: SaveProject, dismiss: () -
                             style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     Icon(painterResource(R.drawable.ic_chat_edit), strings.get(R.string.project_choose), tint = colors.primary)
+                }
+                if (directory.isNotEmpty()) {
+                    TextButton(onClick = { importing = true }, enabled = !saving && !stale && !invalid) {
+                        Icon(painterResource(R.drawable.ic_chat_file), null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(strings.get(R.string.project_guide_import))
+                    }
                 }
                 if (stale || invalid || failed) Text(strings.get(when {
                     stale -> R.string.project_conflict

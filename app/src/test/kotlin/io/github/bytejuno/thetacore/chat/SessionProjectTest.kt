@@ -62,6 +62,76 @@ class SessionProjectTest {
             check(rule.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
         }
     }
+    private fun waitForText(label: String) {
+        rule.waitUntil(10000) { rule.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
+        rule.mainClock.advanceTimeBy(850)
+        rule.waitForIdle()
+    }
+
+    @Test fun importsOnlySelectedParagraphsAndNeverSavesUntilTheEditorIsConfirmed() {
+        val root = java.nio.file.Files.createTempDirectory("project-guides").toFile().canonicalFile
+        try {
+            group = group.copy(workingDirectory = root.path)
+            File(root, "AGENTS.md").writeText("标注海拔。\n\n距离以公里为单位。\n\n补充雨天路线。\n\n步行\n\n公交\n\n驾车")
+            File(root, "CLAUDE.md").writeText("标注海拔。\n\n建议休息点。")
+            show(UiStyle.HYPER, 1f) {
+                val edit = rule.onNode(hasSetTextAction())
+                edit.performTextReplacement("骑行优先。")
+                text("从文件导入说明").performScrollTo().performClick()
+                waitForText("AGENTS.md")
+                text("追加到说明").assertIsNotEnabled()
+                val switcher = text("CLAUDE.md").getUnclippedBoundsInRoot().top
+                text("标注海拔。").performClick()
+                edit.performTextReplacement("雨天")
+                text("标注海拔。").assertDoesNotExist()
+                assertEquals(switcher, text("CLAUDE.md").getUnclippedBoundsInRoot().top)
+                text("补充雨天路线。").performClick()
+                text("CLAUDE.md").performClick()
+                assertEquals(switcher, text("CLAUDE.md").getUnclippedBoundsInRoot().top)
+                text("标注海拔。").assertIsOn()
+                text("建议休息点。").performClick()
+                text("已选 3 段").assertExists()
+                capture("guide-choices.png")
+                File(root, "CLAUDE.md").writeText("没有预览的内容")
+                text("追加到说明").performClick()
+                val expected = "骑行优先。\n\n标注海拔。\n\n补充雨天路线。\n\n建议休息点。"
+                edit.assertTextContains(expected)
+                assertTrue(saves.isEmpty())
+                capture("guide-editor.png")
+                text("从文件导入说明").performScrollTo().performClick()
+                waitForText("AGENTS.md")
+                text("标注海拔。").assertIsNotEnabled()
+                text("取消").performClick()
+                edit.assertTextContains(expected)
+                text("保存").performClick()
+                rule.waitForIdle()
+                assertEquals(expected, saves.single().third)
+            }
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test fun retryMissingGuideAndRefuseOverLimitWithoutChangingTheDraft() {
+        val root = java.nio.file.Files.createTempDirectory("guide-retry").toFile().canonicalFile
+        try {
+            group = group.copy(workingDirectory = root.path, instructions = "🌲".repeat(3996))
+            show(UiStyle.MATERIAL3, 1.2f) {
+                text("从文件导入说明").performScrollTo().performClick()
+                waitForText("重新读取")
+                File(root, "CLAUDE.md").writeText("包含山路\n\n步行")
+                text("重新读取").performClick()
+                waitForText("CLAUDE.md")
+                text("包含山路").performClick()
+                text("追加到说明").assertIsNotEnabled()
+                text("超出 2 字，请减少所选段落。").assertExists()
+                text("清空").performClick()
+                text("步行").performClick()
+                text("追加到说明").assertIsEnabled().performClick()
+                rule.onNode(hasSetTextAction()).assertTextContains(group.instructions + "\n\n步行")
+                assertTrue(saves.isEmpty())
+            }
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun folderPickerKeepsDraftAndCanRestoreDefaultAfterAFolderDisappears() {
         val root = java.nio.file.Files.createTempDirectory("project-picker").toFile().canonicalFile
         try {

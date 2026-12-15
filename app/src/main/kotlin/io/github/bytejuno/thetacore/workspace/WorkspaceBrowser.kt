@@ -17,6 +17,7 @@ import kotlinx.coroutines.ensureActive
 internal const val WORKSPACE_MIME = "*/*"
 internal const val WORKSPACE_EXPORT_MIME = "application/octet-stream"
 internal const val FILE_PREVIEW_BYTES = 16 * 1024
+internal const val PROJECT_GUIDE_BYTES = 64 * 1024
 internal data class BrowserEntry(val path: String, val name: String, val folder: Boolean, val size: Long)
 internal data class FilePreview(val text: String?, val truncated: Boolean)
 
@@ -60,16 +61,17 @@ internal class WorkspaceBrowser(private val root: File, private val project: Boo
         return Files.newInputStream(file, NOFOLLOW_LINKS)
     }
 
-    fun preview(path: String): FilePreview = open(path).use { input ->
-        val bytes = ByteArray(FILE_PREVIEW_BYTES + 1)
+    fun preview(path: String, byteLimit: Int = FILE_PREVIEW_BYTES): FilePreview = open(path).use { input ->
+        require(byteLimit in 1..PROJECT_GUIDE_BYTES)
+        val bytes = ByteArray(byteLimit + 1)
         var count = 0
         while (count < bytes.size) {
             val read = input.read(bytes, count, bytes.size - count)
             if (read <= 0) break
             count += read
         }
-        val clipped = count > FILE_PREVIEW_BYTES
-        val data = ByteBuffer.wrap(bytes, 0, minOf(count, FILE_PREVIEW_BYTES))
+        val clipped = count > byteLimit
+        val data = ByteBuffer.wrap(bytes, 0, minOf(count, byteLimit))
         val chars = java.nio.CharBuffer.allocate(data.remaining())
         val result = Charsets.UTF_8.newDecoder().decode(data, chars, !clipped)
         val text = if (result.isError) null else chars.apply { flip() }.toString().takeUnless { '\u0000' in it }

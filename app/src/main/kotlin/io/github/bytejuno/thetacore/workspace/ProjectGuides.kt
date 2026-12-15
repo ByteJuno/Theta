@@ -1,0 +1,57 @@
+package io.github.bytejuno.thetacore.workspace
+
+import io.github.bytejuno.thetacore.agent.ledger.PROJECT_INSTRUCTIONS_LIMIT
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+
+/** Read only on an explicit preview request. Nothing here is attached to a chat request. */
+internal data class ProjectGuide(val fileName: String, val paragraphs: List<String>, val truncated: Boolean)
+
+internal fun readProjectGuides(directory: File): List<ProjectGuide> {
+    val root = requireProjectDirectory(directory)
+    val browser = WorkspaceBrowser(root, project = true)
+    return listOf("AGENTS.md", "CLAUDE.md").mapNotNull { name ->
+        val path = File(root, name).toPath()
+        if (!Files.isRegularFile(path, NOFOLLOW_LINKS)) return@mapNotNull null
+        val preview = try { browser.preview(name, PROJECT_GUIDE_BYTES) }
+        catch (_: java.io.IOException) { return@mapNotNull null }
+        val text = preview.text?.removePrefix("\uFEFF")?.replace("\r\n", "\n")?.replace('\r', '\n')
+            ?.takeUnless { value -> value.any { it.isISOControl() && it != '\t' && it != '\n' } }
+            ?: return@mapNotNull null
+        val paragraphs = guideParagraphs(text).distinct()
+        if (paragraphs.isEmpty()) null else ProjectGuide(name, paragraphs, preview.truncated)
+    }
+}
+
+/** A file with no blank lines must still allow selecting less than the project instruction limit. */
+internal fun guideParagraphs(text: String): List<String> = buildList {
+    val paragraph = StringBuilder()
+    fun flush() {
+        val chunk = paragraph.toString().trimEnd()
+        paragraph.clear()
+        if (chunk.isBlank()) return
+        var start = 0
+        var remaining = chunk.codePointCount(0, chunk.length)
+        while (remaining > PROJECT_INSTRUCTIONS_LIMIT) {
+            val next = chunk.offsetByCodePoints(start, PROJECT_INSTRUCTIONS_LIMIT / 2)
+            val lineBreak = chunk.lastIndexOf('\n', next).takeIf { it > start } ?: next
+            chunk.substring(start, lineBreak).takeIf { it.isNotBlank() }?.let(::add)
+            val after = if (chunk[lineBreak] == '\n') lineBreak + 1 else lineBreak
+            remaining -= chunk.codePointCount(start, after)
+            start = after
+        }
+        chunk.substring(start).takeIf { it.isNotBlank() }?.let(::add)
+    }
+    for (line in text.lineSequence()) {
+        if (line.isBlank()) flush() else paragraph.appendLine(line)
+    }
+    flush()
+}
+
+internal fun appendGuideParagraphs(draft: String, chosen: List<String>): String {
+    val existing = guideParagraphs(draft).toHashSet()
+    val additions = chosen.filter { existing.add(it) }
+    if (additions.isEmpty()) return draft
+    return (listOf(draft.trimEnd()).filter { it.isNotBlank() } + additions).joinToString("\n\n")
+}

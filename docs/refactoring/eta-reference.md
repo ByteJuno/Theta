@@ -1,5 +1,19 @@
 # Eta-informed Theta refactoring
 
+## Importing project guidance, 2026-12-15
+
+Eta 4.0.1 (`437ffbd`) discovers project guidance in `ProjectRunContext`.
+Theta offers a local preview in the project editor after the user chooses
+a folder and opens Import instructions. It looks for `AGENTS.md` and
+`CLAUDE.md` at the selected root, reads up to 64 KiB of UTF-8 from each
+regular file and skips links. Ordinary file previews keep their 16 KiB limit.
+
+The two file tabs share the selection. Filtering and changing tabs preserve
+checked paragraphs. Existing paragraphs are marked and duplicates are
+skipped. Appending edits the draft using the previewed text. Only saving
+the project changes the instructions used by subsequent messages. The
+existing 4,000 code point limit, conflict checks and schema 18 still apply.
+
 ## Project folders and launch icon, 2026-12-15
 
 The reference for optional folders is Eta 4.0.1 (`437ffbd`), in
