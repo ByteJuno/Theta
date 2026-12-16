@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ball_options">悬浮球外观与操作</string>
+    <string name="ball_customize">自定义悬浮球</string>
+    <string name="ball_tap">单击操作</string>
+    <string name="ball_long">长按始终展开菜单，拖动可贴边。</string>
+    <string name="ball_menu">展开菜单</string>
+    <string name="ball_small">小号</string>
+    <string name="ball_regular">标准</string>
+    <string name="ball_large">大号</string>
+    <string name="ball_diameter">大小</string>
+    <string name="ball_opacity">不透明度 %1$d%%</string>
+    <string name="ball_reset">恢复默认位置</string>
+    <string name="ball_reset_hint">保存后移到屏幕右侧中间</string>
+    <string name="ball_workflow">启动工作流</string>
+    <string name="ball_workflow_select">选择工作流</string>
+    <string name="ball_workflow_missing">工作流已变更，请重新选择操作。</string>
+    <string name="ball_prefs_summary">%1$s · %2$s · %3$d%%</string>
+    <string name="ball_empty">请先添加快捷工作流</string>
+    <string name="ball_save">保存</string>
+</resources>

@@ -1,5 +1,15 @@
 # Eta-informed Theta refactoring
 
+## Floating assistant interactions, 2026-12-17
+
+The assistant keeps the independent model and reasoning preferences
+inspired by Eta's AssistantOverlaySettingsScreen. A Miuix sheet previews
+size and opacity, lets a tap open quick ask or a particular saved workflow,
+and can reset the dock. A long press always opens the menu. The small
+variant retains a 48 dp touch target. Selecting a workflow here does not
+change the home widget or submit a message. Removed workflows fall back to
+the menu. Editing, capture and permission loss cancel pending gestures.
+
 ## Shared folders for manual terminals, 2026-12-17
 
 Eta 4.0.1 provides named folders, missing source detection and session-local

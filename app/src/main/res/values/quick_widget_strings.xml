@@ -12,7 +12,7 @@
     <string name="quick_workflow_translate">Translate screen</string>
     <string name="quick_workflow_translate_prompt">Translate the text on the attached screen into my language.</string>
     <string name="quick_ball_title">Quick floating ball</string>
-    <string name="quick_ball_description">Drag to move; tap for shortcuts. Off by default.</string>
+    <string name="quick_ball_description">Drag to move. Hold for shortcuts. Off by default.</string>
     <string name="quick_ball_collapse">Collapse shortcuts</string>
     <string name="quick_ball_hide">Hide floating ball</string>
     <string name="quick_ball_permission">Allow Theta to display over other apps to show the floating ball. Accessibility access alone does not enable it.</string>

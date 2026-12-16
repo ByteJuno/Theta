@@ -257,6 +257,93 @@ class QuickWidgetAndBallTest {
         assertFalse(state.visible)
     }
 
+    @Test fun ballOptionsPersistKeepTouchBoundsAndRestoreTheDefaultDockWithoutChangingWidgets() {
+        ShadowSettings.setCanDrawOverlays(true)
+        val ball = QuickFloatingBall(app, { false })
+        val original = store.widgetActions()
+        val direct = store.add("Favorite", "Summarize this", false).last()
+        val style = BallOptions(36, 45, BallOptions.action(direct))
+        assertEquals(BallOptions(), ball.options.value)
+        ball.install()
+        try {
+            ball.setEnabled(true)
+            ball.state.drag(-1000f, 1000f)
+            ball.state.release()
+            assertTrue(ball.state.dock.dockLeft)
+            ball.editingOptions(true)
+            assertNull(ball.view)
+            ball.applyOptions(style, resetPosition = true)
+            assertNull(ball.view)
+            ball.editingOptions(false)
+            assertEquals(QuickBallDock(), QuickBallPreferences(app).read())
+            assertEquals(style, QuickBallPreferences(app).options())
+            assertEquals(style, QuickFloatingBall(app, { false }).options.value)
+            val orb = ball.view as LinearLayout
+            assertEquals(.45f, (orb.layoutParams as WindowManager.LayoutParams).alpha, .001f)
+            assertEquals(app.dp(48), orb.getChildAt(0).layoutParams.width)
+            assertEquals(direct.title, orb.getChildAt(0).contentDescription)
+            orb.getChildAt(0).performClick()
+            assertEquals(direct.prompt, shadowOf(app).nextStartedActivity.getStringExtra(QuickEntryContract.EXTRA_INITIAL_TEXT))
+            assertEquals(original, store.widgetActions())
+            ball.refresh()
+            val updated = direct.copy(title = "New title", prompt = "New prompt")
+            store.edit(updated)
+            ball.refresh()
+            assertEquals(updated.title, (ball.view as LinearLayout).getChildAt(0).contentDescription)
+            store.remove(direct.id)
+            (ball.view as LinearLayout).getChildAt(0).performClick()
+            assertTrue(ball.state.expanded)
+            assertNull(shadowOf(app).nextStartedActivity)
+            assertEquals(BallOptions.MENU, QuickBallPreferences(app).options().tap)
+            assertEquals(1f, (ball.view!!.layoutParams as WindowManager.LayoutParams).alpha, .001f)
+        } finally { ball.destroy() }
+    }
+
+    @Test fun holdAndDragNeverAlsoPerformTheTapActionAndRevocationClearsPendingTouch() {
+        ShadowSettings.setCanDrawOverlays(true)
+        val ball = QuickFloatingBall(app, { false })
+        ball.install()
+        try {
+            ball.applyOptions(BallOptions(60, 55, BallOptions.ASK))
+            ball.setEnabled(true)
+            fun target() = (ball.view as LinearLayout).getChildAt(0)
+            fun touch(target: View, action: Int, x: Float = 350f) {
+                val event = MotionEvent.obtain(0, 0, action, x, 400f, 0)
+                try { target.dispatchTouchEvent(event) } finally { event.recycle() }
+            }
+            fun hold() = shadowOf(android.os.Looper.getMainLooper()).idleFor(
+                android.view.ViewConfiguration.getLongPressTimeout() + 50L, java.util.concurrent.TimeUnit.MILLISECONDS)
+            val orb = target()
+            assertEquals(app.dp(60), orb.layoutParams.width)
+            touch(orb, MotionEvent.ACTION_DOWN)
+            touch(orb, MotionEvent.ACTION_MOVE, 20f)
+            hold()
+            touch(orb, MotionEvent.ACTION_UP, 20f)
+            assertFalse(ball.state.expanded)
+            assertTrue(ball.state.dock.dockLeft)
+            touch(orb, MotionEvent.ACTION_DOWN)
+            hold()
+            touch(orb, MotionEvent.ACTION_UP)
+            assertTrue(ball.state.expanded)
+            assertNull(shadowOf(app).nextStartedActivity)
+            target().performClick()
+            val hidden = target()
+            touch(hidden, MotionEvent.ACTION_DOWN)
+            ShadowSettings.setCanDrawOverlays(false)
+            ball.refresh()
+            hold()
+            touch(hidden, MotionEvent.ACTION_UP)
+            assertNull(ball.view)
+            assertNull(shadowOf(app).nextStartedActivity)
+            ShadowSettings.setCanDrawOverlays(true)
+            ball.refresh()
+            target().performClick()
+            val launch = shadowOf(app).nextStartedActivity
+            assertFalse(QuickEntryContract.wantsScreenshot(launch))
+            assertNull(launch.getStringExtra(QuickEntryContract.EXTRA_INITIAL_TEXT))
+        } finally { ball.destroy() }
+    }
+
     @Test fun ballTouchDragAndMenuUseSharedPresetAndHidePersistently() {
         ShadowSettings.setCanDrawOverlays(true)
         val ball = QuickFloatingBall(app, { false })

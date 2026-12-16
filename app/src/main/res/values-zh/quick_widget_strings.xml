@@ -12,7 +12,7 @@
     <string name="quick_workflow_translate">截屏翻译</string>
     <string name="quick_workflow_translate_prompt">请将所附屏幕截图中的文字翻译成中文。</string>
     <string name="quick_ball_title">快捷悬浮球</string>
-    <string name="quick_ball_description">拖拽移动，点击展开快捷操作，默认关闭。</string>
+    <string name="quick_ball_description">拖动可贴边，长按展开快捷操作，默认关闭。</string>
     <string name="quick_ball_collapse">收起快捷操作</string>
     <string name="quick_ball_hide">隐藏悬浮球</string>
     <string name="quick_ball_permission">请允许 Theta 显示在其他应用上层以启用悬浮球。仅开启无障碍服务不会启用此功能。</string>

@@ -196,6 +196,8 @@ private fun QuickBallSettings(host: ThetaApplication) {
         SettingsLink(strings.get(R.string.quick_open), strings.get(R.string.quick_open_hint)) {
             failed = runCatching { host.startActivity(QuickEntryContract.shortcutIntent(host)) }.isFailure
         }
+        SettingsCardDivider()
+        BallOptionsLink(ball, remember(host) { QuickWorkflowPresets(host) })
     }
     if (failed) Text(strings.get(R.string.chat_operation_failed), color = MaterialTheme.colorScheme.error)
     if (enabled) SettingsHintText(strings.get(R.string.quick_ball_recovery))

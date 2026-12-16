@@ -22,6 +22,6 @@
     <string name="shared_current">Current project</string>
     <string name="shared_empty">Add a folder to start a terminal there next time.</string>
     <string name="shared_switch">Share with Linux</string>
-    <string name="shared_summary">%1$s · %2$d shared with Linux</string>
+    <string name="shared_summary">%1$s · Linux shares %2$d</string>
     <string name="shared_path">Linux path %1$s</string>
 </resources>

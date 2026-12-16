@@ -89,6 +89,66 @@ class QuickModelSettingsTest {
         } finally { controller.pause().stop().destroy() }
     }
 
+    @Test fun ballSheetSupportsWorkflowSelectionOnlyAfterExplicitSaveAndCanResetDock() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val items = QuickWorkflowPresets(activity).defaults()
+            var result: Pair<BallOptions, Boolean>? = null
+            var dismissals = 0
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                ThetaTheme(systemDark = true) {
+                    BallOptionsSheet(BallOptions(), items, { dismissals++ }) { value, reset ->
+                        result = value to reset
+                        true
+                    }
+                }
+            } })
+            settle()
+            text("展开菜单").assertIsSelected()
+            text("小号").performClick()
+            text("启动工作流").performClick()
+            settle()
+            text("保存").assertIsNotEnabled()
+            text("截屏翻译").performScrollTo().performClick()
+            settle()
+            capture("ball-workflow", true)
+            rule.onNodeWithContentDescription("恢复默认位置").performScrollTo().performClick()
+            assertNull(result)
+            text("保存").performClick()
+            assertEquals(BallOptions(36, 100, BallOptions.action(items[1])) to true, result)
+            assertEquals(0, dismissals)
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test @Config(qualifiers = "en-w320dp-h640dp-mdpi")
+    fun ballCancelPreservesValuesAndControlsStayReachableAtLargeFontScale() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            var dismissed = false
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                CompositionLocalProvider(LocalDensity provides Density(1f, 1.45f)) {
+                    ThetaTheme {
+                        BallOptionsSheet(BallOptions(60, 65, BallOptions.ASK), emptyList(), { dismissed = true }) { _, _ ->
+                            fail("Cancel must not save")
+                            false
+                        }
+                    }
+                }
+            } })
+            settle()
+            text("Opacity 65%").assertExists()
+            text("Small").performScrollTo().performClick()
+            text("Quick ask").performScrollTo().assertIsSelected()
+            text("Start workflow").assertIsNotEnabled()
+            text("Save").assertIsDisplayed()
+            capture("ball-compact", true)
+            text("Cancel").performClick()
+            assertTrue(dismissed)
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun systemShortcutsWaitForATapAndPreserveTheManualFallback() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {

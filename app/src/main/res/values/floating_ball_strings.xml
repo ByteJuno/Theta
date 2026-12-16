@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ball_options">Ball appearance and actions</string>
+    <string name="ball_customize">Customize floating ball</string>
+    <string name="ball_tap">Tap action</string>
+    <string name="ball_long">Hold for the menu. Drag to dock at either edge.</string>
+    <string name="ball_menu">Open menu</string>
+    <string name="ball_small">Small</string>
+    <string name="ball_regular">Standard</string>
+    <string name="ball_large">Large</string>
+    <string name="ball_diameter">Size</string>
+    <string name="ball_opacity">Opacity %1$d%%</string>
+    <string name="ball_reset">Reset position</string>
+    <string name="ball_reset_hint">Moves to the middle of the right edge on save</string>
+    <string name="ball_workflow">Start workflow</string>
+    <string name="ball_workflow_select">Choose workflow</string>
+    <string name="ball_workflow_missing">The workflow changed. Choose an action again.</string>
+    <string name="ball_prefs_summary">%1$s · %2$s · %3$d%%</string>
+    <string name="ball_empty">Add a workflow first</string>
+    <string name="ball_save">Save</string>
+</resources>
