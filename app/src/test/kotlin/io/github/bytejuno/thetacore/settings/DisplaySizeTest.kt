@@ -150,6 +150,44 @@ class DisplaySizeTest {
         assertEquals(BuiltInPalette(Accent.VIOLET, NightSurface.BLACK), runBlocking { store.current() }.palette)
     }
 
+    @Test fun generatedPalettesPreviewLocallyThenRestoreFromStorage() = show(UiStyle.HYPER, 1f) { store ->
+        open("强调色与夜间底色")
+        adjust("青碧")
+        open("色板风格")
+        capture("styles")
+        open("单色")
+        rule.onNodeWithContentDescription("青碧").assertDoesNotExist()
+        open("色板风格")
+        open("表现力")
+        rule.onNodeWithContentDescription("青碧").assertIsSelected()
+        text("基准色 · 青碧").assertExists()
+        capture("expressive")
+        assertEquals(BuiltInPalette(), runBlocking { store.current() }.palette)
+        text("保存").performClick()
+        val expected = BuiltInPalette(Accent.TEAL, style = PaletteStyle.EXPRESSIVE)
+        rule.waitUntil(8000) { !state.saving && state.preference.palette == expected }
+        assertEquals(expected, runBlocking { store.current() }.palette)
+        open("强调色与夜间底色")
+        open("色板风格")
+        text("表现力").assertIsSelected()
+        open("质感 CMF")
+        text("取消").performClick()
+        settle()
+        assertEquals(expected, state.preference.palette)
+    }
+
+    @Test @Config(qualifiers = "en-w320dp-h640dp-mdpi")
+    fun lastStyleCanBeReachedWithLargeText() = show(UiStyle.MATERIAL3, 1.55f) { store ->
+        open("Accent and night background")
+        open("Palette style")
+        text("CMF").performScrollTo().assertIsDisplayed()
+        capture("styles-large")
+        open("CMF")
+        text("Save").assertIsDisplayed().performClick()
+        rule.waitUntil(8000) { !state.saving && state.preference.palette.style == PaletteStyle.CMF }
+        assertEquals(PaletteStyle.CMF, runBlocking { store.current() }.palette.style)
+    }
+
     @Test fun nestedPreviewScalesOnceAndPreservesSystemFontScale() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {

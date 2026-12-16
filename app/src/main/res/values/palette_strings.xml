@@ -1,4 +1,19 @@
 <resources>
+    <string name="palette_seed">Base color</string>
+    <string name="palette_close">Hide palettes</string>
+    <string name="palette_mono_hint">Monochrome uses shades of gray. Your previous color is kept for other styles.</string>
+    <string name="palette_style">Palette style</string>
+    <string name="palette_original">Original</string>
+    <string name="palette_tonal">Tonal spot</string>
+    <string name="palette_neutral">Neutral</string>
+    <string name="palette_vibrant">Vibrant</string>
+    <string name="palette_expressive">Expressive</string>
+    <string name="palette_rainbow">Rainbow</string>
+    <string name="palette_fruit">Fruit salad</string>
+    <string name="palette_mono">Monochrome</string>
+    <string name="palette_fidelity">Fidelity</string>
+    <string name="palette_content">Content</string>
+    <string name="palette_cmf">CMF</string>
     <string name="palette_title">Accent and night background</string>
     <string name="palette_summary">%1$s · %2$s</string>
     <string name="palette_built_in">Built-in colors</string>

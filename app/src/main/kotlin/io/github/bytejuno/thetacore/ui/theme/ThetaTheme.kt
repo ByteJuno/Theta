@@ -13,6 +13,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
@@ -123,6 +124,7 @@ internal fun ThetaTheme(systemDark: Boolean = isSystemInDarkTheme(), manager: io
         }
     }
     val choices = rememberPluginThemeChoices(manager)
+    val configuration = LocalConfiguration.current
     fun base(isDark: Boolean, dynamic: Boolean) = systemPalette(context, isDark, dynamic)
     val available = choices.themes.filter { theme -> listOf(false, true).all { mode ->
         resolvePluginTheme(theme, base(mode, theme.useDynamicColor), mode) != null
@@ -134,7 +136,7 @@ internal fun ThetaTheme(systemDark: Boolean = isSystemInDarkTheme(), manager: io
         ThemeAppearance(resolved.colors, resolved.tokens.copy(uiStyle = preference.uiStyle))
     } else {
         val fallback = if (preference.themeKey == null) preference else preference.copy(dynamic = false)
-        builtInTheme(fallback, dark, base(dark, fallback.dynamic))
+        remember(context, configuration, fallback, dark) { builtInTheme(fallback, dark, base(dark, fallback.dynamic)) }
     }
     val preferenceRevision = state.revision
     LaunchedEffect(state.preference, preferenceRevision, state.loading, state.saving, choices.loading, available) {

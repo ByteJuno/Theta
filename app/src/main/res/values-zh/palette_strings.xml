@@ -1,4 +1,19 @@
 <resources>
+    <string name="palette_seed">基准色</string>
+    <string name="palette_close">收起色板</string>
+    <string name="palette_mono_hint">单色使用灰阶。切换到其他风格后，会恢复先前选好的颜色。</string>
+    <string name="palette_style">色板风格</string>
+    <string name="palette_original">原有配色</string>
+    <string name="palette_tonal">柔和</string>
+    <string name="palette_neutral">中性</string>
+    <string name="palette_vibrant">鲜明</string>
+    <string name="palette_expressive">表现力</string>
+    <string name="palette_rainbow">彩虹</string>
+    <string name="palette_fruit">果彩</string>
+    <string name="palette_mono">单色</string>
+    <string name="palette_fidelity">保真</string>
+    <string name="palette_content">内容</string>
+    <string name="palette_cmf">质感 CMF</string>
     <string name="palette_title">强调色与夜间底色</string>
     <string name="palette_summary">%1$s · %2$s</string>
     <string name="palette_built_in">内置配色</string>

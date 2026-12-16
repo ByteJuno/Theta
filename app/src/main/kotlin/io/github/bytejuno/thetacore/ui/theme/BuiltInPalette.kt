@@ -22,7 +22,11 @@ internal enum class Accent(val day: Color, val night: Color) {
     TEAL(Color(0xFF006A67), Color(0xFF79DAD6)),
 }
 
-internal data class BuiltInPalette(val accent: Accent = Accent.COBALT, val night: NightSurface = NightSurface.DEFAULT)
+internal data class BuiltInPalette(
+    val accent: Accent = Accent.COBALT,
+    val night: NightSurface = NightSurface.DEFAULT,
+    val style: PaletteStyle = PaletteStyle.ORIGINAL,
+)
 
 internal fun systemPalette(context: Context, dark: Boolean, dynamic: Boolean): ColorScheme =
     if (dynamic && Build.VERSION.SDK_INT >= 31) {
@@ -36,6 +40,8 @@ internal fun builtInTheme(preference: ThemePreference, dark: Boolean, base: Colo
     val hyper = preference.uiStyle == UiStyle.HYPER
     val palette = preference.palette
     val initial = when {
+        palette.style != PaletteStyle.ORIGINAL -> palette.style.generate(base,
+            if (preference.dynamic) base.primary else palette.accent.day, dark)
         !hyper -> base
         preference.dynamic -> hyperSurfaceOverlay(base, dark)
         else -> hyperBrandScheme(dark)
@@ -45,7 +51,8 @@ internal fun builtInTheme(preference: ThemePreference, dark: Boolean, base: Colo
         palette.night == NightSurface.BLACK -> initial.copy(background = Color.Black, surface = Color.Black)
         else -> initial.copy(background = Color(0xFF121316), surface = Color(0xFF121316))
     }
-    val accent = palette.accent.takeUnless { it == Accent.COBALT || preference.dynamic }
+    val generated = palette.style != PaletteStyle.ORIGINAL
+    val accent = palette.accent.takeUnless { it == Accent.COBALT || preference.dynamic || generated }
     val colors = if (accent == null) surface else {
         val primary = if (dark) accent.night else accent.day
         val light = lerp(Color.White, accent.day, .13f)
@@ -56,7 +63,11 @@ internal fun builtInTheme(preference: ThemePreference, dark: Boolean, base: Colo
     }
     val tokens = thetaTokens(colors).copy(uiStyle = preference.uiStyle)
     if (!hyper) return ThemeAppearance(colors, tokens)
-    val bubble = if (accent != null) accent.day to Color.White else hyperUserBubbleColors(colors, dark, preference.dynamic)
+    val bubble = when {
+        generated -> colors.primary to colors.onPrimary
+        accent != null -> accent.day to Color.White
+        else -> hyperUserBubbleColors(colors, dark, preference.dynamic)
+    }
     return ThemeAppearance(colors, tokens.copy(userBubbleContainer = bubble.first, onUserBubble = bubble.second,
         capsuleContainer = tokens.composerContainer))
 }

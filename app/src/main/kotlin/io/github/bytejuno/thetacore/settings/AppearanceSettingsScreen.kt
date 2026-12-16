@@ -69,7 +69,8 @@ internal fun AppearanceSettingsScreen(back: () -> Unit) {
             ) { state.setDynamic(true) }
             SettingsCardDivider()
             SettingsRadioRow(
-                if (state.preference.palette.accent == Accent.COBALT) strings.get(R.string.settings_theme_brand)
+                if (state.preference.palette.accent == Accent.COBALT && state.preference.palette.style == PaletteStyle.ORIGINAL)
+                    strings.get(R.string.settings_theme_brand)
                     else strings.get(R.string.palette_built_in),
                 !selected && (state.preference.themeKey != null || !state.preference.dynamic),
                 enabled,

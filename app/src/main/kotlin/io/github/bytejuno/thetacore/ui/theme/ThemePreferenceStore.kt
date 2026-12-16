@@ -151,7 +151,7 @@ internal class ThemePreferenceSerializer(legacyDynamic: Boolean = false) : OkioS
             require(bytes.size <= 4096)
             val value = Json.parseToJsonElement(bytes.toString(Charsets.UTF_8)).jsonObject
             require(value.keys.all { it in setOf("mode", "dynamic", "themeKey", "uiStyle", "interfacePercent", "messagePercent",
-                "accent", "nightSurface") })
+                "accent", "nightSurface", "paletteStyle") })
             val mode = value.getValue("mode").jsonPrimitive
             val dynamic = value.getValue("dynamic").jsonPrimitive
             require(mode.isString && !dynamic.isString)
@@ -167,7 +167,8 @@ internal class ThemePreferenceSerializer(legacyDynamic: Boolean = false) : OkioS
             fun percent(key: String) = value[key]?.jsonPrimitive?.let { require(!it.isString); it.int } ?: 100
             fun option(key: String) = value[key]?.jsonPrimitive?.let { require(it.isString); it.content }
             val palette = BuiltInPalette(option("accent")?.let(Accent::valueOf) ?: Accent.COBALT,
-                option("nightSurface")?.let(NightSurface::valueOf) ?: NightSurface.DEFAULT)
+                option("nightSurface")?.let(NightSurface::valueOf) ?: NightSurface.DEFAULT,
+                option("paletteStyle")?.let(PaletteStyle::valueOf) ?: PaletteStyle.ORIGINAL)
             return ThemePreference(ThemeMode.valueOf(mode.content), requireNotNull(dynamic.booleanOrNull), themeKey, style,
                 DisplaySizes(percent("interfacePercent"), percent("messagePercent")), palette)
         } catch (error: Exception) {
@@ -184,6 +185,7 @@ internal class ThemePreferenceSerializer(legacyDynamic: Boolean = false) : OkioS
             if (t.sizes.messagePercent != 100) put("messagePercent", t.sizes.messagePercent)
             if (t.palette.accent != Accent.COBALT) put("accent", t.palette.accent.name)
             if (t.palette.night != NightSurface.DEFAULT) put("nightSurface", t.palette.night.name)
+            if (t.palette.style != PaletteStyle.ORIGINAL) put("paletteStyle", t.palette.style.name)
         }.toString())
     }
 }

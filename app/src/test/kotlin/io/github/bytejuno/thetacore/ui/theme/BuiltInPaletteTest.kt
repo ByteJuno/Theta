@@ -9,6 +9,48 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BuiltInPaletteTest {
+    @Test fun generatedPalettesPreserveLegibilityInBothRenderersAndEveryNightMode() {
+        for (dark in listOf(false, true)) for (style in UiStyle.entries) {
+            val base = thetaBrandScheme(dark)
+            for (night in NightSurface.entries) for (accent in Accent.entries) {
+                val variations = mutableSetOf<List<Color>>()
+                for (variant in PaletteStyle.entries.drop(1)) {
+                    val palette = BuiltInPalette(accent, night, variant)
+                    val preference = ThemePreference(uiStyle = style, palette = palette)
+                    val (c, tokens) = builtInTheme(preference, dark, base)
+                    val modes = listOf(style, dark, palette)
+                    assertEquals(base.error, c.error)
+                    assertEquals(base.errorContainer, c.errorContainer)
+                    if (dark && night == NightSurface.BLACK) assertEquals(Color.Black, tokens.canvas)
+                    if (variant == PaletteStyle.MONO) {
+                        assertEquals(c.primary.red, c.primary.green, .01f)
+                        assertEquals(c.primary.red, c.primary.blue, .01f)
+                    }
+                    variations.add(listOf(c.primary, c.secondary, c.tertiary, c.primaryContainer, c.surfaceContainer))
+                    for ((fg, bg) in listOf(c.primary to tokens.canvas, c.primary to tokens.composerContainer,
+                        c.onPrimary to c.primary, c.onPrimaryContainer to c.primaryContainer,
+                        c.onSecondary to c.secondary, c.onSecondaryContainer to c.secondaryContainer,
+                        c.onTertiary to c.tertiary, c.onTertiaryContainer to c.tertiaryContainer,
+                        tokens.assistantText to tokens.canvas, tokens.onUserBubble to tokens.userBubbleContainer,
+                        c.onSurfaceVariant to tokens.canvas, c.onSurfaceVariant to c.surfaceContainerHighest)) {
+                        assertTrue(listOf(modes, fg, bg, themeContrast(fg, bg)).toString(), themeContrast(fg, bg) >= 4.5)
+                    }
+                }
+                assertEquals(listOf(style, dark, night, accent).toString(), PaletteStyle.entries.size - 1, variations.size)
+            }
+        }
+    }
+
+    @Test fun wallpaperStylesUseTheResolvedSeedAndDoNotOverrideTheSavedAccent() {
+        val base = thetaBrandScheme(false).copy(primary = Accent.ROSE.day)
+        for (variant in PaletteStyle.entries.drop(1)) {
+            val preference = ThemePreference(dynamic = true, palette = BuiltInPalette(Accent.ORANGE, style = variant))
+            val expected = preference.copy(dynamic = false, palette = preference.palette.copy(accent = Accent.ROSE))
+            assertEquals(builtInTheme(expected, false, base).colors.primary, builtInTheme(preference, false, base).colors.primary)
+            assertEquals(Accent.ORANGE, preference.palette.accent)
+        }
+    }
+
     @Test fun everyPairHasReadableTextAndPreservesErrorColors() {
         for (style in UiStyle.entries) for (dark in listOf(false, true)) {
             val base = thetaBrandScheme(dark)
@@ -52,7 +94,7 @@ class BuiltInPaletteTest {
             val file = dir.resolve(ThemePreferenceStore.FILE_NAME)
             file.writeText("""{"mode":"SYSTEM","dynamic":false}""")
             assertEquals(ThemePreference(), store.current())
-            val chosen = BuiltInPalette(Accent.TEAL, NightSurface.BLACK)
+            val chosen = BuiltInPalette(Accent.TEAL, NightSurface.BLACK, PaletteStyle.FIDELITY)
             store.setPalette(chosen)
             store.setDynamic(true)
             store.setSizes(DisplaySizes(95, 135))
@@ -64,7 +106,8 @@ class BuiltInPaletteTest {
             val buffer = Buffer()
             codec.writeTo(saved, buffer)
             assertEquals(saved, codec.readFrom(buffer))
-            for (field in listOf(""""accent":false""", """"accent":"not-a-color""", """"nightSurface":null""")) {
+            for (field in listOf(""""accent":false""", """"accent":"not-a-color""", """"nightSurface":null""",
+                """"paletteStyle":false""", """"paletteStyle":"UNKNOWN"""")) {
                 val bad = Buffer().writeUtf8("""{"mode":"SYSTEM","dynamic":false,$field}""")
                 try { codec.readFrom(bad); fail(field) } catch (_: CorruptionException) { }
             }
@@ -73,6 +116,7 @@ class BuiltInPaletteTest {
             store.setPalette(BuiltInPalette())
             assertFalse(file.readText().contains("accent"))
             assertFalse(file.readText().contains("nightSurface"))
+            assertFalse(file.readText().contains("paletteStyle"))
         } finally { dir.deleteRecursively() }
     }
 }
