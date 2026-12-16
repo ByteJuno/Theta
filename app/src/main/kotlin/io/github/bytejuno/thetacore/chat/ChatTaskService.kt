@@ -2,7 +2,7 @@ package io.github.bytejuno.thetacore.chat
 
 import android.Manifest
 import android.app.Notification
-import android.app.NotificationChannel
+import io.github.bytejuno.thetacore.notification.TaskChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
@@ -33,8 +33,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-private const val TASK_CHANNEL = "chat_task"
-private const val WAITING_CHANNEL = "chat_attention"
+private val TASK_CHANNEL = TaskChannel.RUNNING.id
+private val WAITING_CHANNEL = TaskChannel.ATTENTION.id
 private const val TASK_NOTIFICATION = 8301
 private const val WAITING_NOTIFICATION = 8302
 private const val BRAND_COLOR = 0xFF2554C7.toInt()
@@ -217,10 +217,8 @@ internal class AndroidChatTaskPresence(
     }
 
     private fun channels() {
-        notifications.createNotificationChannel(NotificationChannel(TASK_CHANNEL,
-            context.getString(R.string.chat_task_channel), NotificationManager.IMPORTANCE_LOW))
-        notifications.createNotificationChannel(NotificationChannel(WAITING_CHANNEL,
-            context.getString(R.string.chat_attention_channel), NotificationManager.IMPORTANCE_DEFAULT))
+        notifications.createNotificationChannel(TaskChannel.RUNNING.channel(context))
+        notifications.createNotificationChannel(TaskChannel.ATTENTION.channel(context))
     }
 
     private fun contentIntent(): PendingIntent = PendingIntent.getActivity(context, 83,

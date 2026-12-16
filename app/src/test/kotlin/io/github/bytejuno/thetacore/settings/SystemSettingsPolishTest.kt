@@ -301,6 +301,38 @@ class SystemSettingsPolishTest {
         }
     }
 
+    @Test @Config(qualifiers = "zh-w360dp-h760dp-mdpi")
+    fun taskChannelControlsDistinguishAppSwitchFromTheFiveIndependentChannels() {
+        var status by mutableStateOf(DeliveryStatus(true, mapOf(TaskChannel.RUNNING to DeliveryState.LOW,
+            TaskChannel.RESULTS to DeliveryState.OFF, TaskChannel.QUIET to DeliveryState.NEW,
+            TaskChannel.ATTENTION to DeliveryState.ON, TaskChannel.SCHEDULES to DeliveryState.GROUP), DeliveryState.ON))
+        val opened = mutableListOf<TaskChannel?>()
+        screen(false, { ThetaTheme(systemDark = true) {
+            SettingsPage(uiStrings().get(R.string.delivery_title), {}) {
+                NotificationDeliverySettings(status) { opened += it; it != TaskChannel.SCHEDULES }
+            }
+        } }) { activity ->
+            fun node(id: Int) = rule.onNodeWithText(activity.getString(id))
+            node(R.string.delivery_low).assertExists()
+            node(R.string.delivery_new).assertExists()
+            node(R.string.delivery_off).assertExists()
+            node(R.string.delivery_group).assertExists()
+            node(R.string.delivery_live).assertIsDisplayed()
+            capture("delivery-zh")
+            for (item in TaskChannel.entries) {
+                node(item.title).performScrollTo().performClick()
+                assertEquals(item, opened.last())
+            }
+            node(R.string.device_settings_failed).performScrollTo().assertIsDisplayed()
+            rule.runOnIdle { status = status.copy(app = false) }
+            node(R.string.delivery_low).assertDoesNotExist()
+            node(R.string.chat_task_channel).performScrollTo().performClick()
+            assertNull(opened.last())
+            node(R.string.device_settings_failed).assertDoesNotExist()
+            capture("delivery-app-off")
+        }
+    }
+
     @Test fun returningToSearchDiscardsTheLastPermissionCategory() {
         val navigation = SettingsNavigator(SettingsNavigation().open(SettingsDestination.HOME))
         val query = mutableStateOf("Shizuku")

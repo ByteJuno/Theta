@@ -37,7 +37,7 @@
     <string name="device_access_microphone">Microphone</string>
     <string name="device_access_microphone_hint">Allow dictation in app permissions.</string>
     <string name="device_access_notifications">Send notifications</string>
-    <string name="device_access_notifications_hint">Show task progress and results.</string>
+    <string name="device_access_notifications_hint">App-wide switch. Manage individual channels below.</string>
     <string name="device_access_battery">Battery optimization</string>
     <string name="device_access_battery_hint">Check background limits for long tasks.</string>
     <string name="device_access_unknown">Unknown</string>

@@ -70,20 +70,35 @@ internal fun DevicePermissionsContent(status: DevicePermissionsStatus, checkStat
 ) {
     val strings = uiStrings()
     var section by rememberSaveable(initialSection) { mutableStateOf(initialSection) }
+    var deliveryParent by rememberSaveable(initialSection) { mutableStateOf<DeviceSection?>(null) }
     var directory by remember { mutableStateOf(false) }
     val title = if (section == DeviceSection.ALL) R.string.device_permissions_title else section.label
     if (directory) DeviceSectionDirectory(section, { directory = false }) {
+        deliveryParent = null
         section = it
         directory = false
     }
     key(section) {
-        SettingsPage(strings.get(title), back, headerAction = {
+        SettingsPage(strings.get(title), {
+            val parent = deliveryParent
+            if (parent == null) back() else { section = parent; deliveryParent = null }
+        }, headerAction = {
             IconButton(onClick = { directory = true }) {
                 Icon(painterResource(R.drawable.ic_session_groups), strings.get(R.string.access_directory), Modifier.size(22.dp))
             }
         }) {
             fun show(group: DeviceSection) = section == DeviceSection.ALL || section == group
             if (show(DeviceSection.OPTIONAL)) DeviceAccessOverview(status.access, openAccess)
+            if (section == DeviceSection.DELIVERY || show(DeviceSection.OPTIONAL)) {
+                val delivery = rememberDeliveryStatus(status.access[DeviceAccess.NOTIFICATIONS])
+                if (section == DeviceSection.DELIVERY) NotificationDeliverySettings(delivery)
+                else SettingsCard {
+                    SettingsLink(strings.get(R.string.delivery_title), deliverySummary(delivery)) {
+                        deliveryParent = section
+                        section = DeviceSection.DELIVERY
+                    }
+                }
+            }
             if (settingsFailed) Text(strings.get(R.string.device_settings_failed), color = MaterialTheme.colorScheme.error)
             if (show(DeviceSection.CONTROL)) DeviceControlCards(status, checkState, checkRoot)
             if (show(DeviceSection.ACCESSIBILITY)) {

@@ -72,6 +72,7 @@ internal val hubSections = listOf(
 internal enum class DeviceSection(val label: Int, val terms: String) {
     ALL(R.string.access_all, ""),
     OPTIONAL(R.string.access_common, "麦克风 发送通知 电池优化 悬浮窗 数字助理 microphone digital assistant battery notifications overlay"),
+    DELIVERY(R.string.delivery_title, "通知渠道 通知类别 通知分类 任务通知 聊天结果 进度通知 定时通知 实时更新 notification channels task alerts promoted"),
     CONTROL(R.string.access_control, "屏幕控制 控屏 Root screen control"),
     ACCESSIBILITY(R.string.access_service, "无障碍 增强 accessibility"),
     VIRTUAL(R.string.access_virtual, "虚拟屏 后台屏幕 Shizuku virtual display"),

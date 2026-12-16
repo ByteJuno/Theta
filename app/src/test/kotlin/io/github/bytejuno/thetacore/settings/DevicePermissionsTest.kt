@@ -1,6 +1,9 @@
 package io.github.bytejuno.thetacore.settings
 
 import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import io.github.bytejuno.thetacore.notification.TaskChannel
 import android.content.ActivityNotFoundException
 import android.content.ContextWrapper
 import android.content.Intent
@@ -41,6 +44,49 @@ class DevicePermissionsTest {
         override fun requestStop() { stopped.complete(Unit) }
         override fun output() = (if (confirmed) "0\n" else "") to ""
         override fun close() { check(actualExit); closed = true }
+    }
+
+    @Test fun notificationStatusDoesNotCreateChannelsAndOpeningOnlyCreatesTheRequestedOne() {
+        val app = context
+        val manager = app.getSystemService(NotificationManager::class.java)
+        val initial = deliveryStatus(app, true)
+        assertTrue(initial.channels.values.all { it == DeliveryState.NEW })
+        assertNull(initial.live)
+        val opened = mutableListOf<Intent>()
+        val task = TaskChannel.RUNNING
+        assertTrue(openDeliverySettings(app, task) { opened += it })
+        assertEquals(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, opened.single().action)
+        assertEquals(app.packageName, opened.single().getStringExtra(Settings.EXTRA_APP_PACKAGE))
+        assertEquals("chat_task", opened.single().getStringExtra(Settings.EXTRA_CHANNEL_ID))
+        val after = deliveryStatus(app, true)
+        assertEquals(DeliveryState.LOW, after.channels[task])
+        assertEquals(4, after.channels.values.count { it == DeliveryState.NEW })
+        val result = TaskChannel.RESULTS
+        manager.createNotificationChannel(NotificationChannel(result.id, "Test", NotificationManager.IMPORTANCE_NONE))
+        assertEquals(DeliveryState.OFF, deliveryStatus(app, true).channels[result])
+        assertTrue(openDeliverySettings(app, result) { opened += it })
+        assertEquals(NotificationManager.IMPORTANCE_NONE, manager.getNotificationChannel(result.id).importance)
+        assertEquals(DeliveryState.OFF, deliveryStatus(app, false).channels[result])
+        assertEquals(DeliveryState.LOW, deliveryStatus(app, false).channels[task])
+    }
+
+    @Test @Config(sdk = [36]) fun android16AlsoReadsLiveUpdateEligibility() {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val expected = if (manager.canPostPromotedNotifications()) DeliveryState.ON else DeliveryState.OFF
+        assertEquals(expected, deliveryStatus(context, true).live)
+        assertTrue(manager.notificationChannels.isEmpty())
+    }
+
+    @Test fun notificationChannelLinksFallBackToAppNotificationSettingsThenDetails() {
+        val actions = mutableListOf<String?>()
+        assertTrue(openDeliverySettings(context, TaskChannel.SCHEDULES) {
+            actions += it.action
+            if (it.action != Settings.ACTION_APPLICATION_DETAILS_SETTINGS) throw ActivityNotFoundException()
+        })
+        assertEquals(listOf(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, Settings.ACTION_APP_NOTIFICATION_SETTINGS,
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS), actions)
+        assertFalse(openDeliverySettings(context, TaskChannel.RESULTS) { throw SecurityException() })
+        assertTrue(openDeliverySettings(context, null) { assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, it.action) })
     }
 
     @Test fun overviewReadsPermissionsSeparatelyAndLinksToTheRightSettings() {

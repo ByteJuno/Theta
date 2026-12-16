@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="delivery_title">Task notification channels</string>
+    <string name="delivery_on">On</string>
+    <string name="delivery_off">Off</string>
+    <string name="delivery_new">Not created</string>
+    <string name="delivery_blocked">App is off</string>
+    <string name="delivery_low">Low priority</string>
+    <string name="delivery_hint">Tap a channel to change its system settings. New channels are created on first use or when you tap them.</string>
+    <string name="delivery_app">App notifications</string>
+    <string name="delivery_note">Turning off app notifications silences all channels.</string>
+    <string name="delivery_unavailable">App notifications are off</string>
+    <string name="delivery_summary">Created %1$d · Off %2$d</string>
+    <string name="delivery_running">Progress and actions for active tasks</string>
+    <string name="delivery_waiting">Tasks waiting for a decision or recovery</string>
+    <string name="delivery_results">Results and errors from background chats</string>
+    <string name="delivery_quiet">Quiet results while using your phone</string>
+    <string name="delivery_scheduled">Scheduled task progress and results</string>
+    <string name="delivery_live">Live Updates</string>
+    <string name="delivery_live_hint">Show ongoing tasks when supported by Android</string>
+    <string name="delivery_group">Group off</string>
+    <string name="delivery_list">Manage channels</string>
+</resources>

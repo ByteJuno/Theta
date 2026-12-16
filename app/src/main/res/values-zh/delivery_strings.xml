@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="delivery_title">任务通知渠道</string>
+    <string name="delivery_on">已开启</string>
+    <string name="delivery_off">已关闭</string>
+    <string name="delivery_new">未创建</string>
+    <string name="delivery_blocked">总开关已关</string>
+    <string name="delivery_low">低优先级</string>
+    <string name="delivery_hint">点选渠道可调整系统设置。尚未使用的渠道会在首次使用或点选时创建。</string>
+    <string name="delivery_app">应用通知总开关</string>
+    <string name="delivery_note">应用通知关闭时，所有渠道都会暂停提醒。</string>
+    <string name="delivery_unavailable">应用通知已关闭</string>
+    <string name="delivery_summary">已创建 %1$d 项，已关闭 %2$d 项</string>
+    <string name="delivery_running">显示执行进度和操作入口</string>
+    <string name="delivery_waiting">需要处理的任务与异常恢复</string>
+    <string name="delivery_results">后台对话的结果与异常</string>
+    <string name="delivery_quiet">使用手机时的静默结果</string>
+    <string name="delivery_scheduled">定时任务的进度与结果</string>
+    <string name="delivery_live">实时更新</string>
+    <string name="delivery_live_hint">可在系统允许时展示进行中的任务</string>
+    <string name="delivery_group">通知分组已关</string>
+    <string name="delivery_list">按渠道管理</string>
+</resources>

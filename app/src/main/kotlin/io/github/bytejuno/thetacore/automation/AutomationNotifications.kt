@@ -10,9 +10,9 @@ import androidx.work.ForegroundInfo
 import io.github.bytejuno.thetacore.MainActivity
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.entry.QuickEntryContract
+import io.github.bytejuno.thetacore.notification.TaskChannel
 
 internal const val AUTOMATION_SESSION = "automation_session"
-private const val AUTOMATION_CHANNEL = "scheduled_tasks"
 
 internal enum class TaskDelivery(val title: Int) {
     ALWAYS(R.string.task_center_delivery_always),
@@ -53,15 +53,14 @@ internal fun automationSessionIntent(context: Context, session: String?) = Inten
 
 private fun automationNotification(context: Context, task: ScheduledTask, running: Boolean, executionId: String? = null): Notification {
     val manager = context.getSystemService(NotificationManager::class.java)
-    manager.createNotificationChannel(NotificationChannel(AUTOMATION_CHANNEL,
-        context.getString(R.string.automation_title), NotificationManager.IMPORTANCE_DEFAULT))
+    manager.createNotificationChannel(TaskChannel.SCHEDULES.channel(context))
     val status = context.getString(scheduledStatusLabel(if (running) ScheduledStatus.RUNNING else task.status))
     val text = listOf(status, task.summary).filter { it.isNotBlank() }.joinToString("\n")
     val intent = automationSessionIntent(context, task.sessionId).setData(android.net.Uri.parse("theta-automation:${task.id}"))
     // A later silent execution must not retarget a previously delivered result to its live session.
     val pending = PendingIntent.getActivity(context, if (running) 1 else 0, intent,
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-    return Notification.Builder(context, AUTOMATION_CHANNEL).setSmallIcon(R.drawable.ic_chat_task)
+    return Notification.Builder(context, TaskChannel.SCHEDULES.id).setSmallIcon(R.drawable.ic_chat_task)
         .setContentTitle(task.name).setContentText(status).setStyle(Notification.BigTextStyle().bigText(text))
         .setContentIntent(pending).setVisibility(Notification.VISIBILITY_PRIVATE).setOnlyAlertOnce(running)
         .setOngoing(running).setAutoCancel(!running).setCategory(if (running) Notification.CATEGORY_SERVICE else Notification.CATEGORY_STATUS)

@@ -3,7 +3,7 @@ package io.github.bytejuno.thetacore.chat
 import android.Manifest
 import android.app.KeyguardManager
 import android.app.Notification
-import android.app.NotificationChannel
+import io.github.bytejuno.thetacore.notification.TaskChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
@@ -17,8 +17,6 @@ import io.github.bytejuno.thetacore.overlay.primaryDisplayOptions
 
 /** Accessed on the main thread, including notification delivery and activity lifecycle events. */
 internal object ChatResultNotifications {
-    private const val RESULTS = "chat_results"
-    private const val QUIET_RESULTS = "chat_results_quiet"
     private val views = mutableMapOf<Any, String>()
 
     private fun unlocked(context: Context) =
@@ -43,10 +41,9 @@ internal object ChatResultNotifications {
         if (unlocked && session in views.values) return
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannels(listOf(
-            NotificationChannel(RESULTS, context.getString(R.string.chat_result_channel), NotificationManager.IMPORTANCE_DEFAULT),
-            NotificationChannel(QUIET_RESULTS, context.getString(R.string.chat_result_quiet_channel), NotificationManager.IMPORTANCE_LOW),
+            TaskChannel.RESULTS.channel(context), TaskChannel.QUIET.channel(context),
         ))
-        val channel = if (attention && unlocked) QUIET_RESULTS else RESULTS
+        val channel = if (attention && unlocked) TaskChannel.QUIET.id else TaskChannel.RESULTS.id
         val resultIcon = if (notice == R.string.chat_complete && !attention && state.error == null)
             R.drawable.ic_theta_done else R.drawable.ic_chat_task
         val title = context.getString(when (notice) {

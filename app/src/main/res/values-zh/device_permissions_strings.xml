@@ -37,7 +37,7 @@
     <string name="device_access_microphone">麦克风</string>
     <string name="device_access_microphone_hint">在应用权限中允许语音输入</string>
     <string name="device_access_notifications">发送通知</string>
-    <string name="device_access_notifications_hint">显示任务进度与完成通知</string>
+    <string name="device_access_notifications_hint">应用通知总开关，各渠道可单独设置</string>
     <string name="device_access_battery">电池优化</string>
     <string name="device_access_battery_hint">查看长任务的后台运行限制</string>
     <string name="device_access_unknown">未知</string>

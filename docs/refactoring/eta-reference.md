@@ -1,5 +1,15 @@
 # Eta-informed Theta refactoring
 
+## Task notification settings, 2026-12-17
+
+Eta's PermissionHealthScreen groups device permission checks. Theta adds a
+searchable delivery category under Device permissions. A passive check
+distinguishes app notifications, the five existing task channels, blocked
+groups and Live Updates on Android 16 and later. Each task uses the same
+channel definitions as its settings link. Only delivery or an explicit tap
+creates a missing channel. Returning from Android refreshes the badges.
+Reading other apps' notifications remains a separate opt-in capability.
+
 ## Floating assistant interactions, 2026-12-17
 
 The assistant keeps the independent model and reasoning preferences
