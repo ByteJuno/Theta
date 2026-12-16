@@ -606,3 +606,19 @@ Validation covers storage, trial and failure behavior, concurrent edits, result
 limits, backup, and the progress tool boundary. The emulator cold-start check
 used its stored sample task. Real model execution and physical-device scheduling
 remain unverified.
+
+## Batch 4: continue a saved built-in subagent session
+
+Eta's subagent session store scopes durable child history to its parent and can
+reopen that history for a follow-up. Theta now accepts an optional
+`resume_session_id` on the built-in delegation tool. It opens the existing child
+history, checks the immutable parent link while acquiring the database handle,
+validates the complete transcript, and appends a new user turn before starting
+another run. Tool definitions are still intersected with the current parent
+catalog. Plugin SDK and template APIs are unchanged.
+
+The regression starts and continues a child in the same SQLite-backed session,
+checks the full prior transcript in the second model request, and rejects an
+attempt to continue it from another parent. This is explicit continuation of a
+saved conversation. An interrupted model execution is not automatically resumed
+from an in-flight server request.

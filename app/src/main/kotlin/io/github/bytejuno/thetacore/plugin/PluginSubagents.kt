@@ -109,6 +109,10 @@ internal class HostSubagentRunTool(
                         putJsonArray("required") { add(JsonPrimitive("id")); add(JsonPrimitive("mimeType")); add(JsonPrimitive("sizeBytes")) }
                     }
                 }
+                if (builtin != null) putJsonObject("resume_session_id") {
+                    put("type", "string")
+                    put("description", "Resume a previous child session owned by this conversation. Use only a session ID returned by an earlier task.")
+                }
                 putJsonObject("tasks") {
                     put("type", "array")
                     put("description", "Multiple subagent tasks to execute concurrently.")
@@ -126,6 +130,10 @@ internal class HostSubagentRunTool(
                             }
                             putJsonObject("reasoning_level") { put("type", "string") }
                             putJsonObject("max_steps") { put("type", "integer"); put("minimum", 1) }
+                            if (builtin != null) putJsonObject("resume_session_id") {
+                                put("type", "string")
+                                put("description", "Resume a previous child session owned by this conversation.")
+                            }
                         }
                         putJsonArray("required") { add(JsonPrimitive("prompt")) }
                     }
@@ -139,6 +147,11 @@ internal class HostSubagentRunTool(
     override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult {
         val bridge = bridgeProvider()
         val tasksArray = args["tasks"] as? JsonArray
+        val resumeIds = if (tasksArray != null && tasksArray.isNotEmpty()) {
+            tasksArray.map { (it as? JsonObject)?.get("resume_session_id")?.jsonPrimitive?.contentOrNull?.trim()?.takeIf(String::isNotEmpty) }
+        } else {
+            listOf(args["resume_session_id"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf(String::isNotEmpty))
+        }
         val requests = if (tasksArray != null && tasksArray.isNotEmpty()) {
             tasksArray.map { element -> parseTaskObject(element.jsonObject, env.sessionId) }
         } else {
@@ -150,14 +163,16 @@ internal class HostSubagentRunTool(
         }
         val outcomes = if (builtin != null) {
             withSubagentCapacity {
-                builtin.run(env.callId, env.sessionId, requests) { task ->
-                    if (bridge is HostSessionBridge) bridge.runBuiltinSubagent(env.runId, task, this)
+                builtin.runResumable(env.callId, env.sessionId, requests, resumeIds) { task, resumeId ->
+                    if (bridge is HostSessionBridge) bridge.runBuiltinSubagent(env.runId, task, this, resumeId)
                     else bridge.runSubagent(task)
                 }
             }
         } else if (requests.size == 1) {
+            require(resumeIds.singleOrNull() == null) { "Resume is available only for built-in tasks" }
             listOf(bridge.runSubagent(requests.single()))
         } else {
+            require(resumeIds.all { it == null }) { "Resume is available only for built-in tasks" }
             bridge.runSubagents(requests)
         }
         return formatSubagentOutcomes(outcomes)

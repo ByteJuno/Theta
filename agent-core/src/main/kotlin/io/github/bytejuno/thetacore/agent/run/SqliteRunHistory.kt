@@ -1056,6 +1056,18 @@ open class SqliteRunHistory private constructor(
         fun createDelegated(database: AgentDatabase, parentId: String): SqliteRunHistory =
             createHistory(database, UUID.randomUUID().toString(), parentId, {})
 
+        /** Reopen a child only after checking its immutable parent link while acquiring the handle. */
+        fun openDelegated(database: AgentDatabase, parentId: String, sessionId: String): SqliteRunHistory = database.access {
+            require(parentId.isNotBlank() && sessionId.isNotBlank())
+            val linked = database.connection.prepare(
+                "SELECT 1 FROM delegated_sessions WHERE session_id=? AND parent_id=?"
+            ).use { query -> query.bindText(1, sessionId); query.bindText(2, parentId); query.step() }
+            require(linked) { "Delegated session does not belong to this parent" }
+            database.bindSession(sessionId)
+            try { SqliteRunHistory(database, sessionId, {}) }
+            catch (error: Throwable) { database.releaseSession(sessionId); throw error }
+        }
+
         private fun createHistory(database: AgentDatabase, sessionId: String, parentId: String?,
             fault: (HistoryWritePoint) -> Unit): SqliteRunHistory {
             database.bindSession(sessionId)

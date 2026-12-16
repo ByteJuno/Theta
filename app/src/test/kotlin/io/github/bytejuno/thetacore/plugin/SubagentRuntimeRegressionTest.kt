@@ -34,6 +34,60 @@ class SubagentRuntimeRegressionTest {
             override fun chat(request: ChatRequest, auth: Credentials) = flow { body(request) }
         }
 
+    @Test fun builtInChildSessionResumesItsHistoryAndCannotBeTakenAcrossParents() = runBlocking {
+        val requests = mutableListOf<ChatRequest>()
+        val config = snapshot(provider { request ->
+            requests += request
+            emit(Events.started("resume-${requests.size}", "m"))
+            emit(Events.text(0, if (requests.size == 1) "First checkpoint" else "Continuation completed"))
+            emit(Events.end(0)); emit(Events.finished(FinishReason.STOP))
+        })
+        withService { service, _ ->
+            val store = requireNotNull(service.sessionStore)
+            store.createHistory("parent-a").close()
+            store.createHistory("parent-b").close()
+            val bridge = bridge(service, config)
+            val runtime = BuiltinSubagents(SubagentPreferences(), {}) { sampleCatalog }
+            val tool = HostSubagentRunTool(runtime) { bridge }
+            service.catalog.registerHost(BUILTIN_SUBAGENT_KEY, "1", tool)
+            service.chatDefinitions("parent-a", false)
+            service.chatDefinitions("parent-b", false)
+
+            fun environment(parent: String, call: String) = ToolEnv(parent, parent, call, false, { _, _ -> })
+            val first = tool.call(buildJsonObject {
+                put("prompt", "Research the first chapter")
+                putJsonArray("allowed_tools") {}
+            }, environment("parent-a", "call-1"))
+            assertFalse(first.text, first.isError)
+            val child = first.structured!!.jsonObject.getValue("results").jsonArray.single().jsonObject
+                .getValue("sessionId").jsonPrimitive.content
+
+            val resumed = tool.call(buildJsonObject {
+                put("prompt", "Continue from the saved chapter")
+                put("resume_session_id", child)
+                putJsonArray("allowed_tools") {}
+            }, environment("parent-a", "call-2"))
+            assertFalse(resumed.text, resumed.isError)
+            val result = resumed.structured!!.jsonObject.getValue("results").jsonArray.single().jsonObject
+            assertEquals(child, result.getValue("sessionId").jsonPrimitive.content)
+            assertEquals("Continuation completed", result.getValue("output").jsonPrimitive.content)
+            val priorMessages = requests.last().messages
+            assertEquals(listOf(Role.USER, Role.ASSISTANT, Role.USER), priorMessages.map { it.role })
+            assertEquals("Research the first chapter", (priorMessages[0].parts.single() as ContentPart.Text).text)
+            assertEquals("First checkpoint", (priorMessages[1].parts.single() as ContentPart.Text).text)
+            assertEquals("Continue from the saved chapter", (priorMessages[2].parts.single() as ContentPart.Text).text)
+
+            val stolen = runCatching {
+                tool.call(buildJsonObject {
+                    put("prompt", "Try another parent")
+                    put("resume_session_id", child)
+                }, environment("parent-b", "call-3"))
+            }
+            assertTrue(stolen.isFailure)
+            assertEquals(2, requests.size)
+        }
+    }
+
     @Test fun builtinTasksCannotRestoreToolsMissingFromAStoryOrFromTheUserSelection(): Unit = runBlocking {
         val requests = mutableListOf<ChatRequest>()
         val config = snapshot(provider { request ->

@@ -71,6 +71,12 @@ internal class BuiltinSubagents(
 
     suspend fun run(callId: String, session: String, tasks: List<SubagentTaskRequest>,
         execute: suspend TaskProgress.(SubagentTaskRequest) -> SubagentRunResult): List<SubagentRunResult> {
+        return runResumable(callId, session, tasks, List(tasks.size) { null }) { task, _ -> execute(task) }
+    }
+
+    suspend fun runResumable(callId: String, session: String, tasks: List<SubagentTaskRequest>,
+        resumeSessions: List<String?>,
+        execute: suspend TaskProgress.(SubagentTaskRequest, String?) -> SubagentRunResult): List<SubagentRunResult> {
         val ancestry = currentCoroutineContext()[ToolCallAncestry]
         synchronized(parents) {
             // A child must not queue behind the parent that is waiting for its result.
@@ -80,6 +86,8 @@ internal class BuiltinSubagents(
             val policy = settings.value
             check(policy.enabled) { "Built-in subagents disabled" }
             require(tasks.size in 1..64) { "Submit between 1 and 64 tasks" }
+            require(resumeSessions.size == tasks.size)
+            resumeSessions.forEach { id -> if (id != null) require(id.matches(Regex("[A-Za-z0-9._-]{1,96}"))) }
             val models = catalog(session)
             val prepared = tasks.map { policy.applyTo(it, models) }
             val trackers = monitor.start(session, callId, prepared)
@@ -89,7 +97,7 @@ internal class BuiltinSubagents(
                         val tracker = trackers[index]
                         tracker.finish(withSlot {
                             tracker.running()
-                            tracker.execute(task)
+                            tracker.execute(task, resumeSessions[index])
                         })
                     }
                 }.awaitAll()

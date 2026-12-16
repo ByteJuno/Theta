@@ -23,6 +23,7 @@ import io.github.bytejuno.thetacore.agent.run.SubagentRequestSpec
 import io.github.bytejuno.thetacore.agent.run.SubagentRunContext
 import io.github.bytejuno.thetacore.agent.run.StoredRunJournal
 import io.github.bytejuno.thetacore.agent.run.ToolCallAncestry
+import io.github.bytejuno.thetacore.agent.run.validateHistory
 import io.github.bytejuno.thetacore.provider.ModelRef
 import io.github.bytejuno.thetacore.provider.ProviderSettingsException
 import io.github.bytejuno.thetacore.sdk.protocol.BlobRef
@@ -104,7 +105,7 @@ internal class HostSessionBridge(
      * including the absence of personal memory tools in a character chat. Resolve template
      * restrictions before narrowing the tool set so delegation cannot broaden them. */
     internal suspend fun runBuiltinSubagent(parentRun: String, request: SubagentTaskRequest,
-        progress: TaskProgress): SubagentRunResult {
+        progress: TaskProgress, resumeSessionId: String? = null): SubagentRunResult {
         val parent = requireNotNull(serviceProvider().catalog.frozen(parentRun)) { "Parent run unavailable" }
         require(parent.values.any { it.builtinToolKey == BUILTIN_SUBAGENT_KEY }) { "Delegation unavailable in parent run" }
         val template = request.resolveTemplate()
@@ -114,7 +115,9 @@ internal class HostSessionBridge(
                 spec.allowedToolKeys?.contains(definition.toolKey) != false &&
                 template?.allowedTools?.contains(definition.toolKey) != false
         }.mapTo(linkedSetOf()) { it.toolKey }
-        val child = SubagentOrchestrator { prepareSubagentRun(it, progress) }
+        require(resumeSessionId == null || resumeSessionId.matches(Regex("[A-Za-z0-9._-]{1,96}")))
+        require(resumeSessionId == null || spec.parentSessionId?.isNotBlank() == true)
+        val child = SubagentOrchestrator { prepareSubagentRun(it, progress, resumeSessionId) }
         return child.runOne(spec.copy(allowedToolKeys = allowed)).toSdkResult()
     }
 
@@ -136,7 +139,8 @@ internal class HostSessionBridge(
         )
     }
 
-    private suspend fun prepareSubagentRun(spec: SubagentRequestSpec, progress: TaskProgress? = null): SubagentRunContext {
+    private suspend fun prepareSubagentRun(spec: SubagentRequestSpec, progress: TaskProgress? = null,
+        resumeSessionId: String? = null): SubagentRunContext {
         // withContext can discard a successfully prepared return value on prompt cancellation.
         // Keep cleanup owned outside that boundary until the caller has received the context.
         var closePrepared: (() -> Unit)? = null
@@ -146,8 +150,11 @@ internal class HostSessionBridge(
                 val store = requireNotNull(service.sessionStore) { "Session store unavailable" }
                 val snapshot = resolveSnapshot(spec.providerId, spec.modelId)
                 val runId = UUID.randomUUID().toString()
-                val history = if (progress == null) store.createHistory("sub-${System.currentTimeMillis()}-${UUID.randomUUID()}")
-                    else store.createDelegatedHistory(requireNotNull(spec.parentSessionId))
+                val history = when {
+                    resumeSessionId != null -> store.openDelegatedHistory(requireNotNull(spec.parentSessionId), resumeSessionId)
+                    progress == null -> store.createHistory("sub-${System.currentTimeMillis()}-${UUID.randomUUID()}")
+                    else -> store.createDelegatedHistory(requireNotNull(spec.parentSessionId))
+                }
                 val sessionId = history.sessionId
                 closePrepared = {
                     try { service.finishChatRun(runId) } finally { history.close() }
@@ -166,6 +173,13 @@ internal class HostSessionBridge(
                 val userParts = buildList<ProtoContentPart> {
                     add(protoTextPart(promptWithBlobNotes))
                     mediaParts.forEach { add(it) }
+                }
+                if (resumeSessionId != null) {
+                    val prior = history.runSnapshot().messages
+                    require(prior.isNotEmpty()) { "Delegated session has no resumable history" }
+                    validateHistory(prior)
+                    // Appending the next user turn goes through the same structural validator as every run.
+                    // It rejects a history that ended with an unresolved tool call.
                 }
                 history.append(history.revision(), listOf(protoMessage(ProtoRole.USER, *userParts.toTypedArray())))
                 val definitions = service.catalog.freezeSubset(runId, spec.allowedToolKeys).values.toList()
