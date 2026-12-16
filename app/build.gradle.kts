@@ -150,7 +150,7 @@ dependencies {
     // 1.5.0 exposes the supported expressive API; retain the BOM for other Compose modules.
     implementation("androidx.compose.material3:material3:1.5.0")
     implementation(libs.miuix.ui.android) // Apache-2.0; authentic HyperOS/Miuix UI style.
-    implementation("com.materialkolor:material-color-utilities:6.1.0") // Same color engine as Miuix 0.9.4.
+    implementation(libs.material.color.utilities) // Match the color engine used by Miuix 0.9.4.
     implementation(libs.haze.android) { // Apache-2.0; source-backed floating chat chrome.
         // Haze publishes against 1.12.2 while this app's BOM already supplies the compatible 1.12.1 Compose runtime.
         exclude(group = "org.jetbrains.compose.animation", module = "animation-core")

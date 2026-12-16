@@ -1,7 +1,6 @@
 package io.github.bytejuno.thetacore.ui.theme
 
 import android.content.Context
-import android.os.Build
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -29,7 +28,7 @@ internal data class BuiltInPalette(
 )
 
 internal fun systemPalette(context: Context, dark: Boolean, dynamic: Boolean): ColorScheme =
-    if (dynamic && Build.VERSION.SDK_INT >= 31) {
+    if (dynamic) {
         if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else thetaBrandScheme(dark)
 
