@@ -30,6 +30,16 @@ class QuickTileShadow : org.robolectric.shadows.ShadowService() {
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [33], shadows = [QuickTileShadow::class])
 class QuickAskTileTest {
+    @Test fun systemTileOutcomesDistinguishExistingAddedDeclinedAndUnavailable() {
+        assertEquals(io.github.bytejuno.thetacore.R.string.quick_tile_existing,
+            tileResult(android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED))
+        assertEquals(io.github.bytejuno.thetacore.R.string.quick_tile_added,
+            tileResult(android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED))
+        assertEquals(io.github.bytejuno.thetacore.R.string.quick_tile_cancelled,
+            tileResult(android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED))
+        assertEquals(io.github.bytejuno.thetacore.R.string.quick_tile_manual, tileResult(-1))
+    }
+
     @Test fun android13UsesLegacyOnlyAfterUnlock() {
         val controller = Robolectric.buildService(QuickAskTileService::class.java).create()
         try {

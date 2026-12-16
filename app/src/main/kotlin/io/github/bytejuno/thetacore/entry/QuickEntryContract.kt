@@ -52,7 +52,7 @@ object QuickEntryContract {
     }
 
     internal fun accepts(context: Context, action: String?, caller: String?): Boolean = when (action) {
-        Intent.ACTION_ASSIST, Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> true
+        Intent.ACTION_ASSIST, Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE, Intent.ACTION_PROCESS_TEXT -> true
         ACTION_INTERNAL -> true // The target Activity is not exported.
         ACTION_QUICK_ASK -> caller != null && runCatching {
             // callingPackage is supplied by Android's Activity result relationship, never extras/referrer.

@@ -15,7 +15,15 @@ internal sealed interface SharedContentResult {
 
 /** No resolver calls, URI permission acquisition, HTML interpretation, or send admission here. */
 internal fun parseSharedContent(intent: Intent?, ownPackage: String): SharedContentResult = try {
-    if (intent?.action !in setOf(Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE)) SharedContentResult.Empty
+    if (intent?.action == Intent.ACTION_PROCESS_TEXT) {
+        // Only import the selection as literal draft text. Ignore streams, wakeup flags and clipboard data.
+        require(intent.type == "text/plain")
+        val selection = requireNotNull(intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT))
+        require(selection.length in 1..32_000)
+        val text = selection.toString()
+        require(text.isNotBlank() && text.length <= 32_000 && '\u0000' !in text)
+        SharedContentResult.Content(SharedContent(text, emptyList()))
+    } else if (intent?.action !in setOf(Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE)) SharedContentResult.Empty
     else {
         requireNotNull(intent)
         val extra = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)

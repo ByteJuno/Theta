@@ -3,6 +3,10 @@
     <string name="quick_widget_description">Ask Theta, attach a screenshot, or start a favorite workflow.</string>
     <string name="quick_widget_ask">Quick ask</string>
     <string name="quick_widget_capture">Ask with screenshot</string>
+    <string name="quick_widget_screen">Screenshot</string>
+    <string name="quick_widget_extra">Large widget</string>
+    <string name="quick_widget_show">Use as second widget action</string>
+    <string name="quick_widget_hide">Remove second widget action</string>
     <string name="quick_workflow_summary">Summarize screen</string>
     <string name="quick_workflow_summary_prompt">Summarize the main points on the attached screen.</string>
     <string name="quick_workflow_translate">Translate screen</string>
@@ -15,7 +19,7 @@
     <string name="quick_ball_recovery">Hidden during recovery mode, screenshots, quick ask, and floating task progress. Enable again here after hiding it.</string>
     <string name="quick_ball_launch_failed">Could not open quick ask. Please open Theta and try again.</string>
     <string name="quick_workflow_title">Favorite workflows</string>
-    <string name="quick_workflow_hint">Up to 8 shortcuts. The pinned item appears in the widget and floating ball. Review the prompt and screenshot, then tap Send.</string>
+    <string name="quick_workflow_hint">Save up to 8 workflows. The pinned one appears in the widget and floating ball. Choose another from its menu to show it on taller widgets.</string>
     <string name="quick_workflow_add">Add workflow</string>
     <string name="quick_workflow_edit">Edit</string>
     <string name="quick_workflow_delete">Delete</string>

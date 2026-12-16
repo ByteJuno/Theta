@@ -142,6 +142,28 @@ class QuickEntryActivityTest {
         } finally { controller.pause().stop().destroy() }
     }
 
+    @Test fun selectedTextIsAppendedOnceWithoutSendingCapturingOrChangingTheSource() {
+        owner.composerDrafts[session].edit("Before")
+        val selected = Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain")
+            .putExtra(Intent.EXTRA_PROCESS_TEXT, "Selected").putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, false)
+            .putExtra(QuickEntryContract.EXTRA_INITIAL_TEXT, "ignored").putExtra(QuickEntryContract.EXTRA_AUTO_SEND, true)
+            .putExtra(QuickEntryContract.EXTRA_ATTACH_SCREENSHOT, true)
+        val first = Robolectric.buildActivity(QuickAskActivity::class.java, selected).create()
+        val saved = Bundle()
+        first.saveInstanceState(saved)
+        first.start().resume()
+        await { store.composerDrafts.read(session).text == "Before\nSelected" }
+        first.pause().stop().destroy()
+        val second = Robolectric.buildActivity(QuickAskActivity::class.java, selected).create(saved).start().restoreInstanceState(saved).resume()
+        try {
+            repeat(10) { pump() }
+            assertEquals("Before\nSelected", owner.composerDrafts[session].input)
+            assertTrue(owner.composerDrafts[session].images.isEmpty())
+            assertEquals(0L, owner.state.value.acceptedMessages)
+            assertNull(shadowOf(second.get()).resultIntent)
+        } finally { second.pause().stop().destroy() }
+    }
+
     @Test fun staleSavedStateDoesNotReplayCompletedActivityShare() {
         val intent = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "shared once")
         val first = Robolectric.buildActivity(QuickAskActivity::class.java, intent).create()

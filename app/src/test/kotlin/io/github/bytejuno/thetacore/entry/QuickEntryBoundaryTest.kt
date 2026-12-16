@@ -26,6 +26,14 @@ class QuickEntryBoundaryTest {
         assertTrue(QuickEntryContract.accepts(app, Intent.ACTION_ASSIST, null))
     }
 
+    @Test fun selectedTextResolvesToTheShareAliasOnly() {
+        val selected = Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain").setPackage(app.packageName)
+        val resolved = app.packageManager.queryIntentActivities(selected, PackageManager.MATCH_DEFAULT_ONLY)
+        assertEquals(listOf(app.packageName + ".entry.ShareActivity"), resolved.map { it.activityInfo.name })
+        assertTrue(QuickEntryContract.accepts(app, selected.action, null))
+        assertFalse(QuickEntryContract.wantsScreenshot(selected))
+    }
+
     @Test fun onlyUiAliasesExportAndTileRequiresSystemBindingPermission() {
         val pm = app.packageManager
         val activity = pm.getActivityInfo(ComponentName(app, QuickAskActivity::class.java), 0)

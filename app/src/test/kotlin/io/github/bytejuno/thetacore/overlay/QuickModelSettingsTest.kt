@@ -89,6 +89,47 @@ class QuickModelSettingsTest {
         } finally { controller.pause().stop().destroy() }
     }
 
+    @Test fun systemShortcutsWaitForATapAndPreserveTheManualFallback() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            var widgets = 0
+            var installed = 0
+            var tiles = 0
+            var finish: ((Int) -> Unit)? = null
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                ThetaTheme(systemDark = true) {
+                    SettingsPage(activity.getString(R.string.floating_progress_title), {}) {
+                        QuickSystemSettings({ installed }, { ++widgets > 1 }, { tiles++; finish = it })
+                    }
+                }
+            } })
+            settle()
+            assertEquals(0, tiles); assertEquals(0, widgets)
+            val tile = text(activity.getString(R.string.quick_tile_add))
+            tile.performClick()
+            tile.assertIsNotEnabled()
+            val old = requireNotNull(finish)
+            rule.runOnIdle { old(R.string.quick_tile_cancelled) }
+            text(activity.getString(R.string.quick_tile_cancelled)).assertIsDisplayed()
+            tile.performClick()
+            rule.runOnIdle { old(R.string.quick_tile_added) }
+            tile.assertIsNotEnabled()
+            rule.runOnIdle { requireNotNull(finish)(R.string.quick_tile_existing) }
+            text(activity.getString(R.string.quick_tile_existing)).assertIsDisplayed()
+            val widget = text(activity.getString(R.string.quick_widget_add))
+            widget.performClick()
+            text(activity.getString(R.string.quick_widget_manual)).assertIsDisplayed()
+            capture("shortcuts")
+            widget.performClick()
+            text(activity.getString(R.string.quick_widget_requested)).assertIsDisplayed()
+            rule.runOnIdle { installed = 1 }
+            settle()
+            text(activity.getString(R.string.quick_widget_count, 1)).assertIsDisplayed()
+            assertEquals(2, tiles); assertEquals(2, widgets)
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test @Config(qualifiers = "en-w320dp-h480dp-mdpi")
     fun compactWindowShowsTheActualModelAndCanReturnToFollowing() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()

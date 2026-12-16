@@ -1,5 +1,24 @@
 # Eta-informed Theta refactoring
 
+## Android shortcuts and selected text, 2026-12-16
+
+Eta 4.0.1 (437ffbd) routes shared text and attachments through
+MainActivityLaunchRequests and provides the assistant entry point through
+EtaAssistantOverlayService. Theta keeps the existing private quick activity,
+its draft receipts and its own Miuix settings cards. A plain-text selection
+uses the public share alias and adds only the selected string to the current
+draft. The source text stays intact. There is no automatic send, screen
+capture or attachment import from this action.
+
+The floating assistant settings can request a Quick Settings tile or a home
+widget through Android. These actions require a tap and system confirmation.
+Launchers may decline, so manual instructions and retry remain available.
+The widget uses Android RemoteViews, scales its controls with the available
+space and refreshes when the app locale changes. A second workflow on taller
+widgets must be selected explicitly. Pinning or deleting that workflow clears
+the extra slot. The plugin SDK and manufacturer-specific integrations are
+unchanged.
+
 ## System access, floating assistant and reply history, 2026-12-16
 
 The interaction references are Eta 4.0.1 (437ffbd), particularly

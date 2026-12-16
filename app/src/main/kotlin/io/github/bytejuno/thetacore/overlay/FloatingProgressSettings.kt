@@ -38,6 +38,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.entry.QuickWorkflowPreset
 import io.github.bytejuno.thetacore.entry.QuickEntryContract
+import io.github.bytejuno.thetacore.entry.QuickSystemShortcuts
 import io.github.bytejuno.thetacore.entry.QuickWorkflowPresets
 
 @Composable
@@ -49,7 +50,11 @@ internal fun FloatingProgressSettings(host: ThetaApplication, back: () -> Unit, 
     FloatingProgressSettingsContent(enabled, permission, failed, runtime::setEnabled,
         { failed = !openFloatingPermissionSettings(host) }, back,
         shortcuts = { QuickBallSettings(host) },
-        workflows = { QuickWorkflows(host) },
+        workflows = {
+            val shortcuts = remember(host) { QuickSystemShortcuts(host) }
+            QuickSystemSettings(shortcuts::widgetCount, shortcuts::requestWidget, shortcuts::requestTile)
+            QuickWorkflows(host)
+        },
         quickSettings = {
             val chat by host.chat.state.collectAsState()
             io.github.bytejuno.thetacore.settings.WithChatCatalog(host, chat.sessionId) { models, failedLoad, retry ->
@@ -203,11 +208,17 @@ private fun QuickWorkflows(host: ThetaApplication) {
     val ball = host.quickFloatingBall
     val store = remember(host) { QuickWorkflowPresets(host) }
     var items by remember { mutableStateOf(store.read()) }
+    var widgetExtra by remember { mutableStateOf(store.widgetExtra()?.id) }
     var editing by remember { mutableStateOf<QuickWorkflowPreset?>(null) }
     var adding by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     fun update(action: () -> List<QuickWorkflowPreset>) {
-        runCatching { action() }.onSuccess { items = it; ball.refresh(); failed = false }.onFailure { failed = true }
+        runCatching { action() }.onSuccess {
+            items = it
+            widgetExtra = store.widgetExtra()?.id
+            ball.refresh()
+            failed = false
+        }.onFailure { failed = true }
     }
     SettingsSectionTitle(strings.get(R.string.quick_workflow_title))
     if (failed) Text(strings.get(R.string.quick_workflow_failed), color = MaterialTheme.colorScheme.error)
@@ -228,12 +239,16 @@ private fun QuickWorkflows(host: ThetaApplication) {
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             if (index == 0) SettingsStatusBadge(strings.get(R.string.quick_workflow_pinned), positive = true)
+                            if (item.id == widgetExtra) SettingsStatusBadge(strings.get(R.string.quick_widget_extra), positive = true)
                             if (item.attachScreenshot) SettingsStatusBadge(strings.get(R.string.quick_workflow_screenshot), positive = false)
                         }
                     }
                     ItemMenu(strings.get(R.string.item_actions, item.title), listOf(
                         ItemAction(R.string.quick_workflow_edit, true) { editing = item },
                         ItemAction(R.string.quick_workflow_pin, index != 0) { update { store.pin(item.id) } },
+                        ItemAction(if (widgetExtra == item.id) R.string.quick_widget_hide else R.string.quick_widget_show, index != 0) {
+                            update { store.setWidgetExtra(item.id.takeUnless { it == widgetExtra }) }
+                        },
                         ItemAction(R.string.quick_workflow_delete, true) { update { store.remove(item.id) } },
                     ))
                 }

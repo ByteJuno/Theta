@@ -62,6 +62,23 @@ internal class QuickWorkflowPresets(context: Context) {
         listOf(item) + items.filterNot { it.id == id }
     }
 
+    // Only titles explicitly selected for the desktop may appear on a larger widget.
+    fun widgetActions(): Pair<QuickWorkflowPreset?, QuickWorkflowPreset?> = synchronized(lock) {
+        val items = read()
+        val id = preferences.getString(WIDGET_EXTRA, null)
+        items.firstOrNull() to items.drop(1).firstOrNull { it.id == id }
+    }
+
+    fun widgetExtra(): QuickWorkflowPreset? = widgetActions().second
+
+    fun setWidgetExtra(id: String?): List<QuickWorkflowPreset> = synchronized(lock) {
+        val items = read()
+        require(id == null || items.drop(1).any { it.id == id })
+        check(preferences.edit().putString(WIDGET_EXTRA, id).commit())
+        refreshWidgets()
+        items
+    }
+
     private fun update(transform: (List<QuickWorkflowPreset>) -> List<QuickWorkflowPreset>): List<QuickWorkflowPreset> =
         synchronized(lock) {
             val items = transform(read())
@@ -71,7 +88,10 @@ internal class QuickWorkflowPresets(context: Context) {
                 array.put(JSONObject().put("id", item.id).put("title", item.title)
                     .put("prompt", item.prompt).put("attachScreenshot", item.attachScreenshot))
             }
-            check(preferences.edit().putString(KEY, array.toString()).commit())
+            val editor = preferences.edit().putString(KEY, array.toString())
+            val extra = preferences.getString(WIDGET_EXTRA, null)
+            if (extra != null && items.drop(1).none { it.id == extra }) editor.remove(WIDGET_EXTRA)
+            check(editor.commit())
             refreshWidgets()
             items
         }
@@ -89,6 +109,7 @@ internal class QuickWorkflowPresets(context: Context) {
         const val MAX_PROMPT = 4000
         internal const val FILE = "quick_workflow_presets"
         internal const val KEY = "items"
+        private const val WIDGET_EXTRA = "widget_extra_id"
         private const val MAX_STORED_LENGTH = MAX_ITEMS * (MAX_TITLE + MAX_PROMPT + 256) * 6
         private val lock = Any()
 

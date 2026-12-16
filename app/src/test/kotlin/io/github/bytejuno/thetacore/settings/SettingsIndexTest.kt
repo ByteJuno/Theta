@@ -28,6 +28,9 @@ class SettingsIndexTest {
         assertEquals(listOf(SettingsDestination.DEVICE_PERMISSIONS), matches("  虚拟屏   ROOT "))
         assertEquals(listOf(SettingsDestination.FLOATING_PROGRESS), matches("Live update"))
         assertEquals(listOf(SettingsDestination.FLOATING_PROGRESS), matches("流体云"))
+        for (term in listOf("widget", "控制中心", "选中文字", "快捷设置磁贴", "quick settings tile")) {
+            assertEquals(listOf(SettingsDestination.FLOATING_PROGRESS), matches(term))
+        }
         assertEquals(listOf(SettingsDestination.HOST_CAPABILITIES), matches("linux"))
         assertEquals(listOf(SettingsDestination.WORKSPACE), matches("工作区 export"))
         assertEquals(listOf(SettingsDestination.TERMINAL), matches("终端 shell"))

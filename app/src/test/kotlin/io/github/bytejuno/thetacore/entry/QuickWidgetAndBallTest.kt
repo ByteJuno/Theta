@@ -135,6 +135,72 @@ class QuickWidgetAndBallTest {
         assertEquals(View.GONE, empty.findViewById<View>(R.id.quick_widget_workflow).visibility)
     }
 
+    @Test fun localeBroadcastRefreshesWidgetLabelsAndPreservesCustomWorkflowText() {
+        val provider = ComponentName(app, ThetaQuickWidgetProvider::class.java)
+        val localeChange = Intent(Intent.ACTION_LOCALE_CHANGED).setPackage(app.packageName)
+        assertTrue(app.packageManager.queryBroadcastReceivers(localeChange, 0)
+            .any { it.activityInfo.name == provider.className && !it.activityInfo.exported })
+        val custom = store.add("Custom workflow", "Custom prompt", false).last()
+        store.setWidgetExtra(custom.id)
+        val manager = AppWidgetManager.getInstance(app)
+        val id = shadowOf(manager).createWidget(ThetaQuickWidgetProvider::class.java, R.layout.theta_quick_widget)
+        val previous = RuntimeEnvironment.getQualifiers()
+        try {
+            RuntimeEnvironment.setQualifiers("zh-w400dp-h800dp-mdpi")
+            ThetaQuickWidgetProvider().onReceive(app, localeChange)
+            val widget = shadowOf(manager).getViewFor(id)
+            assertEquals("问 Theta", widget.findViewById<TextView>(R.id.quick_widget_ask_label).text.toString())
+            assertEquals("截屏提问", widget.findViewById<TextView>(R.id.quick_widget_capture_label).text.toString())
+            assertEquals(custom, store.widgetExtra())
+        } finally { RuntimeEnvironment.setQualifiers(previous) }
+    }
+
+    @Test fun secondWidgetWorkflowIsExplicitAndClearedWhenPinnedOrDeleted() {
+        val (pinned, next, third) = store.read()
+        assertNull(store.widgetExtra())
+        assertThrows(IllegalArgumentException::class.java) { store.setWidgetExtra(pinned.id) }
+        assertThrows(IllegalArgumentException::class.java) { store.setWidgetExtra("missing") }
+        store.setWidgetExtra(next.id)
+        assertEquals(next, store.widgetExtra())
+        store.edit(next.copy(title = "Edited"))
+        assertEquals("Edited", store.widgetExtra()?.title)
+        store.setWidgetExtra(third.id)
+        store.pin(third.id)
+        store.pin(pinned.id)
+        assertNull(store.widgetExtra())
+        store.setWidgetExtra(next.id)
+        store.remove(next.id)
+        assertNull(store.widgetExtra())
+        store.setWidgetExtra(third.id)
+        store.setWidgetExtra(null)
+        assertNull(store.widgetExtra())
+    }
+
+    @Test fun widgetResizesWithoutSharingPendingActionsOrExposingRemovedTitles() {
+        val provider = ThetaQuickWidgetProvider()
+        val (first, second) = store.read()
+        val extra = second.copy(prompt = "Check this", attachScreenshot = false)
+        val small = provider.buildViews(app, first)
+        val large = provider.buildViews(app, first, extra)
+        val view = small.apply(app, FrameLayout(app))
+        val secondary = view.findViewById<TextView>(R.id.quick_widget_secondary)
+        assertEquals(View.GONE, secondary.visibility)
+        large.reapply(app, view)
+        assertEquals(View.VISIBLE, secondary.visibility)
+        assertEquals(second.title, secondary.text.toString())
+        assertTrue(secondary.performClick())
+        val intent = shadowOf(app).nextStartedActivity
+        assertEquals(extra.prompt, intent.getStringExtra(QuickEntryContract.EXTRA_INITIAL_TEXT))
+        assertFalse(QuickEntryContract.wantsScreenshot(intent))
+        assertFalse(intent.getBooleanExtra(QuickEntryContract.EXTRA_AUTO_SEND, false))
+        assertTrue(view.findViewById<View>(R.id.quick_widget_workflow).performClick())
+        assertEquals(first.prompt, shadowOf(app).nextStartedActivity.getStringExtra(QuickEntryContract.EXTRA_INITIAL_TEXT))
+        small.reapply(app, view)
+        assertEquals(View.GONE, secondary.visibility)
+        assertEquals("", secondary.text.toString())
+        assertFalse(secondary.performClick())
+    }
+
     @Test fun publicWakeupsCannotRequestAutomaticScreenshot() {
         val public = Intent(Intent.ACTION_ASSIST).putExtra(QuickEntryContract.EXTRA_ATTACH_SCREENSHOT, true)
         assertFalse(QuickEntryContract.wantsScreenshot(public))

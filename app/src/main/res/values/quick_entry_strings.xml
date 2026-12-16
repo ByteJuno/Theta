@@ -21,4 +21,17 @@
     <string name="quick_assistant_entry">Quick access</string>
     <string name="quick_open">Open quick window</string>
     <string name="quick_open_hint">Works without the ball or overlay permission</string>
+    <string name="quick_system_title">System shortcuts</string>
+    <string name="quick_tile_add">Add Quick Settings tile</string>
+    <string name="quick_tile_hint">Open the quick window from the notification shade</string>
+    <string name="quick_tile_manual">Tap to retry or add Theta from the Quick Settings editor.</string>
+    <string name="quick_tile_waiting">Waiting for the system</string>
+    <string name="quick_tile_added">Added to Quick Settings</string>
+    <string name="quick_tile_existing">Already in Quick Settings</string>
+    <string name="quick_tile_cancelled">Not added. Tap to try again.</string>
+    <string name="quick_widget_add">Add home screen widget</string>
+    <string name="quick_widget_manual">Touch and hold a blank area on the home screen, open Widgets and find Theta.</string>
+    <string name="quick_widget_count">On your home screen · %1$d</string>
+    <string name="quick_widget_requested">Check the home screen or tap to try again.</string>
+    <string name="quick_selected_hint">In apps that support text actions, select text and choose Ask Theta to add it to your draft.</string>
 </resources>

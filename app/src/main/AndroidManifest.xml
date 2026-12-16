@@ -98,6 +98,7 @@
         <receiver android:name=".entry.ThetaQuickWidgetProvider" android:exported="false"
             android:label="@string/quick_widget_title">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.LOCALE_CHANGED" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/theta_quick_widget_info" />
         </receiver>
         <receiver android:name=".remote.RemoteControlReceiver" android:exported="true" tools:ignore="ExportedReceiver">
@@ -134,6 +135,11 @@
             android:label="@string/quick_label" />
         <activity-alias android:name=".entry.ShareActivity" android:targetActivity=".entry.QuickAskActivity"
             android:exported="true" android:label="@string/quick_share_label">
+            <intent-filter android:label="@string/quick_label">
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <action android:name="android.intent.action.SEND_MULTIPLE" />

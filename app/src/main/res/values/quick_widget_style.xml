@@ -3,13 +3,50 @@
     <color name="quick_widget_action">#DEE8FF</color>
     <color name="quick_widget_text">#172B55</color>
     <color name="quick_widget_ripple">#334264A0</color>
-    <style name="QuickWidgetButton" parent="android:style/Widget.Material.Button.Borderless">
-        <item name="android:background">@drawable/quick_widget_action</item>
+    <color name="quick_widget_row">#FFFFFF</color>
+    <color name="quick_widget_accent">#245ACA</color>
+    <style name="QuickWidgetTile">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:gravity">center</item>
+        <item name="android:focusable">true</item>
+    </style>
+    <style name="QuickWidgetLabel">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">3dp</item>
+        <item name="android:importantForAccessibility">no</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">11sp</item>
+        <item name="android:autoSizeMaxTextSize">14sp</item>
+        <item name="android:autoSizeStepGranularity">1sp</item>
         <item name="android:textColor">@color/quick_widget_text</item>
         <item name="android:textAllCaps">false</item>
         <item name="android:textSize">14sp</item>
         <item name="android:maxLines">1</item>
         <item name="android:ellipsize">end</item>
-        <item name="android:paddingHorizontal">10dp</item>
+        <item name="android:paddingHorizontal">6dp</item>
+        <item name="android:paddingVertical">0dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:includeFontPadding">false</item>
+    </style>
+    <style name="QuickWidgetWorkflow" parent="android:style/Widget.Material.Button.Borderless">
+        <item name="android:textColor">@color/quick_widget_text</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:drawableTint">@color/quick_widget_accent</item>
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_marginTop">6dp</item>
+        <item name="android:gravity">center_vertical|start</item>
+        <item name="android:paddingHorizontal">14dp</item>
+        <item name="android:drawablePadding">10dp</item>
+        <item name="android:background">@drawable/quick_widget_workflow</item>
     </style>
 </resources>

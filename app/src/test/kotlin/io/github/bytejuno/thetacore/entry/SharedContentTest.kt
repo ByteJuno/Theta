@@ -22,6 +22,19 @@ class SharedContentTest {
     private fun value(intent: Intent) = (parse(intent) as SharedContentResult.Content).value
     private fun uri(index: Int = 1) = Uri.parse("content://external.files/$index")
 
+    @Test fun selectionTakesOnlyThePlainTextAndRejectsMissingOrOversizedInput() {
+        val action = Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain")
+            .putExtra(Intent.EXTRA_TEXT, "ignored").putExtra(Intent.EXTRA_STREAM, uri())
+            .putExtra(QuickEntryContract.EXTRA_AUTO_SEND, true)
+        action.clipData = ClipData.newRawUri("ignored", uri())
+        assertEquals(SharedContentResult.Invalid, parse(action))
+        for (bad in listOf(" ", "\u0000", "x".repeat(32_001)))
+            assertEquals(SharedContentResult.Invalid, parse(action.putExtra(Intent.EXTRA_PROCESS_TEXT, bad)))
+        val chosen = "划词与提问\nHello"
+        assertEquals(SharedContent(chosen, emptyList()), value(action.putExtra(Intent.EXTRA_PROCESS_TEXT, chosen)))
+        assertEquals(SharedContentResult.Invalid, parse(action.setType("image/png")))
+    }
+
     @Test fun textAndLinksRemainLiteralUnsentDrafts() = runBlocking {
         for (text in listOf("你好", "https://example.com/a?b=1", "<script>untrusted</script>")) {
             val parsed = value(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text))

@@ -21,4 +21,17 @@
     <string name="quick_assistant_entry">快捷入口</string>
     <string name="quick_open">打开快捷小窗</string>
     <string name="quick_open_hint">无需开启悬浮球或授予悬浮窗权限</string>
+    <string name="quick_system_title">系统快捷方式</string>
+    <string name="quick_tile_add">添加快捷设置磁贴</string>
+    <string name="quick_tile_hint">从下拉控制中心打开快捷小窗</string>
+    <string name="quick_tile_manual">点击重试，也可以下拉控制中心，在编辑里添加 Theta。</string>
+    <string name="quick_tile_waiting">等待系统确认</string>
+    <string name="quick_tile_added">已添加到快捷设置</string>
+    <string name="quick_tile_existing">已在快捷设置中</string>
+    <string name="quick_tile_cancelled">未添加，点击可重试</string>
+    <string name="quick_widget_add">添加桌面小组件</string>
+    <string name="quick_widget_manual">长按桌面空白处，在小组件中查找 Theta。</string>
+    <string name="quick_widget_count">桌面已添加 %1$d 个</string>
+    <string name="quick_widget_requested">请在桌面查看，未添加时可点此重试。</string>
+    <string name="quick_selected_hint">在支持选中文本操作的应用中，选中文字后点“问 Theta”即可加入草稿。</string>
 </resources>

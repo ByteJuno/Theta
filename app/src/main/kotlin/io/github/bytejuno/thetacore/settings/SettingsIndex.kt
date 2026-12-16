@@ -47,7 +47,7 @@ internal val hubSections = listOf(
         SettingsEntry(R.string.remote_ctrl_title, SettingsDestination.REMOTE_CONTROL, R.drawable.ic_settings_remote,
             "远程控制 remote control"),
         SettingsEntry(R.string.floating_progress_title, SettingsDestination.FLOATING_PROGRESS, R.drawable.ic_settings_overlay,
-            "悬浮窗 悬浮球 悬浮助手 小窗模型 快捷提问 进度条 实时通知 流体云 floating assistant quick model overlay live update capsule"),
+            "悬浮窗 悬浮球 悬浮助手 小窗模型 桌面小组件 快捷设置磁贴 控制中心 选中文字 划词 快捷提问 进度条 实时通知 流体云 floating assistant quick settings tile home screen widget selection model overlay live update capsule"),
         SettingsEntry(R.string.background_title, SettingsDestination.BACKGROUND, R.drawable.ic_settings_background,
             "后台 电池 省电 保活 battery background diagnostics"),
     )),
