@@ -100,6 +100,19 @@ class MemoryDocumentsTest {
         }
     }
 
+    @Test fun swipeBackFromAnEditedDocumentKeepsTheDraftUntilDiscardIsConfirmed() = screen(seed = {
+        it.saveBlock("preferences", "原来的偏好")
+    }) { store ->
+        rule.onNodeWithTag(MemoryUiKeys.BLOCK_PREFIX + "preferences").performScrollTo().performClick()
+        val value = "本地编辑中的偏好"
+        field(MemoryUiKeys.BLOCK_CONTENT).performTextReplacement(value)
+        rule.onRoot().performTouchInput { swipeRight(startX = width * .15f, endX = width * .85f) }
+        waitFor("继续编辑")
+        text("继续编辑").performClick()
+        field(MemoryUiKeys.BLOCK_CONTENT).assertTextContains(value)
+        assertEquals("原来的偏好", store.getBlock("preferences")!!.content)
+    }
+
     @Test fun draftSurvivesMarkdownPreviewBackAndConcurrentUpdate() = screen(dark = true, seed = {
         it.saveBlock("preferences", "原来的偏好")
     }) { store ->

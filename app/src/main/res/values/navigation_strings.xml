@@ -1,0 +1,7 @@
+<resources>
+    <string name="navigation_gestures">Back gestures</string>
+    <string name="navigation_swipe">Swipe right to go back</string>
+    <string name="navigation_swipe_hint">Swipe right on settings and tool pages to go back one level.</string>
+    <string name="navigation_predictive">Predictive back animation</string>
+    <string name="navigation_predictive_hint">Follow the system back gesture on supported devices.</string>
+</resources>

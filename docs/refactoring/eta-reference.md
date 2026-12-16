@@ -1,5 +1,20 @@
 # Eta-informed Theta refactoring
 
+## Back gestures on settings and tools pages, 2026-12-16
+
+Eta 4.0.1 exposes swipe-to-dismiss and predictive back separately in
+AppearanceSettingsScreen. Theta applies both preferences to its shared
+SettingsPage and ToolsPage, including Miuix and Material layouts. Defaults
+are enabled and the theme backup retains both switches. Chat drawer and
+plugin routes retain their own navigation.
+
+The active page owns one back action for toolbar, system and rightward swipe.
+The page keeps its existing busy state and draft handling. Child horizontal
+controls get first use of movement. Short, vertical, long-press, multi-touch
+and cancelled gestures do not navigate. The system back dispatcher supplies
+predictive progress on supported devices. Turning off predictive animation
+keeps ordinary system back available.
+
 ## Palette styles and preview, 2026-12-16
 
 Eta 4.0.1 exposes ten palette styles in AppearanceSettingsScreen. Theta

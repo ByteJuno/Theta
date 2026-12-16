@@ -65,6 +65,7 @@ internal data class ThetaThemeTokens(
 }
 
 internal val LocalThetaThemeTokens = staticCompositionLocalOf { thetaTokens(thetaBrandScheme(false)) }
+internal val LocalBackGestures = staticCompositionLocalOf { BackGestures() }
 
 internal val ColorScheme.disabledContentColor: Color get() = onSurface.copy(alpha = .56f)
 
@@ -145,6 +146,7 @@ internal fun ThetaTheme(systemDark: Boolean = isSystemInDarkTheme(), manager: io
             state.clearUnavailableTheme(key, preferenceRevision)
     }
     CompositionLocalProvider(LocalThetaThemeTokens provides tokens,
+        LocalBackGestures provides preference.gestures,
         LocalThemePreferenceState provides state, LocalThemeChoices provides choices.copy(themes = available)) {
         // Compose's platform MotionDurationScale remains in charge (including system scale 0).
         MaterialTheme(

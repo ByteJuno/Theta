@@ -188,6 +188,20 @@ class DisplaySizeTest {
         assertEquals(PaletteStyle.CMF, runBlocking { store.current() }.palette.style)
     }
 
+    @Test fun swipeAndPredictivePreferencesPersistIndependently() = show(UiStyle.HYPER, 1f) { store ->
+        fun expect(gestures: BackGestures) {
+            rule.waitUntil(8000) { !state.saving && state.preference.gestures == gestures }
+            assertEquals(gestures, runBlocking { store.current() }.gestures)
+        }
+        expect(BackGestures())
+        open("右滑返回")
+        expect(BackGestures(false, true))
+        open("预测性返回动画")
+        expect(BackGestures(false, false))
+        open("右滑返回")
+        expect(BackGestures(true, false))
+    }
+
     @Test fun nestedPreviewScalesOnceAndPreservesSystemFontScale() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {

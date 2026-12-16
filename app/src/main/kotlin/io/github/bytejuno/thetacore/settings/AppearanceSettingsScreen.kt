@@ -112,6 +112,15 @@ internal fun AppearanceSettingsScreen(back: () -> Unit) {
             }
         }
         SettingsHintText(strings.get(R.string.plugin_theme_safety))
+        val gestures = state.preference.gestures
+        SettingsSectionTitle(strings.get(R.string.navigation_gestures))
+        SettingsCard {
+            SettingsSwitchRow(strings.get(R.string.navigation_swipe), gestures.swipe,
+                { state.setGestures(gestures.copy(swipe = it)) }, strings.get(R.string.navigation_swipe_hint), enabled)
+            SettingsCardDivider()
+            SettingsSwitchRow(strings.get(R.string.navigation_predictive), gestures.predictive,
+                { state.setGestures(gestures.copy(predictive = it)) }, strings.get(R.string.navigation_predictive_hint), enabled)
+        }
         SettingsCard {
             Column(Modifier.padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(strings.get(R.string.settings_future_chat), style = MaterialTheme.typography.labelLarge,

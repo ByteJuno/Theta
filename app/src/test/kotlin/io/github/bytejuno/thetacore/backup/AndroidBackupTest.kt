@@ -21,6 +21,7 @@ import io.github.bytejuno.thetacore.storage.AesGcmSecretCipher
 import io.github.bytejuno.thetacore.ui.theme.ThemeMode
 import io.github.bytejuno.thetacore.ui.theme.Accent
 import io.github.bytejuno.thetacore.ui.theme.BuiltInPalette
+import io.github.bytejuno.thetacore.ui.theme.BackGestures
 import io.github.bytejuno.thetacore.ui.theme.DisplaySizes
 import io.github.bytejuno.thetacore.ui.theme.NightSurface
 import io.github.bytejuno.thetacore.ui.theme.PaletteStyle
@@ -105,6 +106,7 @@ class AndroidBackupTest {
         val targetWorkspace = File(target.filesDir, "workspace").apply { mkdirs() }
         val appearance = ThemePreferenceStore(source.noBackupFilesDir)
         appearance.setMode(ThemeMode.DARK)
+        appearance.setGestures(BackGestures(swipe = false))
         appearance.setSizes(DisplaySizes(95, 127))
         appearance.setPalette(BuiltInPalette(Accent.TEAL, NightSurface.CHARCOAL, PaletteStyle.EXPRESSIVE))
         McpConnectionStore(source.noBackupFilesDir, sourceCipher).save(
@@ -151,6 +153,7 @@ class AndroidBackupTest {
         engine.inspect(archive)
         engine.restore(archive, BackupSection.entries.toSet())
         val restoredAppearance = ThemePreferenceStore(target.noBackupFilesDir).current()
+        assertEquals(BackGestures(swipe = false), restoredAppearance.gestures)
         assertEquals(ThemeMode.DARK, restoredAppearance.mode)
         assertEquals(DisplaySizes(95, 127), restoredAppearance.sizes)
         assertEquals(BuiltInPalette(Accent.TEAL, NightSurface.CHARCOAL, PaletteStyle.EXPRESSIVE), restoredAppearance.palette)

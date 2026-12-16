@@ -43,6 +43,8 @@ class SettingsIndexTest {
         assertEquals(listOf(SettingsDestination.APPEARANCE), matches("accent wallpaper"))
         assertEquals(listOf(SettingsDestination.APPEARANCE), matches("色板风格"))
         assertEquals(listOf(SettingsDestination.APPEARANCE), matches("monochrome"))
+        assertEquals(listOf(SettingsDestination.APPEARANCE), matches("返回手势"))
+        assertEquals(listOf(SettingsDestination.APPEARANCE), matches("predictive back"))
         assertEquals(listOf(SettingsDestination.CHAT_TITLES), matches("会话标题"))
         assertEquals(listOf(SettingsDestination.GALLERY), matches("generated pictures"))
         assertEquals(listOf(SettingsDestination.CHARACTERS), matches("角色卡 世界书"))

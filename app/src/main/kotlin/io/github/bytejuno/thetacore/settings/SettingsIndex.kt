@@ -53,7 +53,7 @@ internal val hubSections = listOf(
     )),
     HubSection(R.string.settings_preferences_group, listOf(
         SettingsEntry(R.string.settings_appearance, SettingsDestination.APPEARANCE, R.drawable.ic_settings_appearance,
-            "主题 外观 深色 浅色 夜间 显示 字号 消息字体 缩放 界面大小 强调色 壁纸 动态配色 色板风格 单色 鲜明 纯黑 深灰 夜间底色 accent palette style wallpaper colors monochrome vibrant CMF black charcoal Hyper Miuix Material dark light theme appearance display size font text scale"),
+            "主题 外观 深色 浅色 夜间 显示 字号 消息字体 缩放 界面大小 强调色 壁纸 动态配色 色板风格 单色 鲜明 纯黑 深灰 夜间底色 横滑 右滑返回 预测性返回手势 swipe back predictive gestures accent palette style wallpaper colors monochrome vibrant CMF black charcoal Hyper Miuix Material dark light theme appearance display size font text scale"),
         SettingsEntry(R.string.language_title, SettingsDestination.LANGUAGE, R.drawable.ic_settings_language,
             "语言 中文 英文 language locale English"),
         SettingsEntry(R.string.voice_title, SettingsDestination.VOICE, R.drawable.ic_voice_mic,
