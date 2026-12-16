@@ -9,7 +9,7 @@
     <string name="project_go">Open</string>
     <string name="project_no_folders">No subfolders here</string>
     <string name="project_folder_error">This folder is unavailable. Choose another folder.</string>
-    <string name="project_linux_workspace">Linux uses folders inside the shared workspace.</string>
+    <string name="project_linux_workspace">Choose the workspace or a folder with Linux sharing enabled.</string>
     <string name="project_follow">Restore default</string>
     <string name="project_folder_search">Filter folders</string>
     <string name="project_instructions">Project instructions</string>

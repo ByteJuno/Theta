@@ -10,6 +10,9 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.sdk.*
 import io.github.bytejuno.thetacore.terminal.TerminalScreen
+import io.github.bytejuno.thetacore.terminal.SharedFolders
+import io.github.bytejuno.thetacore.terminal.SharedFolder
+import io.github.bytejuno.thetacore.terminal.ManualTerminalRequest
 import io.github.bytejuno.thetacore.ui.theme.ThetaTheme
 import io.github.bytejuno.thetacore.workspace.*
 import java.io.File
@@ -77,6 +80,78 @@ class DailyToolsScreenTest {
             assertTrue(root.resolve("归档").isDirectory)
             rule.onNodeWithText(activity.getString(R.string.console_title)).performClick()
             assertTrue(terminal)
+        }
+    }
+
+    @Test fun manualSharesSearchToggleAndSelectPreservesDraftAndPinsRerun() {
+        val bridge = TestTerminal().apply { finished = true }
+        val workspace = temp.newFolder("Workspace").canonicalFile
+        val volume = temp.newFolder("Volume").canonicalFile
+        val store = SharedFolders(temp.root.resolve("folders.json"), { workspace }, { listOf(volume) })
+        val folders = (1..10).map { SharedFolder("设计稿$it", volume.resolve("sketch$it").apply { mkdir() }.path, it <= 3) }
+        folders.forEach { store.update(null, it) }
+        assertTrue(folders[3].directory.delete())
+        render({ TerminalScreen(bridge, {}, {}, folderStore = store) }) { activity ->
+            waitText("同步日志")
+            rule.onNode(hasSetTextAction()).performTextInput("pwd")
+            rule.onNodeWithText("共享文件夹").performClick()
+            waitText("设计稿1")
+            capture("folders-list.png", dialog = true)
+            val search = rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+            search.performTextInput("sketch9")
+            waitText("设计稿9")
+            rule.onNodeWithContentDescription("在 Linux 中共享 设计稿9").performClick()
+            waitText("/shared/设计稿9")
+            capture("folders-search.png", dialog = true)
+            rule.onNodeWithText("设计稿9").performClick()
+            waitText("设计稿9 · Linux 共享 4 项")
+            rule.onNodeWithText("pwd").assertExists()
+            rule.onNodeWithText(activity.getString(R.string.console_linux)).performClick()
+            rule.onNodeWithText(activity.getString(R.string.console_start)).performClick()
+            waitText("编辑后重新运行")
+            assertEquals(folders[8].path, bridge.request?.workingDirectory)
+            val manual = bridge.request as ManualTerminalRequest
+            assertEquals(4, manual.mounts.size)
+            store.update(manual.mounts.last(), null)
+            rule.onNodeWithText("编辑后重新运行").performClick()
+            rule.onNodeWithText("重新运行").performClick()
+            waitText(activity.getString(R.string.shared_changed))
+            assertEquals(1, bridge.starts)
+        }
+    }
+
+    @Test @Config(qualifiers = "en-w320dp-h640dp-night-mdpi")
+    fun compactSharedFolderCanBeAddedRenamedAndRemovedWithoutLosingContents() {
+        val bridge = TestTerminal()
+        val workspace = temp.newFolder("Workspace").canonicalFile
+        val notes = workspace.resolve("Notes").apply { mkdir() }
+        val file = notes.resolve("draft.txt").apply { writeText("keep") }
+        val store = SharedFolders(temp.root.resolve("folders.json"), { workspace }, { emptyList() })
+        render({ TerminalScreen(bridge, {}, {}, folderStore = store) }) { activity ->
+            fun click(id: Int) {
+                val title = activity.getString(id)
+                waitText(title)
+                rule.onNode(hasText(title) and hasAnyAncestor(isDialog()) and hasClickAction()).performClick()
+            }
+            waitText("同步日志")
+            rule.onNodeWithText("Shared folders").performClick()
+            click(R.string.shared_add)
+            waitText("Notes")
+            rule.onNodeWithText("Notes").performClick()
+            rule.waitUntil(5000) { rule.onAllNodes(hasText(activity.getString(R.string.project_use)) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+            click(R.string.project_use)
+            waitText("Linux path /shared/Notes")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement("Journal")
+            click(R.string.shared_save)
+            rule.waitUntil(5000) { rule.onAllNodesWithContentDescription("Edit Journal").fetchSemanticsNodes().isNotEmpty() }
+            capture("folders-night.png", dialog = true)
+            rule.onNodeWithContentDescription("Edit Journal").performClick()
+            click(R.string.shared_remove)
+            waitText(activity.getString(R.string.shared_remove_help, "Journal"))
+            click(R.string.shared_remove_done)
+            waitText(activity.getString(R.string.shared_empty))
+            assertTrue(store.read().isEmpty())
+            assertEquals("keep", file.readText())
         }
     }
 

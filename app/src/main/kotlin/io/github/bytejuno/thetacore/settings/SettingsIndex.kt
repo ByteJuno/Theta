@@ -41,7 +41,7 @@ internal val hubSections = listOf(
         SettingsEntry(R.string.drawer_workspace, SettingsDestination.WORKSPACE, R.drawable.ic_settings_workspace,
             "工作区 文件 文件夹 搜索 导入 导出 workspace files folder import export"),
         SettingsEntry(R.string.console_title, SettingsDestination.TERMINAL, R.drawable.ic_chat_task,
-            "终端 命令 控制台 后台进程 shell terminal console command"),
+            "终端 命令 控制台 后台进程 共享文件夹 起始目录 挂载 shell terminal console command shared folders mount"),
         SettingsEntry(R.string.host_cap_title, SettingsDestination.HOST_CAPABILITIES, R.drawable.ic_settings_workspace,
             "主机能力 Linux 环境 目录 浏览器 environment browser directory proot"),
         SettingsEntry(R.string.remote_ctrl_title, SettingsDestination.REMOTE_CONTROL, R.drawable.ic_settings_remote,

@@ -34,11 +34,11 @@ import io.github.bytejuno.thetacore.workspace.WorkspaceManager
 import java.io.File
 import kotlinx.coroutines.*
 
-private class ManualCommand(val text: String, val folder: File)
+private class ManualCommand(val text: String, val folder: File, val selected: SharedFolder?, val mounts: List<SharedFolder>)
 
 @Composable
 internal fun TerminalScreen(executor: TerminalBridge, back: () -> Unit, settings: () -> Unit,
-    projectDirectory: String? = null) {
+    projectDirectory: String? = null, folderStore: SharedFolders? = null) {
     val strings = uiStrings()
     val scope = rememberCoroutineScope()
     val owner = LocalLifecycleOwner.current
@@ -55,16 +55,27 @@ internal fun TerminalScreen(executor: TerminalBridge, back: () -> Unit, settings
     val manualCommands = remember(executor, projectDirectory) { mutableStateMapOf<String, ManualCommand>() }
     var rerun by remember(executor, projectDirectory) { mutableStateOf<String?>(null) }
     var linux by rememberSaveable { mutableStateOf(false) }
-    val project = remember(projectDirectory) { projectDirectory?.let(::File) }
+    val context = LocalContext.current
+    val folders = remember(context, folderStore) { folderStore ?: SharedFolders.local(context) }
+    val config by remember(context) { WorkspaceManager.get(context) }.config.collectAsState()
+    var folderView by remember(folders) { mutableStateOf<FolderSnapshot?>(null) }
+    var folderIssue by remember { mutableStateOf<FolderIssue?>(null) }
+    var folderSheet by remember { mutableStateOf(false) }
+    var chosen by remember(projectDirectory) { mutableStateOf<SharedFolder?>(null) }
+    var useProject by remember(projectDirectory) { mutableStateOf(projectDirectory != null) }
+    val project = chosen?.directory ?: projectDirectory?.takeIf { useProject }?.let(::File)
+    LaunchedEffect(folders, config.activeRootPath, refresh, folderSheet, active) {
+        if (!active) return@LaunchedEffect
+        try {
+            folderView = withContext(Dispatchers.IO) { folders.snapshot() }
+            if (folderIssue == FolderIssue.STORAGE) folderIssue = null
+        } catch (cancel: CancellationException) { throw cancel }
+        catch (_: Exception) { folderView = null; folderSheet = false; folderIssue = FolderIssue.STORAGE }
+    }
     val canUseLinux = if (project == null) true else {
-        val context = LocalContext.current
-        val config by remember(context) { WorkspaceManager.get(context) }.config.collectAsState()
-        val mapped by produceState(false, project, config.activeRootPath) {
-            value = withContext(Dispatchers.IO) {
-                runCatching { project.toPath().startsWith(config.activeRootDir.canonicalFile.toPath()) }.getOrDefault(false)
-            }
-        }
-        mapped
+        val view = folderView
+        view != null && (view.roots.firstOrNull()?.let { project.toPath().startsWith(it.toPath()) } == true ||
+            sharedLinuxDirectory(project, view.enabled) != null)
     }
     var sessions by remember { mutableStateOf<List<TerminalSessionInfo>?>(null) }
     var output by remember(executor, selected) { mutableStateOf<ConsoleTail?>(null) }
@@ -105,21 +116,29 @@ internal fun TerminalScreen(executor: TerminalBridge, back: () -> Unit, settings
         }
     }
     fun up() {
-        if (selected == null) back() else { selected = null; failed = false }
+        if (selected == null) back() else { selected = null; failed = false; folderIssue = null }
     }
     fun launchCommand(task: String, label: String?, mode: TerminalMode, previous: ManualCommand? = null) {
         perform {
-            val (created, folder) = withContext(Dispatchers.IO) {
-                val request = terminalExecRequest(task) { this.mode = mode }.inProject(previous?.folder ?: project)
-                val info = executor.startSession(request, label)
-                // Android exposes app storage through aliases. Pin the resolved path only at launch.
-                // A missing or replaced folder must fail the normal project check on the next run.
-                val pinned = previous?.folder ?: project ?: runCatching {
-                    File(info.workingDirectory).takeIf { it.isAbsolute }?.canonicalFile
-                }.getOrNull()
-                info to pinned
+            folderIssue = null
+            val shortcut = if (previous == null) chosen else previous.selected
+            val requested = previous?.folder ?: project
+            val mounts = previous?.mounts ?: folderView?.enabled.orEmpty()
+            val (created, pinnedCommand) = try {
+                withContext(Dispatchers.IO) {
+                    val request = folders.prepare(terminalExecRequest(task) { this.mode = mode }, requested, shortcut, mounts)
+                    val info = executor.startSession(request, label)
+                    // Pin Android storage aliases only after a successful launch.
+                    val pinned = requested ?: runCatching {
+                        File(info.workingDirectory).takeIf { it.isAbsolute }?.canonicalFile
+                    }.getOrNull()
+                    info to pinned?.let { ManualCommand(task, it, shortcut, request.mounts) }
+                }
+            } catch (problem: FolderException) {
+                folderIssue = problem.issue
+                return@perform
             }
-            if (folder != null) manualCommands[created.sessionId] = ManualCommand(task, folder)
+            if (pinnedCommand != null) manualCommands[created.sessionId] = pinnedCommand
             if (previous == null) {
                 name = null
                 command = ""
@@ -141,13 +160,19 @@ internal fun TerminalScreen(executor: TerminalBridge, back: () -> Unit, settings
     }) {
         if (busy || (sessions == null && !failed)) ThetaLinearProgress(Modifier.fillMaxWidth())
         if (failed && rerun == null) SettingsHintText(strings.get(R.string.console_error))
+        if (rerun == null) folderIssue?.let { SettingsHintText(strings.get(it.messageId)) }
         if (selected == null) {
             LazyColumn(Modifier.weight(1f).imePadding(), contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item {
                     SettingsCard {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            if (projectDirectory != null) SettingsHintText(projectDirectory)
+                        SettingsLink(strings.get(R.string.shared_folders),
+                            strings.get(R.string.shared_summary, chosen?.name ?: project?.path ?: strings.get(R.string.drawer_workspace),
+                                folderView?.enabled?.size ?: 0), R.drawable.ic_session_groups, !busy) {
+                            folderIssue = null
+                            folderSheet = true
+                        }
+                        Column(Modifier.padding(horizontal = 14.dp).padding(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             ThetaTextField(command, { command = it.take(8192) }, Modifier.fillMaxWidth(), enabled = !busy,
                                 placeholder = { Text(strings.get(R.string.console_command)) }, maxLines = 5)
                             if (name != null) ThetaTextField(name.orEmpty(), { name = it.take(64) },
@@ -161,8 +186,8 @@ internal fun TerminalScreen(executor: TerminalBridge, back: () -> Unit, settings
                                     Text(strings.get(R.string.console_add_name))
                                 }
                             }
-                            if (!canUseLinux) SettingsHintText(strings.get(R.string.project_linux_workspace))
-                            ThetaPrimaryButton(enabled = !busy && command.isNotBlank() && (!linux || canUseLinux), modifier = Modifier.fillMaxWidth(),
+                            if (!canUseLinux && folderView != null) SettingsHintText(strings.get(R.string.project_linux_workspace))
+                            ThetaPrimaryButton(enabled = !busy && command.isNotBlank() && (!linux || (canUseLinux && folderView != null)), modifier = Modifier.fillMaxWidth(),
                                 onClick = {
                                     val label = name?.trim()?.ifEmpty { null }
                                     launchCommand(command, label, if (linux) TerminalMode.LINUX else TerminalMode.SHELL)
@@ -185,16 +210,16 @@ internal fun TerminalScreen(executor: TerminalBridge, back: () -> Unit, settings
             if (original != null && rerun == id) {
                 var edited by remember { mutableStateOf(original.text) }
                 ThetaDialog(title = strings.get(R.string.console_edit_again),
-                    onDismissRequest = { if (!busy) { rerun = null; failed = false } },
+                    onDismissRequest = { if (!busy) { rerun = null; failed = false; folderIssue = null } },
                     confirmLabel = strings.get(R.string.console_run_again),
-                    confirmEnabled = !busy && edited.isNotBlank() && (session.mode != TerminalMode.LINUX || canUseLinux),
+                    confirmEnabled = !busy && edited.isNotBlank(),
                     onConfirm = { launchCommand(edited, session.label, session.mode, original) },
                     dismissLabel = strings.get(R.string.cancel), dismissEnabled = !busy) {
                     SettingsHintText(strings.get(R.string.console_detail, session.mode.name, original.folder.path))
                     Spacer(Modifier.height(10.dp))
                     ThetaTextField(edited, { edited = it.take(8192) }, Modifier.fillMaxWidth(), enabled = !busy, maxLines = 6)
                     if (failed) SettingsHintText(strings.get(R.string.console_error))
-                    if (!canUseLinux && session.mode == TerminalMode.LINUX) SettingsHintText(strings.get(R.string.project_linux_workspace))
+                    folderIssue?.let { SettingsHintText(strings.get(it.messageId)) }
                 }
             }
             val editAgain: (() -> Unit)? = if (original == null) null else ({ failed = false; rerun = id })
@@ -212,6 +237,19 @@ internal fun TerminalScreen(executor: TerminalBridge, back: () -> Unit, settings
                 }
             })
         }
+    }
+    if (folderSheet) folderView?.let { snapshot ->
+        SharedFolderSheet(folders, snapshot, chosen, projectDirectory, useProject, dismiss = { folderSheet = false },
+            refresh = { refresh++ }, changed = { view, shortcut ->
+                folderView = view
+                chosen = shortcut
+            }, choose = { shortcut, fromProject ->
+                chosen = shortcut
+                useProject = fromProject
+                failed = false
+                folderIssue = null
+                folderSheet = false
+            })
     }
     if (directory) TerminalDirectory(sessions.orEmpty(), selected, dismiss = { directory = false }) { id ->
         directory = false

@@ -1003,6 +1003,96 @@ class TerminalAndLinuxEnvTest {
         }
     })
 
+    @Test fun manualLinuxSharesArePerLaunchAndNeverInheritedByRegularRequests() = runBlocking {
+        val workspace = tempFolder.newFolder("home").canonicalFile
+        val storage = tempFolder.newFolder("public").canonicalFile
+        val folder = SharedFolder("手稿", storage.resolve("Writer's docs").apply { mkdir() }.path)
+        val store = SharedFolders(tempFolder.root.resolve("manual.json"), { workspace }, { listOf(storage) })
+        store.update(null, folder)
+        for (root in listOf(false, true)) {
+            val binary = tempFolder.newFile("runner-$root").apply { setExecutable(true) }
+            val manager = installedManager("private-$root", binary)
+            val specs = mutableListOf<TerminalStartSpec>()
+            val executor = HostTerminalExecutor({ workspace }, LocalShellBackend { spec ->
+                specs += spec
+                FakeManagedProcess(stayAliveUntilStopped = spec.interactive)
+            }, manager, rootBridgeProvider = { fakeRootBridge(root) })
+            val basic = terminalExecRequest("pwd") { mode = TerminalMode.LINUX }
+            val manual = store.prepare(basic, folder.directory, folder)
+            val id = executor.startSession(manual).sessionId
+            assertTrue(executor.exec(manual).isSuccess)
+            assertTrue(executor.exec(basic).isSuccess)
+            assertEquals(specs.first().command, specs[1].command)
+            assertFalse(specs.last().command.contains("/shared/"))
+            assertFalse(specs.last().command.contains("Writer"))
+            val script = specs.first().command
+            assertTrue(script.contains(folder.target))
+            if (root) {
+                assertTrue(script.startsWith("exec unshare -m sh -c "))
+                assertTrue(script.indexOf("mount --make-rprivate /") in 1 until script.indexOf("mount --bind"))
+                assertFalse(script.contains("rootfs-mounts-active"))
+            } else {
+                assertTrue(script.contains(shellSingleQuote(folder.path + ":" + folder.target + "!")))
+            }
+            assertTrue(executor.stopSession(id))
+        }
+    }
+
+    /** Optional integration fixture uses the same host start specs as Android, with a temporary BusyBox filesystem. */
+    @Test fun isolatedLinuxProcessesReadAndWriteThroughTwoAliases() = runBlocking {
+        val executable = System.getenv("THETA_TEST_PROOT")
+        assumeTrue("Requires a Linux PRoot and BusyBox fixture", !executable.isNullOrEmpty())
+        val workspace = tempFolder.newFolder("manual workspace").canonicalFile
+        val storage = tempFolder.newFolder("public").canonicalFile
+        val one = SharedFolder("notes", storage.resolve("Editor's notes").apply { mkdir() }.path)
+        val two = SharedFolder("参考", storage.resolve("Sources").apply { mkdir() }.path)
+        two.directory.resolve("sample").writeText("read through mount")
+        val store = SharedFolders(tempFolder.root.resolve("manual.json"), { workspace }, { listOf(storage) })
+        store.update(null, one)
+        store.update(null, two)
+        for (root in listOf(false, true)) {
+            val manager = installedManager("shell-$root", File(requireNotNull(executable)))
+            val base = manager.rootfsDirectory
+            listOf("bin/sh", "bin/cat", "usr/bin/env").forEach { path ->
+                val target = base.resolve(path)
+                target.parentFile.mkdirs()
+                File("/usr/bin/busybox").copyTo(target, overwrite = true).setExecutable(true)
+            }
+            var spec: TerminalStartSpec? = null
+            val executor = HostTerminalExecutor({ workspace }, LocalShellBackend { launch ->
+                spec = launch
+                FakeManagedProcess(stayAliveUntilStopped = false)
+            }, manager, rootBridgeProvider = { fakeRootBridge(root) })
+            val request = terminalExecRequest("pwd && cat /shared/参考/sample > result") { mode = TerminalMode.LINUX }
+            assertTrue(executor.exec(store.prepare(request, one.directory, one)).isSuccess)
+            val launch = requireNotNull(spec)
+            assertEquals(root, launch.privileged)
+            // Unprivileged Linux user namespaces permit only recursive copies of these system mounts.
+            // Start from an already-mounted container. The application still owns all workspace and share mounts.
+            val prefix = if (root) listOf("unshare", "-Ur", "-m", "sh", "-ec", buildString {
+                append("mount --make-rprivate /\n")
+                for (name in listOf("proc", "sys", "dev")) {
+                    val target = shellSingleQuote(base.resolve(name).absolutePath)
+                    append("mkdir -p $target\nmount --rbind /$name $target\n")
+                }
+                append("exec \"\$@\"")
+            }, "fixture") else emptyList()
+            val builder = ProcessBuilder(prefix + listOf("sh", "-c", launch.command)).directory(launch.workingDirectory)
+            builder.environment().putAll(launch.environment)
+            val process = builder.redirectErrorStream(true).start()
+            assertTrue(process.waitFor(15, java.util.concurrent.TimeUnit.SECONDS))
+            val output = process.inputStream.bufferedReader().readText()
+            assertEquals(output, 0, process.exitValue())
+            assertTrue(output, output.lines().contains(one.target))
+            val file = one.directory.resolve("result")
+            assertEquals("read through mount", file.readText())
+            assertTrue(file.delete())
+            assertFalse(base.resolve("shared/notes/result").exists())
+            assertFalse(linuxMountMarker(base).exists())
+            LinuxEnvironmentManager.assertNoRootfsMounts(base)
+        }
+    }
+
     private fun installedManager(name: String, proot: File? = null): LinuxEnvironmentManager {
         val base = tempFolder.newFolder(name)
         File(base, "rootfs/bin").mkdirs()

@@ -2,6 +2,7 @@ package io.github.bytejuno.thetacore.workspace
 
 import io.github.bytejuno.thetacore.sdk.ToolEnv
 import java.io.File
+import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap
 
 /** Each run owns its working directory even while another conversation is selected. */
@@ -27,8 +28,17 @@ internal class ProjectDirectories {
 
 /** Never recreate a deleted selection or follow a replacement symlink into another project. */
 internal fun requireProjectDirectory(directory: File): File {
-    require(directory.isAbsolute && directory.canonicalFile == directory && directory.isDirectory && directory.canRead()) {
+    require(directory.isAbsolute && directory.canonicalFile == directory && directory.isDirectory && directory.canRead() &&
+        generateSequence(directory.toPath()) { it.parent }.none(Files::isSymbolicLink)) {
         "Project folder unavailable. Choose another folder in project settings."
     }
     return directory
+}
+
+/** The workspace comes first, followed by storage volumes available to the app. */
+internal fun isFolderPickerLocation(roots: List<File>, target: File): Boolean = roots.any { root ->
+    val base = root.toPath()
+    val child = target.toPath()
+    child == base || child.startsWith(base) && (root == roots.first() ||
+        !base.relativize(child).getName(0).toString().equals("Android", true))
 }

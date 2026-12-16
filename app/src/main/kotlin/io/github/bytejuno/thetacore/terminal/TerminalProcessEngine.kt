@@ -56,6 +56,7 @@ internal data class TerminalStartSpec(
     val environment: Map<String, String>,
     val interactive: Boolean,
     val privileged: Boolean = false,
+    val requireExistingDirectory: Boolean = false,
 )
 
 /** Managed process handle whose process group is guaranteed to be cleaned up on [requestStop]. */
@@ -253,7 +254,8 @@ internal class PosixProcessGroupBackend(
 ) : LocalShellBackend {
 
     override fun start(spec: TerminalStartSpec): ManagedTerminalProcess {
-        if (!spec.workingDirectory.exists()) spec.workingDirectory.mkdirs()
+        if (spec.requireExistingDirectory) requireProjectDirectory(spec.workingDirectory)
+        else if (!spec.workingDirectory.exists()) spec.workingDirectory.mkdirs()
         val isWindows = System.getProperty("os.name").orEmpty().lowercase().contains("win")
         return if (isWindows) {
             startWindowsProcess(spec)
@@ -594,11 +596,17 @@ internal class HostTerminalExecutor(
         val workspace = workspaceProvider().canonicalFile.also { it.mkdirs() }
         val requestedPath = workDir.canonicalFile.toPath()
         val workspacePath = workspace.toPath()
-        val containerDir = if (requestedPath.startsWith(workspacePath)) {
+        val mounts = (request as? ManualTerminalRequest)?.mounts.orEmpty()
+        if (request is ManualTerminalRequest) {
+            if (request.workingDirectory != null) requireProjectDirectory(workDir)
+            mounts.forEach { requireProjectDirectory(it.directory) }
+        }
+        val shared = sharedLinuxDirectory(requestedPath.toFile(), mounts)
+        val containerDir = shared ?: if (requestedPath.startsWith(workspacePath)) {
             val relative = workspacePath.relativize(requestedPath).toString().replace(File.separatorChar, '/')
             if (relative.isEmpty()) "/workspace" else "/workspace/$relative"
         } else {
-            require(request !is ProjectTerminalRequest) {
+            require(request !is ProjectTerminalRequest && request !is ManualTerminalRequest) {
                 "Linux cannot access this project folder. Choose a folder inside the shared workspace or use the local shell."
             }
             "/workspace"
@@ -623,8 +631,9 @@ internal class HostTerminalExecutor(
         }
         val rootAvailable = root?.outcome == RootOutcome.COMPLETED && root.exitCode == 0 && root.stdout.trim() == "0"
         if (rootAvailable) {
-            val command = buildLinuxMountScript(rootfs, workspace) + "\n" +
-                "exec chroot ${shellSingleQuote(rootfs.absolutePath)} /usr/bin/env -i $envArgs $shell -c ${shellSingleQuote(inner)}"
+            val launch = "exec chroot ${shellSingleQuote(rootfs.absolutePath)} /usr/bin/env -i $envArgs $shell -c ${shellSingleQuote(inner)}"
+            val command = if (mounts.isEmpty()) buildLinuxMountScript(rootfs, workspace) + "\n" + launch
+                else privateLinuxLaunch(rootfs, workspace, mounts, launch)
             return TerminalStartSpec(command, TerminalMode.LINUX, workspace, emptyMap(), interactive, privileged = true)
         }
         check(mode != LinuxRuntimeMode.ROOT_CHROOT) {
@@ -637,9 +646,10 @@ internal class HostTerminalExecutor(
                 "Grant Root or installProot(url, expectedSha256) / configure THETA_PROOT_PATH. " +
                 "Android 10+ W^X may prohibit executing downloaded binaries in app data; use an executable external proot path or Root.",
         )
+        val binds = mounts.joinToString("") { "-b ${shellSingleQuote(it.path + ":" + it.target + "!")} " }
         val command = "exec ${shellSingleQuote(proot.absolutePath)} -r ${shellSingleQuote(rootfs.absolutePath)} -0 " +
             "-w ${shellSingleQuote(containerDir)} -b /dev -b /proc -b /sys " +
-            "-b ${shellSingleQuote(workspace.absolutePath + ":/workspace")} /usr/bin/env -i $envArgs $shell -c ${shellSingleQuote(inner)}"
+            "-b ${shellSingleQuote(workspace.absolutePath + ":/workspace")} ${binds}/usr/bin/env -i $envArgs $shell -c ${shellSingleQuote(inner)}"
         return TerminalStartSpec(command, TerminalMode.LINUX, workspace, mapOf(
             "PROOT_TMP_DIR" to linuxManager.prootTemporaryDirectory().absolutePath, "PROOT_NO_SECCOMP" to "1",
         ), interactive)
@@ -672,6 +682,7 @@ internal class HostTerminalExecutor(
                     workingDirectory = workDir,
                     environment = mergedEnv,
                     interactive = false,
+                    requireExistingDirectory = request is ManualTerminalRequest && request.workingDirectory != null,
                 ),
             )
         } catch (error: Exception) {
@@ -796,7 +807,8 @@ internal class HostTerminalExecutor(
             val lease = if (request.mode == TerminalMode.LINUX) linuxManager.acquireContainer() else null
             val process = try {
                 val spec = if (request.mode == TerminalMode.LINUX) linuxStartSpec(request, workDir, true) else
-                    TerminalStartSpec(request.command, request.mode, workDir, request.environment, true)
+                    TerminalStartSpec(request.command, request.mode, workDir, request.environment, true,
+                        requireExistingDirectory = request is ManualTerminalRequest && request.workingDirectory != null)
                 val managed = localBackend.start(spec)
                 if (lease == null) managed else object : ManagedTerminalProcess by managed {
                     override fun close() {

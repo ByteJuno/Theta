@@ -1,5 +1,22 @@
 # Eta-informed Theta refactoring
 
+## Shared folders for manual terminals, 2026-12-17
+
+Eta 4.0.1 provides named folders, missing source detection and session-local
+mounts in SharedFoldersScreen and SharedFolderMounts. Theta's terminal can
+start in a saved directory, a project or the workspace. Up to 32 local
+shortcuts support Unicode aliases, search, editing and independent Linux
+mount switches. Paths stay in noBackupFilesDir and use existing Android
+access. Removing a shortcut leaves its source and running sessions alone.
+
+Only manual launches receive a snapshot of enabled aliases under /shared.
+The regular /workspace binding is unchanged. PRoot uses per-process binds.
+Chroot requires a private mount namespace and a temporary mount tree.
+Re-running a command checks the original folder and mounts again. Terminal
+tools and the plugin SDK receive no extra mounts. Tests cover UI selection,
+stale edits, inaccessible directories and a real two-folder transfer using
+the Linux launch commands with BusyBox and THETA_TEST_PROOT set.
+
 ## Back gestures on settings and tools pages, 2026-12-16
 
 Eta 4.0.1 exposes swipe-to-dismiss and predictive back separately in

@@ -29,19 +29,42 @@ private val mountLookupScript = """
     }
 """.trimIndent()
 
-internal fun buildLinuxMountScript(rootfs: File, workspace: File): String = buildString {
+internal fun buildLinuxMountScript(rootfs: File, workspace: File, isolated: Boolean = false): String = buildString {
     append("set -e\n").append(mountLookupScript).append('\n')
     append("[ ! -L ").append(shellSingleQuote(rootfs.absolutePath)).append(" ] || exit 125\n")
     // Marker survives app restarts; root permission is required again before destructive removal.
-    append("touch ").append(shellSingleQuote(linuxMountMarker(rootfs).absolutePath)).append('\n')
+    if (!isolated) append("touch ").append(shellSingleQuote(linuxMountMarker(rootfs).absolutePath)).append('\n')
     listOf("proc" to "/proc", "sys" to "/sys", "dev" to "/dev", "dev/pts" to "/dev/pts", "workspace" to workspace.absolutePath).forEach { (name, source) ->
         val target = File(rootfs, name)
         val quoted = shellSingleQuote(target.absolutePath)
         append("[ ! -L $quoted ] || exit 125\n")
         append("mkdir -p $quoted\n")
-        append("if ! is_mounted ${shellSingleQuote(mountTablePath(target))}; then\n")
-        append("    mount --bind ${shellSingleQuote(source)} $quoted\nfi\n")
+        val fresh = isolated && name == "workspace"
+        if (!fresh) append("if ! is_mounted ${shellSingleQuote(mountTablePath(target))}; then\n")
+        append("    mount --bind ${shellSingleQuote(source)} $quoted\n")
+        if (!fresh) append("fi\n")
     }
+}
+
+/** Fail before binding anything if this device cannot isolate the manual terminal session. */
+internal fun privateLinuxLaunch(rootfs: File, workspace: File, mounts: List<SharedFolder>, launch: String): String {
+    val script = buildString {
+        append("set -e\nmount --make-rprivate /\n")
+        append(buildLinuxMountScript(rootfs, workspace, isolated = true))
+        val base = File(rootfs, "shared")
+        val quoted = shellSingleQuote(base.absolutePath)
+        append("[ ! -L $quoted ] || exit 125\nmkdir -p $quoted\n")
+        // The mount points themselves disappear when the last process exits, even after a forced stop.
+        append("mount -t tmpfs -o size=1m,mode=755 tmpfs $quoted\n")
+        for (folder in mounts) {
+            val source = shellSingleQuote(folder.path)
+            val target = shellSingleQuote(File(base, folder.name).absolutePath)
+            append("[ \"$(realpath $source)\" = $source ] || exit 125\n")
+            append("mkdir $target\nmount --bind $source $target\n")
+        }
+        append(launch)
+    }
+    return "exec unshare -m sh -c " + shellSingleQuote(script)
 }
 
 internal fun buildLinuxUnmountScript(rootfs: File): String = buildString {

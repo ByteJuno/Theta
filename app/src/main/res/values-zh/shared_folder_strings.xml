@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shared_folders">共享文件夹</string>
+    <string name="shared_storage">设备存储</string>
+    <string name="shared_help">点选起始目录。打开开关后，新的手动 Linux 会话可通过 /shared/别名 访问该目录。</string>
+    <string name="shared_add">添加文件夹</string>
+    <string name="shared_alias">文件夹别名</string>
+    <string name="shared_input">可用中文、字母、数字、点、短横线和下划线，最多 48 个字符。</string>
+    <string name="shared_duplicate">别名或路径已添加。</string>
+    <string name="shared_unavailable">目录不可用，请检查路径和访问权限，或关闭该目录的 Linux 共享。</string>
+    <string name="shared_offline">无法访问</string>
+    <string name="shared_limit">最多保存 32 个文件夹。</string>
+    <string name="shared_changed">目录配置已更改，请重新选择起始目录。</string>
+    <string name="shared_error">无法读写共享目录配置，请刷新重试。</string>
+    <string name="shared_save">保存</string>
+    <string name="shared_search">搜索别名或路径</string>
+    <string name="shared_remove">移除共享</string>
+    <string name="shared_remove_done">移除</string>
+    <string name="shared_remove_help">仅移除“%1$s”的快捷入口和新会话挂载，原文件和运行中的会话会保留。</string>
+    <string name="shared_edit">编辑 %1$s</string>
+    <string name="shared_enable">在 Linux 中共享 %1$s</string>
+    <string name="shared_current">当前项目</string>
+    <string name="shared_empty">添加常用目录，之后可以直接在这里启动终端。</string>
+    <string name="shared_switch">在 Linux 中共享</string>
+    <string name="shared_summary">%1$s · Linux 共享 %2$d 项</string>
+    <string name="shared_path">Linux 路径 %1$s</string>
+</resources>

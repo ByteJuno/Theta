@@ -9,7 +9,7 @@
     <string name="project_go">打开</string>
     <string name="project_no_folders">这里没有子文件夹</string>
     <string name="project_folder_error">文件夹不可用，请重新选择。</string>
-    <string name="project_linux_workspace">Linux 可使用共享工作区内的文件夹。</string>
+    <string name="project_linux_workspace">请选择工作区或已开启 Linux 共享的文件夹。</string>
     <string name="project_follow">恢复默认</string>
     <string name="project_folder_search">搜索文件夹</string>
     <string name="project_instructions">项目说明</string>

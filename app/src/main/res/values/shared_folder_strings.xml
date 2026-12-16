@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shared_folders">Shared folders</string>
+    <string name="shared_storage">Device storage</string>
+    <string name="shared_help">Tap a folder to start there. Switch it on to mount it at /shared/alias in new manual Linux sessions.</string>
+    <string name="shared_add">Add folder</string>
+    <string name="shared_alias">Folder alias</string>
+    <string name="shared_input">Use up to 48 letters, digits, dots, hyphens or underscores.</string>
+    <string name="shared_duplicate">That alias or path is already in use.</string>
+    <string name="shared_unavailable">Folder unavailable. Check access or turn off Linux sharing for this folder.</string>
+    <string name="shared_offline">Unavailable</string>
+    <string name="shared_limit">You can save up to 32 folders.</string>
+    <string name="shared_changed">Folder settings changed. Choose the starting folder again.</string>
+    <string name="shared_error">Could not access folder settings. Refresh to try again.</string>
+    <string name="shared_save">Save</string>
+    <string name="shared_search">Search aliases or paths</string>
+    <string name="shared_remove">Remove shortcut</string>
+    <string name="shared_remove_done">Remove</string>
+    <string name="shared_remove_help">Remove “%1$s” from shortcuts and future mounts. Files and running sessions stay intact.</string>
+    <string name="shared_edit">Edit %1$s</string>
+    <string name="shared_enable">Share %1$s with Linux</string>
+    <string name="shared_current">Current project</string>
+    <string name="shared_empty">Add a folder to start a terminal there next time.</string>
+    <string name="shared_switch">Share with Linux</string>
+    <string name="shared_summary">%1$s · %2$d shared with Linux</string>
+    <string name="shared_path">Linux path %1$s</string>
+</resources>

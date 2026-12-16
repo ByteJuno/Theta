@@ -22,7 +22,7 @@ import java.io.File
 import kotlinx.coroutines.*
 
 @Composable
-internal fun ProjectFolderPicker(initial: String, dismiss: () -> Unit, choose: (String) -> Unit) {
+internal fun ProjectFolderPicker(initial: String, dismiss: () -> Unit, roots: List<File>? = null, choose: (String) -> Unit) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -34,15 +34,20 @@ internal fun ProjectFolderPicker(initial: String, dismiss: () -> Unit, choose: (
     var editing by rememberSaveable { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    var directory by remember(path) { mutableStateOf<File?>(null) }
-    var entries by remember(path) { mutableStateOf<List<BrowserEntry>?>(null) }
-    LaunchedEffect(path) {
+    var directory by remember(path, roots) { mutableStateOf<File?>(null) }
+    var entries by remember(path, roots) { mutableStateOf<List<BrowserEntry>?>(null) }
+    fun accessible(target: File) = roots == null || isFolderPickerLocation(roots, target)
+    LaunchedEffect(path, roots) {
         error = false
         try {
             val (folder, children) = withContext(Dispatchers.IO) {
-                val target = if (path.isEmpty()) manager.rootDir.canonicalFile else File(path)
+                val target = if (path.isNotEmpty()) File(path) else {
+                    val root = roots?.firstOrNull()
+                    if (root == null || root == manager.config.value.activeRootDir.canonicalFile) manager.rootDir.canonicalFile else root
+                }
                 val root = requireProjectDirectory(target)
-                root to WorkspaceBrowser(root, project = true).entries("").filter { it.folder }
+                require(accessible(root))
+                root to WorkspaceBrowser(root, project = true).entries("").filter { it.folder && accessible(File(root, it.name)) }
             }
             directory = folder
             entries = children
@@ -71,7 +76,7 @@ internal fun ProjectFolderPicker(initial: String, dismiss: () -> Unit, choose: (
                             } else {
                                 val target = File(name)
                                 require(target.isAbsolute)
-                                requireProjectDirectory(target.canonicalFile).path
+                                requireProjectDirectory(target.canonicalFile).also { require(accessible(it)) }.path
                             }
                         }
                         creating = false
@@ -91,7 +96,7 @@ internal fun ProjectFolderPicker(initial: String, dismiss: () -> Unit, choose: (
     val shown = remember(entries, query) { entries.orEmpty().filter { it.name.contains(query.trim(), ignoreCase = true) } }
     val inset = if (LocalThetaThemeTokens.current.hyper) 0.dp else 16.dp
     ThetaBottomSheet(onDismissRequest = dismiss, skipPartiallyExpanded = true) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = inset),
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = inset),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.get(R.string.project_choose), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
@@ -106,7 +111,12 @@ internal fun ProjectFolderPicker(initial: String, dismiss: () -> Unit, choose: (
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 TextButton(onClick = { path = "" }, enabled = path.isNotEmpty()) { Text(strings.get(R.string.drawer_workspace)) }
-                TextButton(onClick = { current?.parent?.let { path = it } }, enabled = current?.parent != null) {
+                roots.orEmpty().drop(1).forEachIndexed { index, volume ->
+                    TextButton(onClick = { path = volume.path }, enabled = current != volume) {
+                        Text(if (index == 0) strings.get(R.string.shared_storage) else volume.name)
+                    }
+                }
+                TextButton(onClick = { current?.parent?.let { path = it } }, enabled = current?.parentFile?.let(::accessible) == true) {
                     Text(strings.get(R.string.files_up))
                 }
                 TextButton(onClick = { creating = true }, enabled = current != null) { Text(strings.get(R.string.files_create)) }
@@ -136,7 +146,7 @@ internal fun ProjectFolderPicker(initial: String, dismiss: () -> Unit, choose: (
                 verticalAlignment = Alignment.CenterVertically) {
                 if (initial.isNotEmpty()) TextButton(onClick = { choose("") }) { Text(strings.get(R.string.project_follow)) }
                 ThetaPrimaryButton(onClick = { if (current != null) choose(current.path) },
-                    modifier = Modifier.weight(1f), enabled = current != null) { Text(strings.get(R.string.project_use)) }
+                    modifier = Modifier.weight(1f), enabled = current != null && current !in roots.orEmpty()) { Text(strings.get(R.string.project_use)) }
             }
         }
     }

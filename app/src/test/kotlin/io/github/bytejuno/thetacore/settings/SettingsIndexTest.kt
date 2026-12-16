@@ -34,6 +34,8 @@ class SettingsIndexTest {
         assertEquals(listOf(SettingsDestination.HOST_CAPABILITIES), matches("linux"))
         assertEquals(listOf(SettingsDestination.WORKSPACE), matches("工作区 export"))
         assertEquals(listOf(SettingsDestination.TERMINAL), matches("终端 shell"))
+        assertEquals(listOf(SettingsDestination.TERMINAL), matches("共享文件夹"))
+        assertEquals(listOf(SettingsDestination.TERMINAL), matches("shared folders"))
         assertEquals(listOf(SettingsDestination.GALLERY), matches("图片画廊"))
         assertEquals(listOf(SettingsDestination.WEB_SEARCH), matches("网页阅读 browser"))
         assertEquals(listOf(SettingsDestination.SUBAGENTS), matches("子任务 parallel"))
