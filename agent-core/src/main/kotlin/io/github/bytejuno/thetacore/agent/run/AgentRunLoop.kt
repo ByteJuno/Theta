@@ -845,7 +845,7 @@ class AgentRunLoop(
                 // Persist the complete assistant before registration, so a process loss during
                 // registration/execution can reconcile the entire ordered step from ledger truth.
                 if (chatDisk != null) chatDisk.prepareStep(view.revision, identity, step, assistant,
-                    tools.definitions.singleOrNull { it.toolKey == "host/blob_read" })
+                    tools.definitions.singleOrNull { it.toolKey == "host/blob_read" }, effectiveRequest.model)
                 else history.prepareStep(view.revision, identity, step, assistant)
                 try {
                     val reason = when {
@@ -878,7 +878,8 @@ class AgentRunLoop(
                         else listOf(assistant, tools.results(identity, step, calls))
                     if (finalAnswer) requireNotNull(chatDisk).appendChatAnswer(view.revision, assistant,
                         RunAccounting(identity.sessionId, identity.taskChainId, identity.runId, steps, retries, identity.unattended),
-                        tools.canRetireChatChain(identity))
+                        tools.canRetireChatChain(identity), effectiveRequest.model)
+                    else if (chatDisk != null && calls.isEmpty()) chatDisk.appendChatStep(view.revision, batch, effectiveRequest.model)
                     else history.append(view.revision, batch)
                     if (finalAnswer) accountingActive = false // Final counters committed with the answer.
                     view = history.runSnapshot()

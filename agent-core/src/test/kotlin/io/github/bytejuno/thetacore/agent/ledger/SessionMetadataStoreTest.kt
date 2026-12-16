@@ -9,6 +9,45 @@ import java.nio.file.Files
 import kotlin.test.*
 
 class SessionMetadataStoreTest {
+    @Test fun replyModelsFollowMessagePositionsAcrossUpgradePagingForkAndReopen() {
+        val path = file()
+        val input = message(Role.USER, textPart("same"))
+        val reply = message(Role.ASSISTANT, textPart("same"))
+        AgentDatabase.open(path, BundledSQLiteDriver()).use { db ->
+            SqliteRunHistory.create(db, "old").use { it.append(0, listOf(input, reply)) }
+            db.transaction {
+                db.connection.execute("DROP TABLE chat_reply_models")
+                db.connection.execute("PRAGMA user_version=20")
+            }
+        }
+        AgentDatabase.open(path, BundledSQLiteDriver()).use { db ->
+            SqliteRunHistory.open(db, "old").use { disk ->
+                assertTrue(disk.recent().replyModels.isEmpty())
+                for (model in listOf("small", "primary")) {
+                    disk.append(disk.revision(), listOf(input))
+                    disk.appendChatStep(disk.revision(), listOf(reply), model)
+                }
+                val page = disk.recent(2)
+                assertEquals(mapOf(5L to "primary"), page.replyModels)
+                assertEquals(mapOf(3L to "small"), disk.page(page.older, 2).replyModels)
+                SqliteRunHistory.create(db, "fork").use { target ->
+                    target.appendChatFork(disk.runSnapshot().messages.take(5), RunIdentity("fork", "fork", "run"),
+                        ChatTaskContext("fork", "same", 4), disk)
+                }
+            }
+        }
+        AgentDatabase.open(path, BundledSQLiteDriver()).use { db ->
+            SqliteRunHistory.open(db, "old").use { disk ->
+                assertEquals(mapOf(3L to "small", 5L to "primary"), disk.recent().replyModels)
+                assertEquals(List(3) { listOf(input, reply) }.flatten(), disk.snapshot().messages)
+            }
+            SqliteRunHistory.open(db, "fork").use { disk ->
+                assertEquals(mapOf(3L to "small"), disk.recent().replyModels)
+                assertTrue(disk.replyModels(5, 1).isEmpty())
+            }
+        }
+    }
+
     @Test fun matchingUsesOnlyVisibleCommittedMessagesAndLeavesTheWriterBound() {
         AgentDatabase.open(file(), BundledSQLiteDriver()).use { db ->
             val metadata = SessionMetadataStore(db)

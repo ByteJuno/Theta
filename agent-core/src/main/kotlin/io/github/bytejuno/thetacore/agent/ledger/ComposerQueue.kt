@@ -1,12 +1,15 @@
 package io.github.bytejuno.thetacore.agent.ledger
 
 import io.github.bytejuno.thetacore.agent.provider.openai.ImageLimits
+import io.github.bytejuno.thetacore.agent.run.ChatModelRoute
+import kotlinx.serialization.json.Json
 import java.util.UUID
 
 const val MAX_COMPOSER_FOLLOW_UPS = 8
 
 /** Only lightweight metadata travels through Compose and inactive session caches. */
-data class ComposerFollowUp(val id: String, val text: String, val images: Int = 0, val documents: Int = 0) {
+data class ComposerFollowUp(val id: String, val text: String, val images: Int = 0, val documents: Int = 0,
+    val modelRoute: ChatModelRoute? = null) {
     val attachments get() = images + documents
     internal val imageKind get() = "queued-image-$id"
     internal val documentKind get() = "queued-document-$id"
@@ -20,12 +23,14 @@ class ComposerQueue internal constructor(private val database: AgentDatabase, pr
     fun list(session: String): List<ComposerFollowUp> = database.access {
         db.prepare("""SELECT q.id,q.value,
             (SELECT count(*) FROM composer_parts p WHERE p.session_id=q.session_id AND p.kind='queued-image-'||q.id),
-            (SELECT count(*) FROM composer_parts p WHERE p.session_id=q.session_id AND p.kind='queued-document-'||q.id)
+            (SELECT count(*) FROM composer_parts p WHERE p.session_id=q.session_id AND p.kind='queued-document-'||q.id),
+            (SELECT value FROM composer_parts p WHERE p.session_id=q.session_id AND p.kind='queued-model' AND p.id=q.id)
             FROM composer_parts q WHERE session_id=? AND kind='followup' ORDER BY position,id""").use { rows ->
             rows.bindText(1, session)
             buildList {
                 while (rows.step()) add(ComposerFollowUp(rows.getText(0), rows.getText(1),
-                    rows.getLong(2).toInt(), rows.getLong(3).toInt()))
+                    rows.getLong(2).toInt(), rows.getLong(3).toInt(),
+                    if (rows.isNull(4)) null else Json.decodeFromString<ChatModelRoute>(rows.getText(4))))
             }
         }
     }
@@ -51,7 +56,7 @@ class ComposerQueue internal constructor(private val database: AgentDatabase, pr
                 val old = original[row.id]
                 row.id.length !in 1..80 || row.id.isBlank() || row.text.length > 32_000 ||
                     (row.text.isBlank() && row.attachments == 0) || row.images != (old?.images ?: 0) ||
-                    row.documents != (old?.documents ?: 0)
+                    row.documents != (old?.documents ?: 0) || (old != null && row.modelRoute != old.modelRoute)
             }) return false
         return database.transaction {
             if (!current(session, expected)) return@transaction false
@@ -65,12 +70,12 @@ class ComposerQueue internal constructor(private val database: AgentDatabase, pr
 
     /** The UI checkpoints the draft first. Reject stale snapshots without touching either side. */
     fun moveDraft(session: String, expected: List<ComposerFollowUp>, version: String, text: String,
-        images: List<String>, documents: List<String>, first: Boolean): List<ComposerFollowUp>? {
+        images: List<String>, documents: List<String>, first: Boolean, modelRoute: ChatModelRoute? = null): List<ComposerFollowUp>? {
         if (expected.size >= MAX_COMPOSER_FOLLOW_UPS || text.length > 32_000 ||
             text.isBlank() && images.isEmpty() && documents.isEmpty()) return null
         return database.transaction {
             if (!current(session, expected) || !matchesDraft(session, version, text, images, documents)) return@transaction null
-            val item = ComposerFollowUp(UUID.randomUUID().toString(), text, images.size, documents.size)
+            val item = ComposerFollowUp(UUID.randomUUID().toString(), text, images.size, documents.size, modelRoute)
             copyParts(session, "image", item.imageKind, 0)
             copyParts(session, "document", item.documentKind, 0)
             drafts.consumeInTransaction(session, ComposerConsumption(setOf(version), images.toSet(), documentIds = documents.toSet()))
@@ -159,6 +164,12 @@ class ComposerQueue internal constructor(private val database: AgentDatabase, pr
     }
 
     private fun put(session: String, row: ComposerFollowUp, index: Int) {
+        if (row.modelRoute != null) db.prepare("INSERT OR IGNORE INTO composer_parts VALUES(?,'queued-model',?,0,?)").use {
+            it.bindText(1, session)
+            it.bindText(2, row.id)
+            it.bindText(3, Json.encodeToString(row.modelRoute))
+            it.step()
+        }
         db.prepare("INSERT OR REPLACE INTO composer_parts VALUES(?,'followup',?,?,?)").use {
             it.bindText(1, session)
             it.bindText(2, row.id)
@@ -174,7 +185,7 @@ class ComposerQueue internal constructor(private val database: AgentDatabase, pr
 
     internal fun removeInTransaction(session: String, id: String) {
         db.prepare("""DELETE FROM composer_parts WHERE session_id=?
-            AND ((kind='followup' AND id=?) OR kind IN (?,?))""").use {
+            AND ((kind IN ('followup','queued-model') AND id=?) OR kind IN (?,?))""").use {
             it.bindText(1, session)
             it.bindText(2, id)
             it.bindText(3, "queued-image-$id")

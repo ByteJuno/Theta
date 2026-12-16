@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
 import io.github.bytejuno.thetacore.settings.SettingsCard
+import io.github.bytejuno.thetacore.settings.SettingsLink
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
 import io.github.bytejuno.thetacore.settings.ItemMenu
@@ -36,22 +37,32 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.entry.QuickWorkflowPreset
+import io.github.bytejuno.thetacore.entry.QuickEntryContract
 import io.github.bytejuno.thetacore.entry.QuickWorkflowPresets
 
 @Composable
-internal fun FloatingProgressSettings(host: ThetaApplication, back: () -> Unit) {
+internal fun FloatingProgressSettings(host: ThetaApplication, back: () -> Unit, manage: () -> Unit) {
     val runtime = host.floatingProgress
     val enabled by runtime.enabled.collectAsState()
     val permission by runtime.permission.collectAsState()
     var failed by remember { mutableStateOf(false) }
     FloatingProgressSettingsContent(enabled, permission, failed, runtime::setEnabled,
         { failed = !openFloatingPermissionSettings(host) }, back,
-        quickSettings = { QuickBallSettings(host) })
+        shortcuts = { QuickBallSettings(host) },
+        workflows = { QuickWorkflows(host) },
+        quickSettings = {
+            val chat by host.chat.state.collectAsState()
+            io.github.bytejuno.thetacore.settings.WithChatCatalog(host, chat.sessionId) { models, failedLoad, retry ->
+                QuickModelSettings(host.quickChatModels, models, failedLoad, retry, manage)
+            }
+        })
 }
 
 @Composable
 internal fun FloatingProgressSettingsContent(enabled: Boolean, permission: Boolean, failed: Boolean,
     setEnabled: (Boolean) -> Unit, openPermission: () -> Unit, back: () -> Unit,
+    shortcuts: @Composable () -> Unit = {},
+    workflows: @Composable () -> Unit = {},
     quickSettings: @Composable () -> Unit = {},
 ) {
     val strings = uiStrings()
@@ -59,15 +70,7 @@ internal fun FloatingProgressSettingsContent(enabled: Boolean, permission: Boole
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
     val title = strings.get(R.string.floating_progress_title)
-    SettingsPage(title, back) {
-        quickSettings()
-        SettingsCard {
-            SettingsSwitchRow(
-                title = strings.get(R.string.system_settings_overlay_feature), checked = enabled,
-                onCheckedChange = setEnabled,
-                subtitle = strings.get(if (enabled) R.string.system_settings_on else R.string.system_settings_off),
-            )
-        }
+    val permissionCard: @Composable () -> Unit = {
         SettingsCard {
             Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 PermissionStatusHeading(strings.get(R.string.system_settings_overlay_permission),
@@ -80,7 +83,7 @@ internal fun FloatingProgressSettingsContent(enabled: Boolean, permission: Boole
                 if (!permission) {
                     SystemSettingsButton(strings.get(R.string.floating_progress_grant), openPermission)
                 }
-                if (failed) {
+                if (failed && !permission) {
                     Text(
                         strings.get(R.string.floating_progress_settings_failed),
                         style = MaterialTheme.typography.bodySmall,
@@ -89,6 +92,20 @@ internal fun FloatingProgressSettingsContent(enabled: Boolean, permission: Boole
                 }
             }
         }
+    }
+    SettingsPage(title, back) {
+        shortcuts()
+        if (!permission) permissionCard()
+        quickSettings()
+        SettingsCard {
+            SettingsSwitchRow(
+                title = strings.get(R.string.system_settings_overlay_feature), checked = enabled,
+                onCheckedChange = setEnabled,
+                subtitle = strings.get(if (enabled) R.string.system_settings_on else R.string.system_settings_off),
+            )
+        }
+        if (permission) permissionCard()
+        workflows()
         SettingsSectionTitle(strings.get(R.string.floating_guide_title))
         SettingsCard {
             Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -163,9 +180,27 @@ internal fun FloatingProgressSettingsContent(enabled: Boolean, permission: Boole
 @Composable
 private fun QuickBallSettings(host: ThetaApplication) {
     val strings = uiStrings()
-    val tokens = LocalThetaThemeTokens.current
     val ball = host.quickFloatingBall
     val enabled by ball.enabled.collectAsState()
+    var failed by remember { mutableStateOf(false) }
+    SettingsSectionTitle(strings.get(R.string.quick_assistant_entry))
+    SettingsCard {
+        SettingsSwitchRow(strings.get(R.string.quick_ball_title), enabled, ball::setEnabled,
+            strings.get(R.string.quick_ball_description))
+        SettingsCardDivider()
+        SettingsLink(strings.get(R.string.quick_open), strings.get(R.string.quick_open_hint)) {
+            failed = runCatching { host.startActivity(QuickEntryContract.shortcutIntent(host)) }.isFailure
+        }
+    }
+    if (failed) Text(strings.get(R.string.chat_operation_failed), color = MaterialTheme.colorScheme.error)
+    if (enabled) SettingsHintText(strings.get(R.string.quick_ball_recovery))
+}
+
+@Composable
+private fun QuickWorkflows(host: ThetaApplication) {
+    val strings = uiStrings()
+    val tokens = LocalThetaThemeTokens.current
+    val ball = host.quickFloatingBall
     val store = remember(host) { QuickWorkflowPresets(host) }
     var items by remember { mutableStateOf(store.read()) }
     var editing by remember { mutableStateOf<QuickWorkflowPreset?>(null) }
@@ -174,18 +209,8 @@ private fun QuickBallSettings(host: ThetaApplication) {
     fun update(action: () -> List<QuickWorkflowPreset>) {
         runCatching { action() }.onSuccess { items = it; ball.refresh(); failed = false }.onFailure { failed = true }
     }
-    SettingsSectionTitle(strings.get(R.string.quick_ball_title))
-    SettingsCard {
-        SettingsSwitchRow(strings.get(R.string.quick_ball_title), enabled, ball::setEnabled,
-            strings.get(R.string.quick_ball_description))
-        SettingsCardDivider()
-        Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(strings.get(R.string.quick_ball_recovery), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (failed) Text(strings.get(R.string.quick_workflow_failed), color = MaterialTheme.colorScheme.error)
-        }
-    }
     SettingsSectionTitle(strings.get(R.string.quick_workflow_title))
+    if (failed) Text(strings.get(R.string.quick_workflow_failed), color = MaterialTheme.colorScheme.error)
     SettingsCard {
         Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(strings.get(R.string.quick_workflow_hint), style = MaterialTheme.typography.bodySmall,

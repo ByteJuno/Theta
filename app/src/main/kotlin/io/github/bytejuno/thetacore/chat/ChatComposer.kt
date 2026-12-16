@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.provider.ChatModelAccess
+import io.github.bytejuno.thetacore.provider.quickRoute
 import io.github.bytejuno.thetacore.provider.chatModelAccess
 import io.github.bytejuno.thetacore.provider.availableChatModel
 import io.github.bytejuno.thetacore.R
@@ -73,7 +74,12 @@ internal fun ChatComposerContent(
     val send = available.send && !snapshot.models.loading
     var attachments by remember { mutableStateOf(false) }
     var manageQueue by androidx.compose.runtime.saveable.rememberSaveable(state.sessionId) { mutableStateOf(false) }
-    if (manageQueue) FollowUpSheet(state, actions) { manageQueue = false }
+    if (manageQueue) {
+        val route = if (snapshot.quickChoice != null) snapshot.models.catalog.quickRoute() else null
+        FollowUpSheet(state, actions, route, canAdd = snapshot.quickChoice == null || route != null && !snapshot.models.saving) {
+            manageQueue = false
+        }
+    }
 
     val activeRef = snapshot.models.catalog.bindings.activeChatModelRef
     val activeProvider = snapshot.models.catalog.providers.firstOrNull { it.connection.providerId == activeRef?.providerId }

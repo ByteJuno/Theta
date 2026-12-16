@@ -49,7 +49,7 @@ internal fun createChatFork(source: SqliteRunHistory, host: HostToolExecutionSer
                 .joinToString("\n") { it.text }.trim().ifEmpty { IMAGE_ONLY_GOAL_FALLBACK }, user,
                 source.chatSummaryWindow(), source.chatContextWindow())
             val identity = RunIdentity(chain, id, UUID.randomUUID().toString())
-            target.appendChatFork(retained, identity, context)
+            target.appendChatFork(retained, identity, context, source)
             return identity
         }
     } catch (error: Exception) {

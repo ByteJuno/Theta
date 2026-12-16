@@ -23,6 +23,51 @@ import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
 
 class ChatSessionOwnerTest {
+    @Test fun quickWindowAndQueuedMessagesUseTheirOwnModelWithoutChangingTheNextFullChatTurn() = runBlocking {
+        val root = Files.createTempDirectory("quick-window-routing").toFile()
+        val release = CompletableDeferred<Unit>()
+        val observed = java.util.concurrent.CopyOnWriteArrayList<Pair<String, String?>>()
+        val backend = object : ModelProvider {
+            override fun executionMode(request: ChatRequest) = ModelExecutionMode.GENERATION_ONLY
+            override fun chat(request: ChatRequest, auth: Credentials): Flow<ModelEvent> = flow {
+                observed += request.model to request.reasoningLevel
+                emit(Events.started("quick-" + observed.size, request.model))
+                emit(Events.text(0, "hello"))
+                release.await()
+                emit(Events.end(0))
+                emit(Events.finished(FinishReason.STOP))
+            }
+        }
+        val route = ChatModelRoute("test", "swift", "medium")
+        val f = fixture(root, AtomicInteger(), backend, routed = { target ->
+            OpenAiRunSnapshot(OpenAiProviderSettings(target.providerId, "https://example.invalid/v1", target.modelId,
+                OpenAiParameters(reasoningLevel = target.reasoning)), NoAuthCredentials)
+        })
+        try {
+            val owner = f.owner
+            owner.open().join()
+            val session = requireNotNull(owner.state.value.sessionId)
+            owner.send("first", modelRoute = route).join()
+            await { owner.state.value.draft == "hello" }
+            assertEquals("swift", owner.state.value.streamingModel)
+            val draft = owner.composerDrafts[session]
+            draft.edit("queued")
+            assertTrue(owner.transferDraft(owner.state.value, draft, modelRoute = route.copy(reasoning = "low")))
+            release.complete(Unit)
+            await { observed.size == 2 && !owner.state.value.active && owner.state.value.queued == null }
+            owner.sendDirectText(session, "shortcut", route).join()
+            await { !owner.state.value.active }
+            owner.send("main").join()
+            await { !owner.state.value.active }
+            assertEquals(listOf("swift" to "medium", "swift" to "low", "swift" to "medium", "model" to null), observed)
+            val state = owner.state.value
+            assertNull(state.streamingModel)
+            assertEquals(listOf("swift", "swift", "swift", "model"), state.messages.indices
+                .filter { state.messages[it].role == Role.ASSISTANT }.map(state::replyModel))
+            assertTrue(f.failures.toString(), f.failures.isEmpty())
+        } finally { release.complete(Unit); f.close(); root.deleteRecursively() }
+    }
+
     @Test fun firstTitleUsesTheAdmittedModelAndDoesNotFollowNavigation() = runBlocking {
         val root = Files.createTempDirectory("first-title").toFile()
         val started = CompletableDeferred<Pair<TitleSeed, String>>()
@@ -2588,11 +2633,12 @@ class ChatSessionOwnerTest {
         personalContext: suspend () -> ChatPromptSnapshot = { ChatPromptSnapshot() },
         extracted: (suspend (String, List<Message>) -> Unit)? = null,
         titles: ChatTitles? = null,
+        routed: (ChatModelRoute) -> OpenAiRunSnapshot = { error("Unexpected quick window model") },
         fault: (SqliteWriteStage) -> Unit = {}): Fixture {
         val store = AndroidAgentStore.open(root, BundledSQLiteDriver(), fault)
         val host = HostToolBridgeRoot(budget, hostTool).initialize(imageTool = imageTool, policy = policy, webTools = webTools) { store }
         return Fixture(store, budget, host, provider, ImageAttachments(store.privateImages), presence, snapshot,
-            userImageValidator, attendedStepBudget, projectDirectories, personalContext, extracted, titles)
+            userImageValidator, attendedStepBudget, projectDirectories, personalContext, extracted, titles, routed)
     }
     private inner class Fixture(val store: AndroidAgentStore, val budget: PluginExecutionBudget,
         val host: HostToolExecutionService, provider: ModelProvider, images: ImageAttachments,
@@ -2602,14 +2648,15 @@ class ChatSessionOwnerTest {
         attendedStepBudget: Int = DEFAULT_ATTENDED_STEP_BUDGET,
         projectDirectories: ProjectDirectories = ProjectDirectories(),
         personalContext: suspend () -> ChatPromptSnapshot = { ChatPromptSnapshot() },
-        extracted: (suspend (String, List<Message>) -> Unit)? = null, titles: ChatTitles? = null) {
+        extracted: (suspend (String, List<Message>) -> Unit)? = null, titles: ChatTitles? = null,
+        routed: (ChatModelRoute) -> OpenAiRunSnapshot = { error("Unexpected quick window model") }) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val failures = mutableListOf<Throwable>()
         val owner = ChatSessionOwner(scope, { host }, snapshot,
             { synchronized(failures) { failures += it } }, { ModelTarget("test", provider, Credentials { "test-key" }) },
             imageAttachments = images, presence = presence, userImageValidator = userImageValidator,
             attendedStepBudget = attendedStepBudget, projectDirectories = projectDirectories,
-            promptSnapshot = personalContext, onAssistantTurnCompleted = extracted, chatTitles = titles)
+            promptSnapshot = personalContext, onAssistantTurnCompleted = extracted, chatTitles = titles, routedConfiguration = routed)
         suspend fun close() {
             owner.stop().join()
             await { !owner.state.value.active }

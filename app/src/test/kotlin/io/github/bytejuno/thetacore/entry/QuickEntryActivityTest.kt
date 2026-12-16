@@ -128,6 +128,20 @@ class QuickEntryActivityTest {
         budget.close(); store.close()
     }
 
+    @Test fun manualShortcutKeepsTheWindowAtTheBottomAndLetsTheKeyboardResizeIt() {
+        val controller = Robolectric.buildActivity(QuickAskActivity::class.java, QuickEntryContract.shortcutIntent(host)).setup()
+        try {
+            val activity = controller.get()
+            val params = activity.window.attributes
+            assertEquals(android.view.Gravity.BOTTOM, params.gravity and android.view.Gravity.VERTICAL_GRAVITY_MASK)
+            assertTrue(params.width in 1 until activity.windowManager.currentWindowMetrics.bounds.width())
+            assertEquals(android.view.WindowManager.LayoutParams.WRAP_CONTENT, params.height)
+            assertEquals(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE,
+                params.softInputMode and android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST)
+            assertEquals(0L, owner.state.value.acceptedMessages)
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test fun staleSavedStateDoesNotReplayCompletedActivityShare() {
         val intent = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "shared once")
         val first = Robolectric.buildActivity(QuickAskActivity::class.java, intent).create()

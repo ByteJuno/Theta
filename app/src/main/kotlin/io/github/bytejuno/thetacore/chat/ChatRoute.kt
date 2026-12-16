@@ -43,6 +43,7 @@ internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resum
         host.providerSettings,
         host.plugins.modelProviders,
         host.sessionChatModels, state.sessionId,
+        quick = if (quick != null) host.quickChatModels else null,
     )
     val modelState by key(modelSelection) { modelSelection.state.collectAsState() }
     val approvalSettings by host.approvalSettings.state.collectAsState()

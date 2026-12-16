@@ -17,6 +17,7 @@ import androidx.compose.runtime.saveable.Saver
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.ComposerFollowUp
 import io.github.bytejuno.thetacore.agent.ledger.MAX_COMPOSER_FOLLOW_UPS
+import io.github.bytejuno.thetacore.agent.run.ChatModelRoute
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.ui.theme.*
 import io.github.bytejuno.thetacore.uiStrings
@@ -34,7 +35,8 @@ internal fun ChatState.pendingMessages(): List<ComposerFollowUp> {
 }
 
 @Composable
-internal fun FollowUpSheet(chat: ChatState, actions: ChatUiActions, close: () -> Unit) {
+internal fun FollowUpSheet(chat: ChatState, actions: ChatUiActions, route: ChatModelRoute? = null,
+    canAdd: Boolean = true, close: () -> Unit) {
     val strings = uiStrings()
     val hyper = LocalThetaThemeTokens.current.hyper
     val head = chat.queued
@@ -104,6 +106,11 @@ internal fun FollowUpSheet(chat: ChatState, actions: ChatUiActions, close: () ->
                                     if (entry.text.isNotBlank()) SelectionContainer {
                                         Text(entry.text, maxLines = 3, overflow = TextOverflow.Ellipsis)
                                     }
+                                    entry.modelRoute?.let { route ->
+                                        Text(strings.get(R.string.quick_model_queued, route.modelId), maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.primary)
+                                    }
                                     if (entry.attachments > 0) Text(strings.get(R.string.queue_files, entry.images, entry.documents),
                                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
@@ -162,11 +169,12 @@ internal fun FollowUpSheet(chat: ChatState, actions: ChatUiActions, close: () ->
                         if (actions.appendQueueEdit(text)) close() else failure = R.string.queue_recall_failed
                     } else {
                         val old = editing
-                        val next = if (old == null) items + ComposerFollowUp(UUID.randomUUID().toString(), text)
+                        val next = if (old == null) items + ComposerFollowUp(UUID.randomUUID().toString(), text, modelRoute = route)
                             else items.map { if (it == old) old.copy(text = text) else it }
                         submit(next, reset = true)
                     }
-                }, enabled = !busy && !over && content && (canSaveDraft || valid && !stale && !full), modifier = Modifier.weight(1f)) {
+                }, enabled = !busy && !over && content && (canSaveDraft || valid && !stale && !full && (editing != null || canAdd)),
+                    modifier = Modifier.weight(1f)) {
                     Text(strings.get(when {
                         canSaveDraft -> R.string.queue_save_draft
                         full -> R.string.queue_full
@@ -179,7 +187,9 @@ internal fun FollowUpSheet(chat: ChatState, actions: ChatUiActions, close: () ->
     }
 }
 
-private val queueEditSaver: Saver<ComposerFollowUp?, Any> = listSaver(
-    save = { if (it == null) emptyList() else listOf(it.id, it.text, it.images, it.documents) },
-    restore = { ComposerFollowUp(it[0] as String, it[1] as String, it[2] as Int, it[3] as Int) },
+internal val queueEditSaver: Saver<ComposerFollowUp?, Any> = listSaver(
+    save = { row -> if (row == null) emptyList() else listOf(row.id, row.text, row.images, row.documents) +
+        row.modelRoute?.let { listOf(it.providerId, it.modelId, it.reasoning.orEmpty()) }.orEmpty() },
+    restore = { fields -> ComposerFollowUp(fields[0] as String, fields[1] as String, fields[2] as Int, fields[3] as Int,
+        if (fields.size < 7) null else ChatModelRoute(fields[4] as String, fields[5] as String, (fields[6] as String).ifEmpty { null })) },
 )

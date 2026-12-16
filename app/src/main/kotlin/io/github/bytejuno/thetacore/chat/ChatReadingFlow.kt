@@ -350,12 +350,12 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
             if (state.active && liveReasoning.isNotBlank() && stream.isEmpty()) item(key = THINKING_ITEM_KEY) {
                 ChatThinkingTail(
                     reasoningText = liveReasoning,
-                    modelLabel = snapshot.models.catalog.model(snapshot.models.catalog.bindings.activeChatModelRef)?.label,
+                    modelLabel = state.streamingModel,
                     showAssistantLabel = visibleIndices.lastOrNull()?.let { state.messages[it].role } != Role.ASSISTANT,
                 )
             }
             if (stream.isNotEmpty()) item(key = STREAM_ITEM_KEY) {
-                if (visibleIndices.lastOrNull()?.let { state.messages[it].role } != Role.ASSISTANT) ChatAssistantLabel(snapshot.models.catalog.model(snapshot.models.catalog.bindings.activeChatModelRef)?.label)
+                if (visibleIndices.lastOrNull()?.let { state.messages[it].role } != Role.ASSISTANT) ChatAssistantLabel(state.streamingModel)
                 ChatAssistantBody { MarkdownText(stream) }
             }
             if (!state.active && state.scheduledRecoveries.isNotEmpty()) item(key = -14) { ScheduledRecoveryCards(state, actions.resolve) }
@@ -498,7 +498,7 @@ private fun CompletedToolGroupRow(
     var expanded by rememberSaveable(state.sessionId, state.messageOffset + entry.messageIndices.first()) { mutableStateOf(false) }
     ChatAssistantBody {
         Column(verticalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
-            if (showAssistantLabel) ChatAssistantLabel(snapshot.models.catalog.model(snapshot.models.catalog.bindings.activeChatModelRef)?.label)
+            if (showAssistantLabel) ChatAssistantLabel(state.replyModel(entry.messageIndices.first()))
             val summaryRow: @Composable () -> Unit = {
                 Row(
                     Modifier.heightIn(min = 48.dp).padding(horizontal = if (tokens.hyper) 14.dp else 12.dp, vertical = 8.dp),

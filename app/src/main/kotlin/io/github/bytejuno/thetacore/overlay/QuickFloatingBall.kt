@@ -252,8 +252,10 @@ internal class QuickFloatingBall(
                 val insets = metrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
                 val width = (metrics.bounds.width() - insets.left - insets.right).coerceAtLeast(1)
                 val height = (metrics.bounds.height() - insets.top - insets.bottom).coerceAtLeast(1)
-                params.width = minOf(width, application.dp(if (state.expanded) 184 else 56))
-                params.height = minOf(height, application.dp(if (state.expanded) 16 + 38 + 44 * (2 + if (preset != null) 1 else 0) + 46 else 56))
+                val scale = application.resources.configuration.fontScale.coerceIn(1f, 1.4f)
+                params.width = minOf(width, application.dp(if (state.expanded) (224 * scale).roundToInt() else 56))
+                val menuHeight = application.dp(8) * 2 + application.dp(48) * content.childCount + application.dp(4)
+                params.height = minOf(height, if (state.expanded) menuHeight else application.dp(56))
                 state.bounds(width, height, params.width, params.height, application.dp(72))
                 params.type = resolved.windowType
                 params.x = state.x.roundToInt(); params.y = state.y.roundToInt()
@@ -291,7 +293,7 @@ internal class QuickFloatingBall(
     private fun header(context: Context, dark: Boolean) = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, application.dp(38))
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, application.dp(48))
         background = separatedBackground(dark, Gravity.BOTTOM)
         setPadding(application.dp(8), 0, application.dp(8), application.dp(4))
         contentDescription = application.getString(R.string.quick_ball_collapse)
@@ -327,7 +329,7 @@ internal class QuickFloatingBall(
         }
         setCompoundDrawablesRelative(icon, null, null, null)
         compoundDrawablePadding = application.dp(10)
-        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, application.dp(if (hide) 42 else 44)).apply {
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, application.dp(48)).apply {
             if (hide) topMargin = application.dp(4)
         }
     }

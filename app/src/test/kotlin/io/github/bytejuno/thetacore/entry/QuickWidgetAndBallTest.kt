@@ -271,13 +271,13 @@ class QuickWidgetAndBallTest {
                 assertEquals(LinearLayout.VERTICAL, menu.orientation)
                 assertEquals(if (withPreset) 5 else 4, menu.childCount)
                 val params = menu.layoutParams as WindowManager.LayoutParams
-                assertEquals(app.dp(184), params.width)
-                assertEquals(app.dp(if (withPreset) 232 else 188), params.height)
+                assertEquals(app.dp(224), params.width)
+                assertEquals(app.dp(if (withPreset) 260 else 212), params.height)
                 assertTrue(params.flags and WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH != 0)
                 val header = menu.getChildAt(0) as LinearLayout
                 assertEquals(app.getString(R.string.quick_ball_collapse), header.contentDescription)
                 assertEquals(LinearLayout.HORIZONTAL, header.orientation)
-                assertEquals(app.dp(38), header.layoutParams.height)
+                assertEquals(app.dp(48), header.layoutParams.height)
                 assertEquals(app.dp(8), header.paddingLeft)
                 assertEquals(app.dp(8), header.paddingRight)
                 assertEquals(app.dp(4), header.paddingBottom)
@@ -299,7 +299,7 @@ class QuickWidgetAndBallTest {
                     assertEquals(title, row.text.toString())
                     assertEquals(app.dp(10), row.paddingLeft)
                     assertEquals(app.dp(10), row.paddingRight)
-                    assertEquals(app.dp(if (index == rows.lastIndex) 42 else 44), row.layoutParams.height)
+                    assertEquals(app.dp(48), row.layoutParams.height)
                     val icon = row.compoundDrawablesRelative[0]
                     assertNotNull(icon)
                     assertEquals(iconResource, shadowOf(icon).createdFromResId)

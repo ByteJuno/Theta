@@ -79,6 +79,16 @@ class ChatFollowUpsTest {
         }
     }
 
+    @Test fun savedEditorRetainsTheQuickWindowModelAndReadsLegacyRows() {
+        val scope = androidx.compose.runtime.saveable.SaverScope { true }
+        val route = io.github.bytejuno.thetacore.agent.run.ChatModelRoute("local", "swift", null)
+        for (saved in listOf(null, route, route.copy(reasoning = "low"))) {
+            val row = ComposerFollowUp("queued", "text", 1, 2, saved)
+            val output = with(queueEditSaver) { requireNotNull(scope.save(row)) }
+            assertEquals(row, queueEditSaver.restore(output))
+        }
+    }
+
     @Test fun editAndMoveKeepAttachmentIdentityAndConflictKeepsInput() = show {
         text("1 张图片 · 1 份文档").assertIsDisplayed()
         capture("queue-dark.png")

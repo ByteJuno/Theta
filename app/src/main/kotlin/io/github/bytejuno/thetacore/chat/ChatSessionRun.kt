@@ -18,6 +18,7 @@ internal class ChatSessionRun(
     val projectInstructions: String = "",
     val projectDirectory: String = "",
     val character: io.github.bytejuno.thetacore.agent.ledger.CharacterChat? = null,
+    val model: String? = null,
 ) {
     var job: Job? = null
     var titleSeed: TitleSeed? = null

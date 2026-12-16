@@ -14,6 +14,7 @@ class ChatRecoveryIdentityTest {
         for (stage in HistoryWriteStage.entries) {
             val root = Files.createTempDirectory("chat-admission-atomic")
             val identity = RunIdentity("session", "session", "accepted")
+            val route = ChatModelRoute("assist", "swift", "low")
             TestRunHistory.create(root, "session", durability).use { disk ->
                 disk.saveChatContext(ChatTaskContext("session", "goal", 0))
                 disk.saveChatResult(RunResult(RunState.COMPLETED, "previous task", 0, 0))
@@ -24,13 +25,14 @@ class ChatRecoveryIdentityTest {
                 if (it.file == file && it.stage == stage) throw java.io.IOException("admission fault")
             }.use { disk ->
                 assertFailsWith<HistoryStorageException> {
-                    disk.appendChatInput(0, message(Role.USER, textPart("goal")), identity)
+                    disk.appendChatInput(0, message(Role.USER, textPart("goal")), identity, modelRoute = route)
                 }
             }
             TestRunHistory.open(root, durability).use { disk ->
                 val committed = stage == HistoryWriteStage.AFTER_COMMIT
                 assertEquals(if (committed) 1L else 0L, disk.revision(), stage.name)
                 assertEquals(if (committed) identity else null, disk.chatRecoveryIdentity(), stage.name)
+                assertEquals(if (committed) route else null, disk.chatContext()?.modelRoute, stage.name)
                 assertEquals(if (committed) RunState.PAUSED else RunState.COMPLETED, disk.chatResult()?.state, stage.name)
             }
         }

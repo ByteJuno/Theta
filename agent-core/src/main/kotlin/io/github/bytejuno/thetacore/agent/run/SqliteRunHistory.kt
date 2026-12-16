@@ -17,7 +17,7 @@ import java.nio.file.Path
 data class HistoryCursor internal constructor(val sessionId: String, val revision: Long,
     internal val hash: String, internal val messageCount: Long)
 data class HistoryPage(val revision: Long, val totalMessages: Long, val messages: List<Message>,
-    val older: HistoryCursor?)
+    val older: HistoryCursor?, val replyModels: Map<Long, String> = emptyMap())
 /** Logical serialized-value I/O counters (not SQLite page or physical disk traffic). */
 data class HistoryIo(val bytesRead: Long, val bytesWritten: Long, val filesRead: Long, val filesWritten: Long,
     val messagesDecoded: Long)
@@ -104,6 +104,28 @@ open class SqliteRunHistory private constructor(
     private fun callPath(callId: String) = "calls/${digest(callId.toByteArray(Charsets.UTF_8))}"
     private fun pendingPath() = "pending"
     private fun checkpointPath() = "context"
+
+    /** Absolute positions keep repeated text, paging, and partial turns unambiguous. */
+    @Synchronized fun replyModels(offset: Long, size: Int): Map<Long, String> {
+        ready()
+        require(offset >= 0 && size >= 0)
+        if (size == 0) return emptyMap()
+        val end = Math.addExact(offset, size.toLong())
+        return database.access {
+            db.prepare("""SELECT message_index, model FROM chat_reply_models
+                WHERE session_id=? AND message_index>=? AND message_index<? ORDER BY message_index""").use { q ->
+                q.bindText(1, sessionId); q.bindLong(2, offset); q.bindLong(3, end)
+                buildMap { while (q.step()) put(q.getLong(0), q.getText(1)) }
+            }
+        }
+    }
+
+    private fun recordReplyModel(model: String?) {
+        if (model.isNullOrBlank() || model.length > 256 || model.any(Char::isISOControl)) return
+        db.prepare("INSERT INTO chat_reply_models(session_id,message_index,model) VALUES(?,?,?)").use { q ->
+            q.bindText(1, sessionId); q.bindLong(2, head.messageCount); q.bindText(3, model); q.step()
+        }
+    }
 
     @Synchronized fun chatContext(): ChatTaskContext? {
         ready()
@@ -587,7 +609,8 @@ open class SqliteRunHistory private constructor(
             chunks += messages; count += messages.size
             c = HistoryCursor(sessionId, c.revision - 1, value.previousHash, value.previousCount)
         }
-        return HistoryPage(revision, total, frozen(chunks.asReversed().flatten()), c.takeIf { it.revision > 0 })
+        return HistoryPage(revision, total, frozen(chunks.asReversed().flatten()), c.takeIf { it.revision > 0 },
+            if (searchOnly) emptyMap() else replyModels(total - count, count))
     }
     /** Validate the immutable chain with one transaction resident, then expose a read-through list.
      * No per-message index or full-history copy is retained. Random backwards reads restart the
@@ -692,7 +715,7 @@ open class SqliteRunHistory private constructor(
         prepareStep(expectedRevision, identity, stepId, assistant, null)
 
     @Synchronized fun prepareStep(expectedRevision: Long, identity: RunIdentity, stepId: String, assistant: Message,
-        resultReader: FrozenDefinition?) {
+        resultReader: FrozenDefinition?, replyModel: String? = null) {
         require(resultReader == null || resultReader.toolKey == "host/blob_read")
         ready(); check(expectedRevision == head.revision)
         require(identity.sessionId == sessionId)
@@ -709,7 +732,11 @@ open class SqliteRunHistory private constructor(
         decoded.parts.filterIsInstance<ContentPart.ToolCall>().forEach { call ->
             require(!hasValue(callPath(call.binding.callId))) { "Duplicate call identity" }
         }
-        write(pendingPath(), value)
+        // The pending assistant occupies the same position after cold tool recovery.
+        transaction(pendingPath()) {
+            writeValue(pendingPath(), value)
+            recordReplyModel(replyModel)
+        }
     }
 
     private fun validatePending(p: StoredPending): Message {
@@ -731,10 +758,11 @@ open class SqliteRunHistory private constructor(
         appendBatch(expectedRevision, messages, null, false)
 
     @Synchronized fun appendChatInput(expectedRevision: Long, input: Message, identity: RunIdentity,
-        draft: ComposerConsumption? = null) {
+        draft: ComposerConsumption? = null, modelRoute: ChatModelRoute? = null) {
         ready()
         require(input.role == Role.USER && identity.sessionId == sessionId && identity.runId.isNotBlank())
-        require(identity.taskChainId == chatTaskChainId() && chatContext() != null && !hasPendingIntent())
+        require(identity.taskChainId == chatTaskChainId() && !hasPendingIntent())
+        val context = requireNotNull(chatContext())
         val previous = chatRecoveryIdentity()
         val admission = if (previous != null) {
             require(previous.unattended == identity.unattended)
@@ -747,13 +775,16 @@ open class SqliteRunHistory private constructor(
         val reason = "Input accepted; awaiting foreground admission"
         val acceptedResult = if (admission != null) RunResult(RunState.PAUSED, reason, admission.steps, admission.retries)
             else chatResult()?.copy(state = RunState.PAUSED, reason = reason)
-        appendBatch(expectedRevision, listOf(input), null, false, admission, acceptedResult, draft)
+        val changed = if (context.modelRoute == modelRoute) null else context.copy(modelRoute = modelRoute)
+        appendBatch(expectedRevision, listOf(input), null, false, admission, acceptedResult, draft, changed)
     }
 
     /** Import a read-through prefix with one complete protocol transaction resident at a time.
      * All batches, context and recovery identity commit atomically in this fresh session. */
-    @Synchronized fun appendChatFork(messages: List<Message>, identity: RunIdentity, context: ChatTaskContext) {
+    @Synchronized fun appendChatFork(messages: List<Message>, identity: RunIdentity, context: ChatTaskContext,
+        source: SqliteRunHistory? = null) {
         ready()
+        require(source == null || source.database === database && source.sessionId != sessionId)
         require(head.revision == 0L && head.messageCount == 0L && identity.sessionId == sessionId)
         require(identity.taskChainId == sessionId && context.taskChainId == sessionId && context.goal.isNotBlank())
         require(context.priorMessageCount in messages.indices && messages[context.priorMessageCount].role == Role.USER)
@@ -791,6 +822,10 @@ open class SqliteRunHistory private constructor(
                     messageCount = Math.addExact(imported.messageCount, batch.size.toLong()), hash = hash)
             }
             require(imported.messageCount == messages.size.toLong())
+            if (source != null) db.prepare("""INSERT INTO chat_reply_models(session_id,message_index,model)
+                SELECT ?, message_index, model FROM chat_reply_models WHERE session_id=? AND message_index<?""").use {
+                it.bindText(1, sessionId); it.bindText(2, source.sessionId); it.bindLong(3, imported.messageCount); it.step()
+            }
             db.prepare("UPDATE sessions SET revision=?, updated_at=? WHERE session_id=? AND revision=0").use {
                 it.bindLong(1, imported.revision); it.bindLong(2, System.currentTimeMillis()); it.bindText(3, sessionId); it.step()
             }
@@ -809,15 +844,20 @@ open class SqliteRunHistory private constructor(
 
     /** The loop selects this path only after the final model event has been validated. */
     @Synchronized internal fun appendChatAnswer(expectedRevision: Long, answer: Message, accounting: RunAccounting,
-        rotateChain: Boolean) {
+        rotateChain: Boolean, replyModel: String) {
         require(accounting.sessionId == sessionId && chatTaskChainId() == accounting.taskChainId)
         val barrier = loadBarrier()
         require(barrier == null || barrier.taskChainId == accounting.taskChainId && barrier.runId == accounting.runId)
-        appendBatch(expectedRevision, listOf(answer), accounting, rotateChain)
+        appendBatch(expectedRevision, listOf(answer), accounting, rotateChain, replyModel = replyModel)
+    }
+
+    @Synchronized internal fun appendChatStep(expectedRevision: Long, batch: List<Message>, replyModel: String) {
+        appendBatch(expectedRevision, batch, null, false, replyModel = replyModel)
     }
 
     private fun appendBatch(expectedRevision: Long, messages: List<Message>, completion: RunAccounting?, rotateChain: Boolean,
-        admission: RunAccounting? = null, acceptedResult: RunResult? = null, draft: ComposerConsumption? = null) {
+        admission: RunAccounting? = null, acceptedResult: RunResult? = null, draft: ComposerConsumption? = null,
+        updatedContext: ChatTaskContext? = null, replyModel: String? = null) {
         ready(); check(expectedRevision == head.revision) { "History changed during run" }
         val next = freezeMessages(messages)
         require(next.isNotEmpty()); validateHistory(next) // only the new, complete transaction
@@ -851,8 +891,10 @@ open class SqliteRunHistory private constructor(
             }
             require(db.longValue("SELECT changes()") == 1L) { "Revision conflict" }
             writeValue(batchPath(value.revision), value)
+            if (next.first().role == Role.ASSISTANT && pending == null) recordReplyModel(replyModel)
             for (id in calls) writeValue(callPath(id), CallLocation(id, value.revision, hash))
             writeValue("head", newHead)
+            if (updatedContext != null) writeValue("chat-context", HistoryCodec.json.encodeToString(updatedContext))
             if (draft != null) SessionComposerStore(database).consumeInTransaction(sessionId, draft)
             if (firstText != null) writeValue(SESSION_PREVIEW_KEY, "1$firstText")
             if (admission != null) {

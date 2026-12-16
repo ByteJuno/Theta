@@ -1,14 +1,17 @@
 package io.github.bytejuno.thetacore.settings
 
 import android.content.Context
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.res.painterResource
+import io.github.bytejuno.thetacore.ui.theme.ThetaBottomSheet
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.lifecycle.Lifecycle
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.plugin.openAccessibilitySettings
 import io.github.bytejuno.thetacore.root.RootPermissionCheck
@@ -36,20 +39,18 @@ internal data class DevicePermissionsStatus(val root: Boolean, val accessibility
 
 @Composable
 internal fun DevicePermissionsScreen(back: () -> Unit,
+    initialSection: DeviceSection = DeviceSection.ALL,
     checkPermission: suspend (Context) -> RootPermissionCheck? = { RootRuntime.checkPermission(it) },
 ) {
     val context = LocalContext.current
     val root by RootRuntime.readiness.collectAsState()
     val accessibility by ThetaAccessibilityService.readiness.collectAsState()
     val checkState by RootRuntime.permissionCheck.collectAsState()
-    var access by remember(context) { mutableStateOf(emptyMap<DeviceAccess, Boolean?>()) }
+    val access = rememberDeviceAccess()
     var settingsFailed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        access = deviceAccessSnapshot(context)
-    }
     DevicePermissionsContent(DevicePermissionsStatus(root, accessibility, access), checkState, settingsFailed,
-        back = back, checkRoot = {
+        initialSection = initialSection, back = back, checkRoot = {
             scope.launch { checkPermission(context) }
         }, openAccessibility = { settingsFailed = !openAccessibilitySettings(context) },
         openAccess = { settingsFailed = !openDeviceAccess(context, it) },
@@ -62,76 +63,115 @@ internal fun DevicePermissionsScreen(back: () -> Unit,
 internal fun DevicePermissionsContent(status: DevicePermissionsStatus, checkState: RootPermissionState,
     settingsFailed: Boolean, back: () -> Unit, checkRoot: () -> Unit,
     openAccessibility: () -> Unit, openAccess: (DeviceAccess) -> Unit,
+    initialSection: DeviceSection = DeviceSection.ALL,
     notificationContent: @Composable () -> Unit = {},
     accessibilityContent: @Composable () -> Unit = {},
     virtualDisplayContent: @Composable () -> Unit = {},
 ) {
     val strings = uiStrings()
-    SettingsPage(strings.get(R.string.device_permissions_title), back) {
-        DeviceAccessOverview(status.access, openAccess)
-        if (settingsFailed) Text(strings.get(R.string.device_settings_failed), color = MaterialTheme.colorScheme.error)
-        SettingsSectionTitle(strings.get(R.string.device_diag_overview_title))
-        val controlReady = status.control != DeviceControlReadiness.NOT_READY
-        val activeChannelName = strings.get(when (status.control) {
-            DeviceControlReadiness.ROOT -> R.string.device_diag_channel_root
-            DeviceControlReadiness.ACCESSIBILITY -> R.string.device_diag_channel_a11y
-            DeviceControlReadiness.NOT_READY -> R.string.device_diag_channel_none
+    var section by rememberSaveable(initialSection) { mutableStateOf(initialSection) }
+    var directory by remember { mutableStateOf(false) }
+    val title = if (section == DeviceSection.ALL) R.string.device_permissions_title else section.label
+    if (directory) DeviceSectionDirectory(section, { directory = false }) {
+        section = it
+        directory = false
+    }
+    key(section) {
+        SettingsPage(strings.get(title), back, headerAction = {
+            IconButton(onClick = { directory = true }) {
+                Icon(painterResource(R.drawable.ic_session_groups), strings.get(R.string.access_directory), Modifier.size(22.dp))
+            }
+        }) {
+            fun show(group: DeviceSection) = section == DeviceSection.ALL || section == group
+            if (show(DeviceSection.OPTIONAL)) DeviceAccessOverview(status.access, openAccess)
+            if (settingsFailed) Text(strings.get(R.string.device_settings_failed), color = MaterialTheme.colorScheme.error)
+            if (show(DeviceSection.CONTROL)) DeviceControlCards(status, checkState, checkRoot)
+            if (show(DeviceSection.ACCESSIBILITY)) {
+                PermissionCard(R.string.device_accessibility_title,
+                    if (status.accessibility) R.string.system_settings_ready else R.string.system_settings_not_ready, status.accessibility) {
+                    SystemSettingsButton(strings.get(R.string.device_accessibility_open), openAccessibility)
+                }
+                accessibilityContent()
+            }
+            if (show(DeviceSection.VIRTUAL)) virtualDisplayContent()
+            if (show(DeviceSection.LISTENER)) notificationContent()
+        }
+    }
+}
+
+@Composable
+private fun DeviceSectionDirectory(current: DeviceSection, dismiss: () -> Unit, choose: (DeviceSection) -> Unit) {
+    val strings = uiStrings()
+    ThetaBottomSheet(onDismissRequest = dismiss, skipPartiallyExpanded = true) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding()
+            .padding(horizontal = if (LocalThetaThemeTokens.current.hyper) 0.dp else 16.dp)
+            .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(strings.get(R.string.access_directory), style = MaterialTheme.typography.titleLarge)
+            SettingsItemGroup(DeviceSection.entries.size) { index ->
+                val item = DeviceSection.entries[index]
+                SettingsRadioRow(strings.get(item.label), current == item) { choose(item) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeviceControlCards(status: DevicePermissionsStatus, checkState: RootPermissionState, checkRoot: () -> Unit) {
+    val strings = uiStrings()
+    SettingsSectionTitle(strings.get(R.string.device_diag_overview_title))
+    val controlReady = status.control != DeviceControlReadiness.NOT_READY
+    val activeChannelName = strings.get(when (status.control) {
+        DeviceControlReadiness.ROOT -> R.string.device_diag_channel_root
+        DeviceControlReadiness.ACCESSIBILITY -> R.string.device_diag_channel_a11y
+        DeviceControlReadiness.NOT_READY -> R.string.device_diag_channel_none
+    })
+    PermissionCard(R.string.device_control_title,
+        if (controlReady) R.string.system_settings_ready else R.string.system_settings_not_ready,
+        controlReady) {
+        Text(
+            strings.get(R.string.device_diag_channel_label, activeChannelName),
+            style = MaterialTheme.typography.titleSmall,
+            color = if (controlReady) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            strings.get(if (controlReady) R.string.device_diag_action_ok else R.string.device_diag_action_needed),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (controlReady) Text(strings.get(status.control.label), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(strings.get(R.string.device_permissions_advisory), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    PermissionCard(R.string.device_root_title,
+        if (status.root) R.string.system_settings_ready else R.string.system_settings_not_ready, status.root) {
+        Text(strings.get(R.string.device_root_explicit), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val rootActionLabel = strings.get(when {
+            checkState.checking -> R.string.device_root_checking
+            checkState.cleanupPending -> R.string.device_root_cleanup_waiting
+            else -> R.string.device_root_check
         })
-        PermissionCard(R.string.device_control_title,
-            if (controlReady) R.string.system_settings_ready else R.string.system_settings_not_ready,
-            controlReady) {
-            Text(
-                strings.get(R.string.device_diag_channel_label, activeChannelName),
-                style = MaterialTheme.typography.titleSmall,
-                color = if (controlReady) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                strings.get(if (controlReady) R.string.device_diag_action_ok else R.string.device_diag_action_needed),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (controlReady) Text(strings.get(status.control.label), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(strings.get(R.string.device_permissions_advisory), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (status.root) {
+            ThetaSecondaryButton(onClick = checkRoot, enabled = !checkState.inFlight) { Text(rootActionLabel) }
+        } else {
+            ThetaPrimaryButton(onClick = checkRoot, enabled = !checkState.inFlight) { Text(rootActionLabel) }
         }
-        PermissionCard(R.string.device_root_title,
-            if (status.root) R.string.system_settings_ready else R.string.system_settings_not_ready, status.root) {
-            Text(strings.get(R.string.device_root_explicit), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            val rootActionLabel = strings.get(when {
-                checkState.checking -> R.string.device_root_checking
-                checkState.cleanupPending -> R.string.device_root_cleanup_waiting
-                else -> R.string.device_root_check
-            })
-            if (status.root) {
-                ThetaSecondaryButton(onClick = checkRoot, enabled = !checkState.inFlight) { Text(rootActionLabel) }
-            } else {
-                ThetaPrimaryButton(onClick = checkRoot, enabled = !checkState.inFlight) { Text(rootActionLabel) }
-            }
-            if (checkState.checking) ThetaLinearProgress(Modifier.fillMaxWidth())
-            checkState.result?.takeUnless { it == RootPermissionCheck.CONFIRMED }?.let {
-                Text(strings.get(when (it) {
-                    RootPermissionCheck.CONFIRMED -> R.string.device_root_success
-                    RootPermissionCheck.DENIED -> R.string.device_root_denied
-                    RootPermissionCheck.UNAVAILABLE -> R.string.device_root_unavailable
-                    RootPermissionCheck.FAILED -> R.string.device_root_failed
-                    RootPermissionCheck.TIMED_OUT -> R.string.device_root_timeout
-                    RootPermissionCheck.CANCELLED -> R.string.device_root_cancelled
-                }), style = MaterialTheme.typography.bodySmall, color = if (it == RootPermissionCheck.CONFIRMED) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
-            }
-            if (checkState.cleanupPending) {
-                Text(strings.get(R.string.device_root_cleanup_blocked), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                Text(strings.get(R.string.device_root_cleanup_recovery), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else if (checkState.result in setOf(RootPermissionCheck.TIMED_OUT, RootPermissionCheck.CANCELLED)) {
-                Text(strings.get(R.string.device_root_cleanup_complete), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+        if (checkState.checking) ThetaLinearProgress(Modifier.fillMaxWidth())
+        checkState.result?.takeUnless { it == RootPermissionCheck.CONFIRMED }?.let {
+            Text(strings.get(when (it) {
+                RootPermissionCheck.CONFIRMED -> R.string.device_root_success
+                RootPermissionCheck.DENIED -> R.string.device_root_denied
+                RootPermissionCheck.UNAVAILABLE -> R.string.device_root_unavailable
+                RootPermissionCheck.FAILED -> R.string.device_root_failed
+                RootPermissionCheck.TIMED_OUT -> R.string.device_root_timeout
+                RootPermissionCheck.CANCELLED -> R.string.device_root_cancelled
+            }), style = MaterialTheme.typography.bodySmall, color = if (it == RootPermissionCheck.CONFIRMED) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
         }
-        PermissionCard(R.string.device_accessibility_title,
-            if (status.accessibility) R.string.system_settings_ready else R.string.system_settings_not_ready, status.accessibility) {
-            SystemSettingsButton(strings.get(R.string.device_accessibility_open), openAccessibility)
+        if (checkState.cleanupPending) {
+            Text(strings.get(R.string.device_root_cleanup_blocked), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            Text(strings.get(R.string.device_root_cleanup_recovery), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else if (checkState.result in setOf(RootPermissionCheck.TIMED_OUT, RootPermissionCheck.CANCELLED)) {
+            Text(strings.get(R.string.device_root_cleanup_complete), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        accessibilityContent()
-        virtualDisplayContent()
-        notificationContent()
     }
 }
 

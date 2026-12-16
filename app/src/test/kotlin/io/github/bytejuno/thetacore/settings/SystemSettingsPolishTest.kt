@@ -301,6 +301,61 @@ class SystemSettingsPolishTest {
         }
     }
 
+    @Test fun returningToSearchDiscardsTheLastPermissionCategory() {
+        val navigation = SettingsNavigator(SettingsNavigation().open(SettingsDestination.HOME))
+        val query = mutableStateOf("Shizuku")
+        screen(false, { ThetaTheme(systemDark = false) {
+            SettingsRouteMotion(navigation.navigation) { page ->
+                if (page == SettingsDestination.HOME) SettingsHome(navigation::open, navigation::back, search = query)
+                else DevicePermissionsContent(DevicePermissionsStatus(false, false), RootPermissionState(), false,
+                    navigation::back, {}, {}, {}, initialSection = deviceSectionFor(query.value),
+                    virtualDisplayContent = { androidx.compose.material3.Text(uiStrings().get(R.string.virtual_shizuku_missing)) })
+            }
+        } }) { activity ->
+            fun node(id: Int) = rule.onNodeWithText(activity.getString(id))
+            fun settle() { rule.mainClock.advanceTimeBy(700); rule.waitForIdle() }
+            node(R.string.access_virtual).performClick()
+            settle()
+            node(R.string.virtual_shizuku_missing).assertIsDisplayed()
+            rule.onNodeWithContentDescription(activity.getString(R.string.settings_back)).performClick()
+            settle()
+            rule.runOnIdle { query.value = "Root" }
+            node(R.string.access_control).performClick()
+            settle()
+            node(R.string.device_root_check).performScrollTo().assertIsDisplayed()
+            node(R.string.virtual_shizuku_missing).assertDoesNotExist()
+        }
+    }
+
+    @Test @Config(qualifiers = "zh-w360dp-h760dp-mdpi")
+    fun categoryMenuOpensOnlyTheSelectedGroupWithoutRequestingPermission() {
+        var requests = 0
+        screen(false, { ThetaTheme(systemDark = true) {
+            DevicePermissionsContent(DevicePermissionsStatus(false, false), RootPermissionState(), false,
+                {}, { requests++ }, { requests++ }, { requests++ }, initialSection = DeviceSection.VIRTUAL,
+                virtualDisplayContent = { androidx.compose.material3.Text(uiStrings().get(R.string.virtual_shizuku_missing)) })
+        } }) { activity ->
+            fun node(id: Int) = rule.onNodeWithText(activity.getString(id))
+            fun menu() {
+                rule.onNodeWithContentDescription(activity.getString(R.string.access_directory)).performClick()
+                rule.mainClock.advanceTimeBy(700)
+            }
+            node(R.string.virtual_shizuku_missing).assertIsDisplayed()
+            node(R.string.device_root_check).assertDoesNotExist()
+            menu()
+            node(R.string.access_control).performScrollTo().performClick()
+            rule.mainClock.advanceTimeBy(700)
+            node(R.string.device_root_check).performScrollTo().assertIsDisplayed()
+            node(R.string.virtual_shizuku_missing).assertDoesNotExist()
+            menu()
+            node(R.string.access_all).performScrollTo().performClick()
+            rule.mainClock.advanceTimeBy(700)
+            node(R.string.device_overlay_open).assertIsDisplayed()
+            node(R.string.virtual_shizuku_missing).performScrollTo().assertIsDisplayed()
+            assertEquals(0, requests)
+        }
+    }
+
     @Test @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
     fun permissionCardsDistinguishLocalActionsFromExternalSettings() {
         var root = 0; var external = 0

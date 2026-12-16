@@ -36,6 +36,7 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
     internal val plugins by lazy { PluginManager(this) }
     internal val approvalSettings by lazy { io.github.bytejuno.thetacore.chat.ChatApprovalSettingsStore.android(this) }
     internal val sessionChatModels by lazy { io.github.bytejuno.thetacore.provider.SessionChatModels(this) }
+    internal val quickChatModels by lazy { io.github.bytejuno.thetacore.provider.QuickChatModels(this) }
     internal val builtinSubagents by lazy { io.github.bytejuno.thetacore.subagent.createSubagents(this) }
     internal val chatTitles by lazy { io.github.bytejuno.thetacore.chat.createChatTitles(this) }
     internal val providerSettings by lazy { io.github.bytejuno.thetacore.provider.OpenAiSettingsStore.android(this) }
@@ -84,6 +85,11 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
             sessionConfiguration = { id ->
                 val ref = sessionChatModels.get(id)
                 io.github.bytejuno.thetacore.plugin.resolveModelSnapshot(ref?.providerId, ref?.modelId, plugins.modelProviders, providerSettings)
+            },
+            routedConfiguration = { route ->
+                val ref = io.github.bytejuno.thetacore.provider.ModelRef(route.providerId, route.modelId)
+                plugins.modelProviders.snapshotForModel(ref)?.withImageSnapshot(providerSettings.optionalImageSnapshot())
+                    ?: providerSettings.snapshotForQuickRun(route)
             },
             onSessionDeleted = { sessionChatModels.set(it, null) },
             subagentsEnabled = { builtinSubagents.preferences.value.enabled },

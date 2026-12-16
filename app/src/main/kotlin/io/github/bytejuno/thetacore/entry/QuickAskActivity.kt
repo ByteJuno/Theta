@@ -7,10 +7,13 @@ import android.view.View
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import io.github.bytejuno.thetacore.MainActivity
 import io.github.bytejuno.thetacore.R
@@ -67,9 +70,6 @@ class QuickAskActivity : ComponentActivity() {
             }
             pendingWakeup = wakeup
         }
-        window.setGravity(Gravity.BOTTOM)
-        window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, (resources.displayMetrics.heightPixels * .58f).toInt())
-        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         consumed = savedInstanceState?.getBoolean("share_consumed") == true
         shareRequestId = restoredShareRequestId(savedInstanceState)
         message = savedInstanceState?.getInt("entry_message")?.takeIf { it != 0 }
@@ -81,6 +81,9 @@ class QuickAskActivity : ComponentActivity() {
         if (QuickEntryContract.isPrivateShortcut(intent) && !shortcutConsumed) {
             pendingWakeup = QuickEntryContract.extractWakeupRequest(intent, 1)?.copy(autoSend = false, autoStartVoice = false)
         }
+        val bounds = windowManager.currentWindowMetrics.bounds
+        val density = resources.displayMetrics.density
+        val targetHeight = (bounds.height() / density * .6f).coerceAtLeast(360f).dp
         setContent {
             val drafts = rememberChatComposerDrafts(host.chat)
             LaunchedEffect(host) {
@@ -89,7 +92,7 @@ class QuickAskActivity : ComponentActivity() {
                 catch (_: Exception) { message = R.string.chat_operation_failed }
             }
             ThetaTheme(manager = host.plugins) {
-                Surface(Modifier.fillMaxSize()) {
+                Surface(Modifier.fillMaxWidth().height(targetHeight), shape = RoundedCornerShape(24.dp)) {
                     val current by host.chat.state.collectAsState()
                     LaunchedEffect(current.sessionId, current.loading, resumed, pendingWakeup) {
                         if (resumed && !current.loading && current.sessionId != null && pendingWakeup == null &&
@@ -114,6 +117,16 @@ class QuickAskActivity : ComponentActivity() {
                 }
             }
         }
+        // Installing the decor for a floating activity resets the theme's window layout.
+        val gap = (10 * density).toInt()
+        val width = (bounds.width() - 2 * gap).coerceIn(1, (640 * density).toInt())
+        window.attributes = window.attributes.apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            y = gap
+        }
+        // Let WindowManager shorten the sheet when the IME leaves less than the target height.
+        window.setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT)
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         if (!retryShare) receiveShare()
     }
 

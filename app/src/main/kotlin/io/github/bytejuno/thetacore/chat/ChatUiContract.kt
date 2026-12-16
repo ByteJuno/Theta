@@ -31,6 +31,7 @@ internal data class ChatUiSnapshot(
     val pluginNotice: String? = null,
     val liveReasoning: String = "",
     val conversationJump: ConversationJump? = null,
+    val quickChoice: io.github.bytejuno.thetacore.provider.QuickModelChoice? = null,
 )
 internal data class ChatDraftSnapshot(val text: String, val images: List<PendingUserImage>, val error: Int?,
     val documents: List<ComposerDocument> = emptyList(), val importing: Boolean = false)
@@ -114,4 +115,5 @@ internal data class ChatUiActions(
     val searchConversations: SearchConversations? = null,
     val openConversationMatch: OpenConversationMatch? = null,
     val consumeConversationJump: (ConversationJump) -> Unit = {},
+    val followChatModel: (() -> Unit)? = null,
 )

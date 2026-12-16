@@ -5,8 +5,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import io.github.bytejuno.thetacore.*
 import io.github.bytejuno.thetacore.R
-import io.github.bytejuno.thetacore.root.RootRuntime
-import io.github.bytejuno.thetacore.screen.ThetaAccessibilityService
 import io.github.bytejuno.thetacore.voice.voicePreference
 import io.github.bytejuno.thetacore.voice.voiceStore
 import io.github.bytejuno.thetacore.web.SearchBackend
@@ -59,8 +57,8 @@ internal fun settingsSummaries(host: ThetaApplication): Map<SettingsDestination,
     val automationBook by host.automation.tasks.store.data.collectAsState(initial = null)
     val connections by host.mcp.connections.collectAsState()
     val failed by host.mcp.loadFailed.collectAsState()
-    val root by RootRuntime.readiness.collectAsState()
-    val accessibility by ThetaAccessibilityService.readiness.collectAsState()
+    val permissionSummary = deviceAccessSummary(rememberDeviceAccess())
+    val quick by host.quickChatModels.choice.collectAsState()
     val remoteState by io.github.bytejuno.thetacore.remote.RemoteControlRuntime.get(host).state.collectAsState()
     val voice = voicePreference(voiceStore())
     val agents by host.builtinSubagents.preferences.collectAsState()
@@ -81,7 +79,9 @@ internal fun settingsSummaries(host: ThetaApplication): Map<SettingsDestination,
             )
         }
         if (!failed) put(SettingsDestination.MCP, strings.get(R.string.settings_mcp_ready, connections.count { it.ready }))
-        put(SettingsDestination.DEVICE_PERMISSIONS, strings.get(DevicePermissionsStatus(root, accessibility).control.label))
+        put(SettingsDestination.DEVICE_PERMISSIONS, permissionSummary)
+        put(SettingsDestination.FLOATING_PROGRESS, strings.get(R.string.quick_model_queued,
+            quick.model?.modelId ?: strings.get(R.string.subagents_follow)))
         put(SettingsDestination.HOST_CAPABILITIES, strings.get(R.string.host_cap_summary))
         put(SettingsDestination.WORKSPACE, strings.get(R.string.files_summary))
         put(SettingsDestination.TERMINAL, strings.get(R.string.console_summary))

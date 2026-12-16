@@ -29,7 +29,8 @@ class SqliteRunHistoryTest {
                 disk.saveChatContext(ChatTaskContext(id, "Read", 0))
                 disk.appendChatInput(0, user("Read"), RunIdentity(id, id, "initial", background))
                 disk.appendChatAnswer(disk.revision(), message(Role.ASSISTANT, textPart("Done")),
-                    RunAccounting(id, id, "initial", 1, 0, background), rotateChain = true)
+                    RunAccounting(id, id, "initial", 1, 0, background), rotateChain = true, replyModel = "primary")
+                assertEquals(mapOf(1L to "primary"), disk.recent().replyModels)
                 assertNotEquals(id, disk.chatTaskChainId())
                 assertEquals(background, disk.startedUnattended())
             }

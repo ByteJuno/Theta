@@ -104,6 +104,18 @@ class OpenAiSettingsStore internal constructor(
             .withReasoningCapabilityRecorder { recordUnsupportedReasoning(catalog, ref) }
     }
 
+    /** Resolve a queued or resumed quick-window request without touching either saved model binding. */
+    internal fun snapshotForQuickRun(route: io.github.bytejuno.thetacore.agent.run.ChatModelRoute): OpenAiRunSnapshot = synchronized(lock) {
+        val catalog = readConnections()
+        val ref = ModelRef(route.providerId, route.modelId)
+        val provider = catalog.providers.firstOrNull { it.connection.providerId == ref.providerId && it.connection.enabled }
+            ?: throw ProviderSettingsException(ProviderSettingsException.Failure.NOT_CONFIGURED)
+        val model = provider.models.firstOrNull { it.modelId == ref.modelId && it.chat }
+            ?: throw ProviderSettingsException(ProviderSettingsException.Failure.NOT_CONFIGURED)
+        val adjusted = model.copy(parameters = anthropicParameters(model.parameters, effort = route.reasoning))
+        provider.snapshot(adjusted).withImageSnapshot(catalog.bindings.activeImageModelRef?.let { catalog.snapshot(it, image = true) })
+    }
+
     private fun recordUnsupportedReasoning(admitted: ConnectionsRecord, ref: ModelRef) = synchronized(lock) {
         val current = readConnections()
         val (old, model) = admitted.resolve(ref)

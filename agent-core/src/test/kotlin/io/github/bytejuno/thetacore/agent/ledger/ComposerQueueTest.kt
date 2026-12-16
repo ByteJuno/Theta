@@ -2,6 +2,7 @@ package io.github.bytejuno.thetacore.agent.ledger
 
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import io.github.bytejuno.thetacore.agent.run.SqliteRunHistory
+import io.github.bytejuno.thetacore.agent.run.ChatModelRoute
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -22,7 +23,10 @@ class ComposerQueueTest {
             val store = SessionComposerStore(db)
             store.save("s", initial(), emptyList())
             val queue = store.queue
-            val first = assertNotNull(queue.moveDraft("s", emptyList(), "old", "first", listOf("image"), listOf("doc"), false)).single()
+            val route = ChatModelRoute("assistant", "compact", "low")
+            val first = assertNotNull(queue.moveDraft("s", emptyList(), "old", "first", listOf("image"), listOf("doc"), false, route)).single()
+            assertEquals(route, first.modelRoute)
+            assertFalse(queue.replace("s", listOf(first), listOf(first.copy(modelRoute = null))))
             assertEquals(2, first.attachments)
             assertNull(queue.moveDraft("s", listOf(first), "old", "first", listOf("image"), listOf("doc"), false))
             store.save("s", initial(), emptyList())
@@ -46,9 +50,25 @@ class ComposerQueueTest {
             assertEquals("private", store.read("s").text)
             db.transaction { store.consumeInTransaction("s", ComposerConsumption(setOf(first.id), emptySet())) }
             assertEquals("later", store.queue.list("s").single().text)
+            assertNull(store.queue.list("s").single().modelRoute)
+            assertEquals(0L, db.connection.longValue("SELECT count(*) FROM composer_parts WHERE kind='queued-model'"))
             assertTrue(store.readParts("s", first).images.isEmpty())
             assertTrue(store.readParts("s", first).documents.isEmpty())
             assertEquals("private", store.read("s").text)
+        }
+    }
+
+    @Test fun newTextRowsKeepTheModelEvenAfterMovingBetweenSessionRows() {
+        AgentDatabase.open(temp.newFolder().toPath().resolve(AgentDatabase.FILE_NAME), driver).use { db ->
+            SqliteRunHistory.create(db, "s").close()
+            val q = SessionComposerStore(db).queue
+            val first = ComposerFollowUp("main", "one")
+            val quick = ComposerFollowUp("quick", "two", modelRoute = ChatModelRoute("cloud", "fast", null))
+            assertTrue(q.replace("s", emptyList(), listOf(first, quick)))
+            assertEquals(listOf(first, quick), q.list("s"))
+            assertTrue(q.replace("s", q.list("s"), listOf(quick.copy(text = "edited"), first)))
+            assertEquals(listOf(quick.modelRoute, null), q.list("s").map { it.modelRoute })
+            assertFalse(q.replace("s", q.list("s"), listOf(quick.copy(modelRoute = null), first)))
         }
     }
 

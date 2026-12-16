@@ -88,7 +88,7 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
     val toggle: () -> Unit = { manual = !expanded }
     ChatAssistantBody {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (showAssistantLabel) ChatAssistantLabel(snapshot.models.catalog.model(snapshot.models.catalog.bindings.activeChatModelRef)?.label)
+            if (showAssistantLabel) ChatAssistantLabel(state.replyModel(indices.first()))
             if (parts.size == 1 && calls.size == 1) {
                 ChatStepTimeline(parts, snapshot, actions, inlineSummary = true)
                 return@Column

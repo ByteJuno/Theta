@@ -20,6 +20,8 @@ internal data class ChatState(
     val moreSessionsAvailable: Boolean = false,
     val sessionId: String? = null,
     val messages: List<Message> = emptyList(),
+    val replyModels: Map<Long, String> = emptyMap(),
+    val streamingModel: String? = null,
     val records: Map<String, InvocationRecord> = emptyMap(),
     val toolProgress: Map<String, PluginToolProgress> = emptyMap(),
     val toolInputs: Map<String, ToolInputRequest> = emptyMap(),
@@ -62,4 +64,6 @@ internal data class ChatState(
     val requests: RequestUsagePage = RequestUsagePage(),
     val compacting: Boolean = false,
     val followUps: List<ComposerFollowUp> = emptyList(),
-)
+) {
+    fun replyModel(index: Int) = if (index in messages.indices) replyModels[messageOffset + index] else null
+}

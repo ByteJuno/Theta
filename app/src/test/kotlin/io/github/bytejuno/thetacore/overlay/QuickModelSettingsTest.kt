@@ -1,0 +1,121 @@
+package io.github.bytejuno.thetacore.overlay
+
+import android.app.Application
+import android.graphics.Bitmap
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.unit.Density
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.chat.*
+import io.github.bytejuno.thetacore.entry.*
+import io.github.bytejuno.thetacore.provider.*
+import io.github.bytejuno.thetacore.settings.SettingsPage
+import io.github.bytejuno.thetacore.subagent.*
+import io.github.bytejuno.thetacore.ui.theme.*
+import java.io.File
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [33], qualifiers = "zh-w360dp-h720dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class QuickModelSettingsTest {
+    @get:Rule val rule = createEmptyComposeRule()
+    private fun settle() { rule.mainClock.advanceTimeBy(800); rule.waitForIdle() }
+    private fun text(label: String) = rule.onNodeWithText(label)
+    private fun capture(name: String, sheet: Boolean = false) {
+        val dir = System.getenv("THETA_UI_EVIDENCE") ?: return
+        File(dir, "assistant-" + name + ".png").outputStream().use {
+            val target = if (sheet) rule.onNode(isDialog()) else rule.onRoot()
+            check(target.captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+        }
+    }
+    @Test fun settingsFollowSessionAndRestoreConfiguredEffortWhenSwitchingModels() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val quick = QuickChatModels(activity)
+            val sessions = SessionChatModels(activity)
+            sessions.set("s", primary)
+            val base = sessions.catalog("s", sampleCatalog)
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                ThetaTheme(systemDark = true) {
+                    SettingsPage(activity.getString(R.string.floating_progress_title), {}) {
+                        QuickModelSettings(quick, base, false, {}, { fail() })
+                    }
+                }
+            } })
+            settle()
+            text("高").performScrollTo().performClick()
+            rule.waitUntil(5000) { quick.choice.value.effort == "high" }
+            settle()
+            text("小窗模型").performClick()
+            settle()
+            text("跟随对话模型").assertIsDisplayed()
+            text("disabled").assertDoesNotExist()
+            text("image").assertDoesNotExist()
+            capture("picker", true)
+            text("Compact").performClick()
+            rule.waitUntil(5000) { quick.choice.value.model == secondary }
+            settle()
+            text("沿用模型设置").assertIsSelected()
+            text("高").assertDoesNotExist()
+            text("中").performScrollTo().performClick()
+            rule.waitUntil(5000) { quick.choice.value.effort == "medium" }
+            settle()
+            capture("dark")
+            assertEquals(QuickModelChoice(secondary, "medium"), QuickChatModels(activity).choice.value)
+            assertEquals(primary, sessions.get("s"))
+            text("小窗模型").performClick()
+            settle()
+            text("跟随对话模型").performClick()
+            rule.waitUntil(5000) { quick.choice.value.model == null }
+            settle()
+            text("模型默认").performScrollTo().performClick()
+            rule.waitUntil(5000) { quick.choice.value.effort == null }
+            assertEquals(QuickModelChoice(null, null), QuickChatModels(activity).choice.value)
+            assertEquals(primary, quick.choice.value.catalog(base).bindings.activeChatModelRef)
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test @Config(qualifiers = "en-w320dp-h480dp-mdpi")
+    fun compactWindowShowsTheActualModelAndCanReturnToFollowing() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val quick = QuickChatModels(activity)
+            quick.update { QuickModelChoice(secondary, "low") }
+            val actions = ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
+                { _, _, _ -> }, { _, _, _ -> }, { _, _, _, _ -> }, { _, _, _ -> }, { _, _ -> null }, { _, _ -> null },
+                followChatModel = { quick.update { it.select(null, sampleCatalog) } })
+            activity.setContentView(ComposeView(activity).apply { setContent {
+                val choice by quick.choice.collectAsState()
+                val snapshot = ChatUiSnapshot(ChatState(loading = false, sessionId = "s"), ModelSelectionState(choice.catalog(sampleCatalog)),
+                    ChatApprovalSettings(), ChatPersonaState(busy = false), "", ChatDraftSnapshot("Plan my weekend", emptyList(), null), 0,
+                    quickChoice = choice)
+                CompositionLocalProvider(LocalDensity provides Density(1f, 1.3f)) {
+                    ThetaTheme(systemDark = false) { QuickEntrySurface(snapshot, actions, QuickEntryControls({}, {}, {}, false)) }
+                }
+            } })
+            settle()
+            capture("compact")
+            text("Compact").assertIsDisplayed().performClick()
+            settle()
+            text(activity.getString(R.string.subagents_follow)).performScrollTo().assertIsEnabled().performClick()
+            settle()
+            text("Standard").assertIsDisplayed()
+            assertNull(quick.choice.value.model)
+        } finally { controller.pause().stop().destroy() }
+    }
+}

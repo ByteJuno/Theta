@@ -14,7 +14,7 @@ internal fun SqliteRunHistory.checkChatAdmission(host: HostToolExecutionService)
 }
 
 internal fun SqliteRunHistory.appendUserInput(text: String, media: List<ContentPart>, draft: ChatDraftReceipt? = null,
-    hasTypedText: Boolean = text.isNotBlank(), unattended: Boolean = false): RunIdentity {
+    hasTypedText: Boolean = text.isNotBlank(), unattended: Boolean = false, modelRoute: ChatModelRoute? = null): RunIdentity {
     val parts = buildList {
         if (text.isNotBlank()) add(textPart(text))
         addAll(media)
@@ -23,6 +23,6 @@ internal fun SqliteRunHistory.appendUserInput(text: String, media: List<ContentP
     if (chatContext() == null) saveChatContext(ChatTaskContext(chain, text.trim().ifEmpty { IMAGE_ONLY_GOAL_FALLBACK },
         Math.toIntExact(page(null, 1).totalMessages), chatSummaryWindow(), chatContextWindow()))
     val identity = RunIdentity(chain, sessionId, UUID.randomUUID().toString(), unattended = unattended)
-    appendChatInput(revision(), message(Role.USER, *parts.toTypedArray()), identity, draft?.consumption(hasTypedText))
+    appendChatInput(revision(), message(Role.USER, *parts.toTypedArray()), identity, draft?.consumption(hasTypedText), modelRoute)
     return identity
 }

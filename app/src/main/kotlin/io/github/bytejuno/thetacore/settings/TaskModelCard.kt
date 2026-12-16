@@ -17,17 +17,17 @@ import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.*
 
 @Composable
-internal fun WithChatCatalog(host: ThetaApplication, content: @Composable (ProviderCatalog?, Boolean, () -> Unit) -> Unit) {
+internal fun WithChatCatalog(host: ThetaApplication, session: String? = null, content: @Composable (ProviderCatalog?, Boolean, () -> Unit) -> Unit) {
     val revision by host.providerSettings.revision.collectAsState()
     val providers by host.plugins.modelProviders.providers.collectAsState()
     val selected by host.plugins.modelProviders.selectedPluginModel.collectAsState()
     var retry by remember { mutableIntStateOf(0) }
     var models by remember { mutableStateOf<ProviderCatalog?>(null) }
     var failed by remember { mutableStateOf(false) }
-    LaunchedEffect(revision, providers, selected, retry) {
+    LaunchedEffect(revision, providers, selected, retry, session) {
         failed = false
         models = null
-        try { models = withContext(Dispatchers.IO) { host.subagentCatalog() } }
+        try { models = withContext(Dispatchers.IO) { host.subagentCatalog(session) } }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { failed = true }
     }
@@ -37,6 +37,7 @@ internal fun WithChatCatalog(host: ThetaApplication, content: @Composable (Provi
 @Composable
 internal fun TaskModelCard(title: String, models: ProviderCatalog?, failed: Boolean, busy: Boolean,
     pinned: ModelRef?, reasoning: String?, manage: () -> Unit, retry: () -> Unit, automatic: String? = null,
+    automaticLabel: Int = R.string.titles_automatic,
     onModel: (ModelRef?, ProviderCatalog) -> Unit, onReasoning: (String?) -> Unit) {
     val strings = uiStrings()
     var picker by rememberSaveable { mutableStateOf(false) }
@@ -66,7 +67,7 @@ internal fun TaskModelCard(title: String, models: ProviderCatalog?, failed: Bool
                 val options = listOfNotNull(automatic) + listOf(null) + levels
                 SettingsOptions(strings.get(R.string.subagents_reasoning), options,
                     if (reasoning in options) reasoning else automatic, enabled, { level ->
-                        if (level != null && level == automatic) strings.get(R.string.titles_automatic)
+                        if (level != null && level == automatic) strings.get(automaticLabel)
                         else reasoningResource(level)?.let { strings.get(it) } ?: level.orEmpty()
                     }, onReasoning)
             }

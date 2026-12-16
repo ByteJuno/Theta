@@ -9,24 +9,45 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaPageActive
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
 import io.github.bytejuno.thetacore.uiStrings
+
+@Composable
+internal fun rememberDeviceAccess(): Map<DeviceAccess, Boolean?> {
+    val context = LocalContext.current
+    val active = LocalThetaPageActive.current
+    var access by remember(context) { mutableStateOf(emptyMap<DeviceAccess, Boolean?>()) }
+    LifecycleResumeEffect(context, active) {
+        if (active) access = deviceAccessSnapshot(context)
+        onPauseOrDispose { }
+    }
+    return access
+}
+
+@Composable
+internal fun deviceAccessSummary(snapshot: Map<DeviceAccess, Boolean?>): String {
+    val strings = uiStrings()
+    return if (snapshot.isEmpty()) strings.get(R.string.device_access_unknown)
+    else strings.get(R.string.device_access_overview, snapshot.values.count { it == true }, DeviceAccess.entries.size)
+}
 
 @Composable
 internal fun DeviceAccessOverview(snapshot: Map<DeviceAccess, Boolean?>, open: (DeviceAccess) -> Unit) {
     val strings = uiStrings()
     var filter by rememberSaveable { mutableStateOf(false) }
     val items = DeviceAccess.entries.filter { !filter || snapshot[it] != true }
-    val ready = DeviceAccess.entries.count { snapshot[it] == true }
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Box(Modifier.align(Alignment.CenterVertically)) {
-            SettingsSectionTitle(strings.get(R.string.device_access_overview, ready, DeviceAccess.entries.size))
+            SettingsSectionTitle(deviceAccessSummary(snapshot))
         }
         ThetaFilterChip(filter, { filter = !filter }, strings.get(R.string.device_access_filter))
     }

@@ -42,6 +42,13 @@ internal fun createSessionMetadataSchema(db: SQLiteConnection) {
     if ("instructions" !in groupColumns) db.execute("ALTER TABLE session_groups ADD COLUMN instructions TEXT NOT NULL DEFAULT '' CHECK(length(instructions) <= 4000)")
     if ("working_directory" !in groupColumns) db.execute("ALTER TABLE session_groups ADD COLUMN working_directory TEXT NOT NULL DEFAULT '' CHECK(length(working_directory) <= 4096)")
     // One admitted run per session. Pending tool calls keep their original directory across restarts and moves.
+    // Historical attribution is presentation metadata. It never enters replayed provider messages.
+    db.execute("""CREATE TABLE IF NOT EXISTS chat_reply_models (
+        session_id TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
+        message_index INTEGER NOT NULL CHECK(message_index>=0),
+        model TEXT NOT NULL CHECK(length(model) BETWEEN 1 AND 256),
+        PRIMARY KEY(session_id, message_index)
+    ) WITHOUT ROWID""")
     db.execute("""CREATE TABLE IF NOT EXISTS session_project_runs (
         session_id TEXT PRIMARY KEY NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
         run_id TEXT NOT NULL,

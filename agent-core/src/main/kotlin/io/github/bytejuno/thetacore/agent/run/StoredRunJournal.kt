@@ -49,6 +49,17 @@ class StoredRunJournal(private val history: SqliteRunHistory) : RunJournal {
     override fun finished(attempt: ModelAttempt) = history.journalFinished(attempt)
 }
 
+/** A quick-window turn keeps only its provider/model identity and effort, never connection data. */
+@Serializable
+data class ChatModelRoute(val providerId: String, val modelId: String, val reasoning: String?) {
+    init {
+        require(providerId.isNotBlank() && providerId.length <= 256)
+        require(modelId.isNotBlank() && modelId.length <= 256)
+        require(reasoning == null || reasoning.matches(Regex("[A-Za-z0-9_-]{1,64}")))
+    }
+}
+
 @Serializable
 data class ChatTaskContext(val taskChainId: String, val goal: String, val priorMessageCount: Int,
-    val summaryWindowTokens: Long? = null, val contextWindowTokens: Long? = summaryWindowTokens)
+    val summaryWindowTokens: Long? = null, val contextWindowTokens: Long? = summaryWindowTokens,
+    val modelRoute: ChatModelRoute? = null)

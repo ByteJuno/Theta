@@ -6,6 +6,17 @@ import org.junit.Test
 class SettingsIndexTest {
     private fun matches(query: String) = filterSettings(query) { "" }.flatMap { it.entries }.map { it.destination }
 
+    @Test fun permissionKeywordsChooseTheSpecificSectionAndMixedSearchShowsEverything() {
+        for ((query, expected) in listOf("shizuku" to DeviceSection.VIRTUAL, "后台屏幕" to DeviceSection.VIRTUAL,
+            "无障碍 增强" to DeviceSection.ACCESSIBILITY, "digital assistant" to DeviceSection.OPTIONAL,
+            "通知使用权" to DeviceSection.LISTENER, "Read Notifications" to DeviceSection.LISTENER,
+            "Root" to DeviceSection.CONTROL, "虚拟屏 Root" to DeviceSection.ALL, "权限" to DeviceSection.ALL)) {
+            assertTrue(SettingsDestination.DEVICE_PERMISSIONS in matches(query))
+            assertEquals(query, expected, deviceSectionFor(query))
+        }
+        assertEquals(DeviceSection.ALL, deviceSectionFor(""))
+    }
+
     @Test fun everyDirectDestinationAppearsOnce() {
         val all = matches("  ")
         assertEquals(all.distinct(), all)

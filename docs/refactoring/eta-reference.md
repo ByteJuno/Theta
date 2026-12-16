@@ -1,5 +1,44 @@
 # Eta-informed Theta refactoring
 
+## System access, floating assistant and reply history, 2026-12-16
+
+The interaction references are Eta 4.0.1 (437ffbd), particularly
+PermissionHealthScreen, PermissionHealthStore, AssistantOverlaySettingsScreen
+and EtaAssistantOverlayService. Theta uses its own Android activity, Miuix
+and Material shells, provider selection, SQLite history and task lifecycle.
+The existing plugin SDK, marketplace and manufacturer integrations are outside
+this work.
+
+The settings hub and common permissions page share a count for overlays,
+digital assistant, microphone, notifications and battery optimization. These
+are optional. The separate control status covers Root and accessibility.
+Search can open a single group, including Shizuku and virtual display or
+notification access. A vertical directory switches groups. Returning from
+Android settings refreshes system state without prompting for permission.
+
+The manual shortcut opens a rounded, bottom-aligned activity with no overlay
+permission. The draggable ball remains opt-in. The quick window can follow
+the current chat or pin a model. Its reasoning preference can use a configured
+level, the protocol default or a supported explicit value. Each queued item
+retains its routing identifiers. Admission writes those identifiers with the
+user message and draft receipt. Recovery resolves the connection again and
+does not silently switch to the default chat model when the saved one is gone.
+
+Schema 21 adds chat_reply_models, indexed by session and absolute message
+position. The effective request model is recorded with each committed reply
+or pending assistant tool step. Paging and forks keep the attribution.
+Earlier replies without a record show only the assistant name. This is the
+requested model ID, which a remote service may route internally. It does not
+change the protocol messages, their history hashes or the main chat binding.
+Opening an upgraded database with an older binary is unsupported.
+
+## World entry chance, 2026-12-16
+
+Each supported entry can specify an integer probability from 0 through 100.
+The task chain and entry index keep the decision stable through retries and
+recursive matching. A new task draws again. Offline previews allow another
+draw and identify skipped entries. Unrecognized extensions survive export.
+
 ## Local and external tool activity, 2026-12-16
 
 Eta 4.0.1 (437ffbd) provides a 24-hour, in-memory view of MCP server calls.
@@ -217,8 +256,8 @@ a 16k window. Real requests use the selected window when available.
 Entries support additional keys, case and whole-word matching, scan depth,
 recursive links, ordering, priority, before/after sections and an estimated
 budget capped at 6,000 tokens. At most 64 recent dialogue messages are
-considered, up to 2,048 trailing characters per message. Unsupported scripts,
-probability rules and timed triggers are retained in the file and skipped.
+considered, up to 2,048 trailing characters per message. Unsupported scripts
+and timed triggers are retained in the file and skipped.
 Macro expansion is bounded, unknown names remain literal. Automatic story
 memory tools and arbitrary card scripting are outside this implementation.
 

@@ -66,7 +66,11 @@ internal class ChatSessionOwner(
     private val projectDirectories: ProjectDirectories = ProjectDirectories(),
     private val subagentsEnabled: () -> Boolean = { true },
     private val chatTitles: ChatTitles? = null,
+    private val routedConfiguration: (ChatModelRoute) -> OpenAiRunSnapshot = { error("Model route unavailable") },
 ) {
+    private fun resolveConfiguration(session: String, route: ChatModelRoute?) =
+        if (route == null) sessionConfiguration(session) else routedConfiguration(route)
+
     init { require(attendedStepBudget == null || attendedStepBudget >= 0) }
 
     private val mutable = MutableStateFlow(ChatState())
@@ -77,12 +81,12 @@ internal class ChatSessionOwner(
 
     // The application owns this job so closing an Activity cannot interrupt publication of a committed move.
     fun moveQueueDraft(expected: ChatState, draft: ChatComposerDraft, recall: ComposerFollowUp? = null,
-        interrupt: Boolean = false, done: (Boolean) -> Unit = {}) = scope.launch(Dispatchers.Main.immediate) {
-        done(transferDraft(expected, draft, recall, interrupt))
+        interrupt: Boolean = false, modelRoute: ChatModelRoute? = null, done: (Boolean) -> Unit = {}) = scope.launch(Dispatchers.Main.immediate) {
+        done(transferDraft(expected, draft, recall, interrupt, modelRoute))
     }
 
     internal suspend fun transferDraft(expected: ChatState, draft: ChatComposerDraft,
-        recall: ComposerFollowUp? = null, interrupt: Boolean = false): Boolean {
+        recall: ComposerFollowUp? = null, interrupt: Boolean = false, modelRoute: ChatModelRoute? = null): Boolean {
         val id = expected.sessionId ?: return false
         if (draft.importing || !composerDrafts.isLiveDraft(id, draft) || state.value.sessionId != id) return false
         draft.transferring = true
@@ -92,7 +96,7 @@ internal class ChatSessionOwner(
             composerDrafts.saveInBackground(id, draft)
             val result = withContext(Dispatchers.IO) {
                 gate.withLock {
-                    if (!controls.transfer(expected, source, text, recall, interrupt)) null
+                    if (!controls.transfer(expected, source, text, recall, interrupt, modelRoute)) null
                     else requireNotNull(composerStore).read(id)
                 }
             }
@@ -385,6 +389,7 @@ internal class ChatSessionOwner(
         val current = mutable.value
         return ChatState(sessionId = hit.sessionId, historyRevision = hit.revision, loading = false,
             messages = page.messages, messageOffset = page.totalMessages - page.messages.size,
+            replyModels = page.replyModels,
             character = current.character, characterPortrait = current.characterPortrait,
             records = records, showingOlder = true, forkBlocked = current.forkBlocked)
     }
@@ -611,6 +616,8 @@ internal class ChatSessionOwner(
         }
         val pending = disk.pendingStep(host.ledger)
         val messages = page.messages + if (before == null && pending != null) listOf(pending.assistant) else emptyList()
+        val models = if (messages.size == page.messages.size) page.replyModels
+            else page.replyModels + disk.replyModels(page.totalMessages, 1)
         val records = messages.flatMap { it.parts.filterIsInstance<ContentPart.ToolCall>() }
             .mapNotNull { host.ledger.get(it.binding.callId) }.associateBy { it.callId }
             .plus(io.github.bytejuno.thetacore.entry.quickCaptureRecoveryRecords(host.ledger, disk.sessionId))
@@ -635,6 +642,7 @@ internal class ChatSessionOwner(
         } else null
         return { it.copy(timelineTiming = activeRun?.timelineTiming ?: it.timelineTiming?.observe(records.values, observedAt),
             historyRevision = disk.revision(), messageOffset = page.totalMessages - page.messages.size, messages = messages, records = records, toolProgress = progress,
+            replyModels = models, streamingModel = activeRun?.model,
             toolInputs = host.activeInputs(records.keys),
             recoveries = host.ledger.pendingRecoveries().filter { it.callId in records }.associateBy { it.callId }, older = page.older,
             showingOlder = before != null,
@@ -693,6 +701,7 @@ internal class ChatSessionOwner(
                     state.copy(
                         messageOffset = newOffset,
                         messages = olderPage.messages + state.messages,
+                        replyModels = olderPage.replyModels + state.replyModels,
                         records = mergedRecords,
                         toolProgress = progress,
                         toolInputs = inputs,
@@ -750,7 +759,7 @@ internal class ChatSessionOwner(
         if (disk.sessionId in activeRuns || mutable.value.pending || mutable.value.compacting) return@launchOperation
         val host = requireNotNull(tools)
         val sid = disk.sessionId
-        val snapshot = sessionConfiguration(sid)
+        val snapshot = resolveConfiguration(sid, disk.chatContext()?.modelRoute)
         mutable.update { it.copy(compacting = true, error = null, notice = null) }
         try {
             val context = disk.chatContext()
@@ -821,13 +830,14 @@ internal class ChatSessionOwner(
         }
     }
 
-    fun send(text: String, images: List<PendingUserImage> = emptyList(), draft: ChatDraftReceipt? = null, documents: List<ComposerDocument> = emptyList()) =
-        launchOperation { withDraftSubmission(draft, text) { sendOnHistory(requireNotNull(history), text, images, draft, documents) } }
+    fun send(text: String, images: List<PendingUserImage> = emptyList(), draft: ChatDraftReceipt? = null,
+        documents: List<ComposerDocument> = emptyList(), modelRoute: ChatModelRoute? = null) =
+        launchOperation { withDraftSubmission(draft, text) { sendOnHistory(requireNotNull(history), text, images, draft, documents, modelRoute) } }
 
     // A queued shortcut, suggestion or plugin callback cannot follow a session switch.
-    fun sendDirectText(sessionId: String, text: String) = launchOperation {
+    fun sendDirectText(sessionId: String, text: String, modelRoute: ChatModelRoute? = null) = launchOperation {
         val disk = history?.takeIf { it.sessionId == sessionId } ?: return@launchOperation
-        sendOnHistory(disk, text, emptyList())
+        sendOnHistory(disk, text, emptyList(), modelRoute = modelRoute)
     }
 
     private suspend fun bindEntry(id: String?, text: String, admit: (String) -> Unit, scheduled: ScheduledChatContext? = null, media: List<ContentPart.Media> = emptyList(), unattended: Boolean = scheduled != null): String? {
@@ -892,7 +902,7 @@ internal class ChatSessionOwner(
     }
 
     private suspend fun sendOnHistory(disk: SqliteRunHistory, text: String, images: List<PendingUserImage>,
-        draft: ChatDraftReceipt? = null, documents: List<ComposerDocument> = emptyList()): Boolean {
+        draft: ChatDraftReceipt? = null, documents: List<ComposerDocument> = emptyList(), modelRoute: ChatModelRoute? = null): Boolean {
         check(disk.sessionId !in activeRuns && (text.isNotBlank() || images.isNotEmpty() || documents.isNotEmpty()) && text.length <= 32_000)
         require(images.size <= MAX_USER_IMAGES_PER_MESSAGE) { "Too many attached images" }
         check(draft == null || draft.sessionId == disk.sessionId)
@@ -914,7 +924,7 @@ internal class ChatSessionOwner(
                 return false
             }
         }
-        val snapshot = sessionConfiguration(disk.sessionId) // validate/decrypt before acknowledging a new message
+        val snapshot = resolveConfiguration(disk.sessionId, modelRoute) // validate before acknowledging the draft
         if (images.isNotEmpty() && !snapshot.settings.compat.supportsImageInput) {
             if (isDisplayed) mutable.update { it.copy(loading = false, error = R.string.chat_image_input_disabled) }
             return false
@@ -935,7 +945,7 @@ internal class ChatSessionOwner(
             it.enabled && documents.isEmpty() && images.isEmpty() && text.isNotBlank() && disk.revision() == 0L
         }
         startAccepted(disk, snapshot, disk.appendUserInput(documentMessage(text, documents, store.documentBlobs, disk.sessionId),
-            mediaParts, draft, hasTypedText = text.isNotBlank()), draft)
+            mediaParts, draft, hasTypedText = text.isNotBlank(), modelRoute = modelRoute), draft)
         val run = activeRuns[disk.sessionId]
         if (titleConfig != null && run != null && run.character == null && run.scheduled == null) {
             run.titleSeed = TitleSeed(titleConfig, snapshot, text)
@@ -984,8 +994,8 @@ internal class ChatSessionOwner(
         val disk = requireNotNull(history)
         check(disk.sessionId !in activeRuns)
         check(!disk.hasPendingIntent())
-        val snapshot = sessionConfiguration(disk.sessionId)
         val context = requireNotNull(disk.chatContext())
+        val snapshot = resolveConfiguration(disk.sessionId, context.modelRoute)
         val previous = requireNotNull(disk.chatRecoveryIdentity())
         check(!previous.unattended && previous.taskChainId == context.taskChainId)
         val checkpoint = disk.checkpointInfo()
@@ -1178,7 +1188,8 @@ internal class ChatSessionOwner(
             tools?.sessionStore?.sessionMetadata?.runDirectory(disk.sessionId, running.runId).orEmpty()
         } else project?.workingDirectory.orEmpty()
         val run = ChatSessionRun(disk.sessionId, disk, running.runId, executionId, scheduled,
-            project.guidance(), directory, if (pending == null) characters().forSession(disk.sessionId) else null)
+            project.guidance(), directory, if (pending == null) characters().forSession(disk.sessionId) else null,
+            model = snapshot?.settings?.model)
         cancelTitle(disk.sessionId)
         activeRuns[disk.sessionId] = run
         activePreviews[disk.sessionId] = run
@@ -1191,7 +1202,7 @@ internal class ChatSessionOwner(
                     acceptedMessages = if (acceptMessage) it.acceptedMessages + 1 else it.acceptedMessages,
                     acceptedDraft = if (acceptMessage) acceptDraft ?: it.acceptedDraft else it.acceptedDraft,
                     active = true, error = null, failureDetail = null, notice = null, draft = "", executionId = executionId,
-                    completedSpeechExecution = null,
+                    completedSpeechExecution = null, streamingModel = run.model,
                     activeSessionIds = activeIds, activeExecutionIds = executionIds,
                     timelineTiming = run.timelineTiming,
                 ).withReasoningAdjustment(snapshot)
@@ -1331,7 +1342,7 @@ internal class ChatSessionOwner(
             // immediately send their next turn after observing terminal completion.
             mutable.update {
                 if (isDisplayed && it.sessionId == run.sessionId) it.copy(active = false, draft = "", notice = notice, executionId = null,
-                    completedSpeechExecution = run.executionId.takeIf { completed },
+                    completedSpeechExecution = run.executionId.takeIf { completed }, streamingModel = null,
                     error = finalSnapshot.error, failureDetail = failureDetail, usageStats = usageStats,
                     activeSessionIds = activeIds, activeExecutionIds = executionIds,
                     timelineTiming = run.timelineTiming)
@@ -1593,7 +1604,7 @@ internal class ChatSessionOwner(
     }
 
     private suspend fun checkpointSettingsChanged(checkpoint: CheckpointInfo, disk: SqliteRunHistory = requireNotNull(history)): Boolean {
-        val config = try { sessionConfiguration(disk.sessionId) } catch (_: ProviderSettingsException) {
+        val config = try { resolveConfiguration(disk.sessionId, disk.chatContext()?.modelRoute) } catch (_: ProviderSettingsException) {
             // Existing provider feedback handles missing/decryption failures on an attempted run.
             return false
         }

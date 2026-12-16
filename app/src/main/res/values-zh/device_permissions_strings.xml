@@ -45,4 +45,10 @@
     <string name="device_access_optimized">系统优化</string>
     <string name="device_access_selected">已选用</string>
     <string name="device_access_unselected">未选用</string>
+    <string name="access_directory">权限分类</string>
+    <string name="access_all">全部权限</string>
+    <string name="access_common">常用权限</string>
+    <string name="access_control">屏幕控制与 Root</string>
+    <string name="access_service">无障碍服务</string>
+    <string name="access_virtual">Shizuku 与虚拟屏</string>
 </resources>

@@ -28,22 +28,29 @@ internal fun ChatModelSheet(snapshot: ChatUiSnapshot, actions: ChatUiActions, cl
     val enabled = !busy && !snapshot.chat.active && !snapshot.chat.pending && !snapshot.chat.loading
     var requested by remember(snapshot.chat.sessionId) { mutableStateOf<ModelRef?>(null) }
     var choosingPersona by rememberSaveable(snapshot.chat.sessionId) { mutableStateOf(false) }
-    LaunchedEffect(requested, state) {
-        if (requested != null && !state.saving && state.error == null && requested == state.catalog.bindings.activeChatModelRef) close()
+    var following by remember(snapshot.chat.sessionId) { mutableStateOf(false) }
+    val catalog = snapshot.quickChoice?.let { choice ->
+        state.catalog.copy(bindings = state.catalog.bindings.copy(activeChatModelRef = choice.model))
+    } ?: state.catalog
+    LaunchedEffect(requested, following, state, snapshot.quickChoice) {
+        if (!state.saving && state.error == null && (requested != null || following) &&
+            requested == catalog.bindings.activeChatModelRef) close()
     }
     if (story && character != null && actions.saveStory != null && snapshot.chat.sessionId != null) {
         CharacterStoryEditor(snapshot.chat.sessionId, character, actions.saveStory) { story = false }
         return
     }
-    ProviderModelSheet(state.catalog, ModelPurpose.CHAT, enabled, busy, state.error, close,
+    ProviderModelSheet(catalog, ModelPurpose.CHAT, enabled, busy, state.error, close,
         select = { ref ->
+            following = false
             requested = ref
             actions.selectModel(requireNotNull(ref))
         }, manage = { close(); actions.providers() }, sessionWindow = snapshot.chat.contextWindowTokens,
         header = {
             Column {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(strings.get(R.string.chat_session_model_title), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    Text(strings.get(if (snapshot.quickChoice == null) R.string.chat_session_model_title else R.string.quick_model_title),
+                        Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     actions.characters?.let { open ->
                         TextButton(onClick = { close(); open() }, enabled = !busy) {
                             Text(strings.get(R.string.character_library), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -52,6 +59,14 @@ internal fun ChatModelSheet(snapshot: ChatUiSnapshot, actions: ChatUiActions, cl
                     IconButton(onClick = { close(); actions.personas() }, enabled = !busy) {
                         Icon(painterResource(R.drawable.ic_settings_persona), strings.get(R.string.settings_personas_skills),
                             Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+                    }
+                }
+                actions.followChatModel?.let { follow ->
+                    io.github.bytejuno.thetacore.settings.SettingsRadioRow(strings.get(R.string.subagents_follow),
+                        snapshot.quickChoice?.model == null, enabled, subtitle = strings.get(R.string.quick_model_hint)) {
+                        requested = null
+                        following = true
+                        follow()
                     }
                 }
                 if (character != null && actions.saveStory != null) {

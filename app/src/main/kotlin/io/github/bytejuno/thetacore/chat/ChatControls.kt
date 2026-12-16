@@ -30,7 +30,7 @@ internal class ChatControls(
     private val operation: (suspend () -> Unit) -> Job,
     private val history: () -> SqliteRunHistory,
     private val host: () -> HostToolExecutionService,
-    private val sendOnSession: suspend (SqliteRunHistory, String, List<PendingUserImage>, ChatDraftReceipt?, List<ComposerDocument>) -> Boolean,
+    private val sendOnSession: suspend (SqliteRunHistory, String, List<PendingUserImage>, ChatDraftReceipt?, List<ComposerDocument>, ChatModelRoute?) -> Boolean,
     private val stopSession: (String) -> Unit,
     private val select: suspend (String) -> Unit,
     private val start: (SqliteRunHistory, OpenAiRunSnapshot, RunIdentity, ChatDraftReceipt?) -> Unit,
@@ -64,7 +64,7 @@ internal class ChatControls(
 
     /** Under the owner gate, compare the exact list the user saw before moving any draft parts. */
     fun transfer(expected: ChatState, draft: DraftIdentitySnapshot, text: String, recall: ComposerFollowUp?,
-        interrupt: Boolean): Boolean {
+        interrupt: Boolean, modelRoute: ChatModelRoute? = null): Boolean {
         val session = draft.sessionId
         val current = state.value
         val head = queued[session]
@@ -76,7 +76,7 @@ internal class ChatControls(
         val execution = executionOf(session)
         if (interrupt && (execution == null || execution != expected.executionId)) return false
         val next = if (recall == null) {
-            store.queue.moveDraft(session, pending, draft.textVersion, text, draft.imageIds, draft.documentIds, interrupt)
+            store.queue.moveDraft(session, pending, draft.textVersion, text, draft.imageIds, draft.documentIds, interrupt, modelRoute)
                 ?: return false
         } else {
             if (!store.queue.recall(session, pending, recall, draft.textVersion, text, draft.imageIds, draft.documentIds)) return false
@@ -250,9 +250,9 @@ internal class ChatControls(
                     return
                 }
                 val images = payload.images.map { PendingUserImage(it.id, it.mime, it.bytes) }
-                sendOnSession(disk, item.text, images, item.receipt, payload.documents)
+                sendOnSession(disk, item.text, images, item.receipt, payload.documents, item.entry.modelRoute)
             } else {
-                sendOnSession(disk, item.text, item.images, item.receipt, item.documents)
+                sendOnSession(disk, item.text, item.images, item.receipt, item.documents, null)
             }
         } finally { reservation?.close() }
         if (admitted) promote(item.sessionId, tails[item.sessionId].orEmpty(), executionOf(item.sessionId), held = item.held)

@@ -3,6 +3,7 @@ package io.github.bytejuno.thetacore.chat
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import io.github.bytejuno.thetacore.*
 import io.github.bytejuno.thetacore.R
@@ -30,6 +31,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
     val scope = rememberCoroutineScope()
     val persona = rememberChatPersonaSelection(host)
     val settings = rememberSettingsNavigator()
+    val settingsSearch = rememberSaveable(SettingsDestination.HOME in settings.navigation.stack) { mutableStateOf(String()) }
     val toolInputDrafts = remember { ToolInputDrafts() }
     SideEffect { toolInputDrafts.retain(state.toolInputs.values.map { it.id }.toSet()) }
     var operating by remember { mutableStateOf(false) }
@@ -55,9 +57,13 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         recoveryPolicy = recoveryPolicy,
         safeMode = host.plugins.isSafeMode,
     )
+    val quickChoice = if (quick != null) host.quickChatModels.choice.collectAsState().value else null
+    val route = if (quick != null) modelState.catalog.quickRoute() else null
     val snapshot = ChatUiSnapshot(state.copy(loading = state.loading || operating), modelState, approval,
-        persona.state, stream, ChatDraftSnapshot(composer.input, composer.images.toList(), composer.error, composer.documents.toList(), composer.importing),
-        host.plugins.plugins.count { it.enabled } + host.plugins.dataInventory.count { it.state.enabled },
+        quickChoice = quickChoice,
+        persona = persona.state, stream = stream,
+        draft = ChatDraftSnapshot(composer.input, composer.images.toList(), composer.error, composer.documents.toList(), composer.importing),
+        enabledPlugins = host.plugins.plugins.count { it.enabled } + host.plugins.dataInventory.count { it.state.enabled },
         externalSessionGroups = externalGroups,
         slashCommands = activeSlashCommands,
         messagePartRenderers = activePartRenderers,
@@ -69,7 +75,8 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
     fun sendDirectText(rawText: String) {
         val id = state.sessionId ?: return
         if (!locked() && liveComposer() && rawText.isNotBlank()) {
-            launchTask { owner.sendDirectText(id, rawText) }
+            if (quick != null && route == null) { settings.open(SettingsDestination.PROVIDERS); return }
+            launchTask { owner.sendDirectText(id, rawText, route) }
             requestNotifications()
         }
     }
@@ -123,11 +130,12 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
             } else null
             if (slash != null) {
                 executeSlashCommand(slash.command, slash.args)
-            } else if (models.state.value.catalog.chatModelAccess() != ChatModelAccess.READY) {
+            } else if (modelState.catalog.chatModelAccess() != ChatModelAccess.READY) {
                 settings.open(SettingsDestination.PROVIDERS)
             } else {
                 val images = composer.images; val receipt = drafts.receipt(state.sessionId)
-                composer.error = null; launchTask { owner.send(text, images, receipt, composer.documents.toList()) }
+                val documents = composer.documents.toList()
+                composer.error = null; launchTask { owner.send(text, images, receipt, documents, route) }
                 requestNotifications()
             }
         } }, stop = { owner.stop(expectedExecutionId = state.executionId) }, plugins = onPlugins,
@@ -142,6 +150,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         memory = { settings.open(SettingsDestination.MEMORY) },
         openExternalSession = onOpenExternalSession,
         selectModel = { if (!locked()) models.select(it) }, selectPersona = { if (!locked()) persona.select(it) },
+        followChatModel = if (quick == null) null else { { if (!locked()) models.select(null) } },
         reloadPersona = persona::load,
         decide = { call, request, choice -> launchTask { owner.decide(call, request, choice) } },
         resolve = { call, request, choice -> owner.recover(call, request, choice) },
@@ -175,7 +184,8 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
             }
         },
         queue = { interrupt -> if (!draftLocked() && state.sessionId != null && liveComposer()) {
-            launchTask { owner.moveQueueDraft(state, composer, interrupt = interrupt) }
+            if (quick != null && route == null) settings.open(SettingsDestination.PROVIDERS)
+            else launchTask { owner.moveQueueDraft(state, composer, interrupt = interrupt, modelRoute = route) }
         } },
         recallEntry = { item, done -> owner.moveQueueDraft(state, composer, recall = item, done = done) },
         appendQueueEdit = { text ->
@@ -285,7 +295,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
                 )
                 else if (page == null) DefaultChatSurface(snapshot, actions, autoStartVoiceToken)
                 else SettingsScreen(host, page, settings::open, ::backSettings, !locked(), onPluginsData ?: onPlugins,
-                    projectDirectory = settings.navigation.projectDirectory,
+                    projectDirectory = settings.navigation.projectDirectory, search = settingsSearch,
                     onCharacterStarted = { settings.returnToChat(); persona.load() },
                     galleryActions = if (page == SettingsDestination.GALLERY && destination == page) {
                         val currentId = state.sessionId

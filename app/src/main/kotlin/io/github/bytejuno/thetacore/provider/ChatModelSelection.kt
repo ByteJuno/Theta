@@ -21,17 +21,17 @@ internal data class ModelSelectionState(val catalog: ProviderCatalog = ProviderC
 /** Set saving synchronously on the UI thread, before dispatching persistence to IO. */
 internal class ChatModelSelection(
     private val scope: CoroutineScope,
-    private val save: suspend (ModelRef) -> ProviderCatalog,
+    private val save: suspend (ModelRef?) -> ProviderCatalog,
     private val saveReasoning: (suspend (ModelRef, String?) -> ProviderCatalog)?,
 ) {
     constructor(
         scope: CoroutineScope,
         save: suspend (ModelRef) -> ProviderCatalog,
-    ) : this(scope, save, null)
+    ) : this(scope, { save(requireNotNull(it)) }, null)
     private val mutable = MutableStateFlow(ModelSelectionState(loading = true))
     val state = mutable.asStateFlow()
     fun loaded(catalog: ProviderCatalog) { if (!mutable.value.saving) mutable.value = mutable.value.copy(catalog = catalog, loading = false) }
-    fun select(ref: ModelRef): Job? {
+    fun select(ref: ModelRef?): Job? {
         if (mutable.value.saving) return null
         mutable.value = mutable.value.copy(saving = true, error = null)
         return scope.launch {
@@ -60,16 +60,22 @@ internal fun rememberChatModelSelection(
     pluginProviders: PluginModelProviderRegistry,
     sessions: SessionChatModels,
     sessionId: String?,
+    quick: QuickChatModels? = null,
 ): ChatModelSelection {
     val scope = rememberCoroutineScope()
     // Each save captures its original destination, even if a notification changes the visible chat.
-    val selection = remember(store, pluginProviders, sessions, sessionId, scope) {
+    val selection = remember(store, pluginProviders, sessions, sessionId, scope, quick) {
         ChatModelSelection(
             scope = scope,
             save = { ref ->
                 withContext(Dispatchers.IO) {
                     val id = requireNotNull(sessionId)
                     val base = pluginProviders.mergeCatalog(store.readProviderCatalog())
+                    if (quick != null) {
+                        val chat = sessions.catalog(id, base)
+                        return@withContext quick.update { it.select(ref, chat) }.catalog(chat)
+                    }
+                    requireNotNull(ref)
                     require(base.availableChatModel(ref) != null)
                     sessions.set(id, ref)
                     sessions.catalog(id, base)
@@ -77,6 +83,13 @@ internal fun rememberChatModelSelection(
             },
             saveReasoning = { ref, level ->
                 withContext(Dispatchers.IO) {
+                    if (quick != null) {
+                        val chat = sessions.catalog(sessionId, pluginProviders.mergeCatalog(store.readProviderCatalog()))
+                        return@withContext quick.update {
+                            require(it.catalog(chat).bindings.activeChatModelRef == ref && chat.availableChatModel(ref) != null)
+                            it.copy(effort = level)
+                        }.catalog(chat)
+                    }
                     val base = if (pluginProviders.isPluginProvider(ref.providerId)) {
                         store.readProviderCatalog()
                     } else {
@@ -89,12 +102,14 @@ internal fun rememberChatModelSelection(
     }
     val revision by store.revision.collectAsState()
     val pluginRevision by pluginProviders.revision.collectAsState()
-    LaunchedEffect(selection, revision, pluginRevision) {
+    val preference = quick?.choice?.collectAsState()?.value
+    LaunchedEffect(selection, revision, pluginRevision, preference) {
         val catalog = withContext(Dispatchers.IO) {
             val base = try { store.readProviderCatalog() }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { ProviderCatalog() }
-            sessions.catalog(sessionId, pluginProviders.mergeCatalog(base))
+            val chat = sessions.catalog(sessionId, pluginProviders.mergeCatalog(base))
+            preference?.catalog(chat) ?: chat
         }
         selection.loaded(catalog)
     }

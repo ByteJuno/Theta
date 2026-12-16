@@ -13,4 +13,12 @@
     <string name="quick_share_return">返回分享窗口</string>
     <string name="quick_share_dismiss">放弃此次分享</string>
     <string name="quick_share_invalid">无法加入此分享。请使用不超过 32,000 字符的文字，或最多 4 张图片和 4 份支持的文档，并授予读取权限。</string>
+    <string name="quick_model_title">小窗模型</string>
+    <string name="quick_model_choose">选模型</string>
+    <string name="quick_model_configured">沿用模型设置</string>
+    <string name="quick_model_hint">适用于快捷提问小窗。展开完整对话后沿用会话模型。</string>
+    <string name="quick_model_queued">小窗 · %1$s</string>
+    <string name="quick_assistant_entry">快捷入口</string>
+    <string name="quick_open">打开快捷小窗</string>
+    <string name="quick_open_hint">无需开启悬浮球或授予悬浮窗权限</string>
 </resources>

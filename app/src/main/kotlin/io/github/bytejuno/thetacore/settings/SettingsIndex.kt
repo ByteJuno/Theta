@@ -35,7 +35,7 @@ internal val hubSections = listOf(
         SettingsEntry(R.string.chat_approval_settings, SettingsDestination.SAFETY, R.drawable.ic_settings_safety,
             "工具 权限 授权 规则 禁用 safety approval tools rules"),
         SettingsEntry(R.string.device_permissions_title, SettingsDestination.DEVICE_PERMISSIONS, R.drawable.ic_settings_device,
-            "权限 无障碍 屏幕控制 虚拟屏 后台屏幕 麦克风 通知 电池优化 悬浮窗 数字助理 Root Shizuku accessibility device permission virtual display microphone assistant battery notifications overlay"),
+            "权限 设备 device permission " + DeviceSection.entries.joinToString(" ") { it.terms }),
     )),
     HubSection(R.string.settings_device_group, listOf(
         SettingsEntry(R.string.drawer_workspace, SettingsDestination.WORKSPACE, R.drawable.ic_settings_workspace,
@@ -47,7 +47,7 @@ internal val hubSections = listOf(
         SettingsEntry(R.string.remote_ctrl_title, SettingsDestination.REMOTE_CONTROL, R.drawable.ic_settings_remote,
             "远程控制 remote control"),
         SettingsEntry(R.string.floating_progress_title, SettingsDestination.FLOATING_PROGRESS, R.drawable.ic_settings_overlay,
-            "悬浮窗 悬浮球 进度条 实时通知 流体云 floating overlay live update capsule"),
+            "悬浮窗 悬浮球 悬浮助手 小窗模型 快捷提问 进度条 实时通知 流体云 floating assistant quick model overlay live update capsule"),
         SettingsEntry(R.string.background_title, SettingsDestination.BACKGROUND, R.drawable.ic_settings_background,
             "后台 电池 省电 保活 battery background diagnostics"),
     )),
@@ -68,6 +68,25 @@ internal val hubSections = listOf(
             "关于 版本 构建 提交 version build commit git theta"),
     )),
 )
+
+internal enum class DeviceSection(val label: Int, val terms: String) {
+    ALL(R.string.access_all, ""),
+    OPTIONAL(R.string.access_common, "麦克风 发送通知 电池优化 悬浮窗 数字助理 microphone digital assistant battery notifications overlay"),
+    CONTROL(R.string.access_control, "屏幕控制 控屏 Root screen control"),
+    ACCESSIBILITY(R.string.access_service, "无障碍 增强 accessibility"),
+    VIRTUAL(R.string.access_virtual, "虚拟屏 后台屏幕 Shizuku virtual display"),
+    LISTENER(R.string.notification_access_title, "通知使用权 读取通知 通知读取 notification access listener read notifications"),
+}
+
+/** A broad or mixed search keeps the complete page available. A specific query opens its group directly. */
+internal fun deviceSectionFor(query: String): DeviceSection {
+    val words = query.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+    val scores = DeviceSection.entries.associateWith { section ->
+        words.count { section.terms.contains(it, ignoreCase = true) }
+    }
+    val best = scores.values.max()
+    return scores.filterValues { it == best }.keys.singleOrNull() ?: DeviceSection.ALL
+}
 
 internal fun filterSettings(query: String, resolve: (Int) -> String): List<HubSection> {
     val words = query.trim().split(Regex("\\s+")).filter { it.isNotBlank() }

@@ -21,6 +21,36 @@ class ProviderConnectionsTest {
     private fun connection(id: String = "gateway") = ProviderConnection(id, id, "https://example.invalid/v1")
     private suspend fun token(snapshot: OpenAiRunSnapshot) = snapshot.target().credentials.accessToken()
 
+    @Test fun quickWindowUsesTheSelectedProviderAndEffortWithoutChangingTheStoredModelOrFallingBack() = runBlocking {
+        val store = OpenAiSettingsStore(temp.newFolder(), cipher())
+        val model = EnabledModel("shared", parameters = OpenAiParameters(maxOutputTokens = 1200, reasoningLevel = "high"),
+            reasoningLevels = listOf("low", "medium", "high"), contextWindow = 24000)
+        val image = EnabledModel("art", chat = false, image = true)
+        store.saveProvider(connection("main"), listOf(model, image), "main-key")
+        store.saveProvider(connection("window"), listOf(model), "window-key")
+        store.bindModels(ModelBindings(ModelRef("main", "shared"), ModelRef("main", "art")))
+        val catalog = store.readProviderCatalog()
+        val quick = QuickModelChoice(ModelRef("window", "shared"), "medium")
+        val route = requireNotNull(quick.catalog(catalog).quickRoute())
+        val snapshot = store.snapshotForQuickRun(route)
+        assertEquals("window-key", token(snapshot))
+        assertEquals("medium", snapshot.request().reasoningLevel)
+        assertEquals(1200, snapshot.request().maxOutputTokens)
+        assertEquals(24000L, snapshot.contextWindowTokens)
+        assertEquals("art", snapshot.imageSnapshot?.settings?.model)
+        assertNull(store.snapshotForQuickRun(route.copy(reasoning = null)).request().reasoningLevel)
+        assertEquals("high", store.snapshotForNewRun().request().reasoningLevel)
+        assertEquals("main-key", token(store.snapshotForNewRun()))
+        assertEquals(catalog.bindings, store.readProviderCatalog().bindings)
+        assertEquals("high", store.readProviderCatalog().model(quick.model)?.parameters?.reasoningLevel)
+        store.saveProvider(connection("window").copy(enabled = false), listOf(model), "window-key")
+        assertNull(quick.catalog(store.readProviderCatalog()).quickRoute())
+        assertThrows(ProviderSettingsException::class.java) { store.snapshotForQuickRun(route) }
+        store.deleteProvider("window")
+        assertThrows(ProviderSettingsException::class.java) { store.snapshotForQuickRun(route) }
+        assertEquals("main-key", token(store.snapshotForNewRun()))
+    }
+
     @Test fun pickerKeepsSameNamedModelsDistinctAcrossProviders() {
         val store = OpenAiSettingsStore(temp.newFolder(), cipher())
         val shared = EnabledModel("chat-id", alias = "Shared")

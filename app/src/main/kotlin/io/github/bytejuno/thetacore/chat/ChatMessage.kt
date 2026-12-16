@@ -188,7 +188,7 @@ internal fun ChatMessage(
     } else ChatAssistantBody {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (showAssistantLabel && message.role == Role.ASSISTANT) ChatAssistantLabel(
-                snapshot.models.catalog.model(snapshot.models.catalog.bindings.activeChatModelRef)?.label,
+                state.replyModel(messageIndex),
             )
             renderParts(message.parts)
             if (isAnswer && showActions) key(state.sessionId, message) {

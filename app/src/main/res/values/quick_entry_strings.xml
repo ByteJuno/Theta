@@ -13,4 +13,12 @@
     <string name="quick_share_return">Return to share</string>
     <string name="quick_share_dismiss">Dismiss share</string>
     <string name="quick_share_invalid">Could not add this share. Use text up to 32,000 characters, or up to 4 images and 4 supported documents with read access.</string>
+    <string name="quick_model_title">Quick window model</string>
+    <string name="quick_model_choose">Model</string>
+    <string name="quick_model_configured">Use saved effort</string>
+    <string name="quick_model_hint">Applies to quick windows. Full chat keeps its own model.</string>
+    <string name="quick_model_queued">Quick window · %1$s</string>
+    <string name="quick_assistant_entry">Quick access</string>
+    <string name="quick_open">Open quick window</string>
+    <string name="quick_open_hint">Works without the ball or overlay permission</string>
 </resources>

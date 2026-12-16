@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="floating_progress_title">Screen control progress overlay</string>
+    <string name="floating_progress_title">Floating assistant</string>
     <string name="floating_progress_description">Outside Theta, Live Updates take priority over the floating capsule. Both hide when you return. Drag the text to move it; tap it to open Theta. The capsule hides during screenshots and automated gestures; Stop remains available in the task notification. Stop requests cancellation immediately; an already running tool may take time to exit.</string>
-    <string name="floating_progress_fallback">Without overlay permission, Theta uses Live Updates or regular task notifications outside the app. Allow notifications in system settings.</string>
+    <string name="floating_progress_fallback">The ball and floating progress need this permission. You can still open the quick window manually and see progress in Live Updates or notifications.</string>
     <string name="floating_progress_granted">Overlay permission granted. Outside Theta, the capsule is a fallback when Live Updates are unavailable. Turning it off does not disable Live Updates.</string>
     <string name="floating_progress_grant">Allow display over other apps</string>
     <string name="floating_progress_settings_failed">Could not open system settings. Open Theta’s app settings to allow display over other apps.</string>

@@ -22,7 +22,8 @@ import io.github.bytejuno.thetacore.chat.*
 @Composable
 internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestination,
     navigate: (SettingsDestination) -> Unit, back: () -> Unit, personaEnabled: Boolean, onPlugins: (() -> Unit)? = null,
-    galleryActions: GalleryActions? = null, projectDirectory: String? = null, onCharacterStarted: () -> Unit = back) {
+    galleryActions: GalleryActions? = null, projectDirectory: String? = null,
+    search: MutableState<String> = rememberSaveable { mutableStateOf(String()) }, onCharacterStarted: () -> Unit = back) {
     val strings = uiStrings()
     when (destination) {
         SettingsDestination.HOME -> {
@@ -33,6 +34,7 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
                 mode = theme.preference.mode.takeUnless { theme.loading || theme.failed },
                 uiStyle = theme.preference.uiStyle.takeUnless { theme.loading || theme.failed },
                 summaries = settingsSummaries(host),
+                search = search,
             )
         }
         SettingsDestination.PROVIDERS -> ProviderScreen(host, back)
@@ -54,9 +56,11 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
         SettingsDestination.VOICE -> io.github.bytejuno.thetacore.voice.VoiceSettings(back)
         SettingsDestination.LANGUAGE -> SettingsPage(strings.get(R.string.language_title), back) { AppLanguageSetting(showTitle = false) }
         SettingsDestination.BACKGROUND -> SettingsPage(strings.get(R.string.background_title), back) { BackgroundDiagnostics() }
-        SettingsDestination.FLOATING_PROGRESS -> io.github.bytejuno.thetacore.overlay.FloatingProgressSettings(host, back)
+        SettingsDestination.FLOATING_PROGRESS -> io.github.bytejuno.thetacore.overlay.FloatingProgressSettings(host, back) {
+            navigate(SettingsDestination.PROVIDERS)
+        }
         SettingsDestination.WEB_SEARCH -> io.github.bytejuno.thetacore.web.WebSearchSettingsScreen(back)
-        SettingsDestination.DEVICE_PERMISSIONS -> DevicePermissionsScreen(back)
+        SettingsDestination.DEVICE_PERMISSIONS -> DevicePermissionsScreen(back, initialSection = deviceSectionFor(search.value))
         SettingsDestination.HOST_CAPABILITIES -> HostCapabilitiesScreen(host, back)
         SettingsDestination.WORKSPACE -> io.github.bytejuno.thetacore.workspace.WorkspaceScreen(
             io.github.bytejuno.thetacore.workspace.WorkspaceManager.get(host), back,
@@ -80,11 +84,15 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
 
 @Composable
 internal fun SettingsHome(navigate: (SettingsDestination) -> Unit, back: () -> Unit, mode: ThemeMode? = null,
-    summaries: Map<SettingsDestination, String> = emptyMap(), uiStyle: UiStyle? = null) {
+    summaries: Map<SettingsDestination, String> = emptyMap(), uiStyle: UiStyle? = null,
+    search: MutableState<String> = rememberSaveable { mutableStateOf(String()) }) {
     val strings = uiStrings()
     val focus = LocalFocusManager.current
-    var query by rememberSaveable { mutableStateOf(String()) }
+    var query by search
     val sections = remember(query, strings) { filterSettings(query) { strings.get(it) } }
+    val section = remember(query) { deviceSectionFor(query) }
+    val results = if (section == DeviceSection.ALL || section == DeviceSection.OPTIONAL) summaries
+        else summaries + (SettingsDestination.DEVICE_PERMISSIONS to strings.get(section.label))
     SettingsPage(strings.get(R.string.chat_settings), back) {
         ThetaTextField(
             value = query, onValueChange = { query = it.take(100) },
@@ -103,7 +111,7 @@ internal fun SettingsHome(navigate: (SettingsDestination) -> Unit, back: () -> U
                 SettingsGroup(section.title, section.entries, { destination ->
                     focus.clearFocus()
                     navigate(destination)
-                }, summaries, mode, uiStyle)
+                }, results, mode, uiStyle)
             }
         }
     }
