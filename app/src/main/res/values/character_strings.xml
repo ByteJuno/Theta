@@ -79,12 +79,13 @@
     <string name="character_world_order">Order, lower first</string>
     <string name="character_world_before">Before character details</string>
     <string name="character_world_depth">Recent messages, 0 to 64</string>
+    <string name="character_world_probability">Trigger chance, 0 to 100%%</string>
     <string name="character_world_local_depth">Entry depth, blank uses default</string>
     <string name="character_world_budget">Token budget, blank for automatic</string>
     <string name="character_world_recursive">Allow entries to trigger other entries</string>
-    <string name="character_world_numbers">Check the scan depth, budget and entry values.</string>
+    <string name="character_world_numbers">Check scan depth, budget, entry values and trigger chances.</string>
     <string name="character_world_entry">Entry %1$d</string>
-    <string name="character_world_rule_hint">Matches recent dialogue. Linked entries can trigger other entries.</string>
+    <string name="character_world_rule_hint">Matches recent dialogue. Linked entries can trigger other entries. Chance-based entries may vary in previews.</string>
     <string name="character_world_test_hint">Estimates assume a 16,000-token window. Actual usage depends on the chat model.</string>
     <string name="character_remove">Remove</string>
     <string name="character_add_greeting">Add greeting</string>
@@ -94,4 +95,6 @@
     <string name="character_keep">Keep editing</string>
     <string name="character_unsaved">Unsaved character settings will be lost.</string>
     <string name="character_help">Starts a separate chat with its own story notes, apart from personal memory.</string>
+    <string name="character_world_retry">Try another draw</string>
+    <string name="character_world_skipped">Skipped by chance · %1$s</string>
 </resources>

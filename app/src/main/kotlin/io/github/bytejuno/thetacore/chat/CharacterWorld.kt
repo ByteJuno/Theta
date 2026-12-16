@@ -5,7 +5,7 @@ import io.github.bytejuno.thetacore.agent.ledger.CharacterLore
 
 internal data class LoreHit(val number: Int, val content: String, val trigger: String?, val viaEntry: Boolean,
     val before: Boolean, val included: Boolean, val estimatedTokens: Int)
-internal data class LorePreview(val hits: List<LoreHit>, val tokens: Int, val budget: Int) {
+internal data class LorePreview(val hits: List<LoreHit>, val tokens: Int, val budget: Int, val skippedByChance: List<Int>) {
     fun text(before: Boolean) = hits.filter { it.included && it.before == before }.joinToString("\n\n") { it.content }
 }
 
@@ -31,19 +31,32 @@ private fun String.loreCost(): Int {
 }
 
 /** Shared by the offline editor and the request builder. Never interpret a card as executable code. */
-internal fun CharacterChat.world(dialogue: List<String>, window: Long?): LorePreview {
+internal fun CharacterChat.world(
+    dialogue: List<String>,
+    window: Long?,
+    turn: String? = null,
+    probabilityPasses: (Int) -> Boolean = { chance -> kotlin.random.Random.nextInt(100) < chance },
+): LorePreview {
     val maxTokens = (window ?: 16000L).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
     val budget = minOf(card.loreBudget ?: (maxTokens / 4), maxTokens, 6000).coerceAtLeast(0)
     val results = mutableMapOf<Int, LoreHit>()
     val messages = dialogue.takeLast(64).map { it.takeLast(2048) }
     val primary = mutableMapOf<Int, String>()
     val secondary = mutableMapOf<Int, String>()
+    val rejected = mutableSetOf<Int>()
+    // Index each draw independently so a new match during continuation cannot shift the other results.
+    fun passes(index: Int, chance: Int) = when {
+        chance == 100 -> true
+        chance == 0 -> false
+        turn == null -> probabilityPasses(chance)
+        else -> kotlin.random.Random((turn.hashCode().toLong() shl 32) or index.toLong()).nextInt(100) < chance
+    }
     // Scan each new layer only once. Self-references and cycles terminate because entries fire at most once.
     var layer: List<String>? = null
     do {
         val added = mutableListOf<String>()
         for ((index, entry) in card.lore.withIndex()) {
-            if (index in results || entry.text.isBlank()) continue
+            if (index in results || index in rejected || entry.text.isBlank()) continue
             val pool = layer ?: messages.takeLast(entry.depth ?: card.loreDepth)
             fun hit(keys: List<String>) = keys.firstOrNull { key -> pool.any { entry.matches(it, key) } }
             if (!entry.always) {
@@ -53,6 +66,10 @@ internal fun CharacterChat.world(dialogue: List<String>, window: Long?): LorePre
             }
             val text = expand(entry.text, 18004)
             if (text.isBlank()) continue
+            if (!passes(index, entry.probability)) {
+                rejected.add(index)
+                continue
+            }
             val matched = listOfNotNull(primary[index], secondary[index]).joinToString(" + ").ifEmpty { null }
             results[index] = LoreHit(index + 1, text, matched, layer != null, entry.before, false, text.loreCost())
             if (card.recursive) added.add(text)
@@ -73,7 +90,7 @@ internal fun CharacterChat.world(dialogue: List<String>, window: Long?): LorePre
         }
     }
     val ordered = results.keys.sortedWith(compareByDescending<Int> { card.lore[it].before }.then(order))
-    return LorePreview(ordered.map(results::getValue), used, budget)
+    return LorePreview(ordered.map(results::getValue), used, budget, rejected.map { it + 1 }.sorted())
 }
 
 private val markers = Regex("\\{\\{([^{}]{1,256})\\}\\}|<(USER|BOT|CHAR)>", RegexOption.IGNORE_CASE)

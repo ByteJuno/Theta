@@ -35,14 +35,17 @@ class CharacterWorldTest {
             {"keys":["bay"],"content":"disabled","enabled":false},
             {"keys":["bay"],"content":"special","selective":true,"extensions":{"selectiveLogic":2}},
             {"keys":["/bay/i"],"content":"regex"},
-            {"keys":["/bay/i"],"content":"literal","use_regex":false}
+            {"keys":["/bay/i"],"content":"literal","use_regex":false},
+            {"constant":true,"content":"invalid probability","extensions":{"probability":120}}
         ]}""")
-        assertEquals("literal", chat.world(listOf("/bay/i"), null).text(false))
-        assertTrue(chat.world(listOf("bay"), null).hits.isEmpty())
+        assertEquals("literal", chat.world(listOf("/bay/i"), null) { false }.text(false))
+        assertTrue(chat.world(listOf("bay"), null) { false }.hits.isEmpty())
         val saved = CharacterFiles.export(chat.card.copy(lore = emptyList()), false).decodeToString()
-        for (value in listOf("random", "delayed", "disabled", "special", "regex")) assertTrue(value in saved)
+        for (value in listOf("delayed", "disabled", "special", "regex", "invalid probability")) assertTrue(value in saved)
+        assertFalse("random" in saved)
         assertFalse("literal" in saved)
     }
+
     @Test fun recursiveRulesStopOnCyclesAndRankBeforeApplyingTheBudget() {
         val chat = read("""{"recursive_scanning":true,"token_budget":4,"entries":[
             {"keys":["red"],"content":"green","priority":1},
@@ -63,6 +66,59 @@ class CharacterWorldTest {
         assertTrue(actual.indexOf("blue") in 0 until actual.indexOf("Jun"))
         assertFalse(actual.contains("green"))
     }
+
+    @Test fun probabilityRulesRunOncePerEntryAndSurviveRoundTrip() {
+        val story = read("""{"recursive_scanning":true,"entries":[
+            {"constant":true,"content":"red"},
+            {"keys":["blue"],"content":"lucky","extensions":{"probability":30}},
+            {"keys":["red"],"content":"blue","extensions":{"useProbability":true,"probability":100}},
+            {"keys":["blue"],"content":"never","extensions":{"probability":0}}
+        ]}""")
+        assertEquals(listOf(100, 30, 100, 0), story.card.lore.map { it.probability })
+        val chances = mutableListOf<Int>()
+        val missed = story.world(listOf("blue"), null) { chance -> chances += chance; false }
+        assertEquals("red\n\nblue", missed.text(false))
+        assertEquals(listOf(30), chances)
+        assertEquals(listOf(2, 4), missed.skippedByChance)
+        assertEquals("red\n\nlucky\n\nblue", story.world(listOf("blue"), null) { true }.text(false))
+        val restored = CharacterFiles.read(CharacterFiles.export(story.card, false).inputStream()).card
+        assertEquals(story.card.lore.map { it.probability }, restored.lore.map { it.probability })
+        assertTrue(restored.source.contains("\"probability\":30"))
+        val edit = CharacterEdit(imported = ImportedCharacter(restored, false, null))
+        edit.lore[0].probability = "70"
+        val edited = CharacterFiles.read(CharacterFiles.export(edit.build(), false).inputStream()).card
+        assertEquals(70, edited.lore.first().probability)
+    }
+    @Test fun upgradePreservesUnparsedRulesAndDisabledChancesRemainUntouchedWhenEditingText() {
+        val card = read("""{"entries":[
+            {"constant":true,"content":"variable","extensions":{"probability":35}},
+            {"constant":true,"content":"fixed","extensions":{"useProbability":false,"probability":18}},
+            {"constant":true,"content":"fraction","extensions":{"probability":10.5}}
+        ]}""").card
+        assertEquals(listOf(35, 100), card.lore.map { it.probability })
+        val legacy = card.copy(importedProbabilityRules = false, lore = listOf(card.lore.last().copy(text = "edited")))
+        val saved = CharacterFiles.read(CharacterFiles.export(legacy, false).inputStream()).card
+        assertEquals(listOf("variable", "edited"), saved.lore.map { it.text })
+        assertTrue(saved.source.contains("\"probability\":18"))
+        assertTrue(saved.source.contains("fraction"))
+        assertFalse(CharacterFiles.export(legacy.copy(importedProbabilityRules = true), false).decodeToString().contains("variable"))
+    }
+
+    @Test fun retryKeepsTheDrawForEachEntryEvenWhenAnEarlierRuleStartsMatching() {
+        val story = read("""{"entries":[
+            {"keys":["start"],"content":"one","extensions":{"probability":45}},
+            {"constant":true,"content":"two","extensions":{"probability":50}}
+        ]}""")
+        val outcomes = (1..64).map { number ->
+            val chain = "turn-$number"
+            val expected = story.characterSystem(emptyList(), null, chain)
+            assertEquals(expected, story.characterSystem(emptyList(), null, chain))
+            assertEquals("two" in expected, "two" in story.characterSystem(listOf("start"), null, chain))
+            "two" in expected
+        }
+        assertEquals(setOf(false, true), outcomes.toSet())
+    }
+
     @Test fun templateRecursionIsBoundedAndPlayerNamesAreLiteral() {
         val story = CharacterChat("id", CharacterCard("Jun", description = "{{scenario}}", scenario = "{{description}}",
             examples = "<BOT> and {{user}}", greeting = "Hello, <USER>"), "{{char}}", "Pilot")

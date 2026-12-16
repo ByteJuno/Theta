@@ -50,6 +50,7 @@ internal object CharacterFiles {
             examples = body.string("mes_example"), instructions = body.string("system_prompt"),
             alternatives = body.strings("alternate_greetings"), tags = body.strings("tags"), author = body.string("creator"),
             lore = lore, source = root.toString(), loreDepth = book?.number("scan_depth")?.coerceIn(0, 64) ?: 6,
+            importedProbabilityRules = lore.any { it.probability < 100 },
             loreBudget = book?.number("token_budget")?.coerceAtLeast(0), recursive = book?.flag("recursive_scanning") == true).checked()
         val favorite = (body["extensions"] as? JsonObject)?.flag("fav") ?: root.flag("fav") ?: false
         return ImportedCharacter(card, favorite, data.takeIf { png })
@@ -63,16 +64,21 @@ internal object CharacterFiles {
         val text = string("content")
         if (text.isBlank() || (!always && (keys.isEmpty() || flag("selective") == true && secondary.isEmpty()))) return null
         val ext = get("extensions") as? JsonObject ?: JsonObject(emptyMap())
-        // Keep unsupported rules in the source card. Dropping just the condition would activate the wrong entry.
-        if (ext.flag("useProbability") != false && ext["probability"] != null && ext["probability"] != JsonNull &&
-            (ext["probability"] as? JsonPrimitive)?.doubleOrNull != 100.0) return null
+        // Preserve rules we cannot evaluate. Probability is evaluated per prompt below.
+        val probabilityValue = ext["probability"]
+        val probability = when {
+            ext.flag("useProbability") == false || probabilityValue == null || probabilityValue == JsonNull -> 100
+            else -> (probabilityValue as? JsonPrimitive)?.doubleOrNull?.takeIf {
+                it in 0.0..100.0 && it % 1.0 == 0.0
+            }?.toInt() ?: return null
+        }
         if (flag("use_regex") != false && (keys + secondary).any { it.startsWith('/') && it.lastIndexOf('/') > 0 }) return null
         if (text.lineSequence().any { it.trimStart().startsWith("@@") } || string("position") !in setOf("", "before_char", "after_char")) return null
         if (ext.number("position")?.let { it !in 0..1 } == true || ext.hasExtraConditions()) return null
         return CharacterLore(keys, text, always, index, secondary, flag("case_sensitive") ?: ext.flag("case_sensitive") ?: false,
             number("priority") ?: 0, number("insertion_order") ?: 0, ext.number("scan_depth")?.coerceIn(0, 64),
             ext.number("position")?.let { it == 0 } ?: (string("position") == "before_char"),
-            ext.flag("match_whole_words") == true)
+            ext.flag("match_whole_words") == true, probability)
     }
 
     private fun JsonObject.hasExtraConditions(): Boolean {
@@ -133,7 +139,7 @@ internal object CharacterFiles {
         if (card.lore.isNotEmpty() || book != null || card.loreDepth != 6 || card.loreBudget != null || card.recursive) {
             val entries = (book?.get("entries") as? JsonArray).orEmpty()
             val edited = card.lore.filter { it.sourceIndex != null }.associateBy { it.sourceIndex }
-            fun encode(entry: CharacterLore, previous: JsonObject? = null): JsonObject {
+            fun encode(entry: CharacterLore, previous: JsonObject? = null, oldChance: Int = 100): JsonObject {
                 val result = previous.orEmpty().toMutableMap()
                 result["keys"] = JsonArray(entry.keys.map(::JsonPrimitive))
                 result["constant"] = JsonPrimitive(entry.always)
@@ -151,6 +157,10 @@ internal object CharacterFiles {
                 val ext = (result["extensions"] as? JsonObject).orEmpty().toMutableMap()
                 if (entry.depth == null) ext.remove("scan_depth") else ext["scan_depth"] = JsonPrimitive(requireNotNull(entry.depth))
                 ext["match_whole_words"] = JsonPrimitive(entry.wholeWords)
+                if (entry.probability != oldChance) {
+                    ext["useProbability"] = JsonPrimitive(entry.probability < 100)
+                    ext["probability"] = JsonPrimitive(entry.probability)
+                }
                 if ("case_sensitive" in ext) ext["case_sensitive"] = JsonPrimitive(entry.caseSensitive)
                 if ("position" in ext) ext["position"] = JsonPrimitive(if (entry.before) 0 else 1)
                 result["extensions"] = JsonObject(ext)
@@ -161,7 +171,8 @@ internal object CharacterFiles {
                     val old = item.jsonObject.lore(index)
                     val entry = edited[index]
                     if (old == null || old == entry) add(item)
-                    else if (entry != null) add(encode(entry, item.jsonObject))
+                    else if (entry != null) add(encode(entry, item.jsonObject, old.probability))
+                    else if (old.probability < 100 && !card.importedProbabilityRules) add(item)
                 }
                 for (entry in card.lore) if (entry.sourceIndex !in entries.indices) add(encode(entry))
             }

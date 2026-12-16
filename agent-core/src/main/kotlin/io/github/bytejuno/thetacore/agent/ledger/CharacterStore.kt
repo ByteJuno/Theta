@@ -25,7 +25,8 @@ internal fun createCharacterSchema(db: SQLiteConnection) {
 data class CharacterLore(val keys: List<String>, val text: String, val always: Boolean = false,
     val sourceIndex: Int? = null, val secondary: List<String> = emptyList(),
     val caseSensitive: Boolean = false, val priority: Int = 0, val order: Int = 0,
-    val depth: Int? = null, val before: Boolean = false, val wholeWords: Boolean = false)
+    val depth: Int? = null, val before: Boolean = false, val wholeWords: Boolean = false,
+    val probability: Int = 100)
 
 @Serializable
 data class CharacterCard(
@@ -44,6 +45,8 @@ data class CharacterCard(
     val loreDepth: Int = 6,
     val loreBudget: Int? = null,
     val recursive: Boolean = false,
+    // A missing probability rule in an older import was opaque, never deleted by the editor.
+    val importedProbabilityRules: Boolean = false,
 ) {
     fun checked(): CharacterCard {
         require(name.isNotBlank() && normalizedSessionTitle(name) == name)
@@ -62,6 +65,7 @@ data class CharacterCard(
         lore.forEach { entry ->
             require(entry.text.isNotBlank() && entry.keys.size <= 32 && (entry.always || entry.keys.isNotEmpty()))
             require(entry.secondary.size <= 32 && (entry.depth == null || entry.depth in 0..64))
+            require(entry.probability in 0..100)
             (entry.keys + entry.secondary).forEach { require(it.isNotBlank()); characterField(it, 128, singleLine = true) }
             characterField(entry.text, 4000)
         }

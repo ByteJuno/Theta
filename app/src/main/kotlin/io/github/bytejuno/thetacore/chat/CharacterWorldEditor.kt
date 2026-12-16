@@ -53,6 +53,7 @@ internal fun WorldEditorItem(index: Int, entry: EditableLore, busy: Boolean, rem
                 Text(strings.get(if (entry.advanced) R.string.character_less else R.string.character_world_config))
             }
             if (entry.advanced) {
+                EditorField(R.string.character_world_probability, entry.probability, busy, 1) { entry.probability = it }
                 if (!entry.always) {
                     EditorField(R.string.character_world_secondary, entry.secondary, busy, 1) { entry.secondary = it }
                     EditorField(R.string.character_world_local_depth, entry.depth, busy, 1) { entry.depth = it }
@@ -74,7 +75,9 @@ internal fun WorldTestSheet(story: CharacterChat, close: () -> Unit) {
     val inset = if (LocalThetaThemeTokens.current.hyper) 0.dp else 16.dp
     var input by remember { mutableStateOf("") }
     var preview by remember(story) { mutableStateOf<LorePreview?>(null) }
-    LaunchedEffect(story, input) {
+    var draw by remember(story) { mutableIntStateOf(0) }
+    val canRetry = remember(story) { story.card.lore.any { it.probability in 1..99 } }
+    LaunchedEffect(story, input, draw) {
         preview = null
         if (input.isNotBlank()) delay(160)
         val sample = input
@@ -97,12 +100,21 @@ internal fun WorldTestSheet(story: CharacterChat, close: () -> Unit) {
                         Modifier.fillMaxWidth(), minLines = 2, maxLines = 5, label = { Text(strings.get(R.string.character_world_query)) })
                 }
                 val result = preview
+                if (canRetry) item {
+                    TextButton(onClick = { draw++ }, enabled = result != null) {
+                        Text(strings.get(R.string.character_world_retry))
+                    }
+                }
                 if (result == null) item { ThetaLinearProgress(Modifier.fillMaxWidth()) }
                 else {
                     item {
                         Text(if (result.hits.isEmpty()) strings.get(R.string.character_world_miss)
                             else strings.get(R.string.character_world_result, result.hits.count { it.included }, result.tokens, result.budget),
                             style = MaterialTheme.typography.titleSmall, color = colors.primary)
+                    }
+                    if (result.skippedByChance.isNotEmpty()) item {
+                        Text(strings.get(R.string.character_world_skipped, result.skippedByChance.joinToString()),
+                            color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     }
                     items(result.hits, key = { it.number }) { entry ->
                         Surface(shape = LocalThetaThemeTokens.current.cardShape, color = colors.surfaceContainerHigh) {

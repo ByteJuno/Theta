@@ -193,6 +193,27 @@ class CharacterLibraryTest {
         }
     }
 
+    @Test fun probabilityIsEditableAndInvalidValuesPreventSaving() {
+        val card = first.copy(lore = listOf(CharacterLore(listOf("码头"), "日落开船。")))
+        val edit = CharacterEdit(imported = ImportedCharacter(card, false, null))
+        show(content = { CharacterEditor(edit, actions, {}, {}) }) {
+            val list = rule.onNode(hasScrollToIndexAction())
+            list.performScrollToNode(hasText("世界书条目 1"))
+            tap("世界书条目 1")
+            list.performScrollToNode(hasText("匹配设置"))
+            tap("匹配设置")
+            list.performScrollToNode(hasText("触发概率，0 至 100%"))
+            rule.onNode(hasSetTextAction() and hasText("100")).performScrollTo().performTextReplacement("101")
+            settle()
+            text("保存").assertIsNotEnabled()
+            rule.onNode(hasSetTextAction() and hasText("101")).performTextReplacement("35")
+            settle()
+            capture("chance")
+            tap("保存")
+            assertEquals(35, cards.last().card.lore.single().probability)
+        }
+    }
+
     @Test fun importedImageIsResampledBeforeSavingAndRemainsExportable() {
         val original = Bitmap.createBitmap(1152, 576, Bitmap.Config.ARGB_8888)
         val png = ByteArrayOutputStream().apply { original.compress(Bitmap.CompressFormat.PNG, 100, this) }.toByteArray()

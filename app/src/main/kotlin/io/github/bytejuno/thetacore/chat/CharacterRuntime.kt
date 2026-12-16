@@ -44,11 +44,11 @@ internal fun CharacterChat.systemFor(disk: SqliteRunHistory, window: Long?): Str
             page = disk.page(page.older, 32)
         }
     }
-    return characterSystem(recent.asReversed(), window)
+    return characterSystem(recent.asReversed(), window, disk.chatTaskChainId())
 }
 
-internal fun CharacterChat.characterSystem(dialogue: List<String>, window: Long?): String {
-    val lore = world(dialogue, window)
+internal fun CharacterChat.characterSystem(dialogue: List<String>, window: Long?, turn: String? = null): String {
+    val lore = world(dialogue, window, turn)
     val story = buildJsonObject {
         lore.text(true).takeIf(String::isNotBlank)?.let { put("world_before", it) }
         put("character", card.name)

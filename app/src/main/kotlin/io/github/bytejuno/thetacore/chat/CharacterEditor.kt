@@ -37,12 +37,15 @@ internal class EditableLore(private val initial: CharacterLore) {
     var depth by mutableStateOf(initial.depth?.toString().orEmpty())
     var priority by mutableStateOf(initial.priority.toString())
     var order by mutableStateOf(initial.order.toString())
+    var probability by mutableStateOf(initial.probability.toString())
     var advanced by mutableStateOf(false)
-    fun valid() = (depth.isBlank() || depth.toIntOrNull() in 0..64) && priority.toIntOrNull() != null && order.toIntOrNull() != null
+    fun valid() = (depth.isBlank() || depth.toIntOrNull() in 0..64) && priority.toIntOrNull() != null &&
+        order.toIntOrNull() != null && probability.toIntOrNull() in 0..100
     fun build() = initial.copy(keys = if (keys == initial.keys.joinToString()) initial.keys else keys.terms(),
         secondary = if (secondary == initial.secondary.joinToString()) initial.secondary else secondary.terms(),
         text = text, always = always, depth = depth.toIntOrNull(), priority = priority.toIntOrNull() ?: 0,
-        order = order.toIntOrNull() ?: 0, caseSensitive = caseSensitive, wholeWords = wholeWords, before = before)
+        order = order.toIntOrNull() ?: 0, caseSensitive = caseSensitive, wholeWords = wholeWords, before = before,
+        probability = probability.toIntOrNull() ?: 100)
 }
 
 /** Retained through configuration changes without putting an image or the original JSON into saved state. */

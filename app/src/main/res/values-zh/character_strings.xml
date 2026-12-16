@@ -79,12 +79,13 @@
     <string name="character_world_order">插入顺序，数字小的在前</string>
     <string name="character_world_before">放在角色设定之前</string>
     <string name="character_world_depth">最近消息条数，0 至 64</string>
+    <string name="character_world_probability">触发概率，0 至 100%%</string>
     <string name="character_world_local_depth">条目范围，留空沿用全局</string>
     <string name="character_world_budget">词元预算，留空自动估算</string>
     <string name="character_world_recursive">允许条目触发其他条目</string>
-    <string name="character_world_numbers">请检查扫描范围、预算和条目数值。</string>
+    <string name="character_world_numbers">请检查扫描范围、预算、条目数值和触发概率。</string>
     <string name="character_world_entry">条目 %1$d</string>
-    <string name="character_world_rule_hint">匹配最近的对话。开启联动后，命中的条目还能触发其他设定。</string>
+    <string name="character_world_rule_hint">匹配最近对话，可通过递归联动其他条目。概率条目的试算结果可能变化。</string>
     <string name="character_world_test_hint">默认按 16,000 词元窗口估算。实际用量取决于对话模型。</string>
     <string name="character_remove">移除</string>
     <string name="character_add_greeting">添加开场白</string>
@@ -94,4 +95,6 @@
     <string name="character_keep">继续编辑</string>
     <string name="character_unsaved">尚未保存的角色设定会丢失。</string>
     <string name="character_help">个人记忆与剧情分开保存。开聊会新建一段独立会话。</string>
+    <string name="character_world_retry">再试一次</string>
+    <string name="character_world_skipped">因概率未触发的条目 · %1$s</string>
 </resources>
