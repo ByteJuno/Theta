@@ -110,7 +110,7 @@
     <string name="device_diag_channel_a11y">无障碍服务</string>
     <string name="device_diag_channel_none">暂无可用通道</string>
     <string name="device_diag_action_ok">无需处理，当前控屏功能可正常使用。</string>
-    <string name="device_diag_action_needed">需要处理：请在下方开启无障碍服务或检测 Root 权限。</string>
+    <string name="device_diag_action_needed">需要控屏时，可开启无障碍服务或检测 Root 权限。</string>
     <string name="floating_guide_title">悬浮条手势说明</string>
     <string name="floating_guide_tap">点文字</string>
     <string name="floating_guide_tap_desc">返回 Theta</string>

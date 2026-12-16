@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="device_permissions_title">Device permissions and screen control</string>
+    <string name="device_permissions_title">Device permissions</string>
     <string name="device_control_title">Screen control</string>
     <string name="device_control_root">Ready with Root</string>
     <string name="device_control_accessibility">Ready with accessibility</string>
@@ -26,10 +26,23 @@
     <string name="device_accessibility_ready">Connected</string>
     <string name="device_accessibility_not_ready">Disconnected</string>
     <string name="device_accessibility_open">Open accessibility settings</string>
-    <string name="device_overlay_title">Floating progress</string>
-    <string name="device_overlay_granted">Display over other apps is allowed. Floating progress has its own switch in Settings.</string>
-    <string name="device_overlay_denied">Display over other apps is not allowed. Screen control does not require this permission.</string>
-    <string name="device_overlay_unknown">Could not read the permission. Check system settings.</string>
-    <string name="device_overlay_open">Open display over other apps settings</string>
-    <string name="device_settings_failed">Could not open system settings. Open Android Settings manually and find Theta under Accessibility or Display over other apps.</string>
+    <string name="device_overlay_open">Display over other apps</string>
+    <string name="device_settings_failed">Could not open system settings. Find Theta in Android settings.</string>
+    <string name="device_access_overview">Optional access · %1$d/%2$d</string>
+    <string name="device_access_filter">Show inactive</string>
+    <string name="device_access_all_ready">All five options are enabled.</string>
+    <string name="device_access_overlay_hint">Show the assistant and task progress over other apps.</string>
+    <string name="device_access_assistant">Digital assistant</string>
+    <string name="device_access_assistant_hint">Open Theta with the system assistant gesture.</string>
+    <string name="device_access_microphone">Microphone</string>
+    <string name="device_access_microphone_hint">Allow dictation in app permissions.</string>
+    <string name="device_access_notifications">Send notifications</string>
+    <string name="device_access_notifications_hint">Show task progress and results.</string>
+    <string name="device_access_battery">Battery optimization</string>
+    <string name="device_access_battery_hint">Check background limits for long tasks.</string>
+    <string name="device_access_unknown">Unknown</string>
+    <string name="device_access_exempt">Exempt</string>
+    <string name="device_access_optimized">Optimized</string>
+    <string name="device_access_selected">Default</string>
+    <string name="device_access_unselected">Not default</string>
 </resources>

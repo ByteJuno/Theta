@@ -35,7 +35,7 @@ internal val hubSections = listOf(
         SettingsEntry(R.string.chat_approval_settings, SettingsDestination.SAFETY, R.drawable.ic_settings_safety,
             "工具 权限 授权 规则 禁用 safety approval tools rules"),
         SettingsEntry(R.string.device_permissions_title, SettingsDestination.DEVICE_PERMISSIONS, R.drawable.ic_settings_device,
-            "权限 无障碍 屏幕控制 虚拟屏 后台屏幕 Root Shizuku accessibility device permission virtual display"),
+            "权限 无障碍 屏幕控制 虚拟屏 后台屏幕 麦克风 通知 电池优化 悬浮窗 数字助理 Root Shizuku accessibility device permission virtual display microphone assistant battery notifications overlay"),
     )),
     HubSection(R.string.settings_device_group, listOf(
         SettingsEntry(R.string.drawer_workspace, SettingsDestination.WORKSPACE, R.drawable.ic_settings_workspace,

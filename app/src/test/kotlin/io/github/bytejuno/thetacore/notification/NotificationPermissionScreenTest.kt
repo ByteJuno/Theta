@@ -109,7 +109,7 @@ class NotificationPermissionScreenTest {
             activity.setContentView(ComposeView(activity).apply { setContent {
                 CompositionLocalProvider(LocalDensity provides Density(1f, 1.6f)) {
                     MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
-                        DevicePermissionsContent(DevicePermissionsStatus(false, false, false), RootPermissionState(), false,
+                        DevicePermissionsContent(DevicePermissionsStatus(false, false), RootPermissionState(), false,
                             {}, {}, {}, {}, notificationContent = {
                                 NotificationPermissionContent(state, busy, feedback,
                                     openSettings = { opens++; feedback = R.string.device_settings_failed },

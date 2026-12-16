@@ -239,7 +239,7 @@ class SettingsIntegrationScreenTest {
     private fun permissionsLayout(fontScale: Float, dark: Boolean) {
         var root = 0; var accessibility = 0; var overlay = 0
         screen(fontScale, dark, content = {
-            DevicePermissionsContent(DevicePermissionsStatus(false, true, false), RootPermissionState(result = RootPermissionCheck.DENIED),
+            DevicePermissionsContent(DevicePermissionsStatus(false, true), RootPermissionState(result = RootPermissionCheck.DENIED),
                 true, {}, { root++ }, { accessibility++ }, { overlay++ })
         }) { activity ->
             rule.onNodeWithText(activity.getString(R.string.device_control_accessibility)).assertExists()
@@ -259,7 +259,7 @@ class SettingsIntegrationScreenTest {
 
     @Test fun checkingDisablesRepeatedRootActionAndShowsProgress() {
         screen(content = {
-            DevicePermissionsContent(DevicePermissionsStatus(true, true, null), RootPermissionState(inFlight = true), false, {},
+            DevicePermissionsContent(DevicePermissionsStatus(true, true), RootPermissionState(inFlight = true), false, {},
                 { error("Disabled") }, {}, {})
         }) { activity ->
             rule.onNodeWithText(activity.getString(R.string.device_control_root)).assertExists()
@@ -269,7 +269,7 @@ class SettingsIntegrationScreenTest {
 
     private fun blockedPermissionsLayout(dark: Boolean) {
         screen(1.6f, dark, content = {
-            DevicePermissionsContent(DevicePermissionsStatus(false, true, false),
+            DevicePermissionsContent(DevicePermissionsStatus(false, true),
                 RootPermissionState(inFlight = true, result = RootPermissionCheck.TIMED_OUT), false, {},
                 { error("Cleanup still owns the process") }, {}, {})
         }) { activity ->

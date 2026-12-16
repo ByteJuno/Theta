@@ -110,7 +110,7 @@
     <string name="device_diag_channel_a11y">Accessibility service</string>
     <string name="device_diag_channel_none">None available</string>
     <string name="device_diag_action_ok">No action needed — screen control is ready.</string>
-    <string name="device_diag_action_needed">Action needed — enable Accessibility or verify Root below.</string>
+    <string name="device_diag_action_needed">To control the screen, enable Accessibility or check Root below.</string>
     <string name="floating_guide_title">Floating capsule gestures</string>
     <string name="floating_guide_tap">Tap text</string>
     <string name="floating_guide_tap_desc">Return to Theta</string>

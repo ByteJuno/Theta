@@ -37,7 +37,7 @@ class ShizukuControlsTest {
             activity.setContentView(ComposeView(activity).apply { setContent {
                 CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
                     MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
-                        DevicePermissionsContent(DevicePermissionsStatus(false, false, false), RootPermissionState(), false,
+                        DevicePermissionsContent(DevicePermissionsStatus(false, false), RootPermissionState(), false,
                             {}, {}, {}, {}, virtualDisplayContent = {
                                 ShizukuControls(state, channel, false, { requests++ }, { channel = it })
                             })

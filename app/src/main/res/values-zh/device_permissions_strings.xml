@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="device_permissions_title">设备权限与控屏诊断</string>
+    <string name="device_permissions_title">设备权限</string>
     <string name="device_control_title">屏幕控制</string>
     <string name="device_control_root">可通过 Root 控制</string>
     <string name="device_control_accessibility">可通过无障碍服务控制</string>
@@ -26,10 +26,23 @@
     <string name="device_accessibility_ready">已连接</string>
     <string name="device_accessibility_not_ready">未连接</string>
     <string name="device_accessibility_open">打开无障碍设置</string>
-    <string name="device_overlay_title">悬浮进度条</string>
-    <string name="device_overlay_granted">已允许显示在其他应用上层。悬浮进度条仍由设置中的独立开关控制。</string>
-    <string name="device_overlay_denied">未允许显示在其他应用上层。控屏功能不依赖此权限。</string>
-    <string name="device_overlay_unknown">无法读取权限状态，请前往系统设置核对。</string>
-    <string name="device_overlay_open">打开悬浮窗权限设置</string>
-    <string name="device_settings_failed">无法打开系统设置。请手动打开 Android 设置，在无障碍或显示在其他应用上层中找到 Theta。</string>
+    <string name="device_overlay_open">悬浮窗</string>
+    <string name="device_settings_failed">无法打开系统设置，请在 Android 设置中找到 Theta。</string>
+    <string name="device_access_overview">按需开启 · %1$d/%2$d</string>
+    <string name="device_access_filter">仅看未开启</string>
+    <string name="device_access_all_ready">这五项均已开启。</string>
+    <string name="device_access_overlay_hint">在其他应用上显示悬浮球和任务进度</string>
+    <string name="device_access_assistant">数字助理</string>
+    <string name="device_access_assistant_hint">用系统助理手势唤起 Theta</string>
+    <string name="device_access_microphone">麦克风</string>
+    <string name="device_access_microphone_hint">在应用权限中允许语音输入</string>
+    <string name="device_access_notifications">发送通知</string>
+    <string name="device_access_notifications_hint">显示任务进度与完成通知</string>
+    <string name="device_access_battery">电池优化</string>
+    <string name="device_access_battery_hint">查看长任务的后台运行限制</string>
+    <string name="device_access_unknown">未知</string>
+    <string name="device_access_exempt">不受限制</string>
+    <string name="device_access_optimized">系统优化</string>
+    <string name="device_access_selected">已选用</string>
+    <string name="device_access_unselected">未选用</string>
 </resources>

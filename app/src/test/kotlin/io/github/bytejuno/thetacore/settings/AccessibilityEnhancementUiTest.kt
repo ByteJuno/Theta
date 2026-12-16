@@ -49,7 +49,7 @@ class AccessibilityEnhancementUiTest {
                     val enabled by store.enabled.collectAsState()
                     CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
                         MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
-                            DevicePermissionsContent(DevicePermissionsStatus(false, false, false), RootPermissionState(),
+                            DevicePermissionsContent(DevicePermissionsStatus(false, false), RootPermissionState(),
                                 false, {}, {}, {}, {}, accessibilityContent = {
                                     AccessibilityEnhancementContent(granted, enabled, false, false, null,
                                         "adb shell pm grant io.github.bytejuno.thetacore android.permission.WRITE_SECURE_SETTINGS",

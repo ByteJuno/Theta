@@ -43,10 +43,34 @@ class DevicePermissionsTest {
         override fun close() { check(actualExit); closed = true }
     }
 
+    @Test fun overviewReadsPermissionsSeparatelyAndLinksToTheRightSettings() {
+        val app = context
+        val shadow = org.robolectric.Shadows.shadowOf(app)
+        shadow.denyPermissions(android.Manifest.permission.RECORD_AUDIO)
+        assertEquals(false, deviceAccessSnapshot(app)[DeviceAccess.MICROPHONE])
+        shadow.grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        shadow.denyPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val access = deviceAccessSnapshot(app)
+        assertEquals(true, access[DeviceAccess.MICROPHONE])
+        assertEquals(false, access[DeviceAccess.NOTIFICATIONS])
+        val targets = listOf(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Settings.ACTION_VOICE_INPUT_SETTINGS,
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Settings.ACTION_APP_NOTIFICATION_SETTINGS,
+            Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        val opened = mutableListOf<Intent>()
+        for (key in DeviceAccess.entries) assertTrue(openDeviceAccess(app, key) { opened += it })
+        assertEquals(targets, opened.map { it.action })
+        assertEquals(app.packageName, opened[3].getStringExtra(Settings.EXTRA_APP_PACKAGE))
+        assertEquals("package:" + app.packageName, opened[2].dataString)
+        for (key in DeviceAccess.entries) {
+            assertTrue(openDeviceAccess(app, key) { if (it.action != Settings.ACTION_APPLICATION_DETAILS_SETTINGS) throw SecurityException() })
+            assertFalse(openDeviceAccess(app, key) { throw ActivityNotFoundException() })
+        }
+    }
+
     @Test fun backendPriorityMatchesControlRuntimeForEveryPermissionCombination() {
         for (root in listOf(false, true)) for (accessibility in listOf(false, true)) for (overlay in listOf(null, false, true)) {
             assertEquals(when { root -> DeviceControlReadiness.ROOT; accessibility -> DeviceControlReadiness.ACCESSIBILITY
-                else -> DeviceControlReadiness.NOT_READY }, DevicePermissionsStatus(root, accessibility, overlay).control)
+                else -> DeviceControlReadiness.NOT_READY }, DevicePermissionsStatus(root, accessibility, mapOf(DeviceAccess.OVERLAY to overlay)).control)
         }
     }
 
@@ -55,7 +79,7 @@ class DevicePermissionsTest {
         val process = Process()
         val backend = RootBackend { command -> assertEquals("id -u", command); starts++; process }
         RootRuntime.tool(context) // Metadata construction and passive reads must not start a backend.
-        repeat(3) { DevicePermissionsStatus(RootRuntime.rootReady, false, false).control }
+        repeat(3) { DevicePermissionsStatus(RootRuntime.rootReady, false).control }
         assertEquals(0, starts)
         assertEquals(RootPermissionCheck.CONFIRMED, RootRuntime.checkPermission(context, backend))
         assertEquals(1, starts); assertTrue(process.closed); assertTrue(RootRuntime.readiness.value)

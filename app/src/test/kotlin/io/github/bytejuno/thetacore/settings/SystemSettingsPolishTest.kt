@@ -267,10 +267,44 @@ class SystemSettingsPolishTest {
         } finally { job.cancelAndJoin(); directory.deleteRecursively() }
     }
 
+    @Test @Config(qualifiers = "zh-w360dp-h760dp-mdpi")
+    fun optionalPermissionsRefreshWhileFiltered() = accessOverview(false)
+
+    @Test @Config(qualifiers = "en-w320dp-h640dp-mdpi")
+    fun largeTypeKeepsTheStatusAndLinkReadable() = accessOverview(true)
+
+    private fun accessOverview(large: Boolean) {
+        var access by mutableStateOf(mapOf(DeviceAccess.MICROPHONE to true, DeviceAccess.OVERLAY to true,
+            DeviceAccess.NOTIFICATIONS to false, DeviceAccess.BATTERY to false))
+        val opened = mutableListOf<DeviceAccess>()
+        screen(large, { ThetaTheme(systemDark = !large) {
+            SettingsPage(uiStrings().get(R.string.device_permissions_title), {}) {
+                DeviceAccessOverview(access) { opened += it }
+            }
+        } }) { activity ->
+            fun node(id: Int) = rule.onNodeWithText(activity.getString(id))
+            rule.mainClock.advanceTimeBy(600)
+            capture(if (large) "access-en-large" else "access-zh-dark")
+            node(R.string.device_access_filter).performClick()
+            node(R.string.device_access_microphone).assertDoesNotExist()
+            node(R.string.device_overlay_open).assertDoesNotExist()
+            node(R.string.device_access_unknown).assertExists()
+            for (item in listOf(DeviceAccess.ASSISTANT, DeviceAccess.NOTIFICATIONS, DeviceAccess.BATTERY)) {
+                node(item.title).performScrollTo().assertIsDisplayed().performClick()
+                assertEquals(item, opened.last())
+                rule.runOnIdle { access = access + (item to true) }
+                node(item.title).assertDoesNotExist()
+            }
+            node(R.string.device_access_all_ready).assertIsDisplayed()
+            node(R.string.device_access_filter).performClick()
+            node(R.string.device_access_microphone).performScrollTo().assertIsDisplayed()
+        }
+    }
+
     @Test @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
     fun permissionCardsDistinguishLocalActionsFromExternalSettings() {
         var root = 0; var external = 0
-        screen(true, { DevicePermissionsContent(DevicePermissionsStatus(false, true, false), RootPermissionState(), false,
+        screen(true, { DevicePermissionsContent(DevicePermissionsStatus(false, true), RootPermissionState(), false,
             {}, { root++ }, { external++ }, { external++ }, notificationContent = {
                 NotificationPermissionContent(NotificationAccessState(), false, null, { external++ }, {}, {})
             }, accessibilityContent = {
