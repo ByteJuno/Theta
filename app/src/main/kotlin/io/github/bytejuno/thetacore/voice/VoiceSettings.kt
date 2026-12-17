@@ -233,7 +233,9 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
                     onCheckedChange = { on -> update { it.copy(autoSpeak = it.enabled && on) } })
             }
         }
-        OpenAiVoiceSettings(remote, reader::close)
+        OpenAiVoiceSettings(remote, reader::close,
+            sampleText.takeIf { customSample && it.isNotBlank() } ?: strings.get(R.string.system_settings_voice_sample),
+            (preference?.ratePercent ?: 100) / 100f, preference?.enabled == true)
         if (wakeupPreference != null && onWakeupChange != null) {
             val context = LocalContext.current
             var micGranted by remember(context) {

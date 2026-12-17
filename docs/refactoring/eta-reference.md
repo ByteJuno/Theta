@@ -1,5 +1,32 @@
 # Eta-informed Theta refactoring
 
+## Voice selection and preview, 2026-12-17
+
+Eta 4.0.1 separates speech input and output and offers per-provider voice
+choices in SpeechSynthesisScreen, SpeechVoiceFields and SpeechAccountVoiceSheet.
+Theta keeps Android and OpenAI-compatible dictation and adds two reading
+providers, MiniMax and Gemini. Search combines the name, ID and translated
+description. Each result has a separate preview action. The chosen voice is
+applied to the draft only after selection. Opening the list uses local data.
+The service list is fetched on request and stays in memory while browsing.
+
+Reading profiles are stored separately in the existing encrypted file. Version
+3 imports versions 1 and 2, including OpenAI fields saved while system speech
+was selected. A preview uses the draft endpoint and checks the original
+revision. The saved key is scoped to the provider and normalized endpoint.
+Saving Android speech keeps the last saved online profiles. Clear a key in
+its own provider settings to remove it. Older builds cannot read v3.
+
+The implementation follows [MiniMax speech](https://platform.minimax.io/docs/api-reference/speech-t2a-http),
+[MiniMax voice lists](https://platform.minimax.io/docs/api-reference/voice-management-get),
+[Gemini speech](https://ai.google.dev/gemini-api/docs/speech-generation) and
+[OpenAI speech](https://developers.openai.com/api/docs/guides/text-to-speech).
+Gemini 2.x uses generateContent with PCM wrapped in WAV. Newer Gemini models
+use Interactions and WAV. Android applies playback speed locally for Gemini.
+The matching tests use local responses, without a paid account. Real account
+availability, speech quality, additional vendor ASR and TTS services, and
+custom voice creation are outside the evidence for this batch.
+
 ## Task notification settings, 2026-12-17
 
 Eta's PermissionHealthScreen groups device permission checks. Theta adds a

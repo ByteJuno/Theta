@@ -8,6 +8,9 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
@@ -22,7 +25,10 @@ import org.json.JSONObject
 internal const val MAX_TTS_CHARS = 4000
 internal const val MAX_TTS_AUDIO_BYTES = 16 * 1024 * 1024
 
-internal class OpenAiVoiceClient(private val client: OkHttpClient = SharedHttpClient.instance) {
+internal class OpenAiVoiceClient(client: OkHttpClient = SharedHttpClient.instance) {
+    private val client = client.newBuilder().followRedirects(false).followSslRedirects(false)
+        .retryOnConnectionFailure(false).build()
+
     suspend fun transcribe(credentials: VoiceCredentials, wav: ByteArray): String {
         val config = credentials.config.normalized()
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
@@ -44,20 +50,46 @@ internal class OpenAiVoiceClient(private val client: OkHttpClient = SharedHttpCl
     suspend fun speech(credentials: VoiceCredentials, text: String, rate: Float): ByteArray {
         require(text.isNotBlank() && text.length <= MAX_TTS_CHARS && rate.isFinite())
         val config = credentials.config.normalized()
-        val body = JSONObject().put("model", config.ttsModel).put("input", text).put("voice", config.ttsVoice)
-            .put("response_format", "mp3").put("speed", rate.coerceIn(0.25f, 4f).toDouble()).toString()
-            .toRequestBody("application/json; charset=utf-8".toMediaType())
-        val bytes = exchange(config.baseUrl + "/audio/speech", credentials.token(), body, MAX_TTS_AUDIO_BYTES).bytes
-        if (bytes.isEmpty()) throw VoiceFailure(R.string.voice_remote_failed)
-        return bytes
+        val body = config.speechBody(text, rate).jsonBody()
+        val google = config.ttsEngine == VoiceEngineMode.GEMINI
+        val limit = when (config.ttsEngine) {
+            VoiceEngineMode.MINIMAX -> MAX_TTS_AUDIO_BYTES * 2 + 65536
+            VoiceEngineMode.GEMINI -> MAX_TTS_AUDIO_BYTES * 4 / 3 + 65536
+            else -> MAX_TTS_AUDIO_BYTES
+        }
+        val response = exchange(config.baseUrl + config.speechPath, credentials.token(), body, limit, google)
+        return parse { config.decodeSpeech(response.bytes) }
+    }
+
+    suspend fun voices(credentials: VoiceCredentials): List<ReadingVoice> {
+        val config = credentials.config.normalized()
+        val google = config.ttsEngine == VoiceEngineMode.GEMINI
+        if (!google && config.ttsEngine != VoiceEngineMode.MINIMAX) return builtInVoices(config)
+        val path = if (google) "/voices?type=prebuilt&page_size=50" else "/get_voice"
+        val body = if (google) null else JSONObject().put("voice_type", "all").jsonBody()
+        val response = exchange(config.baseUrl + path, credentials.token(), body, 2 * 1024 * 1024, google)
+        return parse { decodeCatalog(response.bytes, google) }
+    }
+
+    private fun JSONObject.jsonBody() = toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+
+    private suspend fun <T> parse(block: () -> T) = withContext(Dispatchers.Default) {
+        try { block() }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (failure: VoiceFailure) { throw failure }
+        catch (_: Exception) { throw VoiceFailure(R.string.voice_remote_failed) }
     }
 
     private class Payload(val bytes: ByteArray, val contentType: String?)
 
-    private suspend fun exchange(url: String, token: String, body: RequestBody, limit: Int): Payload =
+    private suspend fun exchange(url: String, token: String, body: RequestBody?, limit: Int, google: Boolean = false): Payload =
         suspendCancellableCoroutine { continuation ->
-            val request = Request.Builder().url(url).post(body)
-                .apply { if (token.isNotEmpty()) header("Authorization", "Bearer $token") }.build()
+            val request = Request.Builder().url(url).apply {
+                if (body != null) post(body)
+                if (token.isNotEmpty()) {
+                    if (google) header("x-goog-api-key", token) else header("Authorization", "Bearer $token")
+                }
+            }.build()
             val call = client.newCall(request)
             call.timeout().timeout(90, TimeUnit.SECONDS)
             continuation.invokeOnCancellation { call.cancel() }

@@ -13,10 +13,15 @@ internal const val MAX_VOICE_PCM_BYTES = VOICE_SAMPLE_RATE * 2 * 60
 
 internal fun pcmToWav(pcm: ByteArray): ByteArray {
     require(pcm.size <= MAX_VOICE_PCM_BYTES && pcm.size % 2 == 0)
+    return monoPcmWav(pcm, VOICE_SAMPLE_RATE)
+}
+
+internal fun monoPcmWav(pcm: ByteArray, sampleRate: Int): ByteArray {
+    require(pcm.size <= MAX_TTS_AUDIO_BYTES && pcm.size % 2 == 0 && sampleRate in 8000..48000)
     return ByteBuffer.allocate(44 + pcm.size).order(ByteOrder.LITTLE_ENDIAN)
         .put("RIFF".toByteArray(Charsets.US_ASCII)).putInt(36 + pcm.size)
         .put("WAVEfmt ".toByteArray(Charsets.US_ASCII)).putInt(16)
-        .putShort(1).putShort(1).putInt(VOICE_SAMPLE_RATE).putInt(VOICE_SAMPLE_RATE * 2)
+        .putShort(1).putShort(1).putInt(sampleRate).putInt(sampleRate * 2)
         .putShort(2).putShort(16).put("data".toByteArray(Charsets.US_ASCII)).putInt(pcm.size).put(pcm).array()
 }
 

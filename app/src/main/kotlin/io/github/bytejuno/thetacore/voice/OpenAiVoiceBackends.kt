@@ -64,6 +64,7 @@ internal interface VoiceAudioPlayer {
 }
 
 internal class AndroidVoiceAudioPlayer : VoiceAudioPlayer {
+    var speed: Float = 1f
     private var player: MediaPlayer? = null
 
     override suspend fun play(file: File): Boolean = suspendCancellableCoroutine { continuation ->
@@ -74,7 +75,12 @@ internal class AndroidVoiceAudioPlayer : VoiceAudioPlayer {
             stop()
             if (continuation.isActive) continuation.resume(success)
         }
-        current.setOnPreparedListener { if (player === current && continuation.isActive) it.start() }
+        current.setOnPreparedListener {
+            if (player === current && continuation.isActive) try {
+                if (speed != 1f) it.playbackParams = it.playbackParams.setSpeed(speed)
+                it.start()
+            } catch (_: Exception) { complete(false) }
+        }
         current.setOnCompletionListener { complete(true) }
         current.setOnErrorListener { _, _, _ -> complete(false); true }
         // Production calls/cancellation run on Main, as do MediaPlayer callbacks.
@@ -90,12 +96,21 @@ internal class AndroidVoiceAudioPlayer : VoiceAudioPlayer {
     }
 }
 
-internal fun speechChunks(text: String): Sequence<String> = sequence {
+internal fun speechChunks(text: String, engine: VoiceEngineMode = VoiceEngineMode.OPENAI_COMPATIBLE): Sequence<String> = sequence {
+    val size = when (engine) {
+        VoiceEngineMode.GEMINI -> 650
+        VoiceEngineMode.MINIMAX -> 1500
+        else -> MAX_TTS_CHARS
+    }
     var start = 0
     // Bound the whole operation as well as each individual API request.
     val limit = minOf(text.length, 32000)
     while (start < limit) {
-        var end = minOf(start + MAX_TTS_CHARS, limit)
+        var end = minOf(start + size, limit)
+        if (end < limit) {
+            val stop = (end - 1 downTo start + size / 2).firstOrNull { text[it] in ".!?。？！\n" }
+            if (stop != null) end = stop + 1
+        }
         if (end < text.length && text[end - 1].isHighSurrogate()) end--
         if (end <= start) break
         val chunk = text.substring(start, end)
@@ -126,14 +141,16 @@ internal class OpenAiSpeechOutput(
             try {
                 require(text.isNotBlank())
                 val auth = withContext(Dispatchers.IO) { credentials() }
-                for (chunk in speechChunks(text)) {
+                val google = auth.config.ttsEngine == VoiceEngineMode.GEMINI
+                if (player is AndroidVoiceAudioPlayer) player.speed = if (google) rate.coerceIn(.5f, 2f) else 1f
+                for (chunk in speechChunks(text, auth.config.ttsEngine)) {
                     val audio = client.speech(auth, chunk, rate)
                     try {
                         val file = withContext(Dispatchers.IO) {
                             synchronized(fileLock) {
                                 if (closed) throw CancellationException()
                                 cacheDirectory.mkdirs()
-                                File.createTempFile("theta-voice-", ".mp3", cacheDirectory).also {
+                                File.createTempFile("theta-voice-", if (google) ".wav" else ".mp3", cacheDirectory).also {
                                     temporary = it
                                     it.writeBytes(audio)
                                 }

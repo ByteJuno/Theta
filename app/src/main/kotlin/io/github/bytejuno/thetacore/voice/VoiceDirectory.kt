@@ -1,0 +1,146 @@
+package io.github.bytejuno.thetacore.voice
+
+import android.content.Context
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.settings.SettingsHintText
+import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
+import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
+import io.github.bytejuno.thetacore.uiStrings
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Lives only while editing. Never expose key material through a saved state or a generated toString. */
+internal class VoiceDraft(state: VoiceServiceState) {
+    val config = mutableStateOf(state.config)
+    val hasKey = state.hasKey
+    val key = mutableStateOf("")
+    val clearKey = mutableStateOf(false)
+    fun replacement(): String? = key.value.takeIf { it.isNotEmpty() || clearKey.value }
+}
+
+internal class VoiceDrafts(private val service: VoiceService, initial: VoiceServiceState,
+    private val profiles: Map<VoiceEngineMode, VoiceServiceState>) {
+    var current by mutableStateOf(VoiceDraft(initial))
+        private set
+    private val drafts = mutableMapOf(initial.config.engine(service) to current)
+    fun select(engine: VoiceEngineMode) {
+        if (service == VoiceService.INPUT) {
+            current.config.value = current.config.value.withEngine(service, engine)
+        } else {
+            current = drafts.getOrPut(engine) { VoiceDraft(profiles[engine] ?: VoiceServiceState(defaultReadingConfig(engine))) }
+        }
+    }
+}
+
+internal class VoicePreview(context: Context, private val store: OpenAiVoiceConfigStore, private val revision: Long,
+    private val config: OpenAiVoiceConfig, private val key: String?, private val sample: String,
+    private val rate: Float, val enabled: Boolean) {
+    private var requested = config
+    val reader = ReplyReader {
+        val snapshot = requested
+        OpenAiSpeechOutput({ store.preview(snapshot, key, revision) }, context.cacheDir)
+    }
+    val error: Int? get() = if (reader.failed) reader.error ?: R.string.voice_read_failed else null
+    fun toggle(id: String) {
+        if (!enabled) return
+        if (reader.current == id) { reader.close(); return }
+        requested = config.copy(ttsVoice = id)
+        reader.toggle(id, sample, rate)
+    }
+    suspend fun load(): List<ReadingVoice> = withContext(Dispatchers.IO) {
+        // The user may be browsing for a replacement after clearing the custom voice ID.
+        val query = config.copy(ttsVoice = defaultReadingConfig(config.ttsEngine).ttsVoice)
+        OpenAiVoiceClient().voices(store.preview(query, key, revision))
+    }
+}
+
+@Composable
+internal fun ColumnScope.VoiceDirectory(config: OpenAiVoiceConfig, preview: VoicePreview,
+    back: () -> Unit, choose: (String) -> Unit) {
+    val strings = uiStrings()
+    val scope = rememberCoroutineScope()
+    val list = rememberLazyListState()
+    var query by remember { mutableStateOf("") }
+    var remote by remember(preview) { mutableStateOf<List<ReadingVoice>?>(null) }
+    var loading by remember(preview) { mutableStateOf(false) }
+    var failure by remember(preview) { mutableStateOf<Int?>(null) }
+    val loaded = remember(remote, query) { filterVoices(remote.orEmpty(), query) }
+    val builtIn = remember(config, remote, query, strings) {
+        val ids = remote.orEmpty().mapTo(hashSetOf()) { it.id }
+        filterVoices(builtInVoices(config).filterNot { it.id in ids }.map { it.localized(strings) }, query)
+    }
+    LaunchedEffect(query, remote) { list.scrollToItem(0) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = back) { Text(strings.get(R.string.back)) }
+        Text(strings.get(R.string.speech_voices), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+    }
+    ThetaTextField(value = query, onValueChange = { query = it.take(100) }, singleLine = true,
+        label = { Text(strings.get(R.string.speech_voice_search)) }, modifier = Modifier.fillMaxWidth())
+    if (config.ttsEngine == VoiceEngineMode.MINIMAX || config.ttsEngine == VoiceEngineMode.GEMINI) {
+        ThetaSecondaryButton(enabled = !loading, modifier = Modifier.fillMaxWidth(), onClick = {
+            loading = true
+            failure = null
+            scope.launch {
+                try { remote = preview.load() }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (error: VoiceFailure) { failure = error.resource }
+                catch (_: Exception) { failure = R.string.voice_remote_failed }
+                finally { loading = false }
+            }
+        }) { Text(strings.get(if (loading) R.string.speech_loading else R.string.speech_load)) }
+    }
+    (failure ?: preview.error)?.let { Text(strings.get(it), color = MaterialTheme.colorScheme.error) }
+    if (remote?.isEmpty() == true) SettingsHintText(strings.get(R.string.speech_empty_remote))
+    LazyColumn(Modifier.fillMaxWidth().weight(1f).heightIn(max = 520.dp), state = list) {
+        if (builtIn.isEmpty() && loaded.isEmpty()) item { SettingsHintText(strings.get(R.string.speech_empty)) }
+        listOf(R.string.speech_source to loaded, R.string.speech_offline to builtIn).forEach { (title, voices) ->
+            if (voices.isNotEmpty()) {
+                item { SettingsSectionTitle(strings.get(title, voices.size)) }
+                items(voices, key = { it.id }) { voice ->
+                    VoiceItem(voice, config.ttsVoice == voice.id, preview, choose)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoiceItem(voice: ReadingVoice, selected: Boolean, preview: VoicePreview, choose: (String) -> Unit) {
+    val strings = uiStrings()
+    val playing = preview.reader.current == voice.id
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).selectable(selected, role = Role.RadioButton, onClick = { choose(voice.id) })
+            .heightIn(min = 54.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            RadioButton(selected, onClick = null, modifier = Modifier.padding(horizontal = 10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(voice.name, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    color = if (selected) colors.primary else colors.onSurface, style = MaterialTheme.typography.bodyLarge)
+                val detail = voice.description.ifBlank { if (voice.name == voice.id) "" else voice.id }
+                if (detail.isNotBlank()) Text(detail, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        IconButton(onClick = { preview.toggle(voice.id) }, enabled = preview.enabled) {
+            Icon(painterResource(if (playing) R.drawable.ic_chat_stop else R.drawable.ic_chat_speaker),
+                if (playing) strings.get(R.string.voice_stop_read) else strings.get(R.string.speech_preview_name, voice.name),
+                modifier = Modifier.size(20.dp), tint = if (playing) colors.primary else LocalContentColor.current)
+        }
+    }
+}

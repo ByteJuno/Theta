@@ -72,7 +72,7 @@ class VoiceSettingsTest {
                 assertNull(replacement)
             }
             node(R.string.voice_tts_engine).performClick()
-            node(R.string.voice_engine_openai).performClick()
+            node(R.string.speech_openai).performClick()
             node(R.string.voice_api_key).performScrollTo().performTextInput("new-key")
             node(R.string.voice_api_key).assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
             node(R.string.voice_asr_model).assertDoesNotExist()

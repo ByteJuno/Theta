@@ -57,7 +57,7 @@ internal val hubSections = listOf(
         SettingsEntry(R.string.language_title, SettingsDestination.LANGUAGE, R.drawable.ic_settings_language,
             "语言 中文 英文 language locale English"),
         SettingsEntry(R.string.voice_title, SettingsDestination.VOICE, R.drawable.ic_voice_mic,
-            "语音 朗读 听写 声音 自动朗读 语音合成 音色 microphone voice dictation ASR TTS read aloud speech synthesis"),
+            "语音 朗读 听写 声音 自动朗读 语音合成 音色 试听 风格 MiniMax Gemini OpenAI microphone voice dictation ASR TTS read aloud speech synthesis"),
     )),
     HubSection(R.string.hub_data, listOf(
         SettingsEntry(R.string.backup_title, SettingsDestination.BACKUP, R.drawable.ic_settings_backup,
