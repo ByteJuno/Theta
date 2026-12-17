@@ -1,0 +1,100 @@
+package io.github.bytejuno.thetacore.voice
+
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.settings.*
+import io.github.bytejuno.thetacore.ui.theme.*
+import io.github.bytejuno.thetacore.uiStrings
+
+@Composable
+internal fun RecognitionFields(config: OpenAiVoiceConfig, enabled: Boolean, change: (OpenAiVoiceConfig) -> Unit) {
+    val strings = uiStrings()
+    val inset = LocalThetaThemeTokens.current.pageInset
+    SettingsCard {
+        Column(Modifier.fillMaxWidth().padding(horizontal = inset, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            VoiceConfigField(config.asrModel, if (config.inputChatProtocol) R.string.dictation_model else R.string.voice_asr_model,
+                enabled) { change(config.copy(asrModel = it)) }
+            if (config.asrEngine != VoiceEngineMode.MIMO) {
+                VoiceConfigField(config.asrLanguage, R.string.voice_asr_language, enabled) { change(config.copy(asrLanguage = it)) }
+            } else Text(strings.get(R.string.dictation_language), style = MaterialTheme.typography.bodyMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                for ((code, label) in recognitionLanguages) {
+                    ThetaFilterChip(config.asrLanguage == code, { change(config.copy(asrLanguage = code)) },
+                        strings.get(label), enabled = enabled)
+                }
+            }
+            if (config.asrEngine != VoiceEngineMode.MIMO) {
+                ThetaTextField(value = config.recognitionContext, onValueChange = { change(config.copy(recognitionContext = it.take(1000))) },
+                    modifier = Modifier.fillMaxWidth(), enabled = enabled, maxLines = 3,
+                    label = { Text(strings.get(R.string.dictation_context)) })
+            }
+        }
+        if (config.asrEngine == VoiceEngineMode.QWEN_FLASH) {
+            SettingsCardDivider()
+            SettingsSwitchRow(title = strings.get(R.string.dictation_numbers), subtitle = strings.get(R.string.dictation_numbers_hint),
+                checked = config.normalizeNumbers, enabled = enabled, onCheckedChange = { change(config.copy(normalizeNumbers = it)) })
+        }
+    }
+}
+
+@Composable
+internal fun ColumnScope.DictationTrial(config: OpenAiVoiceConfig, back: () -> Unit, create: () -> DictationBackend) {
+    val strings = uiStrings()
+    val context = LocalContext.current
+    var result by remember { mutableStateOf("") }
+    val trial = remember { Dictation(create) { result = it } }
+    ReleaseVoiceOnExit(trial, trial::close, onPause = true)
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        trial.start(granted)
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = { trial.close(); back() }) { Text(strings.get(R.string.back)) }
+        Text(strings.get(R.string.dictation_trial_title), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+    }
+    Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SettingsHintText(strings.get(R.string.dictation_trial_info))
+        if (config.asrEngine != VoiceEngineMode.SYSTEM) SettingsHintText(strings.get(R.string.dictation_online))
+        if (trial.listening || trial.error != null) DictationFeedback(trial)
+        if (result.isNotEmpty()) {
+            SettingsSectionTitle(strings.get(R.string.dictation_result))
+            SelectionContainer { Text(result, Modifier.fillMaxWidth().padding(horizontal = 14.dp)) }
+            TextButton(onClick = { result = "" }) { Text(strings.get(R.string.dictation_trial_clear)) }
+        }
+    }
+    ThetaPrimaryButton(modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp), onClick = {
+        when {
+            trial.processing -> trial.close()
+            trial.listening -> trial.stop()
+            else -> {
+                result = ""
+                if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    trial.start(true)
+                } else permission.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        }
+    }) {
+        Text(strings.get(when {
+            trial.processing -> R.string.dictation_trial_cancel
+            trial.listening -> R.string.dictation_finish
+            result.isNotBlank() || trial.error != null -> R.string.dictation_trial_again
+            else -> R.string.dictation_begin
+        }))
+    }
+}

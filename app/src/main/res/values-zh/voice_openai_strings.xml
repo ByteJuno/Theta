@@ -5,7 +5,6 @@
     <string name="voice_asr_engine">语音输入（ASR）</string>
     <string name="voice_tts_engine">语音朗读（TTS）</string>
     <string name="voice_engine_system">系统语音引擎</string>
-    <string name="voice_engine_openai">OpenAI 兼容接口</string>
     <string name="voice_base_url">接口地址（Base URL）</string>
     <string name="voice_api_key">语音 API Key</string>
     <string name="voice_key_retained">已保存密钥，留空可保留。</string>

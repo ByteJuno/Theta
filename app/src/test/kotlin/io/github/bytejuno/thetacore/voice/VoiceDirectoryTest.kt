@@ -90,6 +90,96 @@ class VoiceDirectoryTest {
         } finally { controller.pause().stop().destroy() }
     }
 
+    @Test fun inputTrialAndBackPreserveDraftOptionsWithoutSaving() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        val activity = controller.get()
+        var saved: OpenAiVoiceConfig? = null
+        fun node(label: Int) = rule.onNodeWithText(activity.getString(label))
+        try {
+            activity.setContent {
+                ThetaTheme(systemDark = true) {
+                    Column {
+                        OpenAiVoiceSettingsContent(VoiceConfigState(loaded = true)) { service, _, config, _ ->
+                            assertEquals(VoiceService.INPUT, service)
+                            saved = config
+                        }
+                    }
+                }
+            }
+            node(R.string.voice_asr_engine).performClick()
+            settle()
+            node(R.string.dictation_qwen).performClick()
+            settle()
+            node(R.string.dictation_zh).performScrollTo().performClick()
+            rule.onAllNodes(hasSetTextAction())[2].performScrollTo().performTextInput("Theta，小米，千问")
+            node(R.string.dictation_numbers).performScrollTo().performClick()
+            node(R.string.dictation_qwen).performScrollTo()
+            settle()
+            capture("input-zh")
+            node(R.string.dictation_trial).performClick()
+            settle()
+            node(R.string.dictation_begin).assertIsDisplayed()
+            node(R.string.dictation_online).assertIsDisplayed()
+            assertNull(saved)
+            capture("trial-zh")
+            node(R.string.back).performClick()
+            settle()
+            node(R.string.dictation_mimo).performScrollTo().performClick()
+            settle()
+            node(R.string.dictation_numbers).assertDoesNotExist()
+            node(R.string.dictation_context).assertDoesNotExist()
+            node(R.string.dictation_qwen).performClick()
+            settle()
+            node(R.string.voice_save_config).performClick()
+            settle()
+            assertEquals("zh", saved?.asrLanguage)
+            assertEquals("Theta，小米，千问", saved?.recognitionContext)
+            assertTrue(saved!!.normalizeNumbers)
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun trialShowsTemporaryTextAndClosesRecorderBeforeIgnoringLateResults() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        val activity = controller.get()
+        org.robolectric.Shadows.shadowOf(activity.application).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        fun node(label: Int) = rule.onNodeWithText(activity.getString(label))
+        var closes = 0
+        var stops = 0
+        lateinit var complete: (String?, Int?) -> Unit
+        try {
+            activity.setContent {
+                ThetaTheme(systemDark = true) {
+                    Column {
+                        DictationTrial(defaultInputConfig(VoiceEngineMode.MIMO), {}) {
+                            object : DictationBackend {
+                                override fun start(partial: (String) -> Unit, finish: (String?, Int?) -> Unit) {
+                                    complete = finish
+                                    partial("文字片段")
+                                }
+                                override fun stop() { stops++ }
+                                override fun close() { closes++ }
+                            }
+                        }
+                    }
+                }
+            }
+            node(R.string.dictation_begin).performClick()
+            rule.onNodeWithText("文字片段").assertIsDisplayed()
+            node(R.string.dictation_finish).performClick()
+            node(R.string.dictation_trial_cancel).performClick()
+            rule.runOnIdle { complete("迟到", null) }
+            rule.onNodeWithText("迟到").assertDoesNotExist()
+            assertEquals(1, closes)
+            assertEquals(1, stops)
+            node(R.string.dictation_begin).performClick()
+            rule.runOnIdle { complete("模拟听写结果", null) }
+            rule.onNodeWithText("模拟听写结果").assertIsDisplayed()
+            node(R.string.dictation_trial_clear).performClick()
+            rule.onNodeWithText("模拟听写结果").assertDoesNotExist()
+            assertEquals(2, closes)
+        } finally { controller.pause().stop().destroy() }
+    }
+
     @Test @Config(qualifiers = "en-w320dp-h540dp-mdpi")
     fun smallScreenWithLargeTypeAllowsBrowsingWithoutReadingOrSaving() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()

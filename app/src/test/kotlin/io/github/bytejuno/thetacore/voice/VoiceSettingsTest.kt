@@ -61,7 +61,7 @@ class VoiceSettingsTest {
             }
             node(R.string.voice_base_url).assertDoesNotExist()
             node(R.string.voice_asr_engine).performClick()
-            node(R.string.voice_engine_openai).performClick()
+            node(R.string.speech_openai).performClick()
             node(R.string.voice_base_url).assertExists()
             node(R.string.voice_key_retained).assertExists()
             node(R.string.voice_tts_voice).assertDoesNotExist()

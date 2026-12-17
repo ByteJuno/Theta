@@ -1,5 +1,27 @@
 # Eta-informed Theta refactoring
 
+## Dictation providers and trial, 2026-12-17
+
+Eta's SpeechRecognitionScreen and SpeechAsrProviderFields give users a way
+to test a recognizer and choose language and provider features. Theta uses a
+separate trial pane. Testing requires a tap to start. Cancelling closes the
+recorder or pending network call. The transcript remains local to the pane
+and never appends to a conversation. Both trial and chat use the same
+bounded 16 kHz mono capture and the same provider protocol.
+
+System recognition and OpenAI multipart input remain available. The new
+[Qwen Flash](https://help.aliyun.com/zh/model-studio/qwen-asr-api-reference)
+and [MiMo](https://platform.xiaomimimo.com/docs/en-US/news/previous-news/v2.5-tts-release)
+paths send short WAV recordings as data URIs. Qwen accepts context, language
+and number normalization. MiMo offers automatic, Chinese and English modes.
+Tests use synthetic audio and local servers. They do not establish service
+availability, microphone quality, realtime streaming or long-file support.
+
+The encrypted v4 record reads v1 through v3, preserves existing reading
+profiles and keeps a separate draft and saved connection for each input
+provider. The active system input of earlier versions may have retained
+OpenAI fields. Only that provider may recover those fields when switching.
+
 ## Voice selection and preview, 2026-12-17
 
 Eta 4.0.1 separates speech input and output and offers per-provider voice

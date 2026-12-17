@@ -31,9 +31,16 @@ internal class OpenAiVoiceClient(client: OkHttpClient = SharedHttpClient.instanc
 
     suspend fun transcribe(credentials: VoiceCredentials, wav: ByteArray): String {
         val config = credentials.config.normalized()
+        if (config.inputChatProtocol) {
+            val token = credentials.token()
+            val body = parse { config.recognitionBody(wav).jsonBody() }
+            val response = exchange(config.baseUrl + "/chat/completions", token, body, 1024 * 1024)
+            return parse { recognitionText(JSONObject(response.bytes.toString(Charsets.UTF_8))) }
+        }
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("file", "audio.wav", wav.toRequestBody("audio/wav".toMediaType()))
             .addFormDataPart("model", config.asrModel).addFormDataPart("response_format", "json")
+            .apply { if (config.recognitionContext.isNotEmpty()) addFormDataPart("prompt", config.recognitionContext) }
             .apply { if (config.asrLanguage.isNotEmpty()) addFormDataPart("language", config.asrLanguage) }.build()
         val response = exchange(config.baseUrl + "/audio/transcriptions", credentials.token(), body, 1024 * 1024)
         val text = response.bytes.toString(Charsets.UTF_8)

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dictation_system">系统听写</string>
+    <string name="dictation_qwen">千问 Flash</string>
+    <string name="dictation_mimo">小米 MiMo</string>
+    <string name="dictation_model">识别模型</string>
+    <string name="dictation_language">识别语言</string>
+    <string name="dictation_auto">自动</string>
+    <string name="dictation_zh">中文</string>
+    <string name="dictation_en">英文</string>
+    <string name="dictation_context">术语和背景（可选）</string>
+    <string name="dictation_numbers">转换为数字</string>
+    <string name="dictation_numbers_hint">把口述的数字、日期和金额转换成常用写法</string>
+    <string name="dictation_trial">试说</string>
+    <string name="dictation_trial_title">测试听写</string>
+    <string name="dictation_trial_info">试说结果只显示在这里，不会发到聊天。</string>
+    <string name="dictation_online">录音将发送到当前填写的识别服务，最长 60 秒。</string>
+    <string name="dictation_trial_clear">清除结果</string>
+    <string name="dictation_trial_cancel">取消识别</string>
+    <string name="dictation_trial_again">再试一次</string>
+    <string name="dictation_result">识别结果</string>
+    <string name="dictation_begin">开始录音</string>
+    <string name="dictation_finish">结束录音</string>
+    <string name="dictation_incomplete">识别结果不完整，请缩短录音后重试。</string>
+</resources>

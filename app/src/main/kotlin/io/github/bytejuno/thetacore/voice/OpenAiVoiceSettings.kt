@@ -17,7 +17,6 @@ import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsLink
 import io.github.bytejuno.thetacore.settings.SettingsHintText
-import io.github.bytejuno.thetacore.settings.SettingsRadioRow
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.settings.SettingsSwitchRow
 import io.github.bytejuno.thetacore.ui.theme.ThetaBottomSheet
@@ -75,7 +74,7 @@ internal fun OpenAiVoiceSettingsContent(state: VoiceConfigState, onOpen: () -> U
     editing?.let { service ->
         // Keep the original revision while editing so changes from another window cannot be lost.
         val initial = remember(service) { state[service] }
-        val profiles = remember(service) { state.readingProfiles }
+        val profiles = remember(service) { if (service == VoiceService.INPUT) state.inputProfiles else state.readingProfiles }
         VoiceServiceSheet(service, initial, profiles, sample ?: strings.get(R.string.system_settings_voice_sample),
             rate, canPreview, close = { editing = null }) { config, replacement ->
             save(service, initial.revision, config, replacement)
@@ -103,6 +102,7 @@ private fun VoiceServiceSheet(service: VoiceService, initial: VoiceServiceState,
     val context = LocalContext.current.applicationContext
     val store = remember(context) { OpenAiVoiceConfigStore.forContext(context) }
     var picking by remember { mutableStateOf(false) }
+    var testing by remember { mutableStateOf(false) }
     val replacement = draft.replacement()
     val preview = remember(context, config, replacement, initial, canPreview, sample, rate) {
         VoicePreview(context, store, initial.revision, config, replacement, sample, rate, canPreview)
@@ -115,12 +115,23 @@ private fun VoiceServiceSheet(service: VoiceService, initial: VoiceServiceState,
     fun back() {
         if (saving) return
         preview.reader.close()
-        if (picking) picking = false else close()
+        when {
+            testing -> testing = false
+            picking -> picking = false
+            else -> close()
+        }
     }
     ThetaBottomSheet(onDismissRequest = ::back, skipPartiallyExpanded = true) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()
             .padding(horizontal = if (tokens.hyper) 0.dp else tokens.pageInset),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (testing) {
+                DictationTrial(config, ::back) {
+                    if (engine == VoiceEngineMode.SYSTEM) SystemDictation(context)
+                    else OpenAiDictationBackend({ store.preview(config, replacement, initial.revision, VoiceService.INPUT) })
+                }
+                return@Column
+            }
             if (picking) {
                 VoiceDirectory(config, preview, ::back) { id ->
                     back()
@@ -131,7 +142,11 @@ private fun VoiceServiceSheet(service: VoiceService, initial: VoiceServiceState,
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.get(service.title), Modifier.weight(1f).padding(start = tokens.pageInset),
                     style = MaterialTheme.typography.titleLarge)
-                if (service == VoiceService.READING && remote) {
+                if (service == VoiceService.INPUT) {
+                    ThetaSecondaryButton(enabled = !saving, onClick = { testing = true }) {
+                        Text(strings.get(R.string.dictation_trial))
+                    }
+                } else if (remote) {
                     val playing = preview.reader.current != null
                     ThetaSecondaryButton(enabled = canPreview && !saving, onClick = { preview.toggle(config.ttsVoice) }) {
                         Icon(painterResource(if (playing) R.drawable.ic_chat_stop else R.drawable.ic_chat_speaker),
@@ -154,7 +169,8 @@ private fun VoiceServiceSheet(service: VoiceService, initial: VoiceServiceState,
                         ReadingFields(config, !saving, { preview.reader.close(); picking = true }) { config = it }
                         if (!canPreview) SettingsHintText(strings.get(R.string.speech_preview_off))
                     }
-                    SettingsSectionTitle(strings.get(if (service == VoiceService.INPUT || engine == VoiceEngineMode.OPENAI_COMPATIBLE)
+                    if (service == VoiceService.INPUT) RecognitionFields(config, !saving) { config = it }
+                    SettingsSectionTitle(strings.get(if (engine == VoiceEngineMode.OPENAI_COMPATIBLE)
                         R.string.batch_d_voice_connection else R.string.speech_connection))
                     SettingsCard {
                         SettingsSwitchRow(title = strings.get(R.string.voice_no_auth),
@@ -178,10 +194,6 @@ private fun VoiceServiceSheet(service: VoiceService, initial: VoiceServiceState,
                                     key = ""
                                     clearKey = true
                                 }) { Text(strings.get(R.string.voice_clear_key)) }
-                            }
-                            if (service == VoiceService.INPUT) {
-                                VoiceConfigField(config.asrModel, R.string.voice_asr_model, !saving) { config = config.copy(asrModel = it) }
-                                VoiceConfigField(config.asrLanguage, R.string.voice_asr_language, !saving) { config = config.copy(asrLanguage = it) }
                             }
                         }
                     }
@@ -211,30 +223,24 @@ private fun VoiceServiceSheet(service: VoiceService, initial: VoiceServiceState,
 @Composable
 private fun EngineChoices(service: VoiceService, selected: VoiceEngineMode, enabled: Boolean, change: (VoiceEngineMode) -> Unit) {
     val strings = uiStrings()
-    if (service == VoiceService.READING) {
-        Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            VoiceEngineMode.entries.chunked(2).forEach { engines ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    engines.forEach { engine ->
-                        val label = when (engine) {
-                            VoiceEngineMode.SYSTEM -> R.string.speech_system
-                            VoiceEngineMode.OPENAI_COMPATIBLE -> R.string.speech_openai
-                            VoiceEngineMode.MINIMAX -> R.string.speech_minimax
-                            VoiceEngineMode.GEMINI -> R.string.speech_gemini
-                        }
-                        ThetaFilterChip(selected == engine, { change(engine) }, strings.get(label),
-                            modifier = Modifier.weight(1f), enabled = enabled)
+    Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        service.modes.chunked(2).forEach { engines ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                engines.forEach { engine ->
+                    val label = when (engine) {
+                        VoiceEngineMode.SYSTEM -> if (service == VoiceService.INPUT) R.string.dictation_system else R.string.speech_system
+                        VoiceEngineMode.OPENAI_COMPATIBLE -> R.string.speech_openai
+                        VoiceEngineMode.MINIMAX -> R.string.speech_minimax
+                        VoiceEngineMode.GEMINI -> R.string.speech_gemini
+                        VoiceEngineMode.QWEN_FLASH -> R.string.dictation_qwen
+                        VoiceEngineMode.MIMO -> R.string.dictation_mimo
                     }
+                    ThetaFilterChip(selected == engine, { change(engine) }, strings.get(label),
+                        modifier = Modifier.weight(1f), enabled = enabled)
                 }
             }
         }
-        return
     }
-    SettingsRadioRow(label = strings.get(R.string.voice_engine_system), selected = selected == VoiceEngineMode.SYSTEM, enabled = enabled,
-        onClick = { if (enabled) change(VoiceEngineMode.SYSTEM) })
-    SettingsCardDivider()
-    SettingsRadioRow(label = strings.get(R.string.voice_engine_openai), selected = selected == VoiceEngineMode.OPENAI_COMPATIBLE, enabled = enabled,
-        onClick = { if (enabled) change(VoiceEngineMode.OPENAI_COMPATIBLE) })
 }
 
 @Composable
@@ -265,7 +271,7 @@ private fun ReadingFields(config: OpenAiVoiceConfig, enabled: Boolean, pick: () 
 }
 
 @Composable
-private fun VoiceConfigField(value: String, label: Int, enabled: Boolean, change: (String) -> Unit) {
+internal fun VoiceConfigField(value: String, label: Int, enabled: Boolean, change: (String) -> Unit) {
     val strings = uiStrings()
     ThetaTextField(value = value, onValueChange = change, enabled = enabled, singleLine = true,
         label = { Text(strings.get(label)) }, modifier = Modifier.fillMaxWidth())

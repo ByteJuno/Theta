@@ -14,8 +14,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 
-internal enum class VoiceEngineMode { SYSTEM, OPENAI_COMPATIBLE, MINIMAX, GEMINI }
-internal enum class VoiceService { INPUT, READING }
+internal enum class VoiceEngineMode { SYSTEM, OPENAI_COMPATIBLE, MINIMAX, GEMINI, QWEN_FLASH, MIMO }
+internal enum class VoiceService(val modes: List<VoiceEngineMode>) {
+    INPUT(listOf(VoiceEngineMode.SYSTEM, VoiceEngineMode.OPENAI_COMPATIBLE, VoiceEngineMode.QWEN_FLASH, VoiceEngineMode.MIMO)),
+    READING(listOf(VoiceEngineMode.SYSTEM, VoiceEngineMode.OPENAI_COMPATIBLE, VoiceEngineMode.MINIMAX, VoiceEngineMode.GEMINI)),
+}
 
 internal data class OpenAiVoiceConfig(
     val asrEngine: VoiceEngineMode = VoiceEngineMode.SYSTEM,
@@ -27,6 +30,8 @@ internal data class OpenAiVoiceConfig(
     val ttsVoice: String = "alloy",
     val noAuth: Boolean = false,
     val style: String = "",
+    val recognitionContext: String = "",
+    val normalizeNumbers: Boolean = false,
 ) {
     fun engine(service: VoiceService): VoiceEngineMode = if (service == VoiceService.INPUT) asrEngine else ttsEngine
 
@@ -34,7 +39,9 @@ internal data class OpenAiVoiceConfig(
         if (service == VoiceService.INPUT) copy(asrEngine = mode) else copy(ttsEngine = mode)
 
     fun normalized(): OpenAiVoiceConfig {
-        if (asrEngine !in listOf(VoiceEngineMode.SYSTEM, VoiceEngineMode.OPENAI_COMPATIBLE) ||
+        if (asrEngine !in VoiceService.INPUT.modes || ttsEngine !in VoiceService.READING.modes ||
+            recognitionContext.length > 1000 || recognitionContext.any { it.isISOControl() && it != '\n' } ||
+            (asrEngine == VoiceEngineMode.MIMO && asrLanguage.trim() !in listOf("", "zh", "en")) ||
             style.length > 500 || style.any { it.isISOControl() && it != '\n' } ||
             (ttsEngine == VoiceEngineMode.GEMINI && !ttsModel.trim().matches(Regex("[A-Za-z0-9._-]{1,160}"))))
             throw VoiceFailure(R.string.voice_invalid_config)
@@ -48,7 +55,8 @@ internal data class OpenAiVoiceConfig(
             throw VoiceFailure(R.string.voice_invalid_config)
         }
         return copy(baseUrl = url.toString().trimEnd('/'), asrModel = asrModel.trim(),
-            asrLanguage = asrLanguage.trim(), ttsModel = ttsModel.trim(), ttsVoice = ttsVoice.trim(), style = style.trim())
+            asrLanguage = asrLanguage.trim(), ttsModel = ttsModel.trim(), ttsVoice = ttsVoice.trim(), style = style.trim(),
+            recognitionContext = recognitionContext.trim())
     }
 }
 
@@ -75,6 +83,7 @@ internal data class VoiceConfigState(
     val loaded: Boolean = false,
     val error: Int? = null,
     val readingProfiles: Map<VoiceEngineMode, VoiceServiceState> = emptyMap(),
+    val inputProfiles: Map<VoiceEngineMode, VoiceServiceState> = emptyMap(),
 ) {
     operator fun get(service: VoiceService): VoiceServiceState = if (service == VoiceService.INPUT) input else reading
 }
@@ -89,16 +98,31 @@ internal class OpenAiVoiceConfigStore(private val directory: File, private val c
         fun publicState(revision: Long) = VoiceServiceState(config, key.isNotEmpty(), revision)
     }
     private class Services(val input: Profile = Profile(), val reading: Profile = Profile(),
-        val profiles: Map<VoiceEngineMode, Profile> = emptyMap()) {
+        val profiles: Map<VoiceEngineMode, Profile> = emptyMap(),
+        val inputs: Map<VoiceEngineMode, Profile> = emptyMap()) {
         operator fun get(service: VoiceService): Profile = if (service == VoiceService.INPUT) input else reading
-        fun lookup(engine: VoiceEngineMode): Profile {
-            if (engine == reading.config.ttsEngine) return reading
-            return profiles[engine] ?: Profile(defaultReadingConfig(engine))
+        fun lookup(service: VoiceService, engine: VoiceEngineMode): Profile {
+            val active = get(service)
+            if (active.config.engine(service) == engine) return active
+            if (service == VoiceService.INPUT && engine == VoiceEngineMode.OPENAI_COMPATIBLE &&
+                input.config.asrEngine == VoiceEngineMode.SYSTEM && engine !in inputs) return input
+            return (if (service == VoiceService.INPUT) inputs else profiles)[engine] ?: Profile()
         }
         fun set(service: VoiceService, profile: Profile): Services {
-            if (service == VoiceService.INPUT) return Services(profile, reading, profiles)
+            if (service == VoiceService.INPUT) {
+                val old = input.config.asrEngine
+                val archived = when {
+                    old == VoiceEngineMode.SYSTEM && profile.config.asrEngine == old -> inputs
+                    old != VoiceEngineMode.SYSTEM -> inputs + (old to input)
+                    VoiceEngineMode.OPENAI_COMPATIBLE in inputs ||
+                        (input.key.isEmpty() && input.config == OpenAiVoiceConfig()) -> inputs
+                    else -> inputs + (VoiceEngineMode.OPENAI_COMPATIBLE to
+                        Profile(input.config.copy(asrEngine = VoiceEngineMode.OPENAI_COMPATIBLE), input.key))
+                }
+                return Services(profile, reading, profiles, archived - profile.config.asrEngine)
+            }
             val archived = profiles + (reading.config.ttsEngine to reading)
-            return Services(input, profile, archived - profile.config.ttsEngine - VoiceEngineMode.SYSTEM)
+            return Services(input, profile, archived - profile.config.ttsEngine - VoiceEngineMode.SYSTEM, inputs)
         }
     }
 
@@ -125,7 +149,9 @@ internal class OpenAiVoiceConfigStore(private val directory: File, private val c
         val updated = services.set(service, resolve(services, service, value, replacementKey))
         val profiles = JSONObject()
         updated.profiles.forEach { (engine, profile) -> profiles.put(engine.name, encode(profile, VoiceService.READING)) }
-        val plain = JSONObject().put("version", 3).put("input", encode(updated.input, VoiceService.INPUT))
+        val inputs = JSONObject()
+        updated.inputs.forEach { (engine, profile) -> inputs.put(engine.name, encode(profile, VoiceService.INPUT)) }
+        val plain = JSONObject().put("version", 4).put("inputProfiles", inputs).put("input", encode(updated.input, VoiceService.INPUT))
             .put("reading", encode(updated.reading, VoiceService.READING)).put("profiles", profiles)
             .toString().toByteArray(Charsets.UTF_8)
         try {
@@ -145,16 +171,17 @@ internal class OpenAiVoiceConfigStore(private val directory: File, private val c
     }
 
     /** Preview and catalog requests use the same endpoint and revision checks without writing the draft. */
-    @Synchronized fun preview(value: OpenAiVoiceConfig, replacementKey: String?, revision: Long): VoiceCredentials {
-        checkRevision(VoiceService.READING, revision)
-        val profile = resolve(read(), VoiceService.READING, value, replacementKey)
+    @Synchronized fun preview(value: OpenAiVoiceConfig, replacementKey: String?, revision: Long,
+        service: VoiceService = VoiceService.READING): VoiceCredentials {
+        checkRevision(service, revision)
+        val profile = resolve(read(), service, value, replacementKey)
         return VoiceCredentials(profile.config, profile.key)
     }
 
     private fun resolve(services: Services, service: VoiceService, value: OpenAiVoiceConfig, replacementKey: String?): Profile {
         if (service == VoiceService.READING && value.ttsEngine == VoiceEngineMode.SYSTEM) return Profile()
         val config = value.scopedTo(service).normalized()
-        val old = if (service == VoiceService.INPUT) services.input else services.lookup(config.ttsEngine)
+        val old = services.lookup(service, config.engine(service))
         if (replacementKey == null && old.key.isNotEmpty() && !config.noAuth && old.config.baseUrl != config.baseUrl)
             throw VoiceFailure(R.string.voice_endpoint_key_changed)
         val key = if (config.noAuth) "" else replacementKey ?: old.key
@@ -170,7 +197,8 @@ internal class OpenAiVoiceConfigStore(private val directory: File, private val c
     private fun publish(services: Services, inputRevision: Long, readingRevision: Long) {
         mutableState.value = VoiceConfigState(services.input.publicState(inputRevision),
             services.reading.publicState(readingRevision), loaded = true,
-            readingProfiles = services.profiles.mapValues { it.value.publicState(readingRevision) })
+            readingProfiles = services.profiles.mapValues { it.value.publicState(readingRevision) },
+            inputProfiles = services.inputs.mapValues { it.value.publicState(inputRevision) })
     }
 
     private fun read(): Services {
@@ -185,22 +213,27 @@ internal class OpenAiVoiceConfigStore(private val directory: File, private val c
                         decode(json, VoiceService.READING, legacy = true))
                     2 -> legacyServices(decode(json.getJSONObject("input"), VoiceService.INPUT),
                         decode(json.getJSONObject("reading"), VoiceService.READING))
-                    3 -> {
+                    3, 4 -> {
+                        val input = decode(json.getJSONObject("input"), VoiceService.INPUT)
                         val active = decode(json.getJSONObject("reading"), VoiceService.READING)
-                        val profiles = json.getJSONObject("profiles")
-                        val archived = profiles.keys().asSequence().associate { name ->
-                            val item = decode(profiles.getJSONObject(name), VoiceService.READING)
-                            val mode = item.config.ttsEngine
-                            require(mode.name == name && mode != active.config.ttsEngine && mode != VoiceEngineMode.SYSTEM)
-                            mode to item
-                        }
-                        Services(decode(json.getJSONObject("input"), VoiceService.INPUT), active, archived)
+                        val archived = decodeProfiles(json.getJSONObject("profiles"), VoiceService.READING, active)
+                        val inputs = if (json.getInt("version") == 3) emptyMap() else
+                            decodeProfiles(json.getJSONObject("inputProfiles"), VoiceService.INPUT, input)
+                        Services(input, active, archived, inputs)
                     }
                     else -> throw IOException()
                 }
             } finally { plain.fill(0) }
         } catch (_: Exception) { throw VoiceFailure(R.string.voice_config_failed) }
     }
+
+    private fun decodeProfiles(json: JSONObject, service: VoiceService, active: Profile): Map<VoiceEngineMode, Profile> =
+        json.keys().asSequence().associate { name ->
+            val item = decode(json.getJSONObject(name), service)
+            val mode = item.config.engine(service)
+            require(mode.name == name && mode != active.config.engine(service) && mode != VoiceEngineMode.SYSTEM)
+            mode to item
+        }
 
     private fun legacyServices(input: Profile, reading: Profile): Services {
         // Old versions retained the OpenAI fields even while Android speech was selected.
@@ -214,6 +247,7 @@ internal class OpenAiVoiceConfigStore(private val directory: File, private val c
         JSONObject().put("engine", engine(service).name).put("baseUrl", baseUrl)
             .put("noAuth", noAuth).put("apiKey", profile.key).apply {
                 if (service == VoiceService.INPUT) put("asrModel", asrModel).put("asrLanguage", asrLanguage)
+                    .put("recognitionContext", recognitionContext).put("normalizeNumbers", normalizeNumbers)
                 else put("ttsModel", ttsModel).put("ttsVoice", ttsVoice).put("style", style)
             }
     }
@@ -223,7 +257,8 @@ internal class OpenAiVoiceConfigStore(private val directory: File, private val c
         val connection = OpenAiVoiceConfig(baseUrl = json.getString("baseUrl"), noAuth = json.getBoolean("noAuth"))
             .withEngine(service, VoiceEngineMode.valueOf(json.getString(engineKey)))
         val config = (if (service == VoiceService.INPUT) connection.copy(asrModel = json.getString("asrModel"),
-            asrLanguage = json.getString("asrLanguage")) else connection.copy(ttsModel = json.getString("ttsModel"),
+            asrLanguage = json.getString("asrLanguage"), recognitionContext = json.optString("recognitionContext", ""),
+            normalizeNumbers = json.optBoolean("normalizeNumbers", false)) else connection.copy(ttsModel = json.getString("ttsModel"),
             ttsVoice = json.getString("ttsVoice"), style = json.optString("style", ""))).normalized()
         return Profile(config, if (config.noAuth) "" else json.getString("apiKey"))
     }
@@ -232,7 +267,7 @@ internal class OpenAiVoiceConfigStore(private val directory: File, private val c
         val defaults = OpenAiVoiceConfig()
         return if (service == VoiceService.INPUT) copy(ttsEngine = defaults.ttsEngine,
             ttsModel = defaults.ttsModel, ttsVoice = defaults.ttsVoice, style = "") else copy(asrEngine = defaults.asrEngine,
-            asrModel = defaults.asrModel, asrLanguage = defaults.asrLanguage)
+            asrModel = defaults.asrModel, asrLanguage = defaults.asrLanguage, recognitionContext = "", normalizeNumbers = false)
     }
 
     companion object {

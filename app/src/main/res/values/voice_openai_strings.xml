@@ -5,7 +5,6 @@
     <string name="voice_asr_engine">Voice input (ASR)</string>
     <string name="voice_tts_engine">Read aloud (TTS)</string>
     <string name="voice_engine_system">System voice engine</string>
-    <string name="voice_engine_openai">OpenAI compatible API</string>
     <string name="voice_base_url">Base URL</string>
     <string name="voice_api_key">Voice API key</string>
     <string name="voice_key_retained">A key is saved. Leave blank to keep it.</string>

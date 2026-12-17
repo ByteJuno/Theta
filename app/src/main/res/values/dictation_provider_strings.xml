@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dictation_system">System</string>
+    <string name="dictation_qwen">Qwen Flash</string>
+    <string name="dictation_mimo">MiMo</string>
+    <string name="dictation_model">Recognition model</string>
+    <string name="dictation_language">Language</string>
+    <string name="dictation_auto">Auto</string>
+    <string name="dictation_zh">Chinese</string>
+    <string name="dictation_en">English</string>
+    <string name="dictation_context">Terms and context (optional)</string>
+    <string name="dictation_numbers">Format numbers</string>
+    <string name="dictation_numbers_hint">Use standard notation for numbers, dates and amounts</string>
+    <string name="dictation_trial">Test input</string>
+    <string name="dictation_trial_title">Test dictation</string>
+    <string name="dictation_trial_info">Test results appear here and stay out of chat.</string>
+    <string name="dictation_online">Up to 60 seconds of audio will be sent to the service entered here.</string>
+    <string name="dictation_trial_clear">Clear result</string>
+    <string name="dictation_trial_cancel">Cancel recognition</string>
+    <string name="dictation_trial_again">Try again</string>
+    <string name="dictation_result">Transcript</string>
+    <string name="dictation_begin">Start recording</string>
+    <string name="dictation_finish">Finish recording</string>
+    <string name="dictation_incomplete">Incomplete result. Try a shorter recording.</string>
+</resources>

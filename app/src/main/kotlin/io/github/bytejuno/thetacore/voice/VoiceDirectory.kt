@@ -38,12 +38,18 @@ internal class VoiceDrafts(private val service: VoiceService, initial: VoiceServ
     private val profiles: Map<VoiceEngineMode, VoiceServiceState>) {
     var current by mutableStateOf(VoiceDraft(initial))
         private set
-    private val drafts = mutableMapOf(initial.config.engine(service) to current)
+    private val drafts = mutableMapOf(initial.config.engine(service) to current).apply {
+        if (service == VoiceService.INPUT && initial.config.asrEngine == VoiceEngineMode.SYSTEM &&
+            VoiceEngineMode.OPENAI_COMPATIBLE !in profiles) {
+            val openAI = VoiceEngineMode.OPENAI_COMPATIBLE
+            put(openAI, VoiceDraft(initial.copy(config = initial.config.copy(asrEngine = openAI))))
+        }
+    }
     fun select(engine: VoiceEngineMode) {
-        if (service == VoiceService.INPUT) {
-            current.config.value = current.config.value.withEngine(service, engine)
-        } else {
-            current = drafts.getOrPut(engine) { VoiceDraft(profiles[engine] ?: VoiceServiceState(defaultReadingConfig(engine))) }
+        require(engine in service.modes)
+        current = drafts.getOrPut(engine) {
+            val defaults = if (service == VoiceService.INPUT) defaultInputConfig(engine) else defaultReadingConfig(engine)
+            VoiceDraft(profiles[engine] ?: VoiceServiceState(defaults))
         }
     }
 }
