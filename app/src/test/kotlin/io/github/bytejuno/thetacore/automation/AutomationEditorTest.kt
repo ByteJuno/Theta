@@ -44,11 +44,14 @@ class AutomationEditorTest {
             rule.onNodeWithText(activity.getString(R.string.automation_invalid)).assertExists()
             rule.onNodeWithTag(AutomationUiKeys.NAME).performScrollTo().performTextInput("Daily report")
             rule.onNodeWithTag(AutomationUiKeys.PROMPT).performScrollTo().performTextInput("Read headlines")
+            rule.onNodeWithText(activity.getString(R.string.task_alarm_option)).performScrollTo().performClick()
+            rule.onNodeWithText(activity.getString(R.string.task_alarm_title)).performScrollTo().assertIsDisplayed()
             rule.onNodeWithTag(AutomationUiKeys.SAVE).performScrollTo().assertIsDisplayed().performClick()
             rule.runOnIdle {
                 assertEquals("Daily report", saved!!.name)
                 assertEquals(ref, saved!!.model)
                 assertEquals(ScheduleKind.DAILY, saved!!.schedule.kind)
+                assertTrue(saved!!.schedule.exactWakeup)
             }
         } finally { controller.pause().stop().destroy() }
     }

@@ -70,14 +70,14 @@ internal object TaskBookSerializer : Serializer<TaskBook> {
                         intervalMinutes = optional("interval")?.toInt() ?: 60, cron = optional("cron") ?: WEEKDAY_CRON,
                         quiet = optional("quietStart")?.let {
                             QuietHours(java.time.LocalTime.parse(it), java.time.LocalTime.parse(text("quietEnd")))
-                        }, catchUpMinutes = optional("catchUp")?.toInt()),
+                        }, catchUpMinutes = optional("catchUp")?.toInt(), exactWakeup = o["exactWakeup"] == JsonPrimitive(true)),
                     ModelRef(text("provider"), text("model")), optional("persona"),
                     o.getValue("enabled").jsonPrimitive.boolean, optional("nextAt")?.toLong(), optional("lastAt")?.toLong(),
                     ScheduledStatus.valueOf(text("status")), text("summary"), optional("session"), optional("active"), optional("lastToken"), optional("trial"),
                     runs = (o["runs"] as? JsonArray).orEmpty().take(TASK_RUN_LIMIT).mapNotNull(::decodeRun),
                     delivery = if (o["importantChanges"] == JsonPrimitive(true)) TaskDelivery.IMPORTANT
                         else optional("delivery")?.let(TaskDelivery::valueOf) ?: TaskDelivery.ALWAYS,
-                    notebook = notebook)
+                    notebook = notebook, activeDispatch = decodeDispatch(o).takeIf { optional("active") != null })
                 if (review) task.copy(enabled = false, nextAt = null, activeToken = null, pendingTrial = null,
                     notebookNeedsReview = true) else task
             }
@@ -85,6 +85,20 @@ internal object TaskBookSerializer : Serializer<TaskBook> {
             return TaskBook(tasks, root["recovered"]?.jsonPrimitive?.boolean ?: false)
         } catch (error: Exception) { throw CorruptionException("Invalid scheduled tasks", error) }
     }
+    // Timing is optional. Unknown or damaged diagnostics must never reset a schedule or discard its result.
+    private fun decodeDispatch(row: JsonObject): TaskDispatch? {
+        val planned = (row["plannedAt"] as? JsonPrimitive)?.longOrNull ?: return null
+        val alarm = (row["viaAlarm"] as? JsonPrimitive)?.booleanOrNull ?: return null
+        return TaskDispatch(planned, alarm)
+    }
+
+    private fun JsonObjectBuilder.putDispatch(dispatch: TaskDispatch?) {
+        if (dispatch != null) {
+            put("plannedAt", dispatch.plannedAt)
+            put("viaAlarm", dispatch.viaAlarm)
+        }
+    }
+
     // Optional history must never make the scheduler lose its authoritative task definitions.
     private fun decodeRun(element: JsonElement): TaskRun? = try {
         val row = element.jsonObject
@@ -92,7 +106,8 @@ internal object TaskBookSerializer : Serializer<TaskBook> {
         TaskRun(row.getValue("start").jsonPrimitive.long, value("end")?.toLong(), value("trial")?.toBooleanStrict(),
             ScheduledStatus.valueOf(row.getValue("status").jsonPrimitive.content), value("session"),
             value("model"), value("zone"), value("preview").orEmpty(),
-            value("changed")?.toBooleanStrictOrNull()?.let { TaskReport(it, value("report").orEmpty()) })
+            value("changed")?.toBooleanStrictOrNull()?.let { TaskReport(it, value("report").orEmpty()) },
+            decodeDispatch(row).takeIf { row["trial"] == JsonPrimitive(false) })
     } catch (_: Exception) { null }
 
     // Trim the oldest rows evenly under the original file limit. Keep the same data in memory and on disk.
@@ -135,10 +150,12 @@ internal object TaskBookSerializer : Serializer<TaskBook> {
                 if (task.schedule.cron != WEEKDAY_CRON) put("cron", task.schedule.cron)
                 task.schedule.quiet?.let { put("quietStart", it.start.toString()); put("quietEnd", it.end.toString()) }
                 task.schedule.catchUpMinutes?.let { put("catchUp", it) }
+                if (task.schedule.exactWakeup) put("exactWakeup", true)
                 put("provider", task.model.providerId); put("model", task.model.modelId); put("persona", task.personaId)
                 put("enabled", task.enabled); put("nextAt", task.nextAt); put("lastAt", task.lastAt)
                 put("status", task.status.name); put("summary", task.summary); put("session", task.sessionId)
                 put("active", task.activeToken); put("lastToken", task.lastToken)
+                putDispatch(task.activeDispatch)
                 put("trial", task.pendingTrial)
                 // Older clients can still decode the task using their summary comparison mode.
                 if (task.delivery == TaskDelivery.IMPORTANT) {
@@ -159,6 +176,7 @@ internal object TaskBookSerializer : Serializer<TaskBook> {
                         put("start", run.startedAt); put("end", run.finishedAt); put("trial", run.trial)
                         put("status", run.status.name); put("session", run.sessionId); put("model", run.modelId)
                         put("zone", run.zone); put("preview", run.preview)
+                        putDispatch(run.dispatch)
                         run.report?.let { put("changed", it.changed); put("report", it.summary) }
                     } }
                 }

@@ -19,6 +19,7 @@ internal data class TaskSchedule(
     val cron: String = WEEKDAY_CRON,
     val quiet: QuietHours? = null,
     val catchUpMinutes: Int? = null,
+    val exactWakeup: Boolean = false,
 ) {
     private val calendar = if (kind == ScheduleKind.CRON) CronSchedule(cron, quiet) else null
     init {
@@ -76,6 +77,7 @@ internal data class ScheduledTask(
     val delivery: TaskDelivery = TaskDelivery.ALWAYS,
     val notebook: TaskNotebook = TaskNotebook(),
     val notebookNeedsReview: Boolean = false,
+    val activeDispatch: TaskDispatch? = null,
 ) {
     init {
         UUID.fromString(id); UUID.fromString(revision)

@@ -3,6 +3,10 @@ package io.github.bytejuno.thetacore.automation
 import io.github.bytejuno.thetacore.provider.ModelRef
 import java.nio.file.Files
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -35,6 +39,8 @@ class ScheduledTasksTest {
         assertEquals("2026-11-02T06:30:00Z", next(TaskSchedule(ScheduleKind.DAILY, "America/New_York", "01:30"), "2026-11-01T05:30:00Z"))
     }
     private class Scheduler : TaskScheduler {
+        val expedited = mutableListOf<String>()
+        override suspend fun expedite(task: ScheduledTask, token: String) { expedited += token }
         val queued = mutableListOf<Pair<ScheduledTask, String>>()
         val cancelled = mutableListOf<String>()
         override suspend fun enqueue(task: ScheduledTask, token: String, at: Long, trial: Boolean) { queued += task to token }
@@ -42,6 +48,60 @@ class ScheduledTasksTest {
     }
     private fun task() = ScheduledTask(name = "Daily", prompt = "Read headlines", model = ModelRef("provider", "model"),
         schedule = TaskSchedule(ScheduleKind.DAILY, "UTC", "09:00"))
+
+    @Test fun exactWakeIsOptionalAndCompetesForTheSameDurableClaim() = runBlocking {
+        val scheduler = Scheduler()
+        var now = Instant.parse("2026-12-16T08:00:00Z").toEpochMilli()
+        val store = ScheduledTaskStore(Files.createTempDirectory("exact-alarms").toFile())
+        val tasks = ScheduledTasks(store, scheduler) { now }
+        val daily = task()
+        tasks.save(daily)
+        tasks.refreshAlarms()
+        assertEquals(1, scheduler.queued.size)
+        val old = scheduler.queued.single().second
+        tasks.save(daily.copy(schedule = daily.schedule.copy(exactWakeup = true)))
+        val first = store.read().tasks.single()
+        val token = scheduler.queued.last().second
+        val encoded = java.io.ByteArrayOutputStream()
+        TaskBookSerializer.writeTo(store.read(), encoded)
+        assertEquals(first, TaskBookSerializer.readFrom(encoded.toByteArray().inputStream()).tasks.single())
+        tasks.refreshAlarms()
+        assertEquals(3, scheduler.queued.size)
+        tasks.wake(first.id, token)
+        assertEquals(4, scheduler.queued.size)
+        assertTrue(scheduler.expedited.isEmpty())
+        now = first.nextAt!!
+        tasks.wake(first.id, old)
+        assertTrue(scheduler.expedited.isEmpty())
+        tasks.wake(first.id, token)
+        assertEquals(listOf(token), scheduler.expedited)
+        val start = CompletableDeferred<Unit>()
+        val attempts = listOf(scheduler.queued.last().second, scheduler.expedited.single()).mapIndexed { index, delivered ->
+            async(Dispatchers.Default) {
+                start.await()
+                tasks.claim(first.id, first.revision, delivered, false, viaAlarm = index == 1)
+            }
+        }
+        start.complete(Unit)
+        val claims = attempts.awaitAll()
+        assertEquals(1, claims.count { it is TaskClaim.Accepted })
+        assertEquals(1, claims.count { it == TaskClaim.Ignored })
+        tasks.wake(first.id, token)
+        assertEquals(1, scheduler.expedited.size)
+        tasks.finish(first.id, token, ScheduledOutcome(ScheduledStatus.COMPLETE))
+        assertEquals(TaskClaim.Ignored, tasks.claim(first.id, first.revision, token, false))
+        assertNull(tasks.finish(first.id, token, ScheduledOutcome(ScheduledStatus.FAILED)))
+        val next = store.read().tasks.single()
+        assertEquals(ScheduledStatus.COMPLETE, next.status)
+        assertEquals(TaskDispatch(now, claims.last() is TaskClaim.Accepted), next.runs.single().dispatch)
+        assertNull(next.activeDispatch)
+        assertTrue(next.nextAt!! > now)
+        val newToken = scheduler.queued.last().second
+        tasks.enable(first.id, false)
+        now = next.nextAt!!
+        tasks.wake(first.id, newToken)
+        assertEquals(1, scheduler.expedited.size)
+    }
 
     @Test fun notebookRetainsTheMostRecentScheduledSuccessAcrossTrialsFailuresAndEdits() = runBlocking {
         val scheduler = Scheduler()
@@ -181,8 +241,9 @@ class ScheduledTasksTest {
         val saved = store.read().tasks.single()
         assertEquals(saved, ScheduledTaskStore(dir).read().tasks.single())
         val token = scheduler.queued.last().second
-        assertEquals(TaskClaim.Ignored, runtime.claim(saved.id, saved.revision, token, false))
+        assertEquals(TaskClaim.Retry, runtime.claim(saved.id, saved.revision, token, false))
         now = saved.nextAt!!
+        assertEquals(TaskClaim.Ignored, runtime.claim(saved.id, saved.revision, token, false, viaAlarm = true))
         assertTrue(runtime.claim(saved.id, saved.revision, token, false) is TaskClaim.Accepted)
         assertEquals(TaskClaim.Ignored, runtime.claim(saved.id, saved.revision, token, false))
         runtime.finish(saved.id, token, ScheduledOutcome(ScheduledStatus.COMPLETE, "Read"))
@@ -197,6 +258,36 @@ class ScheduledTasksTest {
         assertNull(runtime.finish(saved.id, trialToken, ScheduledOutcome(ScheduledStatus.COMPLETE)))
         assertEquals(TaskClaim.Ignored, runtime.claim(trial.id, trial.revision, trialToken, true))
     }
+    @Test fun dispatchSurvivesAColdRestartAndMalformedTimingDoesNotLoseAResult() = runBlocking {
+        val store = ScheduledTaskStore(Files.createTempDirectory("task-alarm-recovery").toFile())
+        val scheduler = Scheduler()
+        var clock = Instant.parse("2026-12-14T08:00:00Z").toEpochMilli()
+        val runtime = ScheduledTasks(store, scheduler) { clock }
+        runtime.initialize()
+        val daily = task()
+        runtime.save(daily.copy(schedule = daily.schedule.copy(exactWakeup = true)))
+        val (saved, token) = scheduler.queued.last()
+        val planned = requireNotNull(saved.nextAt)
+        clock = planned + 4300
+        assertTrue(runtime.claim(saved.id, saved.revision, token, false, viaAlarm = true) is TaskClaim.Accepted)
+        val encoded = java.io.ByteArrayOutputStream()
+        TaskBookSerializer.writeTo(store.read(), encoded)
+        val reboot = TaskBookSerializer.readFrom(encoded.toByteArray().inputStream())
+        val dispatch = TaskDispatch(planned, true)
+        assertEquals(dispatch, reboot.tasks.single().activeDispatch)
+        ScheduledTasks(store, scheduler) { clock }.initialize()
+        val interrupted = store.read().tasks.single()
+        assertNull(interrupted.activeDispatch)
+        assertEquals(dispatch, interrupted.runs.single().dispatch)
+        assertEquals(ScheduledStatus.INTERRUPTED, interrupted.runs.single().status)
+        encoded.reset()
+        TaskBookSerializer.writeTo(store.read(), encoded)
+        assertEquals(interrupted, TaskBookSerializer.readFrom(encoded.toByteArray().inputStream()).tasks.single())
+        val badTime = encoded.toString("UTF-8").replace("\"plannedAt\":$planned", "\"plannedAt\":{}")
+        val recovered = TaskBookSerializer.readFrom(badTime.byteInputStream()).tasks.single()
+        assertEquals(interrupted.copy(runs = listOf(interrupted.runs.single().copy(dispatch = null))), recovered)
+    }
+
     @Test fun coldRestartNeverReplaysClaimedRunAndAttentionDisablesRecurrence() = runBlocking {
         val store = ScheduledTaskStore(Files.createTempDirectory("tasks-cold").toFile())
         val scheduler = Scheduler()
@@ -439,11 +530,14 @@ class ScheduledTasksTest {
             assertEquals(if (duringQuietHours) ScheduledStatus.QUIET else ScheduledStatus.MISSED, skipped.status)
             assertNull(skipped.sessionId)
             assertNull(skipped.activeToken)
+            assertEquals(TaskDispatch(saved.nextAt!!, false), skipped.runs.first().dispatch)
+            assertNull(skipped.runs.last().dispatch)
             assertEquals(listOf(null, "old-session"), skipped.runs.map { it.sessionId })
             assertEquals(Instant.parse("2026-12-15T09:00:00Z").toEpochMilli(), skipped.nextAt)
             assertEquals(3, scheduler.queued.size)
             assertTrue(runtime.claim(saved.id, saved.revision, trial, true) is TaskClaim.Accepted)
             runtime.finish(saved.id, trial, ScheduledOutcome(ScheduledStatus.COMPLETE))
+            assertNull(store.read().tasks.single().runs.first().dispatch)
             assertEquals(skipped.nextAt, store.read().tasks.single().nextAt)
         }
     }

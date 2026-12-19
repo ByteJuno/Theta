@@ -10,7 +10,6 @@
     <string name="automation_model_label">%1$s / %2$s</string>
     <string name="automation_title">定时任务</string>
     <string name="automation_notification_off">通知未开启。结果仍可在此查看；开启通知后可接收提醒。</string>
-    <string name="automation_notifications">开启通知</string>
     <string name="automation_ready">就绪</string>
     <string name="automation_running">运行中</string>
     <string name="automation_complete">已完成</string>

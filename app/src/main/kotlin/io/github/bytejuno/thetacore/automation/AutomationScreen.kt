@@ -9,10 +9,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaPageWindow
-import android.Manifest
-import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -30,7 +26,6 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
 import io.github.bytejuno.thetacore.settings.SettingsHintText
 import io.github.bytejuno.thetacore.settings.SettingsSwitchRow
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
-import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.res.painterResource
@@ -67,8 +62,6 @@ internal fun AutomationScreen(
     var createdId by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<ScheduledTask?>(null) }
     var feedback by remember { mutableStateOf<Int?>(null) }
-    var notifications by remember { mutableStateOf(host.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notifications = it }
     LaunchedEffect(runtime) {
         try {
             runtime.tasks.initialize()
@@ -139,17 +132,7 @@ internal fun AutomationScreen(
             },
             result = { session -> host.startActivity(automationSessionIntent(host, session)
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) },
-        ), createdId = createdId, onCreatedShown = { createdId = null }) {
-            if (!notifications) SettingsCard {
-                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(strings.get(R.string.automation_notification_off), style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    ThetaSecondaryButton(onClick = { permission.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
-                        Text(strings.get(R.string.automation_notifications))
-                    }
-                }
-            }
-        }
+        ), createdId = createdId, onCreatedShown = { createdId = null })
     }
     deleting?.let { task ->
         ThetaConfirmDialog(
@@ -207,6 +190,7 @@ internal fun AutomationEditor(
     var loadFailed by remember { mutableStateOf(false) }
     var timeField by remember { mutableStateOf<Int?>(null) }
     var quietEnabled by rememberSaveable { mutableStateOf(task?.schedule?.quiet != null) }
+    var exact by rememberSaveable { mutableStateOf(task?.schedule?.exactWakeup == true) }
     var quietStart by rememberSaveable { mutableStateOf(task?.schedule?.quiet?.start?.toString() ?: QUIET_START) }
     var quietEnd by rememberSaveable { mutableStateOf(task?.schedule?.quiet?.end?.toString() ?: QUIET_END) }
     var policy by rememberSaveable { mutableStateOf(task?.schedule?.latePolicy() ?: LatePolicy.WINDOW) }
@@ -245,9 +229,9 @@ internal fun AutomationEditor(
         LatePolicy.SKIP -> 0
         LatePolicy.UNLIMITED -> null
     }
-    val schedule = remember(kind, zone, time, date, weekdays, interval, cron, quiet, quietStart, quietEnd, catchUp) {
+    val schedule = remember(kind, zone, time, date, weekdays, interval, cron, quiet, quietStart, quietEnd, catchUp, exact) {
         scheduleFromFields(kind, zone, time, date, weekdays, interval, cron,
-            quietStart.takeIf { quiet }, quietEnd.takeIf { quiet }, catchUp)
+            quietStart.takeIf { quiet }, quietEnd.takeIf { quiet }, catchUp)?.copy(exactWakeup = exact)
     }
     val previews = remember(schedule) { schedule?.preview().orEmpty() }
     val nextPreview = previews.firstOrNull()
@@ -306,6 +290,7 @@ internal fun AutomationEditor(
                 }
             }
         }
+        TaskAlarmOptions(exact, !busy) { exact = it }
         SettingsCard {
             if (kind != ScheduleKind.ONCE.name) SettingsSwitchRow(strings.get(R.string.task_timing_quiet), quiet,
                 { quietEnabled = it }, subtitle = strings.get(R.string.task_timing_quiet_help), enabled = !busy)

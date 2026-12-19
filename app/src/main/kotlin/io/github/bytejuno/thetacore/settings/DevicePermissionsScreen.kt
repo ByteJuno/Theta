@@ -99,6 +99,8 @@ internal fun DevicePermissionsContent(status: DevicePermissionsStatus, checkStat
                     }
                 }
             }
+            if (show(DeviceSection.ALARMS) || section == DeviceSection.OPTIONAL)
+                io.github.bytejuno.thetacore.automation.TaskAlarmAccess()
             if (settingsFailed) Text(strings.get(R.string.device_settings_failed), color = MaterialTheme.colorScheme.error)
             if (show(DeviceSection.CONTROL)) DeviceControlCards(status, checkState, checkRoot)
             if (show(DeviceSection.ACCESSIBILITY)) {

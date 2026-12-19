@@ -1,5 +1,26 @@
 # Eta-informed Theta refactoring
 
+## Scheduled wakeups and run history, 2026-12-19
+
+Eta's ScheduledTaskAlarmScheduler, ScheduledTaskHealthChecker and the scheduled task list and
+detail screens informed the system entry points, task health controls and timeline. Theta keeps
+one durable WorkManager request per scheduled occurrence. Precise wakeup is optional for each
+task. When Android grants access, an immutable per-task alarm can also enqueue expedited work.
+Both workers validate the current revision and planned instant and compete for the same durable
+claim. Manual trials never register alarms. A delivery that arrives before its planned wall time
+retries without admitting the model. A late or quiet-hours skip advances the schedule once.
+Reboot, replacement and access grants restore future alarms. Delivery remains subject to Android
+power policy, process scheduling and expedited work quotas.
+
+The task center opens a Miuix readiness sheet on demand. The app notification switch and the
+scheduled task channel are independent. Opening the sheet only inspects system state. Run
+history records the winning worker, planned time and claim time, including interrupted and
+skipped occurrences. Delay measures time to the claim and excludes inference. Search combines
+local times, model, status and excerpts with source filters. Older entries retain their original
+data without assigning a dispatch path to them. A short styled preview preserves emphasis and
+code without activating links. No plugin extension or model capability is required to schedule
+an alarm or inspect a run.
+
 ## Dictation providers and trial, 2026-12-17
 
 Eta's SpeechRecognitionScreen and SpeechAsrProviderFields give users a way

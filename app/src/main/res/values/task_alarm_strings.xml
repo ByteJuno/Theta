@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="task_alarm_title">Alarms and reminders</string>
+    <string name="task_alarm_selected">Exact alarms allowed. Precise wakeup selected for this task.</string>
+    <string name="task_alarm_option">Precise wakeup</string>
+    <string name="task_alarm_description">Ask Android to wake the app at the scheduled time. Battery and scheduling limits can still delay execution.</string>
+    <string name="task_alarm_supported">Exact alarms allowed. Enable precise wakeup for each task that needs it.</string>
+    <string name="task_alarm_fallback">Exact alarms off. Tasks use regular background scheduling and may start later.</string>
+    <string name="task_health_title">Task readiness</string>
+    <string name="task_health_count">%1$d enabled tasks. Precise wakeup selected for %2$d.</string>
+    <string name="task_health_empty">You can turn on precise wakeup when editing a task.</string>
+    <string name="task_health_channel">Scheduled task notifications</string>
+    <string name="task_health_channel_new">Tap to set up the channel or wait for the first notification.</string>
+    <string name="task_trigger_work">Background scheduler</string>
+    <string name="task_trigger_alarm">Alarm wakeup</string>
+    <string name="task_trigger_prompt">Under 1 s late</string>
+    <string name="task_trigger_seconds">%1$d s late</string>
+    <string name="task_trigger_minutes">%1$d min %2$d s late</string>
+    <string name="task_trigger_plan">Scheduled for %1$s</string>
+    <string name="task_trigger_received">Triggered at %1$s</string>
+    <string name="task_history_search">Search run history</string>
+    <string name="task_history_hint">Summary, model, status or time</string>
+    <string name="task_history_none">No matching runs</string>
+</resources>

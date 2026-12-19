@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="task_alarm_title">闹钟和提醒</string>
+    <string name="task_alarm_selected">已允许精确闹钟，此任务已选择准时唤醒。</string>
+    <string name="task_alarm_option">准时唤醒</string>
+    <string name="task_alarm_description">在计划时间请求系统唤醒。任务开始时间仍受系统调度和电量限制。</string>
+    <string name="task_alarm_supported">已允许精确闹钟，按任务单独开启准时唤醒。</string>
+    <string name="task_alarm_fallback">未允许精确闹钟，定时任务使用常规后台调度，可能延迟。</string>
+    <string name="task_health_title">运行条件</string>
+    <string name="task_health_count">已启用 %1$d 个任务，其中 %2$d 个已选择准时唤醒。</string>
+    <string name="task_health_empty">在任务编辑页可为单个任务开启准时唤醒。</string>
+    <string name="task_health_channel">定时任务通知</string>
+    <string name="task_health_channel_new">首次发送或点此设置时创建通知渠道</string>
+    <string name="task_trigger_work">后台调度</string>
+    <string name="task_trigger_alarm">闹钟唤醒</string>
+    <string name="task_trigger_prompt">延迟不到 1 秒</string>
+    <string name="task_trigger_seconds">延迟 %1$d 秒</string>
+    <string name="task_trigger_minutes">延迟 %1$d 分 %2$d 秒</string>
+    <string name="task_trigger_plan">计划时间 %1$s</string>
+    <string name="task_trigger_received">实际触发 %1$s</string>
+    <string name="task_history_search">搜索运行记录</string>
+    <string name="task_history_hint">摘要、模型、状态或时间</string>
+    <string name="task_history_none">没有匹配的运行记录</string>
+</resources>

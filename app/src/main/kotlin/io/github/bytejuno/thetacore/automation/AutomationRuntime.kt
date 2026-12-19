@@ -8,7 +8,7 @@ import io.github.bytejuno.thetacore.chat.*
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.*
 
-internal class WorkTaskScheduler(context: Context) : TaskScheduler {
+internal class WorkTaskScheduler(private val context: Context) : TaskScheduler {
     private val work by lazy { WorkManager.getInstance(context) }
     override suspend fun enqueue(task: ScheduledTask, token: String, at: Long, trial: Boolean) = withContext(Dispatchers.IO) {
         val request = OneTimeWorkRequestBuilder<AutomationWorker>()
@@ -17,9 +17,22 @@ internal class WorkTaskScheduler(context: Context) : TaskScheduler {
             .addTag("automation:${task.id}").build()
         // Per-occurrence identity avoids replacing/cancelling a currently running predecessor.
         work.enqueueUniqueWork("automation:${task.id}:$token", ExistingWorkPolicy.KEEP, request).result.get()
+        if (!trial && task.schedule.exactWakeup && at > System.currentTimeMillis()) {
+            TaskAlarm.schedule(context, task.id, token, at)
+        }
+        Unit
+    }
+    override suspend fun expedite(task: ScheduledTask, token: String) = withContext(Dispatchers.IO) {
+        // Do not replace an already running worker. Both deliveries must acquire the same durable claim.
+        val request = OneTimeWorkRequestBuilder<AutomationWorker>()
+            .setInputData(workDataOf("id" to task.id, "revision" to task.revision, "token" to token, "alarm" to true))
+            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            .addTag("automation:${task.id}").build()
+        work.enqueueUniqueWork("automation-wake:${task.id}:$token", ExistingWorkPolicy.KEEP, request).result.get()
         Unit
     }
     override suspend fun cancel(id: String) = withContext(Dispatchers.IO) {
+        TaskAlarm.cancel(context, id)
         work.cancelAllWorkByTag("automation:$id").result.get(); Unit
     }
 }
@@ -68,7 +81,8 @@ class AutomationWorker(context: Context, parameters: WorkerParameters) : Corouti
         var outcome = ScheduledOutcome(ScheduledStatus.INTERRUPTED)
         var accepted: TaskClaim.Accepted? = null
         try {
-            val task = when (val claim = runtime.tasks.claim(id, revision, token, inputData.getBoolean("trial", false))) {
+            val task = when (val claim = runtime.tasks.claim(id, revision, token,
+                inputData.getBoolean("trial", false), inputData.getBoolean("alarm", false))) {
                 is TaskClaim.Accepted -> { accepted = claim; claim.task }
                 TaskClaim.Retry -> return@withContext Result.retry()
                 TaskClaim.Ignored -> return@withContext Result.success()

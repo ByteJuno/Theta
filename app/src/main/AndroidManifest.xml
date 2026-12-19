@@ -15,6 +15,7 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <queries>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
@@ -67,6 +68,13 @@
         </service>
         <service android:name=".chat.DocumentParserService" android:exported="false" android:process=":document_parser" />
         <activity android:name=".backup.BackupRestoreActivity" android:exported="false" android:process=":backup_restore" android:excludeFromRecents="true" />
+        <receiver android:name=".automation.TaskAlarmReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <receiver android:name=".screen.AccessibilityKeepAliveReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

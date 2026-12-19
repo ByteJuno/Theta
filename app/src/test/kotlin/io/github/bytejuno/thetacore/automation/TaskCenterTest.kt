@@ -71,6 +71,27 @@ class TaskCenterTest {
         }
     }
 
+    @Test fun readinessCountsEnabledAlarmsAndReturnsToFilteredTasks() {
+        val rows = (1..3).map { n -> task(n).let { it.copy(schedule = it.schedule.copy(exactWakeup = n < 3)) } }
+        val book = TaskBook(rows)
+        render(scale = 1.25f, dark = true, content = { TaskCenter(book, false, null, null, {}, controls) }) { activity ->
+            rule.onNode(hasSetTextAction()).performTextInput("Aurora")
+            rule.onNodeWithContentDescription(activity.getString(R.string.task_health_title)).performClick()
+            rule.onNodeWithText(activity.getString(R.string.task_health_count, 2, 1)).assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.task_alarm_title)).assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.task_health_channel)).performScrollTo().assertIsDisplayed()
+            rule.waitForIdle()
+            System.getenv("THETA_UI_EVIDENCE")?.let { root ->
+                File(root, "task-health-zh-dark.png").outputStream().use {
+                    check(rule.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+                }
+            }
+            rule.onNodeWithText(activity.getString(R.string.close)).performClick()
+            rule.onNodeWithText(rows.first().name).assertIsDisplayed()
+            rule.onNodeWithText(rows.last().name).assertDoesNotExist()
+        }
+    }
+
     @Test fun orderPrioritizesRunningThenReviewThenUpcomingAndSearchMatchesEveryTerm() {
         val tasks = List(100, ::task).reversed()
         assertEquals(listOf(0, 1, 2, 3), tasks.directory(TaskScope.ALL, "").take(4).map { 99 - tasks.indexOf(it) })
@@ -272,6 +293,41 @@ class TaskCenterTest {
             rule.onNodeWithText("启用").assertIsNotEnabled()
             rule.onNodeWithText("编辑任务").assertIsEnabled()
         }
+    }
+
+    @Test fun historyShowsTheWinningSourceAndActualDelayWithoutGuessingForOlderRuns() {
+        val at = 1797206400000L
+        val run = TaskRun(at, at + 4000, false, ScheduledStatus.COMPLETE, null, "Atlas", "Asia/Shanghai",
+            "已整理四项进展。", dispatch = TaskDispatch(at - 63000L, true))
+        val rows = listOf(run, run.copy(startedAt = at - 86400000L, finishedAt = null,
+            status = ScheduledStatus.MISSED, preview = "", dispatch = TaskDispatch(at - 87000000L, false)),
+            run.copy(dispatch = null))
+        render(dark = true, content = { TaskHistory(task(2).copy(runs = rows), {}, {}) }) { activity ->
+            rule.onNodeWithText("闹钟唤醒 · 延迟 1 分 3 秒").assertIsDisplayed()
+            rule.onNodeWithText("后台调度 · 延迟 10 分 0 秒").assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.task_trigger_plan, dispatchTime(at - 63000, "Asia/Shanghai"))).assertIsDisplayed()
+            capture("task-dispatch-zh.png")
+            rule.onNodeWithContentDescription(activity.getString(R.string.task_history_search)).performClick()
+            rule.onNodeWithText("闹钟唤醒").performClick()
+            rule.onNode(hasSetTextAction()).performTextInput("ATLas 07:58:57 四项")
+            rule.onNodeWithText("已整理四项进展。").assertIsDisplayed()
+            rule.onNodeWithText("后台调度 · 延迟 10 分 0 秒").assertDoesNotExist()
+            capture("task-dispatch-search.png")
+            rule.onNodeWithText("后台调度").performClick()
+            rule.onNodeWithText(activity.getString(R.string.task_history_none)).assertExists()
+            rule.onNodeWithContentDescription(activity.getString(R.string.chat_search_clear)).performClick()
+            rule.onNodeWithText("后台调度 · 延迟 10 分 0 秒").assertIsDisplayed()
+            rule.onNodeWithContentDescription(activity.getString(R.string.close)).performClick()
+            rule.onNodeWithText("闹钟唤醒 · 延迟 1 分 3 秒").assertIsDisplayed()
+        }
+    }
+
+    @Test fun scheduledResultPreviewKeepsEmphasisAndCodeWithoutAddingLinkActions() {
+        val preview = formatTaskPreview("Local test reply from **qwen3:8b**. [Details](https://example.org) `x_1`")
+        assertEquals("Local test reply from qwen3:8b. Details x_1", preview.text)
+        assertTrue(preview.spanStyles.any { it.item.fontWeight == androidx.compose.ui.text.font.FontWeight.SemiBold })
+        assertTrue(preview.getLinkAnnotations(0, preview.length).isEmpty())
+        assertEquals("---", formatTaskPreview("---").text)
     }
 
     @Test fun historyFiltersOpenTheSpecificOlderSessionAndDoNotClaimAnActiveScheduleIsPaused() {

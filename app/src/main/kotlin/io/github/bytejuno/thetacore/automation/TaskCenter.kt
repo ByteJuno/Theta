@@ -35,7 +35,7 @@ internal class TaskControls(
 @Composable
 internal fun TaskCenter(book: TaskBook?, busy: Boolean, error: Int?, feedback: Int?,
     back: () -> Unit, controls: TaskControls, createdId: String? = null, onCreatedShown: () -> Unit = {},
-    notice: @Composable () -> Unit = {}) {
+) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val focus = LocalFocusManager.current
@@ -45,6 +45,7 @@ internal fun TaskCenter(book: TaskBook?, busy: Boolean, error: Int?, feedback: I
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var templates by rememberSaveable { mutableStateOf(false) }
     val tasks = book?.tasks.orEmpty()
+    var showHealth by rememberSaveable { mutableStateOf(false) }
     if (createdId != null && tasks.any { it.id == createdId }) {
         LaunchedEffect(createdId) {
             selectedId = createdId
@@ -68,8 +69,14 @@ internal fun TaskCenter(book: TaskBook?, busy: Boolean, error: Int?, feedback: I
         list.requestScrollToItem(0)
         focus.clearFocus()
     }
+    if (showHealth) TaskHealthSheet(tasks) { showHealth = false }
     ToolsPage(strings.get(R.string.automation_title), back, actions = {
-        if (tasks.isNotEmpty()) AddAction(R.string.automation_add, canAdd) { controls.add(null) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { showHealth = true }) {
+                Icon(painterResource(R.drawable.ic_settings_background), strings.get(R.string.task_health_title), tint = colors.onSurface)
+            }
+            if (tasks.isNotEmpty()) AddAction(R.string.automation_add, canAdd) { controls.add(null) }
+        }
     }) {
         if (busy || book == null && error == null) ThetaLinearProgress(Modifier.fillMaxWidth())
         if (error != null) TaskMessage(error, null)
@@ -88,7 +95,6 @@ internal fun TaskCenter(book: TaskBook?, busy: Boolean, error: Int?, feedback: I
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    notice()
                     if (book?.recovered == true) SettingsHintText(strings.get(R.string.automation_recovered))
                     if (error == null) TaskMessage(null, feedback)
                     if (tasks.isNotEmpty()) {
@@ -191,7 +197,7 @@ private fun TaskRow(task: ScheduledTask, busy: Boolean, controls: TaskControls, 
                 Text(strings.get(R.string.automation_next, formattedInstant(it, task.schedule.zone)),
                     style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
-            if (task.summary.isNotBlank()) Text(task.summary, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            if (task.summary.isNotBlank()) Text(taskPreview(task.summary), maxLines = 2, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
     }
@@ -247,6 +253,7 @@ private fun TaskDetails(task: ScheduledTask, busy: Boolean, controls: TaskContro
             ThetaPrimaryButton({ controls.trial(task) }, enabled = editable && !task.notebookNeedsReview) { Text(strings.get(R.string.automation_trial)) }
             ThetaSecondaryButton({ controls.edit(task) }, enabled = editable) { Text(strings.get(R.string.automation_edit)) }
         }
+        if (task.schedule.exactWakeup) TaskAlarmAccess(selected = true)
         if (task.notebookNeedsReview) SettingsHintText(strings.get(R.string.task_notebook_damaged))
         SettingsSectionTitle(strings.get(R.string.task_center_last_result))
         SettingsCard {
@@ -264,7 +271,7 @@ private fun TaskDetails(task: ScheduledTask, busy: Boolean, controls: TaskContro
                     var expanded by rememberSaveable(task.id, task.lastAt) { mutableStateOf(false) }
                     var truncated by remember(task.summary) { mutableStateOf(false) }
                     SelectionContainer {
-                        Text(task.summary, maxLines = if (expanded) Int.MAX_VALUE else 5, overflow = TextOverflow.Ellipsis,
+                        Text(taskPreview(task.summary), maxLines = if (expanded) Int.MAX_VALUE else 5, overflow = TextOverflow.Ellipsis,
                             onTextLayout = { if (!expanded) truncated = it.hasVisualOverflow })
                     }
                     if (truncated || expanded) TextButton({ expanded = !expanded }) {

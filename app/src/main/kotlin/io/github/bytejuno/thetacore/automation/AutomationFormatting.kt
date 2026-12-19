@@ -7,8 +7,14 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
+private val minuteStamp = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm VV")
+private val secondStamp = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss VV")
+
 internal fun formattedInstant(millis: Long, zone: String): String = Instant.ofEpochMilli(millis).atZone(ZoneId.of(zone))
-    .format(DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm VV"))
+    .format(minuteStamp)
+
+internal fun dispatchTime(millis: Long, zone: String): String = Instant.ofEpochMilli(millis).atZone(ZoneId.of(zone))
+    .format(secondStamp)
 
 internal const val CUSTOM_TIME_ZONE_KEY = "__custom__"
 
