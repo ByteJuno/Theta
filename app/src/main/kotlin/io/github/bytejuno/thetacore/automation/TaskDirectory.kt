@@ -31,7 +31,7 @@ internal val ScheduledStatus.needsReview get() = when (this) {
 
 internal val ScheduledTask.inProgress get() = activeToken != null || pendingTrial != null
 
-internal val ScheduledTask.expired get() = !enabled && schedule.kind == ScheduleKind.ONCE && schedule.next(Instant.now()) == null
+internal val ScheduledTask.expired get() = !enabled && !inProgress && schedule.kind == ScheduleKind.ONCE && schedule.next(Instant.now()) == null
 
 internal fun ScheduledStatus.runLabel() = when (this) {
     ScheduledStatus.FAILED -> R.string.task_center_failed
@@ -44,6 +44,7 @@ internal fun ScheduledStatus.runLabel() = when (this) {
 
 internal fun ScheduledTask.shortStatus() = when {
     notebookNeedsReview -> R.string.task_center_review
+    stopRequested -> R.string.task_stop_requested
     activeToken != null -> R.string.automation_running
     pendingTrial != null -> R.string.task_center_pending
     needsReview -> status.runLabel()

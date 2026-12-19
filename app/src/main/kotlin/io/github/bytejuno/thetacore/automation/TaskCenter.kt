@@ -29,6 +29,7 @@ internal class TaskControls(
     val trial: (ScheduledTask) -> Unit,
     val delete: (ScheduledTask) -> Unit,
     val result: (String) -> Unit,
+    val stop: (ScheduledTask) -> Unit,
     val saveNotebook: suspend (ScheduledTask, TaskNotebook) -> Boolean = { _, _ -> false },
 )
 
@@ -250,7 +251,19 @@ private fun TaskDetails(task: ScheduledTask, busy: Boolean, controls: TaskContro
                 enabled = !busy && !expired && !task.notebookNeedsReview && (task.enabled || !task.inProgress))
         }
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            ThetaPrimaryButton({ controls.trial(task) }, enabled = editable && !task.notebookNeedsReview) { Text(strings.get(R.string.automation_trial)) }
+            if (task.inProgress) {
+                val label = when {
+                    task.stopRequested -> R.string.task_stop_requested
+                    task.activeToken == null -> R.string.task_stop_pending
+                    task.enabled -> R.string.task_stop_pause
+                    else -> R.string.task_stop_running
+                }
+                ThetaPrimaryButton({ controls.stop(task) }, enabled = !busy && !task.stopRequested) { Text(strings.get(label)) }
+            } else {
+                ThetaPrimaryButton({ controls.trial(task) }, enabled = editable && !task.notebookNeedsReview) {
+                    Text(strings.get(R.string.automation_trial))
+                }
+            }
             ThetaSecondaryButton({ controls.edit(task) }, enabled = editable) { Text(strings.get(R.string.automation_edit)) }
         }
         if (task.schedule.exactWakeup) TaskAlarmAccess(selected = true)

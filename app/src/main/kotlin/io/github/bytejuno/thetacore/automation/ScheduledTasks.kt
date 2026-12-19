@@ -9,6 +9,7 @@ import kotlinx.coroutines.sync.withLock
 internal interface TaskScheduler {
     suspend fun enqueue(task: ScheduledTask, token: String, at: Long, trial: Boolean = false)
     suspend fun expedite(task: ScheduledTask, token: String) = Unit
+    suspend fun cancelTrial(id: String, token: String)
     suspend fun cancel(id: String)
 }
 
@@ -31,7 +32,7 @@ internal class ScheduledTasks(
         if (initialized) return@withLock
         val book = store.update { b -> b.copy(tasks = b.tasks.map {
             if (it.activeToken == null) it else it.copy(enabled = false, nextAt = null, activeToken = null,
-                pendingTrial = null, status = ScheduledStatus.INTERRUPTED).recordResult(finishedAt = null)
+                pendingTrial = null, stopRequested = false, status = ScheduledStatus.INTERRUPTED).recordResult(finishedAt = null)
         }) }
         book.tasks.forEach {
             if (it.enabled) schedule(it) else if (it.pendingTrial == null) scheduler.cancel(it.id)
@@ -83,16 +84,52 @@ internal class ScheduledTasks(
         }
         saved
     }
-    suspend fun enable(id: String, enabled: Boolean) = gate.withLock {
-        val old = requireNotNull(store.read().tasks.firstOrNull { it.id == id })
-        check(!enabled || old.activeToken == null && !old.notebookNeedsReview)
-        val next = old.schedule.next(Instant.ofEpochMilli(now()))?.toEpochMilli()
+    private suspend fun current(expected: ScheduledTask): ScheduledTask? = store.read().tasks.singleOrNull {
+        it.id == expected.id && it.revision == expected.revision && it.activeToken == expected.activeToken &&
+            it.pendingTrial == expected.pendingTrial && it.lastToken == expected.lastToken && !it.stopRequested
+    }
+
+    suspend fun enable(expected: ScheduledTask, enabled: Boolean): Boolean = gate.withLock {
+        val old = current(expected) ?: return@withLock false
+        check(!enabled || !old.inProgress && !old.notebookNeedsReview)
+        if (!enabled && old.activeToken != null) {
+            pauseRunning(old)
+            return@withLock true
+        }
+        val next = if (enabled) old.schedule.next(Instant.ofEpochMilli(now()))?.toEpochMilli() else null
         require(!enabled || next != null)
         val saved = old.copy(enabled = enabled, nextAt = next, pendingTrial = null, revision = UUID.randomUUID().toString())
-        store.update { b -> b.copy(tasks = b.tasks.map { if (it.id == id) saved else it }) }
-        scheduler.cancel(id)
-        if (enabled) schedule(saved)
+        withContext(NonCancellable) {
+            store.update { b -> b.copy(tasks = b.tasks.map { if (it.id == old.id) saved else it }) }
+            scheduler.cancel(old.id)
+            if (enabled) schedule(saved)
+        }
+        true
     }
+
+    private suspend fun pauseRunning(task: ScheduledTask) = withContext(NonCancellable) {
+        // Keep the admitted revision until finalization. A successful result may be committing
+        // its notebook and report while the user taps Stop. stopRequested blocks new admission.
+        val saved = task.copy(enabled = false, nextAt = null, pendingTrial = null, stopRequested = true)
+        store.update { book -> book.copy(tasks = book.tasks.map { if (it.id == task.id) saved else it }) }
+        scheduler.cancel(task.id)
+    }
+    /** A queued trial can be withdrawn without disturbing the normal request or its alarm.
+     * A running worker may have performed external actions, so keep recurrence paused until reviewed. */
+    suspend fun stop(expected: ScheduledTask): Boolean = gate.withLock {
+        val task = current(expected) ?: return@withLock false
+        if (task.activeToken != null) pauseRunning(task) else {
+            val pending = task.pendingTrial ?: return@withLock false
+            withContext(NonCancellable) {
+                store.update { book -> book.copy(tasks = book.tasks.map {
+                    if (it.id == task.id) task.copy(pendingTrial = null) else it
+                }) }
+                scheduler.cancelTrial(task.id, pending)
+            }
+        }
+        true
+    }
+
     suspend fun delete(id: String) = gate.withLock {
         store.update { b -> b.copy(tasks = b.tasks.filterNot { it.id == id }) }
         scheduler.cancel(id)
@@ -144,17 +181,19 @@ internal class ScheduledTasks(
         store.update { b -> b.copy(tasks = b.tasks.map { if (it.id == id) task.copy(sessionId = session) else it }) }
     }
     suspend fun admitted(id: String, revision: String, token: String): Boolean = gate.withLock {
-        store.read().tasks.any { it.id == id && it.revision == revision && it.activeToken == token }
+        store.read().tasks.any { it.id == id && it.revision == revision && it.activeToken == token && !it.stopRequested }
     }
     suspend fun finish(id: String, token: String, outcome: ScheduledOutcome): ScheduledTask? = gate.withLock {
         val task = store.read().tasks.firstOrNull { it.id == id && it.activeToken == token } ?: return@withLock null
-        val stop = outcome.status in setOf(ScheduledStatus.ATTENTION, ScheduledStatus.INTERRUPTED, ScheduledStatus.SAFE_MODE, ScheduledStatus.FAILED)
+        val status = if (task.stopRequested && outcome.status == ScheduledStatus.INTERRUPTED && outcome.cleanInterruption)
+            ScheduledStatus.STOPPED else outcome.status
+        val stop = status.needsReview || status == ScheduledStatus.STOPPED
         val finished = now()
         val summary = outcome.summary.take(2000).dropLastWhile { it.isHighSurrogate() }
         val tools = if (outcome.status == ScheduledStatus.COMPLETE) task.runTools(token) else emptySet()
         val notebook = if (TASK_PROGRESS_KEY in tools) task.notebook.withResult(outcome.progress ?: summary, finished) else task.notebook
         val report = outcome.report?.takeIf { TASK_REPORT_KEY in tools }
-        val saved = store.complete(task.copy(activeToken = null, status = outcome.status, summary = summary, notebook = notebook,
+        val saved = store.complete(task.copy(activeToken = null, stopRequested = false, status = status, summary = summary, notebook = notebook,
             enabled = task.enabled && !stop, nextAt = task.nextAt.takeUnless { stop }, pendingTrial = task.pendingTrial.takeUnless { stop })
             .recordResult(finished, report))
         if (saved.enabled) schedule(saved)

@@ -43,11 +43,128 @@ class ScheduledTasksTest {
         override suspend fun expedite(task: ScheduledTask, token: String) { expedited += token }
         val queued = mutableListOf<Pair<ScheduledTask, String>>()
         val cancelled = mutableListOf<String>()
+        val withdrawn = mutableListOf<Pair<String, String>>()
+        override suspend fun cancelTrial(id: String, token: String) { withdrawn += id to token }
         override suspend fun enqueue(task: ScheduledTask, token: String, at: Long, trial: Boolean) { queued += task to token }
         override suspend fun cancel(id: String) { cancelled += id }
     }
     private fun task() = ScheduledTask(name = "Daily", prompt = "Read headlines", model = ModelRef("provider", "model"),
         schedule = TaskSchedule(ScheduleKind.DAILY, "UTC", "09:00"))
+
+    @Test fun withdrawingATrialKeepsItsRecurringAlarmAndDoesNotCancelAnotherTrial() = runBlocking {
+        val scheduler = Scheduler()
+        var clock = Instant.parse("2026-12-14T08:00:00Z").toEpochMilli()
+        val store = ScheduledTaskStore(Files.createTempDirectory("withdraw-trial").toFile())
+        val tasks = ScheduledTasks(store, scheduler) { clock }
+        val daily = task()
+        tasks.save(daily.copy(schedule = daily.schedule.copy(exactWakeup = true)))
+        val (saved, token) = scheduler.queued.single()
+        scheduler.cancelled.clear()
+        tasks.trial(saved.id)
+        val old = store.read().tasks.single()
+        tasks.trial(saved.id)
+        val current = store.read().tasks.single()
+        assertFalse(tasks.stop(old))
+        assertTrue(tasks.stop(current))
+        assertFalse(tasks.stop(current))
+        assertEquals(saved, store.read().tasks.single())
+        assertEquals(listOf(saved.id to current.pendingTrial), scheduler.withdrawn)
+        assertTrue(scheduler.cancelled.isEmpty())
+        assertEquals(TaskClaim.Ignored, tasks.claim(saved.id, saved.revision, current.pendingTrial!!, true))
+        clock = saved.nextAt!!
+        tasks.wake(saved.id, token)
+        assertEquals(listOf(token), scheduler.expedited)
+        assertTrue(tasks.claim(saved.id, saved.revision, token, false, viaAlarm = true) is TaskClaim.Accepted)
+        assertFalse(tasks.stop(current))
+        assertTrue(tasks.admitted(saved.id, saved.revision, token))
+    }
+
+    @Test fun stoppingOnlyTheDisplayedOccurrencePausesRecurrenceAndKeepsItsSession() = runBlocking {
+        val scheduler = Scheduler()
+        var clock = Instant.parse("2026-12-14T08:00:00Z").toEpochMilli()
+        val store = ScheduledTaskStore(Files.createTempDirectory("stop-scheduled").toFile())
+        val tasks = ScheduledTasks(store, scheduler) { clock }
+        tasks.save(task())
+        val (saved, first) = scheduler.queued.single()
+        clock = saved.nextAt!!
+        val old = (tasks.claim(saved.id, saved.revision, first, false) as TaskClaim.Accepted).task
+        tasks.finish(saved.id, first, ScheduledOutcome(ScheduledStatus.COMPLETE))
+        val (second, token) = scheduler.queued.last()
+        clock = second.nextAt!!
+        val current = (tasks.claim(saved.id, second.revision, token, false) as TaskClaim.Accepted).task
+        scheduler.cancelled.clear()
+        assertFalse(tasks.stop(old))
+        assertTrue(scheduler.cancelled.isEmpty())
+        tasks.bound(saved.id, token, "second")
+        assertTrue(tasks.stop(current))
+        assertFalse(tasks.stop(current))
+        assertEquals(listOf(saved.id), scheduler.cancelled)
+        assertFalse(tasks.admitted(saved.id, second.revision, token))
+        val stopped = requireNotNull(tasks.finish(saved.id, token, ScheduledOutcome(ScheduledStatus.INTERRUPTED)))
+        assertFalse(stopped.enabled)
+        assertNull(stopped.nextAt)
+        assertEquals("second", stopped.runs.first().sessionId)
+        assertEquals(ScheduledStatus.INTERRUPTED, stopped.status)
+        assertEquals(TaskDispatch(clock, false), stopped.runs.first().dispatch)
+        assertEquals(2, scheduler.queued.size)
+        tasks.trial(saved.id)
+        val queued = store.read().tasks.single()
+        val trial = queued.pendingTrial!!
+        val running = (tasks.claim(saved.id, queued.revision, trial, true) as TaskClaim.Accepted).task
+        assertFalse(tasks.stop(queued))
+        assertTrue(tasks.stop(running))
+        assertFalse(tasks.admitted(saved.id, queued.revision, trial))
+        val clean = requireNotNull(tasks.finish(saved.id, trial,
+            ScheduledOutcome(ScheduledStatus.INTERRUPTED, cleanInterruption = true)))
+        assertEquals(ScheduledStatus.STOPPED, clean.status)
+        assertFalse(clean.stopRequested)
+        assertFalse(clean.needsReview)
+        assertFalse(clean.enabled)
+        val data = java.io.ByteArrayOutputStream()
+        TaskBookSerializer.writeTo(store.read(), data)
+        assertFalse(data.toString("UTF-8").contains("STOPPED"))
+        assertEquals(clean, TaskBookSerializer.readFrom(data.toByteArray().inputStream()).tasks.single())
+        tasks.trial(saved.id)
+        val unexpected = store.read().tasks.single().pendingTrial!!
+        assertTrue(tasks.claim(saved.id, clean.revision, unexpected, true) is TaskClaim.Accepted)
+        val interrupted = tasks.finish(saved.id, unexpected, ScheduledOutcome(ScheduledStatus.INTERRUPTED, cleanInterruption = true))!!
+        assertEquals(ScheduledStatus.INTERRUPTED, interrupted.status)
+        assertTrue(interrupted.needsReview)
+    }
+
+    @Test fun switchingOffChecksOccurrenceAndRetainsProgressIfCompletionWins() = runBlocking {
+        val scheduler = Scheduler()
+        val store = ScheduledTaskStore(Files.createTempDirectory("switch-scheduled").toFile())
+        var clock = Instant.parse("2026-12-19T08:00:00Z").toEpochMilli()
+        val tasks = ScheduledTasks(store, scheduler) { clock }
+        tasks.save(task().copy(notebook = TaskNotebook("note", true), delivery = TaskDelivery.IMPORTANT))
+        val (saved, first) = scheduler.queued.single()
+        clock = saved.nextAt!!
+        val active = (tasks.claim(saved.id, saved.revision, first, false) as TaskClaim.Accepted).task
+        assertFalse(tasks.enable(saved, false))
+        assertTrue(tasks.admitted(saved.id, saved.revision, first))
+        assertTrue(tasks.enable(active, false))
+        assertFalse(tasks.admitted(saved.id, saved.revision, first))
+        assertFalse(tasks.enable(active, false))
+        val report = TaskReport(true, "new data")
+        val finished = tasks.finish(saved.id, first, ScheduledOutcome(ScheduledStatus.COMPLETE, "answer", "page 2", report))!!
+        assertEquals(ScheduledStatus.COMPLETE, finished.status)
+        assertFalse(finished.enabled || finished.stopRequested)
+        assertEquals("page 2", finished.notebook.result)
+        assertEquals(report, finished.runs.single().report)
+        assertNull(finished.nextAt)
+        assertTrue(tasks.enable(finished, true))
+        val (next, second) = scheduler.queued.last()
+        clock = next.nextAt!!
+        val running = (tasks.claim(next.id, next.revision, second, false) as TaskClaim.Accepted).task
+        assertFalse(tasks.enable(active, false))
+        assertTrue(tasks.enable(running, false))
+        val stopped = tasks.finish(next.id, second, ScheduledOutcome(ScheduledStatus.INTERRUPTED, cleanInterruption = true))!!
+        assertEquals(ScheduledStatus.STOPPED, stopped.status)
+        assertEquals("page 2", stopped.notebook.result)
+        assertFalse(TaskDelivery.REVIEW.shouldNotify(null, stopped))
+        assertFalse(stopped.needsReview)
+    }
 
     @Test fun exactWakeIsOptionalAndCompetesForTheSameDurableClaim() = runBlocking {
         val scheduler = Scheduler()
@@ -97,7 +214,7 @@ class ScheduledTasksTest {
         assertNull(next.activeDispatch)
         assertTrue(next.nextAt!! > now)
         val newToken = scheduler.queued.last().second
-        tasks.enable(first.id, false)
+        assertTrue(tasks.enable(next, false))
         now = next.nextAt!!
         tasks.wake(first.id, newToken)
         assertEquals(1, scheduler.expedited.size)
@@ -187,9 +304,9 @@ class ScheduledTasksTest {
         assertFalse(paused.inProgress || paused.enabled)
         assertEquals("preserve", paused.notebook.note)
         assertTrue(runCatching { runtime.trial(paused.id) }.isFailure)
-        assertTrue(runCatching { runtime.enable(paused.id, true) }.isFailure)
+        assertTrue(runCatching { runtime.enable(paused, true) }.isFailure)
         assertTrue(runtime.saveNotebook(paused, paused.notebook))
-        runtime.enable(paused.id, true)
+        assertTrue(runtime.enable(store.read().tasks.last(), true))
         assertEquals(2, scheduler.queued.size)
         assertFalse(store.read().tasks.last().notebookNeedsReview)
     }
@@ -247,7 +364,7 @@ class ScheduledTasksTest {
         assertTrue(runtime.claim(saved.id, saved.revision, token, false) is TaskClaim.Accepted)
         assertEquals(TaskClaim.Ignored, runtime.claim(saved.id, saved.revision, token, false))
         runtime.finish(saved.id, token, ScheduledOutcome(ScheduledStatus.COMPLETE, "Read"))
-        runtime.enable(saved.id, false)
+        assertTrue(runtime.enable(store.read().tasks.single(), false))
         assertTrue(saved.id in scheduler.cancelled)
         assertEquals(TaskClaim.Ignored, runtime.claim(saved.id, saved.revision, token, false))
         runtime.trial(saved.id)
@@ -306,7 +423,7 @@ class ScheduledTasksTest {
         assertEquals("session", recovered.runs.single().sessionId)
         assertFalse(recovered.enabled)
         assertEquals(TaskClaim.Ignored, cold.claim(task.id, task.revision, token, true))
-        cold.enable(task.id, true); cold.trial(task.id)
+        assertTrue(cold.enable(recovered, true)); cold.trial(task.id)
         val (next, newToken) = scheduler.queued.last()
         cold.claim(next.id, next.revision, newToken, true)
         assertFalse(cold.finish(next.id, newToken, ScheduledOutcome(ScheduledStatus.ATTENTION))!!.enabled)
@@ -423,7 +540,7 @@ class ScheduledTasksTest {
                 assertTrue(scheduler.queued.isEmpty())
                 assertEquals(saved, store.read().tasks.single())
                 // Only an explicit enable operation may restore recurrence.
-                cold.enable(saved.id, true)
+                assertTrue(cold.enable(saved, true))
                 assertTrue(store.read().tasks.single().enabled)
                 assertEquals(1, scheduler.queued.size)
             }
@@ -436,7 +553,7 @@ class ScheduledTasksTest {
         val runtime = ScheduledTasks(store, scheduler)
         runtime.initialize(); runtime.save(task())
         val editor = store.read().tasks.single()
-        runtime.enable(editor.id, false)
+        assertTrue(runtime.enable(editor, false))
         scheduler.queued.clear()
         runtime.save(editor.copy(name = "Edited"))
         assertEquals("Edited", store.read().tasks.single().name)

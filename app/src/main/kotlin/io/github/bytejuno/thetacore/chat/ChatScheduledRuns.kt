@@ -10,7 +10,8 @@ import kotlinx.coroutines.sync.withLock
 
 internal data class ScheduledChatContext(val model: OpenAiRunSnapshot, val prompts: ChatPromptSnapshot,
     val presence: ChatTaskPresence, val completion: CompletableDeferred<ScheduledOutcome> = CompletableDeferred(),
-    val scheduledTools: Set<String> = emptySet())
+    val scheduledTools: Set<String> = emptySet(),
+    val onCancelledOutcome: (ScheduledOutcome) -> Unit = {})
 
 internal class ChatScheduledRuns(
     private val gate: Mutex,
@@ -34,10 +35,18 @@ internal class ChatScheduledRuns(
             }
             return admittedContext.completion.await()
         } finally {
+            val cancelled = !currentCoroutineContext().isActive
             // WorkManager cancellation must stop precisely this run, not an interactive successor.
             execution?.let { token -> withContext(NonCancellable) {
                 stop(token).join()
                 state.first { token !in it.activeExecutionIds.values && it.executionId != token }
+                // The owner publishes idle just before the persisted outcome, both under gate.
+                // Synchronize with that publication rather than guessing from the idle event.
+                if (cancelled) gate.withLock {
+                    if (admittedContext.completion.isCompleted && !admittedContext.completion.isCancelled) {
+                        context.onCancelledOutcome(admittedContext.completion.await())
+                    }
+                }
             } }
         }
     }

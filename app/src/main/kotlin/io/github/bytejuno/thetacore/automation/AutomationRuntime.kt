@@ -31,6 +31,10 @@ internal class WorkTaskScheduler(private val context: Context) : TaskScheduler {
         work.enqueueUniqueWork("automation-wake:${task.id}:$token", ExistingWorkPolicy.KEEP, request).result.get()
         Unit
     }
+    override suspend fun cancelTrial(id: String, token: String) = withContext(Dispatchers.IO) {
+        work.cancelUniqueWork("automation:$id:$token").result.get()
+        Unit
+    }
     override suspend fun cancel(id: String) = withContext(Dispatchers.IO) {
         TaskAlarm.cancel(context, id)
         work.cancelAllWorkByTag("automation:$id").result.get(); Unit
@@ -44,7 +48,8 @@ internal class AutomationRuntime(val host: ThetaApplication) {
         try { tasks.initialize() }
         catch (_: Exception) { android.util.Log.e("ThetaAutomation", "Scheduled task recovery failed") }
     } }
-    suspend fun run(task: ScheduledTask, token: String, presence: ChatTaskPresence): ScheduledOutcome {
+    suspend fun run(task: ScheduledTask, token: String, presence: ChatTaskPresence,
+        onCancelledOutcome: (ScheduledOutcome) -> Unit): ScheduledOutcome {
         return runOutsideSafeMode(::blocked, { host.plugins.restore() }) {
             val snapshot = host.providerSettings.snapshotForScheduledRun(task.model)
             val data = host.plugins.activePromptData()
@@ -53,7 +58,7 @@ internal class AutomationRuntime(val host: ThetaApplication) {
             val scheduledTools = task.runTools(token)
             val prompts = ChatPromptSnapshot(data, persona, memorySection = task.notebook.appendTo(memory, scheduledTools))
             host.chat.scheduledRuns.run(task.prompt, ScheduledChatContext(snapshot, prompts, presence,
-                scheduledTools = scheduledTools),
+                scheduledTools = scheduledTools, onCancelledOutcome = onCancelledOutcome),
                 admitted = { !blocked() && tasks.admitted(task.id, task.revision, token) },
                 bound = { tasks.bound(task.id, token, it) })
         }
@@ -93,7 +98,12 @@ class AutomationWorker(context: Context, parameters: WorkerParameters) : Corouti
                 }
                 override suspend fun finish(executionId: String, waiting: ChatTaskProgress?) = Unit
             }
-            outcome = runtime.run(task, token, presence)
+            outcome = runtime.run(task, token, presence) { final ->
+                // Preserve a completed result that won the race with cancellation. Only a confirmed,
+                // tool-free local interruption can be labelled as a clean manual stop.
+                outcome = if (final.status == ScheduledStatus.COMPLETE || final.status == ScheduledStatus.STOPPED) final else
+                    ScheduledOutcome(ScheduledStatus.INTERRUPTED, cleanInterruption = final.cleanInterruption)
+            }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { outcome = ScheduledOutcome(ScheduledStatus.FAILED) }
         finally { withContext(NonCancellable) {

@@ -31,6 +31,11 @@ class WorkTaskSchedulerTest {
         val infos = work.getWorkInfosByTag("automation:${task.id}").get()
         assertEquals(2, infos.size)
         assertTrue(infos.all { it.state == WorkInfo.State.ENQUEUED })
+        scheduler.enqueue(task, "trial-target", future, trial = true)
+        scheduler.cancelTrial(task.id, "trial-target")
+        assertEquals(WorkInfo.State.CANCELLED,
+            work.getWorkInfosForUniqueWork("automation:${task.id}:trial-target").get().single().state)
+        assertTrue(infos.all { work.getWorkInfoById(it.id).get()?.state == WorkInfo.State.ENQUEUED })
         scheduler.cancel(task.id)
         assertTrue(work.getWorkInfosByTag("automation:${task.id}").get().all { it.state == WorkInfo.State.CANCELLED })
         } finally {

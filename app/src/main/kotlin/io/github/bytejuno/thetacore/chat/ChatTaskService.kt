@@ -206,7 +206,7 @@ internal class AndroidChatTaskPresence(
         val activeIds = (runningTasks.keys + listOfNotNull(executionId)).distinct()
         runningTasks.clear()
         executionId = null
-        activeIds.forEach { (context as ThetaApplication).chat.stop(it) }
+        activeIds.forEach { (context as ThetaApplication).chat.stop(it, userAction = false) }
     }
 
     private fun stopService() {

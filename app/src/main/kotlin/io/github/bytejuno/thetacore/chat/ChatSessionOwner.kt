@@ -158,7 +158,7 @@ internal class ChatSessionOwner(
         state,
         { activeRuns.isNotEmpty() },
         { text, context, showInUi, admit -> bindScheduled(text, context, showInUi, admit) },
-        { stop(it) },
+        { stop(it, userAction = false) },
     )
     private var history: SqliteRunHistory? = null
     private var tools: HostToolExecutionService? = null
@@ -1070,20 +1070,21 @@ internal class ChatSessionOwner(
         refresh()
     }
     fun stop(expectedExecutionId: String? = null, expectedPendingSessionId: String? = null,
-        expectedPendingRequestId: String? = null) = launchOperation {
+        expectedPendingRequestId: String? = null, userAction: Boolean = true) = launchOperation {
+        fun cancel(running: ChatSessionRun) {
+            if (userAction && running.job?.isActive == true) running.stoppedByUser = true
+            controls.userStopped(running.sessionId)
+            running.job?.cancel()
+        }
         if (expectedExecutionId != null) {
-            activeRuns.values.firstOrNull { it.executionId == expectedExecutionId }?.let { running ->
-                controls.userStopped(running.sessionId)
-                running.job?.cancel()
-            }
+            activeRuns.values.firstOrNull { it.executionId == expectedExecutionId }?.let(::cancel)
             return@launchOperation
         }
         val disk = history
         if (expectedPendingSessionId != null && (expectedPendingSessionId in activeRuns || disk?.sessionId != expectedPendingSessionId)) return@launchOperation
         val running = disk?.sessionId?.let { activeRuns[it] }
         if (running != null) {
-            controls.userStopped(running.sessionId)
-            running.job?.cancel()
+            cancel(running)
             return@launchOperation
         }
         if (disk != null) {
@@ -1352,7 +1353,7 @@ internal class ChatSessionOwner(
                 try { refreshSessionPreview(run.sessionId) }
                 catch (error: Exception) { recordDiagnostic(error) }
             }
-            run.scheduled?.completion?.complete(scheduledOutcome(host, run.history, identity, finalSnapshot.error))
+            run.scheduled?.completion?.complete(scheduledOutcome(host, run.history, identity, finalSnapshot.error, run.stoppedByUser))
             sdkSessions.finished(identity, finalSnapshot, run.history)
             try { entrySessions.finished(run.sessionId, notice == R.string.chat_complete && !finalSnapshot.pending) }
             catch (error: Exception) { recordDiagnostic(error) }

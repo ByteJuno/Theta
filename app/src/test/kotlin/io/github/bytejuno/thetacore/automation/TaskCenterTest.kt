@@ -45,8 +45,9 @@ class TaskCenterTest {
     private var opened: TaskPreset? = null
     private var edited: String? = null
     private var toggled: Pair<String, Boolean>? = null
+    private var stopped: ScheduledTask? = null
     private val controls = TaskControls({ opened = it }, { edited = it.id }, { t, on -> toggled = t.id to on },
-        { fail("unexpected trial") }, { fail("unexpected deletion") }, { result = it })
+        { fail("unexpected trial") }, { fail("unexpected deletion") }, { result = it }, { stopped = it })
 
     private fun render(scale: Float = 1f, dark: Boolean = false, content: @Composable () -> Unit, style: UiStyle = UiStyle.HYPER,
         verify: (ComponentActivity) -> Unit) {
@@ -211,11 +212,29 @@ class TaskCenterTest {
         }
     }
 
+    @Test fun waitingAndRunningTrialsHaveSeparateActionsEvenWhenTheScheduleIsOff() {
+        val waiting = task(2).copy(enabled = false, pendingTrial = "trial-1")
+        val state = mutableStateOf(TaskBook(listOf(waiting)))
+        render(scale = 1.35f, content = { TaskCenter(state.value, false, null, null, {}, controls) }) { activity ->
+            rule.onNodeWithText(waiting.name).performClick()
+            rule.onNodeWithText(activity.getString(R.string.task_stop_pending)).performScrollTo().performClick()
+            assertEquals(waiting, stopped)
+            val running = waiting.copy(activeToken = waiting.pendingTrial, pendingTrial = null, status = ScheduledStatus.RUNNING)
+            rule.runOnIdle { state.value = TaskBook(listOf(running)) }
+            rule.onNodeWithText(activity.getString(R.string.task_stop_running)).performScrollTo().performClick()
+            assertEquals(running, stopped)
+            rule.onNodeWithText(activity.getString(R.string.task_stop_pending)).assertDoesNotExist()
+        }
+    }
+
     @Test fun changingRunUpdatesTheOpenDetailAndDeletingItRestoresTheDirectory() {
         val state = mutableStateOf(TaskBook(listOf(task(0))))
         render(dark = true, content = { TaskCenter(state.value, false, null, null, {}, controls) }) { activity ->
             rule.onNodeWithText("早间简报").performClick()
-            rule.onNodeWithText(activity.getString(R.string.automation_trial)).assertIsNotEnabled()
+            rule.onNodeWithText(activity.getString(R.string.automation_trial)).assertDoesNotExist()
+            rule.onNodeWithText(activity.getString(R.string.task_stop_pause)).performClick()
+            assertEquals(state.value.tasks.single(), stopped)
+            capture("task-stop-zh.png")
             rule.onNodeWithText("编辑任务").assertIsNotEnabled()
             val finished = state.value.tasks.single().copy(status = ScheduledStatus.COMPLETE,
                 activeToken = null, enabled = false, summary = "简报已生成")

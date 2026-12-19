@@ -60,6 +60,7 @@ class ChatScheduledOutcomeTest {
         val tasks = ScheduledTasks(ScheduledTaskStore(root), object : TaskScheduler {
             override suspend fun enqueue(task: ScheduledTask, token: String, at: Long, trial: Boolean) = Unit
             override suspend fun cancel(id: String) = Unit
+            override suspend fun cancelTrial(id: String, token: String) = Unit
         })
         try {
             tasks.initialize(); tasks.save(ScheduledTask(name = "Daily", prompt = "Read", model = ModelRef("p", "m"),

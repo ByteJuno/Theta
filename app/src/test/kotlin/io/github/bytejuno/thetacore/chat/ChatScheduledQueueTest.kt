@@ -5,6 +5,7 @@ import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.agent.provider.openai.*
 import io.github.bytejuno.thetacore.agent.run.ModelTarget
 import io.github.bytejuno.thetacore.automation.ScheduledStatus
+import io.github.bytejuno.thetacore.automation.ScheduledOutcome
 import io.github.bytejuno.thetacore.plugin.*
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
@@ -59,7 +60,9 @@ class ChatScheduledQueueTest {
         val owner = ChatSessionOwner(scope, { host }, { snapshot }, presence = regular,
             targetForRun = { ModelTarget("test", model, Credentials { "test" }) })
         try {
-            val run = scope.async { owner.scheduledRuns.run("Read", ScheduledChatContext(snapshot, ChatPromptSnapshot(), scheduled), { true }, {}) }
+            val cancellation = CompletableDeferred<ScheduledOutcome>()
+            val run = scope.async { owner.scheduledRuns.run("Read", ScheduledChatContext(snapshot, ChatPromptSnapshot(), scheduled,
+                onCancelledOutcome = { cancellation.complete(it) }), { true }, {}) }
             withTimeout(10_000) { entered.await() }
             val initial = owner.state.value
             val token = requireNotNull(initial.executionId)
@@ -69,10 +72,21 @@ class ChatScheduledQueueTest {
             owner.controls.enqueue(session, "Follow-up", emptyList(), emptyList(), null, false).join()
             assertNotNull(owner.state.value.queued)
             assertFalse(chatComposerAvailability(owner.state.value, false, ChatDraftSnapshot("Other", emptyList(), null)).edit)
-            if (ending == "cancel") owner.stop(token).join() else release.complete(Unit)
-            val outcome = withTimeout(10_000) { run.await() }
-            assertEquals(if (ending == "complete") ScheduledStatus.COMPLETE else if (ending == "fail")
-                ScheduledStatus.FAILED else ScheduledStatus.ATTENTION, outcome.status)
+            val outcome = withTimeout(10_000) {
+                if (ending == "worker") {
+                    run.cancelAndJoin()
+                    cancellation.await().also { assertTrue(it.cleanInterruption) }
+                } else {
+                    if (ending == "cancel") owner.stop(token).join() else release.complete(Unit)
+                    run.await()
+                }
+            }
+            assertEquals(when (ending) {
+                "complete" -> ScheduledStatus.COMPLETE
+                "fail" -> ScheduledStatus.FAILED
+                "cancel" -> ScheduledStatus.STOPPED
+                else -> ScheduledStatus.ATTENTION
+            }, outcome.status)
             assertEquals(listOf(token), scheduled.finishes)
             if (ending == "complete") {
                 withTimeout(10_000) { nextEntered.await() }
@@ -110,4 +124,6 @@ class ChatScheduledQueueTest {
             scope.coroutineContext[Job]!!.cancelAndJoin(); budget.close(); store.close()
         }
     }
+
+    @Test fun cancellingAWorkerReturnsConfirmedInterruptionWithoutSendingAHeldMessage() = queued("worker")
 }

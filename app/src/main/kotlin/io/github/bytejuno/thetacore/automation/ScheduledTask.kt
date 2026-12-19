@@ -5,7 +5,7 @@ import java.time.*
 import java.util.UUID
 
 internal enum class ScheduleKind { ONCE, DAILY, WEEKLY, INTERVAL, CRON }
-internal enum class ScheduledStatus { READY, RUNNING, COMPLETE, ATTENTION, FAILED, SAFE_MODE, BUSY, INTERRUPTED, QUIET, MISSED }
+internal enum class ScheduledStatus { READY, RUNNING, COMPLETE, ATTENTION, FAILED, SAFE_MODE, BUSY, INTERRUPTED, QUIET, MISSED, STOPPED }
 
 /** A named zone is part of the definition, so travel cannot silently change a task's time. */
 internal data class TaskSchedule(
@@ -78,6 +78,7 @@ internal data class ScheduledTask(
     val notebook: TaskNotebook = TaskNotebook(),
     val notebookNeedsReview: Boolean = false,
     val activeDispatch: TaskDispatch? = null,
+    val stopRequested: Boolean = false,
 ) {
     init {
         UUID.fromString(id); UUID.fromString(revision)
@@ -93,7 +94,7 @@ internal data class ScheduledTask(
 
 internal data class TaskBook(val tasks: List<ScheduledTask> = emptyList(), val recovered: Boolean = false)
 internal data class ScheduledOutcome(val status: ScheduledStatus, val summary: String = "",
-    val progress: String? = null, val report: TaskReport? = null)
+    val progress: String? = null, val report: TaskReport? = null, val cleanInterruption: Boolean = false)
 
 internal fun ScheduledTask.runTools(token: String): Set<String> = buildSet {
     if (token.startsWith(revision + ":")) {

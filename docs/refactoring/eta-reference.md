@@ -1,5 +1,16 @@
 # Eta-informed Theta refactoring
 
+## Scheduled run controls
+
+Eta's scheduled task detail screen pairs the trial action with a stop control. The Theta
+detail page distinguishes a queued trial, a running trial on a paused plan and a running
+plan. Withdrawing a queued trial leaves the regular alarm intact. Stopping a running plan
+pauses future occurrences. Both the switch and stop button compare the displayed occurrence
+under the scheduler lock before cancellation. A completed run keeps its progress and report
+if it wins the race. Only explicit stops confirmed by local history without a tool record or
+unknown server execution are shown as manually stopped. Other interruptions retain review
+status. Existing version-one books still decode the underlying interrupted status.
+
 ## Scheduled wakeups and run history, 2026-12-19
 
 Eta's ScheduledTaskAlarmScheduler, ScheduledTaskHealthChecker and the scheduled task list and

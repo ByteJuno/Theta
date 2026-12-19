@@ -45,6 +45,7 @@ internal fun scheduledStatusLabel(status: ScheduledStatus): Int = when (status) 
     ScheduledStatus.QUIET -> R.string.task_timing_quiet_skipped
     ScheduledStatus.MISSED -> R.string.task_timing_late_skipped
     ScheduledStatus.INTERRUPTED -> R.string.automation_interrupted
+    ScheduledStatus.STOPPED -> R.string.task_stop_done
 }
 
 internal fun automationSessionIntent(context: Context, session: String?) = Intent(context, MainActivity::class.java)

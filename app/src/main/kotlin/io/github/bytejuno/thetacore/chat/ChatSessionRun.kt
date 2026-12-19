@@ -21,6 +21,7 @@ internal class ChatSessionRun(
     val model: String? = null,
 ) {
     var job: Job? = null
+    var stoppedByUser = false
     var titleSeed: TitleSeed? = null
     var timelineTiming = TimelineTiming(runId, timelineNowMillis())
     val stream = ChatRunStream()

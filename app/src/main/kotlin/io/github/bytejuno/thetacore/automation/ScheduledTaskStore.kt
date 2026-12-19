@@ -73,18 +73,32 @@ internal object TaskBookSerializer : Serializer<TaskBook> {
                         }, catchUpMinutes = optional("catchUp")?.toInt(), exactWakeup = o["exactWakeup"] == JsonPrimitive(true)),
                     ModelRef(text("provider"), text("model")), optional("persona"),
                     o.getValue("enabled").jsonPrimitive.boolean, optional("nextAt")?.toLong(), optional("lastAt")?.toLong(),
-                    ScheduledStatus.valueOf(text("status")), text("summary"), optional("session"), optional("active"), optional("lastToken"), optional("trial"),
+                    decodeStatus(o), text("summary"), optional("session"), optional("active"), optional("lastToken"), optional("trial"),
                     runs = (o["runs"] as? JsonArray).orEmpty().take(TASK_RUN_LIMIT).mapNotNull(::decodeRun),
                     delivery = if (o["importantChanges"] == JsonPrimitive(true)) TaskDelivery.IMPORTANT
                         else optional("delivery")?.let(TaskDelivery::valueOf) ?: TaskDelivery.ALWAYS,
-                    notebook = notebook, activeDispatch = decodeDispatch(o).takeIf { optional("active") != null })
+                    notebook = notebook, activeDispatch = decodeDispatch(o).takeIf { optional("active") != null },
+                    stopRequested = optional("active") != null && o["stopping"] == JsonPrimitive(true))
                 if (review) task.copy(enabled = false, nextAt = null, activeToken = null, pendingTrial = null,
-                    notebookNeedsReview = true) else task
+                    notebookNeedsReview = true, activeDispatch = null, stopRequested = false) else task
             }
             require(tasks.size <= 100 && tasks.distinctBy { it.id }.size == tasks.size)
             return TaskBook(tasks, root["recovered"]?.jsonPrimitive?.boolean ?: false)
         } catch (error: Exception) { throw CorruptionException("Invalid scheduled tasks", error) }
     }
+    // Keep the version-one representation readable by clients that only know INTERRUPTED.
+    private fun JsonObjectBuilder.putStatus(status: ScheduledStatus) {
+        if (status == ScheduledStatus.STOPPED) {
+            put("status", ScheduledStatus.INTERRUPTED.name)
+            put("stopped", true)
+        } else put("status", status.name)
+    }
+
+    private fun decodeStatus(row: JsonObject): ScheduledStatus {
+        val value = ScheduledStatus.valueOf(row.getValue("status").jsonPrimitive.content)
+        return if (value == ScheduledStatus.INTERRUPTED && row["stopped"] == JsonPrimitive(true)) ScheduledStatus.STOPPED else value
+    }
+
     // Timing is optional. Unknown or damaged diagnostics must never reset a schedule or discard its result.
     private fun decodeDispatch(row: JsonObject): TaskDispatch? {
         val planned = (row["plannedAt"] as? JsonPrimitive)?.longOrNull ?: return null
@@ -104,7 +118,7 @@ internal object TaskBookSerializer : Serializer<TaskBook> {
         val row = element.jsonObject
         fun value(key: String) = row[key]?.jsonPrimitive?.contentOrNull
         TaskRun(row.getValue("start").jsonPrimitive.long, value("end")?.toLong(), value("trial")?.toBooleanStrict(),
-            ScheduledStatus.valueOf(row.getValue("status").jsonPrimitive.content), value("session"),
+            decodeStatus(row), value("session"),
             value("model"), value("zone"), value("preview").orEmpty(),
             value("changed")?.toBooleanStrictOrNull()?.let { TaskReport(it, value("report").orEmpty()) },
             decodeDispatch(row).takeIf { row["trial"] == JsonPrimitive(false) })
@@ -153,7 +167,8 @@ internal object TaskBookSerializer : Serializer<TaskBook> {
                 if (task.schedule.exactWakeup) put("exactWakeup", true)
                 put("provider", task.model.providerId); put("model", task.model.modelId); put("persona", task.personaId)
                 put("enabled", task.enabled); put("nextAt", task.nextAt); put("lastAt", task.lastAt)
-                put("status", task.status.name); put("summary", task.summary); put("session", task.sessionId)
+                putStatus(task.status); put("summary", task.summary); put("session", task.sessionId)
+                if (task.stopRequested) put("stopping", true)
                 put("active", task.activeToken); put("lastToken", task.lastToken)
                 putDispatch(task.activeDispatch)
                 put("trial", task.pendingTrial)
@@ -174,7 +189,7 @@ internal object TaskBookSerializer : Serializer<TaskBook> {
                 if (task.runs.isNotEmpty()) putJsonArray("runs") {
                     task.runs.forEach { run -> addJsonObject {
                         put("start", run.startedAt); put("end", run.finishedAt); put("trial", run.trial)
-                        put("status", run.status.name); put("session", run.sessionId); put("model", run.modelId)
+                        putStatus(run.status); put("session", run.sessionId); put("model", run.modelId)
                         put("zone", run.zone); put("preview", run.preview)
                         putDispatch(run.dispatch)
                         run.report?.let { put("changed", it.changed); put("report", it.summary) }

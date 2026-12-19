@@ -52,7 +52,7 @@ class AutomationNotificationTest {
             assertEquals(firstId, stopIntent.action)
             // Exercise the receiver's exact execution-id route against the real chat owner.
             owner.stop(stopIntent.getStringExtra(EXECUTION_ID)).join()
-            assertEquals(ScheduledStatus.ATTENTION, withTimeout(10_000) { first.await() }.status)
+            assertEquals(ScheduledStatus.STOPPED, withTimeout(10_000) { first.await() }.status)
             val second = start()
             val secondId = withTimeout(10_000) { owner.state.first { it.active }.executionId!! }
             val next = automationForeground(context, task, secondId).notification.actions.single().actionIntent
@@ -60,7 +60,7 @@ class AutomationNotificationTest {
             owner.stop(stopIntent.getStringExtra(EXECUTION_ID)).join()
             assertTrue(owner.state.value.active); assertEquals(secondId, owner.state.value.executionId)
             owner.stop(shadowOf(next).savedIntent.getStringExtra(EXECUTION_ID)).join()
-            assertEquals(ScheduledStatus.ATTENTION, withTimeout(10_000) { second.await() }.status)
+            assertEquals(ScheduledStatus.STOPPED, withTimeout(10_000) { second.await() }.status)
         } finally {
             scope.coroutineContext[Job]!!.cancelAndJoin(); budget.close(); store.close()
         }

@@ -55,7 +55,7 @@ class ChatScheduledPresenceTest {
             if (ending == "cancel") owner.stop(token).join() else release.complete(Unit)
             val outcome = withTimeout(10_000) { run.await() }
             assertEquals(if (ending == "complete") ScheduledStatus.COMPLETE else if (ending == "fail")
-                ScheduledStatus.FAILED else ScheduledStatus.ATTENTION, outcome.status)
+                ScheduledStatus.FAILED else ScheduledStatus.STOPPED, outcome.status)
             assertTrue("scheduled ticker started ordinary chat presence", regular.updates.isEmpty())
             assertTrue(regular.finishes.isEmpty())
             assertTrue(scheduled.updates.size >= 3)

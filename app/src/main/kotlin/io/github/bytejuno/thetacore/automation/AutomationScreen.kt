@@ -81,6 +81,7 @@ internal fun AutomationScreen(
                 feedback = message
             }
             catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: StaleTaskRun) { feedback = R.string.task_stop_stale }
             catch (_: IllegalArgumentException) { error = R.string.automation_invalid }
             catch (_: Exception) { error = R.string.automation_storage_error }
             finally { busy = false }
@@ -120,10 +121,14 @@ internal fun AutomationScreen(
                 if (enabled && task.schedule.kind == ScheduleKind.ONCE && task.schedule.next(Instant.now()) == null) {
                     error = R.string.task_center_expired
                 } else mutate(if (enabled) R.string.task_center_notice_on else R.string.task_center_notice_off) {
-                    runtime.tasks.enable(task.id, enabled)
+                    if (!runtime.tasks.enable(task, enabled)) throw StaleTaskRun()
                 }
             },
             trial = { task -> mutate(null) { runtime.tasks.trial(task.id) } },
+            stop = { task ->
+                val notice = if (task.activeToken == null) R.string.task_stop_withdrawn else null
+                mutate(notice) { if (!runtime.tasks.stop(task)) throw StaleTaskRun() }
+            },
             delete = { deleting = it },
             saveNotebook = { task, value ->
                 val saved = withContext(Dispatchers.IO) { runtime.tasks.saveNotebook(task, value) }
@@ -148,6 +153,8 @@ internal fun AutomationScreen(
         )
     }
 }
+
+private class StaleTaskRun : Exception()
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

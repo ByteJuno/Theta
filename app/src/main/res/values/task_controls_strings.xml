@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="task_stop_pending">Withdraw test run</string>
+    <string name="task_stop_pause">Stop and pause schedule</string>
+    <string name="task_stop_running">Stop this run</string>
+    <string name="task_stop_requested">Stopping this run</string>
+    <string name="task_stop_done">Stopped manually</string>
+    <string name="task_stop_withdrawn">Test run withdrawn. Schedule unchanged.</string>
+    <string name="task_stop_stale">This run has changed. Check the latest history.</string>
+</resources>
