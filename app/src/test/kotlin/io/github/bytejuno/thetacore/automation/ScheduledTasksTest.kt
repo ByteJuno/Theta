@@ -561,6 +561,52 @@ class ScheduledTasksTest {
         assertTrue(scheduler.queued.isEmpty())
     }
 
+    @Test fun scheduledModelChoiceAndRequestDetailsSurviveAnEditOrProcessLoss() = runBlocking {
+        val store = ScheduledTaskStore(Files.createTempDirectory("task-route").toFile())
+        val scheduler = Scheduler()
+        val tasks = ScheduledTasks(store, scheduler) { 1000L }
+        val original = task().copy(followDefault = true, reasoning = "medium")
+        tasks.save(original)
+        tasks.trial(original.id)
+        val (trial, token) = scheduler.queued.last()
+        val current = (tasks.claim(trial.id, trial.revision, token, true) as TaskClaim.Accepted).task
+        assertNull(current.modelChoice.model)
+        assertEquals("medium", current.modelChoice.effort)
+        val requested = TaskRunModel("River", "actual", "low")
+        tasks.bound(trial.id, token, "s1", requested)
+        suspend fun roundTrip(): ScheduledTask {
+            val data = java.io.ByteArrayOutputStream()
+            TaskBookSerializer.writeTo(store.read(), data)
+            val bytes = data.toString("UTF-8")
+            assertFalse(bytes.contains("NO_MODEL"))
+            return TaskBookSerializer.readFrom(bytes.byteInputStream()).tasks.single()
+        }
+        assertEquals(requested, roundTrip().activeModel)
+        val cold = ScheduledTasks(store, scheduler) { 2000L }
+        cold.initialize()
+        val stopped = roundTrip()
+        assertEquals(ScheduledStatus.INTERRUPTED, stopped.status)
+        assertNull(stopped.activeModel)
+        assertEquals(requested, stopped.runs.single().requested)
+        assertEquals("actual", stopped.runs.single().modelId)
+        assertEquals(stopped, listOf(stopped).directory(TaskScope.ALL, "river actual").single())
+        cold.save(stopped.copy(followDefault = false, reasoning = null, model = ModelRef("new", "pin")))
+        val pinned = roundTrip()
+        assertNull(pinned.reasoning)
+        assertEquals("pin", pinned.modelChoice.model?.modelId)
+        assertEquals(requested, pinned.runs.single().requested)
+        cold.trial(trial.id)
+        val (_, second) = scheduler.queued.last()
+        assertTrue(cold.claim(trial.id, pinned.revision, second, true) is TaskClaim.Accepted)
+        cold.finish(trial.id, second, ScheduledOutcome(ScheduledStatus.NO_MODEL))
+        val missing = roundTrip()
+        assertEquals(ScheduledStatus.NO_MODEL, missing.status)
+        assertTrue(missing.needsReview)
+        assertFalse(missing.enabled)
+        assertNull(missing.runs.first().requested)
+        assertEquals(requested, missing.runs.last().requested)
+    }
+
     @Test fun historyTracksOccurrenceNotStaleEditorOrDuplicateDeliveries() = runBlocking {
         val store = ScheduledTaskStore(Files.createTempDirectory("task-timeline").toFile())
         val scheduler = Scheduler()

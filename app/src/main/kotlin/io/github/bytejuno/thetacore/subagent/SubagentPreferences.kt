@@ -3,10 +3,9 @@ package io.github.bytejuno.thetacore.subagent
 import android.content.Context
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
-import io.github.bytejuno.thetacore.chat.availableReasoningChoices
 import io.github.bytejuno.thetacore.provider.ModelRef
 import io.github.bytejuno.thetacore.provider.ProviderCatalog
-import io.github.bytejuno.thetacore.provider.availableChatModel
+import io.github.bytejuno.thetacore.provider.reasoningChoices
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -23,15 +22,7 @@ internal data class SubagentPreferences(
     }
 
     fun select(ref: ModelRef?, catalog: ProviderCatalog) = copy(model = ref,
-        reasoning = reasoning?.takeIf { it in catalog.subagentLevels(ref) })
-}
-
-internal fun ProviderCatalog.subagentLevels(model: ModelRef?): List<String> {
-    val ref = model ?: bindings.activeChatModelRef ?: return emptyList()
-    val target = availableChatModel(ref) ?: return emptyList()
-    val connection = providers.first { it.connection.providerId == ref.providerId }.connection
-    return availableReasoningChoices(connection.protocol, ref.modelId, target.reasoningLevels,
-        target.parameters.reasoningLevel).filterNotNull()
+        reasoning = reasoning?.takeIf { it in catalog.reasoningChoices(ref) })
 }
 
 /** Only a catalog identity and run limits are persisted. */

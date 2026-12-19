@@ -5,6 +5,7 @@ import androidx.work.*
 import io.github.bytejuno.thetacore.ThetaApplication
 import io.github.bytejuno.thetacore.agent.memory.MemoryPrompt
 import io.github.bytejuno.thetacore.chat.*
+import io.github.bytejuno.thetacore.provider.ProviderSettingsException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.*
 
@@ -51,7 +52,13 @@ internal class AutomationRuntime(val host: ThetaApplication) {
     suspend fun run(task: ScheduledTask, token: String, presence: ChatTaskPresence,
         onCancelledOutcome: (ScheduledOutcome) -> Unit): ScheduledOutcome {
         return runOutsideSafeMode(::blocked, { host.plugins.restore() }) {
-            val snapshot = host.providerSettings.snapshotForScheduledRun(task.model)
+            val selected = try { host.providerSettings.snapshotForScheduledRun(task.modelChoice) }
+            catch (e: ProviderSettingsException) {
+                if (e.failure != ProviderSettingsException.Failure.NOT_CONFIGURED) throw e
+                return@runOutsideSafeMode ScheduledOutcome(ScheduledStatus.NO_MODEL)
+            }
+            val snapshot = selected.snapshot
+            val requested = TaskRunModel(selected.providerName, snapshot.settings.model, snapshot.settings.parameters.reasoningLevel)
             val data = host.plugins.activePromptData()
             val persona = task.personaId?.let { id -> requireNotNull(data.personas.singleOrNull { it.id == id }) }
             val memory = MemoryPrompt.section(requireNotNull(host.hostTools().sessionStore).memories.promptEntries())
@@ -60,7 +67,7 @@ internal class AutomationRuntime(val host: ThetaApplication) {
             host.chat.scheduledRuns.run(task.prompt, ScheduledChatContext(snapshot, prompts, presence,
                 scheduledTools = scheduledTools, onCancelledOutcome = onCancelledOutcome),
                 admitted = { !blocked() && tasks.admitted(task.id, task.revision, token) },
-                bound = { tasks.bound(task.id, token, it) })
+                bound = { tasks.bound(task.id, token, it, requested) })
         }
     }
     private fun blocked() = host.crashRecovery.policy.let { it.skipCode || it.skipData }

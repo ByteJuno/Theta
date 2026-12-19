@@ -263,6 +263,54 @@ class TaskCenterTest {
         }
     }
 
+    @Test fun scheduledModelPickerCanFollowDefaultAndResetUnsupportedReasoning() {
+        val choices = AutomationChoices(ProviderCatalog(listOf(ConfiguredProvider(
+            ProviderConnection("local", "本地", "https://example.invalid/v1"), listOf(
+                EnabledModel("Atlas", reasoningLevels = listOf("low", "medium", "high")),
+                EnabledModel("River", reasoningLevels = listOf("low", "high"))))),
+            ModelBindings(ModelRef("local", "Atlas"))), emptyList())
+        var saved: ScheduledTask? = null
+        render(dark = true, content = { AutomationEditor({ choices }, task(2), false, null, {}, { saved = it }) }) { activity ->
+            rule.onNodeWithText("绑定模型").performScrollTo().performClick()
+            val follow = activity.getString(R.string.task_route_follow)
+            rule.onNodeWithText(follow).performClick()
+            rule.onNodeWithText("中").performScrollTo().performClick()
+            val save = rule.onNodeWithTag(AutomationUiKeys.SAVE)
+            save.performScrollTo().performClick()
+            assertTrue(saved!!.followDefault)
+            assertEquals("medium", saved!!.reasoning)
+            rule.onNodeWithText(follow).performScrollTo()
+            capture("task-model-zh-dark.png")
+            rule.onNodeWithText(follow).performClick()
+            rule.onNodeWithText("River").performClick()
+            rule.onNodeWithText("中").assertDoesNotExist()
+            save.performScrollTo().performClick()
+            assertFalse(saved!!.followDefault)
+            assertEquals(ModelRef("local", "River"), saved!!.model)
+            assertEquals(QuickModelChoice.CONFIGURED, saved!!.reasoning)
+            rule.onNodeWithText("模型默认").performScrollTo().performClick()
+            save.performScrollTo().performClick()
+            assertNull(saved!!.reasoning)
+        }
+    }
+
+    @Test fun historySearchMatchesProviderEffortAndTheModelRequestedAtTheTime() {
+        val run = TaskRun(1797206400000L, 1797206404800L, true, ScheduledStatus.COMPLETE, "original", "Atlas",
+            "Asia/Shanghai", "进度已保存", requested = TaskRunModel("本地", "Atlas", "medium"))
+        val changed = task(2).copy(model = ModelRef("new", "River"), runs = listOf(run))
+        render(dark = true, content = { TaskHistory(changed, { result = it }, {}) }) { activity ->
+            rule.onNodeWithContentDescription(activity.getString(R.string.task_history_search)).performClick()
+            rule.onNode(hasSetTextAction()).performTextInput("本地 中 Atlas")
+            rule.onNodeWithText("进度已保存").assertIsDisplayed()
+            capture("task-model-history.png")
+            rule.onNode(hasSetTextAction()).performTextReplacement("River")
+            rule.onNodeWithText("进度已保存").assertDoesNotExist()
+            rule.onNode(hasSetTextAction()).performTextReplacement("medium")
+            rule.onNodeWithText(activity.getString(R.string.automation_result)).performClick()
+            assertEquals("original", result)
+        }
+    }
+
     @Test fun templateRequiresSavingAndCannotBindDisabledOrImageOnlyProviders() {
         val off = ProviderConnection("off", "停用", "https://example.invalid/v1", enabled = false)
         val choices = AutomationChoices(ProviderCatalog(listOf(

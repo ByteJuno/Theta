@@ -60,7 +60,8 @@ internal class ScheduledTasks(
         // Completion or disabling may win the gate after the editor captured its snapshot.
         // Only definition fields belong to the editor; retain the current outcome and pause.
         val edited = existing?.copy(name = task.name, prompt = task.prompt, schedule = task.schedule,
-            model = task.model, personaId = task.personaId, delivery = task.delivery) ?: task
+            model = task.model, followDefault = task.followDefault, reasoning = task.reasoning,
+            personaId = task.personaId, delivery = task.delivery) ?: task
         val next = edited.schedule.next(Instant.ofEpochMilli(now()))?.toEpochMilli()
         require(!edited.enabled || next != null)
         val saved = edited.copy(revision = UUID.randomUUID().toString(), nextAt = next.takeIf { edited.enabled },
@@ -176,9 +177,9 @@ internal class ScheduledTasks(
         store.update { b -> b.copy(tasks = b.tasks.map { if (it.id == id) claimed else it }) }
         TaskClaim.Accepted(claimed, task.lastAt?.let { ScheduledOutcome(task.status, task.summary) })
     }
-    suspend fun bound(id: String, token: String, session: String) = gate.withLock {
+    suspend fun bound(id: String, token: String, session: String, model: TaskRunModel? = null) = gate.withLock {
         val task = requireNotNull(store.read().tasks.firstOrNull { it.id == id && it.activeToken == token })
-        store.update { b -> b.copy(tasks = b.tasks.map { if (it.id == id) task.copy(sessionId = session) else it }) }
+        store.update { b -> b.copy(tasks = b.tasks.map { if (it.id == id) task.copy(sessionId = session, activeModel = model) else it }) }
     }
     suspend fun admitted(id: String, revision: String, token: String): Boolean = gate.withLock {
         store.read().tasks.any { it.id == id && it.revision == revision && it.activeToken == token && !it.stopRequested }

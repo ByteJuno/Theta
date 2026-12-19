@@ -189,7 +189,8 @@ private fun TaskRow(task: ScheduledTask, busy: Boolean, controls: TaskControls, 
                     task.enabled || task.inProgress -> colors.primary
                     else -> colors.onSurfaceVariant
                 })
-                Text(task.model.modelId, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                Text(task.activeModel?.model ?: if (task.followDefault) strings.get(R.string.task_route_follow) else task.model.modelId,
+                    Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant)
                 Icon(painterResource(R.drawable.ic_settings_chevron), null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
             }
@@ -242,7 +243,11 @@ private fun TaskDetails(task: ScheduledTask, busy: Boolean, controls: TaskContro
                     style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 if (task.enabled) task.nextAt?.let { Text(strings.get(R.string.automation_next, formattedInstant(it, task.schedule.zone))) }
                 if (expired) Text(strings.get(R.string.task_center_expired), color = colors.error)
-                Text(task.model.modelId, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                val model = if (task.followDefault) strings.get(R.string.task_route_follow) else task.model.modelId
+                val effort = task.reasoning
+                Text(if (effort == io.github.bytejuno.thetacore.provider.QuickModelChoice.CONFIGURED) model else
+                    strings.get(R.string.task_center_run_info, model, strings.taskEffort(effort)),
+                    style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                 Text(strings.get(R.string.task_center_run_info, strings.get(R.string.task_center_delivery), strings.get(task.delivery.title)),
                     style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
@@ -278,6 +283,8 @@ private fun TaskDetails(task: ScheduledTask, busy: Boolean, controls: TaskContro
                     else -> scheduledStatusLabel(task.status)
                 }),
                     color = if (task.needsReview && !task.inProgress) colors.error else colors.onSurface)
+                val requested = if (task.inProgress) task.activeModel else task.runs.firstOrNull()?.requested
+                requested?.let { Text(it.label(strings), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
                 task.lastAt?.let { Text(strings.get(R.string.automation_last, formattedInstant(it, task.schedule.zone)),
                     style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
                 if (task.summary.isNotBlank()) {

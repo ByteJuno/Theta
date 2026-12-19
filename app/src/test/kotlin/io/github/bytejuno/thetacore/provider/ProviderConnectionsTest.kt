@@ -21,6 +21,49 @@ class ProviderConnectionsTest {
     private fun connection(id: String = "gateway") = ProviderConnection(id, id, "https://example.invalid/v1")
     private suspend fun token(snapshot: OpenAiRunSnapshot) = snapshot.target().credentials.accessToken()
 
+    @Test fun scheduledSelectionResolvesAtRunTimeAndNeverSubstitutesForUnavailablePins() = runBlocking {
+        val store = OpenAiSettingsStore(temp.newFolder(), cipher())
+        val first = ModelRef("one", "shared")
+        val second = ModelRef("two", "shared")
+        val image = EnabledModel("art", chat = false, image = true)
+        val chat = EnabledModel("shared", parameters = OpenAiParameters(maxOutputTokens = 1200, reasoningLevel = "high"),
+            reasoningLevels = listOf("low", "medium", "high"), contextWindow = 24000)
+        store.saveProvider(connection("one"), listOf(chat, image), "key-one")
+        store.saveProvider(connection("two"), listOf(chat.copy(parameters = OpenAiParameters(reasoningLevel = "low"),
+            reasoningLevels = listOf("low", "high"))), "key-two")
+        val art = ModelRef("one", "art")
+        store.bindModels(ModelBindings(first, art))
+        val dynamic = QuickModelChoice(null, "medium")
+        val start = store.snapshotForScheduledRun(dynamic)
+        assertEquals("one", start.providerName)
+        assertEquals("medium", start.snapshot.request().reasoningLevel)
+        assertEquals("key-one", token(start.snapshot))
+        assertEquals(1200, start.snapshot.request().maxOutputTokens)
+        assertEquals(24000L, start.snapshot.contextWindowTokens)
+        assertEquals("art", start.snapshot.imageSnapshot?.settings?.model)
+        assertEquals("high", store.snapshotForNewRun().request().reasoningLevel)
+        assertNull(store.snapshotForScheduledRun(QuickModelChoice(first, null)).snapshot.request().reasoningLevel)
+        store.bindModels(ModelBindings(second))
+        val changed = store.snapshotForScheduledRun(dynamic)
+        assertEquals("two", changed.providerName)
+        assertEquals("key-two", token(changed.snapshot))
+        assertEquals("low", changed.snapshot.request().reasoningLevel)
+        assertEquals("medium", start.snapshot.request().reasoningLevel)
+        assertEquals("key-one", token(store.snapshotForScheduledRun(QuickModelChoice(first)).snapshot))
+        fun unavailable(choice: QuickModelChoice) {
+            val failure = assertThrows(ProviderSettingsException::class.java) { store.snapshotForScheduledRun(choice) }
+            assertEquals(ProviderSettingsException.Failure.NOT_CONFIGURED, failure.failure)
+        }
+        unavailable(QuickModelChoice(art))
+        store.saveProvider(connection("one").copy(enabled = false), listOf(chat), "key-one")
+        unavailable(QuickModelChoice(first))
+        store.deleteProvider("one")
+        unavailable(QuickModelChoice(first))
+        assertEquals(second, store.readProviderCatalog().bindings.activeChatModelRef)
+        store.bindModels(ModelBindings())
+        unavailable(dynamic)
+    }
+
     @Test fun quickWindowUsesTheSelectedProviderAndEffortWithoutChangingTheStoredModelOrFallingBack() = runBlocking {
         val store = OpenAiSettingsStore(temp.newFolder(), cipher())
         val model = EnabledModel("shared", parameters = OpenAiParameters(maxOutputTokens = 1200, reasoningLevel = "high"),

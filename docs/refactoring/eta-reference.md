@@ -1,5 +1,16 @@
 # Eta-informed Theta refactoring
 
+## Model and reasoning per scheduled task
+
+Eta's ScheduledTaskEditorScreen supports a default model and per-task reasoning. Theta keeps
+existing pins and lets the user explicitly opt into resolving the default chat model at run
+time. The provider catalog and credentials are read together. Missing or disabled pins and
+image-only targets pause the plan with a model-specific result. A change in supported effort
+falls back to the selected model's configuration. The model picker, title generation, quick
+window and subagents share the same capability lookup. Each bound run persists its public
+provider name, model ID and initial request effort for history and search. Records predating
+this change keep their original fields. The request does not reveal any server-side routing.
+
 ## Scheduled run controls
 
 Eta's scheduled task detail screen pairs the trial action with a stop control. The Theta

@@ -96,12 +96,22 @@ class OpenAiSettingsStore internal constructor(
             .withReasoningCapabilityRecorder { recordUnsupportedReasoning(catalog, requireNotNull(catalog.bindings.activeChatModelRef)) }
     }
 
-    /** A scheduled task binds a model without changing the interactive selection. */
-    internal fun snapshotForScheduledRun(ref: ModelRef): OpenAiRunSnapshot = synchronized(lock) {
+    /** Host callers pin a concrete model and keep its configured reasoning settings. */
+    internal fun snapshotForScheduledRun(ref: ModelRef): OpenAiRunSnapshot =
+        snapshotForScheduledRun(QuickModelChoice(ref)).snapshot
+
+    /** Resolve the default, provider and effort together. Never fall back from an unavailable pin. */
+    internal fun snapshotForScheduledRun(choice: QuickModelChoice): ScheduledModelSnapshot = synchronized(lock) {
         val catalog = readConnections()
-        require(catalog.resolve(ref).second.chat)
-        catalog.snapshot(ref).withImageSnapshot(catalog.bindings.activeImageModelRef?.let { catalog.snapshot(it, image = true) })
-            .withReasoningCapabilityRecorder { recordUnsupportedReasoning(catalog, ref) }
+        val selected = choice.catalog(catalog.summary())
+        val ref = selected.bindings.activeChatModelRef
+        val target = selected.availableChatModel(ref)
+        if (target == null || ref == null) throw ProviderSettingsException(ProviderSettingsException.Failure.NOT_CONFIGURED)
+        val (provider, original) = catalog.resolve(ref)
+        val snapshot = provider.snapshot(target).withImageSnapshot(catalog.bindings.activeImageModelRef?.let { catalog.snapshot(it, image = true) })
+        // Task-local overrides must not change the interactive model's capabilities.
+        ScheduledModelSnapshot(provider.connection.displayName, if (target == original)
+            snapshot.withReasoningCapabilityRecorder { recordUnsupportedReasoning(catalog, ref) } else snapshot)
     }
 
     /** Resolve a queued or resumed quick-window request without touching either saved model binding. */

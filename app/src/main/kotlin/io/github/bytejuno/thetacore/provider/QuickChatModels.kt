@@ -2,23 +2,25 @@ package io.github.bytejuno.thetacore.provider
 
 import android.content.Context
 import io.github.bytejuno.thetacore.agent.run.ChatModelRoute
-import io.github.bytejuno.thetacore.subagent.subagentLevels
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+
+internal class ScheduledModelSnapshot(val providerName: String,
+    val snapshot: io.github.bytejuno.thetacore.agent.provider.openai.OpenAiRunSnapshot)
 
 /** A null model follows the current session. Null effort explicitly uses the protocol default. */
 internal data class QuickModelChoice(val model: ModelRef? = null, val effort: String? = CONFIGURED) {
     companion object { const val CONFIGURED = "@configured" }
     fun select(ref: ModelRef?, base: ProviderCatalog): QuickModelChoice {
         require(ref == null || base.availableChatModel(ref) != null)
-        return copy(model = ref, effort = if (effort == null || effort in base.subagentLevels(ref)) effort else CONFIGURED)
+        return copy(model = ref, effort = if (effort == null || effort in base.reasoningChoices(ref)) effort else CONFIGURED)
     }
 
     fun catalog(base: ProviderCatalog): ProviderCatalog {
         val ref = model ?: base.bindings.activeChatModelRef ?: return base
         val bound = base.copy(bindings = base.bindings.copy(activeChatModelRef = ref))
         if (effort == CONFIGURED || bound.availableChatModel() == null ||
-            (effort != null && effort !in bound.subagentLevels(ref))) return bound
+            (effort != null && effort !in bound.reasoningChoices(ref))) return bound
         return bound.copy(providers = bound.providers.map { provider ->
             if (provider.connection.providerId != ref.providerId || provider.connection.protocol == "plugin") provider
             else provider.copy(models = provider.models.map { item ->

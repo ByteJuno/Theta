@@ -37,6 +37,11 @@ import io.github.bytejuno.thetacore.provider.ModelRef
 import io.github.bytejuno.thetacore.provider.ModelPurpose
 import io.github.bytejuno.thetacore.provider.ProviderCatalog
 import io.github.bytejuno.thetacore.provider.ProviderModelSheet
+import io.github.bytejuno.thetacore.provider.QuickModelChoice
+import io.github.bytejuno.thetacore.provider.reasoningChoices
+import io.github.bytejuno.thetacore.settings.SettingsRadioRow
+import io.github.bytejuno.thetacore.settings.SettingsOptions
+import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.chat.ChatChoiceDirectory
 import io.github.bytejuno.thetacore.chat.ChatChoiceRow
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -186,6 +191,8 @@ internal fun AutomationEditor(
     var delivery by rememberSaveable { mutableStateOf(task?.delivery ?: TaskDelivery.ALWAYS) }
     var provider by rememberSaveable { mutableStateOf(task?.model?.providerId) }
     var model by rememberSaveable { mutableStateOf(task?.model?.modelId) }
+    var followDefault by rememberSaveable { mutableStateOf(task?.followDefault == true) }
+    var effort by rememberSaveable { mutableStateOf(if (task == null) QuickModelChoice.CONFIGURED else task.reasoning) }
     var persona by rememberSaveable { mutableStateOf(task?.personaId) }
     var modelSheet by remember { mutableStateOf(false) }
     var personaSheet by remember { mutableStateOf(false) }
@@ -242,6 +249,12 @@ internal fun AutomationEditor(
     }
     val previews = remember(schedule) { schedule?.preview().orEmpty() }
     val nextPreview = previews.firstOrNull()
+    val defaultModel = models.firstOrNull { it.first == catalog.bindings.activeChatModelRef }
+    val selected = if (followDefault) defaultModel else models.firstOrNull {
+        it.first.providerId == provider && it.first.modelId == model
+    }
+    val levels = remember(catalog, selected) { if (selected == null) emptyList() else catalog.reasoningChoices(selected.first) }
+    val currentEffort = if (effort == null || effort in levels) effort else QuickModelChoice.CONFIGURED
     SettingsPage(strings.get(if (task == null) R.string.automation_add else R.string.automation_edit), back, canGoBack = !busy) {
         SettingsCard {
             Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -368,10 +381,19 @@ internal fun AutomationEditor(
         if (loadFailed) Text(strings.get(R.string.automation_storage_error), color = MaterialTheme.colorScheme.error)
         SettingsCard {
             Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val ref = models.firstOrNull { it.first.providerId == provider && it.first.modelId == model }
-                AutomationSelector(strings.get(R.string.automation_model), ref?.second ?: strings.get(R.string.automation_select),
+                val display = selected?.second ?: strings.get(R.string.automation_select)
+                AutomationSelector(strings.get(R.string.automation_model), if (followDefault) strings.get(R.string.task_route_follow) else display,
                     !busy && models.isNotEmpty()) { modelSheet = true }
-                if (loaded && provider != null && ref == null) Text(strings.get(R.string.task_center_missing_model), color = colors.error)
+                if (followDefault && selected != null) SettingsHintText(strings.get(R.string.task_route_current, display))
+                if (loaded && (provider != null || followDefault) && selected == null) Text(strings.get(R.string.task_center_missing_model), color = colors.error)
+            }
+            if (levels.isNotEmpty()) {
+                SettingsCardDivider()
+                SettingsOptions(strings.get(R.string.subagents_reasoning), listOf(QuickModelChoice.CONFIGURED, null) + levels,
+                    currentEffort, !busy, { strings.taskEffort(it) }) { effort = it }
+            }
+            SettingsCardDivider()
+            Column(Modifier.fillMaxWidth().padding(horizontal = tokens.pageInset, vertical = 4.dp)) {
                 val choices = listOf(String() to strings.get(R.string.automation_no_persona)) +
                     personas.mapNotNull { (id, label) -> id?.let { it to label } }
                 if (choices.size <= 6) AutomationChoice(strings.get(R.string.automation_persona), persona.orEmpty(),
@@ -397,28 +419,39 @@ internal fun AutomationEditor(
         if (loaded && models.isEmpty()) Text(strings.get(R.string.automation_no_models))
         if (invalid) Text(strings.get(R.string.automation_invalid), color = MaterialTheme.colorScheme.error)
         error?.let { Text(strings.get(it), color = MaterialTheme.colorScheme.error) }
-        val available = models.any { it.first.providerId == provider && it.first.modelId == model }
+        val available = selected != null
         val canSchedule = nextPreview != null || (task?.enabled == false && schedule?.kind == ScheduleKind.ONCE)
         ThetaPrimaryButton(enabled = !busy && loaded && available && canSchedule, onClick = {
             try {
-                val ref = ModelRef(requireNotNull(provider), requireNotNull(model))
+                val ref = requireNotNull(selected).first
                 require(models.any { it.first == ref } && (persona == null || personas.any { it.first == persona }))
                 requireNotNull(schedule)
                 val next = schedule.next(Instant.now()); require(next != null || task?.enabled == false)
                 val saved = if (task == null) ScheduledTask(name = name.trim(), prompt = prompt.trim(), schedule = schedule, model = ref, personaId = persona)
                     else task.copy(name = name.trim(), prompt = prompt.trim(), schedule = schedule, model = ref, personaId = persona)
-                invalid = false; save(saved.copy(delivery = delivery))
+                invalid = false; save(saved.copy(delivery = delivery, followDefault = followDefault, reasoning = currentEffort))
             } catch (_: Exception) { invalid = true }
         }, modifier = Modifier.fillMaxWidth().testTag(AutomationUiKeys.SAVE)) { Text(strings.get(R.string.automation_save)) }
     }
     if (modelSheet) {
-        val current = models.firstOrNull { it.first.providerId == provider && it.first.modelId == model }?.first
+        val current = selected?.first?.takeUnless { followDefault }
+        fun pick(ref: ModelRef, follow: Boolean) {
+            val choice = QuickModelChoice(current, currentEffort).select(ref, catalog)
+            effort = choice.effort
+            followDefault = follow
+            provider = ref.providerId
+            model = ref.modelId
+            modelSheet = false
+        }
         ProviderModelSheet(catalog.copy(bindings = catalog.bindings.copy(activeChatModelRef = current)),
             ModelPurpose.CHAT, enabled = !busy, busy = busy, error = null,
-            header = { Text(strings.get(R.string.automation_model), style = MaterialTheme.typography.titleLarge) }, close = { modelSheet = false }, select = { ref ->
-                if (ref != null) { provider = ref.providerId; model = ref.modelId }
-                modelSheet = false
-            })
+            groupByProvider = true, header = {
+                Text(strings.get(R.string.automation_model), style = MaterialTheme.typography.titleLarge)
+                SettingsRadioRow(strings.get(R.string.task_route_follow), followDefault, !busy && defaultModel != null,
+                    subtitle = defaultModel?.second ?: strings.get(R.string.task_route_no_default)) {
+                    defaultModel?.let { pick(it.first, true) }
+                }
+            }, close = { modelSheet = false }, select = { ref -> if (ref != null) pick(ref, false) })
     }
     if (personaSheet) ThetaDialog(title = strings.get(R.string.automation_persona), onDismissRequest = { personaSheet = false },
         confirmLabel = strings.get(R.string.chat_close), onConfirm = { personaSheet = false }, wide = true) {

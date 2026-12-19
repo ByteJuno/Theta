@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="task_route_follow">跟随默认对话模型</string>
+    <string name="task_route_current">当前为 %1$s。运行时使用当时的默认模型，不支持所选推理强度时沿用模型设置。</string>
+    <string name="task_route_missing">模型不可用，请编辑任务重新选择。</string>
+    <string name="task_route_no_default">尚未设置可用的默认对话模型</string>
+</resources>

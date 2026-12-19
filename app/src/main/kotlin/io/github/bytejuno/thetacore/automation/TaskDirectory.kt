@@ -25,7 +25,7 @@ internal enum class TaskScope(val title: Int) {
 internal val ScheduledTask.needsReview get() = notebookNeedsReview || status.needsReview
 
 internal val ScheduledStatus.needsReview get() = when (this) {
-    ScheduledStatus.FAILED, ScheduledStatus.ATTENTION, ScheduledStatus.SAFE_MODE, ScheduledStatus.INTERRUPTED -> true
+    ScheduledStatus.FAILED, ScheduledStatus.ATTENTION, ScheduledStatus.SAFE_MODE, ScheduledStatus.INTERRUPTED, ScheduledStatus.NO_MODEL -> true
     else -> false
 }
 
@@ -70,7 +70,8 @@ internal fun List<ScheduledTask>.directory(scope: TaskScope, query: String): Lis
     val terms = query.trim().split(Regex("""\s+""")).filter { it.isNotBlank() }
     return filter { task ->
         scope.includes(task) && terms.all { term ->
-            task.name.contains(term, true) || task.model.modelId.contains(term, true) ||
+            task.name.contains(term, true) || (!task.followDefault && task.model.modelId.contains(term, true)) ||
+                task.activeModel?.matches(term) == true || task.runs.any { it.requested?.matches(term) == true } ||
                 task.prompt.contains(term, true) || task.summary.contains(term, true) ||
                 task.notebook.note.contains(term, true) || task.notebook.result.contains(term, true) ||
                 task.schedule.zone.contains(term, true) || when (task.schedule.kind) {

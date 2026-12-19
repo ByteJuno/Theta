@@ -11,7 +11,6 @@ import io.github.bytejuno.thetacore.ThetaApplication
 import io.github.bytejuno.thetacore.provider.*
 import io.github.bytejuno.thetacore.subagent.reasoningResource
 import io.github.bytejuno.thetacore.subagent.subagentCatalog
-import io.github.bytejuno.thetacore.subagent.subagentLevels
 import io.github.bytejuno.thetacore.ui.theme.*
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.*
@@ -44,7 +43,7 @@ internal fun TaskModelCard(title: String, models: ProviderCatalog?, failed: Bool
     val enabled = !busy
     val choices = remember(models) { models?.choices(ModelPurpose.CHAT, String()).orEmpty() }
     val current = choices.firstOrNull { it.ref == (pinned ?: models?.bindings?.activeChatModelRef) }
-    val levels = remember(models, pinned) { models?.subagentLevels(pinned).orEmpty() }
+    val levels = remember(models, pinned) { models?.reasoningChoices(pinned).orEmpty() }
     val modelSummary = when {
         current == null && pinned != null -> strings.get(R.string.subagents_missing, pinned.modelId)
         current == null -> strings.get(R.string.subagents_empty)

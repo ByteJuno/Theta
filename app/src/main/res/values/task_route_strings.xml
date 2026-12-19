@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="task_route_follow">Follow default chat model</string>
+    <string name="task_route_current">Currently %1$s. Each run uses the default at that time. If the selected effort is unavailable, the model’s own settings apply.</string>
+    <string name="task_route_missing">Model unavailable. Edit the task to select a model.</string>
+    <string name="task_route_no_default">No default chat model is available</string>
+</resources>

@@ -9,7 +9,7 @@ import io.github.bytejuno.thetacore.ThetaApplication
 import io.github.bytejuno.thetacore.chat.ChatTitles
 import io.github.bytejuno.thetacore.chat.TitlePreferences
 import io.github.bytejuno.thetacore.provider.ProviderCatalog
-import io.github.bytejuno.thetacore.subagent.subagentLevels
+import io.github.bytejuno.thetacore.provider.reasoningChoices
 import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.*
@@ -55,7 +55,7 @@ internal fun ChatTitleSettings(runtime: ChatTitles, models: ProviderCatalog?, ba
             TaskModelCard(strings.get(R.string.titles_model), models, failed, busy, config.model, config.reasoning,
                 manage, retry, automatic = TitlePreferences.AUTO_EFFORT, onModel = { ref, catalog ->
                     val level = config.reasoning
-                    change(config.copy(model = ref, reasoning = if (level == null || level in catalog.subagentLevels(ref))
+                    change(config.copy(model = ref, reasoning = if (level == null || level in catalog.reasoningChoices(ref))
                         level else TitlePreferences.AUTO_EFFORT))
                 }, onReasoning = { change(config.copy(reasoning = it)) })
             SettingsSectionTitle(strings.get(R.string.titles_content))

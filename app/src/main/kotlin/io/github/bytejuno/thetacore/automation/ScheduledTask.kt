@@ -1,11 +1,12 @@
 package io.github.bytejuno.thetacore.automation
 
 import io.github.bytejuno.thetacore.provider.ModelRef
+import io.github.bytejuno.thetacore.provider.QuickModelChoice
 import java.time.*
 import java.util.UUID
 
 internal enum class ScheduleKind { ONCE, DAILY, WEEKLY, INTERVAL, CRON }
-internal enum class ScheduledStatus { READY, RUNNING, COMPLETE, ATTENTION, FAILED, SAFE_MODE, BUSY, INTERRUPTED, QUIET, MISSED, STOPPED }
+internal enum class ScheduledStatus { READY, RUNNING, COMPLETE, ATTENTION, FAILED, SAFE_MODE, BUSY, INTERRUPTED, QUIET, MISSED, STOPPED, NO_MODEL }
 
 /** A named zone is part of the definition, so travel cannot silently change a task's time. */
 internal data class TaskSchedule(
@@ -79,8 +80,14 @@ internal data class ScheduledTask(
     val notebookNeedsReview: Boolean = false,
     val activeDispatch: TaskDispatch? = null,
     val stopRequested: Boolean = false,
+    val followDefault: Boolean = false,
+    val reasoning: String? = QuickModelChoice.CONFIGURED,
+    val activeModel: TaskRunModel? = null,
 ) {
+    val modelChoice get() = QuickModelChoice(model.takeUnless { followDefault }, reasoning)
+
     init {
+        require(reasoning == QuickModelChoice.CONFIGURED || reasoning == null || reasoning.matches(Regex("[A-Za-z0-9_-]{1,64}")))
         UUID.fromString(id); UUID.fromString(revision)
         require(name.isNotBlank() && name.length <= 120)
         require(prompt.isNotBlank() && prompt.length <= 32_000)

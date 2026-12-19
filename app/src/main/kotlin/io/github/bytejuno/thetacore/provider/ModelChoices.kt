@@ -1,6 +1,15 @@
 package io.github.bytejuno.thetacore.provider
 
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.chat.availableReasoningChoices
+
+internal fun ProviderCatalog.reasoningChoices(model: ModelRef?): List<String> {
+    val ref = model ?: bindings.activeChatModelRef ?: return emptyList()
+    val target = availableChatModel(ref) ?: return emptyList()
+    val connection = providers.first { it.connection.providerId == ref.providerId }.connection
+    return availableReasoningChoices(connection.protocol, ref.modelId, target.reasoningLevels,
+        target.parameters.reasoningLevel).filterNotNull()
+}
 
 internal enum class ModelPurpose(val title: Int) {
     CHAT(R.string.providers_chat_binding), IMAGE(R.string.providers_image_binding);

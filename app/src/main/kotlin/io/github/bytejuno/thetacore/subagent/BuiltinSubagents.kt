@@ -4,6 +4,7 @@ import io.github.bytejuno.thetacore.agent.run.ToolCallAncestry
 import io.github.bytejuno.thetacore.provider.ModelRef
 import io.github.bytejuno.thetacore.provider.ProviderCatalog
 import io.github.bytejuno.thetacore.provider.availableChatModel
+import io.github.bytejuno.thetacore.provider.reasoningChoices
 import io.github.bytejuno.thetacore.sdk.SubagentRunResult
 import io.github.bytejuno.thetacore.sdk.SubagentTaskRequest
 import io.github.bytejuno.thetacore.sdk.SubagentStatus
@@ -119,7 +120,7 @@ internal fun SubagentPreferences.applyTo(task: SubagentTaskRequest, catalog: Pro
         else -> ModelRef(requireNotNull(task.providerId ?: primary?.providerId), requireNotNull(task.modelId ?: primary?.modelId))
     }
     check(target != null && catalog.availableChatModel(target) != null) { "Selected subagent model unavailable" }
-    val levels = catalog.subagentLevels(target)
+    val levels = catalog.reasoningChoices(target)
     val effort = (reasoning ?: task.reasoningLevel)?.takeIf { it in levels }
     val cap = minOf(steps, task.maxSteps ?: steps)
     return object : SubagentTaskRequest by task {
