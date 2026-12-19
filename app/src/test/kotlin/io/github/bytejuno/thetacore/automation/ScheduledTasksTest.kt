@@ -561,11 +561,29 @@ class ScheduledTasksTest {
         assertTrue(scheduler.queued.isEmpty())
     }
 
+    @Test fun toolSelectionIsExplicitAndCannotExpandWhenAnEntryIsDamaged() = runBlocking {
+        suspend fun encode(scope: TaskToolScope): String {
+            val out = java.io.ByteArrayOutputStream()
+            TaskBookSerializer.writeTo(TaskBook(listOf(task().copy(toolScope = scope))), out)
+            return out.toString("UTF-8")
+        }
+        suspend fun decode(text: String) = TaskBookSerializer.readFrom(text.byteInputStream()).tasks.single().toolScope
+        assertNull(decode(encode(TaskToolScope())).groups)
+        assertEquals(TaskToolScope.NO_TOOLS, decode(encode(TaskToolScope.NO_TOOLS)))
+        val web = encode(TaskToolScope.WEB_ONLY)
+        assertEquals(TaskToolScope.WEB_ONLY, decode(web))
+        assertEquals(TaskToolScope.NO_TOOLS, decode(web.replace("WEB", "FUTURE")))
+        assertEquals(TaskToolScope.NO_TOOLS, decode(web.replace("[\"WEB\"]", "false")))
+        val selection = TaskToolScope(setOf(TaskToolGroup.WEB, TaskToolGroup.MEMORY_READ))
+        assertEquals(selection, decode(encode(selection)))
+        assertTrue(selection.includeMemory)
+    }
+
     @Test fun scheduledModelChoiceAndRequestDetailsSurviveAnEditOrProcessLoss() = runBlocking {
         val store = ScheduledTaskStore(Files.createTempDirectory("task-route").toFile())
         val scheduler = Scheduler()
         val tasks = ScheduledTasks(store, scheduler) { 1000L }
-        val original = task().copy(followDefault = true, reasoning = "medium")
+        val original = task().copy(followDefault = true, reasoning = "medium", toolScope = TaskToolScope.WEB_ONLY)
         tasks.save(original)
         tasks.trial(original.id)
         val (trial, token) = scheduler.queued.last()
@@ -590,8 +608,11 @@ class ScheduledTasksTest {
         assertEquals(requested, stopped.runs.single().requested)
         assertEquals("actual", stopped.runs.single().modelId)
         assertEquals(stopped, listOf(stopped).directory(TaskScope.ALL, "river actual").single())
-        cold.save(stopped.copy(followDefault = false, reasoning = null, model = ModelRef("new", "pin")))
+        cold.save(stopped.copy(followDefault = false, reasoning = null, model = ModelRef("new", "pin"),
+            toolScope = TaskToolScope.NO_TOOLS))
         val pinned = roundTrip()
+        assertEquals(TaskToolScope.NO_TOOLS, pinned.toolScope)
+        assertEquals(TaskToolScope.WEB_ONLY, pinned.runs.single().toolScope)
         assertNull(pinned.reasoning)
         assertEquals("pin", pinned.modelChoice.model?.modelId)
         assertEquals(requested, pinned.runs.single().requested)

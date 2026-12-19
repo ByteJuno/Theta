@@ -1443,7 +1443,8 @@ internal class ChatSessionOwner(
             val context = requireNotNull(disk.chatContext())
             val window = context.contextWindowTokens ?: config.contextWindowTokens
             val definitions = requireNotNull(tools).chatDefinitions(id.runId, run.character != null, subagentsEnabled(),
-                scheduledTools = if (id.unattended) run.scheduled?.scheduledTools.orEmpty() else emptySet())
+                scheduledTools = if (id.unattended) run.scheduled?.scheduledTools.orEmpty() else emptySet(),
+                taskScope = run.scheduled?.toolScope)
             val prompts = if (run.character != null) ChatPromptSnapshot() else run.prompts {
                 val query = disk.page(null, 40).messages.lastOrNull { it.role == Role.USER }?.parts
                     ?.filterIsInstance<ContentPart.Text>()?.joinToString("\n") { it.text }

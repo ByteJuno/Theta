@@ -39,7 +39,8 @@ internal fun backupConfiguration(context: Context): List<BackupTarget> {
         config("scheduled-tasks.json", { output -> runBlocking {
             val book = ScheduledTaskStore(ownerRoot).read()
             output.outputStream().use { TaskBookSerializer.writeTo(book.copy(tasks = book.tasks.map {
-                it.copy(activeToken = null, lastToken = null, pendingTrial = null, runs = emptyList())
+                it.withoutRunOwner().copy(activeToken = null, lastToken = null, pendingTrial = null, runs = emptyList(),
+                    activeModel = null, activeDispatch = null, stopRequested = false)
             }), it) }
         } }, { file -> runBlocking { file.inputStream().use { TaskBookSerializer.readFrom(it) } }; Unit }),
         config("chat-approval-v1/settings.properties", { output ->

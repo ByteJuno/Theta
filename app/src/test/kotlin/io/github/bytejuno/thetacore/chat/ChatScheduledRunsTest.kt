@@ -17,6 +17,65 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ChatScheduledRunsTest {
+    @Test fun scopedTrialOffersOnlyItsOwnToolsAndRejectsAnUnlistedCall() = runBlocking {
+        val store = AndroidAgentStore.open(Files.createTempDirectory("scheduled-limit").toFile(), BundledSQLiteDriver())
+        val budget = PluginExecutionBudget()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val calls = AtomicInteger()
+        fun fixture(name: String) = object : Tool {
+            override val id = name
+            override val spec = ToolSpec(id, "Local fixture", buildJsonObject { put("type", "object") }, risk = ToolRisk.READ)
+            override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult {
+                calls.incrementAndGet()
+                return ToolResult("ok", effect = ToolEffect.NONE)
+            }
+        }
+        try {
+            val host = HostToolBridgeRoot(budget, fixture("clock")).initialize(
+                policy = ApprovalPolicy(mode = { ApprovalMode.FULL_AUTO })) { store }
+            val web = host.catalog.registerHost("host/web_fetch", "1", fixture("web_fetch"))
+            host.catalog.registerHost("host/web_search", "1", fixture("web_search"))
+            host.catalog.registerHost("host/terminal_exec", "1", fixture("terminal_exec"))
+            host.catalog.registerHost("host/memory_search", "1", fixture("memory_search"))
+            host.catalog.registerHost(TASK_PROGRESS_KEY, "1", TaskProgressTool())
+            host.catalog.registerHost(TASK_REPORT_KEY, "1", TaskReportTool())
+            val limited = TaskToolScope.WEB_ONLY
+            assertFalse(limited.includeMemory)
+            assertTrue(TaskToolScope().includeMemory)
+            assertFalse(limited.allows(web.copy(source = Source.THIRD_PARTY)))
+            assertFalse(limited.allows(web.copy(source = Source.MCP)))
+            assertFalse(limited.allows(web.copy(owner = "another")))
+            assertTrue(TaskToolScope(setOf(TaskToolGroup.MCP)).allows(web.copy(source = Source.MCP)))
+            assertTrue(host.chatDefinitions("none", false, taskScope = TaskToolScope.NO_TOOLS).isEmpty())
+            assertTrue(host.chatDefinitions("none", false, taskScope = TaskToolScope()).isEmpty())
+            assertEquals(setOf(TASK_PROGRESS_KEY), host.chatDefinitions("cursor", false, scheduledTools = setOf(TASK_PROGRESS_KEY),
+                taskScope = TaskToolScope.NO_TOOLS).map { it.toolKey }.toSet())
+            assertTrue(host.chatDefinitions("ordinary", false).any { it.toolKey == "host/clock" })
+            val seen = mutableListOf<Set<String>>()
+            val model = object : ModelProvider {
+                override fun executionMode(request: ChatRequest) = ModelExecutionMode.GENERATION_ONLY
+                override fun chat(request: ChatRequest, auth: Credentials) = flow {
+                    seen += request.tools.map { it.name }.toSet()
+                    emit(Events.started("scope", request.model))
+                    if (seen.size == 1) {
+                        emit(Events.toolStart(0, "invalid", "host_clock"))
+                        emit(Events.toolDelta(0, "{}")); emit(Events.end(0)); emit(Events.finished(FinishReason.TOOL_CALLS))
+                    } else {
+                        emit(Events.text(0, "done")); emit(Events.end(0)); emit(Events.finished(FinishReason.STOP))
+                    }
+                }
+            }
+            val snapshot = OpenAiRunSnapshot(OpenAiProviderSettings("test", "https://example.invalid/v1", "scheduled"), ApiKeyCredentials("test"))
+            val owner = ChatSessionOwner(scope, { host }, { error("interactive") },
+                targetForRun = { ModelTarget("test", model, Credentials { "test" }) })
+            withTimeout(10_000) { owner.scheduledRuns.run("Read", ScheduledChatContext(snapshot,
+                ChatPromptSnapshot(), ChatTaskPresence.None, toolScope = limited), { true }, {}) }
+            assertTrue(seen.isNotEmpty())
+            assertEquals(listOf(setOf("host_web_fetch", "host_web_search")), seen.distinct())
+            assertEquals(0, calls.get())
+        } finally { scope.coroutineContext[Job]!!.cancelAndJoin(); budget.close(); store.close() }
+    }
+
     @Test fun progressIsPrivateToEnabledScheduledRunsAndUsesTheLastSuccessfulMarker() = runBlocking {
         val store = AndroidAgentStore.open(Files.createTempDirectory("progress-kernel").toFile(), BundledSQLiteDriver())
         val budget = PluginExecutionBudget()

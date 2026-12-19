@@ -4,19 +4,22 @@ import io.github.bytejuno.thetacore.agent.ledger.CharacterChat
 import io.github.bytejuno.thetacore.agent.ledger.FrozenDefinition
 import io.github.bytejuno.thetacore.agent.protocol.Role
 import io.github.bytejuno.thetacore.agent.run.SqliteRunHistory
+import io.github.bytejuno.thetacore.automation.TaskToolScope
 import io.github.bytejuno.thetacore.plugin.HostToolExecutionService
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /** Use the same tool set for execution, request projection and checkpoint comparison. */
 internal fun HostToolExecutionService.chatDefinitions(runId: String, story: Boolean, subagents: Boolean = true,
-    scheduledTools: Set<String> = emptySet()): List<FrozenDefinition> {
+    scheduledTools: Set<String> = emptySet(), taskScope: TaskToolScope? = null): List<FrozenDefinition> {
     catalog.frozen(runId)?.let { return it.values.toList() }
-    val keys = if (story || !subagents) catalog.registeredDefinitions(scheduledTools.isNotEmpty()).mapTo(mutableSetOf()) { it.toolKey }
-        .apply {
-            if (story) removeAll { it.startsWith("host/memory_") }
-            if (!subagents) remove(io.github.bytejuno.thetacore.subagent.BUILTIN_SUBAGENT_KEY)
-        } else null
+    val keys = if (story || !subagents || taskScope?.groups != null) {
+        catalog.registeredDefinitions(scheduledTools.isNotEmpty()).asSequence()
+            .filter { taskScope?.allows(it) != false }
+            .filterNot { story && it.toolKey.startsWith("host/memory_") }
+            .filterNot { !subagents && it.toolKey == io.github.bytejuno.thetacore.subagent.BUILTIN_SUBAGENT_KEY }
+            .mapTo(linkedSetOf()) { it.toolKey }
+    } else null
     return catalog.freezeSubset(runId, keys, scheduledTools).values.toList()
 }
 

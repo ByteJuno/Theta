@@ -85,10 +85,12 @@ internal object TaskBookSerializer : Serializer<TaskBook> {
                         JsonNull -> null
                         else -> (effort as? JsonPrimitive)?.takeIf { it.isString }?.content
                             ?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{1,64}")) } ?: QuickModelChoice.CONFIGURED
-                    }, activeModel = decodeModel(o, (o["activeModel"] as? JsonPrimitive)?.contentOrNull)
+                    }, toolScope = decodeScope(o), activeModel = decodeModel(o, (o["activeModel"] as? JsonPrimitive)?.contentOrNull)
                         .takeIf { optional("active") != null })
-                if (review) task.copy(enabled = false, nextAt = null, activeToken = null, pendingTrial = null,
-                    notebookNeedsReview = true, activeDispatch = null, activeModel = null, stopRequested = false) else task
+                // Older backups could retain RUNNING after removing the occurrence token.
+                val restored = if (task.activeToken == null || review) task.withoutRunOwner() else task
+                if (review) restored.copy(enabled = false, nextAt = null, activeToken = null, pendingTrial = null,
+                    notebookNeedsReview = true, activeDispatch = null, activeModel = null, stopRequested = false) else restored
             }
             require(tasks.size <= 100 && tasks.distinctBy { it.id }.size == tasks.size)
             return TaskBook(tasks, root["recovered"]?.jsonPrimitive?.boolean ?: false)
@@ -109,6 +111,13 @@ internal object TaskBookSerializer : Serializer<TaskBook> {
         val value = ScheduledStatus.valueOf(row.getValue("status").jsonPrimitive.content)
         if (value == ScheduledStatus.FAILED && row["missingModel"] == JsonPrimitive(true)) return ScheduledStatus.NO_MODEL
         return if (value == ScheduledStatus.INTERRUPTED && row["stopped"] == JsonPrimitive(true)) ScheduledStatus.STOPPED else value
+    }
+
+    private fun decodeScope(row: JsonObject): TaskToolScope {
+        val encoded = row["toolGroups"] ?: return TaskToolScope()
+        // Missing is the legacy default. Invalid or unfamiliar entries must not expand access.
+        val names = (encoded as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+        return TaskToolScope.decode(names)
     }
 
     private fun decodeModel(row: JsonObject, model: String?): TaskRunModel? {
@@ -145,7 +154,7 @@ internal object TaskBookSerializer : Serializer<TaskBook> {
             decodeStatus(row), value("session"),
             value("model"), value("zone"), value("preview").orEmpty(),
             value("changed")?.toBooleanStrictOrNull()?.let { TaskReport(it, value("report").orEmpty()) },
-            decodeDispatch(row).takeIf { row["trial"] == JsonPrimitive(false) }, decodeModel(row, value("model")))
+            decodeDispatch(row).takeIf { row["trial"] == JsonPrimitive(false) }, decodeModel(row, value("model")), decodeScope(row))
     } catch (_: Exception) { null }
 
     // Trim the oldest rows evenly under the original file limit. Keep the same data in memory and on disk.
@@ -191,6 +200,7 @@ internal object TaskBookSerializer : Serializer<TaskBook> {
                 if (task.schedule.exactWakeup) put("exactWakeup", true)
                 put("provider", task.model.providerId); put("model", task.model.modelId); put("persona", task.personaId)
                 if (task.followDefault) put("followDefault", true)
+                task.toolScope.encoded()?.let { groups -> putJsonArray("toolGroups") { groups.forEach { add(it) } } }
                 if (task.reasoning != QuickModelChoice.CONFIGURED) put("reasoning", task.reasoning)
                 task.activeModel?.let { put("activeModel", it.model); putModel(it) }
                 put("enabled", task.enabled); put("nextAt", task.nextAt); put("lastAt", task.lastAt)
@@ -218,6 +228,7 @@ internal object TaskBookSerializer : Serializer<TaskBook> {
                         put("start", run.startedAt); put("end", run.finishedAt); put("trial", run.trial)
                         putStatus(run.status); put("session", run.sessionId); put("model", run.modelId)
                         run.requested?.let { putModel(it) }
+                        run.toolScope.encoded()?.let { groups -> putJsonArray("toolGroups") { groups.forEach { add(it) } } }
                         put("zone", run.zone); put("preview", run.preview)
                         putDispatch(run.dispatch)
                         run.report?.let { put("changed", it.changed); put("report", it.summary) }

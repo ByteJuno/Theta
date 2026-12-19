@@ -19,6 +19,6 @@
     <string name="task_trigger_plan">Scheduled for %1$s</string>
     <string name="task_trigger_received">Triggered at %1$s</string>
     <string name="task_history_search">Search run history</string>
-    <string name="task_history_hint">Summary, model, status or time</string>
+    <string name="task_history_hint">Summary, model, tools, status or time</string>
     <string name="task_history_none">No matching runs</string>
 </resources>

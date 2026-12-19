@@ -19,6 +19,6 @@
     <string name="task_trigger_plan">计划时间 %1$s</string>
     <string name="task_trigger_received">实际触发 %1$s</string>
     <string name="task_history_search">搜索运行记录</string>
-    <string name="task_history_hint">摘要、模型、状态或时间</string>
+    <string name="task_history_hint">摘要、模型、工具、状态或时间</string>
     <string name="task_history_none">没有匹配的运行记录</string>
 </resources>

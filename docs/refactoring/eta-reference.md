@@ -1,5 +1,16 @@
 # Eta-informed Theta refactoring
 
+## Tool selection for individual scheduled tasks
+
+Eta's ScheduledTaskEditorScreen and ScheduledTaskModels group tools by use. Theta offers
+inheritance, no general tools, web search and fetch only, or a selection from 17 groups.
+Manual tests and scheduled runs freeze the same selection before the model receives its
+catalog. Explicit selections use registered identities and do not pick up unknown tools.
+Without memory read access, even the initial profile and recall are skipped. Per-occurrence
+notebook progress and change reporting still depend on their separate settings. History
+retains the selection at execution time. Restoring an active task pauses it as interrupted,
+including legacy exports that no longer contain a live execution token.
+
 ## Model and reasoning per scheduled task
 
 Eta's ScheduledTaskEditorScreen supports a default model and per-task reasoning. Theta keeps

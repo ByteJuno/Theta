@@ -83,8 +83,14 @@ internal data class ScheduledTask(
     val followDefault: Boolean = false,
     val reasoning: String? = QuickModelChoice.CONFIGURED,
     val activeModel: TaskRunModel? = null,
+    val toolScope: TaskToolScope = TaskToolScope(),
 ) {
     val modelChoice get() = QuickModelChoice(model.takeUnless { followDefault }, reasoning)
+
+    // A backup cannot transfer the live owner of a run to another process or device.
+    fun withoutRunOwner() = if (status != ScheduledStatus.RUNNING && activeToken == null) this else
+        copy(status = ScheduledStatus.INTERRUPTED, enabled = false, nextAt = null, pendingTrial = null,
+            activeToken = null, activeDispatch = null, activeModel = null, stopRequested = false)
 
     init {
         require(reasoning == QuickModelChoice.CONFIGURED || reasoning == null || reasoning.matches(Regex("[A-Za-z0-9_-]{1,64}")))

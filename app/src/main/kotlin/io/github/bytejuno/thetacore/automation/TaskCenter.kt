@@ -250,6 +250,10 @@ private fun TaskDetails(task: ScheduledTask, busy: Boolean, controls: TaskContro
                     style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                 Text(strings.get(R.string.task_center_run_info, strings.get(R.string.task_center_delivery), strings.get(task.delivery.title)),
                     style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                if (task.toolScope.groups != null) {
+                    Text(strings.get(R.string.task_center_run_info, strings.get(R.string.task_tools_title), task.toolScope.summary(strings)),
+                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
             }
             SettingsCardDivider()
             SettingsSwitchRow(strings.get(R.string.automation_enabled), task.enabled, { controls.toggle(task, it) },

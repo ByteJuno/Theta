@@ -59,6 +59,7 @@ internal data class TaskRun(
     val report: TaskReport? = null,
     val dispatch: TaskDispatch? = null,
     val requested: TaskRunModel? = null,
+    val toolScope: TaskToolScope = TaskToolScope(),
 ) {
     init {
         require(status != ScheduledStatus.READY && status != ScheduledStatus.RUNNING)
@@ -80,7 +81,8 @@ private fun ScheduledTask.snapshotRun(finishedAt: Long?, legacy: Boolean = false
     val requested = activeModel.takeUnless { legacy }
     return TaskRun(start, finishedAt?.takeIf { it >= start }, lastToken?.startsWith("trial-"), status,
         sessionId?.takeIf { it.length <= 512 }, requested?.model ?: model.modelId.takeUnless { legacy || followDefault },
-        schedule.zone.takeUnless { legacy }, text, dispatch = activeDispatch.takeUnless { legacy }, requested = requested)
+        schedule.zone.takeUnless { legacy }, text, dispatch = activeDispatch.takeUnless { legacy }, requested = requested,
+        toolScope = if (legacy || requested == null) TaskToolScope() else toolScope)
 }
 
 /** Version 1 books know the last result but may have changed model or zone since it ran. */
@@ -114,12 +116,14 @@ internal fun ScheduledTask.findRuns(filter: RunFilter, query: String, strings: U
         val zone = row.zone ?: schedule.zone
         val fields = listOfNotNull(row.modelId, row.preview, row.report?.summary, strings.get(row.status.runLabel()),
             row.requested?.label(strings), row.requested?.effort,
+            row.toolScope.takeIf { it.groups != null }?.summary(strings),
             dispatchTime(row.startedAt, zone), row.dispatch?.let { dispatchTime(it.plannedAt, zone) },
             row.dispatch?.let { strings.get(it.label) }, strings.get(when (row.trial) {
                 true -> R.string.task_center_trial
                 false -> R.string.task_center_scheduled
                 null -> R.string.task_center_legacy
             }))
-        words.all { word -> fields.any { it.contains(word, ignoreCase = true) } }
+        words.all { word -> fields.any { it.contains(word, ignoreCase = true) } ||
+            row.toolScope.groups?.any { strings.get(it.title).contains(word, ignoreCase = true) } == true }
     }
 }

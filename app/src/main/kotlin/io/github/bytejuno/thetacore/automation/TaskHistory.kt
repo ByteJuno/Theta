@@ -127,6 +127,8 @@ internal fun TaskHistory(task: ScheduledTask, open: (String) -> Unit, back: () -
                         val info = if (model != null && duration != null)
                             strings.get(R.string.task_center_run_info, model, duration) else model ?: duration
                         if (info != null) Text(info, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        if (run.toolScope.groups != null) Text(run.toolScope.historyLabel(strings),
+                            style = MaterialTheme.typography.labelMedium, color = colors.primary)
                         run.report?.let { report ->
                             Text(strings.get(if (report.changed) R.string.task_notebook_changed else R.string.task_notebook_unchanged),
                                 style = MaterialTheme.typography.labelLarge,

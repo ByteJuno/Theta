@@ -16,6 +16,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.settings.SettingsCard
+import io.github.bytejuno.thetacore.settings.SettingsLink
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaConfirmDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
@@ -189,6 +190,9 @@ internal fun AutomationEditor(
     var interval by rememberSaveable { mutableStateOf((task?.schedule?.intervalMinutes ?: 60).toString()) }
     var cron by rememberSaveable { mutableStateOf(task?.schedule?.cron ?: WEEKDAY_CRON) }
     var delivery by rememberSaveable { mutableStateOf(task?.delivery ?: TaskDelivery.ALWAYS) }
+    var toolsOpen by rememberSaveable { mutableStateOf(false) }
+    var toolNames by rememberSaveable { mutableStateOf(task?.toolScope?.encoded()) }
+    val toolScope = remember(toolNames) { TaskToolScope.decode(toolNames) }
     var provider by rememberSaveable { mutableStateOf(task?.model?.providerId) }
     var model by rememberSaveable { mutableStateOf(task?.model?.modelId) }
     var followDefault by rememberSaveable { mutableStateOf(task?.followDefault == true) }
@@ -403,6 +407,8 @@ internal fun AutomationEditor(
                     personaSheet = true
                 }
             }
+            SettingsCardDivider()
+            SettingsLink(strings.get(R.string.task_tools_title), toolScope.summary(strings), enabled = !busy) { toolsOpen = true }
         }
         SettingsCard {
             Column(Modifier.fillMaxWidth().padding(horizontal = tokens.pageInset, vertical = 8.dp)) {
@@ -429,9 +435,14 @@ internal fun AutomationEditor(
                 val next = schedule.next(Instant.now()); require(next != null || task?.enabled == false)
                 val saved = if (task == null) ScheduledTask(name = name.trim(), prompt = prompt.trim(), schedule = schedule, model = ref, personaId = persona)
                     else task.copy(name = name.trim(), prompt = prompt.trim(), schedule = schedule, model = ref, personaId = persona)
-                invalid = false; save(saved.copy(delivery = delivery, followDefault = followDefault, reasoning = currentEffort))
+                invalid = false
+                save(saved.copy(delivery = delivery, followDefault = followDefault, reasoning = currentEffort, toolScope = toolScope))
             } catch (_: Exception) { invalid = true }
         }, modifier = Modifier.fillMaxWidth().testTag(AutomationUiKeys.SAVE)) { Text(strings.get(R.string.automation_save)) }
+    }
+    if (toolsOpen) TaskToolSheet(toolScope, { toolsOpen = false }) {
+        toolNames = it.encoded()
+        toolsOpen = false
     }
     if (modelSheet) {
         val current = selected?.first?.takeUnless { followDefault }

@@ -263,6 +263,45 @@ class TaskCenterTest {
         }
     }
 
+    @Test fun customTaskToolsCanBeEditedCancelledAndSavedWithinTheTask() {
+        val choices = AutomationChoices(ProviderCatalog(listOf(ConfiguredProvider(
+            ProviderConnection("local", "本地", "https://example.invalid/v1"), listOf(EnabledModel("Atlas")))),
+            ModelBindings(ModelRef("local", "Atlas"))), emptyList())
+        var saved: ScheduledTask? = null
+        render(dark = true, content = { AutomationEditor({ choices }, task(2), false, null, {}, { saved = it }) }) { activity ->
+            fun tap(id: Int) = rule.onNodeWithText(activity.getString(id)).performScrollTo().performClick()
+            fun option(id: Int) = rule.onNode(hasText(activity.getString(id)) and hasAnyAncestor(isDialog()))
+            tap(R.string.task_tools_title)
+            option(R.string.task_tools_only).performClick()
+            option(R.string.task_tools_custom).performClick()
+            option(R.string.task_tools_read).performScrollTo().performClick()
+            System.getenv("THETA_UI_EVIDENCE")?.let { root ->
+                File(root, "task-scope-zh.png").outputStream().use {
+                    check(rule.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+                }
+            }
+            option(R.string.task_tools_confirm).performClick()
+            assertNull(saved)
+            tap(R.string.task_tools_title)
+            option(R.string.task_tools_none).performClick()
+            option(R.string.cancel).performClick()
+            rule.onNodeWithTag(AutomationUiKeys.SAVE).performScrollTo().performClick()
+            assertEquals(setOf(TaskToolGroup.WEB, TaskToolGroup.FILE_READ), saved?.toolScope?.groups)
+        }
+    }
+
+    @Test @Config(qualifiers = "en-w320dp-h640dp-mdpi")
+    fun narrowTaskToolsHaveReachableActionsAndScrollToLastGroup() {
+        var saved: TaskToolScope? = null
+        render(scale = 1.4f, content = { TaskToolSheet(TaskToolScope(), {}, { saved = it }) }) { activity ->
+            fun item(id: Int) = rule.onNodeWithText(activity.getString(id))
+            item(R.string.task_tools_custom).performScrollTo().performClick()
+            item(R.string.task_tools_root).performScrollTo().performClick()
+            item(R.string.task_tools_confirm).assertIsDisplayed().performClick()
+            assertEquals(setOf(TaskToolGroup.ROOT), saved?.groups)
+        }
+    }
+
     @Test fun scheduledModelPickerCanFollowDefaultAndResetUnsupportedReasoning() {
         val choices = AutomationChoices(ProviderCatalog(listOf(ConfiguredProvider(
             ProviderConnection("local", "本地", "https://example.invalid/v1"), listOf(
@@ -294,13 +333,28 @@ class TaskCenterTest {
         }
     }
 
+    @Test fun historyShowsTheSelectedToolsEvenWhenTheCurrentTaskHasChanged() {
+        val run = TaskRun(1797206400000L, 1797206404800L, true, ScheduledStatus.COMPLETE, "original", "Atlas",
+            "Asia/Shanghai", "", toolScope = TaskToolScope(setOf(TaskToolGroup.FILE_READ, TaskToolGroup.WEB)))
+        render(dark = true, content = { TaskHistory(task(2).copy(runs = listOf(run)), {}, {}) }) { activity ->
+            val read = activity.getString(R.string.task_tools_read)
+            val web = activity.getString(R.string.task_tools_web)
+            val label = activity.getString(R.string.task_center_run_info, web, read)
+            rule.onNodeWithText(label).assertIsDisplayed()
+            rule.onNodeWithContentDescription(activity.getString(R.string.task_history_search)).performClick()
+            rule.onNode(hasSetTextAction()).performTextInput("$read $web")
+            rule.onNodeWithText(label).assertIsDisplayed()
+        }
+    }
+
     @Test fun historySearchMatchesProviderEffortAndTheModelRequestedAtTheTime() {
         val run = TaskRun(1797206400000L, 1797206404800L, true, ScheduledStatus.COMPLETE, "original", "Atlas",
-            "Asia/Shanghai", "进度已保存", requested = TaskRunModel("本地", "Atlas", "medium"))
+            "Asia/Shanghai", "进度已保存", requested = TaskRunModel("本地", "Atlas", "medium"),
+            toolScope = TaskToolScope.WEB_ONLY)
         val changed = task(2).copy(model = ModelRef("new", "River"), runs = listOf(run))
         render(dark = true, content = { TaskHistory(changed, { result = it }, {}) }) { activity ->
             rule.onNodeWithContentDescription(activity.getString(R.string.task_history_search)).performClick()
-            rule.onNode(hasSetTextAction()).performTextInput("本地 中 Atlas")
+            rule.onNode(hasSetTextAction()).performTextInput("本地 中 Atlas 联网")
             rule.onNodeWithText("进度已保存").assertIsDisplayed()
             capture("task-model-history.png")
             rule.onNode(hasSetTextAction()).performTextReplacement("River")

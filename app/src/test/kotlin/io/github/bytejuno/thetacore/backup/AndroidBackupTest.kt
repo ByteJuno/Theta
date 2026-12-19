@@ -86,16 +86,23 @@ class AndroidBackupTest {
         val target = context(temporary.newFolder("task-target"))
         val task = ScheduledTask(name = "Review", prompt = "Read", model = io.github.bytejuno.thetacore.provider.ModelRef("test", "local"),
             schedule = TaskSchedule(ScheduleKind.DAILY, "UTC", "09:00"), notebook = TaskNotebook("manual", true).withResult("chapter 4", 4200L),
+            followDefault = true, reasoning = "medium", toolScope = TaskToolScope.WEB_ONLY,
             lastToken = "old", pendingTrial = "trial-private", lastAt = 4200L, status = ScheduledStatus.COMPLETE).recordResult(4800L)
-        ScheduledTaskStore(source.noBackupFilesDir).update { TaskBook(listOf(task)) }
+        val running = task.copy(id = java.util.UUID.randomUUID().toString(), status = ScheduledStatus.RUNNING,
+            activeToken = "current", nextAt = 9400L, activeDispatch = TaskDispatch(4000L, true),
+            activeModel = TaskRunModel("test", "local", "medium"), stopRequested = true)
+        val legacy = running.copy(id = java.util.UUID.randomUUID().toString(), activeToken = null)
+        ScheduledTaskStore(source.noBackupFilesDir).update { TaskBook(listOf(task, running, legacy)) }
         val location = "config/scheduled-tasks.json"
         val export = backupConfiguration(source).single { it.prefix == location }
         val archive = File(temporary.root, "task-backup.zip")
         BackupEngine(listOf(export), source.cacheDir, "v1").export(archive, setOf(BackupSection.CONFIG))
         val restore = backupConfiguration(target).single { it.prefix == location }
         BackupEngine(listOf(restore), target.cacheDir, "v2").restore(archive, setOf(BackupSection.CONFIG))
-        val read = ScheduledTaskStore(target.noBackupFilesDir).read().tasks.single()
+        val (read, interrupted, migrated) = ScheduledTaskStore(target.noBackupFilesDir).read().tasks
         assertEquals(task.copy(pendingTrial = null, lastToken = null, runs = emptyList()), read)
+        assertEquals(read.copy(id = running.id, enabled = false, status = ScheduledStatus.INTERRUPTED), interrupted)
+        assertEquals(interrupted.copy(id = legacy.id), migrated)
     }
 
     @Test fun actualStoresMigrateBetweenRootsWithoutCredentialsAndRebindScriptPaths() = runBlocking {

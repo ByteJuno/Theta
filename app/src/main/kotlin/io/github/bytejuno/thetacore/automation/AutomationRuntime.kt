@@ -61,11 +61,12 @@ internal class AutomationRuntime(val host: ThetaApplication) {
             val requested = TaskRunModel(selected.providerName, snapshot.settings.model, snapshot.settings.parameters.reasoningLevel)
             val data = host.plugins.activePromptData()
             val persona = task.personaId?.let { id -> requireNotNull(data.personas.singleOrNull { it.id == id }) }
-            val memory = MemoryPrompt.section(requireNotNull(host.hostTools().sessionStore).memories.promptEntries())
+            val memory = if (task.toolScope.includeMemory)
+                MemoryPrompt.section(requireNotNull(host.hostTools().sessionStore).memories.promptEntries()) else ""
             val scheduledTools = task.runTools(token)
             val prompts = ChatPromptSnapshot(data, persona, memorySection = task.notebook.appendTo(memory, scheduledTools))
             host.chat.scheduledRuns.run(task.prompt, ScheduledChatContext(snapshot, prompts, presence,
-                scheduledTools = scheduledTools, onCancelledOutcome = onCancelledOutcome),
+                scheduledTools = scheduledTools, onCancelledOutcome = onCancelledOutcome, toolScope = task.toolScope),
                 admitted = { !blocked() && tasks.admitted(task.id, task.revision, token) },
                 bound = { tasks.bound(task.id, token, it, requested) })
         }
