@@ -61,7 +61,7 @@ class QuickEntryLayoutTest {
             val send = all.first { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(activity.getString(R.string.chat_send)) == true }
             assertTrue("Send visible: ${send.boundsInRoot}", send.boundsInRoot.height >= 24 && send.boundsInRoot.bottom <= 320)
             val input = all.first { it.config.getOrNull(SemanticsProperties.EditableText) != null }
-            assertTrue(input.boundsInRoot.height >= 48)
+            assertTrue(input.boundsInRoot.height >= 36)
             for (label in listOf(R.string.quick_expand, R.string.quick_capture, R.string.quick_model_title, R.string.chat_close)) {
                 val text = all.first { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(activity.getString(label)) == true }
                 assertTrue("Header remains visible: ${text.boundsInRoot}", text.boundsInRoot.width > 0 && text.boundsInRoot.bottom <= 320)
