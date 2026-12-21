@@ -25,4 +25,5 @@
     <string name="virtual_main_switch_approval">允许本次任务从后台虚拟屏切换至主屏继续操作？</string>
     <string name="virtual_preview_expand">预览</string>
     <string name="virtual_preview_collapse">收起</string>
+    <string name="virtual_preview_touch_hint">可直接在预览画面点按或滑动操控</string>
 </resources>

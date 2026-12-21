@@ -101,6 +101,25 @@ internal class VirtualDisplayRoute(
                     put("x", action.targetBounds.centerX); put("y", action.targetBounds.centerY)
                 }))
             }
+            if (op == "tap" || op == "long_press") {
+                val w = session.size.width.coerceAtLeast(1).toFloat()
+                val h = session.size.height.coerceAtLeast(1).toFloat()
+                session.publishTouch(
+                    args.getValue("x").jsonPrimitive.int / w,
+                    args.getValue("y").jsonPrimitive.int / h,
+                    isSwipe = false,
+                )
+            } else if (op == "swipe") {
+                val w = session.size.width.coerceAtLeast(1).toFloat()
+                val h = session.size.height.coerceAtLeast(1).toFloat()
+                session.publishTouch(
+                    args.getValue("x1").jsonPrimitive.int / w,
+                    args.getValue("y1").jsonPrimitive.int / h,
+                    args.getValue("x2").jsonPrimitive.int / w,
+                    args.getValue("y2").jsonPrimitive.int / h,
+                    isSwipe = true,
+                )
+            }
             session.exchange(command)
             if (op == "launch_app") session.launched(action.text("packageName"))
             return ScreenReply(ToolResult(structured = buildJsonObject { put("displayId", id) }, effect = ToolEffect.APPLIED))

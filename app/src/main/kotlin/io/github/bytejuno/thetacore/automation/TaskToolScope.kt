@@ -23,7 +23,7 @@ internal enum class TaskToolGroup(val title: Int, val detail: Int, vararg val to
     DEVICE_READ(R.string.task_tools_device_read, R.string.task_tools_device_read_desc,
         "app_list", "app_search", "clipboard_read", "notifications_recent", "screen_info"),
     DEVICE_ACTION(R.string.task_tools_device_action, R.string.task_tools_device_action_desc,
-        "app_launch", "clipboard_write", "device_open_url"),
+        "app_launch", "present_to_user", "clipboard_write", "device_open_url"),
     SCREEN_READ(R.string.task_tools_screen_read, R.string.task_tools_screen_read_desc,
         "screen_observe", "screen_capture", "screen_ui_tree", "screen_wait", "screen_zoom"),
     SCREEN_INPUT(R.string.task_tools_input, R.string.task_tools_input_desc,

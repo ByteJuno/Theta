@@ -11,6 +11,22 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal data class VirtualDisplayState(val displayId: Int? = null, val activePackageName: String? = null,
     val closing: Boolean = false, val failure: String? = null, val generation: Long = 0, val runId: String? = null, val executionId: String? = null)
 
+internal data class VirtualTouchEvent(
+    val sequence: Long,
+    val x1: Float,
+    val y1: Float,
+    val x2: Float = x1,
+    val y2: Float = y1,
+    val isSwipe: Boolean = false,
+)
+
+internal data class PresentOutcome(
+    val moved: Boolean,
+    val packageName: String?,
+    val taskId: Int? = null,
+    val code: String = if (moved) "OK" else "NOT_MOVED",
+)
+
 internal class VirtualDisplaySession(
     private val transport: VirtualDisplayTransport,
     val size: VirtualDisplaySize = VirtualDisplaySize(),
@@ -26,14 +42,29 @@ internal class VirtualDisplaySession(
     private class Instance(val owner: String) {
         @Volatile var connection: VirtualDisplayConnection? = null
         val stopping = AtomicBoolean()
+        val takeoverClaimed = AtomicBoolean()
         var operationApplied = false // Only accessed under gate.
     }
     @Volatile private var current: Instance? = null
     private var idle: Job? = null
     private var generation = 0L
     @Volatile private var stoppedByUser: Pair<String, String?>? = null
+    private val touchSeq = java.util.concurrent.atomic.AtomicLong()
+    private val mutableTouch = MutableStateFlow<VirtualTouchEvent?>(null)
+    val touchEvent = mutableTouch.asStateFlow()
     var onFrame: ((CaptureFrame) -> Unit)? = null
     val ready get() = transport.ready
+
+    fun publishTouch(x1: Float, y1: Float, x2: Float = x1, y2: Float = y1, isSwipe: Boolean = false) {
+        mutableTouch.value = VirtualTouchEvent(
+            sequence = touchSeq.incrementAndGet(),
+            x1 = x1.coerceIn(0f, 1f),
+            y1 = y1.coerceIn(0f, 1f),
+            x2 = x2.coerceIn(0f, 1f),
+            y2 = y2.coerceIn(0f, 1f),
+            isSwipe = isSwipe,
+        )
+    }
 
     /** Holds one display for the full controller operation, including observation and after-action. */
     suspend fun <T> use(runId: String, block: suspend (Int) -> T): T = gate.withLock {
@@ -119,10 +150,110 @@ internal class VirtualDisplaySession(
     fun stopFromUser(expected: VirtualDisplayState): Boolean {
         val instance = current ?: return false
         if (state.value != expected || expected.runId == null || instance.owner != expected.runId) return false
+        if (!instance.takeoverClaimed.compareAndSet(false, true)) return false
         if (!instance.stopping.compareAndSet(false, true)) return false
         stoppedByUser = expected.runId to expected.executionId
         requestStopInstance(instance)
         return true
+    }
+    fun claimUserTakeover(expected: VirtualDisplayState): Boolean {
+        val instance = current ?: return false
+        if (state.value != expected || expected.runId == null || instance.owner != expected.runId) return false
+        if (instance.stopping.get()) return false
+        if (!instance.takeoverClaimed.compareAndSet(false, true)) return false
+        stoppedByUser = expected.runId to expected.executionId
+        return true
+    }
+    suspend fun finishUserTakeover(expected: VirtualDisplayState): Boolean = gate.withLock {
+        val instance = current ?: return@withLock false
+        if (instance.owner != expected.runId) return@withLock false
+        val moved = if (!instance.stopping.get() && state.value.displayId != null) {
+            val reply = runCatching {
+                withTimeoutOrNull(2_500L) {
+                    exchange(VirtualDisplayCommand("move_to_main", buildJsonObject {
+                        expected.activePackageName?.let { put("packageName", it) }
+                    }))
+                }
+            }.getOrNull()
+            reply?.get("moved")?.jsonPrimitive?.booleanOrNull == true
+        } else false
+        instance.stopping.set(true)
+        instance.connection?.requestStop()
+        closeLocked(instance)
+        moved
+    }
+    suspend fun presentToMain(runId: String? = null): PresentOutcome = gate.withLock {
+        val instance = current ?: return@withLock PresentOutcome(false, null, code = "NO_DISPLAY")
+        if (runId != null && instance.owner != runId) {
+            return@withLock PresentOutcome(false, null, code = "DIFFERENT_RUN")
+        }
+        val pkg = state.value.activePackageName
+        val reply = if (!instance.stopping.get() && state.value.displayId != null) {
+            runCatching {
+                withTimeoutOrNull(2_500L) {
+                    exchange(VirtualDisplayCommand("move_to_main", buildJsonObject {
+                        pkg?.let { put("packageName", it) }
+                    }))
+                }
+            }.getOrNull()
+        } else null
+        val moved = reply?.get("moved")?.jsonPrimitive?.booleanOrNull == true
+        val taskId = reply?.get("taskId")?.jsonPrimitive?.intOrNull
+        val code = reply?.get("code")?.jsonPrimitive?.contentOrNull ?: if (moved) "OK" else "NOT_MOVED"
+        instance.stopping.set(true)
+        instance.connection?.requestStop()
+        closeLocked(instance)
+        PresentOutcome(moved, pkg, taskId, code)
+    }
+    suspend fun injectUserTap(expectedGeneration: Long, normX: Float, normY: Float, longPress: Boolean): Boolean {
+        val locked = withTimeoutOrNull(1_500L) {
+            gate.withLock {
+                if (state.value.generation != expectedGeneration || state.value.displayId == null ||
+                    state.value.closing || current?.stopping?.get() != false) return@withLock false
+                val nx = normX.coerceIn(0f, 1f)
+                val ny = normY.coerceIn(0f, 1f)
+                val x = (nx * (size.width - 1)).toInt().coerceIn(0, size.width - 1)
+                val y = (ny * (size.height - 1)).toInt().coerceIn(0, size.height - 1)
+                publishTouch(nx, ny, isSwipe = false)
+                val op = if (longPress) "long_press" else "tap"
+                val args = buildJsonObject {
+                    put("x", x); put("y", y)
+                    if (longPress) put("durationMs", 650)
+                }
+                runCatching { exchange(VirtualDisplayCommand(op, args)) }.isSuccess
+            }
+        }
+        return locked == true
+    }
+    suspend fun injectUserSwipe(
+        expectedGeneration: Long,
+        normX1: Float,
+        normY1: Float,
+        normX2: Float,
+        normY2: Float,
+        durationMs: Int,
+    ): Boolean {
+        val locked = withTimeoutOrNull(1_500L) {
+            gate.withLock {
+                if (state.value.generation != expectedGeneration || state.value.displayId == null ||
+                    state.value.closing || current?.stopping?.get() != false) return@withLock false
+                val nx1 = normX1.coerceIn(0f, 1f)
+                val ny1 = normY1.coerceIn(0f, 1f)
+                val nx2 = normX2.coerceIn(0f, 1f)
+                val ny2 = normY2.coerceIn(0f, 1f)
+                val x1 = (nx1 * (size.width - 1)).toInt().coerceIn(0, size.width - 1)
+                val y1 = (ny1 * (size.height - 1)).toInt().coerceIn(0, size.height - 1)
+                val x2 = (nx2 * (size.width - 1)).toInt().coerceIn(0, size.width - 1)
+                val y2 = (ny2 * (size.height - 1)).toInt().coerceIn(0, size.height - 1)
+                publishTouch(nx1, ny1, nx2, ny2, isSwipe = true)
+                val args = buildJsonObject {
+                    put("x1", x1); put("y1", y1); put("x2", x2); put("y2", y2)
+                    put("durationMs", durationMs.coerceIn(180, 900))
+                }
+                runCatching { exchange(VirtualDisplayCommand("swipe", args)) }.isSuccess
+            }
+        }
+        return locked == true
     }
     fun launched(packageName: String) { mutable.value = mutable.value.copy(activePackageName = packageName) }
     fun publish(frame: CaptureFrame) { runCatching { onFrame?.invoke(frame) } }
@@ -150,6 +281,7 @@ internal class VirtualDisplaySession(
             withContext(NonCancellable) { connection.close() }
         }
         current = null
+        mutableTouch.value = null
         mutable.value = VirtualDisplayState()
     }
 }

@@ -1,8 +1,12 @@
 package io.github.bytejuno.thetacore.screen.virtualdisplay
 
+import android.app.ActivityOptions
 import android.content.Context
+import android.content.Intent
+import android.view.Display
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.screen.ThetaAccessibilityService
+import io.github.bytejuno.thetacore.sdk.Tool
 import io.github.bytejuno.thetacore.sdk.ToolRisk
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +37,24 @@ internal class VirtualDisplayRuntime private constructor(private val context: Co
         enabled.value = value
         if (!value) { session.requestStop(); session.stop() }
     }
+    fun markRunOnMain(runId: String) {
+        runCanvasOverrides[runId] = RequestedDisplay.MAIN
+        approvedMainRuns += runId
+    }
+    fun presentToUserTool(): Tool = PresentToUserTool(
+        session = session,
+        markRunOnMain = ::markRunOnMain,
+        launchOnMain = { pkg ->
+            runCatching {
+                val intent = requireNotNull(context.packageManager.getLaunchIntentForPackage(pkg))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(
+                    intent,
+                    ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY).toBundle(),
+                )
+            }.isSuccess
+        },
+    )
     fun route(confirmRoot: suspend (io.github.bytejuno.thetacore.sdk.ToolEnv) -> Boolean = { false }) = VirtualDisplayRoute(
         { preference.value }, session,
         collect = { id, n -> ThetaAccessibilityService.connected?.collectCompactTree(n, displayId = id) },

@@ -12,10 +12,12 @@ internal class VirtualDisplayPreview(
     private val failed: () -> Unit = {},
 ) : AutoCloseable {
     private val captureGate = Mutex()
+    private val wake = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
     private var worker: Job? = null
     private var wanted: Long? = null
     private var closed = false
     private var revision = 0L
+    fun refreshNow() { wake.trySend(Unit) }
     fun update(generation: Long?, expanded: Boolean, interactive: Boolean) {
         val next = generation?.takeIf { !closed && expanded && interactive }
         if (next == wanted) return
@@ -33,7 +35,7 @@ internal class VirtualDisplayPreview(
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { if (token == revision) { show(null); failed() }; break }
                 if (isActive && token == revision && frame != null) show(frame)
-                delay(334)
+                withTimeoutOrNull(334) { wake.receive() }
             }
         }
     }

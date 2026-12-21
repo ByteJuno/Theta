@@ -65,6 +65,11 @@ internal fun toolTimelineArgPreview(toolKey: String?, argsJson: String): String?
         val name = (obj["name"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.trim().orEmpty()
         return listOf(action, name).filter { it.isNotEmpty() }.joinToString(" · ").take(56).takeIf(String::isNotBlank)
     }
+    if (toolKey == "host/present_to_user") {
+        return (obj["reason"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+            ?.lineSequence()?.map(String::trim)?.firstOrNull(String::isNotBlank)
+            ?.replace(Regex("\\s+"), " ")?.take(56)?.takeIf(String::isNotBlank)
+    }
     val keys = when (toolKey) {
         "host/terminal_exec", "host/root_shell" -> listOf("command", "cmd")
         in FILE_TOOL_KEYS -> listOf("path", "file_path", "dir_path", "pattern", "name")
@@ -117,7 +122,7 @@ internal fun timelineToolIconRes(toolKey: String?): Int = when (toolKey) {
     "host/screen_wait", "host/screen_tap", "host/screen_tap_element", "host/screen_long_press",
     "host/screen_long_press_element", "host/screen_swipe", "host/screen_scroll",
     "host/screen_input_text", "host/screen_key", "host/app_list", "host/app_search",
-    "host/app_launch", "host/clipboard_read", "host/clipboard_write", "host/notifications_recent",
+    "host/app_launch", "host/present_to_user", "host/clipboard_read", "host/clipboard_write", "host/notifications_recent",
     "host/screen_info",
     -> R.drawable.ic_settings_device
     else -> R.drawable.ic_chat_task

@@ -75,6 +75,13 @@ internal object VirtualDisplayProtocol {
                 require(a.getValue("submit").jsonPrimitive.booleanOrNull != null)
             }
             "launch_app" -> { fields("component"); require(Regex("[A-Za-z][A-Za-z0-9_.]*/[A-Za-z.][A-Za-z0-9_.$]*").matches(a.getValue("component").jsonPrimitive.content)) }
+            "move_to_main" -> {
+                fields("packageName")
+                a["packageName"]?.let { value ->
+                    val p = value.jsonPrimitive
+                    require(p.isString && p.content.length in 0..255 && '\u0000' !in p.content)
+                }
+            }
             else -> error("UNSUPPORTED_OPERATION")
         }
     }

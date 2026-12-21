@@ -17,6 +17,7 @@
     <string name="chat_builtin_app_list">List apps</string>
     <string name="chat_builtin_app_search">Search apps</string>
     <string name="chat_builtin_app_launch">Launch app</string>
+    <string name="chat_builtin_present_to_user">Present to main screen</string>
     <string name="chat_builtin_web_search">Search the web</string>
     <string name="chat_builtin_web_fetch">Read web page</string>
     <string name="chat_builtin_root_shell">Root command</string>

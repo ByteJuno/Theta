@@ -150,6 +150,15 @@ private class DaemonDisplay : AutoCloseable {
         return when (command.operation) {
             "capture" -> capture()
             "ping" -> buildJsonObject { put("displayId", id) }
+            "move_to_main" -> {
+                val pkg = command.args["packageName"]?.jsonPrimitive?.contentOrNull?.trim()
+                val res = moveVirtualTaskToMainDisplay(resolveActivityTaskManager(), id, pkg)
+                buildJsonObject {
+                    put("moved", res.ok)
+                    put("code", res.code)
+                    if (res.taskId > 0) put("taskId", res.taskId)
+                }
+            }
             else -> { requireNotNull(input).execute(command, id); buildJsonObject {} }
         }
     }

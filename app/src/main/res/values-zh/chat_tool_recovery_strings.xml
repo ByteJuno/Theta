@@ -17,6 +17,7 @@
     <string name="chat_builtin_app_list">查看应用列表</string>
     <string name="chat_builtin_app_search">搜索应用</string>
     <string name="chat_builtin_app_launch">启动应用</string>
+    <string name="chat_builtin_present_to_user">呈现到主屏</string>
     <string name="chat_builtin_web_search">联网搜索</string>
     <string name="chat_builtin_web_fetch">读取网页</string>
     <string name="chat_builtin_root_shell">Root 命令</string>

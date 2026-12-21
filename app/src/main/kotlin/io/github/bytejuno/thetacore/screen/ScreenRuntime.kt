@@ -80,6 +80,6 @@ internal object ScreenRuntime {
         val appControl = ScreenController(appBackend, accessibility, { app.getString(R.string.screen_permission_required) })
         return ScreenTool.descriptions.keys.map {
             ScreenTool(it, if (it in setOf("app_list", "app_search")) appControl else control)
-        }
+        } + io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime.get(app).presentToUserTool()
     }
 }
