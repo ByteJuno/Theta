@@ -117,7 +117,9 @@ object UiResourceCheck {
             val environment = KotlinCoreEnvironment.createForProduction(disposable, CompilerConfiguration(), EnvironmentConfigFiles.JVM_CONFIG_FILES)
             val factory = KtPsiFactory(environment.project, false)
             root.resolve("kotlin").walkTopDown().filter { it.extension == "kt" }.forEach { file ->
-                val parsed = factory.createFile(file.name, file.readText())
+                // Kotlin PSI expects LF separators; Windows CRLF checkouts otherwise bypass PSI checks.
+                val source = file.readText().replace("\r\n", "\n").replace('\r', '\n')
+                val parsed = factory.createFile(file.name, source)
                 // A file declaring composables is a UI boundary. Do not allow a new label to
                 // evade checking by assigning it to a local variable before Text(label).
                 val uiFile = parsed.text.contains("@Composable")

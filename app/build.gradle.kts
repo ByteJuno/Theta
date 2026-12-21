@@ -79,9 +79,13 @@ android {
 
 // Robolectric native assets share a JVM zipfs with other sandboxes. A cold Linux run
 // can close that filesystem while Bitmap initializes; keep every test and assertion,
-// but give each test class its own process (Windows native graphics is unsupported).
+// giving each test class its own process while using available CPU cores in parallel
+// (Windows native graphics is unsupported).
 tasks.withType<Test>().configureEach {
-    if (!System.getProperty("os.name").startsWith("Windows")) forkEvery = 1
+    if (!System.getProperty("os.name").startsWith("Windows")) {
+        forkEvery = 1
+        maxParallelForks = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 4)
+    }
     // Verify the actual distribution ZIP, including an independent second build,
     // through existing PR/preflight tests. None of these files enter the main APK.
     dependsOn(":packageOfficialThemes", ":repackageOfficialThemesForTest")
