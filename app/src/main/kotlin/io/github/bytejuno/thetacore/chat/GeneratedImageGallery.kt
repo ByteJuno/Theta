@@ -71,6 +71,9 @@ internal fun GeneratedImageGalleryScreen(
         catch (_: Exception) { failed = true }
     }
     ToolsPage(strings.get(R.string.gallery_title), back, actions = {
+        IconButton(configure, enabled = !deleting) {
+            Icon(painterResource(R.drawable.ic_drawer_settings), strings.get(R.string.image_settings_title))
+        }
         IconButton(refresh, enabled = (failed || images != null) && !deleting) {
             Icon(painterResource(R.drawable.ic_chat_refresh), strings.get(R.string.gallery_refresh))
         }

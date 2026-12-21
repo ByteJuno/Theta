@@ -303,8 +303,25 @@ internal class PluginManager(context: Context,
     ): HostToolExecutionService =
         hostToolBridge.initialize(io.github.bytejuno.thetacore.plugin.tools.AndroidScreenBackend(app),
             AndroidInvocationClock(app, executionBudget),
-            imageTool = { store -> io.github.bytejuno.thetacore.plugin.tools.HostImageGenerationTool(
-                io.github.bytejuno.thetacore.chat.ImageAttachments((store as AndroidAgentStore).privateImages)) },
+            imageTool = { store ->
+                val attachments = io.github.bytejuno.thetacore.chat.ImageAttachments((store as AndroidAgentStore).privateImages)
+                val imageClient = io.github.bytejuno.thetacore.agent.provider.openai.OpenAiImageClient()
+                val workspace = io.github.bytejuno.thetacore.workspace.WorkspaceManager.get(app)
+                io.github.bytejuno.thetacore.plugin.tools.HostImageGenerationTool(
+                    attachments = attachments,
+                    generateWithOptions = imageClient::generate,
+                    defaultOptions = { io.github.bytejuno.thetacore.provider.ImageGenerationPreferenceStore(app).read().toOptions() },
+                    readReference = { env, ref ->
+                        if (ref.startsWith("private:")) {
+                            attachments.read(env.sessionId, ref.removePrefix("private:"))
+                        } else {
+                            val file = workspace.operations.forRun(env).resolve(ref)
+                            val limit = io.github.bytejuno.thetacore.agent.provider.openai.ImageLimits.BYTES.toLong()
+                            file.takeIf { it.isFile && it.length() in 1L..limit }?.readBytes()
+                        }
+                    },
+                )
+            },
             policy = policy, skillReader = ::readSkill, rootTool = io.github.bytejuno.thetacore.root.RootRuntime.tool(app),
             webTools = io.github.bytejuno.thetacore.web.WebRuntime.tools(app),
             screenTools = io.github.bytejuno.thetacore.screen.ScreenRuntime.tools(app),

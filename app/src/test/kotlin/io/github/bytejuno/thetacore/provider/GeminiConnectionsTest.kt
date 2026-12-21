@@ -84,11 +84,15 @@ class GeminiConnectionsTest {
         assertEquals("low", store.snapshotForNewRun().request().reasoningLevel)
     }
 
-    @Test fun nativeConfigurationRejectsUnauthenticatedAndImageGenerationAndKeyReuse() {
+    @Test fun nativeConfigurationAllowsImageGenerationAndRejectsUnauthenticatedAndKeyReuse() {
         val store = OpenAiSettingsStore(temp.newFolder(), cipher())
         assertThrows(IllegalArgumentException::class.java) { connection.copy(noAuth = true) }
-        assertThrows(IllegalArgumentException::class.java) { store.saveProvider(connection, listOf(model().copy(image = true)), "key") }
-        store.saveProvider(connection, listOf(model()), "key")
+        val imageModel = model().copy(modelId = "gemini-2.5-flash-image", image = true)
+        store.saveProvider(connection, listOf(model(), imageModel), "key")
+        store.selectImageModel(ModelRef(connection.providerId, imageModel.modelId))
+        val imageSnapshot = store.snapshotForImage()
+        assertEquals("gemini", imageSnapshot.protocol)
+        assertEquals("gemini-2.5-flash-image", imageSnapshot.settings.model)
         assertEquals(ProviderSettingsException.Failure.ENDPOINT_CHANGED,
             assertThrows(ProviderSettingsException::class.java) {
                 store.saveProvider(connection.copy(baseUrl = "https://other.invalid/v1beta"), listOf(model()), "")

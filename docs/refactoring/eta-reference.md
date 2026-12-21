@@ -1,5 +1,11 @@
 # Eta-informed Theta refactoring
 
+## Native LaTeX math and multi-backend image generation
+
+`MarkdownParser` now extracts display math (`$$...$$`, `\[...\]`) and tight inline math (`$...$`, `\(...\)`) into Private Use Area placeholders outside fenced code blocks, inline code spans, and escaped dollars before CommonMark parses emphasis, preserving currency ranges and streaming prefixes. Display blocks render via a clean-room Compose `LatexRenderer` inside themed Miuix/MD3 cards with horizontal scrolling and raw-formula copy; inline math flows inside paragraphs via `FlowRow` and supports tap-to-copy. `LatexParser` covers Greek letters, operators, blackboard-bold symbols, fractions, roots, scripts, accents, `\left`/`\right`, and `matrix`/`pmatrix`/`bmatrix`/`vmatrix`/`cases`/`aligned` environments with bounded depth and length.
+
+`OpenAiImageClient` adds `ImageGenerationOptions` (`aspectRatio`, `resolution`, `referenceImages`), OpenAI multipart `images/edits` for reference edits, and native Gemini `models/<model>:generateContent` image generation (`x-goog-api-key`, `imageConfig`, and inline PNG references). `ProviderConnections` and `ModelEditSheet` now permit Gemini image models, and `BuiltinProviderPresets` includes curated image starter models for OpenAI, Gemini, xAI, SiliconFlow, Bailian/DashScope, and Doubao/Volcengine. A dedicated `ImageGenerationSettingsScreen` (linked from Settings and the cross-session gallery) binds the active image model in `OpenAiSettingsStore` and persists default aspect ratio and resolution in `ImageGenerationPreferenceStore`. `HostImageGenerationTool` merges explicit tool arguments over those defaults and resolves `private:<call_id>` and workspace reference images before submitting generation requests.
+
 ## Task archive and dedicated task channels
 
 Database schema 22 adds `task_archives` (`session_id` referencing `sessions(session_id) ON DELETE CASCADE`, `task_id`, `name`, `started_at`, `channel`, `opened`, and `excerpt`) and migrates v21 databases without hiding existing legacy chats.

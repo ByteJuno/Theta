@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_settings_title">Image generation</string>
+    <string name="image_settings_reset">Reset defaults</string>
+    <string name="image_settings_model_section">Active image model</string>
+    <string name="image_settings_model_none">None selected</string>
+    <string name="image_settings_model_none_hint">Disable image generation until a model is chosen</string>
+    <string name="image_settings_model_empty">No image models enabled yet. Add OpenAI, Gemini, xAI, SiliconFlow, DashScope, or Volcengine in Model providers and enable Image generation on a model.</string>
+    <string name="image_settings_manage_providers">Manage providers and image models</string>
+    <string name="image_settings_manage_providers_hint">Supports OpenAI, Gemini native, and OpenAI-compatible image endpoints</string>
+    <string name="image_settings_defaults_section">Default parameters</string>
+    <string name="image_settings_aspect">Default aspect ratio</string>
+    <string name="image_settings_resolution">Default resolution</string>
+    <string name="image_settings_auto">Auto (model default)</string>
+    <string name="image_settings_hint">When the assistant calls generate_image, these defaults apply unless the request specifies aspect_ratio or resolution. Reference images support private:&lt;call_id&gt; and workspace file paths (up to 4).</string>
+    <string name="image_settings_error">Failed to load or save image generation settings</string>
+    <string name="image_settings_summary_unset">Not configured</string>
+    <string name="image_settings_summary_model">%1$s</string>
+    <string name="image_settings_summary_with_opts">%1$s · %2$s</string>
+</resources>

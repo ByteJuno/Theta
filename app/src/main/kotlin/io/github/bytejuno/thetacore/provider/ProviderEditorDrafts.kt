@@ -35,7 +35,8 @@ internal fun ProviderSettingsForm.withCompat(c: OpenAiChatConfig.Compat) = copy(
 internal fun OpenAiChatConfig.Compat.withCapabilities(images: Boolean = supportsImageInput, schema: SchemaProfile = schemaProfile) =
     OpenAiChatConfig.Compat(maxTokensField, reasoningField, replayReasoning, streamUsage, schema, explicitCacheControl, images)
 internal fun BuiltinProviderPreset.models() = starterModels.map { starter ->
-    EnabledModel(starter.modelId, starter.alias, contextWindow = starter.contextWindow,
+    EnabledModel(starter.modelId, starter.alias, chat = starter.chat, image = starter.image,
+        contextWindow = starter.contextWindow,
         parameters = OpenAiParameters(maxOutputTokens = starter.maxOutputTokens), reasoningLevels = starter.reasoningLevels,
         compat = if (!starter.supportsImageInput && compat.supportsImageInput) compat.withCapabilities(images = false) else null)
 }

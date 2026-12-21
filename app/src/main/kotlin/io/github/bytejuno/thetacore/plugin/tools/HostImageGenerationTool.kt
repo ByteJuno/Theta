@@ -15,12 +15,17 @@ internal class HostImageGenerationTool(
     private val attachments: ImageAttachments,
     private val generate: suspend (OpenAiRunSnapshot, String) -> ByteArray = OpenAiImageClient()::generate,
     private val normalize: (ByteArray) -> ByteArray = ::normalizeImage,
+    private val generateWithOptions: (suspend (OpenAiRunSnapshot, String, ImageGenerationOptions) -> ByteArray)? = null,
+    private val defaultOptions: () -> ImageGenerationOptions = { ImageGenerationOptions() },
+    private val readReference: suspend (ToolEnv, String) -> ByteArray? = { env, ref ->
+        if (ref.startsWith("private:")) attachments.read(env.sessionId, ref.removePrefix("private:")) else null
+    },
 ) : Tool {
     internal val configurations = io.github.bytejuno.thetacore.provider.RunModelSnapshots()
     override val id = "generate_image"
     override val spec = ToolSpec(id,
-        "Generate one image ONLY when the user asks to create or draw an image. Do not call for writing prompts, explaining image APIs, or discussing images. Supply the user's visual description as prompt. The image is displayed privately in this chat; never retrieve image bytes or URLs into the conversation. This may incur a charge and requires approval. Configuration errors need user action, not another call.",
-        Json.parseToJsonElement("""{"type":"object","properties":{"prompt":{"type":"string","minLength":1,"maxLength":8000}},"required":["prompt"],"additionalProperties":false}""").jsonObject,
+        "Generate or edit one image ONLY when the user asks to create, draw, or edit an image. Do not call for writing prompts, explaining image APIs, or discussing images. Supply the visual description as prompt, optional aspect_ratio and resolution, and up to 4 reference_images (private:<call_id> or workspace image file paths). The image is displayed privately in this chat; never retrieve image bytes or URLs into the conversation. This may incur a charge and requires approval. Configuration errors need user action, not another call.",
+        Json.parseToJsonElement("""{"type":"object","properties":{"prompt":{"type":"string","minLength":1,"maxLength":8000},"aspect_ratio":{"type":"string","enum":["1:1","16:9","9:16","4:3","3:4"]},"resolution":{"type":"string","enum":["1K","2K","4K"]},"reference_images":{"type":"array","maxItems":4,"items":{"type":"string","minLength":1,"maxLength":2048}}},"required":["prompt"],"additionalProperties":false}""").jsonObject,
         risk = ToolRisk.WRITE, idempotent = false, parallelSafe = false,
         exclusiveResource = "host-image-generation", timeoutMs = 240_000)
     override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult {
@@ -28,6 +33,16 @@ internal class HostImageGenerationTool(
         try {
             val prompt = args.getValue("prompt").jsonPrimitive.content
             require(prompt.isNotBlank() && prompt.length <= 8000)
+            val aspect = args["aspect_ratio"]?.jsonPrimitive?.contentOrNull
+            val resolution = args["resolution"]?.jsonPrimitive?.contentOrNull
+            val referencePaths = args["reference_images"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
+            require(referencePaths.size <= ImageLimits.PER_MESSAGE)
+            val references = referencePaths.map { ref ->
+                val raw = requireNotNull(readReference(env, ref)) { "Missing reference image" }
+                normalize(raw)
+            }
+            val defaults = defaultOptions()
+            val options = ImageGenerationOptions(aspect ?: defaults.aspectRatio, resolution ?: defaults.resolution, references)
             if (attachments.hasAttempt(env.sessionId, env.callId))
                 return ToolResult(IMAGE_ATTEMPTED, isError = true, effect = ToolEffect.UNKNOWN)
             val snapshot = configurations.image(env.runId)
@@ -35,7 +50,7 @@ internal class HostImageGenerationTool(
                 return ToolResult(IMAGE_ATTEMPTED, isError = true, effect = ToolEffect.UNKNOWN)
             currentCoroutineContext().ensureActive()
             submitted = true
-            val bytes = normalize(generate(snapshot, prompt))
+            val bytes = normalize(generateWithOptions?.invoke(snapshot, prompt, options) ?: generate(snapshot, prompt))
             currentCoroutineContext().ensureActive()
             attachments.save(env.sessionId, env.callId, bytes, snapshot.settings.model)
             return ToolResult(IMAGE_COMPLETE, effect = ToolEffect.APPLIED)

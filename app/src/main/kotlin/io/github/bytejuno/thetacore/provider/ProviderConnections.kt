@@ -73,7 +73,7 @@ internal class ConnectionRecord(val connection: ProviderConnection, val models: 
         require(connection.protocol != "plugin") { "Plugin providers are not stored as static connections" }
         require(models.size in 1..PROVIDER_MODEL_LIMIT && models.map { it.modelId }.distinct().size == models.size)
         require(if (connection.noAuth) key.isEmpty() else validApiKey(key))
-        require(connection.protocol !in setOf("anthropic", "gemini") || models.none { it.image }) { "Native protocol does not generate images" }
+        require(connection.protocol != "anthropic" || models.none { it.image }) { "Native protocol does not generate images" }
         models.forEach { settings(it) }
     }
     fun settings(model: EnabledModel) = OpenAiProviderSettings(

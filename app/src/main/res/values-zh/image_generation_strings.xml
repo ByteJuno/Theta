@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_settings_title">生图设置</string>
+    <string name="image_settings_reset">恢复默认</string>
+    <string name="image_settings_model_section">当前生图模型</string>
+    <string name="image_settings_model_none">未选择</string>
+    <string name="image_settings_model_none_hint">未选择模型时暂停生图工具</string>
+    <string name="image_settings_model_empty">暂无已启用的生图模型。请前往“服务商与模型”添加 OpenAI、Gemini、xAI、硅基流动、百炼/通义或火山方舟，并开启模型的生图用途。</string>
+    <string name="image_settings_manage_providers">管理服务商与生图模型</string>
+    <string name="image_settings_manage_providers_hint">支持 OpenAI、Gemini 原生与 OpenAI 兼容生图接口</string>
+    <string name="image_settings_defaults_section">默认生成参数</string>
+    <string name="image_settings_aspect">默认宽高比</string>
+    <string name="image_settings_resolution">默认分辨率</string>
+    <string name="image_settings_auto">自动（跟随模型默认）</string>
+    <string name="image_settings_hint">当助手调用 generate_image 且未显式指定宽高比或分辨率时，将自动使用以上默认值。参考图支持传入 private:&lt;call_id&gt; 或工作区图片路径（最多 4 张）。</string>
+    <string name="image_settings_error">读取或保存生图设置失败</string>
+    <string name="image_settings_summary_unset">未配置</string>
+    <string name="image_settings_summary_model">%1$s</string>
+    <string name="image_settings_summary_with_opts">%1$s · %2$s</string>
+</resources>

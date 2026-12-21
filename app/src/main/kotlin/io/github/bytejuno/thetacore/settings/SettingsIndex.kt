@@ -24,6 +24,8 @@ internal val hubSections = listOf(
     HubSection(R.string.hub_tools, listOf(
         SettingsEntry(R.string.gallery_title, SettingsDestination.GALLERY, R.drawable.ic_chat_gallery,
             "图片画廊 生图 图片作品 AI image gallery generated pictures"),
+        SettingsEntry(R.string.image_settings_title, SettingsDestination.IMAGE_GENERATION, R.drawable.ic_settings_models,
+            "生图设置 图像生成 画图 宽高比 比例 分辨率 参考图 编辑 Gemini OpenAI xAI 硅基 火山 通义 image generation settings aspect ratio resolution reference edit"),
         SettingsEntry(R.string.web_title, SettingsDestination.WEB_SEARCH, R.drawable.ic_settings_web,
             "联网搜索 搜索引擎 浏览器 网页阅读 web search browser DuckDuckGo Brave Tavily SearXNG API key"),
         SettingsEntry(R.string.automation_title, SettingsDestination.AUTOMATION, R.drawable.ic_settings_automation,

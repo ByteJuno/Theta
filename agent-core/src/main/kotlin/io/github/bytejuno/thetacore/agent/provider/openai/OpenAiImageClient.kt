@@ -77,29 +77,43 @@ class OpenAiImageClient internal constructor(private val generation: OkHttpClien
         .callTimeout(180, TimeUnit.SECONDS)
     }
 
-    suspend fun generate(snapshot: OpenAiRunSnapshot, prompt: String): ByteArray {
+    suspend fun generate(snapshot: OpenAiRunSnapshot, prompt: String): ByteArray =
+        generate(snapshot, prompt, ImageGenerationOptions())
+
+    suspend fun generate(snapshot: OpenAiRunSnapshot, prompt: String, options: ImageGenerationOptions): ByteArray {
         require(prompt.isNotBlank() && prompt.length <= 8000)
+        if (snapshot.protocol == "gemini") return generateGemini(snapshot, prompt, options)
         try {
             val base = snapshot.settings.baseUrl.toHttpUrl()
             val endpoint = base.newBuilder().apply {
                 if (base.encodedPath.endsWith('/')) removePathSegment(base.pathSize - 1)
-                addPathSegments("images/generations")
+                addPathSegments(if (options.referenceImages.isEmpty()) "images/generations" else "images/edits")
             }.build()
-            val payload = buildJsonObject {
-                put("model", snapshot.settings.model); put("prompt", prompt); put("n", 1)
-            }.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
-            val oneShot = object : RequestBody() {
-                override fun contentType() = payload.contentType()
-                override fun contentLength() = payload.contentLength()
-                override fun isOneShot() = true
-                override fun writeTo(sink: okio.BufferedSink) = payload.writeTo(sink)
+            val payload: RequestBody = if (options.referenceImages.isEmpty()) {
+                buildJsonObject {
+                    put("model", snapshot.settings.model); put("prompt", prompt); put("n", 1)
+                    openAiOptions(options, snapshot.settings.model).forEach { (key, value) -> put(key, value) }
+                }.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+            } else {
+                MultipartBody.Builder().setType(MultipartBody.FORM)
+                    .addFormDataPart("model", snapshot.settings.model)
+                    .addFormDataPart("prompt", prompt)
+                    .addFormDataPart("n", "1")
+                    .apply { openAiOptions(options, snapshot.settings.model).forEach { (key, value) -> addFormDataPart(key, value) } }
+                    .apply {
+                        options.referenceImages.forEachIndexed { index, bytes ->
+                            addFormDataPart("image[]", "reference-$index.png", bytes.toRequestBody("image/png".toMediaType()))
+                        }
+                    }.build()
             }
-            val request = Request.Builder().url(endpoint).header("Accept", "application/json")
+            val request = Request.Builder().url(endpoint)
+                .apply { snapshot.customHeaders.forEach { (k, v) -> header(k, v) } }
+                .header("Accept", "application/json")
                 .apply {
                     val token = snapshot.target().credentials.accessToken()
                     if (token.isNotEmpty()) header("Authorization", "Bearer $token")
                 }
-                .post(oneShot).build()
+                .post(oneShot(payload)).build()
             val response = fetch(generation, request, ImageLimits.RESPONSE_BYTES)
             val items = Json.parseToJsonElement(response.toString(Charsets.UTF_8)).jsonObject.getValue("data").jsonArray
             require(items.size == 1)
@@ -113,6 +127,101 @@ class OpenAiImageClient internal constructor(private val generation: OkHttpClien
             }
             val url = imageDownloadUrl(item.getValue("url").jsonPrimitive.content)
             return fetch(download, Request.Builder().url(url).get().build(), ImageLimits.BYTES)
+        } catch (error: CancellationException) { throw error }
+        catch (error: ImageRequestException) { throw error }
+        catch (_: IOException) { throw ImageRequestException(ImageRequestException.Failure.NETWORK) }
+        catch (_: Exception) { throw ImageRequestException(ImageRequestException.Failure.INVALID_RESPONSE) }
+    }
+
+    private fun oneShot(body: RequestBody): RequestBody = object : RequestBody() {
+        override fun contentType() = body.contentType()
+        override fun contentLength() = body.contentLength()
+        override fun isOneShot() = true
+        override fun writeTo(sink: okio.BufferedSink) = body.writeTo(sink)
+    }
+
+    private fun openAiOptions(options: ImageGenerationOptions, model: String): Map<String, String> = buildMap {
+        options.aspectRatio?.let { put("size", sizeFor(it)) }
+        options.resolution?.let { tier ->
+            val quality = if (model.startsWith("dall-e", ignoreCase = true)) {
+                if (tier == "4K") "hd" else "standard"
+            } else when (tier) {
+                "1K" -> "low"
+                "2K" -> "medium"
+                else -> "high"
+            }
+            put("quality", quality)
+        }
+    }
+
+    private fun sizeFor(aspect: String): String = when (aspect) {
+        "16:9", "4:3" -> "1536x1024"
+        "9:16", "3:4" -> "1024x1536"
+        else -> "1024x1024"
+    }
+
+    private suspend fun generateGemini(
+        snapshot: OpenAiRunSnapshot,
+        prompt: String,
+        options: ImageGenerationOptions,
+    ): ByteArray {
+        try {
+            val base = snapshot.settings.baseUrl.toHttpUrl()
+            val endpoint = base.newBuilder().apply {
+                if (base.encodedPath.endsWith('/')) removePathSegment(base.pathSize - 1)
+                addPathSegment("models")
+                addPathSegment("${snapshot.settings.model}:generateContent")
+            }.build()
+            val payload = buildJsonObject {
+                putJsonArray("contents") {
+                    addJsonObject {
+                        putJsonArray("parts") {
+                            addJsonObject { put("text", prompt) }
+                            options.referenceImages.forEach { bytes ->
+                                addJsonObject {
+                                    putJsonObject("inlineData") {
+                                        put("mimeType", "image/png")
+                                        put("data", Base64.getEncoder().encodeToString(bytes))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                putJsonObject("generationConfig") {
+                    putJsonArray("responseModalities") { add("TEXT"); add("IMAGE") }
+                    if (options.aspectRatio != null || options.resolution != null) {
+                        putJsonObject("imageConfig") {
+                            options.aspectRatio?.let { put("aspectRatio", it) }
+                            options.resolution?.let { put("imageSize", it) }
+                        }
+                    }
+                }
+            }.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+            val request = Request.Builder().url(endpoint)
+                .apply { snapshot.customHeaders.forEach { (k, v) -> header(k, v) } }
+                .header("Accept", "application/json")
+                .apply {
+                    val token = snapshot.target().credentials.accessToken()
+                    if (token.isNotEmpty()) header("x-goog-api-key", token)
+                }
+                .post(oneShot(payload)).build()
+            val response = fetch(generation, request, ImageLimits.RESPONSE_BYTES)
+            val candidates = Json.parseToJsonElement(response.toString(Charsets.UTF_8))
+                .jsonObject["candidates"]?.jsonArray.orEmpty()
+            val encoded = candidates.asSequence()
+                .flatMap { it.jsonObject["content"]?.jsonObject?.get("parts")?.jsonArray.orEmpty().asSequence() }
+                .mapNotNull { part ->
+                    val obj = part.jsonObject
+                    val inline = obj["inlineData"]?.jsonObject ?: obj["inline_data"]?.jsonObject
+                    inline?.get("data")?.jsonPrimitive?.contentOrNull
+                }.firstOrNull()
+                ?: throw IllegalArgumentException("Gemini response did not contain an image")
+            if (encoded.length > (ImageLimits.BYTES + 2L) / 3 * 4) tooLarge()
+            return Base64.getDecoder().decode(encoded).also {
+                require(it.isNotEmpty())
+                if (it.size > ImageLimits.BYTES) tooLarge()
+            }
         } catch (error: CancellationException) { throw error }
         catch (error: ImageRequestException) { throw error }
         catch (_: IOException) { throw ImageRequestException(ImageRequestException.Failure.NETWORK) }

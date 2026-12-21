@@ -30,6 +30,20 @@ internal fun settingsSummaries(host: ThetaApplication): Map<SettingsDestination,
             catch (_: Exception) { uiText(R.string.chat_provider_read_failed) }
         }
     }
+    val imageModel by produceState<String?>(null, host) {
+        host.providerSettings.revision.collectLatest {
+            value = try {
+                withContext(Dispatchers.IO) {
+                    val catalog = host.providerSettings.readProviderCatalog()
+                    catalog.model(catalog.bindings.activeImageModelRef)?.label
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { null }
+        }
+    }
+    val imagePrefs = remember(host) {
+        io.github.bytejuno.thetacore.provider.ImageGenerationPreferenceStore(host).read()
+    }
     val memory by produceState<UiText?>(null, host) {
         try {
             val store = requireNotNull(host.hostTools().sessionStore).memories
@@ -91,6 +105,16 @@ internal fun settingsSummaries(host: ThetaApplication): Map<SettingsDestination,
         put(SettingsDestination.SUBAGENTS, if (agents.enabled) strings.get(R.string.subagents_summary, agents.parallel, agents.steps)
             else strings.get(R.string.subagents_disabled))
         put(SettingsDestination.GALLERY, strings.get(R.string.gallery_hint))
+        val activeImage = imageModel
+        val imageOpts = imagePrefs.summaryOptions()
+        put(
+            SettingsDestination.IMAGE_GENERATION,
+            when {
+                activeImage == null -> strings.get(R.string.image_settings_summary_unset)
+                imageOpts.isEmpty() -> strings.get(R.string.image_settings_summary_model, activeImage)
+                else -> strings.get(R.string.image_settings_summary_with_opts, activeImage, imageOpts)
+            },
+        )
         put(
             SettingsDestination.REMOTE_CONTROL,
             if (remoteState.running) strings.get(R.string.remote_ctrl_summary_on, remoteState.config.port)

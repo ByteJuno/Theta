@@ -57,7 +57,7 @@ internal fun ModelEditSheet(original: EnabledModel, protocol: String, providerNa
                 }
                 ThetaTextField(alias, { alias = it }, enabled = editable, isError = !aliasValid, modifier = Modifier.fillMaxWidth(),
                     label = { Text(strings.get(R.string.providers_alias)) })
-                if (!isNativeProtocol(protocol)) {
+                if (protocol != ProviderTemplateProtocol.ANTHROPIC.wire) {
                     ProviderCheck(strings.get(R.string.providers_chat_use), model.chat, editable && (model.image || !model.chat)) { model = model.copy(chat = it) }
                     ProviderCheck(strings.get(R.string.providers_image_use), model.image, editable && (model.chat || !model.image)) { model = model.copy(image = it) }
                 }

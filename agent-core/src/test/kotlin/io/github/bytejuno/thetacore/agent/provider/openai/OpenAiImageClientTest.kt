@@ -134,5 +134,107 @@ class OpenAiImageClientTest {
         assertFalse(ImageLimits.validDimensions(Int.MAX_VALUE, Int.MAX_VALUE))
         assertFalse(ImageLimits.validDimensions(0, 1))
     }
+
+    @Test fun openAiOptionsMapSizeAndQualityForGptImageAndDallE() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val encoded = Base64.getEncoder().encodeToString(bytes)
+            server.enqueue(response("""{"data":[{"b64_json":"$encoded"}]}"""))
+            val gptSnapshot = OpenAiRunSnapshot(
+                OpenAiProviderSettings("openai", server.url("/v1").toString(), "gpt-image-1"),
+                ApiKeyCredentials("k"),
+                customHeaders = mapOf("X-Custom" to "one"),
+            )
+            val result = OpenAiImageClient().generate(
+                gptSnapshot,
+                "sunset",
+                ImageGenerationOptions(aspectRatio = "16:9", resolution = "2K"),
+            )
+            assertArrayEquals(bytes, result)
+            val req = server.takeRequest(5, TimeUnit.SECONDS)!!
+            assertEquals("one", req.headers["X-Custom"])
+            val body = Json.parseToJsonElement(req.body!!.utf8()).jsonObject
+            assertEquals("1536x1024", body.getValue("size").jsonPrimitive.content)
+            assertEquals("medium", body.getValue("quality").jsonPrimitive.content)
+
+            server.enqueue(response("""{"data":[{"b64_json":"$encoded"}]}"""))
+            val dalleSnapshot = OpenAiRunSnapshot(
+                OpenAiProviderSettings("openai", server.url("/v1").toString(), "dall-e-3"),
+                ApiKeyCredentials("k"),
+            )
+            OpenAiImageClient().generate(
+                dalleSnapshot,
+                "portrait",
+                ImageGenerationOptions(aspectRatio = "9:16", resolution = "4K"),
+            )
+            val dalleBody = Json.parseToJsonElement(server.takeRequest(5, TimeUnit.SECONDS)!!.body!!.utf8()).jsonObject
+            assertEquals("1024x1536", dalleBody.getValue("size").jsonPrimitive.content)
+            assertEquals("hd", dalleBody.getValue("quality").jsonPrimitive.content)
+        }
+    }
+
+    @Test fun openAiReferenceImagesUseMultipartEditsEndpoint() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val encoded = Base64.getEncoder().encodeToString(bytes)
+            server.enqueue(response("""{"data":[{"b64_json":"$encoded"}]}"""))
+            val result = OpenAiImageClient().generate(
+                snapshot(server.url("/v1").toString()),
+                "add sunglasses",
+                ImageGenerationOptions(aspectRatio = "1:1", resolution = "1K", referenceImages = listOf(byteArrayOf(9, 8, 7))),
+            )
+            assertArrayEquals(bytes, result)
+            val req = server.takeRequest(5, TimeUnit.SECONDS)!!
+            assertEquals("/v1/images/edits", req.url.encodedPath)
+            assertTrue(req.headers["Content-Type"].orEmpty().startsWith("multipart/form-data"))
+            val payload = req.body!!.utf8()
+            assertTrue(payload.contains("name=\"image[]\""))
+            assertTrue(payload.contains("add sunglasses"))
+        }
+    }
+
+    @Test fun geminiNativeImageGenerationSendsInlineRefsAndImageConfig() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val outEncoded = Base64.getEncoder().encodeToString(bytes)
+            server.enqueue(response("""{"candidates":[{"content":{"parts":[{"inlineData":{"mimeType":"image/png","data":"$outEncoded"}}]}}]}"""))
+            val geminiSnapshot = OpenAiRunSnapshot(
+                OpenAiProviderSettings("gemini", server.url("/v1beta").toString(), "gemini-2.5-flash-image"),
+                ApiKeyCredentials("g-key"),
+                protocol = "gemini",
+                customHeaders = mapOf("X-Trace" to "img"),
+            )
+            val ref = byteArrayOf(4, 5, 6)
+            val result = OpenAiImageClient().generate(
+                geminiSnapshot,
+                "make it watercolor",
+                ImageGenerationOptions(aspectRatio = "4:3", resolution = "2K", referenceImages = listOf(ref)),
+            )
+            assertArrayEquals(bytes, result)
+            val req = server.takeRequest(5, TimeUnit.SECONDS)!!
+            assertEquals("/v1beta/models/gemini-2.5-flash-image:generateContent", req.url.encodedPath)
+            assertEquals("g-key", req.headers["x-goog-api-key"])
+            assertEquals("img", req.headers["X-Trace"])
+            val body = Json.parseToJsonElement(req.body!!.utf8()).jsonObject
+            val parts = body.getValue("contents").jsonArray.single().jsonObject.getValue("parts").jsonArray
+            assertEquals("make it watercolor", parts[0].jsonObject.getValue("text").jsonPrimitive.content)
+            assertEquals(Base64.getEncoder().encodeToString(ref), parts[1].jsonObject.getValue("inlineData").jsonObject.getValue("data").jsonPrimitive.content)
+            val imageConfig = body.getValue("generationConfig").jsonObject.getValue("imageConfig").jsonObject
+            assertEquals("4:3", imageConfig.getValue("aspectRatio").jsonPrimitive.content)
+            assertEquals("2K", imageConfig.getValue("imageSize").jsonPrimitive.content)
+
+            // Also accept snake_case inline_data and reject missing image payload cleanly.
+            server.enqueue(response("""{"candidates":[{"content":{"parts":[{"inline_data":{"mime_type":"image/png","data":"$outEncoded"}}]}}]}"""))
+            assertArrayEquals(bytes, OpenAiImageClient().generate(geminiSnapshot, "snake"))
+
+            server.enqueue(response("""{"candidates":[{"content":{"parts":[{"text":"no image"}]}}]}"""))
+            try {
+                OpenAiImageClient().generate(geminiSnapshot, "missing")
+                fail("Expected INVALID_RESPONSE")
+            } catch (error: ImageRequestException) {
+                assertEquals(ImageRequestException.Failure.INVALID_RESPONSE, error.failure)
+            }
+        }
+    }
 }
 

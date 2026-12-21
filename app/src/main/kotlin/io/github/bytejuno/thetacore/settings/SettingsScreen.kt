@@ -74,7 +74,10 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
             settings = { navigate(SettingsDestination.HOST_CAPABILITIES) },
         )
         SettingsDestination.GALLERY -> GeneratedImageGalleryScreen(remember(host) { GeneratedImages(host::hostTools) },
-            back, galleryActions, configure = { navigate(SettingsDestination.PROVIDERS) })
+            back, galleryActions, configure = { navigate(SettingsDestination.IMAGE_GENERATION) })
+        SettingsDestination.IMAGE_GENERATION -> ImageGenerationSettingsScreen(host, back) {
+            navigate(SettingsDestination.PROVIDERS)
+        }
         SettingsDestination.REMOTE_CONTROL -> RemoteControlSettingsScreen(host, back)
         SettingsDestination.BACKUP -> io.github.bytejuno.thetacore.backup.BackupSettingsScreen(back)
         SettingsDestination.ABOUT -> AboutThetaScreen(back)
