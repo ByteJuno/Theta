@@ -264,12 +264,6 @@ private suspend fun TerminalBridge.consoleSnapshot(id: String): ConsoleTail? {
     return ConsoleTail(chunk.output, chunk.truncated)
 }
 
-internal enum class ConsoleKey(val label: Int, val sequence: String) {
-    ESC(R.string.console_esc, "\u001b"), TAB(R.string.console_tab, "\t"),
-    LEFT(R.string.console_left, "\u001b[D"), UP(R.string.console_up, "\u001b[A"),
-    DOWN(R.string.console_down, "\u001b[B"), RIGHT(R.string.console_right, "\u001b[C"),
-}
-
 @Composable
 private fun ColumnScope.SessionOutput(session: TerminalSessionInfo, output: ConsoleTail?, busy: Boolean,
     line: String, rerun: (() -> Unit)?, edit: (String) -> Unit, send: (String, Boolean, Boolean) -> Unit,
