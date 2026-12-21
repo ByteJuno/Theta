@@ -84,7 +84,7 @@ internal fun MicrophoneButton(control: Dictation, enabled: Boolean) {
             else -> permission.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
-    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(48.dp).semantics(mergeDescendants = true) {
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(40.dp).semantics(mergeDescendants = true) {
         role = Role.Button
         if (!enabled) disabled()
         onClick { toggle(); enabled }

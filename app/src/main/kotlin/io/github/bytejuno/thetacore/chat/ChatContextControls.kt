@@ -97,7 +97,7 @@ internal fun ChatThinkingEffortChip(
     }
     val chipInner: @Composable () -> Unit = {
         Row(
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -120,7 +120,7 @@ internal fun ChatThinkingEffortChip(
     Box(modifier = modifier.widthIn(max = 112.dp)) {
         Box(
             modifier = Modifier
-                .heightIn(min = 44.dp)
+                .heightIn(min = 36.dp)
                 .hyperPressScale(enabled, source)
                 .clickable(
                     enabled = enabled,

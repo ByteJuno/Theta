@@ -86,7 +86,7 @@ class ChatPolishTest {
             capture("running")
             rule.runOnIdle { state = state.copy(messages = listOf(message(Role.ASSISTANT, call)), records = mapOf(binding.callId to record)) }
             rule.onNodeWithText(text(R.string.chat_running)).assertDoesNotExist()
-            val runningPill = rule.onNodeWithText(activity.getString(R.string.chat_tool_capsule, call.name, text(R.string.chat_tool_running)))
+            val runningPill = rule.onNodeWithText(formatTimelineToolTitle(call.name, "note.md"))
             runningPill.assertIsDisplayed()
             rule.onNodeWithText(call.argsJson).assertDoesNotExist()
             runningPill.performClick()

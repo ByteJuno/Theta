@@ -6,6 +6,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.AnimatedContent
 import io.github.bytejuno.thetacore.ui.theme.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -25,6 +26,9 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -37,7 +41,7 @@ import io.github.bytejuno.thetacore.provider.availableChatModel
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.uiStrings
 
-private val composerButtonSize = 48.dp
+private val composerButtonSize = 40.dp
 
 internal data class ChatComposerAvailability(val edit: Boolean, val attach: Boolean, val send: Boolean, val stop: Boolean)
 
@@ -185,31 +189,45 @@ internal fun ChatComposerContent(
                     }
                 } else {
                     val sendSource = remember { MutableInteractionSource() }
-                    FilledIconButton(
-                        onClick = submit,
-                        enabled = send,
-                        interactionSource = sendSource,
-                        shapes = IconButtonDefaults.shapes(),
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = colors.primary,
-                            contentColor = colors.onPrimary,
-                            disabledContainerColor = colors.surfaceContainerHighest,
-                            disabledContentColor = colors.onSurfaceVariant.copy(alpha = 0.5f),
-                        ),
-                        modifier = Modifier.size(composerButtonSize).hyperPressScale(send, sendSource).semantics { contentDescription = strings.get(R.string.chat_send) },
+                    val isDark = colors.surface.luminance() < 0.5f
+                    val sendBg = if (send) colors.primary else colors.onSurface.copy(alpha = if (isDark) 0.10f else 0.06f)
+                    val sendTint = if (send) colors.onPrimary else colors.onSurfaceVariant.copy(alpha = 0.38f)
+                    val sendLabel = strings.get(R.string.chat_send)
+                    Box(
+                        modifier = Modifier.size(48.dp)
+                            .hyperPressScale(send, sendSource)
+                            .clip(CircleShape)
+                            .clickable(
+                                enabled = send,
+                                role = Role.Button,
+                                interactionSource = sendSource,
+                                indication = null,
+                                onClick = submit,
+                            )
+                            .semantics {
+                                contentDescription = sendLabel
+                                if (!send) disabled()
+                            },
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            painterResource(R.drawable.ic_chat_send),
-                            null,
-                            Modifier.size(20.dp),
-                        )
+                        Box(
+                            modifier = Modifier.size(32.dp).background(sendBg, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_chat_send),
+                                null,
+                                Modifier.size(17.dp),
+                                tint = sendTint,
+                            )
+                        }
                     }
                 }
             }
         }
     }
 
-    Column(Modifier.padding(vertical = 4.dp)) {
+    Column(Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) {
             io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayChatStatus(state.executionId)
             ThetaExpandable(state.queued != null, Modifier.weight(1f, fill = false)) {
                 Column(Modifier.heightIn(max = if (compact) 120.dp else 240.dp)
@@ -417,20 +435,20 @@ internal fun ChatComposerContent(
             }
             // Keep the editor mounted when IME insets switch between compact and full layouts.
             Column(Modifier.fillMaxWidth()) {
-                val inputStyle = MaterialTheme.typography.bodyLarge.copy(lineHeight = 23.sp)
+                val inputStyle = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp)
                 key(state.sessionId) {
                     BasicTextField(
                         value = draft.text,
                         onValueChange = actions.edit,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 38.dp),
                         enabled = edit,
                         cursorBrush = SolidColor(colors.primary),
                         textStyle = inputStyle.copy(color = colors.onSurface),
                         minLines = 1,
                         maxLines = if (compact) 2 else 6,
                         decorationBox = { innerTextField ->
-                            Box(Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                                contentAlignment = Alignment.CenterStart) {
+                            Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 2.dp),
+                                contentAlignment = Alignment.TopStart) {
                                 if (draft.text.isEmpty()) Text(strings.get(
                                     if (state.active && edit) R.string.chat_running_hint else R.string.chat_message),
                                     style = inputStyle, color = colors.onSurfaceVariant,
@@ -441,7 +459,7 @@ internal fun ChatComposerContent(
                     )
                 }
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 6.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 4.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
@@ -489,7 +507,7 @@ internal fun ChatComposerContent(
                     val effectiveStats = if (state.requests.items.isEmpty() && state.usageStats.lastInputTokens == null && state.lastInputTokens != null) {
                         state.usageStats.copy(lastInputTokens = state.lastInputTokens)
                     } else state.usageStats
-                    if (!compact && state.messages.isNotEmpty()) {
+                    if (!compact && state.messages.isNotEmpty() && (effectiveStats.contextTokens != null || state.compacting)) {
                         ChatContextUsageButton(
                             state = state,
                             actions = actions,
@@ -499,7 +517,10 @@ internal fun ChatComposerContent(
                             canCompact = !state.active && !state.pending && !state.loading && state.messages.size >= 2,
                         )
                     }
-                    key(dictation) { io.github.bytejuno.thetacore.voice.MicrophoneButton(dictation, edit && state.sessionId != null) }
+                    val voicePref = io.github.bytejuno.thetacore.voice.voicePreference(io.github.bytejuno.thetacore.voice.voiceStore())
+                    if (voicePref?.enabled != false || dictation.listening) {
+                        key(dictation) { io.github.bytejuno.thetacore.voice.MicrophoneButton(dictation, edit && state.sessionId != null) }
+                    }
                     sendControl()
                 }
             }

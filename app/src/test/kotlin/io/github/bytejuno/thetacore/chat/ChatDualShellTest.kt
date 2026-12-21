@@ -308,8 +308,11 @@ class ChatDualShellTest {
         rule.onNodeWithText("First thought").assertDoesNotExist()
         rule.onNodeWithText("Tool output").assertDoesNotExist()
         summary.performClick()
+        rule.onNodeWithText("First thought").assertDoesNotExist()
+        rule.onAllNodesWithText(activity.getString(R.string.chat_show_reasoning)).assertCountEquals(2)
+        rule.onAllNodesWithText(activity.getString(R.string.chat_show_reasoning))[0].performClick()
         rule.onNodeWithText("First thought").assertIsDisplayed()
-        rule.onNodeWithText("Second thought").assertIsDisplayed()
+        rule.onNodeWithText("Second thought").assertDoesNotExist()
         rule.onNodeWithText(call.argsJson).assertDoesNotExist()
         rule.onNodeWithText("Tool output").assertDoesNotExist()
         rule.onNodeWithText(activity.getString(R.string.chat_tool_capsule, "Read",
@@ -327,12 +330,14 @@ class ChatDualShellTest {
             records = mapOf(binding.callId to record(binding, Status.RUNNING)))))
         view.setContent { ThetaTheme { ChatCompactThinkingCard(listOf(0), current, actions()) } }
         rule.onNodeWithText(activity.getString(R.string.chat_shell_working, 2)).assertIsDisplayed()
+        rule.onNodeWithText(activity.getString(R.string.chat_show_reasoning)).assertIsDisplayed().performClick()
         rule.onNodeWithText("Working thought").assertIsDisplayed()
         rule.runOnIdle { current = current.copy(chat = current.chat.copy(active = false, records = mapOf(binding.callId to record(binding)))) }
         val completed = rule.onNodeWithText(activity.getString(R.string.chat_shell_steps, 2))
         completed.assertIsDisplayed()
         rule.onNodeWithText("Working thought").assertDoesNotExist()
         completed.performClick()
+        rule.onNodeWithText(activity.getString(R.string.chat_show_reasoning)).assertIsDisplayed().performClick()
         rule.onNodeWithText("Working thought").assertIsDisplayed()
         rule.onNodeWithText("Tool output").assertDoesNotExist()
         rule.onNodeWithText(activity.getString(R.string.chat_tool_capsule, "Read",
@@ -450,16 +455,20 @@ class ChatDualShellTest {
         assertEquals(listOf(3, 4), entries.drop(1).map { (it as ReadingTimelineEntry.Single).messageIndex })
     }
 
-    @Test fun newFailureReopensManuallyCollapsedTimeline() = withActivity { activity, view ->
+    @Test fun finishedFailureStaysCollapsedUntilUserOpensSummary() = withActivity { activity, view ->
         val binding = callBinding("one", "request", "response", 0, "wire")
         var current by mutableStateOf(snapshot(ChatState(active = true, messages = listOf(
             message(Role.ASSISTANT, reasoningPart("Checking", null), toolCallPart(binding, "Read", "{}"))),
             records = mapOf(binding.callId to record(binding, Status.RUNNING)))))
         view.setContent { ThetaTheme { ChatCompactThinkingCard(listOf(0), current, actions()) } }
         rule.onNodeWithText(activity.getString(R.string.chat_shell_working, 2)).performClick()
-        rule.onNodeWithText("Checking").assertDoesNotExist()
+        rule.onNodeWithText(activity.getString(R.string.chat_show_reasoning)).assertDoesNotExist()
         rule.runOnIdle { current = current.copy(chat = current.chat.copy(active = false,
             records = mapOf(binding.callId to record(binding, Status.FAILED)))) }
+        val issueSummary = rule.onNodeWithText(activity.getString(R.string.timeline_issues, 1, 1))
+        issueSummary.assertIsDisplayed()
+        rule.onNodeWithText(activity.getString(R.string.chat_tool_details)).assertDoesNotExist()
+        issueSummary.performClick()
         rule.onNodeWithText(activity.getString(R.string.chat_tool_failed)).assertIsDisplayed()
         rule.onNodeWithText(activity.getString(R.string.chat_tool_details)).assertIsDisplayed()
     }
@@ -501,12 +510,12 @@ class ChatDualShellTest {
             messages = listOf(message(Role.ASSISTANT, reasoningPart("Previous step", null),
                 toolCallPart(binding, "Read", "{}"))))))
         view.setContent { ThetaTheme { ChatCompactThinkingCard(listOf(0), current, actions()) } }
-        rule.onNodeWithText("Previous step").assertIsDisplayed()
+        rule.onNodeWithText(activity.getString(R.string.chat_show_reasoning)).assertIsDisplayed()
         rule.runOnIdle { current = current.copy(stream = "Answer") }
-        rule.onNodeWithText("Previous step").assertDoesNotExist()
+        rule.onNodeWithText(activity.getString(R.string.chat_show_reasoning)).assertDoesNotExist()
         rule.onNodeWithText(activity.getString(R.string.chat_shell_steps, 2)).performClick()
         rule.runOnIdle { current = current.copy(stream = "", chat = current.chat.copy(active = false)) }
-        rule.onNodeWithText("Previous step").assertIsDisplayed()
+        rule.onNodeWithText(activity.getString(R.string.chat_show_reasoning)).assertIsDisplayed()
     }
 
     @Test fun longThoughtHasAnIndependentPreviewToggle() = withActivity { activity, view ->
@@ -515,8 +524,11 @@ class ChatDualShellTest {
                 message(Role.ASSISTANT, reasoningPart("Short note", null)))))
         view.setContent { ThetaTheme { ChatCompactThinkingCard(listOf(0, 1), current, actions()) } }
         rule.onNodeWithText(activity.getString(R.string.chat_shell_steps, 2)).performClick()
-        rule.onNodeWithText(activity.getString(R.string.chat_show_reasoning)).performClick()
-        rule.onNodeWithText(activity.getString(R.string.chat_hide_reasoning)).performClick()
+        rule.onNodeWithText("Short note").assertDoesNotExist()
+        rule.onAllNodesWithText(activity.getString(R.string.chat_show_reasoning)).assertCountEquals(2)
+        rule.onAllNodesWithText(activity.getString(R.string.chat_show_reasoning))[1].performClick()
         rule.onNodeWithText("Short note").assertIsDisplayed()
+        rule.onNodeWithText(activity.getString(R.string.chat_hide_reasoning)).performClick()
+        rule.onNodeWithText("Short note").assertDoesNotExist()
     }
 }

@@ -71,7 +71,7 @@ class DocumentComposerLayoutTest {
                 assertTrue("Control must remain visible: ${control.boundsInRoot}", control.boundsInRoot.height >= 20f)
             }
             val input = all.first { it.config.getOrNull(SemanticsProperties.EditableText) != null }
-            assertTrue("Input must remain usable", input.boundsInRoot.height >= 48f)
+            assertTrue("Input must remain usable", input.boundsInRoot.height >= 36f)
             if (documentCount == 4) assertTrue("Overflowing attachments must remain scrollable", all.any {
                 (it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.maxValue?.invoke() ?: 0f) > 0f
             })

@@ -1,6 +1,9 @@
 package io.github.bytejuno.thetacore.chat
 
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.agent.ledger.Effect
+import io.github.bytejuno.thetacore.agent.ledger.InvocationRecord
+import io.github.bytejuno.thetacore.agent.ledger.Status
 import kotlinx.serialization.json.*
 
 /** Prefer the actionable error message over a structured transport envelope. */
@@ -36,4 +39,80 @@ internal fun toolFailureMessageRes(summary: String): Int? = when {
         R.string.chat_no_display_frame
     summary.startsWith("{") || summary.startsWith("[") -> R.string.chat_check_tool_details
     else -> null
+}
+
+private val TERMINAL_TOOL_KEYS = setOf("host/terminal_exec", "host/root_shell", "host/terminal_bg_manage")
+private val FILE_TOOL_KEYS = setOf(
+    "host/fs_read", "host/fs_write", "host/fs_edit", "host/fs_list", "host/fs_glob", "host/fs_grep",
+    "host/script_write", "host/script_delete",
+)
+private val WEB_MEMORY_TOOL_KEYS = setOf(
+    "host/web_search", "host/web_fetch", "host/browser_open", "host/browser_act",
+    "host/memory_search", "host/memory_save", "host/memory_update", "host/device_open_url",
+)
+private val TRIVIAL_SUCCESS_LABELS = setOf("ok", "done", "completed", "success", "true", "完成", "执行完成")
+
+internal fun isTerminalToolKey(toolKey: String?): Boolean = toolKey in TERMINAL_TOOL_KEYS
+
+internal fun formatTimelineToolTitle(baseTitle: String, argPreview: String?): String =
+    if (argPreview.isNullOrBlank()) baseTitle else "$baseTitle · $argPreview"
+
+/** Extract a concise single-line argument preview for known tool keys inside the timeline. */
+internal fun toolTimelineArgPreview(toolKey: String?, argsJson: String): String? {
+    val obj = runCatching { Json.parseToJsonElement(argsJson).jsonObject }.getOrNull() ?: return null
+    val keys = when (toolKey) {
+        "host/terminal_exec", "host/root_shell" -> listOf("command", "cmd")
+        in FILE_TOOL_KEYS -> listOf("path", "file_path", "dir_path", "pattern", "name")
+        in WEB_MEMORY_TOOL_KEYS -> listOf("query", "url", "q", "content")
+        else -> listOf("command", "path", "query", "url")
+    }
+    val raw = keys.firstNotNullOfOrNull { key ->
+        (obj[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.takeIf { it.isNotBlank() }
+    } ?: return null
+    val firstLine = raw.lineSequence().map(String::trim).firstOrNull(String::isNotBlank) ?: return null
+    return firstLine.replace(Regex("\\s+"), " ").take(56).takeIf(String::isNotBlank)
+}
+
+/** Extract a single compact outcome line for a completed tool call in the timeline. */
+internal fun toolTimelineOutcomeLine(record: InvocationRecord?): String? {
+    if (record == null || !record.state.terminal) return null
+    val text = record.result?.text?.trim().orEmpty()
+    if (text.isEmpty() || text == IMAGE_COMPLETE) return null
+    if (record.state != Status.SUCCEEDED || record.result?.effect == Effect.UNKNOWN) {
+        return toolFailureSummary(text)?.take(120)
+    }
+    if (text.startsWith("{") || text.startsWith("[") || text.startsWith("[structured JSON]")) {
+        val structured = toolFailureSummary(text)?.take(90) ?: return null
+        if (structured.startsWith("{") || structured.startsWith("[") ||
+            structured.lowercase() in TRIVIAL_SUCCESS_LABELS
+        ) return null
+        return structured
+    }
+    val lastLine = text.lineSequence().map(String::trim)
+        .filter { it.isNotBlank() && it !in setOf("{", "}", "[", "]", "…") }
+        .lastOrNull() ?: return null
+    if (lastLine.lowercase() in TRIVIAL_SUCCESS_LABELS) return null
+    return lastLine.take(90)
+}
+
+internal fun timelineToolIconRes(toolKey: String?): Int = when (toolKey) {
+    "host/terminal_exec", "host/root_shell", "host/terminal_bg_manage" -> R.drawable.ic_chat_bolt
+    "host/fs_read", "host/fs_write", "host/fs_edit", "host/fs_list", "host/fs_glob", "host/fs_grep",
+    "host/script_write", "host/script_list", "host/script_delete", "host/blob_read", "host/skill_read",
+    -> R.drawable.ic_chat_file
+    "host/web_search", "host/web_fetch", "host/browser_open", "host/browser_act",
+    "host/browser_eval_js", "host/browser_snapshot", "host/device_open_url",
+    -> R.drawable.ic_settings_web
+    "host/memory_search", "host/memory_save", "host/memory_delete", "host/memory_update",
+    "host/memory_block_update",
+    -> R.drawable.ic_settings_memory
+    "host/generate_image" -> R.drawable.ic_chat_gallery
+    "host/screen_observe", "host/screen_capture", "host/screen_ui_tree", "host/screen_zoom",
+    "host/screen_wait", "host/screen_tap", "host/screen_tap_element", "host/screen_long_press",
+    "host/screen_long_press_element", "host/screen_swipe", "host/screen_scroll",
+    "host/screen_input_text", "host/screen_key", "host/app_list", "host/app_search",
+    "host/app_launch", "host/clipboard_read", "host/clipboard_write", "host/notifications_recent",
+    "host/screen_info",
+    -> R.drawable.ic_settings_device
+    else -> R.drawable.ic_chat_task
 }

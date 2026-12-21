@@ -41,11 +41,14 @@ import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 
 private const val STREAM_ITEM_KEY = -13
 private const val THINKING_ITEM_KEY = -23
+
+internal val LocalOnChatItemExpand = staticCompositionLocalOf<() -> Unit> { {} }
 
 @Composable
 internal fun ColumnScope.ChatReadingFlow(snapshot: ChatUiSnapshot, actions: ChatUiActions,
@@ -220,7 +223,7 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
         (turns.size >= 2 && (!state.active || readingHistory))
     val showJumpBottom = state.showingOlder || (readingHistory && (timelineEntries.isNotEmpty() || stream.isNotEmpty()))
     val bottomChrome = chromePadding.calculateBottomPadding()
-    val navigationClearance = if (showOutlinePill || showJumpBottom) 80.dp else 16.dp
+    val navigationClearance = if (showOutlinePill || showJumpBottom) 56.dp else 12.dp
 
     LaunchedEffect(bottomChrome, state.showingOlder, pageActive) {
         withFrameNanos { }
@@ -230,6 +233,7 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
     }
 
     Box(Modifier.weight(1f).fillMaxWidth()) {
+        CompositionLocalProvider(LocalOnChatItemExpand provides { tail.following = false }) {
         LazyColumn(
             Modifier.fillMaxSize().nestedScroll(tail).then(listModifier).then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier),
             state = listState,
@@ -381,6 +385,7 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                 TimelineNotice(if (error == R.string.chat_image_limit) strings.get(error, MAX_USER_IMAGES_PER_MESSAGE) else strings.get(error), error = true)
             } }
         }
+        }
 
         // Top Q&A-only mode indicator pill (1-tap exit back to full timeline)
         QaOnlyTopBanner(
@@ -412,12 +417,12 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                         },
                     ) {
                         Row(
-                            Modifier.height(40.dp).padding(horizontal = 12.dp),
+                            Modifier.height(34.dp).padding(horizontal = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
-                            Icon(painterResource(R.drawable.ic_chat_menu), null, Modifier.size(15.dp), tint = colors.onSurfaceVariant)
-                            Text(outlineLabel, style = MaterialTheme.typography.labelMedium)
+                            Icon(painterResource(R.drawable.ic_chat_menu), null, Modifier.size(14.dp), tint = colors.onSurfaceVariant)
+                            Text(outlineLabel, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -430,19 +435,19 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                                 tail.following = true
                             }
                         },
-                        modifier = Modifier.height(48.dp).semantics { contentDescription = jumpDesc },
+                        modifier = Modifier.height(34.dp).semantics { contentDescription = jumpDesc },
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Row(Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (state.showingOlder) Text(strings.get(R.string.chat_nav_latest), style = MaterialTheme.typography.labelMedium)
-                                Icon(painterResource(R.drawable.ic_chat_chevron_down), null, Modifier.size(18.dp))
+                            Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (state.showingOlder) Text(strings.get(R.string.chat_nav_latest), style = MaterialTheme.typography.labelSmall)
+                                Icon(painterResource(R.drawable.ic_chat_chevron_down), null, Modifier.size(16.dp))
                             }
                             if (current.active || live.stream.isNotEmpty()) {
                                 Box(
                                     Modifier
                                         .align(Alignment.TopEnd)
-                                        .padding(top = 7.dp, end = 7.dp)
-                                        .size(7.dp)
+                                        .padding(top = 5.dp, end = 5.dp)
+                                        .size(6.dp)
                                         .background(colors.primary, CircleShape),
                                 )
                             }
@@ -666,17 +671,19 @@ private fun QaOnlyTopBanner(
 private fun ReadingNavigationPill(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
+    val borderColor = colors.outlineVariant.copy(alpha = 0.32f)
     if (tokens.hyper) {
         val source = remember { MutableInteractionSource() }
         WithSafeSquircle {
-            Box(modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).hyperPressScale(true, source)
-                .squircleSurface(color = tokens.composerContainer.copy(alpha = 0.96f), cornerRadius = 24.dp)
+            Box(modifier.sizeIn(minWidth = 34.dp, minHeight = 34.dp).hyperPressScale(true, source)
+                .squircleSurface(color = tokens.composerContainer.copy(alpha = 0.88f), cornerRadius = 17.dp)
+                .squircleBorder(0.5.dp, borderColor, cornerRadius = 17.dp)
                 .clickable(role = SemanticsRole.Button, interactionSource = source, indication = null, onClick = onClick),
                 contentAlignment = Alignment.Center) { content() }
         }
-    } else Surface(onClick = onClick, modifier = modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp), shape = CircleShape,
-        color = colors.surfaceContainerHigh, contentColor = colors.onSurface,
-        shadowElevation = 2.dp) { content() }
+    } else Surface(onClick = onClick, modifier = modifier.sizeIn(minWidth = 34.dp, minHeight = 34.dp), shape = CircleShape,
+        color = colors.surfaceContainerHigh.copy(alpha = 0.90f), contentColor = colors.onSurface,
+        border = BorderStroke(0.5.dp, borderColor), shadowElevation = 1.dp) { content() }
 }
 
 @Composable

@@ -54,7 +54,7 @@ internal fun MiuixChatShell(snapshot: ChatUiSnapshot, actions: ChatUiActions, au
                             .chatHazeEffect(hazeState, tokens.canvas)
                             .background(Brush.verticalGradient(listOf(tokens.canvas.copy(alpha = 0f),
                                 tokens.canvas.copy(alpha = 0.94f), tokens.canvas.copy(alpha = 0.98f))))) {
-                            Box(Modifier.navigationBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp)
+                            Box(Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)
                                 .squircleClip(cornerRadius = 24.dp)
                                 .semantics { contentDescription = strings.get(R.string.chat_shell_glass_bottom) }) {
                                 MiuixComposerCabin(compact, snapshot, actions, autoStartVoiceToken, openModel, glass = true)

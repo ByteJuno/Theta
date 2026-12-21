@@ -1,10 +1,8 @@
 package io.github.bytejuno.thetacore.chat
 
-import top.yukonga.miuix.kmp.squircle.squircleSurface
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
-import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
-import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
@@ -22,19 +20,30 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.protocol.ContentPart
 import io.github.bytejuno.thetacore.uiStrings
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
+import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+
+private val TimelineRowHeight = 34.dp
+private val TimelineGutterWidth = 18.dp
+private val TimelineGutterGap = 8.dp
+private val TimelineHaloSize = 18.dp
+private val TimelineDoneIconSize = 13.5.dp
 
 @Composable
 internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapshot, actions: ChatUiActions,
@@ -53,8 +62,7 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
         record?.pending != null || record?.recoveryPending == true ||
             id in state.toolInputs || id in state.recoveries || record?.state == Status.WAITING_APPROVAL
     }
-    val failedIds = records.filter { it.state.terminal && it.state != Status.SUCCEEDED }.map { it.callId }
-    val failures = failedIds.size
+    val failures = records.count { it.state.terminal && it.state != Status.SUCCEEDED }
     val timing = state.timelineTiming?.takeIf { t -> records.any { it.input.runId == t.runId } }
     // A finished call is not the end of the work section. Keep it steady between calls,
     // but yield to incoming answer text, even before the run has finished publishing.
@@ -64,15 +72,15 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val tokens = LocalThetaThemeTokens.current
-    val isDark = colors.surface.luminance() < 0.5f
+    val onExpandItem = LocalOnChatItemExpand.current
     val currentTitle = current?.let { call ->
         builtinToolTitle(call.name, state.records[call.binding.callId])?.let { strings.get(it) } ?: call.name
     }
-    // Remember the reader's choice across normal phase changes, not across new issues.
-    var manual by rememberSaveable(state.sessionId, state.messageOffset + indices.first(), failedIds, unresolved) {
+    // Completed groups (including historical failures) collapse by default so answers stay primary.
+    var manual by rememberSaveable(state.sessionId, state.messageOffset + indices.first(), unresolved) {
         mutableStateOf<Boolean?>(null)
     }
-    val expanded = requiresAction || (manual ?: (working || failures > 0 || unresolved))
+    val expanded = requiresAction || (manual ?: (working || unresolved))
     val rows = remember(parts, state.records, state.toolInputs, state.recoveries) { workRows(parts, state) }
     val repeated = rows.singleOrNull()?.takeIf { it.size > 1 }
     val summary = when {
@@ -85,57 +93,104 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
         else -> strings.get(R.string.chat_shell_steps, parts.size)
     }
     val elapsed = timing?.let { t -> t.endedAt?.minus(t.startedAt) }
-    val toggle: () -> Unit = { manual = !expanded }
+    val toggle: () -> Unit = {
+        if (!expanded) onExpandItem()
+        manual = !expanded
+    }
+    val hasFailure = failures > 0 && !working && !requiresAction
+    val headerIcon = when {
+        working -> R.drawable.ic_chat_thinking
+        hasFailure -> R.drawable.ic_chat_error
+        else -> R.drawable.ic_chat_task
+    }
+    val headerTint = when {
+        working || requiresAction -> colors.primary
+        hasFailure -> colors.error
+        else -> colors.onSurfaceVariant
+    }
     ChatAssistantBody {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (showAssistantLabel) ChatAssistantLabel(state.replyModel(indices.first()))
             if (parts.size == 1 && calls.size == 1) {
                 ChatStepTimeline(parts, snapshot, actions, inlineSummary = true)
                 return@Column
             }
-            val content: @Composable () -> Unit = {
-                Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ThinkingPulse(working)
+            val headerContent: @Composable () -> Unit = {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = TimelineRowHeight).padding(vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.width(TimelineGutterWidth), contentAlignment = Alignment.Center) {
+                        val pulse = rememberPulseAlpha(working)
+                        Icon(
+                            painter = painterResource(headerIcon),
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp).graphicsLayer { alpha = pulse },
+                            tint = headerTint,
+                        )
+                    }
+                    Spacer(Modifier.width(TimelineGutterGap))
                     Column(Modifier.weight(1f)) {
-                        Text(summary, style = MaterialTheme.typography.labelLarge,
-                            color = when {
-                                failures > 0 && !working && !requiresAction -> colors.error
-                                working || requiresAction -> colors.primary
-                                else -> colors.onSurfaceVariant
-                            }, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            summary,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
+                            color = headerTint,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                         if ((working || requiresAction) && failures > 0) {
-                            Text(strings.get(R.string.timeline_issues, failures, calls.size),
-                                style = MaterialTheme.typography.labelSmall, color = colors.error)
+                            Text(
+                                strings.get(R.string.timeline_issues, failures, calls.size),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.error,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                         if (!expanded && currentTitle != null) {
-                            Text(currentTitle, style = MaterialTheme.typography.bodySmall,
-                                color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                currentTitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                     if (elapsed != null && elapsed > 0) {
-                        Text(strings.get(R.string.timeline_total, elapsed / 1000.0),
-                            style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                        Text(
+                            strings.get(R.string.timeline_total, elapsed / 1000.0),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
                     }
-                    if (!requiresAction) ThetaExpandChevron(expanded, Modifier.size(16.dp))
+                    if (!requiresAction) {
+                        ThetaExpandChevron(
+                            expanded,
+                            Modifier.padding(start = 4.dp, end = 4.dp).size(14.dp),
+                        )
+                    }
                 }
             }
-            val cardModifier = Modifier.fillMaxWidth().semantics {
+            val headerModifier = Modifier.fillMaxWidth().semantics {
                 stateDescription = strings.get(if (expanded) R.string.chat_diagnostic_expanded else R.string.chat_diagnostic_collapsed)
             }
-            if (requiresAction) content() else if (tokens.hyper) {
-                val source = remember { MutableInteractionSource() }
-                WithSafeSquircle {
-                    Box(cardModifier.hyperPressScale(true, source)
-                        .squircleSurface(color = tokens.capsuleContainer, cornerRadius = tokens.cardCorner)
-                        .clickable(role = Role.Button, interactionSource = source, indication = null, onClick = toggle)) {
-                        content()
-                    }
-                }
+            if (requiresAction) {
+                Box(headerModifier) { headerContent() }
             } else {
-                val container = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest
-                Surface(onClick = toggle, color = container,
-                    shape = RoundedCornerShape(16.dp), modifier = cardModifier) { content() }
+                val source = remember { MutableInteractionSource() }
+                Box(
+                    headerModifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .hyperPressScale(true, source)
+                        .clickable(
+                            role = Role.Button,
+                            interactionSource = source,
+                            indication = if (tokens.hyper) null else ripple(),
+                            onClick = toggle,
+                        ),
+                ) { headerContent() }
             }
             ThetaExpandable(expanded) {
                 // A homogeneous batch needs only one disclosure, not another identical header.
@@ -146,15 +201,15 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
 }
 
 @Composable
-private fun ThinkingPulse(working: Boolean) {
+private fun rememberPulseAlpha(working: Boolean): Float {
     val motionScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
-    val alpha = if (working && motionScale > 0f) {
-        val transition = rememberInfiniteTransition()
-        val value by transition.animateFloat(0.35f, 0.9f,
-            infiniteRepeatable(tween(1100), RepeatMode.Reverse))
-        value
-    } else 0.5f
-    Box(Modifier.size(6.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = alpha), CircleShape))
+    if (!working || motionScale <= 0f) return 1f
+    val transition = rememberInfiniteTransition()
+    val value by transition.animateFloat(
+        0.52f, 1f,
+        infiniteRepeatable(tween(820, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+    )
+    return value
 }
 
 /** Groups disclose the sequence; each call owns its own arguments and results. */
@@ -165,6 +220,8 @@ internal fun ChatStepTimeline(
 ) {
     val state = snapshot.chat
     val colors = MaterialTheme.colorScheme
+    val isDark = colors.surface.luminance() < 0.5f
+    val railColor = colors.onSurface.copy(alpha = if (isDark) 0.14f else 0.09f)
     val steps = if (rows == null) parts.filter(ContentPart::isTimelineContent) else parts
     val groups = rows ?: workRows(steps, state)
     val numbered = groups.singleOrNull()?.let { it.size > 1 } == true
@@ -178,43 +235,67 @@ internal fun ChatStepTimeline(
             val success = record?.state == Status.SUCCEEDED && record.result?.effect != Effect.UNKNOWN &&
                 !record.recoveryPending && record.pending == null
             val issue = record != null && record.state.terminal && !success
-            Box(Modifier.fillMaxWidth().drawBehind {
-                val inset = 8.dp.toPx()
-                val x = if (layoutDirection == LayoutDirection.Ltr) inset else size.width - inset
-                val y = minOf(size.height / 2, (if (tool == null && inlineSummary) 14.dp else 25.dp).toPx())
-                val top = if (index == 0) y else 0f
-                val bottom = if (index == visibleRows.lastIndex) y else size.height
-                drawLine(colors.outlineVariant, Offset(x, top), Offset(x, bottom), 1.dp.toPx())
-                val center = Offset(x, y)
-                val unit = 1.dp.toPx()
-                val ink = when {
-                    issue -> colors.error
-                    success -> colors.secondary
-                    else -> colors.primary
+            val hasHalo = active || issue
+            val iconRes = when (part) {
+                is ContentPart.Reasoning -> R.drawable.ic_chat_thinking
+                is ContentPart.ToolCall -> if (issue) R.drawable.ic_chat_error else timelineToolIconRes(record?.input?.definition?.toolKey)
+                else -> R.drawable.ic_chat_task
+            }
+            Row(
+                Modifier.fillMaxWidth().drawBehind {
+                    val gutterPx = TimelineGutterWidth.toPx()
+                    val x = if (layoutDirection == LayoutDirection.Ltr) gutterPx / 2f else size.width - gutterPx / 2f
+                    val stroke = 1.dp.toPx()
+                    val visualSize = (if (hasHalo) TimelineHaloSize else TimelineDoneIconSize).toPx()
+                    val gap = (if (hasHalo) 2.5.dp else 3.5.dp).toPx()
+                    val nodeTop = (TimelineRowHeight.toPx() - visualSize) / 2f
+                    val nodeBottom = nodeTop + visualSize
+                    if (index > 0 && nodeTop - gap > 0f) {
+                        drawLine(railColor, Offset(x, 0f), Offset(x, nodeTop - gap), stroke, cap = StrokeCap.Round)
+                    }
+                    if (index < visibleRows.lastIndex && size.height > nodeBottom + gap) {
+                        drawLine(railColor, Offset(x, nodeBottom + gap), Offset(x, size.height), stroke, cap = StrokeCap.Round)
+                    }
+                },
+            ) {
+                Box(Modifier.width(TimelineGutterWidth).height(TimelineRowHeight), contentAlignment = Alignment.Center) {
+                    val pulse = rememberPulseAlpha(active)
+                    when {
+                        active -> Box(
+                            Modifier.size(TimelineHaloSize).graphicsLayer { alpha = pulse }
+                                .clip(CircleShape).background(colors.primary.copy(alpha = 0.12f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(painterResource(iconRes), null, Modifier.size(12.dp), tint = colors.primary)
+                        }
+                        issue -> Box(
+                            Modifier.size(TimelineHaloSize)
+                                .clip(CircleShape).background(colors.error.copy(alpha = 0.10f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(painterResource(iconRes), null, Modifier.size(12.dp), tint = colors.error)
+                        }
+                        else -> Icon(
+                            painterResource(iconRes),
+                            null,
+                            Modifier.size(TimelineDoneIconSize),
+                            tint = colors.onSurfaceVariant.copy(alpha = 0.72f),
+                        )
+                    }
                 }
-                if (success || issue) {
-                    drawCircle(ink, 7 * unit, center)
-                    val mark = if (issue) colors.onError else colors.onSecondary
-                    if (success) {
-                        val corner = center + Offset(-unit, 2.6f * unit)
-                        drawLine(mark, center + Offset(-3.7f * unit, -0.2f * unit), corner, 1.8f * unit)
-                        drawLine(mark, corner, center + Offset(3.8f * unit, -2.6f * unit), 1.8f * unit)
-                    } else {
-                        drawLine(mark, center - Offset(0f, 4 * unit), center + Offset(0f, unit), 2 * unit)
-                        drawCircle(mark, unit, center + Offset(0f, 3.5f * unit))
+                Spacer(Modifier.width(TimelineGutterGap))
+                Box(Modifier.weight(1f)) {
+                    when (part) {
+                        is ContentPart.Text -> MarkdownText(part.text)
+                        is ContentPart.Reasoning -> if (inlineSummary) InlineThought(part.summary.orEmpty())
+                            else ChatReasoning(part.summary.orEmpty())
+                        is ContentPart.ToolCall -> key(part.binding.callId) {
+                            if (row.size == 1) TimelineCall(part, snapshot, actions, if (numbered) index + 1 else null)
+                            else RepeatedCalls(steps.subList(row.first, row.first + row.size)
+                                .filterIsInstance<ContentPart.ToolCall>(), snapshot, actions)
+                        }
+                        else -> Unit
                     }
-                } else drawCircle(if (active) ink else colors.onSurfaceVariant, if (active) 5 * unit else 3 * unit, center)
-            }.padding(start = 23.dp, top = 1.dp, bottom = 1.dp)) {
-                when (part) {
-                    is ContentPart.Text -> MarkdownText(part.text)
-                    is ContentPart.Reasoning -> if (inlineSummary) InlineThought(part.summary.orEmpty())
-                        else ChatReasoning(part.summary.orEmpty())
-                    is ContentPart.ToolCall -> key(part.binding.callId) {
-                        if (row.size == 1) TimelineCall(part, snapshot, actions, if (numbered) index + 1 else null)
-                        else RepeatedCalls(steps.subList(row.first, row.first + row.size)
-                            .filterIsInstance<ContentPart.ToolCall>(), snapshot, actions)
-                    }
-                    else -> Unit
                 }
             }
         }
@@ -231,15 +312,28 @@ private fun repeatedTitle(call: ContentPart.ToolCall, count: Int, state: ChatSta
 @Composable
 private fun RepeatedCalls(calls: List<ContentPart.ToolCall>, snapshot: ChatUiSnapshot, actions: ChatUiActions) {
     val strings = uiStrings()
+    val onExpandItem = LocalOnChatItemExpand.current
     var open by rememberSaveable(snapshot.chat.sessionId, calls.first().binding.callId) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().clickable(role = Role.Button,
-            onClickLabel = strings.get(if (open) R.string.chat_collapse else R.string.chat_expand)) { open = !open }
-            .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(repeatedTitle(calls.first(), calls.size, snapshot.chat), Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            ThetaExpandChevron(open)
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                .clickable(role = Role.Button, onClickLabel = strings.get(if (open) R.string.chat_collapse else R.string.chat_expand)) {
+                    if (!open) onExpandItem()
+                    open = !open
+                }
+                .heightIn(min = TimelineRowHeight),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                repeatedTitle(calls.first(), calls.size, snapshot.chat),
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            ThetaExpandChevron(open, Modifier.padding(end = 4.dp).size(13.dp))
         }
         ThetaExpandable(open) {
             calls.forEachIndexed { index, call ->
@@ -258,29 +352,42 @@ private fun TimelineCall(call: ContentPart.ToolCall, snapshot: ChatUiSnapshot, a
         inTimeline = true, durationMillis = state.timelineTiming?.durations?.get(id), callNumber = number)
 }
 
-/** Measure the actual text, so a narrow screen or large font gets the same four-line preview. */
+/** Single-row collapsed reasoning inside the work timeline; full text expands on demand. */
 @Composable
 private fun InlineThought(summary: String) {
-    var full by rememberSaveable(summary) { mutableStateOf(false) }
-    var clipped by remember(summary) { mutableStateOf(false) }
     val strings = uiStrings()
-    Column {
-        SelectionContainer {
-            Text(summary, style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = if (full) Int.MAX_VALUE else 4,
+    val colors = MaterialTheme.colorScheme
+    val onExpandItem = LocalOnChatItemExpand.current
+    var full by rememberSaveable(summary) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                .clickable(role = Role.Button) {
+                    if (!full) onExpandItem()
+                    full = !full
+                }
+                .heightIn(min = TimelineRowHeight),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                strings.get(if (full) R.string.chat_hide_reasoning else R.string.chat_show_reasoning),
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
+                color = colors.onSurfaceVariant,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                onTextLayout = { layout ->
-                    if (!full) clipped = layout.hasVisualOverflow ||
-                        (layout.lineCount > 0 && layout.isLineEllipsized(layout.lineCount - 1))
-                })
+            )
+            ThetaExpandChevron(full, Modifier.padding(end = 4.dp).size(13.dp))
         }
-        if (clipped || full) {
-            Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { full = !full }.heightIn(min = 48.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(strings.get(if (full) R.string.chat_hide_reasoning else R.string.chat_show_reasoning),
-                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                ThetaExpandChevron(full)
+        ThetaExpandable(full) {
+            SelectionContainer {
+                Text(
+                    summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
+                )
             }
         }
     }

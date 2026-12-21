@@ -431,4 +431,65 @@ class ChatEtaRedesignTest {
             assertEquals(1, startedNew)
         }
     }
+
+    @Test fun timelineHelpersExtractArgPreviewsAndCompactOutcomes() {
+        assertEquals("ls -la /tmp", toolTimelineArgPreview("host/terminal_exec", """{"command":"ls -la /tmp\necho done"}"""))
+        assertEquals("src/Main.kt", toolTimelineArgPreview("host/fs_read", """{"path":"src/Main.kt"}"""))
+        assertEquals("kotlin compose", toolTimelineArgPreview("host/web_search", """{"query":"kotlin compose"}"""))
+        assertNull(toolTimelineArgPreview("host/fs_read", "{}"))
+        assertNull(toolTimelineArgPreview(null, """{"page":0}"""))
+
+        val binding = callBinding("p", "req", "res", 0, "wire")
+        fun doneRecord(text: String, status: Status = Status.SUCCEEDED, effect: Effect = Effect.NONE) = InvocationRecord(
+            2, 1,
+            InvocationInput(BindingValue.copyOf(binding), "chain", "s", "run", "step", 0, "{}", null, false, Risk.READ, modelName = "Shell"),
+            null, status, Risk.READ, null, null, emptyList(), null,
+            LogicalResult(status, effect, text, status != Status.SUCCEEDED),
+            emptyList(), null, false, false,
+        )
+        assertNull(toolTimelineOutcomeLine(doneRecord("ok")))
+        assertNull(toolTimelineOutcomeLine(doneRecord("完成")))
+        assertNull(toolTimelineOutcomeLine(doneRecord(IMAGE_COMPLETE)))
+        assertEquals("2 files changed", toolTimelineOutcomeLine(doneRecord("Running...\n2 files changed")))
+        assertEquals("Permission denied", toolTimelineOutcomeLine(doneRecord("error: Permission denied", Status.FAILED)))
+    }
+
+    @Test fun contextUsageRingHidesWhenSessionHasNoTokenUsageAndAppearsWhenMeasured() = withActivity(UiStyle.MATERIAL3) { activity, view ->
+        var chatState by mutableStateOf(
+            ChatState(
+                loading = false,
+                sessionId = "s",
+                messages = listOf(
+                    message(Role.USER, textPart("Hi")),
+                    message(Role.ASSISTANT, textPart("Hello")),
+                ),
+            ),
+        )
+        view.setContent {
+            ThetaTheme {
+                DefaultChatSurface(
+                    ChatUiSnapshot(
+                        chat = chatState,
+                        models = ModelSelectionState(),
+                        approval = ChatApprovalSettings(),
+                        persona = ChatPersonaState(busy = false),
+                        stream = "",
+                        draft = ChatDraftSnapshot("", emptyList(), null),
+                        enabledPlugins = 0,
+                    ),
+                    actions(),
+                )
+            }
+        }
+        val cdPrefix = activity.getString(R.string.chat_context_usage_cd, "").trim()
+        rule.onAllNodesWithContentDescription(cdPrefix, substring = true).assertCountEquals(0)
+        rule.runOnIdle {
+            chatState = chatState.copy(
+                contextWindowTokens = 128_000L,
+                usageStats = ChatUsageStats(lastInputTokens = 4_000L, lastOutputTokens = 500L),
+            )
+        }
+        val summary = requireNotNull(formatContextSummary(4_500L, 128_000L))
+        rule.onNodeWithContentDescription(activity.getString(R.string.chat_context_usage_cd, summary)).assertIsDisplayed()
+    }
 }

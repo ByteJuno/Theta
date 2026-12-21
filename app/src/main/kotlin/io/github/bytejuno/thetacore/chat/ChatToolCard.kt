@@ -73,6 +73,10 @@ internal fun ToolCard(
     val visible = expanded || forced
     val toolName = builtinToolTitle(call.name, record)?.let { strings.get(it) } ?: call.name
     val title = if (callNumber != null) strings.get(R.string.timeline_call_number, toolName, callNumber) else toolName
+    val toolKey = record?.input?.definition?.toolKey
+    val argPreview = remember(toolKey, call.argsJson) { toolTimelineArgPreview(toolKey, call.argsJson) }
+    val outcomeLine = remember(record?.state, record?.result?.text, record?.result?.effect) { toolTimelineOutcomeLine(record) }
+    val onExpandItem = LocalOnChatItemExpand.current
     val elapsed = durationMillis?.takeIf { it > 0 }?.let { strings.get(R.string.timeline_duration, it / 1000.0) }
     if (record != null && record.input.definition?.builtinToolKey == io.github.bytejuno.thetacore.subagent.BUILTIN_SUBAGENT_KEY &&
         actions.subagentReports != null && inputRequest == null && recovery == null && record.pending == null &&
@@ -86,14 +90,45 @@ internal fun ToolCard(
     if (!visible) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (inTimeline) {
-                Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { expanded = true }.heightIn(min = 48.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(strings.get(R.string.chat_tool_capsule, title, strings.get(toolState(record))),
-                        Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val colors = MaterialTheme.colorScheme
+                val running = record?.state == Status.RUNNING
+                Row(
+                    Modifier.fillMaxWidth()
+                        .clickable(role = Role.Button) {
+                            onExpandItem()
+                            expanded = true
+                        }
+                        .heightIn(min = 34.dp)
+                        .padding(vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            if (argPreview != null) formatTimelineToolTitle(title, argPreview)
+                            else strings.get(R.string.chat_tool_capsule, title, strings.get(toolState(record))),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
+                            color = if (running) colors.onSurface else colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (outcomeLine != null && argPreview != null) {
+                            Text(
+                                outcomeLine,
+                                style = if (isTerminalToolKey(toolKey)) {
+                                    MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace)
+                                } else {
+                                    MaterialTheme.typography.labelSmall
+                                },
+                                color = colors.onSurfaceVariant.copy(alpha = 0.78f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                     if (elapsed != null) Text(elapsed, style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    ThetaExpandChevron(false)
+                        color = colors.onSurfaceVariant)
+                    ThetaExpandChevron(false, Modifier.padding(end = 4.dp).size(13.dp))
                 }
             } else ChatToolPill(title, toolState(record)) { expanded = true }
             if (record?.state == Status.RUNNING && progress != null) {
@@ -127,16 +162,23 @@ internal fun ToolCard(
     val isDark = colors.surface.luminance() < 0.5f
     val compactIssue = inTimeline && attention && !actionRequired && !showRaw
     val details: @Composable () -> Unit = {
-        Column(if (compactIssue) Modifier else Modifier.padding(12.dp),
+        Column(if (compactIssue) Modifier.padding(top = 2.dp, bottom = 6.dp) else Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(if (compactIssue) 2.dp else 8.dp)) {
             if (!compactIssue && elapsed != null) Text(elapsed, style = MaterialTheme.typography.labelSmall,
                 color = colors.onSurfaceVariant)
             if (attention) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                Row(Modifier.fillMaxWidth().then(if (compactIssue) Modifier.heightIn(min = 32.dp) else Modifier),
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (!compactIssue) Box(Modifier.size(6.dp).background(colors.error, CircleShape))
-                    Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        if (compactIssue && argPreview != null) formatTimelineToolTitle(title, argPreview) else title,
+                        Modifier.weight(1f),
+                        style = if (compactIssue) MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp) else MaterialTheme.typography.titleSmall,
+                        color = colors.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     if (compactIssue && elapsed != null) Text(elapsed, style = MaterialTheme.typography.labelSmall,
                         color = colors.onSurfaceVariant)
                     if (compactIssue) Text(strings.get(toolState(record)), style = MaterialTheme.typography.labelSmall,
@@ -146,8 +188,11 @@ internal fun ToolCard(
                             style = MaterialTheme.typography.labelSmall, color = colors.onErrorContainer)
                     }
                     if (!actionRequired) {
-                        Box(Modifier.clickable(role = Role.Button) { rawExpanded = !rawExpanded }
-                            .heightIn(min = 48.dp).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.clickable(role = Role.Button) {
+                            if (!rawExpanded) onExpandItem()
+                            rawExpanded = !rawExpanded
+                        }
+                            .heightIn(min = if (compactIssue) 32.dp else 48.dp).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
                             Text(strings.get(if (showRaw) R.string.chat_tool_hide_details else R.string.chat_tool_details),
                                 style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                         }
@@ -156,7 +201,8 @@ internal fun ToolCard(
                 if (!actionRequired && !showRaw && summary != null) {
                     val message = toolFailureMessageRes(summary)?.let { strings.get(it) } ?: summary
                     Text(message, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        modifier = if (compactIssue) Modifier.padding(top = 2.dp) else Modifier)
                 }
             } else {
                 Row(Modifier.fillMaxWidth().clickable(role = Role.Button) {
