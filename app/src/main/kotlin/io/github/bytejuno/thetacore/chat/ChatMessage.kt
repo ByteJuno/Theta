@@ -277,7 +277,7 @@ internal fun ChatWelcome(access: ChatModelAccess, actions: ChatUiActions, compac
         } else if (project != null && actions.saveProject != null) {
             ProjectWelcome(project, compact, actions.openProjectFiles, actions.openProjectTerminal, actions.saveProject)
         } else {
-            if (!compact) Image(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(48.dp))
+            if (!compact) Image(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(56.dp))
             Text(strings.get(R.string.reading_welcome),
                 style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)

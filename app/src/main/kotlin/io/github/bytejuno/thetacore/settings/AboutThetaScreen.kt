@@ -39,7 +39,7 @@ internal fun AboutThetaScreen(back: () -> Unit) {
     SettingsPage(title, back) {
         Column(Modifier.fillMaxWidth().padding(vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Image(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(72.dp))
+            Image(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(80.dp))
             Text(strings.get(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
             Text(BuildConfig.VERSION_NAME, style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)

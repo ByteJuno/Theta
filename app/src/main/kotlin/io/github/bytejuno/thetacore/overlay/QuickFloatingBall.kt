@@ -286,7 +286,7 @@ internal class QuickFloatingBall(
                         imageTintList = null
                         scaleType = ImageView.ScaleType.FIT_CENTER
                         val inset = application.dp((style.targetSize - style.diameter) / 2)
-                        val padding = inset + application.dp((style.diameter * .1875f).roundToInt())
+                        val padding = inset + application.dp((style.diameter * .17f).roundToInt())
                         setPadding(padding, padding, padding, padding)
                         val orb = rounded(24, if (dark) Color.argb(232, 28, 32, 41) else Color.argb(245, 255, 255, 255)).apply {
                             shape = GradientDrawable.OVAL
