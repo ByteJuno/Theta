@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="task_archive_title">Task archive</string>
+    <string name="task_archive_channel">Dedicated task channel</string>
+    <string name="task_archive_channel_on">Group new results in the sidebar. Each run and its follow-ups stay independent.</string>
+    <string name="task_archive_channel_off">Archive each run separately. Open results from task details or notifications.</string>
+    <string name="task_archive_isolated">Separate runs</string>
+    <string name="task_archive_channels">Task channels</string>
+    <string name="task_archive_hint">Search task names or summaries</string>
+    <string name="task_archive_empty">No archived results yet</string>
+    <string name="task_archive_more">Show more results</string>
+    <string name="task_archive_all">All task results</string>
+    <string name="task_archive_placeholder">View this conversation</string>
+    <string name="task_archive_count">Results · %1$d</string>
+    <string name="task_archive_search_channels">Search channels</string>
+    <string name="task_archive_newest">%1$s · Latest %2$s</string>
+    <string name="task_archive_note">Open a result to add it to your chats.</string>
+    <string name="task_archive_retry">Reload archive</string>
+</resources>

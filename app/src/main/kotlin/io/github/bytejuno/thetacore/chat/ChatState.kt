@@ -17,6 +17,7 @@ internal data class ChatState(
     val draftSync: Long = 0,
     val loading: Boolean = true,
     val sessions: List<SessionPreview> = emptyList(),
+    val taskChannels: List<TaskChannelPreview> = emptyList(),
     val moreSessionsAvailable: Boolean = false,
     val sessionId: String? = null,
     val messages: List<Message> = emptyList(),

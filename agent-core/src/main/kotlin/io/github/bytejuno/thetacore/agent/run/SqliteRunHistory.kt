@@ -1098,6 +1098,9 @@ open class SqliteRunHistory private constructor(
         fun createDelegated(database: AgentDatabase, parentId: String): SqliteRunHistory =
             createHistory(database, UUID.randomUUID().toString(), parentId, {})
 
+        internal fun createArchived(database: AgentDatabase, sessionId: String, archive: TaskArchiveKey) =
+            createHistory(database, sessionId, null, {}, archive)
+
         /** Reopen a child only after checking its immutable parent link while acquiring the handle. */
         fun openDelegated(database: AgentDatabase, parentId: String, sessionId: String): SqliteRunHistory = database.access {
             require(parentId.isNotBlank() && sessionId.isNotBlank())
@@ -1111,7 +1114,7 @@ open class SqliteRunHistory private constructor(
         }
 
         private fun createHistory(database: AgentDatabase, sessionId: String, parentId: String?,
-            fault: (HistoryWritePoint) -> Unit): SqliteRunHistory {
+            fault: (HistoryWritePoint) -> Unit, archive: TaskArchiveKey? = null): SqliteRunHistory {
             database.bindSession(sessionId)
             try {
                 database.access {
@@ -1119,6 +1122,7 @@ open class SqliteRunHistory private constructor(
                     val exists = database.connection.prepare("SELECT 1 FROM sessions WHERE session_id=?").use {
                         it.bindText(1, sessionId); it.step()
                     }
+                    if (archive != null) require(!exists && parentId == null)
                     if (parentId != null) {
                         require(!exists && parentId.isNotBlank())
                         require(database.connection.prepare("""SELECT 1 FROM sessions WHERE session_id=?
@@ -1133,6 +1137,7 @@ open class SqliteRunHistory private constructor(
                             database.connection.prepare("INSERT INTO sessions(session_id,revision) VALUES(?,0)").use {
                                 it.bindText(1, sessionId); it.step()
                             }
+                            if (archive != null) archive.insert(database.connection, sessionId)
                             if (parentId != null) database.connection.prepare(
                                 "INSERT INTO delegated_sessions(session_id,parent_id) VALUES(?,?)"
                             ).use {

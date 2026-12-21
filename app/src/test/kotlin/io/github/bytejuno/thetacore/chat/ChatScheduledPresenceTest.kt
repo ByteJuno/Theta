@@ -47,11 +47,13 @@ class ChatScheduledPresenceTest {
         val owner = ChatSessionOwner(scope, { host }, { snapshot }, presence = regular,
             targetForRun = { ModelTarget("test", model, Credentials { "test" }) })
         try {
-            val run = scope.async { owner.scheduledRuns.run("Read", ScheduledChatContext(snapshot, ChatPromptSnapshot(), scheduled), { true }, {}) }
+            val run = scope.async { owner.scheduledRuns.run("Read", ScheduledChatContext(snapshot, ChatPromptSnapshot(), scheduled, testArchive()), { true }, {}) }
             withTimeout(10_000) { entered.await() }
             // Wait for multiple actual timer refreshes, not just initial foreground admission.
             withTimeout(10_000) { while (scheduled.updates.size + regular.updates.size < 3) delay(10) }
-            val token = owner.state.value.executionId!!
+            val session = owner.state.value.activeSessionIds.single()
+            val token = owner.state.value.activeExecutionIds.getValue(session)
+            assertNull(owner.state.value.sessionId)
             if (ending == "cancel") owner.stop(token).join() else release.complete(Unit)
             val outcome = withTimeout(10_000) { run.await() }
             assertEquals(if (ending == "complete") ScheduledStatus.COMPLETE else if (ending == "fail")
@@ -62,6 +64,7 @@ class ChatScheduledPresenceTest {
             assertEquals(setOf(token), scheduled.updates.toSet())
             assertEquals(listOf(token), scheduled.finishes)
             assertFalse(owner.state.value.active)
+            owner.select(session).join()
             val composer = chatComposerAvailability(owner.state.value, false, ChatDraftSnapshot("Follow-up", emptyList(), null))
             assertEquals(ending == "complete", composer.edit)
             assertEquals(ending == "complete", composer.attach)

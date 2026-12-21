@@ -39,10 +39,13 @@ class AutomationNotificationTest {
         val task = ScheduledTask(name = "Scheduled", prompt = "Read", model = ModelRef("p", "m"),
             schedule = TaskSchedule(ScheduleKind.DAILY, "UTC", "09:00"))
         suspend fun start() = scope.async { owner.scheduledRuns.run("Read",
-            ScheduledChatContext(snapshot, ChatPromptSnapshot(), ChatTaskPresence.None), { true }, {}) }
+            ScheduledChatContext(snapshot, ChatPromptSnapshot(), ChatTaskPresence.None, testArchive()), { true }, {}) }
+        suspend fun activeToken() = withTimeout(10_000) {
+            owner.state.first { it.activeExecutionIds.isNotEmpty() }.activeExecutionIds.values.single()
+        }
         try {
             val first = start()
-            val firstId = withTimeout(10_000) { owner.state.first { it.active }.executionId!! }
+            val firstId = activeToken()
             val notification = automationForeground(context, task, firstId).notification
             assertEquals(1, notification.actions.size)
             assertEquals(context.getString(R.string.chat_stop), notification.actions.single().title)
@@ -54,11 +57,11 @@ class AutomationNotificationTest {
             owner.stop(stopIntent.getStringExtra(EXECUTION_ID)).join()
             assertEquals(ScheduledStatus.STOPPED, withTimeout(10_000) { first.await() }.status)
             val second = start()
-            val secondId = withTimeout(10_000) { owner.state.first { it.active }.executionId!! }
+            val secondId = activeToken()
             val next = automationForeground(context, task, secondId).notification.actions.single().actionIntent
             assertNotEquals(pending, next)
             owner.stop(stopIntent.getStringExtra(EXECUTION_ID)).join()
-            assertTrue(owner.state.value.active); assertEquals(secondId, owner.state.value.executionId)
+            assertFalse(owner.state.value.active); assertEquals(secondId, owner.state.value.activeExecutionIds.values.single())
             owner.stop(shadowOf(next).savedIntent.getStringExtra(EXECUTION_ID)).join()
             assertEquals(ScheduledStatus.STOPPED, withTimeout(10_000) { second.await() }.status)
         } finally {

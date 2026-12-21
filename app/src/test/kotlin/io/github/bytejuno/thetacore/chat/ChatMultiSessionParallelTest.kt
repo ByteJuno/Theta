@@ -305,7 +305,7 @@ class ChatMultiSessionParallelTest {
             val scheduledOutcome = withTimeout(10_000) {
                 owner.scheduledRuns.run(
                     "scheduled",
-                    ScheduledChatContext(snapshot, ChatPromptSnapshot(), scheduledPresence),
+                    ScheduledChatContext(snapshot, ChatPromptSnapshot(), scheduledPresence, testArchive()),
                     { true },
                     { scheduledSession = it },
                 )

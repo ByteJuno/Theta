@@ -51,6 +51,22 @@ class ScheduledTasksTest {
     private fun task() = ScheduledTask(name = "Daily", prompt = "Read headlines", model = ModelRef("provider", "model"),
         schedule = TaskSchedule(ScheduleKind.DAILY, "UTC", "09:00"))
 
+    @Test fun taskChannelsAreOptInAndCanBeSwitchedBackWithoutChangingAnOldResult() = runBlocking {
+        val root = Files.createTempDirectory("task-channel").toFile()
+        val store = ScheduledTaskStore(root)
+        val tasks = ScheduledTasks(store, Scheduler()) { 1777777777777L }
+        val original = task().copy(sessionId = "old", enabled = false)
+        tasks.save(original)
+        assertFalse(store.read().tasks.single().channel)
+        tasks.save(original.copy(channel = true))
+        val updated = ScheduledTaskStore(root).read().tasks.single()
+        assertTrue(updated.channel)
+        tasks.save(updated.copy(channel = false))
+        val restored = store.read().tasks.single()
+        assertFalse(restored.channel)
+        assertEquals("old", restored.sessionId)
+    }
+
     @Test fun withdrawingATrialKeepsItsRecurringAlarmAndDoesNotCancelAnotherTrial() = runBlocking {
         val scheduler = Scheduler()
         var clock = Instant.parse("2026-12-14T08:00:00Z").toEpochMilli()

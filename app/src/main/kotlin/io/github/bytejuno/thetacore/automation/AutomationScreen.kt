@@ -136,6 +136,7 @@ internal fun AutomationScreen(
                 mutate(notice) { if (!runtime.tasks.stop(task)) throw StaleTaskRun() }
             },
             delete = { deleting = it },
+            archive = host.chat::taskArchivePage,
             saveNotebook = { task, value ->
                 val saved = withContext(Dispatchers.IO) { runtime.tasks.saveNotebook(task, value) }
                 if (saved) { error = null; feedback = R.string.task_notebook_done }
@@ -191,6 +192,7 @@ internal fun AutomationEditor(
     var cron by rememberSaveable { mutableStateOf(task?.schedule?.cron ?: WEEKDAY_CRON) }
     var delivery by rememberSaveable { mutableStateOf(task?.delivery ?: TaskDelivery.ALWAYS) }
     var toolsOpen by rememberSaveable { mutableStateOf(false) }
+    var channel by rememberSaveable { mutableStateOf(task?.channel == true) }
     var toolNames by rememberSaveable { mutableStateOf(task?.toolScope?.encoded()) }
     val toolScope = remember(toolNames) { TaskToolScope.decode(toolNames) }
     var provider by rememberSaveable { mutableStateOf(task?.model?.providerId) }
@@ -409,6 +411,9 @@ internal fun AutomationEditor(
             }
             SettingsCardDivider()
             SettingsLink(strings.get(R.string.task_tools_title), toolScope.summary(strings), enabled = !busy) { toolsOpen = true }
+            SettingsCardDivider()
+            SettingsSwitchRow(strings.get(R.string.task_archive_channel), channel, { channel = it }, enabled = !busy,
+                subtitle = strings.get(if (channel) R.string.task_archive_channel_on else R.string.task_archive_channel_off))
         }
         SettingsCard {
             Column(Modifier.fillMaxWidth().padding(horizontal = tokens.pageInset, vertical = 8.dp)) {
@@ -436,7 +441,8 @@ internal fun AutomationEditor(
                 val saved = if (task == null) ScheduledTask(name = name.trim(), prompt = prompt.trim(), schedule = schedule, model = ref, personaId = persona)
                     else task.copy(name = name.trim(), prompt = prompt.trim(), schedule = schedule, model = ref, personaId = persona)
                 invalid = false
-                save(saved.copy(delivery = delivery, followDefault = followDefault, reasoning = currentEffort, toolScope = toolScope))
+                save(saved.copy(delivery = delivery, followDefault = followDefault, reasoning = currentEffort,
+                    toolScope = toolScope, channel = channel))
             } catch (_: Exception) { invalid = true }
         }, modifier = Modifier.fillMaxWidth().testTag(AutomationUiKeys.SAVE)) { Text(strings.get(R.string.automation_save)) }
     }

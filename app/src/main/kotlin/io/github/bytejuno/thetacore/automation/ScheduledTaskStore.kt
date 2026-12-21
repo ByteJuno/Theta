@@ -81,6 +81,7 @@ internal object TaskBookSerializer : Serializer<TaskBook> {
                     notebook = notebook, activeDispatch = decodeDispatch(o).takeIf { optional("active") != null },
                     stopRequested = optional("active") != null && o["stopping"] == JsonPrimitive(true),
                     followDefault = o["followDefault"] == JsonPrimitive(true),
+                    channel = o["channel"] == JsonPrimitive(true),
                     reasoning = when (val effort = o["reasoning"]) {
                         JsonNull -> null
                         else -> (effort as? JsonPrimitive)?.takeIf { it.isString }?.content
@@ -200,6 +201,7 @@ internal object TaskBookSerializer : Serializer<TaskBook> {
                 if (task.schedule.exactWakeup) put("exactWakeup", true)
                 put("provider", task.model.providerId); put("model", task.model.modelId); put("persona", task.personaId)
                 if (task.followDefault) put("followDefault", true)
+                if (task.channel) put("channel", true)
                 task.toolScope.encoded()?.let { groups -> putJsonArray("toolGroups") { groups.forEach { add(it) } } }
                 if (task.reasoning != QuickModelChoice.CONFIGURED) put("reasoning", task.reasoning)
                 task.activeModel?.let { put("activeModel", it.model); putModel(it) }

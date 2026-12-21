@@ -164,7 +164,7 @@ class ChatFinalizationTest {
         try {
             f.open()
             val outcome = withTimeout(10_000) {
-                f.owner.scheduledRuns.run("scheduled", ScheduledChatContext(f.snapshot, ChatPromptSnapshot(), presence), { true }, {})
+                f.owner.scheduledRuns.run("scheduled", ScheduledChatContext(f.snapshot, ChatPromptSnapshot(), presence, testArchive()), { true }, {})
             }
             assertEquals(ScheduledStatus.COMPLETE, outcome.status)
             assertTrue(f.owner.state.value.activeSessionIds.isEmpty())

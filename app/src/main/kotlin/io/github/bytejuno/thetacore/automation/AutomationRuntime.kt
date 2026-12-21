@@ -66,7 +66,9 @@ internal class AutomationRuntime(val host: ThetaApplication) {
             val scheduledTools = task.runTools(token)
             val prompts = ChatPromptSnapshot(data, persona, memorySection = task.notebook.appendTo(memory, scheduledTools))
             host.chat.scheduledRuns.run(task.prompt, ScheduledChatContext(snapshot, prompts, presence,
-                scheduledTools = scheduledTools, onCancelledOutcome = onCancelledOutcome, toolScope = task.toolScope),
+                scheduledTools = scheduledTools, onCancelledOutcome = onCancelledOutcome, toolScope = task.toolScope,
+                archive = io.github.bytejuno.thetacore.agent.ledger.TaskArchiveKey(task.id, task.name,
+                    requireNotNull(task.lastAt), task.channel)),
                 admitted = { !blocked() && tasks.admitted(task.id, task.revision, token) },
                 bound = { tasks.bound(task.id, token, it, requested) })
         }

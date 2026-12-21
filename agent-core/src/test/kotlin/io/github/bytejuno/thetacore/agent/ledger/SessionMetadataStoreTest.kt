@@ -9,6 +9,61 @@ import java.nio.file.Files
 import kotlin.test.*
 
 class SessionMetadataStoreTest {
+    @Test fun taskArchiveMigratesLegacyChatsPaginatesAndOnlyPromotesAnExplicitSelection() {
+        val path = file()
+        val id = java.util.UUID.randomUUID().toString()
+        val other = java.util.UUID.randomUUID().toString()
+        AgentDatabase.open(path, BundledSQLiteDriver()).use { db ->
+            SqliteRunHistory.create(db, "original").close()
+            SessionMetadataStore(db).selectChat("original")
+            db.transaction {
+                db.connection.execute("DROP TABLE task_archives")
+                db.connection.execute("PRAGMA user_version=21")
+            }
+        }
+        val saved = AgentDatabase.open(path, BundledSQLiteDriver()).use { db ->
+            val metadata = SessionMetadataStore(db)
+            val archive = metadata.taskArchives
+            val key = TaskArchiveKey(id, "River", 1100, true)
+            fun add(k: TaskArchiveKey, text: String) = archive.create(k).use {
+                it.append(0, listOf(message(Role.USER, textPart(text))))
+                archive.record(it.sessionId, text)
+                it.sessionId
+            }
+            val older = add(key, "bridge")
+            val newer = add(key.copy(name = "River report"), "north bank")
+            add(key.copy(taskId = other, channel = false), "private")
+            assertEquals("original", metadata.selectedChat())
+            assertEquals(listOf("original"), db.sessionIds())
+            assertEquals(listOf("original"), metadata.page().sessions.map { it.sessionId })
+            assertFalse(metadata.isVisibleChat(older))
+            assertNull(metadata.latestMessageMatch(older, "bridge", SessionGroupFilter.All))
+            assertEquals(listOf(TaskChannelPreview(id, "River report", 2, 1100)), archive.channels())
+            val page = archive.page(id, true, limit = 1)
+            assertEquals(newer, page.items.single().sessionId)
+            assertEquals(newer, archive.page(query = "bank RIVER").items.single().sessionId)
+            add(key.copy(channel = false), "another")
+            assertEquals(older, archive.page(id, before = assertNotNull(page.next)).items.single().sessionId)
+            assertEquals(4, archive.page().items.size)
+            assertEquals(2, archive.page(id, channelOnly = true).items.size)
+            metadata.selectChat(older)
+            older
+        }
+        AgentDatabase.open(path, BundledSQLiteDriver()).use { db ->
+            val metadata = SessionMetadataStore(db)
+            assertEquals(saved, metadata.selectedChat())
+            assertEquals(setOf("original", saved), db.sessionIds().toSet())
+            assertEquals("original", db.recentSessionPreviews().single().sessionId)
+            assertNotNull(metadata.latestMessageMatch(saved, "bridge", SessionGroupFilter.All))
+            SqliteInvocationStore.open(db).use { store ->
+                InvocationLedger(store, DefinitionGate(), ArgumentsValidator { _, _ -> true }).deleteSession(saved)
+            }
+            assertNull(metadata.selectedChat())
+            assertEquals(1L, metadata.taskArchives.channels().single().count)
+            assertEquals(3, metadata.taskArchives.page().items.size)
+        }
+    }
+
     @Test fun replyModelsFollowMessagePositionsAcrossUpgradePagingForkAndReopen() {
         val path = file()
         val input = message(Role.USER, textPart("same"))

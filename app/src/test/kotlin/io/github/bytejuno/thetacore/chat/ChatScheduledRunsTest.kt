@@ -16,6 +16,9 @@ import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
 
+internal fun testArchive(channel: Boolean = false) =
+    TaskArchiveKey(java.util.UUID.randomUUID().toString(), "Daily", 1777777777777L, channel)
+
 class ChatScheduledRunsTest {
     @Test fun scopedTrialOffersOnlyItsOwnToolsAndRejectsAnUnlistedCall() = runBlocking {
         val store = AndroidAgentStore.open(Files.createTempDirectory("scheduled-limit").toFile(), BundledSQLiteDriver())
@@ -69,7 +72,7 @@ class ChatScheduledRunsTest {
             val owner = ChatSessionOwner(scope, { host }, { error("interactive") },
                 targetForRun = { ModelTarget("test", model, Credentials { "test" }) })
             withTimeout(10_000) { owner.scheduledRuns.run("Read", ScheduledChatContext(snapshot,
-                ChatPromptSnapshot(), ChatTaskPresence.None, toolScope = limited), { true }, {}) }
+                ChatPromptSnapshot(), ChatTaskPresence.None, testArchive(), toolScope = limited), { true }, {}) }
             assertTrue(seen.isNotEmpty())
             assertEquals(listOf(setOf("host_web_fetch", "host_web_search")), seen.distinct())
             assertEquals(0, calls.get())
@@ -119,14 +122,30 @@ class ChatScheduledRunsTest {
             val owner = ChatSessionOwner(scope, { host }, { error("no interactive snapshot") },
                 onAssistantTurnCompleted = { _, _ -> extracted.complete(Unit) },
                 targetForRun = { ModelTarget("test", model, Credentials { "test" }) })
+            owner.open().join()
+            val original = requireNotNull(owner.state.value.sessionId)
+            val ids = mutableListOf<String>()
+            val archive = testArchive(channel = true)
             suspend fun run(enabled: Boolean) = withTimeout(12_000) {
-                owner.scheduledRuns.run("Read", ScheduledChatContext(snapshot, ChatPromptSnapshot(), ChatTaskPresence.None,
-                    scheduledTools = if (enabled) both else emptySet()), { true }, {})
+                owner.scheduledRuns.run("Read", ScheduledChatContext(snapshot, ChatPromptSnapshot(), ChatTaskPresence.None, archive,
+                    scheduledTools = if (enabled) both else emptySet()), { true }, { ids.add(it) })
             }
             assertEquals(ScheduledOutcome(ScheduledStatus.COMPLETE, "Weekly recap", "chapter 2", TaskReport(false, "All caught up")), run(true))
-            val scheduledSession = requireNotNull(owner.state.value.sessionId)
+            val scheduledSession = ids.single()
+            assertEquals(original, owner.state.value.sessionId)
+            assertEquals(original, store.sessionMetadata.selectedChat())
+            assertTrue(owner.state.value.messages.isEmpty())
             assertNull(owner.memoryConversation(scheduledSession))
             assertEquals(ScheduledOutcome(ScheduledStatus.COMPLETE, "Weekly recap"), run(false))
+            assertEquals(2, ids.distinct().size)
+            assertEquals(listOf(original), store.sessionIds())
+            assertEquals(2L, owner.state.value.taskChannels.single().count)
+            val page = owner.taskArchivePage(archive.taskId, true, "Daily recap", null)
+            assertEquals(ids.reversed(), page.items.map { it.sessionId })
+            owner.select(scheduledSession).join()
+            assertEquals(scheduledSession, owner.state.value.sessionId)
+            assertEquals(setOf(scheduledSession, original), store.sessionIds().toSet())
+            assertTrue(owner.state.value.messages.isNotEmpty())
             assertNull(owner.memoryConversation(scheduledSession))
             assertFalse(extracted.isCompleted)
             assertEquals(5, turns.get())
@@ -167,8 +186,13 @@ class ChatScheduledRunsTest {
             var session: String? = null
             try {
                 val outcome = withTimeout(10_000) { owner.scheduledRuns.run("Read", ScheduledChatContext(snapshot,
-                    ChatPromptSnapshot(persona = DataPersona("bound", "Bound", "Bound persona")), ChatTaskPresence.None), { true }, { session = it }) }
+                    ChatPromptSnapshot(persona = DataPersona("bound", "Bound", "Bound persona")), ChatTaskPresence.None,
+                    testArchive()), { true }, { session = it }) }
                 assertNotNull(session)
+                assertNull(owner.state.value.sessionId)
+                assertTrue(store.sessionIds().isEmpty())
+                owner.select(requireNotNull(session)).join()
+                assertTrue(owner.state.value.records.isNotEmpty())
                 assertTrue(owner.state.value.records.values.all { it.input.unattended })
                 assertEquals(1, calls.get())
                 assertEquals(ScheduledStatus.COMPLETE, outcome.status)
@@ -210,7 +234,7 @@ class ChatScheduledRunsTest {
             targetForRun = { ModelTarget("test", model, Credentials { "test" }) })
         try {
             val outcome = withTimeout(10_000) { owner.scheduledRuns.run("Write", ScheduledChatContext(snapshot,
-                ChatPromptSnapshot(), ChatTaskPresence.None), { true }, {}) }
+                ChatPromptSnapshot(), ChatTaskPresence.None, testArchive()), { true }, {}) }
             assertEquals(0, calls.get())
             assertEquals(ScheduledStatus.ATTENTION, outcome.status)
         } finally { scope.coroutineContext[Job]!!.cancelAndJoin(); budget.close(); store.close() }

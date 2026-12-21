@@ -69,7 +69,8 @@ class ChatScheduledOutcomeTest {
             val token = tasks.store.read().tasks.single().pendingTrial!!
             assertTrue(tasks.claim(task.id, task.revision, token, true) is TaskClaim.Accepted)
             val outcome = withTimeout(10_000) { owner.scheduledRuns.run("Read", ScheduledChatContext(snapshot,
-                ChatPromptSnapshot(), ChatTaskPresence.None), { true }, { tasks.bound(task.id, token, it) }) }
+                ChatPromptSnapshot(), ChatTaskPresence.None, testArchive()), { true }, { tasks.bound(task.id, token, it) }) }
+            owner.select(requireNotNull(tasks.store.read().tasks.single().sessionId)).join()
             fun unsafe(record: InvocationRecord) = record.state == Status.REJECTED || record.result?.effect == Effect.UNKNOWN
             assertEquals(26, turns.get())
             assertEquals(25, store.records().size)

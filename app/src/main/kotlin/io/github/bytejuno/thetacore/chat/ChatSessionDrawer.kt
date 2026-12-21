@@ -95,6 +95,12 @@ internal fun ColumnScope.ChatSessionDrawer(
     var externalRefreshSeq by remember { mutableIntStateOf(0) }
     val enabled = !state.loading && !snapshot.models.saving && !snapshot.persona.busy && !snapshot.draft.importing
     var collapsedGroups by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    var channelsOpen by rememberSaveable { mutableStateOf(false) }
+    if (open && channelsOpen && actions.taskArchive != null) {
+        io.github.bytejuno.thetacore.automation.TaskArchiveSheet(actions.taskArchive, null, null, true,
+            { id -> closeDrawer { actions.selectSession(id) } }, { channelsOpen = false },
+            refresh = state.activeSessionIds, channels = state.taskChannels)
+    }
     var selectedIds by remember(open, state.selectedGroup, query) { mutableStateOf(emptySet<String>()) }
     var moving by remember(open, state.selectedGroup, query) { mutableStateOf(false) }
     var deleting by remember(open, state.selectedGroup, query, selectedIds) { mutableStateOf(false) }
@@ -222,6 +228,18 @@ internal fun ColumnScope.ChatSessionDrawer(
                     DrawerShortcut(R.drawable.ic_settings_persona, strings.get(R.string.character_shortcut), Modifier.weight(1f),
                         onClick = { closeDrawer(open) })
                 }
+            }
+        }
+        if (!selecting && !searchActive && state.selectedGroup == SessionGroupFilter.All &&
+            state.taskChannels.isNotEmpty() && actions.taskArchive != null) item {
+            Row(Modifier.fillMaxWidth().clickable(enabled = enabled) { channelsOpen = true }
+                .padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(painterResource(R.drawable.ic_task_archive), null, Modifier.size(20.dp), tint = colors.primary)
+                Text(strings.get(R.string.task_archive_channels), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                Text(state.taskChannels.first().title, Modifier.weight(1f, fill = false), maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Icon(painterResource(R.drawable.ic_settings_chevron), null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
             }
         }
         val filter = query.trim()

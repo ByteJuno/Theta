@@ -52,10 +52,16 @@ internal class ChatSessionManagement(
         val selected = state.value.sessionId?.takeIf { query.isBlank() && selectedGroup == SessionGroupFilter.All }?.let { store().sessionPreview(it) }
         return (listOfNotNull(selected) + page).distinctBy { it.sessionId }.sortedByDescending { it.pinned }
     }
+    fun reloadChannels() {
+        val channels = store().sessionMetadata.taskArchives.channels()
+        state.update { it.copy(taskChannels = channels) }
+    }
+
     /** Called inside the owner's operation gate after any selection/deletion, sharing query and cursor. */
     fun reload() {
         val metadata = store().sessionMetadata
         val groups = metadata.listGroups()
+        val channels = metadata.taskArchives.channels()
         val currentGroup = state.value.sessionId?.let(metadata::groupForSession)
         val group = selectedGroup as? SessionGroupFilter.Group
         if (groups.isEmpty() || (group != null && groups.none { it.id == group.groupId })) {
@@ -64,7 +70,7 @@ internal class ChatSessionManagement(
         val page = metadata.page(query = query, groupFilter = selectedGroup)
         cursor = page.cursor
         state.update { it.copy(sessions = visible(page.sessions), moreSessionsAvailable = page.hasMore,
-            groups = groups, currentGroup = currentGroup, selectedGroup = selectedGroup) }
+            groups = groups, currentGroup = currentGroup, selectedGroup = selectedGroup, taskChannels = channels) }
     }
     fun selectGroup(filter: SessionGroupFilter) = operation {
         ready()

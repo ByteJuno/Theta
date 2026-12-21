@@ -48,7 +48,7 @@ class ChatScheduledRecoveryTest {
         }
         val owner = ChatSessionOwner(scope, { host }, { snapshot }, targetForRun = { ModelTarget("test", model, Credentials { "test" }) })
         suspend fun run() = withTimeout(10_000) { owner.scheduledRuns.run("Read",
-            ScheduledChatContext(snapshot, ChatPromptSnapshot(), ChatTaskPresence.None), { true }, {}) }
+            ScheduledChatContext(snapshot, ChatPromptSnapshot(), ChatTaskPresence.None, testArchive()), { true }, {}) }
         suspend fun close() { scope.coroutineContext[Job]!!.cancelAndJoin(); budget.close(); store.close() }
     }
 
@@ -62,6 +62,7 @@ class ChatScheduledRecoveryTest {
             assertEquals(ScheduledStatus.ATTENTION, f.run().status)
             val original = f.store.records().single()
             val session = original.input.sessionId
+            if (!cold) f.owner.select(session).join()
             assertTrue(original.input.unattended)
             assertEquals(InstanceState.EXIT_CONFIRMED, original.instance!!.state)
             assertEquals(Effect.UNKNOWN, original.result!!.effect)

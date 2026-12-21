@@ -84,6 +84,7 @@ internal data class ScheduledTask(
     val reasoning: String? = QuickModelChoice.CONFIGURED,
     val activeModel: TaskRunModel? = null,
     val toolScope: TaskToolScope = TaskToolScope(),
+    val channel: Boolean = false,
 ) {
     val modelChoice get() = QuickModelChoice(model.takeUnless { followDefault }, reasoning)
 

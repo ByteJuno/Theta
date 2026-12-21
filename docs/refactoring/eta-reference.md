@@ -1,5 +1,11 @@
 # Eta-informed Theta refactoring
 
+## Task archive and dedicated task channels
+
+Database schema 22 adds `task_archives` (`session_id` referencing `sessions(session_id) ON DELETE CASCADE`, `task_id`, `name`, `started_at`, `channel`, `opened`, and `excerpt`) and migrates v21 databases without hiding existing legacy chats.
+
+Scheduled runs always create an archived session instead of binding the active foreground chat, even when idle, keeping each occurrence and its follow-ups independent. Per-task `channel` (`ScheduledTask.channel`, default `false`) is persisted in `scheduled-tasks.json` and preserved across configuration backup and restore. When enabled, results are grouped by task under Task channels in the chat session drawer; all archived runs remain searchable and cursor-paginated from the task center and task detail screens. Archived runs stay excluded from the main session list, recent previews, and normal chat search until explicitly selected (`selectChat` marks `opened = 1`), which promotes that session into visible chats.
+
 ## Tool selection for individual scheduled tasks
 
 Eta's ScheduledTaskEditorScreen and ScheduledTaskModels group tools by use. Theta offers

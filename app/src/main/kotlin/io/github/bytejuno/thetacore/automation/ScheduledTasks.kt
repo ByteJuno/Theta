@@ -61,7 +61,7 @@ internal class ScheduledTasks(
         // Only definition fields belong to the editor; retain the current outcome and pause.
         val edited = existing?.copy(name = task.name, prompt = task.prompt, schedule = task.schedule,
             model = task.model, followDefault = task.followDefault, reasoning = task.reasoning,
-            personaId = task.personaId, delivery = task.delivery, toolScope = task.toolScope) ?: task
+            personaId = task.personaId, delivery = task.delivery, toolScope = task.toolScope, channel = task.channel) ?: task
         val next = edited.schedule.next(Instant.ofEpochMilli(now()))?.toEpochMilli()
         require(!edited.enabled || next != null)
         val saved = edited.copy(revision = UUID.randomUUID().toString(), nextAt = next.takeIf { edited.enabled },

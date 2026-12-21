@@ -156,8 +156,7 @@ internal class ChatSessionOwner(
     internal val scheduledRuns = ChatScheduledRuns(
         gate,
         state,
-        { activeRuns.isNotEmpty() },
-        { text, context, showInUi, admit -> bindScheduled(text, context, showInUi, admit) },
+        ::bindScheduled,
         { stop(it, userAction = false) },
     )
     private var history: SqliteRunHistory? = null
@@ -840,10 +839,9 @@ internal class ChatSessionOwner(
         sendOnHistory(disk, text, emptyList(), modelRoute = modelRoute)
     }
 
-    private suspend fun bindEntry(id: String?, text: String, admit: (String) -> Unit, scheduled: ScheduledChatContext? = null, media: List<ContentPart.Media> = emptyList(), unattended: Boolean = scheduled != null): String? {
+    private suspend fun bindEntry(id: String?, text: String, admit: (String) -> Unit, media: List<ContentPart.Media> = emptyList(), unattended: Boolean = false): String? {
         val host = tools ?: service().also { tools = it }
         val snapshot = if (text.isEmpty() && media.isEmpty()) null else when {
-            scheduled != null -> scheduled.model
             id != null -> sessionConfiguration(id)
             else -> configuration()
         }
@@ -855,7 +853,7 @@ internal class ChatSessionOwner(
                 identity = disk.appendUserInput(text, media, unattended = unattended)
             }
         }
-        return if (snapshot != null) startAccepted(requireNotNull(history), snapshot, requireNotNull(identity), null, scheduled) else null
+        return if (snapshot != null) startAccepted(requireNotNull(history), snapshot, requireNotNull(identity), null) else null
     }
 
     private suspend fun bindSdkSession(id: String, text: String, media: List<ContentPart.Media>, existing: SqliteRunHistory? = null): String {
@@ -880,24 +878,27 @@ internal class ChatSessionOwner(
         return startAccepted(disk, snapshot, identity, null)
     }
 
-    private suspend fun bindScheduled(text: String, context: ScheduledChatContext, showInUi: Boolean, admit: (String) -> Unit): String {
-        if (showInUi) {
-            return requireNotNull(bindEntry(null, text, admit, scheduled = context, unattended = true))
+    internal suspend fun taskArchivePage(taskId: String?, channelOnly: Boolean, query: String, before: Long?) =
+        withContext(Dispatchers.IO) {
+            requireNotNull(service().sessionStore).sessionMetadata.taskArchives.page(taskId, channelOnly, query, before)
         }
+
+    private suspend fun bindScheduled(text: String, context: ScheduledChatContext, admit: (String) -> Unit): String {
         val host = tools ?: service().also { tools = it }
         val store = requireNotNull(host.sessionStore)
-        val key = "${System.currentTimeMillis()}-${UUID.randomUUID()}"
-        val disk = store.createHistory(key)
+        // Never bind the foreground chat to work arriving from a worker, even when idle.
+        val disk = store.sessionMetadata.taskArchives.create(context.archive)
         val identity = try {
             admit(disk.sessionId)
             disk.checkChatAdmission(host)
             disk.appendUserInput(text, emptyList(), unattended = true)
         } catch (error: Throwable) {
             disk.close()
-            host.ledger.deleteSession(key)
+            host.ledger.deleteSession(disk.sessionId)
             throw error
         }
-        sessions.reload()
+        if (context.archive.channel) try { sessions.reloadChannels() }
+        catch (error: Exception) { recordDiagnostic(error) }
         return startAccepted(disk, context.model, identity, null, scheduled = context)
     }
 
@@ -1353,7 +1354,13 @@ internal class ChatSessionOwner(
                 try { refreshSessionPreview(run.sessionId) }
                 catch (error: Exception) { recordDiagnostic(error) }
             }
-            run.scheduled?.completion?.complete(scheduledOutcome(host, run.history, identity, finalSnapshot.error, run.stoppedByUser))
+            run.scheduled?.let { scheduled ->
+                val outcome = scheduledOutcome(host, run.history, identity, finalSnapshot.error, run.stoppedByUser)
+                try {
+                    host?.sessionStore?.sessionMetadata?.taskArchives?.record(run.sessionId, outcome.summary)
+                } catch (error: Exception) { recordDiagnostic(error) }
+                scheduled.completion.complete(outcome)
+            }
             sdkSessions.finished(identity, finalSnapshot, run.history)
             try { entrySessions.finished(run.sessionId, notice == R.string.chat_complete && !finalSnapshot.pending) }
             catch (error: Exception) { recordDiagnostic(error) }

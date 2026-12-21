@@ -86,7 +86,7 @@ class AndroidBackupTest {
         val target = context(temporary.newFolder("task-target"))
         val task = ScheduledTask(name = "Review", prompt = "Read", model = io.github.bytejuno.thetacore.provider.ModelRef("test", "local"),
             schedule = TaskSchedule(ScheduleKind.DAILY, "UTC", "09:00"), notebook = TaskNotebook("manual", true).withResult("chapter 4", 4200L),
-            followDefault = true, reasoning = "medium", toolScope = TaskToolScope.WEB_ONLY,
+            followDefault = true, reasoning = "medium", toolScope = TaskToolScope.WEB_ONLY, channel = true,
             lastToken = "old", pendingTrial = "trial-private", lastAt = 4200L, status = ScheduledStatus.COMPLETE).recordResult(4800L)
         val running = task.copy(id = java.util.UUID.randomUUID().toString(), status = ScheduledStatus.RUNNING,
             activeToken = "current", nextAt = 9400L, activeDispatch = TaskDispatch(4000L, true),

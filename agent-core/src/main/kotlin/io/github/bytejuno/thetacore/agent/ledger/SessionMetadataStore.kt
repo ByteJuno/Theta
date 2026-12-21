@@ -26,6 +26,7 @@ internal fun createSessionMetadataSchema(db: SQLiteConnection) {
         CHECK(session_id <> parent_id)
     ) WITHOUT ROWID""")
     db.execute("CREATE INDEX IF NOT EXISTS delegated_parent ON delegated_sessions(parent_id)")
+    createTaskArchiveSchema(db)
     db.execute("""CREATE TABLE IF NOT EXISTS chat_selection (
         slot INTEGER PRIMARY KEY CHECK(slot=1),
         session_id TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE
@@ -71,6 +72,7 @@ data class SessionListPage(val sessions: List<SessionPreview>, val cursor: Strin
 
 class SessionMetadataStore(private val database: AgentDatabase) {
     val characters = CharacterStore(database)
+    val taskArchives = TaskArchiveStore(database)
 
     fun isDelegated(id: String): Boolean = database.access {
         database.connection.prepare("SELECT 1 FROM delegated_sessions WHERE session_id=?").use {
@@ -91,6 +93,9 @@ class SessionMetadataStore(private val database: AgentDatabase) {
         requireSession(id)
         require(!isDelegated(id))
         database.transaction {
+            database.connection.prepare("UPDATE task_archives SET opened=1 WHERE session_id=? AND opened=0").use {
+                it.bindText(1, id); it.step()
+            }
             database.connection.prepare("INSERT OR REPLACE INTO chat_selection(slot,session_id) VALUES(1,?)").use {
                 it.bindText(1, id); it.step(); Unit
             }
@@ -296,7 +301,8 @@ class SessionMetadataStore(private val database: AgentDatabase) {
     /** Recheck visibility after scanning and again when the user opens a result. */
     private fun visibleRevision(id: String, scope: SessionGroupFilter): Long? = database.access {
         database.connection.prepare("""SELECT group_id, revision FROM sessions WHERE session_id=?
-            AND session_id NOT IN (SELECT session_id FROM delegated_sessions)""").use { q ->
+            AND session_id NOT IN (SELECT session_id FROM delegated_sessions)
+            AND session_id NOT IN (SELECT session_id FROM task_archives WHERE opened=0)""").use { q ->
             q.bindText(1, id)
             if (!q.step()) return@access null
             val visible = when (scope) {
@@ -339,6 +345,7 @@ class SessionMetadataStore(private val database: AgentDatabase) {
         database.connection.prepare("""SELECT session_id FROM sessions
             WHERE (? IS NULL OR pinned < ? OR (pinned = ? AND session_id < ?))
             AND session_id NOT IN (SELECT session_id FROM delegated_sessions)
+            AND session_id NOT IN (SELECT session_id FROM task_archives WHERE opened=0)
             $membership ORDER BY pinned DESC, session_id DESC""").use { q ->
             if (before == null) q.bindNull(1) else q.bindText(1,before)
             q.bindLong(2, if (pinned) 1 else 0); q.bindLong(3, if (pinned) 1 else 0)

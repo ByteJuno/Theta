@@ -9,15 +9,15 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 internal data class ScheduledChatContext(val model: OpenAiRunSnapshot, val prompts: ChatPromptSnapshot,
-    val presence: ChatTaskPresence, val completion: CompletableDeferred<ScheduledOutcome> = CompletableDeferred(),
+    val presence: ChatTaskPresence, val archive: io.github.bytejuno.thetacore.agent.ledger.TaskArchiveKey,
+    val completion: CompletableDeferred<ScheduledOutcome> = CompletableDeferred(),
     val scheduledTools: Set<String> = emptySet(),
     val onCancelledOutcome: (ScheduledOutcome) -> Unit = {}, val toolScope: TaskToolScope = TaskToolScope())
 
 internal class ChatScheduledRuns(
     private val gate: Mutex,
     private val state: StateFlow<ChatState>,
-    private val hasActiveRuns: () -> Boolean,
-    private val bind: suspend (String, ScheduledChatContext, Boolean, (String) -> Unit) -> String,
+    private val bind: suspend (String, ScheduledChatContext, (String) -> Unit) -> String,
     private val stop: (String) -> Job,
 ) {
     suspend fun run(text: String, context: ScheduledChatContext, admitted: suspend () -> Boolean,
@@ -28,9 +28,7 @@ internal class ChatScheduledRuns(
         try {
             gate.withLock {
                 check(admitted())
-                val current = state.value
-                val showInUi = !hasActiveRuns() && !current.pending && current.records.values.none { it.pending != null }
-                execution = bind(text, admittedContext, showInUi) { session = it }
+                execution = bind(text, admittedContext) { session = it }
                 bound(requireNotNull(session))
             }
             return admittedContext.completion.await()

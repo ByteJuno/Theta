@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="task_archive_title">任务归档</string>
+    <string name="task_archive_channel">专属任务频道</string>
+    <string name="task_archive_channel_on">在侧栏按任务汇总新结果。每次运行独立，追问只影响对应会话。</string>
+    <string name="task_archive_channel_off">每次单独归档。可从任务详情或通知打开结果。</string>
+    <string name="task_archive_isolated">每次独立归档</string>
+    <string name="task_archive_channels">任务频道</string>
+    <string name="task_archive_hint">搜索任务名称或结果摘要</string>
+    <string name="task_archive_empty">还没有归档的结果</string>
+    <string name="task_archive_more">查看更多结果</string>
+    <string name="task_archive_all">全部任务归档</string>
+    <string name="task_archive_placeholder">查看本轮对话</string>
+    <string name="task_archive_count">%1$d 条结果</string>
+    <string name="task_archive_search_channels">搜索任务频道</string>
+    <string name="task_archive_newest">%1$s · 最近 %2$s</string>
+    <string name="task_archive_note">点开一条结果，即可在会话列表中找到它。</string>
+    <string name="task_archive_retry">重新加载归档</string>
+</resources>

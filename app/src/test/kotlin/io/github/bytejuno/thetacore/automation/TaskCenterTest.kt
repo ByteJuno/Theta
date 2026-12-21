@@ -11,6 +11,10 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.Density
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.agent.ledger.TaskArchiveItem
+import io.github.bytejuno.thetacore.agent.ledger.TaskArchiveKey
+import io.github.bytejuno.thetacore.agent.ledger.TaskArchivePage
+import io.github.bytejuno.thetacore.agent.ledger.TaskChannelPreview
 import io.github.bytejuno.thetacore.provider.*
 import io.github.bytejuno.thetacore.ui.theme.ThetaTheme
 import io.github.bytejuno.thetacore.ui.theme.UiStyle
@@ -263,6 +267,67 @@ class TaskCenterTest {
         }
     }
 
+    private fun captureArchive(name: String) {
+        val folder = System.getenv("THETA_UI_EVIDENCE") ?: return
+        File(folder, name).outputStream().use {
+            check(rule.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+        }
+    }
+
+    @Test fun archiveDirectoryFiltersByNameAndOpensOneOccurrenceFromTheSelectedChannel() {
+        val clock = 1797206400000L
+        val channels = (0..22).map { val t = task(it); TaskChannelPreview(t.id, t.name, 3, clock) }
+        val wanted = channels[1]
+        val examples = listOf("已核对本周交付清单，三项完成，一项等待验收。", "已补齐离线搜索记录，明天继续复查导出功能。", "已整理本周归档，补充了两条使用说明。")
+        val read: ReadTaskArchive = { id, only, query, _ ->
+            assertEquals(wanted.id, id)
+            assertTrue(only)
+            TaskArchivePage(examples.mapIndexed { i, example ->
+                TaskArchiveItem(8L - i, "session-$i", TaskArchiveKey(wanted.id, wanted.title, clock - i * 86400000L, true), example)
+            }.filter { it.excerpt.contains(query) }, null)
+        }
+        var dismissed = false
+        render(dark = true, content = {
+            TaskArchiveSheet(read, null, null, true, { result = it }, { dismissed = true }, null, channels)
+        }) {
+            captureArchive("task-channels-zh.png")
+            rule.onNode(hasSetTextAction()).performTextInput("进度")
+            rule.onNodeWithText(wanted.title).performClick()
+            rule.onNodeWithText(examples[0]).assertIsDisplayed()
+            captureArchive("task-archive-zh.png")
+            rule.onNode(hasSetTextAction()).performTextInput("离线")
+            rule.mainClock.advanceTimeBy(350)
+            rule.onNodeWithText(examples[0]).assertDoesNotExist()
+            rule.onNodeWithText(examples[1]).performClick()
+            assertTrue(dismissed)
+            assertEquals("session-1", result)
+        }
+    }
+
+    @Test @Config(qualifiers = "en-w320dp-h640dp-mdpi")
+    fun archiveRetainsTheFirstPageWhenRetryingAndLoadsTheNextResultAtLargeType() {
+        val item = TaskArchiveItem(2L, "first", TaskArchiveKey(task(2).id, "Weekly", 1797206400000L, false), "Plan")
+        var fail = true
+        val read: ReadTaskArchive = { _, _, _, cursor ->
+            if (cursor == null) TaskArchivePage(listOf(item), 2L)
+            else if (fail) { fail = false; error("fixture") }
+            else TaskArchivePage(listOf(item.copy(seq = 1L, sessionId = "second", excerpt = "Done")), null)
+        }
+        render(scale = 1.4f, style = UiStyle.MATERIAL3, content = {
+            TaskArchiveSheet(read, null, null, false, { result = it }, {}, null)
+        }) { activity ->
+            fun tap(label: String) {
+                rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(label))
+                rule.onNodeWithText(label).performClick()
+            }
+            tap(activity.getString(R.string.task_archive_more))
+            rule.onNodeWithText("Plan").assertExists()
+            tap(activity.getString(R.string.task_archive_retry))
+            tap("Done")
+            assertEquals("second", result)
+        }
+    }
+
     @Test fun customTaskToolsCanBeEditedCancelledAndSavedWithinTheTask() {
         val choices = AutomationChoices(ProviderCatalog(listOf(ConfiguredProvider(
             ProviderConnection("local", "本地", "https://example.invalid/v1"), listOf(EnabledModel("Atlas")))),
@@ -285,7 +350,9 @@ class TaskCenterTest {
             tap(R.string.task_tools_title)
             option(R.string.task_tools_none).performClick()
             option(R.string.cancel).performClick()
+            tap(R.string.task_archive_channel)
             rule.onNodeWithTag(AutomationUiKeys.SAVE).performScrollTo().performClick()
+            assertEquals(true, saved?.channel)
             assertEquals(setOf(TaskToolGroup.WEB, TaskToolGroup.FILE_READ), saved?.toolScope?.groups)
         }
     }

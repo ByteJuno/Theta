@@ -31,6 +31,7 @@ internal class TaskControls(
     val result: (String) -> Unit,
     val stop: (ScheduledTask) -> Unit,
     val saveNotebook: suspend (ScheduledTask, TaskNotebook) -> Boolean = { _, _ -> false },
+    val archive: ReadTaskArchive? = null,
 )
 
 @Composable
@@ -47,6 +48,7 @@ internal fun TaskCenter(book: TaskBook?, busy: Boolean, error: Int?, feedback: I
     var templates by rememberSaveable { mutableStateOf(false) }
     val tasks = book?.tasks.orEmpty()
     var showHealth by rememberSaveable { mutableStateOf(false) }
+    var showArchive by rememberSaveable { mutableStateOf(false) }
     if (createdId != null && tasks.any { it.id == createdId }) {
         LaunchedEffect(createdId) {
             selectedId = createdId
@@ -71,8 +73,14 @@ internal fun TaskCenter(book: TaskBook?, busy: Boolean, error: Int?, feedback: I
         focus.clearFocus()
     }
     if (showHealth) TaskHealthSheet(tasks) { showHealth = false }
+    if (showArchive && controls.archive != null) {
+        TaskArchiveSheet(controls.archive, null, null, false, controls.result, { showArchive = false }, refresh = book)
+    }
     ToolsPage(strings.get(R.string.automation_title), back, actions = {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (controls.archive != null) IconButton(onClick = { showArchive = true }) {
+                Icon(painterResource(R.drawable.ic_task_archive), strings.get(R.string.task_archive_title), tint = colors.onSurface)
+            }
             IconButton(onClick = { showHealth = true }) {
                 Icon(painterResource(R.drawable.ic_settings_background), strings.get(R.string.task_health_title), tint = colors.onSurface)
             }
@@ -212,6 +220,10 @@ private fun TaskDetails(task: ScheduledTask, busy: Boolean, controls: TaskContro
     val editable = !busy && !task.inProgress
     val expired = task.expired
     var history by rememberSaveable(task.id) { mutableStateOf(false) }
+    var showArchive by rememberSaveable(task.id) { mutableStateOf(false) }
+    if (showArchive && controls.archive != null) {
+        TaskArchiveSheet(controls.archive, task.id, task.name, false, controls.result, { showArchive = false }, refresh = task)
+    }
     var notebook by rememberSaveable(task.id) { mutableStateOf(false) }
     if (notebook) {
         TaskNotebookScreen(task, controls.saveNotebook) { notebook = false }
@@ -315,6 +327,11 @@ private fun TaskDetails(task: ScheduledTask, busy: Boolean, controls: TaskContro
             }
         }
         SettingsCard {
+            if (controls.archive != null) {
+                SettingsLink(strings.get(R.string.task_archive_title), strings.get(
+                    if (task.channel) R.string.task_archive_channel else R.string.task_archive_isolated)) { showArchive = true }
+                SettingsCardDivider()
+            }
             val summary = task.notebook.note.ifBlank { task.notebook.result }.take(120).dropLastWhile { it.isHighSurrogate() }
             SettingsLink(strings.get(R.string.task_notebook_title), summary.ifBlank {
                 strings.get(if (task.notebook.carryResult) R.string.task_notebook_enabled else R.string.task_notebook_empty)

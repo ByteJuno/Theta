@@ -116,4 +116,5 @@ internal data class ChatUiActions(
     val openConversationMatch: OpenConversationMatch? = null,
     val consumeConversationJump: (ConversationJump) -> Unit = {},
     val followChatModel: (() -> Unit)? = null,
+    val taskArchive: io.github.bytejuno.thetacore.automation.ReadTaskArchive? = null,
 )

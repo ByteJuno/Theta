@@ -112,6 +112,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
     val actions = ChatUiActions(
         newSession = { navOperation { owner.newSession().join() } },
         selectSession = { id -> navOperation { owner.select(id).join() } },
+        taskArchive = owner::taskArchivePage,
         deleteSession = { id -> navOperation { owner.deleteSession(id).join() } },
         deleteSessions = { ids -> navOperation { owner.deleteSessions(ids).join() } },
         pinSessions = { ids, pinned -> navOperation { owner.sessions.pinSessions(ids, pinned).join() } },

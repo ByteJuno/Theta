@@ -61,10 +61,13 @@ class ChatScheduledQueueTest {
             targetForRun = { ModelTarget("test", model, Credentials { "test" }) })
         try {
             val cancellation = CompletableDeferred<ScheduledOutcome>()
-            val run = scope.async { owner.scheduledRuns.run("Read", ScheduledChatContext(snapshot, ChatPromptSnapshot(), scheduled,
+            val run = scope.async { owner.scheduledRuns.run("Read", ScheduledChatContext(snapshot, ChatPromptSnapshot(), scheduled, testArchive(),
                 onCancelledOutcome = { cancellation.complete(it) }), { true }, {}) }
             withTimeout(10_000) { entered.await() }
+            owner.select(owner.state.value.activeSessionIds.single()).join()
             val initial = owner.state.value
+            // A background run never acknowledges a draft in the foreground composer.
+            assertEquals(0L, initial.acceptedMessages)
             val token = requireNotNull(initial.executionId)
             val session = requireNotNull(initial.sessionId)
             assertEquals(ChatComposerAvailability(true, true, false, true),
@@ -112,7 +115,7 @@ class ChatScheduledQueueTest {
                 assertTrue(owner.state.value.recovery!!.identity.unattended)
                 owner.controls.sendHeld(session, held.id).join()
                 assertEquals(1, requests.get())
-                assertEquals(1L, owner.state.value.acceptedMessages)
+                assertEquals(initial.acceptedMessages, owner.state.value.acceptedMessages)
                 assertTrue(owner.state.value.queued!!.held)
                 assertTrue(regular.updates.isEmpty())
                 owner.controls.cancel(session, held.id).join()
