@@ -16,6 +16,7 @@ internal fun spokenReply(message: Message, codeLabel: String): String {
     fun render(block: MarkdownBlock): String = when (block) {
         is MarkdownBlock.Paragraph -> block.runs.joinToString("") { it.text }
         is MarkdownBlock.Code -> codeLabel
+        is MarkdownBlock.Math -> block.source
         is MarkdownBlock.ListEntry -> block.blocks.joinToString("\n", transform = ::render)
         is MarkdownBlock.Quote -> block.blocks.joinToString("\n", transform = ::render)
         is MarkdownBlock.Table -> buildList {

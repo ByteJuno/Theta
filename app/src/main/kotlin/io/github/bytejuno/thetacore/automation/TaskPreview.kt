@@ -42,6 +42,7 @@ internal fun formatTaskPreview(source: String): AnnotatedString {
                 when (block) {
                     is MarkdownBlock.Paragraph -> runs(block.runs, block.heading > 0)
                     is MarkdownBlock.Code -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace)) { append(block.text.trimEnd()) }
+                    is MarkdownBlock.Math -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace)) { append(block.source) }
                     is MarkdownBlock.ListEntry -> { append(block.marker); append(' '); blocks(block.blocks) }
                     is MarkdownBlock.Quote -> blocks(block.blocks)
                     is MarkdownBlock.Table -> (listOf(block.headers) + block.rows).forEachIndexed { i, row ->

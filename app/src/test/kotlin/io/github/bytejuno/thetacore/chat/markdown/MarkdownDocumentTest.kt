@@ -135,4 +135,49 @@ class MarkdownDocumentTest {
         assertTrue(table.rows[0][1].runs.any { it.text == "layout" && it.style.code })
         assertEquals("9", table.rows[1][2].runs.single().text)
     }
+
+    @Test fun displayMathParsesDollarAndBracketDelimiters() {
+        val source = "Before\n\n\$\$E = mc^2\$\$\n\n\\[\n\\frac{1}{2}\n\\]\n\nAfter"
+        val doc = MarkdownParser.parse(source)
+        assertEquals(source, doc.source)
+        assertEquals(MarkdownBlock.Math("E = mc^2"), doc.blocks[1])
+        assertEquals(MarkdownBlock.Math("\\frac{1}{2}"), doc.blocks[2])
+    }
+
+    @Test fun inlineMathRequiresTightDelimitersProtectsEmphasisAndCurrency() {
+        val source = "Compute \$a_i + b_j\$ and \\(x_1 * y_2\\) with \$5 to \$10 or \$19.99 and \\\$x\\\$ literal."
+        val doc = MarkdownParser.parse(source)
+        assertEquals(source, doc.source)
+        val runs = (doc.blocks.single() as MarkdownBlock.Paragraph).runs
+        val mathRuns = runs.filter { it.latex != null }
+        assertEquals(listOf("a_i + b_j", "x_1 * y_2"), mathRuns.map { it.latex })
+        assertTrue(runs.none { it.style.italic })
+        assertTrue(runs.first().text.endsWith("Compute "))
+        val plainText = runs.filter { it.latex == null }.joinToString("") { it.text }
+        assertTrue(plainText.contains("\$5 to \$10"))
+        assertTrue(plainText.contains("\$19.99"))
+        assertTrue(plainText.contains("\$x\$"))
+    }
+
+    @Test fun codeBlocksAndInlineCodeIgnoreMathDelimitersAndStreamingPrefixesStaySafe() {
+        val source = "Inline `\$a_i\$` and `\\(x\\)`\n\n```\n\$\$a + b\$\$\n```\n\nResult: \$x^2 + y^2 = z^2\$"
+        for (end in 0..source.length) {
+            assertEquals(source.take(end), MarkdownParser.parse(source.take(end)).source)
+        }
+        val doc = MarkdownParser.parse(source)
+        val code = doc.blocks[1] as MarkdownBlock.Code
+        assertEquals("\$\$a + b\$\$\n", code.text)
+        val last = doc.blocks[2] as MarkdownBlock.Paragraph
+        assertEquals(listOf("x^2 + y^2 = z^2"), last.runs.mapNotNull { it.latex })
+        val first = doc.blocks[0] as MarkdownBlock.Paragraph
+        assertTrue(first.runs.none { it.latex != null })
+    }
+
+    @Test fun privateUseSentinelsSkipExtractionSafely() {
+        val source = "raw \uE000I0\uE001 \$x\$"
+        val doc = MarkdownParser.parse(source)
+        assertEquals(source, doc.source)
+        val runs = (doc.blocks.single() as MarkdownBlock.Paragraph).runs
+        assertTrue(runs.none { it.latex != null })
+    }
 }

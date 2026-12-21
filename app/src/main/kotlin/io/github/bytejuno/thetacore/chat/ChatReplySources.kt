@@ -52,7 +52,7 @@ internal fun MarkdownDocument.replyLinks(): List<ReplySource> {
                 block.headers.forEach { read(it.runs) }
                 block.rows.forEach { row -> row.forEach { read(it.runs) } }
             }
-            is MarkdownBlock.Code, MarkdownBlock.Rule -> Unit
+            is MarkdownBlock.Code, is MarkdownBlock.Math, MarkdownBlock.Rule -> Unit
         }
     }
     blocks.forEach(::visit)

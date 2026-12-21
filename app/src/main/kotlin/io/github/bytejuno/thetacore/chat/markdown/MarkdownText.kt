@@ -90,6 +90,7 @@ private fun MarkdownBlocks(blocks: List<MarkdownBlock>, depth: Int = 0) {
     blocks.forEachIndexed { index, block -> when (block) {
         is MarkdownBlock.Paragraph -> MarkdownParagraph(block, isFirst = index == 0 && depth == 0)
         is MarkdownBlock.Code -> io.github.bytejuno.thetacore.chat.ChatCodeBlockCard(block)
+        is MarkdownBlock.Math -> LatexRenderer(block.source, display = true)
         is MarkdownBlock.Table -> MarkdownTable(block)
         is MarkdownBlock.Quote -> MarkdownCard {
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
@@ -149,7 +150,6 @@ private fun rememberMarkdownAnnotatedString(runs: List<MarkdownRun>): AnnotatedS
 private fun MarkdownParagraph(block: MarkdownBlock.Paragraph, isFirst: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
-    val content = rememberMarkdownAnnotatedString(block.runs)
     val topSpacing = when {
         isFirst || block.heading == 0 -> 0.dp
         block.heading <= 2 -> 8.dp
@@ -160,20 +160,33 @@ private fun MarkdownParagraph(block: MarkdownBlock.Paragraph, isFirst: Boolean =
         isDark -> colors.onSurface.copy(alpha = 0.91f)
         else -> colors.onSurface
     }
-    Text(
-        content,
-        modifier = Modifier
-            .padding(top = topSpacing)
-            .let { if (block.heading > 0) it.semantics { heading() } else it },
-        color = textColor,
-        style = when (block.heading) {
-            1 -> MaterialTheme.typography.headlineSmall
-            2 -> MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold)
-            3 -> MaterialTheme.typography.titleMedium
-            4, 5, 6 -> MaterialTheme.typography.titleSmall
-            else -> MaterialTheme.typography.bodyLarge.copy(lineHeight = 25.sp)
-        },
-    )
+    val modifier = Modifier
+        .padding(top = topSpacing)
+        .let { if (block.heading > 0) it.semantics { heading() } else it }
+    val style = when (block.heading) {
+        1 -> MaterialTheme.typography.headlineSmall
+        2 -> MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold)
+        3 -> MaterialTheme.typography.titleMedium
+        4, 5, 6 -> MaterialTheme.typography.titleSmall
+        else -> MaterialTheme.typography.bodyLarge.copy(lineHeight = 25.sp)
+    }
+    if (block.runs.none { it.latex != null }) {
+        val content = rememberMarkdownAnnotatedString(block.runs)
+        Text(content, modifier = modifier, color = textColor, style = style)
+    } else {
+        FlowRow(
+            modifier = modifier.fillMaxWidth(),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            block.runs.forEach { run ->
+                val latex = run.latex
+                if (latex != null) LatexRenderer(latex, display = false)
+                else if (run.text.isNotEmpty()) {
+                    Text(rememberMarkdownAnnotatedString(listOf(run)), color = textColor, style = style)
+                }
+            }
+        }
+    }
 }
 
 private fun estimateVisualChars(cell: MarkdownTableCell): Float {
