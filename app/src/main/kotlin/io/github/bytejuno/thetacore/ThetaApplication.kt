@@ -181,6 +181,21 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
                         io.github.bytejuno.thetacore.automation.TaskProgressTool())
                     it.catalog.registerHost(io.github.bytejuno.thetacore.automation.TASK_REPORT_KEY, "1",
                         io.github.bytejuno.thetacore.automation.TaskReportTool())
+                    it.catalog.registerHost(io.github.bytejuno.thetacore.automation.SCHEDULED_TASKS_KEY, "1",
+                        io.github.bytejuno.thetacore.automation.ScheduledTaskManageTool(
+                            tasks = automation.tasks,
+                            defaultModel = {
+                                val catalog = providerSettings.readProviderCatalog()
+                                catalog.bindings.activeChatModelRef ?: catalog.providers.asSequence()
+                                    .filter { p -> p.connection.enabled }
+                                    .flatMap { p ->
+                                        p.models.asSequence()
+                                            .filter { m -> m.chat }
+                                            .map { m -> io.github.bytejuno.thetacore.provider.ModelRef(p.connection.providerId, m.modelId) }
+                                    }
+                                    .firstOrNull()
+                            },
+                        ))
                     mcp.attach(it.catalog)
                     Log.i("ThetaHostTools", "Host tools initialized")
                 }

@@ -22,4 +22,7 @@
     <string name="virtual_takeover">Take over on main screen</string>
     <string name="virtual_preview_stop">Stop</string>
     <string name="virtual_takeover_failed">Background control stopped. Open the target app on the main screen to continue.</string>
+    <string name="virtual_main_switch_approval">Switch this task from background virtual display to the main screen?</string>
+    <string name="virtual_preview_expand">Preview</string>
+    <string name="virtual_preview_collapse">Hide</string>
 </resources>

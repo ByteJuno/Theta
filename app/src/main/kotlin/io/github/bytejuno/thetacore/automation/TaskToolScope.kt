@@ -47,9 +47,10 @@ internal enum class TaskToolGroup(val title: Int, val detail: Int, vararg val to
 /** An absent selection inherits the usual catalog. An explicit empty selection offers no general tools. */
 internal data class TaskToolScope(val groups: Set<TaskToolGroup>? = null) {
     val includeMemory get() = groups == null || TaskToolGroup.MEMORY_READ in groups
-    fun allows(definition: FrozenDefinition): Boolean = groups == null || when (definition.builtinToolKey) {
+    fun allows(definition: FrozenDefinition): Boolean = when (definition.builtinToolKey) {
+        SCHEDULED_TASKS_KEY -> false // Never expose task creation/management inside unattended runs.
         TASK_REPORT_KEY, TASK_PROGRESS_KEY -> true // Also gated by this occurrence's scheduledTools.
-        else -> TaskToolGroup.forTool(definition) in groups
+        else -> groups == null || TaskToolGroup.forTool(definition) in groups
     }
     fun encoded() = groups?.map { it.name }?.sorted()
 

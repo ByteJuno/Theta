@@ -14,6 +14,11 @@ internal class VirtualDisplayRoute(
     private val collect: suspend (Int, Int) -> CompactTreeResult?,
     private val component: (String) -> String?,
     private val confirmRoot: suspend (ToolEnv) -> Boolean = { false },
+    private val mainForegroundPackage: () -> String? = { null },
+    private val ownPackage: String = "io.github.bytejuno.thetacore",
+    private val confirmMainSwitch: suspend (ToolEnv) -> Boolean = { true },
+    private val runCanvasOverrides: java.util.concurrent.ConcurrentHashMap<String, RequestedDisplay> = java.util.concurrent.ConcurrentHashMap(),
+    private val approvedMainRuns: MutableSet<String> = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap()),
 ) : ScreenRoute {
     private var lastGeneration: Long? = null
     private val backend = object : ScreenControlBackend {
@@ -114,7 +119,39 @@ internal class VirtualDisplayRoute(
         treeCollector = { n -> session.state.value.displayId?.let { collect(it, n) } })
 
     override suspend fun execute(action: ScreenAction, env: ToolEnv?): ToolResult? {
-        if (!preferred()) return null
+        val requested = RequestedDisplay.parse(action.optionalText("display"))
+            ?: return ToolResult(
+                text = "Invalid display target; use auto, virtual, or main.",
+                structured = buildJsonObject { put("code", "INVALID_DISPLAY"); put("route", "virtualDisplay") },
+                isError = true,
+                effect = ToolEffect.NONE,
+            )
+        val runKey = env?.runId
+        val sticky = runKey?.let { runCanvasOverrides[it] }
+        val targetPkg = if (action.name == "app_launch") action.optionalText("packageName") else null
+        val decision = decideCanvasRoute(preferred(), requested, sticky, targetPkg, mainForegroundPackage(), ownPackage)
+        if (!decision.useVirtual) {
+            if (preferred() && requested == RequestedDisplay.MAIN && env != null && !env.unattended && runKey != null) {
+                if (runKey !in approvedMainRuns) {
+                    if (!confirmMainSwitch(env)) {
+                        return ToolResult(
+                            text = "Main-screen switch was not approved. Stay on the background virtual display or ask the user to take over manually.",
+                            structured = buildJsonObject { put("code", "MAIN_SWITCH_DENIED"); put("route", "virtualDisplay") },
+                            isError = true,
+                            effect = ToolEffect.NONE,
+                        )
+                    }
+                    approvedMainRuns += runKey
+                }
+            }
+            if (runKey != null && (requested == RequestedDisplay.MAIN || decision.reason in setOf("already_on_main", "main_only_package"))) {
+                runCanvasOverrides[runKey] = RequestedDisplay.MAIN
+            }
+            return null
+        }
+        if (runKey != null && (requested == RequestedDisplay.VIRTUAL || action.name == "app_launch")) {
+            runCanvasOverrides[runKey] = RequestedDisplay.VIRTUAL
+        }
         if (!session.ready && env != null) confirmRoot(env)
         // A clear error is safer than moving a background-intended action onto the user's screen.
         return try {
@@ -138,10 +175,10 @@ internal class VirtualDisplayRoute(
     private fun failure(code: String, unknown: Boolean = false, priorWriteApplied: Boolean = false) = ToolResult(
         text = if (unknown) "Background screen action may have executed. Do not replay it; inspect the display or ask for manual takeover."
             else if (priorWriteApplied) "Background screen action stopped after an earlier step was applied ($code). Inspect the display before continuing; do not replay the whole action."
-            else if (code == "RESTRICTED_BY_OS") "This OS restricts shell virtual displays. Use Root or explicitly switch to main-screen control."
+            else if (code == "RESTRICTED_BY_OS") "This OS restricts shell virtual displays. Use Root or retry with display=\"main\" to request main-screen control."
             else if (code == "FRAME_UNAVAILABLE" && session.state.value.activePackageName == null)
                 "Background display is ready, but no app has been launched on it yet so there is no frame to capture. Call app_launch first to open the target app on the background display, then capture or observe it."
-            else "Background display is unavailable ($code). Check device permissions or explicitly disable background control to use the main screen.",
+            else "Background display is unavailable ($code). Retry with display=\"main\" to request main-screen control, or check device permissions.",
         structured = buildJsonObject { put("code", code); put("route", "virtualDisplay"); put("priorWriteApplied", priorWriteApplied) }, isError = true,
         effect = if (unknown) ToolEffect.UNKNOWN else if (priorWriteApplied) ToolEffect.APPLIED else ToolEffect.NONE)
 }

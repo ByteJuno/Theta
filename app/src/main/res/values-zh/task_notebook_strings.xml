@@ -28,4 +28,5 @@
     <string name="task_notebook_done">已保存记事本</string>
     <string name="task_notebook_changed">模型报告有重要变化</string>
     <string name="task_notebook_unchanged">模型报告无重要变化</string>
+    <string name="chat_builtin_scheduled_tasks">管理定时任务</string>
 </resources>

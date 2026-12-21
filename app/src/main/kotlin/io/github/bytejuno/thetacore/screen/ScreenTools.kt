@@ -99,6 +99,13 @@ internal class ScreenTool(override val id: String, private val controller: Scree
             putJsonObject(name) { put("type", "boolean") }
         }
 
+        private fun JsonObjectBuilder.putDisplayTarget() {
+            putJsonObject("display") {
+                put("type", "string")
+                putJsonArray("enum") { add("auto"); add("virtual"); add("main") }
+            }
+        }
+
         private fun schema(name: String): JsonObject = buildJsonObject {
             put("type", "object"); put("additionalProperties", false)
             putJsonObject("properties") {
@@ -108,20 +115,25 @@ internal class ScreenTool(override val id: String, private val controller: Scree
                         putBoolField("includeScreenshot")
                         putBoolField("annotate")
                         putIntField("maxNodes", 1, SCREEN_NODE_LIMIT)
+                        putDisplayTarget()
                     }
                     "screen_ui_tree" -> {
                         putIntField("maxNodes", 1, SCREEN_NODE_LIMIT)
+                        putDisplayTarget()
                     }
-                    "screen_capture", "app_list" -> Unit
+                    "app_list" -> Unit
+                    "screen_capture" -> putDisplayTarget()
                     "screen_zoom" -> {
                         listOf("x1", "y1", "x2", "y2").forEach { putIntField(it, 0, 32767) }
                         putCoordinateSpace()
+                        putDisplayTarget()
                     }
                     "screen_wait" -> {
                         putIntField("durationMs", 100, 10_000)
                         putIntField("timeoutMs", 500, 15_000)
                         putJsonObject("waitForText") { put("type", "string"); put("minLength", 1); put("maxLength", 200) }
                         putJsonObject("waitForPackage") { put("type", "string"); put("minLength", 2); put("maxLength", 200) }
+                        putDisplayTarget()
                     }
                     "app_search" -> {
                         putJsonObject("query") { put("type", "string"); put("minLength", 1); put("maxLength", 120) }
@@ -131,25 +143,30 @@ internal class ScreenTool(override val id: String, private val controller: Scree
                     "screen_tap" -> {
                         putIntField("x", 0, 32767); putIntField("y", 0, 32767)
                         putCoordinateSpace()
+                        putDisplayTarget()
                     }
                     "screen_long_press" -> {
                         putIntField("x", 0, 32767); putIntField("y", 0, 32767)
                         putIntField("durationMs", 1, 10_000)
                         putCoordinateSpace()
+                        putDisplayTarget()
                     }
                     "screen_tap_element" -> {
                         putIntField("index", 0, SCREEN_NODE_LIMIT)
                         putJsonObject("observationId") { put("type", "string"); put("minLength", 1); put("maxLength", 64) }
+                        putDisplayTarget()
                     }
                     "screen_long_press_element" -> {
                         putIntField("index", 0, SCREEN_NODE_LIMIT)
                         putJsonObject("observationId") { put("type", "string"); put("minLength", 1); put("maxLength", 64) }
                         putIntField("durationMs", 1, 10_000)
+                        putDisplayTarget()
                     }
                     "screen_swipe" -> {
                         listOf("x1", "y1", "x2", "y2").forEach { putIntField(it, 0, 32767) }
                         putIntField("durationMs", 1, 10_000)
                         putCoordinateSpace()
+                        putDisplayTarget()
                     }
                     "screen_scroll" -> {
                         putJsonObject("direction") {
@@ -162,15 +179,18 @@ internal class ScreenTool(override val id: String, private val controller: Scree
                         }
                         putIntField("index", 0, SCREEN_NODE_LIMIT)
                         putJsonObject("observationId") { put("type", "string"); put("minLength", 1); put("maxLength", 64) }
+                        putDisplayTarget()
                     }
                     "screen_key" -> {
                         putJsonObject("key") {
                             put("type", "string"); put("maxLength", 16)
                             putJsonArray("enum") { listOf("back", "home", "recents", "enter").forEach { add(it) } }
                         }
+                        putDisplayTarget()
                     }
                     "app_launch" -> {
                         putJsonObject("packageName") { put("type", "string"); put("minLength", 3); put("maxLength", 255) }
+                        putDisplayTarget()
                     }
                     "screen_input_text" -> {
                         putJsonObject("text") { put("type", "string"); put("maxLength", 16_384) }
@@ -181,6 +201,7 @@ internal class ScreenTool(override val id: String, private val controller: Scree
                             putJsonArray("enum") { add("replace"); add("append") }
                         }
                         putBoolField("submit")
+                        putDisplayTarget()
                     }
                 }
             }

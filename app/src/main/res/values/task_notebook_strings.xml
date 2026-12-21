@@ -28,4 +28,5 @@
     <string name="task_notebook_done">Notebook saved</string>
     <string name="task_notebook_changed">Model reported an important change</string>
     <string name="task_notebook_unchanged">Model reported no important changes</string>
+    <string name="chat_builtin_scheduled_tasks">Manage scheduled tasks</string>
 </resources>

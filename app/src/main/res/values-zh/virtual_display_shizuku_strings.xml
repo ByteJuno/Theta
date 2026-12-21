@@ -22,4 +22,7 @@
     <string name="virtual_takeover">切回主屏接管</string>
     <string name="virtual_preview_stop">停止</string>
     <string name="virtual_takeover_failed">后台控屏已停止，请在主屏打开目标应用继续操作。</string>
+    <string name="virtual_main_switch_approval">允许本次任务从后台虚拟屏切换至主屏继续操作？</string>
+    <string name="virtual_preview_expand">预览</string>
+    <string name="virtual_preview_collapse">收起</string>
 </resources>

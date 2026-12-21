@@ -90,6 +90,18 @@ class ThetaAccessibilityService : AccessibilityService() {
         }
     }
 
+    internal fun currentForegroundPackage(): String? = runCatching {
+        val active = rootInActiveWindow ?: return@runCatching null
+        try {
+            val pkg = active.packageName?.toString()
+            val window = runCatching { active.window }.getOrNull()
+            val overlay = try { isOwnOverlayWindow(window, pkg) } finally { window?.recycle() }
+            if (overlay) null else pkg?.takeIf { it.isNotBlank() }
+        } finally {
+            active.recycle()
+        }
+    }.getOrNull()
+
     internal fun isOwnOverlayWindow(window: AccessibilityWindowInfo?, rootPackage: String?): Boolean {
         if (window == null) return false
         if (window.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) return true
