@@ -91,7 +91,8 @@ class OpenAiSettingsStore internal constructor(
     /** Both slots are captured under the same storage lock before a new run is acknowledged. */
     fun snapshotForNewRun(): OpenAiRunSnapshot = synchronized(lock) {
         val catalog = readConnections()
-        val ref = requireNotNull(catalog.bindings.activeChatModelRef)
+        val ref = catalog.bindings.activeChatModelRef
+            ?: throw ProviderSettingsException(ProviderSettingsException.Failure.NOT_CONFIGURED)
         val chat = catalog.snapshot(ref)
         return chat.withImageSnapshot(catalog.bindings.activeImageModelRef?.let { catalog.snapshot(it, image = true) })
             .withReasoningCapabilityRecorder { recordUnsupportedReasoning(catalog, ref) }
