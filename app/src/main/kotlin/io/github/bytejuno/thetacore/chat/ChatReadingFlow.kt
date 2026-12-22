@@ -367,7 +367,7 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
             state.reasoningAdjustment?.let { adjustment -> item(key = -15) { ChatReasoningNotice(adjustment) } }
             val visibleNotice = state.notice?.takeUnless { n ->
                 n == R.string.chat_complete ||
-                    (showUnifiedErrorCard && n in setOf(R.string.chat_model_failed, R.string.chat_paused))
+                    (showUnifiedErrorCard && n in setOf(R.string.chat_model_failed, R.string.chat_paused, R.string.chat_stopped))
             }
             if (visibleNotice != null || (!showUnifiedErrorCard && chatDiagnostic(state) != null)) item(key = -16) {
                 Column {

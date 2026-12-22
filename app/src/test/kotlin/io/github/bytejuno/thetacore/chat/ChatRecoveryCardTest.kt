@@ -15,6 +15,10 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.Density
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.run.*
+import io.github.bytejuno.thetacore.ui.theme.ThetaTheme
+import io.github.bytejuno.thetacore.ui.theme.UiStyle
+import io.github.bytejuno.thetacore.ui.theme.themePreferenceStore
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -54,7 +58,42 @@ class ChatRecoveryCardTest {
             }
             rule.onNodeWithText(activity.getString(R.string.chat_pause_step_limit)).assertIsDisplayed()
             rule.onNodeWithText(activity.getString(R.string.chat_summary_settings)).assertDoesNotExist()
+            rule.onNodeWithText(activity.getString(R.string.chat_err_copy)).assertDoesNotExist()
             rule.onNode(hasSetTextAction()).assertDoesNotExist()
+            rule.onNodeWithText(activity.getString(R.string.chat_retry)).assertIsDisplayed().performClick()
+            assertEquals(Triple(ChatRecoveryAction.CONTINUE, null, false), result)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test fun userStoppedRendersCompactStripWithoutErrorActionsOrWindowSettings() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            runBlocking { themePreferenceStore(activity).setUiStyle(UiStyle.HYPER) }
+            val identity = RunIdentity("chain", "session", "run")
+            val checkpoint = CheckpointInfo("cp-stop", "run", null, 55, 0, "Interrupted by user", false)
+            val token = ChatRecoveryToken(identity, 1, checkpoint, null, ChatTaskContext("chain", "goal", 0, null, null))
+            val state = ChatState(
+                loading = false,
+                sessionId = "session",
+                checkpoint = checkpoint,
+                recovery = token,
+                result = RunResult(RunState.PAUSED, "Interrupted by user", 55, 0),
+            )
+            var result: Triple<ChatRecoveryAction, Long?, Boolean>? = null
+            activity.setContent {
+                ThetaTheme {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        ChatRecoveryCard(state) { _, action, window, confirmed -> result = Triple(action, window, confirmed) }
+                    }
+                }
+            }
+            rule.onNodeWithText(activity.getString(R.string.chat_stopped)).assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.chat_summary_settings)).assertDoesNotExist()
+            rule.onNodeWithText(activity.getString(R.string.chat_err_copy)).assertDoesNotExist()
+            rule.onNodeWithText(activity.getString(R.string.checkpoint_details)).assertDoesNotExist()
             rule.onNodeWithText(activity.getString(R.string.chat_retry)).assertIsDisplayed().performClick()
             assertEquals(Triple(ChatRecoveryAction.CONTINUE, null, false), result)
         } finally {

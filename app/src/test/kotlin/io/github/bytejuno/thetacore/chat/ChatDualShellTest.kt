@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.agent.protocol.*
+import io.github.bytejuno.thetacore.agent.run.*
 import io.github.bytejuno.thetacore.chat.markdown.MarkdownText
 import io.github.bytejuno.thetacore.plugin.DataPersona
 import io.github.bytejuno.thetacore.provider.*
@@ -579,5 +580,24 @@ class ChatDualShellTest {
         assertEquals("back", toolTimelineArgPreview("host/screen_key", """{"key":"back"}"""))
         assertEquals("确认", toolTimelineArgPreview("host/screen_wait", """{"waitForText":"确认"}"""))
         assertEquals("payment", toolTimelineArgPreview("host/present_to_user", """{"reason":"payment"}"""))
+    }
+
+    @Test fun stoppedRunSuppressesDuplicateStoppedNoticeWhenRecoveryCardVisible() = withActivity(UiStyle.HYPER) { activity, view ->
+        val identity = RunIdentity("chain", "stopped-dup", "run")
+        val token = ChatRecoveryToken(identity, 1, null, null, ChatTaskContext("chain", "goal", 0, null, null))
+        val current = snapshot(ChatState(
+            loading = false,
+            sessionId = "stopped-dup",
+            messages = listOf(
+                message(Role.USER, textPart("Hello")),
+                message(Role.ASSISTANT, textPart("Working...")),
+            ),
+            result = RunResult(RunState.PAUSED, "Interrupted by user", 3, 0),
+            notice = R.string.chat_stopped,
+            recovery = token,
+        ))
+        view.setContent { ThetaTheme { DefaultChatSurface(current, actions()) } }
+        rule.waitForIdle()
+        rule.onAllNodesWithText(activity.getString(R.string.chat_stopped)).assertCountEquals(1)
     }
 }
