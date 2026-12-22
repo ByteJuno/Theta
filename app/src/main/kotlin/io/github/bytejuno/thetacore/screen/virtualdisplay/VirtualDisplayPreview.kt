@@ -31,9 +31,18 @@ internal class VirtualDisplayPreview(
             val id = next
             old?.join() // A noncancellable platform read must exit before another capture starts.
             while (isActive && token == revision) {
-                val frame = try { captureGate.withLock { currentCoroutineContext().ensureActive(); capture(id) } }
-                catch (cancelled: CancellationException) { throw cancelled }
-                catch (_: Exception) { if (token == revision) { show(null); failed() }; break }
+                val frame = try {
+                    captureGate.withLock { currentCoroutineContext().ensureActive(); capture(id) }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    if (error is VirtualDisplayFailure && error.code == "FRAME_UNAVAILABLE") {
+                        withTimeoutOrNull(600) { wake.receive() }
+                        continue
+                    }
+                    if (token == revision) { show(null); failed() }
+                    break
+                }
                 if (isActive && token == revision && frame != null) show(frame)
                 withTimeoutOrNull(334) { wake.receive() }
             }

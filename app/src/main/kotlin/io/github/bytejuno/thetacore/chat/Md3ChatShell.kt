@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.chat
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -62,11 +63,15 @@ private fun Md3ChatTopBar(snapshot: ChatUiSnapshot, actions: ChatUiActions, open
                 Icon(painterResource(R.drawable.ic_chat_menu), strings.get(R.string.chat_open_drawer), Modifier.size(20.dp))
             }
             if (otherRunning) {
-                Surface(
-                    shape = CircleShape,
-                    color = colors.primary,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp).size(8.dp),
-                ) {}
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 4.dp, end = 4.dp)
+                        .size(10.dp)
+                        .background(colors.surfaceContainerLow, CircleShape)
+                        .padding(1.5.dp)
+                        .background(colors.primary, CircleShape),
+                )
             }
         }
         Surface(onClick = openModel, enabled = !snapshot.models.loading && !snapshot.models.saving && !snapshot.persona.busy,

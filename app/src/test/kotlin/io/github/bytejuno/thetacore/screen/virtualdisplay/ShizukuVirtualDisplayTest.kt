@@ -96,6 +96,28 @@ class ShizukuVirtualDisplayTest {
         preview.update(1, false, true); preview.update(1, true, true); runCurrent()
         assertEquals(2, calls); preview.close()
     }
+    @Test fun frameUnavailableRetriesUntilFirstFrameArrives() = runTest {
+        var calls = 0; var failures = 0; var shown: CaptureFrame? = null
+        val preview = VirtualDisplayPreview(backgroundScope, {
+            calls++
+            if (calls <= 2) throw VirtualDisplayFailure("FRAME_UNAVAILABLE", connectionUsable = true)
+            CaptureFrame(byteArrayOf(1), 64, 64, false)
+        }, { shown = it }, { failures++ })
+        preview.update(1, true, true)
+        runCurrent()
+        assertEquals(1, calls)
+        assertEquals(0, failures)
+        advanceTimeBy(650)
+        runCurrent()
+        assertEquals(2, calls)
+        assertEquals(0, failures)
+        advanceTimeBy(650)
+        runCurrent()
+        assertTrue(calls >= 3)
+        assertEquals(0, failures)
+        assertNotNull(shown)
+        preview.close()
+    }
     @Test fun hiddenInFlightFrameCannotReappearOrOverlapNewCapture() = runTest {
         val release = CompletableDeferred<Unit>(); var calls = 0; var shown: CaptureFrame? = null
         val preview = VirtualDisplayPreview(backgroundScope, {

@@ -437,29 +437,35 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                 }
                 AnimatedVisibility(visible = showJumpBottom, enter = thetaFloatingEnter(tokens.uiStyle), exit = thetaFloatingExit(tokens.uiStyle)) {
                     val jumpDesc = strings.get(R.string.chat_nav_jump_bottom)
-                    ReadingNavigationPill(
-                        onClick = {
-                            if (state.showingOlder) returnToLatest() else scope.launch {
-                                listState.revealChatTail(animated = true)
-                                tail.following = true
-                            }
-                        },
-                        modifier = Modifier.height(34.dp).semantics { contentDescription = jumpDesc },
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box {
+                        ReadingNavigationPill(
+                            onClick = {
+                                if (state.showingOlder) returnToLatest() else scope.launch {
+                                    listState.revealChatTail(animated = true)
+                                    tail.following = true
+                                }
+                            },
+                            modifier = Modifier.height(34.dp).semantics { contentDescription = jumpDesc },
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
                                 if (state.showingOlder) Text(strings.get(R.string.chat_nav_latest), style = MaterialTheme.typography.labelSmall)
                                 Icon(painterResource(R.drawable.ic_chat_chevron_down), null, Modifier.size(16.dp))
                             }
-                            if (current.active || live.stream.isNotEmpty()) {
-                                Box(
-                                    Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(top = 5.dp, end = 5.dp)
-                                        .size(6.dp)
-                                        .background(colors.primary, CircleShape),
-                                )
-                            }
+                        }
+                        if (current.active || live.stream.isNotEmpty()) {
+                            Box(
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = 1.dp, y = (-1).dp)
+                                    .size(9.dp)
+                                    .background(tokens.canvas, CircleShape)
+                                    .padding(1.5.dp)
+                                    .background(colors.primary, CircleShape),
+                            )
                         }
                     }
                 }

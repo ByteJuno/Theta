@@ -230,7 +230,7 @@ internal fun ChatComposerContent(
     }
 
     Column(Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) {
-            io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayChatStatus(state.executionId)
+            io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayChatStatus(state.executionId, compact = compact)
             ThetaExpandable(state.queued != null, Modifier.weight(1f, fill = false)) {
                 Column(Modifier.heightIn(max = if (compact) 120.dp else 240.dp)
                     .verticalScroll(rememberScrollState())) { ChatQueueStatus(snapshot, actions) { manageQueue = true } }

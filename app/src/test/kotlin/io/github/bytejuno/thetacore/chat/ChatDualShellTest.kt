@@ -600,4 +600,25 @@ class ChatDualShellTest {
         rule.waitForIdle()
         rule.onAllNodesWithText(activity.getString(R.string.chat_stopped)).assertCountEquals(1)
     }
+
+    @Test fun jumpToBottomBadgeRendersWhileActiveAndScrolledUp() = withActivity(UiStyle.HYPER) { activity, view ->
+        val msgs = (1..20).flatMap { i ->
+            listOf(
+                message(Role.USER, textPart("Question $i")),
+                message(Role.ASSISTANT, textPart("Answer $i with some details to create scroll height.")),
+            )
+        }
+        val current = snapshot(ChatState(
+            loading = false,
+            sessionId = "jump-badge",
+            active = true,
+            showingOlder = true,
+            messages = msgs,
+        ))
+        view.setContent { ThetaTheme { DefaultChatSurface(current, actions()) } }
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription(activity.getString(R.string.chat_nav_jump_bottom))
+            .assertIsDisplayed()
+            .assertHasClickAction()
+    }
 }

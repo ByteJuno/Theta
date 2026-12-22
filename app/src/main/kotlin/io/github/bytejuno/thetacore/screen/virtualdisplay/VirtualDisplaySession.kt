@@ -52,6 +52,8 @@ internal class VirtualDisplaySession(
     private val touchSeq = java.util.concurrent.atomic.AtomicLong()
     private val mutableTouch = MutableStateFlow<VirtualTouchEvent?>(null)
     val touchEvent = mutableTouch.asStateFlow()
+    private val mutableFrame = MutableStateFlow<CaptureFrame?>(null)
+    val latestFrame = mutableFrame.asStateFlow()
     var onFrame: ((CaptureFrame) -> Unit)? = null
     val ready get() = transport.ready
 
@@ -142,9 +144,11 @@ internal class VirtualDisplaySession(
             if (state.value.generation != expectedGeneration || state.value.displayId == null ||
                 state.value.closing || current?.stopping?.get() != false) return null
             val reply = exchange(VirtualDisplayCommand("capture"))
-            return CaptureFrame(java.util.Base64.getDecoder().decode(reply.getValue("jpeg").jsonPrimitive.content),
+            val frame = CaptureFrame(java.util.Base64.getDecoder().decode(reply.getValue("jpeg").jsonPrimitive.content),
                 reply.getValue("width").jsonPrimitive.int, reply.getValue("height").jsonPrimitive.int,
                 reply.getValue("protectedDisplay").jsonPrimitive.boolean)
+            mutableFrame.value = frame
+            return frame
         } finally { gate.unlock() }
     }
     fun stopFromUser(expected: VirtualDisplayState): Boolean {
@@ -256,7 +260,10 @@ internal class VirtualDisplaySession(
         return locked == true
     }
     fun launched(packageName: String) { mutable.value = mutable.value.copy(activePackageName = packageName) }
-    fun publish(frame: CaptureFrame) { runCatching { onFrame?.invoke(frame) } }
+    fun publish(frame: CaptureFrame) {
+        mutableFrame.value = frame
+        runCatching { onFrame?.invoke(frame) }
+    }
     fun requestStop(runId: String? = null) {
         val expected = current ?: return
         if (runId != null && expected.owner != runId) return
@@ -282,6 +289,7 @@ internal class VirtualDisplaySession(
         }
         current = null
         mutableTouch.value = null
+        mutableFrame.value = null
         mutable.value = VirtualDisplayState()
     }
 }

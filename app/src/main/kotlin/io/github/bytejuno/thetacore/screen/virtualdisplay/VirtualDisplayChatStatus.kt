@@ -70,20 +70,21 @@ private fun resolveAppLabel(context: Context, packageName: String?): String? {
 }
 
 @Composable
-internal fun VirtualDisplayChatStatus(runId: String?) {
-    if (runId == null) return
+internal fun VirtualDisplayChatStatus(runId: String?, compact: Boolean = false) {
     val context = LocalContext.current
     val runtime = remember { VirtualDisplayRuntime.get(context) }
     val state by runtime.session.state.collectAsState()
+    val publishedFrame by runtime.session.latestFrame.collectAsState()
     val scope = rememberCoroutineScope()
     var failed by remember(state.generation) { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    var expanded by rememberSaveable(state.generation) { mutableStateOf(false) }
+    var expanded by rememberSaveable(state.generation) { mutableStateOf(true) }
     var frame by remember(state.generation) { mutableStateOf<CaptureFrame?>(null) }
     var bitmap by remember(state.generation) { mutableStateOf<ImageBitmap?>(null) }
     var previewError by remember(state.generation) { mutableStateOf(false) }
 
-    val active = state.displayId != null && state.executionId == runId && !state.closing
+    val active = state.displayId != null && !state.closing &&
+        (state.executionId == null || (runId != null && state.executionId == runId))
     val touchEvent by runtime.session.touchEvent.collectAsState()
     val touchPulse = remember { Animatable(0f) }
     LaunchedEffect(touchEvent?.sequence) {
@@ -91,6 +92,20 @@ internal fun VirtualDisplayChatStatus(runId: String?) {
             touchPulse.snapTo(1f)
             touchPulse.animateTo(0f, tween(durationMillis = 380, easing = FastOutSlowInEasing))
         }
+    }
+    LaunchedEffect(publishedFrame, active) {
+        if (!active) {
+            frame = null
+            bitmap = null
+            return@LaunchedEffect
+        }
+        val next = publishedFrame ?: return@LaunchedEffect
+        val decoded = withContext(Dispatchers.Default) {
+            decodePreviewBitmap(next)?.asImageBitmap()
+        }
+        frame = next
+        bitmap = decoded
+        previewError = false
     }
     val power = remember(context) { context.getSystemService(PowerManager::class.java) }
     val preview = remember(runtime, scope) {
@@ -100,9 +115,14 @@ internal fun VirtualDisplayChatStatus(runId: String?) {
                 withContext(NonCancellable + Dispatchers.IO) { runtime.session.preview(generation) }
             },
             show = { next ->
-                frame = next
-                bitmap = next?.let { decodePreviewBitmap(it)?.asImageBitmap() }
-                if (next != null) previewError = false
+                if (next != null) {
+                    frame = next
+                    bitmap = decodePreviewBitmap(next)?.asImageBitmap()
+                    previewError = false
+                } else if (!active) {
+                    frame = null
+                    bitmap = null
+                }
             },
             failed = { previewError = true },
         )
@@ -114,8 +134,11 @@ internal fun VirtualDisplayChatStatus(runId: String?) {
         preview.update(
             generation = state.generation.takeIf { active },
             expanded = expanded,
-            interactive = power?.isInteractive == true,
+            interactive = power?.isInteractive != false,
         )
+    }
+    LaunchedEffect(state.activePackageName, touchEvent?.sequence) {
+        if (active && expanded) preview.refreshNow()
     }
 
     val strings = uiStrings()
@@ -143,48 +166,57 @@ internal fun VirtualDisplayChatStatus(runId: String?) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                val thumbBorder = lerp(
-                    colors.outlineVariant.copy(alpha = 0.25f),
-                    colors.primary.copy(alpha = 0.85f),
-                    touchPulse.value,
-                )
-                Box(
-                    Modifier.size(width = 20.dp, height = 32.dp)
-                        .clip(RoundedCornerShape(5.dp))
-                        .background(colors.surfaceContainerHighest)
-                        .border(0.75.dp, thumbBorder, RoundedCornerShape(5.dp)),
-                    contentAlignment = Alignment.Center,
+                Row(
+                    Modifier.weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(role = Role.Button) { expanded = !expanded }
+                        .padding(end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    val thumb = bitmap
-                    if (thumb != null) {
-                        Image(
-                            bitmap = thumb,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        Box(
-                            Modifier.size(5.dp).clip(CircleShape).background(colors.primary.copy(alpha = 0.65f)),
-                        )
-                    }
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        strings.get(R.string.timeline_background),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    val thumbBorder = lerp(
+                        colors.outlineVariant.copy(alpha = 0.25f),
+                        colors.primary.copy(alpha = 0.85f),
+                        touchPulse.value,
                     )
-                    if (!appLabel.isNullOrBlank()) {
+                    Box(
+                        Modifier.size(width = 20.dp, height = 32.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(colors.surfaceContainerHighest)
+                            .border(0.75.dp, thumbBorder, RoundedCornerShape(5.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val thumb = bitmap
+                        if (thumb != null && frame?.isLikelyProtectedBlackFrame != true) {
+                            Image(
+                                bitmap = thumb,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            Box(
+                                Modifier.size(5.dp).clip(CircleShape).background(colors.primary.copy(alpha = 0.65f)),
+                            )
+                        }
+                    }
+                    Column(Modifier.weight(1f)) {
                         Text(
-                            appLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.onSurfaceVariant,
+                            strings.get(R.string.timeline_background),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        if (!appLabel.isNullOrBlank()) {
+                            Text(
+                                appLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
                 Text(
@@ -195,7 +227,7 @@ internal fun VirtualDisplayChatStatus(runId: String?) {
                         .clickable(role = Role.Button) { expanded = !expanded }
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                 )
-                val takeoverEnabled = !busy && !state.closing && state.activePackageName != null
+                val takeoverEnabled = !busy && !state.closing && state.activePackageName != null && state.executionId != null
                 Text(
                     strings.get(R.string.virtual_takeover),
                     style = MaterialTheme.typography.labelMedium,
@@ -225,7 +257,7 @@ internal fun VirtualDisplayChatStatus(runId: String?) {
                     if (liveBitmap != null && !secure) {
                         val stageShape = RoundedCornerShape(14.dp)
                         Box(
-                            Modifier.height(260.dp)
+                            Modifier.height(if (compact) 156.dp else 220.dp)
                                 .aspectRatio(aspectRatio, matchHeightConstraintsFirst = true)
                                 .clip(stageShape)
                                 .background(colors.surfaceContainerHighest)
@@ -338,7 +370,7 @@ internal fun VirtualDisplayChatStatus(runId: String?) {
                     } else {
                         Box(
                             Modifier.fillMaxWidth()
-                                .height(180.dp)
+                                .height(if (compact) 120.dp else 160.dp)
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(colors.surfaceContainerHighest),
                             contentAlignment = Alignment.Center,

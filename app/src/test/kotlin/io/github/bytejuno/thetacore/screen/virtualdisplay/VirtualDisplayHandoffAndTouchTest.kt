@@ -285,4 +285,17 @@ class VirtualDisplayHandoffAndTouchTest {
         assertNull(fallbackSession.state.value.displayId)
         assertTrue("run-c" in marked)
     }
+
+    @Test
+    fun sessionPublishesLatestFrameForPreviewAndClearsOnStop() = runTest {
+        val transport = RecordingTransport()
+        val session = VirtualDisplaySession(transport, scope = backgroundScope)
+        assertNull(session.latestFrame.value)
+        session.use("run-f") { session.launched("com.example.app") }
+        val frame = CaptureFrame(byteArrayOf(1, 2, 3), 1080, 2400, false)
+        session.publish(frame)
+        assertSame(frame, session.latestFrame.value)
+        session.stop()
+        assertNull(session.latestFrame.value)
+    }
 }

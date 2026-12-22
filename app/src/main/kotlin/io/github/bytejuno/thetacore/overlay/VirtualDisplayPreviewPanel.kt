@@ -177,6 +177,12 @@ internal class VirtualDisplayPreviewPanel(context: Context) : LinearLayout(conte
             addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF)
         }, Context.RECEIVER_NOT_EXPORTED)
         owner.launch { runtime.session.state.collect { state = it; refresh() } }
+        owner.launch {
+            runtime.session.latestFrame.collect { frame ->
+                val active = runId != null && state.displayId != null && state.executionId == runId && !state.closing
+                if (active && expanded && frame != null) showFrame(frame)
+            }
+        }
     }
     override fun onDetachedFromWindow() {
         context.unregisterReceiver(screen)

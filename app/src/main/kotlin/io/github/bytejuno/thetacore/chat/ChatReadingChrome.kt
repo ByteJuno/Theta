@@ -2,6 +2,7 @@ package io.github.bytejuno.thetacore.chat
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -20,6 +21,7 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.provider.LlmBrandBadge
 import io.github.bytejuno.thetacore.provider.resolveModelBrand
 import io.github.bytejuno.thetacore.provider.availableChatModel
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaBrandMark
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import io.github.bytejuno.thetacore.uiStrings
@@ -116,11 +118,15 @@ private fun MiuixChromeButton(icon: Int, label: String, enabled: Boolean, showBa
             }
         }
         if (showBadge) {
-            Surface(
-                shape = CircleShape,
-                color = colors.primary,
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp).size(8.dp),
-            ) {}
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 4.dp, end = 4.dp)
+                    .size(10.dp)
+                    .background(LocalThetaThemeTokens.current.canvas, CircleShape)
+                    .padding(1.5.dp)
+                    .background(colors.primary, CircleShape),
+            )
         }
     }
 }
