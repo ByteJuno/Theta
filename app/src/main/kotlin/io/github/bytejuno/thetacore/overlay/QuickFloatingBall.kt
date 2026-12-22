@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -22,6 +23,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewOutlineProvider
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.ImageButton
@@ -286,7 +288,7 @@ internal class QuickFloatingBall(
                         imageTintList = null
                         scaleType = ImageView.ScaleType.FIT_CENTER
                         val inset = application.dp((style.targetSize - style.diameter) / 2)
-                        val padding = inset + application.dp((style.diameter * .17f).roundToInt())
+                        val padding = inset + application.dp((style.diameter * .1875f).roundToInt())
                         setPadding(padding, padding, padding, padding)
                         val orb = rounded(24, if (dark) Color.argb(232, 28, 32, 41) else Color.argb(245, 255, 255, 255)).apply {
                             shape = GradientDrawable.OVAL
@@ -389,8 +391,17 @@ internal class QuickFloatingBall(
         background = separatedBackground(dark, Gravity.BOTTOM)
         setPadding(application.dp(8), 0, application.dp(8), application.dp(4))
         contentDescription = application.getString(R.string.quick_ball_collapse)
-        addView(ImageView(context).apply { setImageResource(R.drawable.ic_theta_mark) },
-            LinearLayout.LayoutParams(application.dp(20), application.dp(20)).apply { marginEnd = application.dp(8) })
+        addView(ImageView(context).apply {
+            setImageResource(R.drawable.ic_theta_mark)
+            imageTintList = null
+            clipToOutline = true
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    val size = minOf(view.width, view.height)
+                    outline.setRoundRect(0, 0, view.width, view.height, size * 0.25f)
+                }
+            }
+        }, LinearLayout.LayoutParams(application.dp(20), application.dp(20)).apply { marginEnd = application.dp(8) })
         addView(TextView(context).apply {
             setText(R.string.app_name)
             textSize = 13f

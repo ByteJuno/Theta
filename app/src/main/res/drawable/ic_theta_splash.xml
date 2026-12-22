@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Keep the squircle brand mark fully inside Android 12+'s 2/3 circular splash mask. -->
+<!-- Keep the rounded brand mark inside the system splash icon's safe area. -->
 <inset xmlns:android="http://schemas.android.com/apk/res/android"
     android:drawable="@drawable/ic_theta_mark"
-    android:inset="23%" />
+    android:inset="22%" />

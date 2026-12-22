@@ -1,100 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Theta「探头团子」：居中对称的软糯团子从底部探头，天线与暖琥珀信号灯居于安全区。 -->
-    <!-- Soft warm halo around the amber beacon -->
-    <path android:pathData="M54,20.0 A12.5,12.5 0 1,1 53.99,20.0 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:centerX="54"
-                android:centerY="32.5"
-                android:gradientRadius="12.5"
-                android:type="radial">
-                <item
-                    android:color="#6EFFD366"
-                    android:offset="0" />
-                <item
-                    android:color="#26FFC13B"
-                    android:offset="0.55" />
-                <item
-                    android:color="#00FFB520"
-                    android:offset="1" />
-            </gradient>
-        </aapt:attr>
-    </path>
-    <!-- Rounded antenna stem -->
+    <!-- Theta「探头团子」：白色团子从底部探头，竖眼为镂空；天线代表连接，琥珀色灯代表连接状态。 -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M54,46.0 L54,37.0"
-        android:strokeColor="#FFF4F8FF"
+        android:pathData="M57,41 L57,31"
+        android:strokeColor="#FFFFFFFF"
         android:strokeLineCap="round"
-        android:strokeWidth="4.4" />
-    <!-- Luminous amber beacon bulb -->
-    <path android:pathData="M54,26.9 A5.6,5.6 0 1,1 53.99,26.9 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:endX="58"
-                android:endY="37.9"
-                android:startX="50"
-                android:startY="27.1"
-                android:type="linear">
-                <item
-                    android:color="#FFFFE899"
-                    android:offset="0" />
-                <item
-                    android:color="#FFFFC53D"
-                    android:offset="0.55" />
-                <item
-                    android:color="#FFF3A21D"
-                    android:offset="1" />
-            </gradient>
-        </aapt:attr>
-    </path>
-    <!-- Subtle specular glint on bulb -->
+        android:strokeWidth="3.8" />
     <path
-        android:fillColor="#D9FFF9E6"
-        android:pathData="M52.3,29.1 A1.6,1.6 0 1,1 52.29,29.1 Z" />
-    <!-- Smooth plump peeking dumpling body filling bottom edge of adaptive masks -->
-    <path android:pathData="M11,108 L11,81 C11,53.0 29,44.0 54,44.0 C79,44.0 97,53.0 97,81 L97,108 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:endX="54"
-                android:endY="96"
-                android:startX="54"
-                android:startY="44.0"
-                android:type="linear">
-                <item
-                    android:color="#FFFFFFFF"
-                    android:offset="0" />
-                <item
-                    android:color="#FFF2F6FF"
-                    android:offset="0.62" />
-                <item
-                    android:color="#FFD1DFFC"
-                    android:offset="1" />
-            </gradient>
-        </aapt:attr>
-    </path>
-    <!-- Symmetric equal-height vertical capsule eyes in deep brand cobalt -->
-    <path android:pathData="M43.5,57.6 A4.1,4.1 0 0,1 47.6,61.7 L47.6,67.5 A4.1,4.1 0 0,1 39.4,67.5 L39.4,61.7 A4.1,4.1 0 0,1 43.5,57.6 Z M64.5,57.6 A4.1,4.1 0 0,1 68.6,61.7 L68.6,67.5 A4.1,4.1 0 0,1 60.4,67.5 L60.4,61.7 A4.1,4.1 0 0,1 64.5,57.6 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:endX="54"
-                android:endY="71.6"
-                android:startX="54"
-                android:startY="57.6"
-                android:type="linear">
-                <item
-                    android:color="#FF234EC2"
-                    android:offset="0" />
-                <item
-                    android:color="#FF15348C"
-                    android:offset="1" />
-            </gradient>
-        </aapt:attr>
-    </path>
+        android:fillColor="#FFFFC94D"
+        android:pathData="M52.5,27.4 A4.5,4.5 0 1,1 61.5,27.4 A4.5,4.5 0 1,1 52.5,27.4 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M12,78 A40,40 0 1,1 92,78 A40,40 0 1,1 12,78 Z M46.5,56.5 A3.5,3.5 0 0,1 53.5,56.5 L53.5,64.5 A3.5,3.5 0 0,1 46.5,64.5 Z M62.5,55.5 A3.5,3.5 0 0,1 69.5,55.5 L69.5,63.5 A3.5,3.5 0 0,1 62.5,63.5 Z" />
 </vector>

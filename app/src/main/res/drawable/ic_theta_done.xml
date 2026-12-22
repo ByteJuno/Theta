@@ -1,21 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp"
-    android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
-    <!-- Done state: cheerful slightly right antenna, smooth thick smiling arc eyes -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M12,9.8 L14.4,5.9"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeLineCap="round"
-        android:strokeWidth="2.0" />
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M14.9,2.8 A2.1,2.1 0 1,1 14.89,2.8 Z" />
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:fillType="evenOdd"
-        android:pathData="M2.2,17.8 C2.2,11.9 6.0,8.9 12,8.9 C18.0,8.9 21.8,11.9 21.8,17.8 C21.8,19.3 20.5,20.4 19.0,20.4 H5.0 C3.5,20.4 2.2,19.3 2.2,17.8 Z M5.85,15.55 C6.35,12.15 10.65,12.15 11.15,15.55 C11.28,16.3 10.18,16.65 9.65,15.85 C9.12,14.55 7.88,14.55 7.35,15.85 C6.82,16.65 5.72,16.3 5.85,15.55 Z M12.85,15.55 C13.35,12.15 17.65,12.15 18.15,15.55 C18.28,16.3 17.18,16.65 16.65,15.85 C16.12,14.55 14.88,14.55 14.35,15.85 C13.82,16.65 12.72,16.3 12.85,15.55 Z" />
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeWidth="1.8" android:strokeColor="#FFFFFFFF"
+        android:pathData="M12,9 L15,3.5" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M13,3.5 a2,2 0,1 1,4 0 a2,2 0,1 1,-4 0 Z" />
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+        android:pathData="M1,18 C1,11 5.6,7 12,7 S23,11 23,18 Q23,21 20,21 H4 Q1,21 1,18 Z M6.5,16 Q9,9.5 11.5,16 L10.1,17 Q9,14 7.9,17 Z M12.5,16 Q15,9.5 17.5,16 L16.1,17 Q15,14 13.9,17 Z" />
 </vector>

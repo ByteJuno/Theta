@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.SessionGroupFilter
+import io.github.bytejuno.thetacore.ui.theme.ThetaBrandMark
 import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.sdk.ExternalSessionItem
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
@@ -145,7 +146,7 @@ internal fun ColumnScope.ChatSessionDrawer(
     } else Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(28.dp), tint = Color.Unspecified)
+            ThetaBrandMark(Modifier.size(28.dp))
             Text(strings.get(R.string.app_name), style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             val newSource = remember { MutableInteractionSource() }

@@ -79,7 +79,7 @@ internal fun BallOptionsSheet(initial: BallOptions, items: List<QuickWorkflowPre
                     contentAlignment = Alignment.Center) {
                     Box(Modifier.size(draft.diameter.dp).alpha(draft.alpha).background(colors.surface, CircleShape),
                         contentAlignment = Alignment.Center) {
-                        Image(painterResource(R.drawable.ic_theta_mark), null, Modifier.fillMaxSize(.66f))
+                        ThetaBrandMark(Modifier.fillMaxSize(.625f))
                     }
                 }
                 Text(strings.get(R.string.ball_diameter), style = MaterialTheme.typography.titleMedium)

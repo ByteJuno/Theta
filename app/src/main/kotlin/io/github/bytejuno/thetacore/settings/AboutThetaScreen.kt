@@ -2,7 +2,6 @@ package io.github.bytejuno.thetacore.settings
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -10,11 +9,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.BuildConfig
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.UiStrings
+import io.github.bytejuno.thetacore.ui.theme.ThetaBrandMark
 import io.github.bytejuno.thetacore.uiStrings
 
 private fun revision(strings: UiStrings) = BuildConfig.THETA_REVISION.take(8)
@@ -39,7 +38,7 @@ internal fun AboutThetaScreen(back: () -> Unit) {
     SettingsPage(title, back) {
         Column(Modifier.fillMaxWidth().padding(vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Image(painterResource(R.drawable.ic_theta_mark), null, Modifier.size(80.dp))
+            ThetaBrandMark(Modifier.size(72.dp))
             Text(strings.get(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
             Text(BuildConfig.VERSION_NAME, style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
