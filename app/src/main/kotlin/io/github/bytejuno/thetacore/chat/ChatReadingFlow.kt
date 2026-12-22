@@ -242,7 +242,7 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                 bottom = bottomChrome + navigationClearance,
                 start = chromePadding.calculateStartPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
                 end = chromePadding.calculateEndPadding(androidx.compose.ui.platform.LocalLayoutDirection.current)),
-            verticalArrangement = Arrangement.spacedBy(tokens.messageGap),
+            verticalArrangement = Arrangement.spacedBy(if (tokens.messageStyle == MessageStyle.COMPACT) 4.dp else 6.dp),
         ) {
             if (state.personaUnavailable) item(key = -1) { TimelineNotice(strings.get(R.string.chat_persona_unavailable)) }
             if (state.personaRecovered) item(key = -2) { TimelineNotice(strings.get(R.string.chat_persona_recovered)) }
@@ -293,9 +293,16 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                 val highlightBg by animateColorAsState(
                     targetValue = if (isHighlighted) colors.primary.copy(alpha = 0.12f) else Color.Transparent,
                 )
+                val topSpacing = when {
+                    position == 0 -> 0.dp
+                    entry.role == Role.USER -> if (tokens.messageStyle == MessageStyle.COMPACT) 8.dp else 14.dp
+                    previousRole == Role.USER -> if (tokens.messageStyle == MessageStyle.COMPACT) 2.dp else 6.dp
+                    else -> 0.dp
+                }
                 Box(
                     Modifier
                         .fillMaxWidth()
+                        .padding(top = topSpacing)
                         .background(highlightBg, RoundedCornerShape(16.dp)),
                 ) {
                     when (entry) {
@@ -323,12 +330,6 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
             }
             if (state.recoveries.isNotEmpty()) item(key = -10) { io.github.bytejuno.thetacore.entry.QuickCaptureRecoveryCards(snapshot, actions) }
 
-            val lastInput = state.lastInputTokens
-            val window = state.contextWindowTokens
-            if (!state.active && !state.showingOlder && lastInput != null && window != null && window > 0) item(key = -22) {
-                TimelineNotice(strings.get(R.string.chat_context_measured, lastInput, window,
-                    (lastInput.toDouble() * 100 / window).toInt()))
-            }
             if (!state.active && (state.journal.isNotEmpty() || state.olderJournal != null)) item(key = -11) {
                 ChatReplyArchiveCard(state, actions)
             }
@@ -365,7 +366,8 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
             if (!state.active && state.scheduledRecoveries.isNotEmpty()) item(key = -14) { ScheduledRecoveryCards(state, actions.resolve) }
             state.reasoningAdjustment?.let { adjustment -> item(key = -15) { ChatReasoningNotice(adjustment) } }
             val visibleNotice = state.notice?.takeUnless { n ->
-                showUnifiedErrorCard && n in setOf(R.string.chat_model_failed, R.string.chat_paused)
+                n == R.string.chat_complete ||
+                    (showUnifiedErrorCard && n in setOf(R.string.chat_model_failed, R.string.chat_paused))
             }
             if (visibleNotice != null || (!showUnifiedErrorCard && chatDiagnostic(state) != null)) item(key = -16) {
                 Column {
@@ -553,29 +555,31 @@ private fun ChatReplyArchiveCard(state: ChatState, actions: ChatUiActions) {
     val tokens = LocalThetaThemeTokens.current
     var expanded by rememberSaveable(state.sessionId) { mutableStateOf(false) }
     val content: @Composable () -> Unit = {
-        Column(Modifier.animateContentSize(thetaContentSizeSpec(tokens.uiStyle)).heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            Modifier.animateContentSize(thetaContentSizeSpec(tokens.uiStyle))
+                .heightIn(min = if (expanded) 40.dp else 34.dp)
+                .padding(horizontal = if (expanded) 12.dp else 2.dp, vertical = if (expanded) 10.dp else 4.dp),
+            verticalArrangement = Arrangement.spacedBy(if (expanded) 8.dp else 4.dp),
+        ) {
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
                     strings.get(R.string.chat_reply_archive),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant.copy(alpha = 0.78f),
                     modifier = Modifier.weight(1f),
                 )
                 if (state.journal.isNotEmpty()) {
-                    Surface(shape = CircleShape, color = colors.surfaceContainerHigh) {
-                        Text(
-                            state.journal.size.toString(),
-                            Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.onSurfaceVariant,
-                        )
-                    }
+                    Text(
+                        state.journal.size.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant.copy(alpha = 0.68f),
+                    )
                 }
-                ThetaExpandChevron(expanded, Modifier.size(16.dp))
+                ThetaExpandChevron(expanded, Modifier.size(13.dp))
             }
             ThetaExpandable(expanded, spacing = 8.dp) {
                 Text(

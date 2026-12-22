@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.SessionGroup
 import io.github.bytejuno.thetacore.provider.ChatModelAccess
@@ -186,7 +187,7 @@ internal fun ChatMessage(
             if (editing) ChatResendEditor(message, snapshot, actions) { editing = false }
         }
     } else ChatAssistantBody {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (showAssistantLabel && message.role == Role.ASSISTANT) ChatAssistantLabel(
                 state.replyModel(messageIndex),
             )
@@ -206,56 +207,57 @@ internal fun ChatMessage(
 internal fun ChatReasoning(summary: String) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
-    val isDark = colors.surface.luminance() < 0.5f
     val tokens = LocalThetaThemeTokens.current
+    val onExpandItem = LocalOnChatItemExpand.current
     var expanded by rememberSaveable { mutableStateOf(false) }
-    val inner: @Composable () -> Unit = {
-        Column(
-            Modifier.animateContentSize(thetaContentSizeSpec(tokens.uiStyle)).heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+    val source = remember { MutableInteractionSource() }
+    Column(Modifier.fillMaxWidth().animateContentSize(thetaContentSizeSpec(tokens.uiStyle))) {
+        Row(
+            Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .hyperPressScale(true, source)
+                .clickable(
+                    role = SemanticsRole.Button,
+                    interactionSource = source,
+                    indication = if (tokens.hyper) null else ripple(),
+                ) {
+                    if (!expanded) onExpandItem()
+                    expanded = !expanded
+                }
+                .heightIn(min = 34.dp)
+                .padding(vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_chat_thinking),
-                    contentDescription = null,
-                    modifier = Modifier.size(15.dp),
-                    tint = colors.onSurfaceVariant,
+            Icon(
+                painter = painterResource(R.drawable.ic_chat_thinking),
+                contentDescription = null,
+                modifier = Modifier.size(14.dp),
+                tint = colors.onSurfaceVariant,
+            )
+            Text(
+                strings.get(if (expanded) R.string.chat_hide_reasoning else R.string.chat_show_reasoning),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
+                color = colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            ThetaExpandChevron(expanded, Modifier.size(13.dp))
+        }
+        ThetaExpandable(expanded) {
+            Row(
+                Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(start = 6.dp, top = 4.dp, bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    Modifier.width(2.dp).fillMaxHeight()
+                        .background(colors.outlineVariant.copy(alpha = 0.55f), RoundedCornerShape(1.dp)),
                 )
-                Text(
-                    strings.get(if (expanded) R.string.chat_hide_reasoning else R.string.chat_show_reasoning),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = tokens.onCapsule,
-                )
-                ThetaExpandChevron(expanded, Modifier.size(14.dp))
-            }
-            ThetaExpandable(expanded) {
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.width(2.5.dp).fillMaxHeight().background(colors.primary.copy(alpha = 0.45f), RoundedCornerShape(2.dp)))
-                    SelectionContainer {
-                        Text(summary, style = MaterialTheme.typography.bodySmall, color = tokens.onCapsule)
-                    }
+                SelectionContainer {
+                    Text(summary, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
             }
         }
-    }
-    if (tokens.hyper) {
-        val source = remember { MutableInteractionSource() }
-        WithSafeSquircle {
-            Box(
-                Modifier.hyperPressScale(true, source)
-                    .squircleSurface(color = tokens.capsuleContainer, cornerRadius = tokens.cardCorner)
-                    .clickable(role = SemanticsRole.Button, interactionSource = source, indication = null, onClick = { expanded = !expanded }),
-            ) {
-                CompositionLocalProvider(LocalContentColor provides tokens.onCapsule) { inner() }
-            }
-        }
-    } else {
-        Surface(
-            onClick = { expanded = !expanded },
-            shape = tokens.capsule,
-            color = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest,
-            border = BorderStroke(0.7.dp, colors.outlineVariant.copy(alpha = if (isDark) 0.36f else 0.5f)),
-        ) { inner() }
     }
 }
 

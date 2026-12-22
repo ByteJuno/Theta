@@ -74,10 +74,11 @@ internal fun MarkdownText(text: String, onParsed: ((MarkdownDocument) -> Unit)? 
     }
     val strings = uiStrings()
     SelectionContainer {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxWidth()) {
             if (parsed?.plainFallback == true && document == parsed) {
                 Text(strings.get(R.string.markdown_large_message), style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 8.dp))
             }
             MessageTextSize { MarkdownBlocks(document.blocks) }
         }
@@ -87,31 +88,43 @@ internal fun MarkdownText(text: String, onParsed: ((MarkdownDocument) -> Unit)? 
 @Composable
 private fun MarkdownBlocks(blocks: List<MarkdownBlock>, depth: Int = 0) {
     val colors = MaterialTheme.colorScheme
-    blocks.forEachIndexed { index, block -> when (block) {
-        is MarkdownBlock.Paragraph -> MarkdownParagraph(block, isFirst = index == 0 && depth == 0)
-        is MarkdownBlock.Code -> io.github.bytejuno.thetacore.chat.ChatCodeBlockCard(block)
-        is MarkdownBlock.Math -> LatexRenderer(block.source, display = true)
-        is MarkdownBlock.Table -> MarkdownTable(block)
-        is MarkdownBlock.Quote -> MarkdownCard {
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                Box(Modifier.width(3.dp).fillMaxHeight().background(colors.primary.copy(alpha = 0.65f)))
-                Column(Modifier.weight(1f).padding(horizontal = if (depth < 4) 12.dp else 4.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)) { MarkdownBlocks(block.blocks, depth + 1) }
-            }
+    blocks.forEachIndexed { index, block ->
+        val prev = blocks.getOrNull(index - 1)
+        val topSpacing = when {
+            index == 0 -> 0.dp
+            depth > 0 -> 6.dp
+            block is MarkdownBlock.ListEntry && prev is MarkdownBlock.ListEntry -> 4.dp
+            block is MarkdownBlock.Paragraph && block.heading > 0 -> if (block.heading <= 2) 14.dp else 10.dp
+            else -> 10.dp
         }
-        is MarkdownBlock.ListEntry -> Row(
-            Modifier.fillMaxWidth().padding(start = if (depth == 0) 2.dp else 0.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (depth < 4) Text(block.marker, Modifier.widthIn(min = 20.dp),
-                style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 25.sp), color = colors.onSurfaceVariant)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (depth >= 4) Text(block.marker, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-                MarkdownBlocks(block.blocks, depth + 1)
+        if (topSpacing > 0.dp) Spacer(Modifier.height(topSpacing))
+        when (block) {
+            is MarkdownBlock.Paragraph -> MarkdownParagraph(block)
+            is MarkdownBlock.Code -> io.github.bytejuno.thetacore.chat.ChatCodeBlockCard(block)
+            is MarkdownBlock.Math -> LatexRenderer(block.source, display = true)
+            is MarkdownBlock.Table -> MarkdownTable(block)
+            is MarkdownBlock.Quote -> MarkdownCard {
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                    Box(Modifier.width(3.dp).fillMaxHeight().background(colors.primary.copy(alpha = 0.65f)))
+                    Column(Modifier.weight(1f).padding(horizontal = if (depth < 4) 12.dp else 4.dp, vertical = 10.dp)) {
+                        MarkdownBlocks(block.blocks, depth + 1)
+                    }
+                }
             }
+            is MarkdownBlock.ListEntry -> Row(
+                Modifier.fillMaxWidth().padding(start = if (depth == 0) 2.dp else 0.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (depth < 4) Text(block.marker, Modifier.widthIn(min = 20.dp),
+                    style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 25.sp), color = colors.onSurfaceVariant)
+                Column(Modifier.weight(1f)) {
+                    if (depth >= 4) Text(block.marker, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                    MarkdownBlocks(block.blocks, depth + 1)
+                }
+            }
+            MarkdownBlock.Rule -> HorizontalDivider(Modifier.padding(vertical = 8.dp), color = colors.outlineVariant.copy(alpha = 0.7f))
         }
-        MarkdownBlock.Rule -> HorizontalDivider(Modifier.padding(vertical = 8.dp), color = colors.outlineVariant.copy(alpha = 0.7f))
-    } }
+    }
 }
 
 @Composable
@@ -147,22 +160,15 @@ private fun rememberMarkdownAnnotatedString(runs: List<MarkdownRun>): AnnotatedS
 }
 
 @Composable
-private fun MarkdownParagraph(block: MarkdownBlock.Paragraph, isFirst: Boolean = false) {
+private fun MarkdownParagraph(block: MarkdownBlock.Paragraph) {
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
-    val topSpacing = when {
-        isFirst || block.heading == 0 -> 0.dp
-        block.heading <= 2 -> 8.dp
-        else -> 4.dp
-    }
     val textColor = when {
         block.heading > 0 -> colors.onSurface
         isDark -> colors.onSurface.copy(alpha = 0.91f)
         else -> colors.onSurface
     }
-    val modifier = Modifier
-        .padding(top = topSpacing)
-        .let { if (block.heading > 0) it.semantics { heading() } else it }
+    val modifier = if (block.heading > 0) Modifier.semantics { heading() } else Modifier
     val style = when (block.heading) {
         1 -> MaterialTheme.typography.headlineSmall
         2 -> MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold)

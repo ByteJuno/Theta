@@ -135,11 +135,11 @@ internal fun ChatAssistantLabel(modelLabel: String? = null) {
     val label = if (modelLabel.isNullOrBlank()) appName
         else strings.get(R.string.chat_shell_assistant_model, appName, modelLabel)
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (storyName == null) ThetaBrandMark(Modifier.size(24.dp))
-        else StoryAvatar(storyName, LocalStoryPortrait.current, Modifier.size(24.dp), small = true)
-        Text(label, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant,
+    Row(Modifier.padding(bottom = 2.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (storyName == null) ThetaBrandMark(Modifier.size(18.dp))
+        else StoryAvatar(storyName, LocalStoryPortrait.current, Modifier.size(18.dp), small = true)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant.copy(alpha = 0.78f),
             maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

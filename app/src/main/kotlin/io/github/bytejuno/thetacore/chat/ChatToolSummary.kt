@@ -72,6 +72,12 @@ internal fun toolTimelineArgPreview(toolKey: String?, argsJson: String): String?
     }
     val keys = when (toolKey) {
         "host/terminal_exec", "host/root_shell" -> listOf("command", "cmd")
+        "host/app_launch" -> listOf("packageName")
+        "host/app_search" -> listOf("query")
+        "host/screen_input_text" -> listOf("text")
+        "host/screen_scroll" -> listOf("direction")
+        "host/screen_key" -> listOf("key")
+        "host/screen_wait" -> listOf("waitForText", "waitForPackage")
         in FILE_TOOL_KEYS -> listOf("path", "file_path", "dir_path", "pattern", "name")
         in WEB_MEMORY_TOOL_KEYS -> listOf("query", "url", "q", "content")
         else -> listOf("command", "path", "query", "url")

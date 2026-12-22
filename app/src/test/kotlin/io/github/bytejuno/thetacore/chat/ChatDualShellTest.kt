@@ -101,11 +101,11 @@ class ChatDualShellTest {
             loading = false,
             sessionId = "clearance-$dark",
             messages = messages,
-            notice = R.string.chat_complete,
+            notice = R.string.chat_stopped,
         ))
         view.setContent { ThetaTheme { DefaultChatSurface(current, actions()) } }
 
-        val notice = activity.getString(R.string.chat_complete)
+        val notice = activity.getString(R.string.chat_stopped)
         val outline = activity.getString(R.string.chat_nav_outline_count, 2)
         rule.waitUntil(5000) {
             rule.onAllNodesWithText(notice).fetchSemanticsNodes().isNotEmpty() &&
@@ -530,5 +530,54 @@ class ChatDualShellTest {
         rule.onNodeWithText("Short note").assertIsDisplayed()
         rule.onNodeWithText(activity.getString(R.string.chat_hide_reasoning)).performClick()
         rule.onNodeWithText("Short note").assertDoesNotExist()
+    }
+
+    @Test fun mixedNarrationAndToolCallFoldsIntoSingleWorkGroup() {
+        val first = callBinding("one", "r1", "res1", 0, "w1")
+        val second = callBinding("one", "r2", "res2", 0, "w2")
+        val messages = listOf(
+            message(Role.ASSISTANT, reasoningPart("plan", null), textPart("Checking app"), toolCallPart(first, "app_launch", "{}")),
+            message(Role.ASSISTANT, toolCallPart(second, "screen_observe", "{}")),
+            message(Role.ASSISTANT, textPart("Done!")),
+        )
+        val state = ChatState(
+            messages = messages,
+            records = mapOf(first.callId to record(first), second.callId to record(second)),
+        )
+        val entries = buildTimelineEntries(messages.indices.toList(), state, compactThinking = true)
+        assertEquals(2, entries.size)
+        assertEquals(listOf(0, 1), (entries[0] as ReadingTimelineEntry.WorkGroup).messageIndices)
+        assertEquals(2, (entries[1] as ReadingTimelineEntry.Single).messageIndex)
+    }
+
+    @Test fun completedRunSuppressesCompleteAndContextPillsInTimeline() = withActivity(UiStyle.HYPER) { activity, view ->
+        var current by mutableStateOf(snapshot(ChatState(
+            loading = false,
+            sessionId = "clean-pills",
+            messages = listOf(
+                message(Role.USER, textPart("Hello")),
+                message(Role.ASSISTANT, textPart("Hi there!")),
+            ),
+            lastInputTokens = 1200L,
+            contextWindowTokens = 128000L,
+            notice = R.string.chat_complete,
+        )))
+        view.setContent { ThetaTheme { DefaultChatSurface(current, actions()) } }
+        rule.waitForIdle()
+        rule.onNodeWithText("Hi there!").assertIsDisplayed()
+        rule.onNodeWithText(activity.getString(R.string.chat_complete)).assertDoesNotExist()
+        rule.onNodeWithText(activity.getString(R.string.chat_context_measured, 1200L, 128000L, 0)).assertDoesNotExist()
+        rule.runOnIdle { current = current.copy(chat = current.chat.copy(notice = R.string.chat_stopped)) }
+        rule.onNodeWithText(activity.getString(R.string.chat_stopped)).assertIsDisplayed()
+    }
+
+    @Test fun toolTimelineArgPreviewExtractsScreenAndAppParameters() {
+        assertEquals("com.lphtsccft.zhangle", toolTimelineArgPreview("host/app_launch", """{"packageName":"com.lphtsccft.zhangle"}"""))
+        assertEquals("涨乐财富通", toolTimelineArgPreview("host/app_search", """{"query":"涨乐财富通"}"""))
+        assertEquals("hello", toolTimelineArgPreview("host/screen_input_text", """{"text":"hello"}"""))
+        assertEquals("down", toolTimelineArgPreview("host/screen_scroll", """{"direction":"down"}"""))
+        assertEquals("back", toolTimelineArgPreview("host/screen_key", """{"key":"back"}"""))
+        assertEquals("确认", toolTimelineArgPreview("host/screen_wait", """{"waitForText":"确认"}"""))
+        assertEquals("payment", toolTimelineArgPreview("host/present_to_user", """{"reason":"payment"}"""))
     }
 }

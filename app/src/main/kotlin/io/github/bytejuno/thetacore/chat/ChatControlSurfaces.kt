@@ -243,39 +243,52 @@ internal fun ChatMessageActions(
     val copySource = remember { MutableInteractionSource() }
     val regenSource = remember { MutableInteractionSource() }
     val moreSource = remember { MutableInteractionSource() }
-    val subtleIconTint = colors.onSurfaceVariant.copy(alpha = 0.72f)
+    val isAssistant = message.role == Role.ASSISTANT
+    val subtleIconTint = colors.onSurfaceVariant.copy(alpha = if (isAssistant) 0.62f else 0.42f)
     fun copyText() {
         scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(String(), text))); copied = true }
     }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        if (message.role == Role.ASSISTANT && text.isNotEmpty()) IconButton(
+    Row(
+        modifier = if (isAssistant) Modifier.offset(x = (-10).dp) else Modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(0.dp),
+    ) {
+        if (isAssistant && text.isNotEmpty()) IconButton(
             onClick = ::copyText,
             interactionSource = copySource,
-            modifier = Modifier.size(48.dp).hyperPressScale(true, copySource),
+            modifier = Modifier.size(width = 36.dp, height = 40.dp).hyperPressScale(true, copySource),
         ) {
             Icon(painterResource(if (copied) R.drawable.ic_chat_copied else R.drawable.ic_chat_copy),
-                copyLabel, Modifier.size(18.dp), tint = if (copied) colors.primary else subtleIconTint)
+                copyLabel, Modifier.size(16.dp), tint = if (copied) colors.primary else subtleIconTint)
         }
-        if (message.role == Role.ASSISTANT) io.github.bytejuno.thetacore.voice.ReadAloudAction(message)
-        if (message.role == Role.ASSISTANT && enabled && point != null) {
+        if (isAssistant) io.github.bytejuno.thetacore.voice.ReadAloudAction(message)
+        if (isAssistant && enabled && point != null) {
             IconButton(
                 onClick = { actions.fork(point, null) },
                 interactionSource = regenSource,
-                modifier = Modifier.size(48.dp).hyperPressScale(true, regenSource),
+                modifier = Modifier.size(width = 36.dp, height = 40.dp).hyperPressScale(true, regenSource),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_chat_refresh),
                     contentDescription = strings.get(R.string.chat_controls_regenerate),
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(16.dp),
                     tint = subtleIconTint,
                 )
             }
         }
         Box {
-            IconButton(onClick = { menu = true }, interactionSource = moreSource,
-                modifier = Modifier.size(48.dp).hyperPressScale(true, moreSource)) {
-                Icon(painterResource(R.drawable.ic_session_more), strings.get(R.string.chat_message_actions),
-                    Modifier.size(18.dp), tint = subtleIconTint)
+            IconButton(
+                onClick = { menu = true },
+                interactionSource = moreSource,
+                modifier = Modifier.size(width = if (isAssistant) 36.dp else 32.dp, height = 40.dp)
+                    .hyperPressScale(true, moreSource),
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_session_more),
+                    strings.get(R.string.chat_message_actions),
+                    Modifier.size(if (isAssistant) 16.dp else 15.dp),
+                    tint = subtleIconTint,
+                )
             }
             ThetaDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 if (message.role == Role.USER) DropdownMenuItem(

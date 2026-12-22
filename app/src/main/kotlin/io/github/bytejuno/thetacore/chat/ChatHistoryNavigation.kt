@@ -133,12 +133,14 @@ internal fun buildTimelineEntries(
 private fun compactWorkMessage(message: Message, state: ChatState): Boolean {
     if (message.role != Role.ASSISTANT) return false
     val parts = message.parts.filter(ContentPart::isTimelineContent)
-    if (parts.isEmpty() || parts.any { it !is ContentPart.ToolCall && it !is ContentPart.Reasoning }) return false
-    // Media results must keep the standalone image viewer. All other tool cards, including
-    // approvals, retain their controls in the timeline. Blocking cards force the group open.
-    return parts.filterIsInstance<ContentPart.ToolCall>().none { call ->
-        state.records[call.binding.callId]?.input?.definition?.toolKey == IMAGE_TOOL_KEY
+    if (parts.isEmpty() || parts.any { it is ContentPart.Media }) return false
+    val calls = parts.filterIsInstance<ContentPart.ToolCall>()
+    // Media results must keep the standalone image viewer. All other tool calls (including
+    // mixed narration + tool call turns) fold cleanly into the unified work timeline.
+    if (calls.any { call -> state.records[call.binding.callId]?.input?.definition?.toolKey == IMAGE_TOOL_KEY }) {
+        return false
     }
+    return calls.isNotEmpty() || parts.all { it is ContentPart.Reasoning }
 }
 
 private fun buildCompactTimeline(indices: List<Int>, state: ChatState, qaOnly: Boolean): List<ReadingTimelineEntry> {

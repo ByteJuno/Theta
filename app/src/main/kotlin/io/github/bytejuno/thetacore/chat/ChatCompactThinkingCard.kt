@@ -286,7 +286,15 @@ internal fun ChatStepTimeline(
                 Spacer(Modifier.width(TimelineGutterGap))
                 Box(Modifier.weight(1f)) {
                     when (part) {
-                        is ContentPart.Text -> MarkdownText(part.text)
+                        is ContentPart.Text -> Box(Modifier.padding(vertical = 4.dp)) {
+                            CompositionLocalProvider(LocalContentColor provides colors.onSurfaceVariant) {
+                                Text(
+                                    part.text.trim(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant,
+                                )
+                            }
+                        }
                         is ContentPart.Reasoning -> if (inlineSummary) InlineThought(part.summary.orEmpty())
                             else ChatReasoning(part.summary.orEmpty())
                         is ContentPart.ToolCall -> key(part.binding.callId) {
