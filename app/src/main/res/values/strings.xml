@@ -635,4 +635,9 @@
     <string name="batch_d_install_integrity">Integrity and trust</string>
     <string name="plugin_show_tools">Show tools (%1$d)</string>
     <string name="plugin_hide_tools">Hide tools (%1$d)</string>
+    <string name="model_context_auto_chip">Auto: %1$s</string>
+    <string name="model_context_window_auto_hint">Tokens, from 1,024 to 10,000,000. Leave blank to auto-detect (%1$s).</string>
+    <string name="model_directory_added_context">Added · %1$s context</string>
+    <string name="chat_err_apply_window">Save %1$s limit</string>
+    <string name="chat_err_window_applied">Saved %1$s limit</string>
 </resources>

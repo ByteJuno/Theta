@@ -138,7 +138,9 @@ private fun ConfiguredModelRow(model: EnabledModel, catalog: ProviderCatalog, pr
                 Text(model.label, style = MaterialTheme.typography.titleSmall)
                 if (model.alias != null) Text(model.modelId, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    model.contextWindow?.let { SettingsStatusBadge(formatContextWindowShort(it), positive = true) }
+                    (model.contextWindow ?: inferKnownContextWindow(model.modelId))?.let {
+                        SettingsStatusBadge(formatContextWindowShort(it), positive = true)
+                    }
                     model.parameters.reasoningLevel?.let { SettingsStatusBadge(strings.get(R.string.model_reasoning_badge, it), positive = true) }
                     if (model.chat) SettingsStatusBadge(strings.get(R.string.providers_badge_chat), positive = true)
                     if (model.image) SettingsStatusBadge(strings.get(R.string.providers_badge_image), positive = true)

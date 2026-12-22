@@ -23,7 +23,8 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 @Composable
 internal fun ModelEditSheet(original: EnabledModel, protocol: String, providerName: String, endpoint: String,
     defaults: OpenAiChatConfig.Compat, enabled: Boolean, canProbe: Boolean,
-    probe: suspend (EnabledModel) -> ModelProbeResult, close: () -> Unit, save: (EnabledModel) -> Unit, remove: () -> Unit) {
+    probe: suspend (EnabledModel) -> ModelProbeResult, close: () -> Unit, save: (EnabledModel) -> Unit, remove: () -> Unit,
+    suggestedContextWindow: Int? = null) {
     val strings = uiStrings()
     val hyper = LocalThetaThemeTokens.current.hyper
     val scope = rememberCoroutineScope()
@@ -61,12 +62,24 @@ internal fun ModelEditSheet(original: EnabledModel, protocol: String, providerNa
                     ProviderCheck(strings.get(R.string.providers_chat_use), model.chat, editable && (model.image || !model.chat)) { model = model.copy(chat = it) }
                     ProviderCheck(strings.get(R.string.providers_image_use), model.image, editable && (model.chat || !model.image)) { model = model.copy(image = it) }
                 }
+                val autoHint = remember(model.modelId, suggestedContextWindow) {
+                    suggestedContextWindow ?: inferKnownContextWindow(model.modelId)
+                }
                 ThetaTextField(context, { context = it }, enabled = editable, isError = !contextValid, singleLine = true,
                     modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     label = { Text(strings.get(R.string.model_context_window)) },
-                    supportingText = { Text(strings.get(R.string.model_context_window_hint)) })
+                    supportingText = {
+                        Text(
+                            if (autoHint != null) strings.get(R.string.model_context_window_auto_hint, formatContextWindowShort(autoHint))
+                            else strings.get(R.string.model_context_window_hint),
+                        )
+                    })
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    contextPresets.forEach { (label, tokens) ->
+                    if (autoHint != null) {
+                        ThetaFilterChip(context.toIntOrNull() == autoHint, { context = autoHint.toString() },
+                            strings.get(R.string.model_context_auto_chip, formatContextWindowShort(autoHint)), enabled = editable)
+                    }
+                    contextPresets.filter { it.second != autoHint }.forEach { (label, tokens) ->
                         ThetaFilterChip(context.toIntOrNull() == tokens, { context = tokens.toString() }, strings.get(label), enabled = editable)
                     }
                 }

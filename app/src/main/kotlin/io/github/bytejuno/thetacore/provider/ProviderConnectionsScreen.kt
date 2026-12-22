@@ -76,7 +76,7 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
     var protocol by remember { mutableStateOf(ProviderTemplateProtocol.OPENAI_CHAT.wire) }
     var secret by remember { mutableStateOf("") }
     var selectedModel by remember { mutableStateOf<String?>(null) }
-    var fetched by remember { mutableStateOf<List<String>>(emptyList()) }
+    var fetched by remember { mutableStateOf<List<DiscoveredModel>>(emptyList()) }
     var custom by remember { mutableStateOf("") }
     var showSecret by remember { mutableStateOf(false) }
     var providerEnabled by remember { mutableStateOf(true) }
@@ -153,9 +153,11 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
         scope.launch {
             val start = System.nanoTime()
             try {
-                fetched = store.fetchModels(form.endpoint, secret, form.profileId, form.noAuth, protocol, validated, version)
+                val catalogModels = store.fetchModelCatalog(form.endpoint, secret, form.profileId, form.noAuth, protocol, validated, version)
+                fetched = catalogModels
+                models = backfillDiscoveredModelMetadata(models, catalogModels.associateBy { it.id })
                 testLatency = (System.nanoTime() - start) / 1_000_000
-                testCount = fetched.size
+                testCount = catalogModels.size
                 remoteSheet = openSheet
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: ProviderSettingsException) { testFailure = providerFailureText(failure.failure) }
@@ -285,7 +287,13 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                                         form = form.copy(explicitCacheControl = c.explicitCacheControl, maxTokensField = c.maxTokensField,
                                             streamUsage = c.streamUsage, reasoningField = c.reasoningField.orEmpty(), replayReasoning = c.replayReasoning,
                                             supportsImageInput = c.supportsImageInput, schemaProfile = c.schemaProfile)
-                                        fetched = t.models.map { it.id }; templateSource = t
+                                        fetched = t.models.map {
+                                            DiscoveredModel(
+                                                id = it.id,
+                                                displayName = it.displayName,
+                                                contextWindow = it.contextWindow?.takeIf { w -> w in MIN_CONTEXT_WINDOW.toLong()..MAX_CONTEXT_WINDOW.toLong() }?.toInt(),
+                                            )
+                                        }; templateSource = t
                                     }) { Text(strings.get(R.string.chat_provider_template_use)) }
                                 }
                             }
@@ -373,8 +381,11 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 ThetaTonalButton(enabled = editable && custom.isNotBlank() && custom.length <= 256 &&
                                     (models.size < PROVIDER_MODEL_LIMIT || models.any { it.modelId == custom.trim() }), onClick = {
-                                    if (models.none { it.modelId == custom.trim() }) models = models + EnabledModel(custom.trim())
-                                    selectedModel = custom.trim(); custom = ""
+                                    val trimmed = custom.trim()
+                                    if (models.none { it.modelId == trimmed }) {
+                                        models = models + buildImportedModel(trimmed, fetched.firstOrNull { it.id == trimmed }, templateSource)
+                                    }
+                                    selectedModel = trimmed; custom = ""
                                 }) { Text(strings.get(R.string.providers_add_model)) }
                                 ConfiguredModelRows(models, catalog, editor?.connection?.providerId, protocol, form.profileName, form.endpoint, form.noAuth, editable,
                                     edit = { selectedModel = it }, change = { models = it })
@@ -395,14 +406,28 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
             }
         })
     }
-    if (remoteSheet) RemoteModelImportSheet(fetched, models.map { it.modelId }.toSet(), protocol, form.profileName, form.endpoint, editable,
-        close = { remoteSheet = false }, add = { ids ->
-            models = models + ids.filter { id -> models.none { it.modelId == id } }.map { anthropicTemplateModel(templateSource, it) }
-            remoteSheet = false
-        })
+    if (remoteSheet) {
+        val discoveredById = remember(fetched) { fetched.associateBy { it.id } }
+        RemoteModelImportSheet(
+            ids = fetched.map { it.id },
+            added = models.map { it.modelId }.toSet(),
+            protocol = protocol,
+            providerName = form.profileName,
+            endpoint = form.endpoint,
+            enabled = editable,
+            discovered = discoveredById,
+            close = { remoteSheet = false },
+            add = { ids ->
+                models = models + ids.filter { id -> models.none { it.modelId == id } }
+                    .map { buildImportedModel(it, discoveredById[it], templateSource) }
+                remoteSheet = false
+            },
+        )
+    }
     selectedModel?.let { id -> models.firstOrNull { it.modelId == id }?.let { model -> key(id) {
         ModelEditSheet(model, protocol, form.profileName, form.endpoint, form.providerCompat(), editable,
             canProbe = connectionValid && form.profileName.isNotBlank(),
+            suggestedContextWindow = resolveAutoContextWindow(model.modelId, fetched.firstOrNull { it.id == model.modelId }),
             probe = { draft -> ModelCapabilityProbe.probe(store.snapshotForModelProbe(
                 form.draftConnection(protocol, requireNotNull(headerValidation.headers), version, providerEnabled), draft, secret, form.profileId)) },
             close = { selectedModel = null },

@@ -35,7 +35,7 @@ internal fun ProviderCatalog.choices(purpose: ModelPurpose, query: String, provi
     return providers.filter { it.connection.enabled && (providerIdFilter == null || it.connection.providerId == providerIdFilter) }.flatMap { (connection, models) ->
         models.filter(purpose::accepts)
             .map { ModelChoice(ModelRef(connection.providerId, it.modelId), it.label, connection.displayName,
-                connection.protocol, connection.baseUrl, connection.noAuth, it.contextWindow,
+                connection.protocol, connection.baseUrl, connection.noAuth, it.contextWindow ?: inferKnownContextWindow(it.modelId),
                 it.parameters.reasoningLevel != null || !it.reasoningLevels.isNullOrEmpty()) }
     }.sortedByDescending { it.ref == purpose.active(this) }
         .modelResults(query) { rank(it.ref.modelId, it.label, it.provider) }

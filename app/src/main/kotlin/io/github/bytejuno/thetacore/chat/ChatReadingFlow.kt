@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.provider.availableChatModel
 import io.github.bytejuno.thetacore.provider.chatModelAccess
 import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.agent.run.RunState
@@ -95,8 +96,12 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
     var qaOnly by rememberSaveable(state.sessionId) { mutableStateOf(false) }
     var showOutline by rememberSaveable(state.sessionId) { mutableStateOf(false) }
     var inspectSummary by remember(state.sessionId) { mutableStateOf(false) }
+    val activeModel = snapshot.models.catalog.availableChatModel()
+    val effectiveContextWindow = state.contextWindowTokens
+        ?: activeModel?.contextWindow?.toLong()
+        ?: activeModel?.modelId?.let { io.github.bytejuno.thetacore.provider.inferKnownContextWindow(it) }?.toLong()
     if (inspectSummary && pageActive) {
-        ChatContextSheet(state, actions, state.usageStats, state.contextWindowTokens,
+        ChatContextSheet(state, actions, state.usageStats, effectiveContextWindow,
             canCompact = !state.active && !state.pending && !state.loading && state.messages.size >= 2,
             openSummary = true) { inspectSummary = false }
     }
@@ -348,6 +353,8 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                     openProviders = actions.providers,
                     onCompact = actions.compactContext,
                     onNewSession = actions.newSession,
+                    configuredContextWindow = activeModel?.contextWindow,
+                    onApplyContextWindow = actions.applyDetectedContextWindow,
                 ) { token, action, window, confirmed ->
                     actions.recover(token, action, window, confirmed)
                 }

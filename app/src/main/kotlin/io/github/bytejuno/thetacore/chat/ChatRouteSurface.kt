@@ -219,6 +219,10 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
             val ref = modelState.catalog.bindings.activeChatModelRef
             if (ref != null && !locked()) models.updateReasoningLevel(ref, level)
         },
+        applyDetectedContextWindow = { tokens ->
+            val ref = modelState.catalog.bindings.activeChatModelRef
+            if (ref != null && !locked()) models.updateContextWindow(ref, tokens)
+        },
         sendSuggestion = { prompt ->
             if (!locked() && state.sessionId != null && liveComposer() && composer.input.isBlank() &&
                 composer.images.isEmpty() && composer.documents.isEmpty() &&

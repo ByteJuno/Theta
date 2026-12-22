@@ -91,9 +91,11 @@ class OpenAiSettingsStore internal constructor(
     /** Both slots are captured under the same storage lock before a new run is acknowledged. */
     fun snapshotForNewRun(): OpenAiRunSnapshot = synchronized(lock) {
         val catalog = readConnections()
-        val chat = catalog.snapshot(catalog.bindings.activeChatModelRef)
+        val ref = requireNotNull(catalog.bindings.activeChatModelRef)
+        val chat = catalog.snapshot(ref)
         return chat.withImageSnapshot(catalog.bindings.activeImageModelRef?.let { catalog.snapshot(it, image = true) })
-            .withReasoningCapabilityRecorder { recordUnsupportedReasoning(catalog, requireNotNull(catalog.bindings.activeChatModelRef)) }
+            .withReasoningCapabilityRecorder { recordUnsupportedReasoning(catalog, ref) }
+            .withContextWindowRecorder { tokens -> recordDetectedContextWindow(catalog, ref, tokens) }
     }
 
     /** Host callers pin a concrete model and keep its configured reasoning settings. */
@@ -111,7 +113,8 @@ class OpenAiSettingsStore internal constructor(
         val snapshot = provider.snapshot(target).withImageSnapshot(catalog.bindings.activeImageModelRef?.let { catalog.snapshot(it, image = true) })
         // Task-local overrides must not change the interactive model's capabilities.
         ScheduledModelSnapshot(provider.connection.displayName, if (target == original)
-            snapshot.withReasoningCapabilityRecorder { recordUnsupportedReasoning(catalog, ref) } else snapshot)
+            snapshot.withReasoningCapabilityRecorder { recordUnsupportedReasoning(catalog, ref) }
+                .withContextWindowRecorder { tokens -> recordDetectedContextWindow(catalog, ref, tokens) } else snapshot)
     }
 
     /** Resolve a queued or resumed quick-window request without touching either saved model binding. */
@@ -264,6 +267,35 @@ class OpenAiSettingsStore internal constructor(
         next.summary()
     }
 
+    fun updateChatModelContextWindow(ref: ModelRef, contextWindow: Int?): ProviderCatalog = synchronized(lock) {
+        require(contextWindow == null || contextWindow in MIN_CONTEXT_WINDOW..MAX_CONTEXT_WINDOW)
+        val c = readConnections()
+        val (p, model) = c.resolve(ref)
+        if (model.contextWindow == contextWindow) return@synchronized c.summary()
+        val updatedModel = model.copy(contextWindow = contextWindow)
+        val updatedProvider = ConnectionRecord(p.connection, p.models.map { if (it === model) updatedModel else it }, p.key)
+        val next = ConnectionsRecord(c.providers.map { if (it === p) updatedProvider else it }, c.bindings)
+        writeConnections(next, false)
+        next.summary()
+    }
+
+    private fun recordDetectedContextWindow(admitted: ConnectionsRecord, ref: ModelRef, tokens: Int) = synchronized(lock) {
+        if (tokens !in MIN_CONTEXT_WINDOW..MAX_CONTEXT_WINDOW) return@synchronized
+        val current = readConnections()
+        val (old, _) = admitted.resolve(ref)
+        val provider = current.providers.firstOrNull { it.connection.providerId == ref.providerId } ?: return@synchronized
+        val liveModel = provider.models.firstOrNull { it.modelId == ref.modelId } ?: return@synchronized
+        // Only backfill blank slots; never overwrite an explicit user-configured limit or changed endpoint.
+        if (provider.connection.baseUrl != old.connection.baseUrl ||
+            provider.connection.protocol != old.connection.protocol ||
+            liveModel.contextWindow != null
+        ) return@synchronized
+        val updated = ConnectionRecord(provider.connection, provider.models.map {
+            if (it.modelId == ref.modelId) it.copy(contextWindow = tokens) else it
+        }, provider.key)
+        writeConnections(ConnectionsRecord(current.providers.map { if (it === provider) updated else it }, current.bindings), false)
+    }
+
     fun selectImageModel(ref: ModelRef?): ProviderCatalog = synchronized(lock) {
         val c = readConnections(); bindModels(c.bindings.copy(activeImageModelRef = ref))
     }
@@ -317,8 +349,19 @@ class OpenAiSettingsStore internal constructor(
         protocol: String = "openai-chat",
         customHeaders: Map<String, String> = emptyMap(),
         anthropicVersion: String? = null,
-    ): List<String> = fetchModels(endpoint, apiKey, profileId, noAuth,
+    ): List<String> = fetchWithCredentials(endpoint, apiKey, profileId, noAuth,
         providerModelsFetcher(protocol, customHeaders, anthropicVersion))
+
+    suspend fun fetchModelCatalog(
+        endpoint: String,
+        apiKey: String,
+        profileId: String? = null,
+        noAuth: Boolean = false,
+        protocol: String = "openai-chat",
+        customHeaders: Map<String, String> = emptyMap(),
+        anthropicVersion: String? = null,
+    ): List<DiscoveredModel> = fetchWithCredentials(endpoint, apiKey, profileId, noAuth,
+        providerModelsCatalogFetcher(protocol, customHeaders, anthropicVersion))
 
     /** IO-worker API. Draft credentials and saved secrets never enter the public editing projection. */
     internal fun snapshotForModelProbe(connection: ProviderConnection, model: EnabledModel,
@@ -342,7 +385,7 @@ class OpenAiSettingsStore internal constructor(
         endpoint: String,
         apiKey: String,
         fetch: suspend (String, Credentials) -> List<String>,
-    ): List<String> = fetchModels(endpoint, apiKey, profileId = null, noAuth = false, fetch = fetch)
+    ): List<String> = fetchWithCredentials(endpoint, apiKey, profileId = null, noAuth = false, fetch = fetch)
 
     internal suspend fun fetchModels(
         endpoint: String,
@@ -350,7 +393,23 @@ class OpenAiSettingsStore internal constructor(
         profileId: String?,
         noAuth: Boolean,
         fetch: suspend (String, Credentials) -> List<String>,
-    ): List<String> = withContext(Dispatchers.IO) {
+    ): List<String> = fetchWithCredentials(endpoint, apiKey, profileId, noAuth, fetch)
+
+    internal suspend fun fetchModelCatalog(
+        endpoint: String,
+        apiKey: String,
+        profileId: String?,
+        noAuth: Boolean,
+        fetch: suspend (String, Credentials) -> List<DiscoveredModel>,
+    ): List<DiscoveredModel> = fetchWithCredentials(endpoint, apiKey, profileId, noAuth, fetch)
+
+    private suspend fun <T> fetchWithCredentials(
+        endpoint: String,
+        apiKey: String,
+        profileId: String?,
+        noAuth: Boolean,
+        fetch: suspend (String, Credentials) -> T,
+    ): T = withContext(Dispatchers.IO) {
         val credentials: Credentials = when {
             noAuth -> NoAuthCredentials
             apiKey.isEmpty() -> synchronized(lock) {

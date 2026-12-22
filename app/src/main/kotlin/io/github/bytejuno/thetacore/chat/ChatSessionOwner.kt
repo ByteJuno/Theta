@@ -1551,6 +1551,11 @@ internal class ChatSessionOwner(
                     run.modelTiming.observe(event, timelineNowMillis())
                     if (event is ModelEvent.Failed) {
                         run.lastModelFailure = ChatFailureDetail.fromModelError(event.error)
+                        if (event.error.code == io.github.bytejuno.thetacore.agent.protocol.ModelErrorCode.CONTEXT_TOO_LONG) {
+                            io.github.bytejuno.thetacore.provider.parseContextWindowFromError(event.error.detail)?.let { detected ->
+                                runCatching { config.recordDetectedContextWindow(detected) }
+                            }
+                        }
                     }
                     val updatedThought = run.stream.observe(requestId, event)
                     if (updatedThought != null) {

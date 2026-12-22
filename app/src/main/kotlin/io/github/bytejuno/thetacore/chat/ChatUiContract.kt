@@ -97,6 +97,7 @@ internal data class ChatUiActions(
     val readUsage: (suspend (String, Long) -> RequestUsagePage)? = null,
     val readSummary: (suspend (String) -> ContextSummary?)? = null,
     val selectReasoningLevel: (String?) -> Unit = {},
+    val applyDetectedContextWindow: ((Int) -> Unit)? = null,
     val automation: () -> Unit = {},
     val workspace: () -> Unit = {},
     val memory: () -> Unit = {},

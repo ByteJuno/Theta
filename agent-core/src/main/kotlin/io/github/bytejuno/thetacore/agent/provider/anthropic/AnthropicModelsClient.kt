@@ -12,4 +12,8 @@ class AnthropicModelsClient {
     suspend fun fetch(baseUrl: String, credentials: Credentials,
         customHeaders: Map<String, String> = emptyMap(), anthropicVersion: String? = null) =
         delegate.fetch(baseUrl, credentials, customHeaders, anthropicVersion)
+    suspend fun fetchCatalog(baseUrl: String, credentials: Credentials) = delegate.fetchCatalog(baseUrl, credentials)
+    suspend fun fetchCatalog(baseUrl: String, credentials: Credentials,
+        customHeaders: Map<String, String> = emptyMap(), anthropicVersion: String? = null) =
+        delegate.fetchCatalog(baseUrl, credentials, customHeaders, anthropicVersion)
 }

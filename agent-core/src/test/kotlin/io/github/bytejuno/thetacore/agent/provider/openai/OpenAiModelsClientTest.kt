@@ -182,4 +182,61 @@ class OpenAiModelsClientTest {
             }
         }
     }
+
+    @Test fun fetchCatalogParsesOpenAiAnthropicAndGeminiMetadataSafely() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            // OpenAI-compatible (OpenRouter / vLLM / generic)
+            server.enqueue(response("""
+                {"data":[
+                    {"id":"alpha","name":"Alpha Chat","context_length":131072,"max_output_tokens":8192,"architecture":{"input_modalities":["text","image"]}},
+                    {"id":"beta","top_provider":{"context_length":200000,"max_completion_tokens":16384},"vision":true},
+                    {"id":"gamma","context_window":"65536","max_tokens":4096,"vision":false},
+                    {"id":"delta","context_length":500,"max_output_tokens":-1,"name":"bad\nname"}
+                ]}
+            """.trimIndent()))
+            val openAi = OpenAiModelsClient().fetchCatalog(server.url("/v1").toString(), credentials).associateBy { it.id }
+            assertEquals("Alpha Chat", openAi.getValue("alpha").displayName)
+            assertEquals(131_072, openAi.getValue("alpha").contextWindow)
+            assertEquals(8_192, openAi.getValue("alpha").maxOutputTokens)
+            assertEquals(true, openAi.getValue("alpha").supportsImageInput)
+            assertEquals(200_000, openAi.getValue("beta").contextWindow)
+            assertEquals(16_384, openAi.getValue("beta").maxOutputTokens)
+            assertEquals(true, openAi.getValue("beta").supportsImageInput)
+            assertEquals(65_536, openAi.getValue("gamma").contextWindow)
+            assertEquals(4_096, openAi.getValue("gamma").maxOutputTokens)
+            assertEquals(false, openAi.getValue("gamma").supportsImageInput)
+            assertNull(openAi.getValue("delta").contextWindow)
+            assertNull(openAi.getValue("delta").maxOutputTokens)
+            assertNull(openAi.getValue("delta").displayName)
+
+            // Anthropic
+            server.enqueue(response("""
+                {"data":[
+                    {"id":"claude-sonnet-4-6","display_name":"Claude Sonnet 4.6","max_input_tokens":200000,"max_tokens":64000,"capabilities":{"image_input":{"supported":true}}}
+                ],"has_more":false}
+            """.trimIndent()))
+            val anthropic = io.github.bytejuno.thetacore.agent.provider.anthropic.AnthropicModelsClient()
+                .fetchCatalog(server.url("/v1").toString(), credentials).single()
+            assertEquals("Claude Sonnet 4.6", anthropic.displayName)
+            assertEquals(200_000, anthropic.contextWindow)
+            assertEquals(64_000, anthropic.maxOutputTokens)
+            assertEquals(true, anthropic.supportsImageInput)
+
+            // Gemini
+            server.enqueue(response("""
+                {"models":[
+                    {"name":"models/gemini-2.5-pro","displayName":"Gemini 2.5 Pro","inputTokenLimit":1048576,"outputTokenLimit":65536,"supportedGenerationMethods":["generateContent"]},
+                    {"name":"models/embedding-001","inputTokenLimit":2048,"supportedGenerationMethods":["embedContent"]}
+                ]}
+            """.trimIndent()))
+            val gemini = io.github.bytejuno.thetacore.agent.provider.gemini.GeminiModelsClient()
+                .fetchCatalog(server.url("/v1beta").toString(), credentials).single()
+            assertEquals("gemini-2.5-pro", gemini.id)
+            assertEquals("Gemini 2.5 Pro", gemini.displayName)
+            assertEquals(1_048_576, gemini.contextWindow)
+            assertEquals(65_536, gemini.maxOutputTokens)
+            assertNull(gemini.supportsImageInput)
+        }
+    }
 }

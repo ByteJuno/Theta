@@ -492,4 +492,35 @@ class ChatEtaRedesignTest {
         val summary = requireNotNull(formatContextSummary(4_500L, 128_000L))
         rule.onNodeWithContentDescription(activity.getString(R.string.chat_context_usage_cd, summary)).assertIsDisplayed()
     }
+
+    @Test fun recoveryCardOffersOneTapSaveForDetectedContextLimit() = withActivity(UiStyle.MATERIAL3) { activity, view ->
+        val identity = RunIdentity("chain", "s", "run")
+        val token = ChatRecoveryToken(identity, 1, null, null, ChatTaskContext("chain", "goal", 0, null, null))
+        val state = ChatState(
+            loading = false,
+            sessionId = "s",
+            messages = listOf(message(Role.USER, textPart("a")), message(Role.ASSISTANT, textPart("b"))),
+            recovery = token,
+            result = RunResult(RunState.FAILED, "Model error: CONTEXT_TOO_LONG", 1, 0),
+            failureDetail = ChatFailureDetail(
+                code = ModelErrorCode.CONTEXT_TOO_LONG,
+                detail = "This model's maximum context length is 131072 tokens.",
+            ),
+        )
+        var applied: Int? = null
+        view.setContent {
+            ThetaTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    ChatRecoveryCard(
+                        state = state,
+                        configuredContextWindow = null,
+                        onApplyContextWindow = { applied = it },
+                    ) { _, _, _, _ -> }
+                }
+            }
+        }
+        rule.onNodeWithText(activity.getString(R.string.chat_err_apply_window, "131K")).assertIsDisplayed().performClick()
+        rule.onNodeWithText(activity.getString(R.string.chat_err_window_applied, "131K")).assertIsDisplayed()
+        rule.runOnIdle { assertEquals(131_072, applied) }
+    }
 }

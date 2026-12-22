@@ -213,6 +213,8 @@ internal fun ChatRecoveryCard(
     openProviders: (() -> Unit)? = null,
     onCompact: (() -> Unit)? = null,
     onNewSession: (() -> Unit)? = null,
+    configuredContextWindow: Int? = null,
+    onApplyContextWindow: ((Int) -> Unit)? = null,
     recover: (ChatRecoveryToken, ChatRecoveryAction, Long?, Boolean) -> Unit,
 ) {
     val strings = uiStrings()
@@ -220,7 +222,17 @@ internal fun ChatRecoveryCard(
     val scope = rememberCoroutineScope()
     val token = state.recovery
     val actions = recoveryActions(state)
-    var window by rememberSaveable(token) { mutableStateOf(state.contextWindowTokens?.toString() ?: String()) }
+    val detectedContextWindow = remember(state.failureDetail, state.result) {
+        if (shouldOfferCompaction(state.result, state.failureDetail)) {
+            io.github.bytejuno.thetacore.provider.parseContextWindowFromError(state.failureDetail?.detail)
+        } else {
+            null
+        }
+    }
+    var window by rememberSaveable(token, detectedContextWindow) {
+        mutableStateOf(state.contextWindowTokens?.toString() ?: detectedContextWindow?.toString() ?: String())
+    }
+    var appliedWindow by remember(state.sessionId, state.failureDetail) { mutableStateOf<Int?>(null) }
     var confirm by remember(token) { mutableStateOf<ChatRecoveryAction?>(null) }
     var details by remember(state.sessionId, token) { mutableStateOf(false) }
     var copied by remember(state.sessionId, state.result, state.failureDetail, state.error) { mutableStateOf(false) }
@@ -284,6 +296,9 @@ internal fun ChatRecoveryCard(
     val offerCompact = onCompact != null && token?.identity?.unattended != true && !state.compacting &&
         state.messages.size >= 2 && (shouldOfferCompaction(state.result, state.failureDetail) || memoryBudgetPause || windowAtCeiling)
     val offerNewChat = onNewSession != null && token?.identity?.unattended != true && (memoryBudgetPause || windowAtCeiling)
+    val offerApplyWindow = detectedContextWindow != null && onApplyContextWindow != null &&
+        token?.identity?.unattended != true &&
+        (detectedContextWindow != configuredContextWindow || appliedWindow == detectedContextWindow)
     val hasCopyableError = isErrorTone &&
         (!detailText.isNullOrBlank() || !badgeText.isNullOrBlank() || !diagnosticText.isNullOrBlank())
     val directActions = actions.filter { it != ChatRecoveryAction.READMIT && it != ChatRecoveryAction.SUMMARIZE }
@@ -502,7 +517,7 @@ internal fun ChatRecoveryCard(
                             color = colors.onSurfaceVariant,
                         )
                     }
-                    if (directActions.isNotEmpty() || offerCompact || offerNewChat || offerSwitchModel || offerProviders) {
+                    if (directActions.isNotEmpty() || offerCompact || offerNewChat || offerSwitchModel || offerProviders || offerApplyWindow) {
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -523,6 +538,22 @@ internal fun ChatRecoveryCard(
                                     label = strings.get(R.string.chat_err_compact_now),
                                     style = if (directActions.isEmpty()) primaryStyle else RecoveryButtonStyle.SECONDARY,
                                     onClick = onCompact,
+                                )
+                            }
+                            if (offerApplyWindow && detectedContextWindow != null && onApplyContextWindow != null) {
+                                val shortLabel = io.github.bytejuno.thetacore.provider.formatContextWindowShort(detectedContextWindow)
+                                val alreadyApplied = appliedWindow == detectedContextWindow
+                                RecoveryCompactButton(
+                                    label = strings.get(
+                                        if (alreadyApplied) R.string.chat_err_window_applied else R.string.chat_err_apply_window,
+                                        shortLabel,
+                                    ),
+                                    style = RecoveryButtonStyle.SECONDARY,
+                                    leadingIcon = if (alreadyApplied) R.drawable.ic_chat_check else null,
+                                    onClick = {
+                                        onApplyContextWindow(detectedContextWindow)
+                                        appliedWindow = detectedContextWindow
+                                    },
                                 )
                             }
                             if (offerNewChat && onNewSession != null) {

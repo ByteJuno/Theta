@@ -12,10 +12,20 @@ import kotlinx.serialization.json.*
 import okhttp3.*
 import java.io.IOException
 import java.io.InterruptedIOException
+import java.util.TreeMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+
+/** Read-only model discovery entry. Metadata fields are null when omitted or invalid. */
+data class DiscoveredModel(
+    val id: String,
+    val displayName: String? = null,
+    val contextWindow: Int? = null,
+    val maxOutputTokens: Int? = null,
+    val supportsImageInput: Boolean? = null,
+)
 
 /** Only fixed categories escape this boundary; no response, URL, key or cause is retained. */
 class ModelsRequestException(val failure: Failure) : Exception(failure.name) {
@@ -33,7 +43,14 @@ class OpenAiModelsClient internal constructor(client: OkHttpClient, private val 
         fetch(baseUrl, credentials, emptyMap(), null)
 
     suspend fun fetch(baseUrl: String, credentials: Credentials,
-        customHeaders: Map<String, String> = emptyMap(), anthropicVersion: String? = null): List<String> {
+        customHeaders: Map<String, String> = emptyMap(), anthropicVersion: String? = null): List<String> =
+        fetchCatalog(baseUrl, credentials, customHeaders, anthropicVersion).map { it.id }
+
+    suspend fun fetchCatalog(baseUrl: String, credentials: Credentials): List<DiscoveredModel> =
+        fetchCatalog(baseUrl, credentials, emptyMap(), null)
+
+    suspend fun fetchCatalog(baseUrl: String, credentials: Credentials,
+        customHeaders: Map<String, String> = emptyMap(), anthropicVersion: String? = null): List<DiscoveredModel> {
         try {
             if (baseUrl.length > 4096) fail(ModelsRequestException.Failure.INVALID_SETTINGS)
             // Reuse the exact provider URL validation and path normalization, without requiring a model.
@@ -51,16 +68,20 @@ class OpenAiModelsClient internal constructor(client: OkHttpClient, private val 
             // OkHttp cannot deliver its timeout callback until a blocking DNS lookup returns.
             // Bound the caller's wait independently; cancellation also cancels the underlying call.
             return withTimeoutOrNull(30_000) {
-                val models = sortedSetOf<String>(); val cursors = mutableSetOf<String>()
+                val models = TreeMap<String, DiscoveredModel>(); val cursors = mutableSetOf<String>()
                 var next = request
                 while (true) {
-                    val page = read(next); models.addAll(page.models)
+                    val page = read(next)
+                    for (entry in page.models) {
+                        val existing = models[entry.id]
+                        models[entry.id] = if (existing == null) entry else mergeModel(existing, entry)
+                    }
                     if (models.size > MAX_MODELS) fail(ModelsRequestException.Failure.TOO_LARGE)
                     val cursor = page.cursor ?: break
                     if (cursors.size >= 32 || !cursors.add(cursor)) fail(ModelsRequestException.Failure.INVALID_RESPONSE)
                     next = request.newBuilder().url(endpoint.newBuilder().addQueryParameter(if (authentication == ModelAuthentication.GEMINI) "pageToken" else "after_id", cursor).build()).build()
                 }
-                models.toList()
+                models.values.toList()
             }
                 ?: fail(ModelsRequestException.Failure.TIMEOUT)
         } catch (error: CancellationException) { throw error }
@@ -68,7 +89,7 @@ class OpenAiModelsClient internal constructor(client: OkHttpClient, private val 
         catch (_: Exception) { fail(ModelsRequestException.Failure.INVALID_SETTINGS) }
     }
 
-    private data class Page(val models: List<String>, val cursor: String?)
+    private data class Page(val models: List<DiscoveredModel>, val cursor: String?)
     private suspend fun read(request: Request): Page = suspendCancellableCoroutine { continuation ->
         // OkHttp can follow up 503 Retry-After:0 even when connection retries are disabled.
         val exchanged = AtomicBoolean()
@@ -121,7 +142,7 @@ class OpenAiModelsClient internal constructor(client: OkHttpClient, private val 
         val root = Json.parseToJsonElement(text) as? JsonObject ?: fail(ModelsRequestException.Failure.INVALID_RESPONSE)
         val data = root[if (authentication == ModelAuthentication.GEMINI) "models" else "data"] as? JsonArray
             ?: fail(ModelsRequestException.Failure.INVALID_RESPONSE)
-        val result = sortedSetOf<String>()
+        val result = TreeMap<String, DiscoveredModel>()
         for (entry in data) {
             val obj = entry as? JsonObject ?: continue
             if (authentication == ModelAuthentication.GEMINI &&
@@ -131,7 +152,15 @@ class OpenAiModelsClient internal constructor(client: OkHttpClient, private val 
             val value = id.content.trim().let { if (authentication == ModelAuthentication.GEMINI) it.removePrefix("models/") else it }
             if (value.isEmpty()) continue
             if (value.length > 256 || value.any { it.isISOControl() }) fail(ModelsRequestException.Failure.INVALID_RESPONSE)
-            result.add(value)
+            val discovered = DiscoveredModel(
+                id = value,
+                displayName = extractDisplayName(obj, value),
+                contextWindow = extractContextWindow(obj),
+                maxOutputTokens = extractMaxOutputTokens(obj),
+                supportsImageInput = extractSupportsImageInput(obj),
+            )
+            val existing = result[value]
+            result[value] = if (existing == null) discovered else mergeModel(existing, discovered)
             if (result.size > MAX_MODELS) fail(ModelsRequestException.Failure.TOO_LARGE)
         }
         var cursor: String? = null
@@ -150,7 +179,92 @@ class OpenAiModelsClient internal constructor(client: OkHttpClient, private val 
                 cursor = last.content
             }
         }
-        return Page(result.toList(), cursor)
+        return Page(result.values.toList(), cursor)
+    }
+
+    private fun mergeModel(first: DiscoveredModel, second: DiscoveredModel) = DiscoveredModel(
+        id = first.id,
+        displayName = first.displayName ?: second.displayName,
+        contextWindow = first.contextWindow ?: second.contextWindow,
+        maxOutputTokens = first.maxOutputTokens ?: second.maxOutputTokens,
+        supportsImageInput = first.supportsImageInput ?: second.supportsImageInput,
+    )
+
+    private fun JsonObject.boundedInt(range: LongRange, vararg names: String): Int? {
+        for (name in names) {
+            val primitive = this[name] as? JsonPrimitive ?: continue
+            if (primitive.booleanOrNull != null && !primitive.isString) continue
+            val value = if (primitive.isString) primitive.content.trim().toLongOrNull() else primitive.longOrNull
+            if (value != null && value in range) return value.toInt()
+        }
+        return null
+    }
+
+    private fun extractContextWindow(obj: JsonObject): Int? {
+        val range = 1_024L..10_000_000L
+        obj.boundedInt(
+            range,
+            "inputTokenLimit", "input_token_limit", "max_input_tokens", "maxInputTokens",
+            "context_window", "contextWindow", "context_length", "contextLength",
+            "context_limit", "contextLimit", "max_context_tokens", "maxContextTokens",
+            "max_context_length", "maxContextLength", "max_model_len", "maxModelLen",
+        )?.let { return it }
+        (obj["top_provider"] as? JsonObject)?.boundedInt(range, "context_length", "context_window")?.let { return it }
+        (obj["limits"] as? JsonObject)?.boundedInt(range, "context_window", "context_length", "max_input_tokens", "input")?.let { return it }
+        (obj["limit"] as? JsonObject)?.boundedInt(range, "context", "input")?.let { return it }
+        return null
+    }
+
+    private fun extractMaxOutputTokens(obj: JsonObject): Int? {
+        val range = 1L..1_000_000L
+        obj.boundedInt(
+            range,
+            "outputTokenLimit", "output_token_limit", "max_output_tokens", "maxOutputTokens",
+            "max_completion_tokens", "maxCompletionTokens", "max_tokens", "maxTokens",
+        )?.let { return it }
+        (obj["top_provider"] as? JsonObject)?.boundedInt(range, "max_completion_tokens", "max_output_tokens")?.let { return it }
+        (obj["limits"] as? JsonObject)?.boundedInt(range, "output", "max_output_tokens")?.let { return it }
+        (obj["limit"] as? JsonObject)?.boundedInt(range, "output", "max_output_tokens")?.let { return it }
+        return null
+    }
+
+    private fun extractDisplayName(obj: JsonObject, id: String): String? {
+        val keys = if (authentication == ModelAuthentication.GEMINI) {
+            arrayOf("display_name", "displayName")
+        } else {
+            arrayOf("display_name", "displayName", "name")
+        }
+        for (key in keys) {
+            val primitive = obj[key] as? JsonPrimitive ?: continue
+            if (!primitive.isString) continue
+            val candidate = primitive.content.trim()
+            if (candidate.isNotEmpty() && candidate != id && candidate.length <= 120 && candidate.none { it.isISOControl() }) {
+                return candidate
+            }
+        }
+        return null
+    }
+
+    private fun extractSupportsImageInput(obj: JsonObject): Boolean? {
+        val imageCap = (obj["capabilities"] as? JsonObject)?.get("image_input") as? JsonObject
+        (imageCap?.get("supported") as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull?.let { return it }
+        val modalityArrays = sequenceOf(
+            (obj["architecture"] as? JsonObject)?.get("input_modalities") as? JsonArray,
+            obj["input_modalities"] as? JsonArray,
+            obj["inputModalities"] as? JsonArray,
+        )
+        for (array in modalityArrays) {
+            if (array.isNullOrEmpty()) continue
+            val modalities = array.mapNotNull { item ->
+                (item as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.lowercase()
+            }
+            if (modalities.isNotEmpty()) return "image" in modalities
+        }
+        for (key in arrayOf("vision", "supports_image_in", "supports_vision", "attachment")) {
+            val primitive = obj[key] as? JsonPrimitive ?: continue
+            if (!primitive.isString) primitive.booleanOrNull?.let { return it }
+        }
+        return null
     }
 
     companion object {

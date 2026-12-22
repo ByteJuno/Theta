@@ -13,14 +13,37 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.agent.provider.openai.DiscoveredModel
 import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.ui.theme.*
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun RemoteModelImportSheet(ids: List<String>, added: Set<String>, protocol: String, providerName: String,
-    endpoint: String, enabled: Boolean, close: () -> Unit, add: (List<String>) -> Unit) {
+internal fun RemoteModelImportSheet(
+    ids: List<String>,
+    added: Set<String>,
+    protocol: String,
+    providerName: String,
+    endpoint: String,
+    enabled: Boolean,
+    close: () -> Unit,
+    add: (List<String>) -> Unit,
+) = RemoteModelImportSheet(ids, added, protocol, providerName, endpoint, enabled, close, emptyMap(), add)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun RemoteModelImportSheet(
+    ids: List<String>,
+    added: Set<String>,
+    protocol: String,
+    providerName: String,
+    endpoint: String,
+    enabled: Boolean,
+    close: () -> Unit,
+    discovered: Map<String, DiscoveredModel>,
+    add: (List<String>) -> Unit,
+) {
     val strings = uiStrings()
     val hyper = LocalThetaThemeTokens.current.hyper
     val candidates = remember(ids, added) { RemoteCandidates(ids, added) }
@@ -75,7 +98,14 @@ internal fun RemoteModelImportSheet(ids: List<String>, added: Set<String>, proto
                         LlmBrandBadge(resolveModelBrand(id, providerName = providerName, baseUrl = endpoint, protocol = protocol), size = 24.dp)
                         Column(Modifier.weight(1f)) {
                             Text(id, style = MaterialTheme.typography.bodyMedium)
-                            if (id in added) Text(strings.get(R.string.model_directory_added),
+                            val autoWindow = remember(id, discovered) { resolveAutoContextWindow(id, discovered[id]) }
+                            val metaLabel = when {
+                                id in added && autoWindow != null -> strings.get(R.string.model_directory_added_context, formatContextWindowShort(autoWindow))
+                                id in added -> strings.get(R.string.model_directory_added)
+                                autoWindow != null -> strings.get(R.string.batch_d_context_window, formatContextWindowShort(autoWindow))
+                                else -> null
+                            }
+                            if (metaLabel != null) Text(metaLabel,
                                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }

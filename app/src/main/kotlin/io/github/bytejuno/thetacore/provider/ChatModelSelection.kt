@@ -23,6 +23,7 @@ internal class ChatModelSelection(
     private val scope: CoroutineScope,
     private val save: suspend (ModelRef?) -> ProviderCatalog,
     private val saveReasoning: (suspend (ModelRef, String?) -> ProviderCatalog)?,
+    private val saveContextWindow: (suspend (ModelRef, Int) -> ProviderCatalog)? = null,
 ) {
     constructor(
         scope: CoroutineScope,
@@ -47,6 +48,17 @@ internal class ChatModelSelection(
         mutable.value = mutable.value.copy(saving = true, error = null)
         return scope.launch {
             try { mutable.value = ModelSelectionState(updater(ref, level)) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { mutable.value = mutable.value.copy(error = R.string.providers_switch_failed) }
+            finally { mutable.value = mutable.value.copy(saving = false) }
+        }
+    }
+    fun updateContextWindow(ref: ModelRef, contextWindow: Int): Job? {
+        val updater = saveContextWindow ?: return null
+        if (mutable.value.saving) return null
+        mutable.value = mutable.value.copy(saving = true, error = null)
+        return scope.launch {
+            try { mutable.value = ModelSelectionState(updater(ref, contextWindow)) }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { mutable.value = mutable.value.copy(error = R.string.providers_switch_failed) }
             finally { mutable.value = mutable.value.copy(saving = false) }
@@ -94,6 +106,16 @@ internal fun rememberChatModelSelection(
                         store.readProviderCatalog()
                     } else {
                         store.updateChatModelReasoningLevel(ref, level)
+                    }
+                    sessions.catalog(sessionId, pluginProviders.mergeCatalog(base))
+                }
+            },
+            saveContextWindow = { ref, tokens ->
+                withContext(Dispatchers.IO) {
+                    val base = if (pluginProviders.isPluginProvider(ref.providerId)) {
+                        store.readProviderCatalog()
+                    } else {
+                        store.updateChatModelContextWindow(ref, tokens)
                     }
                     sessions.catalog(sessionId, pluginProviders.mergeCatalog(base))
                 }

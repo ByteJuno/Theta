@@ -101,6 +101,7 @@ class OpenAiRunSnapshot(
     customHeaders: Map<String, String> = emptyMap(),
     anthropicVersion: String? = null,
     val contextWindowTokens: Long? = null,
+    private val onContextWindowDetected: (Int) -> Unit = {},
 ) {
     val customHeaders: Map<String, String> = validateCustomHeaders(customHeaders)
     val anthropicVersion: String? = validateAnthropicVersion(anthropicVersion)
@@ -118,13 +119,18 @@ class OpenAiRunSnapshot(
 
     fun withImageSnapshot(image: OpenAiRunSnapshot?) = OpenAiRunSnapshot(
         requestedSettings, credentials, protocol, image, onReasoningUnsupported, customProvider, customByteEstimator,
-        customHeaders, anthropicVersion, contextWindowTokens,
+        customHeaders, anthropicVersion, contextWindowTokens, onContextWindowDetected,
     )
     fun withReasoningCapabilityRecorder(record: () -> Unit) = OpenAiRunSnapshot(
         requestedSettings, credentials, protocol, imageSnapshot, record, customProvider, customByteEstimator,
-        customHeaders, anthropicVersion, contextWindowTokens,
+        customHeaders, anthropicVersion, contextWindowTokens, onContextWindowDetected,
+    )
+    fun withContextWindowRecorder(record: (Int) -> Unit) = OpenAiRunSnapshot(
+        requestedSettings, credentials, protocol, imageSnapshot, onReasoningUnsupported, customProvider, customByteEstimator,
+        customHeaders, anthropicVersion, contextWindowTokens, record,
     )
     fun recordUnsupportedReasoning() = onReasoningUnsupported()
+    fun recordDetectedContextWindow(tokens: Int) = onContextWindowDetected(tokens)
 
     fun target(
         transport: ModelTransport = OkHttpModelTransport(when (protocol) {
