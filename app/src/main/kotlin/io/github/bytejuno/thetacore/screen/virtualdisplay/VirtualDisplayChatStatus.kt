@@ -255,7 +255,7 @@ internal fun VirtualDisplayChatStatus(runId: String?, compact: Boolean = false) 
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     if (liveBitmap != null && !secure) {
-                        val stageShape = RoundedCornerShape(14.dp)
+                        val stageShape = tokens.statusShape
                         Box(
                             Modifier.height(if (compact) 156.dp else 220.dp)
                                 .aspectRatio(aspectRatio, matchHeightConstraintsFirst = true)
@@ -371,7 +371,7 @@ internal fun VirtualDisplayChatStatus(runId: String?, compact: Boolean = false) 
                         Box(
                             Modifier.fillMaxWidth()
                                 .height(if (compact) 120.dp else 160.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(tokens.statusShape)
                                 .background(colors.surfaceContainerHighest),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -398,14 +398,14 @@ internal fun VirtualDisplayChatStatus(runId: String?, compact: Boolean = false) 
     if (tokens.hyper) {
         WithSafeSquircle {
             Box(
-                outerModifier.squircleSurface(color = bgColor, cornerRadius = 16.dp)
-                    .squircleBorder(0.5.dp, borderColor, cornerRadius = 16.dp),
+                outerModifier.squircleSurface(color = bgColor, cornerRadius = tokens.cardCorner)
+                    .squircleBorder(0.5.dp, borderColor, cornerRadius = tokens.cardCorner),
             ) { cardContent() }
         }
     } else {
         Surface(
             modifier = outerModifier,
-            shape = RoundedCornerShape(16.dp),
+            shape = tokens.cardShape,
             color = bgColor,
             border = androidx.compose.foundation.BorderStroke(0.5.dp, borderColor),
         ) { cardContent() }

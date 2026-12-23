@@ -108,7 +108,7 @@ private fun WindowDetails(stats: ChatUsageStats, window: Long?) {
         Text(formatContextSummary(stats.contextTokens, window) ?: strings.get(R.string.insights_missing),
             style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
         stats.progress(window)?.let { fraction ->
-            LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+            ThetaLinearProgress(modifier = Modifier.fillMaxWidth(), progress = { fraction })
         }
         if (window != null && window > 0) stats.contextTokens?.let {
             Count(R.string.insights_remaining, (window - it).coerceAtLeast(0L))

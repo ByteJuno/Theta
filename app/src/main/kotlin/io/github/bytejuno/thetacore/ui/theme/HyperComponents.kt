@@ -341,35 +341,46 @@ internal fun ThetaPrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     cornerRadius: Dp = 16.dp,
+    containerColor: Color = Color.Unspecified,
+    contentColor: Color = Color.Unspecified,
+    contentPadding: PaddingValues? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val resolvedContainer = if (containerColor != Color.Unspecified) containerColor else colors.primary
+    val resolvedContent = if (contentColor != Color.Unspecified) contentColor else colors.onPrimary
     if (!LocalThetaThemeTokens.current.hyper) {
         Button(
             onClick = onClick,
             modifier = modifier,
             enabled = enabled,
             shapes = ButtonDefaults.shapes(),
-            colors = ButtonDefaults.buttonColors(disabledContentColor = colors.disabledContentColor),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = resolvedContainer,
+                contentColor = resolvedContent,
+                disabledContentColor = colors.disabledContentColor,
+            ),
+            contentPadding = contentPadding ?: ButtonDefaults.ContentPadding,
             content = content,
         )
         return
     }
-    val contentColor = if (enabled) colors.onPrimary else colors.onPrimary.copy(alpha = 0.6f)
+    val activeContentColor = if (enabled) resolvedContent else resolvedContent.copy(alpha = 0.6f)
     WithSafeSquircle {
         MiuixButton(
             onClick = onClick,
             modifier = modifier.heightIn(min = 48.dp),
             enabled = enabled,
             cornerRadius = cornerRadius,
+            insideMargin = contentPadding ?: MiuixButtonDefaults.InsideMargin,
             colors = MiuixButtonDefaults.buttonColorsPrimary(
-                color = colors.primary,
-                disabledColor = colors.primary.copy(alpha = 0.38f),
-                contentColor = colors.onPrimary,
-                disabledContentColor = colors.onPrimary.copy(alpha = 0.6f),
+                color = resolvedContainer,
+                disabledColor = resolvedContainer.copy(alpha = 0.38f),
+                contentColor = resolvedContent,
+                disabledContentColor = resolvedContent.copy(alpha = 0.6f),
             ),
         ) {
-            CompositionLocalProvider(LocalContentColor provides contentColor) { content() }
+            CompositionLocalProvider(LocalContentColor provides activeContentColor) { content() }
         }
     }
 }
@@ -381,36 +392,68 @@ internal fun ThetaTonalButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     cornerRadius: Dp = 16.dp,
+    containerColor: Color = Color.Unspecified,
+    contentColor: Color = Color.Unspecified,
+    contentPadding: PaddingValues? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     if (!LocalThetaThemeTokens.current.hyper) {
+        val defaultColors = ButtonDefaults.filledTonalButtonColors(disabledContentColor = colors.disabledContentColor)
         FilledTonalButton(
-            onClick = onClick, modifier = modifier, enabled = enabled, shapes = ButtonDefaults.shapes(),
-            colors = ButtonDefaults.filledTonalButtonColors(disabledContentColor = colors.disabledContentColor),
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            shapes = ButtonDefaults.shapes(),
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = if (containerColor != Color.Unspecified) containerColor else defaultColors.containerColor,
+                contentColor = if (contentColor != Color.Unspecified) contentColor else defaultColors.contentColor,
+                disabledContentColor = colors.disabledContentColor,
+            ),
+            contentPadding = contentPadding ?: ButtonDefaults.ContentPadding,
             content = content,
         )
         return
     }
     val isDark = colors.surface.luminance() < 0.5f
-    val container = if (isDark) colors.surfaceContainerHigh else colors.surfaceContainerHighest
-    val contentColor = if (enabled) colors.onSurface else colors.disabledContentColor
+    val defaultContainer = if (isDark) colors.surfaceContainerHigh else colors.surfaceContainerHighest
+    val resolvedContainer = if (containerColor != Color.Unspecified) containerColor else defaultContainer
+    val resolvedContent = if (contentColor != Color.Unspecified) contentColor else colors.onSurface
+    val activeContentColor = if (enabled) resolvedContent else colors.disabledContentColor
     WithSafeSquircle {
         MiuixButton(
             onClick = onClick,
             modifier = modifier.heightIn(min = 48.dp),
             enabled = enabled,
             cornerRadius = cornerRadius,
+            insideMargin = contentPadding ?: MiuixButtonDefaults.InsideMargin,
             colors = MiuixButtonDefaults.buttonColors(
-                color = container,
-                disabledColor = container.copy(alpha = 0.5f),
-                contentColor = colors.onSurface,
+                color = resolvedContainer,
+                disabledColor = resolvedContainer.copy(alpha = 0.5f),
+                contentColor = resolvedContent,
                 disabledContentColor = colors.disabledContentColor,
             ),
         ) {
-            CompositionLocalProvider(LocalContentColor provides contentColor) { content() }
+            CompositionLocalProvider(LocalContentColor provides activeContentColor) { content() }
         }
     }
+}
+
+@Composable
+internal fun ThetaDivider(
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    thickness: Dp = 0.5.dp,
+) {
+    val colors = MaterialTheme.colorScheme
+    val tokens = LocalThetaThemeTokens.current
+    val isDark = colors.surface.luminance() < 0.5f
+    val resolvedColor = if (color != Color.Unspecified) {
+        color
+    } else {
+        colors.outlineVariant.copy(alpha = if (tokens.hyper) (if (isDark) 0.24f else 0.30f) else 0.45f)
+    }
+    HorizontalDivider(modifier = modifier, thickness = thickness, color = resolvedColor)
 }
 
 /** OutlinedButton in Material 3; borderless Miuix neutral squircle button in Hyper mode. */

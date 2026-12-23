@@ -308,7 +308,7 @@ internal fun ChatTurnStatsPill(
                     style = MaterialTheme.typography.titleSmall,
                     color = colors.onSurface,
                 )
-                HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.4f))
+                io.github.bytejuno.thetacore.ui.theme.ThetaDivider(color = colors.outlineVariant.copy(alpha = 0.4f))
                 if (stats.lastTurnRequests > 0) StatsPopoverRow(strings.get(R.string.insights_model_calls), stats.lastTurnRequests.toString())
                 stats.lastTurnModelMs?.let { StatsPopoverRow(strings.get(R.string.insights_model_time), formatCompactDuration(it)) }
                 stats.lastTurnTtftMs?.let { ttft ->

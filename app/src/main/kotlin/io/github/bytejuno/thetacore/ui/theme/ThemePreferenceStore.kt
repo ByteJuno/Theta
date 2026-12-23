@@ -66,6 +66,35 @@ internal class ThemePreferenceStore(directory: File, private val legacyDynamic: 
     private val serializer = ThemePreferenceSerializer()
     val updates = shared.committed.filterNotNull()
 
+    /** Non-suspending best-effort read for platform overlay Views created outside Compose. */
+    fun peekSync(): ThemePreference {
+        shared.committed.value?.preference?.let { return it }
+        return runCatching {
+            checkPaths()
+            if (Files.notExists(file, NOFOLLOW_LINKS)) return ThemePreference(dynamic = legacyDynamic)
+            val bytes = Files.newInputStream(file, NOFOLLOW_LINKS).use { it.readNBytes(4097) }
+            require(bytes.size <= 4096)
+            val value = Json.parseToJsonElement(bytes.toString(Charsets.UTF_8)).jsonObject
+            val mode = value["mode"]?.jsonPrimitive?.takeIf { it.isString }?.content?.let {
+                runCatching { ThemeMode.valueOf(it) }.getOrNull()
+            } ?: ThemeMode.SYSTEM
+            val dynamic = value["dynamic"]?.jsonPrimitive?.takeIf { !it.isString }?.booleanOrNull ?: legacyDynamic
+            val themeKey = value["themeKey"]?.let {
+                if (it == JsonNull) null else it.jsonPrimitive.takeIf { key -> key.isString }?.content
+            }
+            val style = value["uiStyle"]?.jsonPrimitive?.takeIf { it.isString }?.content?.let {
+                runCatching { UiStyle.valueOf(it) }.getOrNull()
+            } ?: UiStyle.HYPER
+            fun option(key: String) = value[key]?.jsonPrimitive?.takeIf { it.isString }?.content
+            val palette = BuiltInPalette(
+                option("accent")?.let { runCatching { Accent.valueOf(it) }.getOrNull() } ?: Accent.COBALT,
+                option("nightSurface")?.let { runCatching { NightSurface.valueOf(it) }.getOrNull() } ?: NightSurface.DEFAULT,
+                option("paletteStyle")?.let { runCatching { PaletteStyle.valueOf(it) }.getOrNull() } ?: PaletteStyle.ORIGINAL,
+            )
+            ThemePreference(mode = mode, dynamic = dynamic, themeKey = themeKey, uiStyle = style, palette = palette)
+        }.getOrElse { ThemePreference(dynamic = legacyDynamic) }
+    }
+
     suspend fun current(): ThemePreference = lock.withLock { read().also {
         if (shared.committed.value?.preference != it) publish(it)
     } }

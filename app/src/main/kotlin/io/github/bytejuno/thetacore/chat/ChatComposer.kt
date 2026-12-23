@@ -174,15 +174,14 @@ internal fun ChatComposerContent(
         AnimatedContent(stop, transitionSpec = { thetaControlMorph(tokens.uiStyle) }) { stopping ->
             ThetaMotionTarget(stopping == stop) {
                 if (stopping) {
-                    val stopSource = remember { MutableInteractionSource() }
-                    Button(
+                    ThetaPrimaryButton(
                         onClick = actions.stop,
                         enabled = stop,
-                        interactionSource = stopSource,
-                        shapes = ButtonDefaults.shapes(),
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError),
+                        cornerRadius = if (tokens.hyper) 20.dp else 24.dp,
+                        containerColor = colors.error,
+                        contentColor = colors.onError,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        modifier = Modifier.heightIn(min = composerButtonSize).hyperPressScale(stop, stopSource)
+                        modifier = Modifier.heightIn(min = composerButtonSize)
                             .semantics { contentDescription = strings.get(R.string.chat_stop) },
                     ) {
                         Icon(painterResource(R.drawable.ic_chat_stop), null, Modifier.size(18.dp))

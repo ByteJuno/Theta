@@ -70,7 +70,7 @@ internal fun SessionGroupFilters(state: ChatState, enabled: Boolean, select: (Se
             GroupDirectory(state.groups, shortcuts = {
                 ChatChoiceRow(all, selected == SessionGroupFilter.All, enabled) { choose(SessionGroupFilter.All) }
                 ChatChoiceRow(loose, selected == SessionGroupFilter.Ungrouped, enabled) { choose(SessionGroupFilter.Ungrouped) }
-                HorizontalDivider(color = colors.outlineVariant)
+                io.github.bytejuno.thetacore.ui.theme.ThetaDivider(color = colors.outlineVariant)
             }) { group ->
                 val filter = SessionGroupFilter.Group(group.id)
                 ChatChoiceRow(group.name, selected == filter, enabled) { choose(filter) }

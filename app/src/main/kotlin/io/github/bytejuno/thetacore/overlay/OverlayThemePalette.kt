@@ -1,0 +1,94 @@
+package io.github.bytejuno.thetacore.overlay
+
+import android.content.Context
+import android.content.res.Configuration
+import android.graphics.Color as AndroidColor
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import io.github.bytejuno.thetacore.ui.theme.ThemePreference
+import io.github.bytejuno.thetacore.ui.theme.builtInTheme
+import io.github.bytejuno.thetacore.ui.theme.systemPalette
+import io.github.bytejuno.thetacore.ui.theme.themePreferenceStore
+
+/** Resolved Android ARGB colors and corner radii shared by platform-View overlays. */
+internal data class OverlayThemePalette(
+    val dark: Boolean,
+    val hyper: Boolean,
+    val surface: Int,
+    val surfaceHigh: Int,
+    val surfaceInput: Int,
+    val border: Int,
+    val divider: Int,
+    val onSurface: Int,
+    val onSurfaceVariant: Int,
+    val hintText: Int,
+    val primary: Int,
+    val onPrimary: Int,
+    val primaryContainer: Int,
+    val onPrimaryContainer: Int,
+    val error: Int,
+    val errorContainer: Int,
+    val onErrorContainer: Int,
+    val success: Int,
+    val cardCornerDp: Int,
+    val buttonCornerDp: Int,
+    val inputCornerDp: Int,
+) {
+    fun ripple(neutral: Boolean = true): Int = when {
+        !neutral -> withAlpha(onPrimary, 0x40)
+        dark -> AndroidColor.argb(0x30, 0xFF, 0xFF, 0xFF)
+        else -> withAlpha(onSurface, 0x20)
+    }
+
+    fun disabledForeground(color: Int): Int = withAlpha(color, 0x61)
+
+    companion object {
+        fun withAlpha(argb: Int, alpha: Int): Int =
+            AndroidColor.argb(alpha.coerceIn(0, 255), AndroidColor.red(argb), AndroidColor.green(argb), AndroidColor.blue(argb))
+    }
+}
+
+internal fun overlayThemePaletteFor(context: Context, preference: ThemePreference): OverlayThemePalette {
+    val systemDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+        Configuration.UI_MODE_NIGHT_YES
+    val dark = preference.isDark(systemDark)
+    val base = systemPalette(context, dark, preference.dynamic)
+    val appearance = builtInTheme(preference.copy(themeKey = null), dark, base)
+    val colors = appearance.colors
+    val tokens = appearance.tokens
+    val cardSurface = if (dark) colors.surfaceContainerLow else colors.surfaceContainerLowest
+    val surfaceArgb = OverlayThemePalette.withAlpha(cardSurface.toArgb(), if (dark) 0xFA else 0xFC)
+    val borderColor = if (tokens.hyper) {
+        if (dark) Color.White.copy(alpha = 0.14f) else colors.outlineVariant.copy(alpha = 0.28f)
+    } else {
+        colors.outlineVariant.copy(alpha = if (dark) 0.28f else 0.42f)
+    }
+    val dividerColor = if (dark) Color.White.copy(alpha = 0.12f) else colors.outlineVariant.copy(alpha = 0.30f)
+    val successColor = if (dark) AndroidColor.rgb(74, 222, 128) else AndroidColor.rgb(34, 197, 94)
+    return OverlayThemePalette(
+        dark = dark,
+        hyper = tokens.hyper,
+        surface = surfaceArgb,
+        surfaceHigh = colors.surfaceContainerHigh.toArgb(),
+        surfaceInput = colors.surfaceContainerHighest.toArgb(),
+        border = borderColor.toArgb(),
+        divider = dividerColor.toArgb(),
+        onSurface = colors.onSurface.toArgb(),
+        onSurfaceVariant = colors.onSurfaceVariant.toArgb(),
+        hintText = colors.onSurfaceVariant.copy(alpha = 0.78f).toArgb(),
+        primary = colors.primary.toArgb(),
+        onPrimary = colors.onPrimary.toArgb(),
+        primaryContainer = colors.primaryContainer.toArgb(),
+        onPrimaryContainer = colors.onPrimaryContainer.toArgb(),
+        error = colors.error.toArgb(),
+        errorContainer = colors.errorContainer.toArgb(),
+        onErrorContainer = colors.onErrorContainer.toArgb(),
+        success = successColor,
+        cardCornerDp = if (tokens.hyper) 22 else 24,
+        buttonCornerDp = 16,
+        inputCornerDp = 14,
+    )
+}
+
+internal fun resolveOverlayThemePalette(context: Context): OverlayThemePalette =
+    overlayThemePaletteFor(context, themePreferenceStore(context.applicationContext).peekSync())

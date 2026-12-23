@@ -488,14 +488,14 @@ internal fun ColumnScope.ChatSessionDrawer(
                 }
             }
             item(key = externalRowKey(groupKey, ExternalRowKind.DIVIDER)) {
-                HorizontalDivider(
+                io.github.bytejuno.thetacore.ui.theme.ThetaDivider(
                     Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                     color = colors.outlineVariant.copy(alpha = dividerAlpha),
                 )
             }
         }
     }
-    HorizontalDivider(thickness = 0.5.dp, color = colors.outlineVariant.copy(alpha = if (tokens.hyper) dividerAlpha else 0.4f))
+    io.github.bytejuno.thetacore.ui.theme.ThetaDivider(thickness = 0.5.dp, color = colors.outlineVariant.copy(alpha = if (tokens.hyper) dividerAlpha else 0.4f))
     if (selecting) {
         val ready = enabled && selectedRows.size == selectedIds.size
         val allPinned = selectedRows.all { it.pinned }

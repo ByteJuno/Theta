@@ -327,9 +327,13 @@ private fun ColumnScope.SessionOutput(session: TerminalSessionInfo, output: Cons
                 ConsoleKey.entries.forEach { key ->
                     val label = strings.get(key.label)
                     val description = strings.get(R.string.console_key_name, label)
-                    FilledTonalButton(onClick = { send(key.sequence, false, false) }, enabled = !busy,
+                    ThetaTonalButton(
+                        onClick = { send(key.sequence, false, false) },
+                        enabled = !busy,
+                        cornerRadius = 12.dp,
+                        contentPadding = PaddingValues(0.dp),
                         modifier = Modifier.weight(1f).semantics { contentDescription = description },
-                        shape = MaterialTheme.shapes.medium, contentPadding = PaddingValues(0.dp)) {
+                    ) {
                         Text(label, maxLines = 1)
                     }
                 }

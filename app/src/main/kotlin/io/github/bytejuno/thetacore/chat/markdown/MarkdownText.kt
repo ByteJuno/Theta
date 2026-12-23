@@ -122,7 +122,7 @@ private fun MarkdownBlocks(blocks: List<MarkdownBlock>, depth: Int = 0) {
                     MarkdownBlocks(block.blocks, depth + 1)
                 }
             }
-            MarkdownBlock.Rule -> HorizontalDivider(Modifier.padding(vertical = 8.dp), color = colors.outlineVariant.copy(alpha = 0.7f))
+            MarkdownBlock.Rule -> io.github.bytejuno.thetacore.ui.theme.ThetaDivider(Modifier.padding(vertical = 8.dp), color = colors.outlineVariant.copy(alpha = 0.7f))
         }
     }
 }
@@ -250,11 +250,11 @@ private fun MarkdownTable(block: MarkdownBlock.Table) {
                         }
                     }
                 }
-                HorizontalDivider(Modifier.width(totalWidth), color = colors.outlineVariant.copy(alpha = 0.7f))
+                io.github.bytejuno.thetacore.ui.theme.ThetaDivider(Modifier.width(totalWidth), color = colors.outlineVariant.copy(alpha = 0.7f))
             }
             block.rows.forEachIndexed { rowIndex, row ->
                 if (rowIndex > 0) {
-                    HorizontalDivider(Modifier.width(totalWidth), color = colors.outlineVariant.copy(alpha = 0.45f))
+                    io.github.bytejuno.thetacore.ui.theme.ThetaDivider(Modifier.width(totalWidth), color = colors.outlineVariant.copy(alpha = 0.45f))
                 }
                 Row(
                     Modifier.width(totalWidth)

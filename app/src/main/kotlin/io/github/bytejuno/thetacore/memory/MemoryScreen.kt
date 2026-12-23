@@ -391,10 +391,14 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
                     if (page?.more == true) ThetaSecondaryButton(onClick = { offset += 20 }, enabled = !loading && !busy) { Text(strings.get(R.string.memory_next)) }
                 }
             }
-            if (hasAnyMemories || page?.blocks?.isNotEmpty() == true) FilledTonalButton(onClick = { clear = true }, enabled = !busy,
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.filledTonalButtonColors(containerColor = colors.errorContainer, contentColor = colors.onErrorContainer),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(strings.get(R.string.memory_clear)) }
+            if (hasAnyMemories || page?.blocks?.isNotEmpty() == true) io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton(
+                onClick = { clear = true },
+                enabled = !busy,
+                cornerRadius = 16.dp,
+                containerColor = colors.errorContainer,
+                contentColor = colors.onErrorContainer,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) { Text(strings.get(R.string.memory_clear)) }
         }
     }
     if (clear || deleteId != null) ThetaDialog(

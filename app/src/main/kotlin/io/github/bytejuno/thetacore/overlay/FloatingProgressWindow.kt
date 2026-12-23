@@ -282,7 +282,8 @@ internal class FloatingProgressView(
     private var lastX = 0f; private var lastY = 0f
     private var dragging = false
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
-    private val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+    private val palette = resolveOverlayThemePalette(context)
+    private val dark = palette.dark
 
     init {
         orientation = VERTICAL
@@ -319,7 +320,7 @@ internal class FloatingProgressView(
             textSize = 11f
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.START
-            setTextColor(if (dark) Color.rgb(166, 171, 186) else Color.rgb(100, 107, 122))
+            setTextColor(palette.onSurfaceVariant)
             visibility = GONE
             setPadding(0, 0, context.dp(6), context.dp(4))
             setOnClickListener { handleHeaderTap() }
@@ -330,7 +331,7 @@ internal class FloatingProgressView(
         header.addView(textColumn, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, 1f))
 
         chevron.apply {
-            setTint(if (dark) Color.rgb(166, 171, 186) else Color.rgb(112, 118, 134))
+            setTint(palette.onSurfaceVariant)
             setOnClickListener { handleHeaderTap() }
         }
         header.addView(chevron, LayoutParams(context.dp(18), context.dp(18)).apply { marginStart = context.dp(4) })
@@ -338,7 +339,7 @@ internal class FloatingProgressView(
 
         // Subtle hairline divider shown when expanded controls or supplement input is visible
         controlsDivider.apply {
-            setBackgroundColor(if (dark) Color.argb(30, 255, 255, 255) else Color.argb(20, 20, 26, 42))
+            setBackgroundColor(palette.divider)
             visibility = GONE
         }
         addView(controlsDivider, LayoutParams(LayoutParams.MATCH_PARENT, 1.coerceAtLeast(context.dp(1) / 2)).apply {
@@ -359,20 +360,20 @@ internal class FloatingProgressView(
         styleActionButton(
             button = supplementButton,
             label = context.getString(R.string.floating_progress_supplement),
-            bgColor = if (dark) Color.rgb(50, 54, 66) else Color.rgb(240, 242, 248),
-            strokeColor = if (dark) Color.argb(36, 255, 255, 255) else Color.argb(24, 24, 32, 54),
-            textColor = if (dark) Color.rgb(235, 238, 245) else Color.rgb(32, 37, 50),
-            rippleColor = if (dark) Color.argb(48, 255, 255, 255) else Color.argb(32, 24, 32, 54),
+            bgColor = palette.surfaceHigh,
+            strokeColor = palette.border,
+            textColor = palette.onSurface,
+            rippleColor = palette.ripple(neutral = true),
         ) {
             setSupplementMode(true)
         }
         styleActionButton(
             button = openButton,
             label = context.getString(R.string.floating_progress_open_short),
-            bgColor = if (dark) Color.argb(235, 37, 52, 86) else Color.rgb(232, 240, 255),
-            strokeColor = if (dark) Color.argb(72, 130, 174, 255) else Color.argb(48, 37, 84, 199),
-            textColor = if (dark) Color.rgb(154, 192, 255) else Color.rgb(29, 78, 216),
-            rippleColor = if (dark) Color.argb(56, 154, 192, 255) else Color.argb(38, 37, 84, 199),
+            bgColor = palette.primaryContainer,
+            strokeColor = OverlayThemePalette.withAlpha(palette.primary, if (dark) 0x48 else 0x30),
+            textColor = palette.onPrimaryContainer,
+            rippleColor = OverlayThemePalette.withAlpha(palette.primary, 0x38),
         ) {
             setExpanded(false)
             open()
@@ -380,10 +381,10 @@ internal class FloatingProgressView(
         styleActionButton(
             button = stopButton,
             label = context.getString(R.string.floating_progress_stop),
-            bgColor = if (dark) Color.argb(235, 86, 36, 38) else Color.rgb(254, 236, 235),
-            strokeColor = if (dark) Color.argb(72, 255, 138, 130) else Color.argb(46, 217, 45, 32),
-            textColor = if (dark) Color.rgb(255, 168, 162) else Color.rgb(197, 34, 31),
-            rippleColor = if (dark) Color.argb(56, 255, 168, 162) else Color.argb(38, 197, 34, 31),
+            bgColor = palette.errorContainer,
+            strokeColor = OverlayThemePalette.withAlpha(palette.error, if (dark) 0x48 else 0x2E),
+            textColor = palette.onErrorContainer,
+            rippleColor = OverlayThemePalette.withAlpha(palette.error, 0x38),
         ) {
             task?.let(stop)
         }
@@ -405,12 +406,12 @@ internal class FloatingProgressView(
             textSize = 13.5f
             maxLines = 3
             imeOptions = EditorInfo.IME_ACTION_SEND
-            setTextColor(if (dark) Color.rgb(237, 237, 244) else Color.rgb(24, 27, 36))
-            setHintTextColor(if (dark) Color.rgb(142, 148, 164) else Color.rgb(122, 128, 142))
+            setTextColor(palette.onSurface)
+            setHintTextColor(palette.hintText)
             setPadding(context.dp(12), context.dp(10), context.dp(12), context.dp(10))
             background = GradientDrawable().apply {
-                setColor(if (dark) Color.rgb(48, 50, 60) else Color.rgb(238, 240, 247))
-                cornerRadius = context.dp(14).toFloat()
+                setColor(palette.surfaceInput)
+                cornerRadius = context.dp(palette.inputCornerDp).toFloat()
             }
             setOnEditorActionListener { _, actionId, _ ->
                 if (actionId == EditorInfo.IME_ACTION_SEND) { submitSupplement(); true } else false
@@ -427,18 +428,18 @@ internal class FloatingProgressView(
         styleActionButton(
             button = cancelSupplementButton,
             label = context.getString(R.string.floating_progress_cancel),
-            bgColor = if (dark) Color.rgb(50, 54, 66) else Color.rgb(240, 242, 248),
-            strokeColor = if (dark) Color.argb(36, 255, 255, 255) else Color.argb(24, 24, 32, 54),
-            textColor = if (dark) Color.rgb(220, 224, 235) else Color.rgb(55, 60, 74),
-            rippleColor = if (dark) Color.argb(48, 255, 255, 255) else Color.argb(32, 24, 32, 54),
+            bgColor = palette.surfaceHigh,
+            strokeColor = palette.border,
+            textColor = palette.onSurfaceVariant,
+            rippleColor = palette.ripple(neutral = true),
         ) { setSupplementMode(false) }
         styleActionButton(
             button = sendSupplementButton,
             label = context.getString(R.string.floating_progress_send),
-            bgColor = Color.rgb(37, 84, 199),
-            strokeColor = Color.argb(48, 255, 255, 255),
-            textColor = Color.WHITE,
-            rippleColor = Color.argb(64, 255, 255, 255),
+            bgColor = palette.primary,
+            strokeColor = OverlayThemePalette.withAlpha(palette.onPrimary, 0x30),
+            textColor = palette.onPrimary,
+            rippleColor = palette.ripple(neutral = false),
         ) { submitSupplement() }
         inputActions.addView(cancelSupplementButton, LayoutParams(0, actionHeight, 1f).apply { marginEnd = gap })
         inputActions.addView(sendSupplementButton, LayoutParams(0, actionHeight, 1f))
@@ -602,23 +603,22 @@ internal class FloatingProgressView(
         } else {
             context.getString(R.string.floating_progress_toggle, text)
         }
-        status.setTextColor(if (dark) Color.rgb(237, 237, 244) else Color.rgb(24, 27, 36))
+        status.setTextColor(palette.onSurface)
 
         val accent = when {
             value.needsAttention && dark -> Color.rgb(255, 209, 128)
             value.needsAttention -> Color.rgb(217, 119, 6)
-            dark -> Color.rgb(126, 166, 255)
-            else -> Color.rgb(37, 84, 199)
+            else -> palette.primary
         }
         indicator.configure(accent = accent, active = !value.needsAttention)
 
         background = GradientDrawable().apply {
-            setColor(if (dark) Color.argb(246, 36, 38, 46) else Color.argb(246, 248, 249, 253))
-            cornerRadius = context.dp(24).toFloat()
+            setColor(palette.surface)
+            cornerRadius = context.dp(palette.cardCornerDp).toFloat()
             if (value.needsAttention) {
                 setStroke(context.dp(2), if (dark) Color.rgb(255, 209, 128) else Color.rgb(180, 105, 0))
             } else {
-                setStroke(context.dp(1).coerceAtLeast(1), if (dark) Color.argb(40, 255, 255, 255) else Color.argb(26, 20, 26, 42))
+                setStroke(context.dp(1).coerceAtLeast(1), palette.border)
             }
         }
         syncExpansionVisibility()

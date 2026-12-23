@@ -40,6 +40,8 @@ import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 /** Keep the same WebView mounted while editing, searching, and navigating between pages. */
 @Composable
@@ -145,8 +147,8 @@ internal fun BrowserReader(controller: SharedBrowserController, state: BrowserCo
                     if (state.canGoForward) BrowserIcon(R.drawable.ic_settings_back, R.string.host_cap_browser_forward,
                         rotation = 180f, enabled = !busy) { launch { controller.navigateForward() } }
                     val editLabel = strings.get(R.string.browser_read_edit)
-                    Surface(modifier = Modifier.weight(1f).heightIn(min = 46.dp), color = colors.surfaceContainerHigh,
-                        shape = LocalThetaThemeTokens.current.capsule) {
+                    val tokens = LocalThetaThemeTokens.current
+                    val pillContent: @Composable () -> Unit = {
                         Row(Modifier.clickable(role = Role.Button, onClick = ::edit).semantics { contentDescription = editLabel }
                             .padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -156,6 +158,19 @@ internal fun BrowserReader(controller: SharedBrowserController, state: BrowserCo
                                 Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.bodyMedium, color = if (blank) colors.onSurfaceVariant else colors.onSurface)
                         }
+                    }
+                    if (tokens.hyper) {
+                        WithSafeSquircle {
+                            Box(
+                                Modifier.weight(1f).heightIn(min = 46.dp)
+                                    .squircleSurface(color = tokens.composerContainer, cornerRadius = tokens.capsuleCorner)
+                                    .squircleBorder(0.5.dp, colors.outlineVariant.copy(alpha = 0.25f), cornerRadius = tokens.capsuleCorner),
+                                contentAlignment = Alignment.CenterStart,
+                            ) { pillContent() }
+                        }
+                    } else {
+                        Surface(modifier = Modifier.weight(1f).heightIn(min = 46.dp), color = colors.surfaceContainerHigh,
+                            shape = tokens.capsule) { pillContent() }
                     }
                     if (state.loading) BrowserIcon(R.drawable.ic_chat_stop, R.string.browser_read_stop) {
                         launch { controller.stopFromToolbar() }
@@ -238,7 +253,8 @@ private fun RowScope.AddressField(value: TextFieldValue, change: (TextFieldValue
     val request = remember { FocusRequester() }
     val label = strings.get(hint)
     LaunchedEffect(request) { request.requestFocus() }
-    Surface(Modifier.weight(1f), color = colors.surfaceContainerHigh, shape = LocalThetaThemeTokens.current.capsule) {
+    val tokens = LocalThetaThemeTokens.current
+    val fieldContent: @Composable () -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically) {
             BasicTextField(value, change, Modifier.weight(1f).focusRequester(request).heightIn(min = 48.dp)
                 .semantics { contentDescription = label }.padding(start = 14.dp, end = 6.dp),
@@ -256,6 +272,17 @@ private fun RowScope.AddressField(value: TextFieldValue, change: (TextFieldValue
                 })
             if (value.text.isNotEmpty()) BrowserIcon(R.drawable.ic_chat_remove_image, R.string.chat_search_clear) { change(TextFieldValue()) }
         }
+    }
+    if (tokens.hyper) {
+        WithSafeSquircle {
+            Box(
+                Modifier.weight(1f)
+                    .squircleSurface(color = tokens.composerContainer, cornerRadius = tokens.capsuleCorner)
+                    .squircleBorder(0.5.dp, colors.outlineVariant.copy(alpha = 0.25f), cornerRadius = tokens.capsuleCorner),
+            ) { fieldContent() }
+        }
+    } else {
+        Surface(Modifier.weight(1f), color = colors.surfaceContainerHigh, shape = tokens.capsule) { fieldContent() }
     }
 }
 

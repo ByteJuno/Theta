@@ -36,14 +36,12 @@ internal class VirtualDisplayPreviewPanel(context: Context) : LinearLayout(conte
         scaleType = ImageView.ScaleType.FIT_CENTER
         contentDescription = context.getString(R.string.virtual_preview_label)
     }
+    private val palette = resolveOverlayThemePalette(context)
     internal val notice = TextView(context).apply {
         textSize = 13f
-        val dark = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
-            android.content.res.Configuration.UI_MODE_NIGHT_YES
-        setTextColor(if (dark) android.graphics.Color.rgb(237, 237, 244) else android.graphics.Color.rgb(24, 27, 36))
+        setTextColor(palette.onSurface)
     }
     internal val takeover = Button(context).apply {
-        val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         text = context.getString(R.string.virtual_takeover)
         isAllCaps = false
         minHeight = context.dp(48)
@@ -52,18 +50,18 @@ internal class VirtualDisplayPreviewPanel(context: Context) : LinearLayout(conte
         stateListAnimator = null
         elevation = 0f
         setPadding(context.dp(16), 0, context.dp(16), 0)
-        val foreground = if (dark) Color.rgb(224, 228, 240) else Color.rgb(42, 48, 62)
+        val foreground = palette.onSurface
         setTextColor(ColorStateList(
             arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
-            intArrayOf(Color.argb(97, Color.red(foreground), Color.green(foreground), Color.blue(foreground)), foreground),
+            intArrayOf(palette.disabledForeground(foreground), foreground),
         ))
+        val radius = context.dp(palette.buttonCornerDp).toFloat()
         val content = GradientDrawable().apply {
-            cornerRadius = context.dp(24).toFloat()
-            setColor(if (dark) Color.rgb(50, 54, 66) else Color.rgb(236, 239, 247))
+            cornerRadius = radius
+            setColor(palette.surfaceHigh)
         }
-        val mask = GradientDrawable().apply { cornerRadius = context.dp(24).toFloat(); setColor(Color.WHITE) }
-        background = RippleDrawable(ColorStateList.valueOf(
-            if (dark) Color.argb(48, 255, 255, 255) else Color.argb(32, 24, 32, 54)), content, mask)
+        val mask = GradientDrawable().apply { cornerRadius = radius; setColor(Color.WHITE) }
+        background = RippleDrawable(ColorStateList.valueOf(palette.ripple()), content, mask)
     }
     private var bitmap: Bitmap? = null
     private var scope: CoroutineScope? = null

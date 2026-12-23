@@ -240,21 +240,31 @@ internal fun ToolCard(
                 val approval = requireNotNull(record.pending)
                 val canGrantMultiCall = canGrantMultiCallApproval(approval, allowRootLongTerm)
                 Text(strings.get(R.string.chat_approval_warning), style = MaterialTheme.typography.titleSmall)
-                Surface(color = colors.errorContainer, shape = RoundedCornerShape(8.dp)) {
-                    Text(strings.get(when (approval.risk) {
-                        Risk.READ -> R.string.chat_risk_read
-                        Risk.WRITE -> R.string.chat_risk_write
-                        Risk.DEVICE_CONTROL -> R.string.chat_risk_device
-                        Risk.ROOT -> R.string.chat_risk_root
-                    }), Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        style = MaterialTheme.typography.labelMedium, color = colors.onErrorContainer)
+                val riskLabel = strings.get(when (approval.risk) {
+                    Risk.READ -> R.string.chat_risk_read
+                    Risk.WRITE -> R.string.chat_risk_write
+                    Risk.DEVICE_CONTROL -> R.string.chat_risk_device
+                    Risk.ROOT -> R.string.chat_risk_root
+                })
+                if (tokens.hyper) {
+                    WithSafeSquircle {
+                        Box(Modifier.squircleSurface(color = colors.errorContainer, cornerRadius = tokens.statusCorner)) {
+                            Text(riskLabel, Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                style = MaterialTheme.typography.labelMedium, color = colors.onErrorContainer)
+                        }
+                    }
+                } else {
+                    Surface(color = colors.errorContainer, shape = tokens.statusShape) {
+                        Text(riskLabel, Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            style = MaterialTheme.typography.labelMedium, color = colors.onErrorContainer)
+                    }
                 }
                 SelectionContainer { Text(approval.summary.ifBlank { call.argsJson }) }
                 if (approval.unknownCalls.isNotEmpty()) Text(strings.get(R.string.chat_unknown_warning), color = MaterialTheme.colorScheme.error)
                 if (approval.risk == Risk.ROOT && !allowRootLongTerm) {
                     Text(strings.get(R.string.chat_root_long_term_hint), style = MaterialTheme.typography.bodySmall)
                 }
-                HorizontalDivider(color = colors.error.copy(alpha = 0.18f))
+                io.github.bytejuno.thetacore.ui.theme.ThetaDivider(color = colors.error.copy(alpha = 0.18f))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
                     itemVerticalAlignment = Alignment.CenterVertically) {
                     ThetaPrimaryButton(onClick = { actions.decide(record.callId, approval.id, Decision.ALLOW_ONCE) }) {
