@@ -129,7 +129,12 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
     val context = LocalContext.current.applicationContext
     val outputFactory by rememberUpdatedState(createOutput)
     val remote = remoteVoiceState()
-    val reader = remember(context, if (createOutput == null) remote.reading else null, remote.loaded, remote.error) {
+    val reader = remember(
+        context,
+        if (createOutput == null) remote.reading else null,
+        if (createOutput == null) remote.loaded else true,
+        if (createOutput == null) remote.error else null,
+    ) {
         ReplyReader { outputFactory?.invoke() ?: voiceSpeechOutput(context, remote) }
     }
     val previewKey = remember { Any() }
