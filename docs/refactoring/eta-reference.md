@@ -721,7 +721,7 @@ See [the UI guide](../UI_DESIGN.md) for the interaction details.
   host/plugin execution and application UI. Preserve these stronger boundaries;
   do not replace Theta with Eta or migrate users' databases as a side effect.
 - The actual upstream checkout has a GNU GPL v3 LICENSE; the previously inspected
-  fork has PolyForm Noncommercial 1.0.0. Theta uses MIT. This work compares
+  fork has PolyForm Noncommercial 1.0.0. Theta used MIT at the time of this comparison. This work compares
   responsibilities, not source text transplantation. No Eta implementation is
   copied. Any future source reuse needs a separate license/notice review.
 

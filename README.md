@@ -68,4 +68,6 @@ dex 插件和 App 同进程运行，采用与 LSPosed 模块相同的显式信�
 
 ## 许可证
 
-[MIT](LICENSE)（主仓各模块含 `sdk/`、`agent-core/`、`app/` 均保持 MIT；宿主按 [docs/DESIGN.md](docs/DESIGN.md) 的合规规则允许引入独立进程执行的 GPL / LGPL 组件及合规 LGPL 库并履行对应披露与源码义务，不在同进程直接链接 GPL 库，仍禁止 AGPL 与无许可证代码）。本项目全新编写，不复制 Eta 的代码。
+Theta 自有代码（包括 SDK）采用 [MIT + NO CLAUDE（MITNC-1.0）](LICENSE)。第 2 条排除 Anthropic 等指定主体，并要求下游保留该限制。这是源码可用许可证，不是 OSI 认可的开源许可证。此前已授予的 MIT 许可和第三方组件的原有许可不变。
+
+宿主按 [docs/DESIGN.md](docs/DESIGN.md) 的合规规则允许引入独立进程执行的 GPL / LGPL 组件及合规 LGPL 库并履行对应披露与源码义务，不在同进程直接链接 GPL 库，仍禁止 AGPL 与无许可证代码。本项目全新编写，不复制 Eta 的代码。

@@ -15,7 +15,7 @@ python3 -I scripts/verify-sdk-publication.py
 ```
 
 Coordinates: `io.github.bytejuno.theta:theta-sdk:0.1.0-SNAPSHOT`. The generated
-release AAR, sources JAR and POM carry MIT license, developer and SCM metadata.
+release AAR, sources JAR and POM carry MITNC-1.0 license, developer and SCM metadata.
 The POM exposes Compose runtime, coroutines and serialization as compile API
 dependencies and imports the Compose BOM. Local publication does not require a
 signing key. This prepares packaging; this repository change does **not** publish

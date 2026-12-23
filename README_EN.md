@@ -68,4 +68,6 @@ See [docs/DESIGN.md](docs/DESIGN.md) for the architecture, [docs/PLUGIN_API.md](
 
 ## License
 
-[MIT](LICENSE) (all repository modules including `sdk/`, `agent-core/`, and `app/` remain MIT; per [docs/DESIGN.md](docs/DESIGN.md), the host may include separate-process GPL / LGPL tools and compliant LGPL libraries with full notice/source obligations without linking GPL libraries in-process, while AGPL and unlicensed code remain prohibited). Written from scratch; does not copy code from Eta.
+Theta-owned code, including the SDK, uses the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE). Section 2 excludes Anthropic and other defined parties and must be preserved downstream. This is a source-available license, not an OSI-approved open source license. Prior MIT grants and third-party licenses remain unchanged.
+
+Per [docs/DESIGN.md](docs/DESIGN.md), the host may include separate-process GPL / LGPL tools and compliant LGPL libraries with full notice/source obligations without linking GPL libraries in-process, while AGPL and unlicensed code remain prohibited. Written from scratch; does not copy code from Eta.
