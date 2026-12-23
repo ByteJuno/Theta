@@ -58,6 +58,12 @@ interface HookEnvironment {
         initialText: String? = null,
         autoSend: Boolean = false,
     ): Boolean = false
+
+    /**
+     * Record a lightweight diagnostic line inside the target process ring buffer for UI / AI inspection.
+     * Hosts must never block or throw from this method.
+     */
+    fun logDiagnostic(message: String) {}
 }
 
 fun interface HookStringCallback {

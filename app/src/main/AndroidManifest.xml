@@ -172,6 +172,11 @@
             android:name=".hook.TrustedXposedProvider"
             android:authorities="${applicationId}.XposedService"
             android:exported="true" />
+        <provider
+            android:name=".hook.HookRuntimeProvider"
+            android:authorities="${applicationId}.hookruntime"
+            android:exported="true"
+            tools:ignore="ExportedContentProvider" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

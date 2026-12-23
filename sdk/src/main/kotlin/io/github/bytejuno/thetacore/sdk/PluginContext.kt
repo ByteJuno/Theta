@@ -48,6 +48,9 @@ interface PluginContext {
     /** Optional host-managed foreground execution for ongoing plugin work. */
     val keepAlive: KeepAliveBridge get() = UnsupportedKeepAliveBridge
 
+    /** 只读 Hook 运行态与诊断信息桥（API 等级 2）。默认桩实现以保持 API 等级 1 二进制兼容。 */
+    val hooks: HookStatusBridge get() = UnsupportedHookStatusBridge
+
     fun register(extension: Extension): Registration
 
     /** 登记自己开的线程、广播接收器等。 */

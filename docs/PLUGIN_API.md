@@ -456,3 +456,20 @@ Gradle 插件负责：
 - 不要在回调里阻塞线程。超时后宿主不再等待，但你的代码可能还在运行。
 - 数据放在 `dataDir`、`prefs`、`secrets` 里，放在别处的数据回滚时恢复不了。
 - `onDisable` 里关闭数据库和文件，否则更新时的快照可能不一致。
+
+## 9. API 等级 2：Hook 运行态、混合插件与一级设置挂载
+
+- **`PluginContext.hooks: HookStatusBridge`**（默认 `UnsupportedHookStatusBridge`）：
+  插件设置页与工具可通过 `statusForPlugin(hookId)`、`statusForTarget(target)`、`listStatuses()`、`refresh()` 只读查询目标进程实际加载的 Hook 版本、运行状态（`ACTIVE`、`PENDING_RESTART`、`SCOPE_MISSING`、`QUARANTINED`、`CIRCUIT_OPEN`、`ERROR`、`DISABLED`、`NOT_PUBLISHED`、`UNKNOWN`）、是否需要重启、以及最近的诊断日志。
+- **`HookEnvironment.logDiagnostic(message: String)`**：
+  在目标进程内向轻量环形缓冲区写入诊断信息（最多 24 条、每条截断 240 字符），不阻塞、不抛异常。
+- **系统框架作用域统一**：
+  `system`、`system_server`、`android` 统一规范化到 LSPosed 作用域 `system`（兼容旧版 `android`）；`onSystemServerStarting` 会识别全部三种写法。
+- **系统 Hook 平滑更新**：
+  同 ID 的已启用系统框架 Hook 发布新版时，默认保留旧版继续运行至下次重启，避免更新后进入“静默失效”窗口；UI 明确展示待重启与当前运行版本。普通应用与测试目标（`HOOK_TARGET`）仍按原有机制先暂停再切换。
+- **混合 APK（Dex + Hook）**：
+  同一 APK 同时包含 `assets/theta-plugin.json` 和 `assets/theta-hook.json` 时，导入确认页会合并展示并可勾选同时发布内嵌 Hook；插件卡片内提供一键发布/更新与隔离重置，停用或卸载 Dex 插件会联动停用对应 ID 的 Hook。
+- **宿主一级“设置”挂载**：
+  `SettingsPage` 新增可选属性 `summary: String? = null` 与 `showInHostSettings: Boolean = true`。安全模式下自动隐藏；正常模式下会出现在设置首页“插件设置”分组并接入搜索框。
+- **AI 可读诊断工具**：
+  宿主内置只读工具 `host/hook_status`，返回连接状态、已授权作用域、当前启动计数以及各 Hook 槽位的运行态与诊断日志。

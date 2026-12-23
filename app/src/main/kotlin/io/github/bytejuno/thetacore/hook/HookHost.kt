@@ -1,13 +1,14 @@
 package io.github.bytejuno.thetacore.hook
 
-import io.github.bytejuno.thetacore.R
-import io.github.bytejuno.thetacore.uiText
-
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.plugin.PlatformPluginSignatureVerifier
+import io.github.bytejuno.thetacore.sdk.HookSlotStatus
+import io.github.bytejuno.thetacore.sdk.HookStatusBridge
+import io.github.bytejuno.thetacore.uiText
 import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +18,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import java.io.File
+import java.security.SecureRandom
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal data class HookImport(val bytes: ByteArray, val descriptor: HookDescriptor, val signers: String)
@@ -33,6 +36,9 @@ internal object HookSlotPreferences {
         sha256: String,
         size: Int,
         signers: String,
+        publishedBootCount: Long = -1L,
+        publishedAtMillis: Long = 0L,
+        keepRunningOnUpdate: Boolean = false,
     ): Boolean {
         HookTargetPolicy.checkTarget(descriptor.target)
         val selection = JSONObject()
@@ -43,6 +49,9 @@ internal object HookSlotPreferences {
             .put("version", descriptor.version)
             .put("target", descriptor.target)
             .put("signers", signers)
+            .put("publishedBootCount", publishedBootCount)
+            .put("publishedAtMillis", publishedAtMillis)
+            .put("keepRunningOnUpdate", keepRunningOnUpdate)
             .toString()
         val targets = readHookTargets(preferences) + descriptor.target
         val editor = preferences.edit()
@@ -79,6 +88,11 @@ internal object HookHost {
     val status = actions.status
     private val mutablePublishedHooks = MutableStateFlow<List<PublishedHook>>(emptyList())
     val publishedHooks = mutablePublishedHooks.asStateFlow()
+    private val mutableGrantedScopes = MutableStateFlow<Set<String>?>(null)
+    val grantedScopes = mutableGrantedScopes.asStateFlow()
+    private val mutableHookStatuses = MutableStateFlow<List<HookSlotStatus>>(emptyList())
+    val hookStatuses = mutableHookStatuses.asStateFlow()
+    private val runtimeStore = HookRuntimeStore()
     @Volatile private var service: XposedService? = null
     @Volatile private var appContext: Context? = null
     private val registered = AtomicBoolean()
@@ -95,18 +109,140 @@ internal object HookHost {
     private fun localRegistryPrefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(LOCAL_HOOK_REGISTRY_PREFS, Context.MODE_PRIVATE)
 
+    private fun runtimeToken(context: Context): String {
+        val prefs = context.applicationContext.getSharedPreferences(HOOK_RUNTIME_TOKEN_PREF, Context.MODE_PRIVATE)
+        val existing = prefs.getString(HOOK_RUNTIME_TOKEN_VALUE_KEY, null)
+        if (!existing.isNullOrBlank()) return existing
+        val bytes = ByteArray(32)
+        SecureRandom().nextBytes(bytes)
+        val generated = bytes.joinToString("") { "%02x".format(it) }
+        prefs.edit().putString(HOOK_RUNTIME_TOKEN_VALUE_KEY, generated).commit()
+        return generated
+    }
+
+    private fun syncRuntimeToken(context: Context, remote: SharedPreferences) {
+        val token = runtimeToken(context)
+        if (remote.getString(HOOK_RUNTIME_TOKEN_KEY, null) != token) {
+            runCatching { remote.edit().putString(HOOK_RUNTIME_TOKEN_KEY, token).commit() }
+        }
+    }
+
+    private fun rebuildStatuses() {
+        val hooks = mutablePublishedHooks.value
+        val scopes = mutableGrantedScopes.value
+        val boot = readCurrentBootCount(appContext)
+        mutableHookStatuses.value = hooks.map { published ->
+            HookRuntimeResolver.resolve(
+                published = published,
+                report = runtimeStore.get(published.target),
+                grantedScopes = scopes,
+                currentBootCount = boot,
+            )
+        }
+    }
+
+    fun onRuntimeReportReceived(report: HookRuntimeReport) {
+        runtimeStore.record(report)
+        rebuildStatuses()
+    }
+
+    fun statusForId(hookId: String): HookSlotStatus? {
+        val list = mutableHookStatuses.value
+        return list.firstOrNull { it.id == hookId }
+    }
+
+    fun statusForTarget(target: String): HookSlotStatus? {
+        val list = mutableHookStatuses.value
+        return list.firstOrNull { it.target == target }
+    }
+
+    fun hookStatusBridge(context: Context): HookStatusBridge = object : HookStatusBridge {
+        override fun statusForPlugin(hookId: String): HookSlotStatus? {
+            if (mutableHookStatuses.value.isEmpty()) {
+                runCatching { loadRegistry(context) }
+            }
+            return statusForId(hookId)
+        }
+
+        override fun statusForTarget(target: String): HookSlotStatus? {
+            if (mutableHookStatuses.value.isEmpty()) {
+                runCatching { loadRegistry(context) }
+            }
+            return this@HookHost.statusForTarget(target)
+        }
+
+        override fun listStatuses(): List<HookSlotStatus> {
+            if (mutableHookStatuses.value.isEmpty()) {
+                runCatching { loadRegistry(context) }
+            }
+            return mutableHookStatuses.value
+        }
+
+        override fun refresh(): List<HookSlotStatus> {
+            runCatching { refreshRuntimeStatusBlocking(context) }
+            return mutableHookStatuses.value
+        }
+    }
+
     fun loadRegistry(context: Context) {
         appContext = context.applicationContext
         val current = service
         val hooks = if (current != null) {
             runCatching {
+                mutableGrantedScopes.value = runCatching { current.scope.toSet() }.getOrNull()
                 val remote = current.getRemotePreferences(HOOK_GROUP)
+                syncRuntimeToken(context.applicationContext, remote)
                 syncRemoteWithLocal(context.applicationContext, remote)
             }.getOrElse { readPublishedHooksFromPrefs(localRegistryPrefs(context)) }
         } else {
             readPublishedHooksFromPrefs(localRegistryPrefs(context))
         }
         mutablePublishedHooks.value = hooks
+        rebuildStatuses()
+    }
+
+    private fun readSystemRuntimeFileViaRoot(target: String): String? {
+        val fileName = safeHookRuntimeFileName(target)
+        val fullPath = "$HOOK_RUNTIME_DIR_SYSTEM/$fileName"
+        return runCatching {
+            val proc = ProcessBuilder("su", "-c", "cat '$fullPath' 2>/dev/null")
+                .redirectErrorStream(false)
+                .start()
+            val finished = proc.waitFor(3, TimeUnit.SECONDS)
+            if (!finished) {
+                proc.destroyForcibly()
+                return null
+            }
+            if (proc.exitValue() != 0) return null
+            proc.inputStream.use { input ->
+                val bytes = input.bounded(HOOK_RUNTIME_MAX_JSON_BYTES)
+                bytes.decodeToString().takeIf { it.isNotBlank() }
+            }
+        }.getOrNull()
+    }
+
+    fun refreshRuntimeStatusBlocking(
+        context: Context,
+        rootFileReader: (String) -> String? = ::readSystemRuntimeFileViaRoot,
+    ): List<HookSlotStatus> {
+        loadRegistry(context)
+        val hooks = mutablePublishedHooks.value
+        for (hook in hooks) {
+            if (HookTargetPolicy.isSystemTarget(hook.target)) {
+                val raw = runCatching { rootFileReader(hook.target) }.getOrNull() ?: continue
+                val report = HookRuntimeReport.fromJson(raw) ?: continue
+                runtimeStore.record(report)
+            }
+        }
+        rebuildStatuses()
+        return mutableHookStatuses.value
+    }
+
+    suspend fun refreshRuntimeStatus(
+        context: Context,
+        rootFileReader: (String) -> String? = ::readSystemRuntimeFileViaRoot,
+    ): List<HookSlotStatus> = withContext(Dispatchers.IO) {
+        refreshRuntimeStatusBlocking(context, rootFileReader)
     }
 
     fun installedHooks(context: Context): List<PublishedHook> {
@@ -145,6 +281,9 @@ internal object HookHost {
                     .put("version", hook.version)
                     .put("target", hook.target)
                     .put("signers", hook.signers)
+                    .put("publishedBootCount", hook.publishedBootCount)
+                    .put("publishedAtMillis", hook.publishedAtMillis)
+                    .put("keepRunningOnUpdate", hook.keepRunningOnUpdate)
                     .toString()
                 editor.putString(hookSlotSelectionKey(hook.target), json)
                 editor.putBoolean(hookSlotEnabledKey(hook.target), hook.enabled)
@@ -171,26 +310,36 @@ internal object HookHost {
                             actions.connection(order.next(), uiText(R.string.status_framework_connected))
                         }
                     }
+                    mutableGrantedScopes.value = runCatching { value.scope.toSet() }.getOrNull()
                     appContext?.let { ctx ->
                         runCatching {
-                            mutablePublishedHooks.value = syncRemoteWithLocal(ctx, value.getRemotePreferences(HOOK_GROUP))
+                            val remote = value.getRemotePreferences(HOOK_GROUP)
+                            syncRuntimeToken(ctx, remote)
+                            mutablePublishedHooks.value = syncRemoteWithLocal(ctx, remote)
                         }
                     }
+                    rebuildStatuses()
                 } catch (error: Throwable) { fail(error) }
             }
             override fun onServiceDied(value: XposedService) {
                 synchronized(connectionLock) {
                     if (service === value) {
                         service = null
+                        mutableGrantedScopes.value = null
                         actions.connection(order.next(), uiText(R.string.status_framework_disconnected))
                     }
                 }
+                rebuildStatuses()
             }
         })
     }
 
     fun inspect(context: Context, uri: Uri): HookImport {
         val bytes = readHookSource { context.contentResolver.openInputStream(uri) }
+        return inspectBytes(context, bytes)
+    }
+
+    fun inspectBytes(context: Context, bytes: ByteArray): HookImport {
         val file = File.createTempFile("hook-review-", ".apk", context.cacheDir)
         try {
             file.writeBytes(bytes)
@@ -211,7 +360,9 @@ internal object HookHost {
 
     /** Callback receives only a detachable, bounded ticket; never the reviewed APK bytes. */
     private class ScopeListener(private val ticket: HookScopeTicket) : XposedService.OnScopeEventListener {
-        override fun onScopeRequestApproved(approved: List<String>) { ticket.finish(ticket.target in approved) }
+        override fun onScopeRequestApproved(approved: List<String>) {
+            ticket.finish(HookTargetPolicy.isScopeGranted(ticket.target, approved))
+        }
         override fun onScopeRequestFailed(message: String) { ticket.finish(false) }
     }
 
@@ -219,18 +370,34 @@ internal object HookHost {
         order.checkCurrent(action)
         HookTargetPolicy.checkTarget(target)
         val current = service ?: error("Framework unavailable")
-        ensureHookScope(target, readScope = { current.scope }, checkCurrent = {
+        val requestedScope = HookTargetPolicy.canonicalScopeFor(target)
+        val readNormalizedScope: () -> Collection<String> = {
+            val raw = current.scope
+            mutableGrantedScopes.value = raw.toSet()
+            if (HookTargetPolicy.isScopeGranted(target, raw)) raw + requestedScope else raw
+        }
+        ensureHookScope(requestedScope, readScope = readNormalizedScope, checkCurrent = {
             check(service === current) { "Framework connection changed" }
             order.checkCurrent(action)
         }) {
-            val ticket = scopeBudget.reserve(target)
+            val ticket = scopeBudget.reserve(requestedScope)
             val outcome = ticket.outcome()
             actions.waiting(action)
             try {
-                current.requestScope(listOf(target), ScopeListener(ticket))
-                check(withTimeout(60_000) { outcome.await() }) { "Target scope not approved" }
+                current.requestScope(listOf(requestedScope), ScopeListener(ticket))
+                val approved = withTimeout(60_000) { outcome.await() }
+                if (!approved && HookTargetPolicy.isSystemTarget(target)) {
+                    android.util.Log.w(
+                        "ThetaHook",
+                        "Scope request for '$requestedScope' was not approved; check LSPosed Manager system scope",
+                    )
+                }
+                check(approved || HookTargetPolicy.isScopeGranted(target, current.scope)) {
+                    "Target scope not approved"
+                }
             } finally { ticket.detach() }
         }
+        rebuildStatuses()
         return HookPublishGrant(current, action, target)
     }
 
@@ -242,12 +409,25 @@ internal object HookHost {
         val current = grant.service
         order.checkCurrent(grant.action)
         check(service === current) { "Framework connection changed" }
-        check(value.descriptor.target == grant.target) { "Scope grant target changed" }
+        check(
+            value.descriptor.target == grant.target ||
+                HookTargetPolicy.canonicalScopeFor(value.descriptor.target) == grant.target,
+        ) { "Scope grant target changed" }
         HookTargetPolicy.check(context, value.descriptor.target)
-        check(value.descriptor.target in current.scope) { "Target absent from granted scope" }
+        check(HookTargetPolicy.isScopeGranted(value.descriptor.target, current.scope)) {
+            "Target absent from granted scope"
+        }
+        mutableGrantedScopes.value = current.scope.toSet()
         val hash = digest(value.bytes)
         val name = newHookPayloadName()
         val preferences = current.getRemotePreferences(HOOK_GROUP)
+        syncRuntimeToken(context.applicationContext, preferences)
+        val existingForTarget = readPublishedHooksFromPrefs(preferences)
+            .firstOrNull { it.target == value.descriptor.target }
+        val keepRunning = HookTargetPolicy.isSystemTarget(value.descriptor.target) &&
+            existingForTarget != null &&
+            existingForTarget.id == value.descriptor.id &&
+            existingForTarget.enabled
         val retention = HookPayloadRetention(object : HookPayloadDirectory {
             override fun list() = current.listRemoteFiles().toList()
             override fun selected(): String? {
@@ -261,9 +441,11 @@ internal object HookHost {
         // Reclaim only obsolete owned files, preserving all targets' selections even when disabled.
         retention.prepare(name)
         order.checkCurrent(grant.action)
-        // Only pause the target being updated; never disturb unrelated targets.
-        check(HookSlotPreferences.writeTargetEnabled(preferences, value.descriptor.target, false)) {
-            "Could not pause prior selection"
+        // Keep same-ID system hooks active until reboot to avoid a dead window; pause all other updates.
+        if (!keepRunning) {
+            check(HookSlotPreferences.writeTargetEnabled(preferences, value.descriptor.target, false)) {
+                "Could not pause prior selection"
+            }
         }
         try {
             ParcelFileDescriptor.AutoCloseOutputStream(current.openRemoteFile(name)).use {
@@ -280,21 +462,47 @@ internal object HookHost {
             }
             order.checkCurrent(grant.action)
             selectionFence.beforeCommit()
-            check(HookSlotPreferences.writePublication(preferences, value.descriptor, name, hash, value.bytes.size, value.signers)) {
+            check(
+                HookSlotPreferences.writePublication(
+                    preferences = preferences,
+                    descriptor = value.descriptor,
+                    fileName = name,
+                    sha256 = hash,
+                    size = value.bytes.size,
+                    signers = value.signers,
+                    publishedBootCount = readCurrentBootCount(context),
+                    publishedAtMillis = System.currentTimeMillis(),
+                    keepRunningOnUpdate = keepRunning,
+                ),
+            ) {
                 "Selection commit failed; restart Theta to reload framework state before retry"
             }
             selectionFence.committed()
             // A disable/new action arriving during commit must win, not be lost in the IO queue.
             order.checkCurrent(grant.action)
             check(service === current) { "Framework connection changed during selection commit" }
+            if (HookTargetPolicy.isSystemTarget(value.descriptor.target)) {
+                val aliases = readPublishedHooksFromPrefs(preferences).filter {
+                    it.id == value.descriptor.id &&
+                        it.target != value.descriptor.target &&
+                        HookTargetPolicy.isSystemTarget(it.target) &&
+                        it.enabled
+                }
+                for (alias in aliases) {
+                    runCatching { HookSlotPreferences.writeTargetEnabled(preferences, alias.target, false) }
+                }
+            }
             order.published(grant.action)
             val updated = readPublishedHooksFromPrefs(preferences)
             mirrorToLocal(localRegistryPrefs(context), updated)
             mutablePublishedHooks.value = updated
+            rebuildStatuses()
         } catch (error: Throwable) {
-            val paused = runCatching {
-                HookSlotPreferences.writeTargetEnabled(preferences, value.descriptor.target, false)
-            }.getOrDefault(false)
+            val paused = if (!keepRunning) {
+                runCatching {
+                    HookSlotPreferences.writeTargetEnabled(preferences, value.descriptor.target, false)
+                }.getOrDefault(false)
+            } else false
             val cleaned = runCatching { retention.clean() }.isSuccess
             throw IllegalStateException("Publication failed; pause=$paused cleanup=$cleaned; ${error.message.orEmpty().take(150)}", error)
         }
@@ -323,6 +531,7 @@ internal object HookHost {
             }
             mutablePublishedHooks.value = readPublishedHooksFromPrefs(local)
         }
+        rebuildStatuses()
         order.disabled(action)
         actions.complete(action, uiText(R.string.status_hook_target_disabled, target))
     }
@@ -348,11 +557,33 @@ internal object HookHost {
             }
             mutablePublishedHooks.value = readPublishedHooksFromPrefs(local)
         }
+        rebuildStatuses()
         order.published(action)
         actions.complete(action, uiText(R.string.status_hook_target_enabled, target))
     }
 
-    /** Used by Market revocation enforcement; disables all published slots matching [id]. */
+    fun resetQuarantine(context: Context, target: String, action: Long) = order.exclusive {
+        appContext = context.applicationContext
+        HookTargetPolicy.checkTarget(target)
+        runtimeStore.clearTarget(target)
+        val current = service
+        val resetAt = System.currentTimeMillis()
+        if (current != null) {
+            val preferences = current.getRemotePreferences(HOOK_GROUP)
+            preferences.edit().putLong(hookSlotResetKey(target), resetAt).commit()
+            if (readHookSlotRaw(preferences, target) != null) {
+                HookSlotPreferences.writeTargetEnabled(preferences, target, true)
+            }
+            val updated = readPublishedHooksFromPrefs(preferences)
+            mirrorToLocal(localRegistryPrefs(context), updated)
+            mutablePublishedHooks.value = updated
+        }
+        rebuildStatuses()
+        order.published(action)
+        actions.complete(action, uiText(R.string.status_hook_quarantine_reset, target))
+    }
+
+    /** Used by Market revocation and plugin lifecycle sync; disables all published slots matching [id]. */
     fun disableById(context: Context, id: String) = order.exclusive {
         appContext = context.applicationContext
         val local = localRegistryPrefs(context)
@@ -362,6 +593,7 @@ internal object HookHost {
             .filter { it.id == id }
             .map { it.target }
             .distinct()
+        if (targets.isEmpty()) return@exclusive
         for (target in targets) {
             if (remote != null) {
                 check(HookSlotPreferences.writeTargetEnabled(remote, target, false)) {
@@ -378,6 +610,7 @@ internal object HookHost {
             readPublishedHooksFromPrefs(local)
         }
         mutablePublishedHooks.value = updated
+        rebuildStatuses()
     }
 
     fun enableById(context: Context, id: String, action: Long) = order.exclusive {
@@ -389,6 +622,7 @@ internal object HookHost {
             .filter { it.id == id }
             .map { it.target }
             .distinct()
+        if (targets.isEmpty()) return@exclusive
         for (target in targets) {
             if (remote != null && readHookSlotRaw(remote, target) != null) {
                 check(HookSlotPreferences.writeTargetEnabled(remote, target, true)) {
@@ -407,6 +641,7 @@ internal object HookHost {
             readPublishedHooksFromPrefs(local)
         }
         mutablePublishedHooks.value = updated
+        rebuildStatuses()
         order.published(action)
         if (targets.isNotEmpty()) {
             actions.complete(action, uiText(R.string.status_hook_target_enabled, targets.joinToString()))
@@ -418,6 +653,7 @@ internal object HookHost {
         val local = localRegistryPrefs(context)
         HookSlotPreferences.writePublication(local, descriptor, fileName, sha256, 1, signers)
         mutablePublishedHooks.value = readPublishedHooksFromPrefs(local)
+        rebuildStatuses()
     }
 
     fun disable(action: Long) = order.exclusive {
@@ -432,6 +668,7 @@ internal object HookHost {
                 mirrorToLocal(localRegistryPrefs(ctx), updated)
                 mutablePublishedHooks.value = updated
             }
+            rebuildStatuses()
             order.disabled(action)
             actions.complete(action, uiText(R.string.status_hook_disabled))
         }

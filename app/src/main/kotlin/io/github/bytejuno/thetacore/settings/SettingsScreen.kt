@@ -19,15 +19,61 @@ import io.github.bytejuno.thetacore.*
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.chat.*
 
+internal data class HostPluginSettingsItem(
+    val pluginId: String,
+    val pluginName: String,
+    val page: io.github.bytejuno.thetacore.sdk.SettingsPage,
+) {
+    val title: String get() = page.title
+    val summary: String? get() = page.summary?.takeIf { it.isNotBlank() }
+}
+
+internal fun collectHostPluginSettingsPages(
+    plugins: List<io.github.bytejuno.thetacore.plugin.ManagedPlugin>,
+    inSafeMode: Boolean,
+): List<HostPluginSettingsItem> {
+    if (inSafeMode) return emptyList()
+    return plugins.flatMap { plugin ->
+        plugin.pages
+            .filter { page -> runCatching { page.showInHostSettings }.getOrDefault(false) }
+            .mapNotNull { page ->
+                runCatching {
+                    HostPluginSettingsItem(
+                        pluginId = plugin.manifest.id,
+                        pluginName = plugin.manifest.name,
+                        page = page,
+                    )
+                }.getOrNull()
+            }
+    }
+}
+
+internal fun filterHostPluginSettingsPages(
+    items: List<HostPluginSettingsItem>,
+    query: String,
+): List<HostPluginSettingsItem> {
+    val needle = query.trim().lowercase()
+    if (needle.isEmpty()) return items
+    return items.filter { item ->
+        item.title.lowercase().contains(needle) ||
+            item.pluginName.lowercase().contains(needle) ||
+            item.pluginId.lowercase().contains(needle) ||
+            item.summary?.lowercase()?.contains(needle) == true
+    }
+}
+
 @Composable
 internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestination,
     navigate: (SettingsDestination) -> Unit, back: () -> Unit, personaEnabled: Boolean, onPlugins: (() -> Unit)? = null,
+    onOpenPluginPage: ((io.github.bytejuno.thetacore.sdk.SettingsPage) -> Unit)? = null,
     galleryActions: GalleryActions? = null, projectDirectory: String? = null,
     search: MutableState<String> = rememberSaveable { mutableStateOf(String()) }, onCharacterStarted: () -> Unit = back) {
     val strings = uiStrings()
     when (destination) {
         SettingsDestination.HOME -> {
             val theme = LocalThemePreferenceState.current
+            val inSafeMode = runCatching { host.crashRecovery.policy.skipCode || host.crashRecovery.policy.skipData }.getOrDefault(false)
+            val pluginPages = collectHostPluginSettingsPages(host.plugins.plugins, inSafeMode)
             SettingsHome(
                 navigate = navigate,
                 back = back,
@@ -35,6 +81,8 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
                 uiStyle = theme.preference.uiStyle.takeUnless { theme.loading || theme.failed },
                 summaries = settingsSummaries(host),
                 search = search,
+                pluginPages = pluginPages,
+                onOpenPluginPage = onOpenPluginPage,
             )
         }
         SettingsDestination.PROVIDERS -> ProviderScreen(host, back)
@@ -88,11 +136,14 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
 @Composable
 internal fun SettingsHome(navigate: (SettingsDestination) -> Unit, back: () -> Unit, mode: ThemeMode? = null,
     summaries: Map<SettingsDestination, String> = emptyMap(), uiStyle: UiStyle? = null,
-    search: MutableState<String> = rememberSaveable { mutableStateOf(String()) }) {
+    search: MutableState<String> = rememberSaveable { mutableStateOf(String()) },
+    pluginPages: List<HostPluginSettingsItem> = emptyList(),
+    onOpenPluginPage: ((io.github.bytejuno.thetacore.sdk.SettingsPage) -> Unit)? = null) {
     val strings = uiStrings()
     val focus = LocalFocusManager.current
     var query by search
     val sections = remember(query, strings) { filterSettings(query) { strings.get(it) } }
+    val matchingPluginPages = remember(query, pluginPages) { filterHostPluginSettingsPages(pluginPages, query) }
     val section = remember(query) { deviceSectionFor(query) }
     val results = if (section == DeviceSection.ALL || section == DeviceSection.OPTIONAL) summaries
         else summaries + (SettingsDestination.DEVICE_PERMISSIONS to strings.get(section.label))
@@ -108,13 +159,28 @@ internal fun SettingsHome(navigate: (SettingsDestination) -> Unit, back: () -> U
                 }
             } } else null,
         )
-        if (sections.isEmpty()) SettingsHintText(strings.get(R.string.hub_empty))
+        if (sections.isEmpty() && matchingPluginPages.isEmpty()) SettingsHintText(strings.get(R.string.hub_empty))
         sections.forEach { section ->
             key(section.title) {
                 SettingsGroup(section.title, section.entries, { destination ->
                     focus.clearFocus()
                     navigate(destination)
                 }, results, mode, uiStyle)
+            }
+        }
+        if (matchingPluginPages.isNotEmpty() && onOpenPluginPage != null) {
+            SettingsSectionTitle(strings.get(R.string.plugin_settings_section))
+            SettingsItemGroup(matchingPluginPages.size) { index ->
+                val item = matchingPluginPages[index]
+                SettingsLink(
+                    title = item.title,
+                    summary = item.summary ?: strings.get(R.string.plugin_settings_entry_fallback, item.pluginName),
+                    icon = R.drawable.ic_drawer_plugins,
+                    onClick = {
+                        focus.clearFocus()
+                        onOpenPluginPage(item.page)
+                    },
+                )
             }
         }
     }

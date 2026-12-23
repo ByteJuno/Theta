@@ -95,6 +95,19 @@ class SdkApiLevel2ContractTest {
         assertTrue(legacyCtx.keepAlive.activeLeaseIds().isEmpty())
         assertTrue("Legacy JVM implementations must inherit getKeepAlive",
             PluginContext::class.java.getMethod("getKeepAlive").isDefault)
+        assertSame(UnsupportedHookStatusBridge, legacyCtx.hooks)
+        assertTrue(legacyCtx.hooks.listStatuses().isEmpty())
+        assertTrue("Legacy JVM implementations must inherit getHooks",
+            PluginContext::class.java.getMethod("getHooks").isDefault)
+        val page = object : SettingsPage {
+            override val id = "settings"
+            override val title = "Sample"
+            @androidx.compose.runtime.Composable override fun Content() = Unit
+        }
+        assertEquals(null, page.summary)
+        assertTrue(page.showInHostSettings)
+        assertTrue(SettingsPage::class.java.getMethod("getSummary").isDefault)
+        assertTrue(SettingsPage::class.java.getMethod("getShowInHostSettings").isDefault)
     }
 
     @Test
@@ -183,6 +196,10 @@ class SdkApiLevel2ContractTest {
             ThetaUiStyle::class.java,
             ThetaTextRole::class.java,
             ThetaUi::class.java,
+            HookRuntimeState::class.java,
+            HookSlotStatus::class.java,
+            HookStatusBridge::class.java,
+            UnsupportedHookStatusBridge::class.java,
         )
         publicApi2Types.forEach { clazz ->
             val hasComponent1 = clazz.declaredMethods.any { it.name == "component1" }

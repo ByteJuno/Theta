@@ -196,6 +196,8 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
                                     .firstOrNull()
                             },
                         ))
+                    it.catalog.registerHost(io.github.bytejuno.thetacore.hook.HOOK_STATUS_TOOL_KEY, "1",
+                        io.github.bytejuno.thetacore.hook.HookStatusTool(this@ThetaApplication))
                     mcp.attach(it.catalog)
                     Log.i("ThetaHostTools", "Host tools initialized")
                 }

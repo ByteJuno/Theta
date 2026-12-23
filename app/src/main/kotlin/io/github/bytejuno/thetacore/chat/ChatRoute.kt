@@ -18,6 +18,7 @@ internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resum
     onPlugins: () -> Unit,
     onPluginsData: (() -> Unit)? = null,
     onOpenExternalSession: (io.github.bytejuno.thetacore.sdk.ExternalSessionGroup, String) -> Unit = { _, _ -> },
+    onOpenPluginPage: ((io.github.bytejuno.thetacore.sdk.SettingsPage) -> Unit)? = null,
     wakeupRequest: io.github.bytejuno.thetacore.entry.WakeupRequest? = null,
     onWakeupConsumed: () -> Unit = {}) {
     val context = LocalContext.current
@@ -116,6 +117,7 @@ internal fun ChatRoute(host: ThetaApplication, drafts: ChatComposerDrafts, resum
         launchTask, onPlugins, quick, onOpenExternalSession = onOpenExternalSession,
         wakeupRequest = wakeupRequest, onWakeupConsumed = onWakeupConsumed,
         onPluginsData = onPluginsData,
+        onOpenPluginPage = onOpenPluginPage,
         gallery = { composer.error = null; pickerSession = state.sessionId
             photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
         camera = { composer.error = null; pickerSession = state.sessionId; cameraLauncher.launch(null) }, files = files)

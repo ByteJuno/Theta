@@ -169,9 +169,13 @@ internal class WorkspaceFileOperations(
             }
         }
         val bytes = content.toByteArray(Charsets.UTF_8)
-        FileOutputStream(file, append).use { out ->
-            out.write(bytes)
-            out.flush()
+        try {
+            FileOutputStream(file, append).use { out ->
+                out.write(bytes)
+                out.flush()
+            }
+        } catch (error: IOException) {
+            throw withRootOwnershipHint(file, error)
         }
         workspaceWriteResult(
             path = file.absolutePath,
@@ -212,9 +216,13 @@ internal class WorkspaceFileOperations(
                 append(original, idx + oldText.length, original.length)
             }
         }
-        OutputStreamWriter(FileOutputStream(file, false), Charsets.UTF_8).use { writer ->
-            writer.write(updated)
-            writer.flush()
+        try {
+            OutputStreamWriter(FileOutputStream(file, false), Charsets.UTF_8).use { writer ->
+                writer.write(updated)
+                writer.flush()
+            }
+        } catch (error: IOException) {
+            throw withRootOwnershipHint(file, error)
         }
         workspaceEditResult(
             path = file.absolutePath,
@@ -406,6 +414,23 @@ internal class WorkspaceFileOperations(
             matches = matches,
             truncated = truncated,
             skippedBinaryFiles = skippedBinary,
+        )
+    }
+
+    private fun withRootOwnershipHint(file: File, error: IOException): IOException {
+        val message = error.message.orEmpty()
+        val isPermissionDenied = message.contains("EACCES", ignoreCase = true) ||
+            message.contains("Permission denied", ignoreCase = true)
+        val underWorkspace = runCatching {
+            file.canonicalPath.startsWith(rootDir.canonicalPath)
+        }.getOrDefault(file.absolutePath.startsWith(rootDir.absolutePath))
+        if (!isPermissionDenied || !underWorkspace) return error
+        val targetPath = file.absolutePath.replace("'", "'\\''")
+        return IOException(
+            "${error.message} — Hint: this path may have been created by a Root command. " +
+                "Avoid writing into the workspace as root, or restore app ownership via root shell: " +
+                "chown -R \"$(stat -c '%u:%g' '${rootDir.absolutePath}')\" '$targetPath'",
+            error,
         )
     }
 

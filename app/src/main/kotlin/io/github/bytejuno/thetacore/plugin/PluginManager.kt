@@ -68,6 +68,8 @@ internal class ManagedPlugin(val manifest: PluginManifest, state: PluginState) {
         internal set
     var updateObservation by mutableStateOf<PluginUpdate?>(null)
         internal set
+    var embeddedHook by mutableStateOf<io.github.bytejuno.thetacore.hook.HookDescriptor?>(null)
+        internal set
     internal var runtime by mutableStateOf<PluginRuntime?>(null)
     val pages: List<SettingsPage>
         get() = runtime?.takeIf { it.active && !it.context.faults.hasFault() }
@@ -470,6 +472,7 @@ internal class PluginManager(context: Context,
                 PluginState(enabled = false)
             }
             val plugin = ManagedPlugin(installedPlugin.manifest, state)
+            plugin.embeddedHook = runCatching { withContext(Dispatchers.IO) { readEmbeddedHook(installedPlugin.apk) } }.getOrNull()
             plugin.canRollback = isolatePluginRecovery(id, blocked, failures::add) { canRollback(id) } ?: false
             plugin.updateObservation = isolatePluginRecovery(id, blocked, failures::add) {
                 withContext(Dispatchers.IO) { updates.observation(id) }
@@ -993,18 +996,25 @@ internal class PluginManager(context: Context,
     }
 
     suspend fun install(staged: StagedPlugin, session: PluginImportSession, allowCodeOnlyRollback: Boolean = false,
-        marketAuthorityAcknowledged: Boolean = false) = operation {
+        marketAuthorityAcknowledged: Boolean = false, publishEmbeddedHook: Boolean = false) = operation {
         restoreInternal()
         dataRequire(!session.closed && session.source == null && session.code === staged, "Unknown code confirmation", PluginFailureReason.CONFIRMATION_EXPIRED)
         marketRevocations.recover(staged.manifest.id, ::disableMarketPlugin)
         session.marketConfirmation?.confirm(marketAuthorityAcknowledged)
         session.code = null
-        installStagedCodeInternal(staged, allowCodeOnlyRollback)
+        val plugin = installStagedCodeInternal(staged, allowCodeOnlyRollback)
+        if (publishEmbeddedHook && staged.embeddedHook != null) {
+            publishEmbeddedHookBestEffort(plugin.manifest.id, plugin.manifest.versionCode)
+        }
         Unit
     }
 
     /** Direct no-prompt code APK install entry for local development and Agent self-extension. */
-    suspend fun installDirect(apkFile: File, allowCodeOnlyRollback: Boolean = false): ManagedPlugin = operation {
+    suspend fun installDirect(
+        apkFile: File,
+        allowCodeOnlyRollback: Boolean = false,
+        publishEmbeddedHook: Boolean = false,
+    ): ManagedPlugin = operation {
         restoreInternal()
         dataRequire(!stageCleanup.hasPending, "Import cleanup pending; use Retry import cleanup", PluginFailureReason.IMPORT_CLEANUP_PENDING)
         dataRequire(apkFile.isFile, "Cannot open selected file", PluginFailureReason.FILE_UNAVAILABLE)
@@ -1021,7 +1031,51 @@ internal class PluginManager(context: Context,
         } catch (error: Throwable) {
             withPluginCleanup(cleanup = { withContext(Dispatchers.IO) { store.discard(staged) } }) { throw error }
         }
-        installStagedCodeInternal(staged, allowCodeOnlyRollback)
+        val plugin = installStagedCodeInternal(staged, allowCodeOnlyRollback)
+        if (publishEmbeddedHook && staged.embeddedHook != null) {
+            publishEmbeddedHookBestEffort(plugin.manifest.id, plugin.manifest.versionCode)
+        }
+        plugin
+    }
+
+    suspend fun publishEmbeddedHookForPlugin(id: String) = operation {
+        restoreInternal()
+        val plugin = managed(id)
+        val descriptor = plugin.embeddedHook ?: withContext(Dispatchers.IO) {
+            store.inspectEmbeddedHook(id, plugin.manifest.versionCode)
+        } ?: throw PluginPackageException("Plugin does not contain an embedded Hook manifest")
+        plugin.embeddedHook = descriptor
+        val apk = withContext(Dispatchers.IO) {
+            pluginPath(pluginPath(app.filesDir.canonicalFile, "plugins"), "$id/${plugin.manifest.versionCode}/plugin.apk")
+        }
+        val imported = withContext(Dispatchers.IO) {
+            io.github.bytejuno.thetacore.hook.HookHost.inspectBytes(app, apk.readBytes())
+        }
+        val action = io.github.bytejuno.thetacore.hook.HookHost.beginAction()
+        io.github.bytejuno.thetacore.hook.HookHost.runAction(action) {
+            val grant = io.github.bytejuno.thetacore.hook.HookHost.requestScope(imported.descriptor.target, action)
+            io.github.bytejuno.thetacore.hook.HookHost.publish(app, imported, grant)
+        }
+    }
+
+    private suspend fun publishEmbeddedHookBestEffort(id: String, versionCode: Long) {
+        try {
+            val apk = withContext(Dispatchers.IO) {
+                pluginPath(pluginPath(app.filesDir.canonicalFile, "plugins"), "$id/$versionCode/plugin.apk")
+            }
+            val imported = withContext(Dispatchers.IO) {
+                io.github.bytejuno.thetacore.hook.HookHost.inspectBytes(app, apk.readBytes())
+            }
+            val action = io.github.bytejuno.thetacore.hook.HookHost.beginAction()
+            io.github.bytejuno.thetacore.hook.HookHost.runAction(action) {
+                val grant = io.github.bytejuno.thetacore.hook.HookHost.requestScope(imported.descriptor.target, action)
+                io.github.bytejuno.thetacore.hook.HookHost.publish(app, imported, grant)
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            failures += "$id: embedded Hook publish failed: ${pluginFailureIdentity(error)}"
+        }
     }
 
     private suspend fun installStagedCodeInternal(staged: StagedPlugin, allowCodeOnlyRollback: Boolean): ManagedPlugin {
@@ -1082,6 +1136,7 @@ internal class PluginManager(context: Context,
             val update = withContext(Dispatchers.IO) { store.versions(id).size > 1 }
             if (update) deferred += id
             val plugin = ManagedPlugin(installed.manifest, state)
+            plugin.embeddedHook = staged.embeddedHook
             plugin.canRollback = canRollback(id)
             plugin.updateObservation = withContext(Dispatchers.IO) { updates.observation(id) }
             // State/update records and the replacement package have all validated durably.
@@ -1127,6 +1182,11 @@ internal class PluginManager(context: Context,
                 crashSuspects.remove(id)
             }
             if (!enabled) {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        io.github.bytejuno.thetacore.hook.HookHost.disableById(app, id)
+                    }
+                }
                 close(plugin)
                 plugin.status(when {
                     plugin.runtime?.closeFailed == true -> uiText(R.string.status_cleanup_failed)
@@ -1138,6 +1198,12 @@ internal class PluginManager(context: Context,
                 plugin.runtime?.active == true -> Unit
                 id in deferred || gate.wasAttempted(id) -> plugin.status(uiText(R.string.status_enabled_next_start))
                 else -> {
+                    runCatching {
+                        val action = io.github.bytejuno.thetacore.hook.HookHost.beginAction()
+                        withContext(Dispatchers.IO) {
+                            io.github.bytejuno.thetacore.hook.HookHost.enableById(app, id, action)
+                        }
+                    }
                     val apk = withContext(Dispatchers.IO) {
                         pluginPath(pluginPath(app.filesDir.canonicalFile, "plugins"), "$id/${plugin.manifest.versionCode}/plugin.apk")
                     }
@@ -1157,6 +1223,11 @@ internal class PluginManager(context: Context,
             }
             plugin.state(state)
             plugin.status(uiText(R.string.status_uninstall_pending))
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    io.github.bytejuno.thetacore.hook.HookHost.disableById(app, id)
+                }
+            }
             close(plugin)
             if (!gate.wasAttempted(id)) {
                 deletePluginRecovery(id, recoveryBlocked) {
@@ -1279,6 +1350,7 @@ internal class PluginManager(context: Context,
                 openEntrySession = chatEntrySessionFactory(app),
                 outputRouter = outputSurfaces,
                 keepAlive = keepAliveRegistry.bridgeFor(manifest.id),
+                hooksBridge = io.github.bytejuno.thetacore.hook.HookHost.hookStatusBridge(app),
             ) { faultContext ->
                 // Enqueue only: load/restore already holds operations. Never wait here.
                 postPluginOperation(host, Dispatchers.Main, operations, ::logHostFailure) {
@@ -1453,6 +1525,8 @@ internal class HostPluginContext(
     outputRouter: PluginOutputSurfaces? = null,
     override val keepAlive: io.github.bytejuno.thetacore.sdk.KeepAliveBridge =
         io.github.bytejuno.thetacore.sdk.UnsupportedKeepAliveBridge,
+    private val hooksBridge: io.github.bytejuno.thetacore.sdk.HookStatusBridge =
+        io.github.bytejuno.thetacore.sdk.UnsupportedHookStatusBridge,
     onFault: (HostPluginContext) -> Unit,
 ) : PluginContext {
     private val toolFailures = PluginToolFailureWindow()
@@ -1466,6 +1540,7 @@ internal class HostPluginContext(
     override val workspace: io.github.bytejuno.thetacore.sdk.WorkspaceBridge get() = workspaceBridge ?: super.workspace
     override val screen: io.github.bytejuno.thetacore.sdk.ScreenBridge get() = screenBridge ?: super.screen
     override val browser: io.github.bytejuno.thetacore.sdk.BrowserBridge get() = browserBridge ?: super.browser
+    override val hooks: io.github.bytejuno.thetacore.sdk.HookStatusBridge get() = hooksBridge
     override val prefs: PluginPrefs get() = settings.prefs
     override val secrets: PluginSecrets get() = settings.secrets
     @Volatile private var extensionsActive = false

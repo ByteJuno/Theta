@@ -71,5 +71,6 @@ internal fun builtinTitleForKey(key: String): Int? = when (key) {
     "host/script_write" -> R.string.chat_builtin_script_write
     "host/script_list" -> R.string.chat_builtin_script_list
     "host/script_delete" -> R.string.chat_builtin_script_delete
+    io.github.bytejuno.thetacore.hook.HOOK_STATUS_TOOL_KEY -> R.string.chat_builtin_hook_status
     else -> null
 }

@@ -57,6 +57,8 @@ internal fun PluginsScreen(
     onRemoveRejected: (String) -> Unit,
     onReenableHook: (String) -> Unit = {},
     onReenableScript: (String) -> Unit = {},
+    onPublishEmbeddedHook: (ManagedPlugin) -> Unit = {},
+    onResetHookQuarantine: (String) -> Unit = {},
     scrollState: ScrollState = rememberScrollState(),
     initialFilter: PluginFilter = PluginFilter.ALL,
 ) {
@@ -74,10 +76,12 @@ internal fun PluginsScreen(
         val scriptRuntime = remember(context) { io.github.bytejuno.thetacore.plugin.script.ScriptRuntime.get(context) }
         val scriptEntries by scriptRuntime.manager.entries.collectAsState()
         val publishedHooks by io.github.bytejuno.thetacore.hook.HookHost.publishedHooks.collectAsState()
+        val hookStatuses by io.github.bytejuno.thetacore.hook.HookHost.hookStatuses.collectAsState()
         LaunchedEffect(context) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 io.github.bytejuno.thetacore.hook.HookHost.loadRegistry(context)
             }
+            runCatching { io.github.bytejuno.thetacore.hook.HookHost.refreshRuntimeStatus(context) }
         }
         val inventory = marketInventory(plugins, dataInventory, dataRecoveryBlocked, publishedHooks, scriptEntries)
         val notices = marketNotices(manager, inventory)
@@ -132,12 +136,12 @@ internal fun PluginsScreen(
                         val codeFirst = filter == PluginFilter.ALL && plugins.isNotEmpty() && dataInventory.isEmpty()
                         if (codeFirst) {
                             if (filter.code) CodePackages(plugins, hostEnvironment, onOpenAccessibility, onToggle, onUninstall,
-                                onRollback, onTool, onOpen)
+                                onRollback, onTool, onOpen, hookStatuses, onPublishEmbeddedHook, onResetHookQuarantine)
                             if (filter.data) DataPackages(dataInventory, dataRecoveryBlocked, onToggleData, onUninstallData, onOpenData)
                         } else {
                             if (filter.data) DataPackages(dataInventory, dataRecoveryBlocked, onToggleData, onUninstallData, onOpenData)
                             if (filter.code) CodePackages(plugins, hostEnvironment, onOpenAccessibility, onToggle, onUninstall,
-                                onRollback, onTool, onOpen)
+                                onRollback, onTool, onOpen, hookStatuses, onPublishEmbeddedHook, onResetHookQuarantine)
                         }
                         if (filter.code) {
                             ScriptPluginsSection(

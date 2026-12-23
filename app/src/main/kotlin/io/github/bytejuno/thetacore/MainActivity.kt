@@ -389,6 +389,11 @@ private fun ThetaCoreApp(
                                             error = uiText(R.string.page_journal_failed)
                                         }
                                     },
+                                    onOpenPluginPage = { page ->
+                                        val owner = manager.plugins.firstOrNull { it.pages.any { candidate -> candidate === page } }
+                                        if (owner != null && pageLease.beforeRender(owner.manifest.id)) openPage = page
+                                        else error = uiText(R.string.page_journal_failed)
+                                    },
                                 )
                             }
                         } else {
@@ -435,6 +440,15 @@ private fun ThetaCoreApp(
                                 onRemoveRejected = { removingRejected = it },
                                 onReenableHook = { id -> operate { manager.reenableMarketHook(id) } },
                                 onReenableScript = { id -> operate { manager.reenableMarketScript(id) } },
+                                onPublishEmbeddedHook = { plugin -> operate { manager.publishEmbeddedHookForPlugin(plugin.manifest.id) } },
+                                onResetHookQuarantine = { target ->
+                                    val action = io.github.bytejuno.thetacore.hook.HookHost.beginAction()
+                                    scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                                        io.github.bytejuno.thetacore.hook.HookHost.runAction(action) {
+                                            io.github.bytejuno.thetacore.hook.HookHost.resetQuarantine(application, target, action)
+                                        }
+                                    }
+                                },
                             )
                         }
                     }
@@ -540,7 +554,7 @@ private fun ThetaCoreApp(
                     isUpdate = isUpdate,
                     hostEnvironment = hostEnvironment,
                     onOpenAccessibility = launchAccessibilitySettings,
-                    onConfirm = { allowCodeOnlyRollback, authority ->
+                    onConfirm = { allowCodeOnlyRollback, authority, publishEmbeddedHook ->
                         staged = null
                         operate {
                             manager.install(
@@ -548,6 +562,7 @@ private fun ThetaCoreApp(
                                 importSession,
                                 allowCodeOnlyRollback = allowCodeOnlyRollback,
                                 marketAuthorityAcknowledged = authority,
+                                publishEmbeddedHook = publishEmbeddedHook,
                             )
                         }
                     },

@@ -256,7 +256,7 @@ class MarketHookTest {
             })
             compose.waitForIdle()
             compose.onNodeWithText(activity.getString(R.string.hook_item_metadata, "vendor.xiaobu.hook", 1L, "com.heytap.speechassist")).assertExists()
-            compose.onNodeWithText(activity.getString(R.string.hook_state_enabled)).assertExists()
+            compose.onNodeWithText(activity.getString(R.string.hook_runtime_unknown)).assertExists()
             compose.onNodeWithText(activity.getString(R.string.hook_disable_one)).performClick()
             compose.waitUntil(timeoutMillis = 5_000) {
                 !HookHost.publishedHooks.value.single { it.id == "vendor.xiaobu.hook" }.enabled

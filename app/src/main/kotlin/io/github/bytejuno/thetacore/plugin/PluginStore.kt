@@ -15,7 +15,18 @@ internal class StagedPlugin(
     val manifest: PluginManifest,
     val sha256: String,
     val signers: PluginSigners,
+    val embeddedHook: io.github.bytejuno.thetacore.hook.HookDescriptor? = null,
 )
+
+internal fun readEmbeddedHook(apk: File): io.github.bytejuno.thetacore.hook.HookDescriptor? = runCatching {
+    if (!apk.isFile) return null
+    val hasManifest = java.util.zip.ZipFile(apk).use { zip ->
+        zip.getEntry("assets/theta-hook.json") != null
+    }
+    if (!hasManifest) return null
+    if (apk.length() > io.github.bytejuno.thetacore.hook.HOOK_LIMIT) return null
+    io.github.bytejuno.thetacore.hook.HookDescriptor.read(apk.readBytes())
+}.getOrNull()
 
 internal class InstalledPlugin(val apk: File, val manifest: PluginManifest)
 
@@ -70,7 +81,8 @@ internal class PluginStore(
             val manifest = readPluginManifest(file)
             requireNoDataOwnership(filesDir, manifest.id)
             val signers = verifier.verify(file)
-            return StagedPlugin(file, manifest, sha256(file), signers).also {
+            val embeddedHook = readEmbeddedHook(file)
+            return StagedPlugin(file, manifest, sha256(file), signers, embeddedHook).also {
                 registered = it
                 pending[it] = ticket
             }
@@ -144,6 +156,12 @@ internal class PluginStore(
     fun verifyVersion(id: String, version: Long): PluginSigners {
         val apk = pluginPath(root, "$id/$version/plugin.apk")
         return verifyForLoad(InstalledPlugin(apk, readPluginManifest(apk)))
+    }
+
+    fun inspectEmbeddedHook(id: String, version: Long): io.github.bytejuno.thetacore.hook.HookDescriptor? {
+        checkId(id)
+        val apk = pluginPath(root, "$id/$version/plugin.apk")
+        return readEmbeddedHook(apk)
     }
 
     fun recordSigners(id: String, signers: PluginSigners) {

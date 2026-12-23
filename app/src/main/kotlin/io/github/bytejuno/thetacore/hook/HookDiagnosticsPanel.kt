@@ -5,6 +5,9 @@ import androidx.compose.runtime.getValue
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.UiStrings
+import io.github.bytejuno.thetacore.sdk.HookRuntimeState
+import io.github.bytejuno.thetacore.sdk.HookSlotStatus
 import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
 import io.github.bytejuno.thetacore.uiStrings
 
@@ -39,6 +42,34 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+internal fun hookStatusBadgeLabel(strings: UiStrings, status: HookSlotStatus?, enabled: Boolean, publishedVersion: Long): String {
+    if (!enabled) return strings.get(R.string.hook_state_disabled)
+    if (status == null) return strings.get(R.string.hook_state_enabled)
+    return when (status.state) {
+        HookRuntimeState.ACTIVE -> strings.get(R.string.hook_runtime_active, status.loadedVersionCode ?: publishedVersion)
+        HookRuntimeState.PENDING_RESTART -> {
+            val loaded = status.loadedVersionCode
+            if (loaded != null && loaded > 0L && loaded != publishedVersion && status.keepRunningOnUpdate) {
+                strings.get(R.string.hook_runtime_pending_kept_active, loaded, publishedVersion)
+            } else if (status.requiresReboot) {
+                strings.get(R.string.hook_runtime_pending_restart_reboot, publishedVersion)
+            } else {
+                strings.get(R.string.hook_runtime_pending_restart_app, publishedVersion)
+            }
+        }
+        HookRuntimeState.SCOPE_MISSING -> strings.get(
+            R.string.hook_runtime_scope_missing,
+            HookTargetPolicy.canonicalScopeFor(status.target),
+        )
+        HookRuntimeState.QUARANTINED -> strings.get(R.string.hook_runtime_quarantined)
+        HookRuntimeState.CIRCUIT_OPEN -> strings.get(R.string.hook_runtime_circuit_open)
+        HookRuntimeState.ERROR -> strings.get(R.string.hook_runtime_error)
+        HookRuntimeState.DISABLED -> strings.get(R.string.hook_state_disabled)
+        HookRuntimeState.NOT_PUBLISHED -> strings.get(R.string.hook_runtime_not_published)
+        HookRuntimeState.UNKNOWN -> strings.get(R.string.hook_runtime_unknown)
+    }
+}
+
 /** Embed in host UI. No publication or scope request occurs just by displaying this panel. */
 @Composable
 fun HookDiagnosticsPanel() {
@@ -47,9 +78,12 @@ fun HookDiagnosticsPanel() {
     val scope = rememberCoroutineScope()
     val status by HookHost.status.collectAsState()
     val published by HookHost.publishedHooks.collectAsState()
+    val hookStatuses by HookHost.hookStatuses.collectAsState()
+    val statusByTarget = remember(hookStatuses) { hookStatuses.associateBy { it.target } }
     var reviewed by remember { mutableStateOf<HookImport?>(null) }
     var busy by remember { mutableStateOf(false) }
     var targetSettingsError by remember { mutableStateOf<String?>(null) }
+    var expandedLogs by remember { mutableStateOf<Set<String>>(emptySet()) }
     val inspectSelection: (Uri?) -> Unit = { uri ->
         if (uri != null && !busy) {
             busy = true
@@ -69,11 +103,13 @@ fun HookDiagnosticsPanel() {
         try { HookHost.connect() }
         catch (error: kotlinx.coroutines.CancellationException) { throw error }
         catch (error: Throwable) { HookHost.fail(error) }
+        runCatching { HookHost.refreshRuntimeStatus(context) }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (busy) ThetaLinearProgress(Modifier.fillMaxWidth())
         Text(strings.get(R.string.hook_open_title), style = MaterialTheme.typography.titleSmall)
         Text(strings.get(status), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(strings.get(R.string.hook_system_scope_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(strings.get(R.string.hook_trust_notice), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ThetaPrimaryButton(enabled = !busy, onClick = { picker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) }) {
@@ -83,6 +119,13 @@ fun HookDiagnosticsPanel() {
                 try { systemPicker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) }
                 catch (error: Exception) { HookHost.fail(error) }
             }) { Text(strings.get(R.string.system_document_picker)) }
+            ThetaSecondaryButton(enabled = !busy, onClick = {
+                busy = true
+                scope.launch {
+                    try { HookHost.refreshRuntimeStatus(context) }
+                    finally { busy = false }
+                }
+            }) { Text(strings.get(R.string.hook_refresh_status)) }
         }
         reviewed?.let { value ->
             val signerLabel = value.signers.ifBlank { strings.get(R.string.hook_signer_unsigned) }
@@ -112,6 +155,10 @@ fun HookDiagnosticsPanel() {
         } else {
             published.forEachIndexed { index, item ->
                 if (index > 0) SettingsCardDivider(insetStart = 0.dp)
+                val runtimeStatus = statusByTarget[item.target]
+                val badgeLabel = hookStatusBadgeLabel(strings, runtimeStatus, item.enabled, item.version)
+                val isPositive = runtimeStatus?.state == HookRuntimeState.ACTIVE || (runtimeStatus == null && item.enabled)
+                val logsVisible = item.target in expandedLogs
                 Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(
                         Modifier.fillMaxWidth(),
@@ -123,10 +170,14 @@ fun HookDiagnosticsPanel() {
                             Modifier.weight(1f),
                             style = MaterialTheme.typography.bodyMedium,
                         )
-                        SettingsStatusBadge(
-                            strings.get(if (item.enabled) R.string.hook_state_enabled else R.string.hook_state_disabled),
-                            positive = item.enabled,
-                        )
+                        SettingsStatusBadge(badgeLabel, positive = isPositive)
+                    }
+                    runtimeStatus?.lastError?.takeIf { it.isNotBlank() }?.let { err ->
+                        Text(err, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (runtimeStatus?.state == HookRuntimeState.PENDING_RESTART && runtimeStatus.requiresReboot) {
+                        Text(strings.get(R.string.hook_reboot_required_notice),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (item.enabled) {
@@ -144,9 +195,29 @@ fun HookDiagnosticsPanel() {
                                 }
                             }) { Text(strings.get(R.string.hook_enable_one)) }
                         }
+                        if (runtimeStatus?.state in setOf(HookRuntimeState.QUARANTINED, HookRuntimeState.CIRCUIT_OPEN, HookRuntimeState.ERROR)) {
+                            ThetaSecondaryButton(onClick = {
+                                val action = HookHost.beginAction()
+                                scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                    HookHost.runAction(action) { HookHost.resetQuarantine(context, item.target, action) }
+                                }
+                            }) { Text(strings.get(R.string.hook_reset_quarantine)) }
+                        }
                         TextButton(onClick = {
                             targetSettingsError = if (openTargetAppSettings(context, item.target)) null else item.target
                         }) { Text(strings.get(R.string.hook_open_target_settings)) }
+                        val logs = runtimeStatus?.diagnosticLogs.orEmpty()
+                        if (logs.isNotEmpty()) {
+                            TextButton(onClick = {
+                                expandedLogs = if (logsVisible) expandedLogs - item.target else expandedLogs + item.target
+                            }) { Text(strings.get(R.string.hook_runtime_logs_title, logs.size)) }
+                        }
+                    }
+                    if (logsVisible) {
+                        val logs = runtimeStatus?.diagnosticLogs.orEmpty()
+                        logs.forEach { line ->
+                            Text(line, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
             }

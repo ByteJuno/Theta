@@ -103,6 +103,7 @@ internal class ScriptSubprocessRunner(
                 val linuxInfo = linuxManager.info()
                 val useLinux = linuxInfo.installed && !linuxInfo.recoverySuspended &&
                     (linuxManager.findToolBinary(File(interpreter).name) != null)
+                val effectiveInterpreter = if (useLinux) File(interpreter).name else interpreter
                 val mode = if (useLinux) TerminalMode.LINUX else TerminalMode.SHELL
 
                 val envVars = linkedMapOf(
@@ -114,7 +115,7 @@ internal class ScriptSubprocessRunner(
                     "THETA_SCRIPT_DIR" to (scriptFile.parentFile?.absolutePath ?: workspaceDir.absolutePath),
                 )
 
-                val command = buildInvocationCommand(interpreter, scriptFile, payloadJson)
+                val command = buildInvocationCommand(effectiveInterpreter, scriptFile, payloadJson)
                 val execResult = terminalBridge.exec(
                     terminalExecRequest(command) {
                         this.mode = mode

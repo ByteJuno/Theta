@@ -299,7 +299,7 @@ class OpenPluginPolicyTest {
                             isUpdate = false,
                             hostEnvironment = HostEnvironmentStatus(),
                             onOpenAccessibility = {},
-                            onConfirm = { _, _ -> unsignedConfirmed = true },
+                            onConfirm = { _, _, _ -> unsignedConfirmed = true },
                             onDismiss = {},
                         )
                     }
@@ -327,7 +327,7 @@ class OpenPluginPolicyTest {
                             isUpdate = true,
                             hostEnvironment = HostEnvironmentStatus(),
                             onOpenAccessibility = {},
-                            onConfirm = { _, _ -> signedConfirmed = true },
+                            onConfirm = { _, _, _ -> signedConfirmed = true },
                             onDismiss = {},
                         )
                     }

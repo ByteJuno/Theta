@@ -292,4 +292,161 @@ class HookRuntimeAndPolicyTest {
         assertEquals("check weather", intent.getStringExtra(QuickEntryContract.EXTRA_INITIAL_TEXT))
         assertTrue(intent.getBooleanExtra(QuickEntryContract.EXTRA_AUTO_SEND, false))
     }
+
+    @Test fun systemScopeCanonicalizationMapsAndroidAndSystemServerToSystem() {
+        assertTrue(HookTargetPolicy.isSystemTarget("system"))
+        assertTrue(HookTargetPolicy.isSystemTarget("system_server"))
+        assertTrue(HookTargetPolicy.isSystemTarget("android"))
+        assertFalse(HookTargetPolicy.isSystemTarget(HOOK_TARGET))
+        assertFalse(HookTargetPolicy.isSystemTarget("com.android.systemui"))
+
+        assertEquals("system", HookTargetPolicy.canonicalScopeFor("system"))
+        assertEquals("system", HookTargetPolicy.canonicalScopeFor("system_server"))
+        assertEquals("system", HookTargetPolicy.canonicalScopeFor("android"))
+        assertEquals("com.android.systemui", HookTargetPolicy.canonicalScopeFor("com.android.systemui"))
+
+        assertTrue(HookTargetPolicy.isScopeGranted("android", listOf("system")))
+        assertTrue(HookTargetPolicy.isScopeGranted("system_server", listOf("system")))
+        assertTrue(HookTargetPolicy.isScopeGranted("system", listOf("android")))
+        assertFalse(HookTargetPolicy.isScopeGranted("system", listOf("com.android.systemui")))
+        assertFalse(HookTargetPolicy.isScopeGranted("com.android.systemui", listOf("system")))
+    }
+
+    @Test fun shouldKeepRunningOnUpdateOnlyAppliesToEnabledSameIdSystemHooks() {
+        val sameIdKeep = """{"id":"local.theta.power","version":4,"keepRunningOnUpdate":true}"""
+        val sameIdNoFlag = """{"id":"local.theta.power","version":4,"keepRunningOnUpdate":false}"""
+        val otherIdKeep = """{"id":"other.power","version":4,"keepRunningOnUpdate":true}"""
+
+        assertTrue(shouldKeepRunningOnUpdate("system", "local.theta.power", sameIdKeep, true))
+        assertTrue(shouldKeepRunningOnUpdate("android", "local.theta.power", sameIdKeep, true))
+        assertTrue(shouldKeepRunningOnUpdate("system_server", "local.theta.power", sameIdKeep, true))
+
+        assertFalse(shouldKeepRunningOnUpdate("system", "local.theta.power", sameIdKeep, false))
+        assertFalse(shouldKeepRunningOnUpdate("system", "local.theta.power", sameIdNoFlag, true))
+        assertFalse(shouldKeepRunningOnUpdate("system", "local.theta.power", otherIdKeep, true))
+        assertFalse(shouldKeepRunningOnUpdate("system", "local.theta.power", null, true))
+        // Never keep running for HOOK_TARGET or ordinary apps.
+        assertFalse(shouldKeepRunningOnUpdate(HOOK_TARGET, "local.theta.power", sameIdKeep, true))
+        assertFalse(shouldKeepRunningOnUpdate("com.example.app", "local.theta.power", sameIdKeep, true))
+    }
+
+    @Test fun runtimeReportRoundTripsAndResolverDistinguishesAllStates() {
+        val report = HookRuntimeReport(
+            id = "local.theta.power",
+            target = "system",
+            loadedVersion = 2L,
+            state = io.github.bytejuno.thetacore.sdk.HookRuntimeState.ACTIVE,
+            processName = "system_server",
+            pid = 1234,
+            bootCount = 10L,
+            updatedAtMillis = 5_000L,
+            lastError = null,
+            diagnosticLogs = listOf("installed 1 handle", "power key hooked"),
+        )
+        val parsed = HookRuntimeReport.fromJson(report.toJson().toString())
+        assertEquals(report, parsed)
+
+        val publishedV4 = PublishedHook(
+            id = "local.theta.power",
+            version = 4L,
+            target = "system",
+            file = newHookPayloadName(),
+            sha256 = "b".repeat(64),
+            signers = "",
+            enabled = true,
+            publishedBootCount = 10L,
+            publishedAtMillis = 6_000L,
+            keepRunningOnUpdate = true,
+        )
+        // Old version v2 still running while v4 published in same boot -> PENDING_RESTART with loaded v2.
+        val pendingKept = HookRuntimeResolver.resolve(publishedV4, report, setOf("system"), 10L)
+        assertEquals(io.github.bytejuno.thetacore.sdk.HookRuntimeState.PENDING_RESTART, pendingKept.state)
+        assertEquals(2L, pendingKept.loadedVersionCode)
+        assertEquals(4L, pendingKept.publishedVersionCode)
+        assertTrue(pendingKept.keepRunningOnUpdate)
+        assertTrue(pendingKept.requiresReboot)
+
+        // Matching version v4 running -> ACTIVE.
+        val reportV4 = report.copy(loadedVersion = 4L)
+        val active = HookRuntimeResolver.resolve(publishedV4, reportV4, setOf("system"), 10L)
+        assertEquals(io.github.bytejuno.thetacore.sdk.HookRuntimeState.ACTIVE, active.state)
+
+        // Missing scope overrides active report.
+        val scopeMissing = HookRuntimeResolver.resolve(publishedV4, reportV4, setOf("com.android.systemui"), 10L)
+        assertEquals(io.github.bytejuno.thetacore.sdk.HookRuntimeState.SCOPE_MISSING, scopeMissing.state)
+        assertEquals(false, scopeMissing.scopeGranted)
+
+        // Quarantined report for published version -> QUARANTINED.
+        val quarantined = HookRuntimeResolver.resolve(
+            publishedV4,
+            reportV4.copy(state = io.github.bytejuno.thetacore.sdk.HookRuntimeState.QUARANTINED, lastError = "repeated crashes"),
+            setOf("system"),
+            10L,
+        )
+        assertEquals(io.github.bytejuno.thetacore.sdk.HookRuntimeState.QUARANTINED, quarantined.state)
+        assertEquals("repeated crashes", quarantined.lastError)
+
+        // Disabled hook -> DISABLED.
+        val disabled = HookRuntimeResolver.resolve(publishedV4.copy(enabled = false), reportV4, setOf("system"), 10L)
+        assertEquals(io.github.bytejuno.thetacore.sdk.HookRuntimeState.DISABLED, disabled.state)
+    }
+
+    @Test fun safeHookRuntimeFileNameHasNoTraversalOrSpecialChars() {
+        val fileName = safeHookRuntimeFileName("com.vendor.app:remote")
+        assertTrue(fileName.matches(Regex("runtime-[0-9a-f]{64}\\.json")))
+    }
+
+    @Test fun selectSystemSlotsToLoadDeduplicatesAliasesByIdAndKeepsDistinctIds() {
+        val legacyAndroid = PublishedHook(
+            id = "local.theta.power",
+            version = 2L,
+            target = "android",
+            file = newHookPayloadName(),
+            sha256 = "a".repeat(64),
+            signers = "",
+            enabled = true,
+            publishedAtMillis = 1_000L,
+        )
+        val canonicalSystem = legacyAndroid.copy(
+            version = 4L,
+            target = "system",
+            publishedAtMillis = 2_000L,
+        )
+        val otherSystemHook = PublishedHook(
+            id = "local.theta.other",
+            version = 1L,
+            target = "system_server",
+            file = newHookPayloadName(),
+            sha256 = "c".repeat(64),
+            signers = "",
+            enabled = true,
+            publishedAtMillis = 1_500L,
+        )
+        val selected = selectSystemSlotsToLoad(
+            listOf(
+                "android" to legacyAndroid,
+                "system" to canonicalSystem,
+                "system_server" to otherSystemHook,
+            ),
+        )
+        assertEquals(2, selected.size)
+        assertTrue(selected.any { it.first == "system" && it.second.id == "local.theta.power" && it.second.version == 4L })
+        assertTrue(selected.any { it.first == "system_server" && it.second.id == "local.theta.other" })
+    }
+
+    @Test fun hookStatusToolReturnsStructuredReadOnlyPayload() = kotlinx.coroutines.runBlocking {
+        val tool = HookStatusTool(app)
+        assertEquals("hook_status", tool.id)
+        assertEquals(io.github.bytejuno.thetacore.sdk.ToolRisk.READ, tool.spec.risk)
+        val args = kotlinx.serialization.json.buildJsonObject {
+            put("refresh", kotlinx.serialization.json.JsonPrimitive(false))
+        }
+        val env = io.github.bytejuno.thetacore.sdk.ToolEnv("r", "s", "c", false, { _, _ -> })
+        val result = tool.call(args, env)
+        assertFalse(result.isError)
+        assertEquals(io.github.bytejuno.thetacore.sdk.ToolEffect.NONE, result.effect)
+        val obj = result.structured as kotlinx.serialization.json.JsonObject
+        assertTrue("hooks" in obj)
+        assertTrue("connected" in obj)
+    }
 }

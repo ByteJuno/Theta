@@ -44,20 +44,21 @@ internal fun CodePluginInstallDialog(
     isUpdate: Boolean,
     hostEnvironment: HostEnvironmentStatus,
     onOpenAccessibility: () -> Unit,
-    onConfirm: (allowCodeOnlyRollback: Boolean, marketAuthorityAcknowledged: Boolean) -> Unit,
+    onConfirm: (allowCodeOnlyRollback: Boolean, marketAuthorityAcknowledged: Boolean, publishEmbeddedHook: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val strings = uiStrings()
     var authority by remember(plugin) { mutableStateOf(false) }
     // This consent belongs to this exact staged confirmation, never to the ID.
     var allowCodeOnlyRollback by remember(plugin, importSession) { mutableStateOf(false) }
+    var publishEmbeddedHook by remember(plugin, importSession) { mutableStateOf(plugin.embeddedHook != null) }
     val sourceLabel = importSession.marketConfirmation?.version?.repositoryUrl
         ?: strings.get(R.string.plugin_install_source_local)
     ThetaDialog(
         title = strings.get(R.string.install_title, plugin.manifest.name, plugin.manifest.version),
         onDismissRequest = onDismiss,
         confirmLabel = strings.get(R.string.install),
-        onConfirm = { onConfirm(isUpdate && allowCodeOnlyRollback, authority) },
+        onConfirm = { onConfirm(isUpdate && allowCodeOnlyRollback, authority, plugin.embeddedHook != null && publishEmbeddedHook) },
         confirmEnabled = importSession.marketConfirmation == null || authority,
         dismissLabel = strings.get(R.string.cancel),
         onDismiss = onDismiss,
@@ -69,6 +70,23 @@ internal fun CodePluginInstallDialog(
                     Text(strings.get(R.string.install_activation_notice, plugin.manifest.id))
                     Text(strings.get(R.string.plugin_install_version_code, plugin.manifest.version, plugin.manifest.versionCode))
                     Text(strings.get(R.string.plugin_install_source_label, sourceLabel))
+                }
+            }
+            plugin.embeddedHook?.let { hook ->
+                val scopeName = io.github.bytejuno.thetacore.hook.HookTargetPolicy.canonicalScopeFor(hook.target)
+                SettingsSectionTitle(strings.get(R.string.plugin_embedded_hook_section))
+                SettingsCard {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(strings.get(R.string.plugin_embedded_hook_metadata, hook.id, hook.version, hook.target, scopeName))
+                        Text(strings.get(R.string.hook_system_scope_hint),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .toggleable(value = publishEmbeddedHook, role = Role.Checkbox, onValueChange = { publishEmbeddedHook = it }),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            ThetaCheckbox(checked = publishEmbeddedHook, onCheckedChange = null)
+                            Text(strings.get(R.string.plugin_embedded_hook_publish_toggle))
+                        }
+                    }
                 }
             }
             SettingsSectionTitle(strings.get(R.string.batch_d_install_access))

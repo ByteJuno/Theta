@@ -29,6 +29,7 @@ class HookPluginSdkTest {
         }
         assertFalse(legacyEnv.launchThetaWakeup(Any()))
         assertFalse(legacyEnv.launchThetaWakeup(Any(), initialText = "hi", autoSend = true))
+        legacyEnv.logDiagnostic("sample diagnostic line")
     }
 
     @Test fun hookSdkPublicSignaturesNeverExposeLibxposedTypes() {

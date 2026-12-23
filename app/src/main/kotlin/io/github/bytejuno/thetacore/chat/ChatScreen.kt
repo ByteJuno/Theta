@@ -16,6 +16,7 @@ internal fun ChatScreen(
     onWakeupConsumed: () -> Unit = {},
     onPlugins: () -> Unit,
     onPluginsData: (() -> Unit)? = null,
+    onOpenPluginPage: ((io.github.bytejuno.thetacore.sdk.SettingsPage) -> Unit)? = null,
 ) = ChatRoute(
     host,
     drafts,
@@ -25,4 +26,5 @@ internal fun ChatScreen(
     onWakeupConsumed = onWakeupConsumed,
     onPlugins = onPlugins,
     onPluginsData = onPluginsData,
+    onOpenPluginPage = onOpenPluginPage,
 )

@@ -19,6 +19,7 @@ internal const val HOOK_SLOTS_KEY = "slot.targets"
 
 internal fun hookSlotSelectionKey(target: String): String = "slot.selection.$target"
 internal fun hookSlotEnabledKey(target: String): String = "slot.enabled.$target"
+internal fun hookSlotResetKey(target: String): String = "slot.reset.$target"
 
 /**
  * Open Hook target policy (docs/DESIGN.md §9): no hardcoded package blacklists and no FLAG_SYSTEM
@@ -26,7 +27,23 @@ internal fun hookSlotEnabledKey(target: String): String = "slot.enabled.$target"
  * and bounds validation is applied to prevent malformed keys or path traversal.
  */
 internal object HookTargetPolicy {
+    const val CANONICAL_SYSTEM_SCOPE = "system"
+    val SYSTEM_FRAMEWORK_TARGETS: Set<String> = setOf("system", "system_server", "android")
+    val LEGACY_SYSTEM_SCOPES: Set<String> = setOf("android", "system_server")
     private val SAFE_TARGET_PATTERN = Regex("[A-Za-z][A-Za-z0-9_.:-]{0,199}")
+
+    fun isSystemTarget(target: String): Boolean = target in SYSTEM_FRAMEWORK_TARGETS
+
+    fun canonicalScopeFor(target: String): String =
+        if (isSystemTarget(target)) CANONICAL_SYSTEM_SCOPE else target
+
+    fun matchingScopesFor(target: String): Set<String> =
+        if (isSystemTarget(target)) SYSTEM_FRAMEWORK_TARGETS else setOf(target)
+
+    fun isScopeGranted(target: String, grantedScopes: Collection<String>): Boolean {
+        val candidates = matchingScopesFor(target)
+        return grantedScopes.any { it in candidates }
+    }
 
     fun check(context: Context, target: String) {
         // Context retained for call-site compatibility; no PackageManager or FLAG_SYSTEM filtering.
@@ -47,6 +64,16 @@ internal object HookTargetPolicy {
     }
 }
 
+internal fun readCurrentBootCount(context: Context?): Long {
+    if (context == null) return -1L
+    return runCatching {
+        Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1).toLong()
+    }.getOrDefault(-1L)
+}
+
+internal fun safeHookRuntimeFileName(target: String): String =
+    "runtime-${digest(target.toByteArray())}.json"
+
 internal data class PublishedHook(
     val id: String,
     val version: Long,
@@ -55,6 +82,9 @@ internal data class PublishedHook(
     val sha256: String,
     val signers: String,
     val enabled: Boolean,
+    val publishedBootCount: Long = -1L,
+    val publishedAtMillis: Long = 0L,
+    val keepRunningOnUpdate: Boolean = false,
 )
 
 internal fun readHookTargets(prefs: SharedPreferences): Set<String> {
@@ -94,9 +124,23 @@ internal fun parsePublishedHook(raw: String, enabled: Boolean): PublishedHook? =
     val file = json.getString("file")
     val sha256 = json.getString("sha256")
     val signers = json.optString("signers", "")
+    val publishedBootCount = json.optLong("publishedBootCount", -1L)
+    val publishedAtMillis = json.optLong("publishedAtMillis", 0L)
+    val keepRunningOnUpdate = json.optBoolean("keepRunningOnUpdate", false)
     require(validHookId(id) && version > 0 && validHookRemoteName(file))
     HookTargetPolicy.checkTarget(target)
-    PublishedHook(id = id, version = version, target = target, file = file, sha256 = sha256, signers = signers, enabled = enabled)
+    PublishedHook(
+        id = id,
+        version = version,
+        target = target,
+        file = file,
+        sha256 = sha256,
+        signers = signers,
+        enabled = enabled,
+        publishedBootCount = publishedBootCount,
+        publishedAtMillis = publishedAtMillis,
+        keepRunningOnUpdate = keepRunningOnUpdate,
+    )
 }.getOrNull()
 
 internal fun readHookSlotRaw(prefs: SharedPreferences, target: String): Pair<String, Boolean>? {
