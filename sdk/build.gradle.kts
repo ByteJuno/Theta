@@ -40,8 +40,8 @@ publishing {
                 url.set("https://github.com/ByteJuno/Theta")
                 licenses {
                     license {
-                        name.set("MIT License")
-                        url.set("https://opensource.org/license/mit")
+                        name.set("MIT + NO CLAUDE License (MITNC-1.0)")
+                        url.set("https://github.com/the-shop/mitnc/blob/main/LICENSE")
                         distribution.set("repo")
                     }
                 }

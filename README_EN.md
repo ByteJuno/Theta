@@ -68,4 +68,4 @@ See [docs/DESIGN.md](docs/DESIGN.md) for the architecture, [docs/PLUGIN_API.md](
 
 ## License
 
-[MIT](LICENSE) (all repository modules including `sdk/`, `agent-core/`, and `app/` remain MIT; per [docs/DESIGN.md](docs/DESIGN.md), the host may include separate-process GPL / LGPL tools and compliant LGPL libraries with full notice/source obligations without linking GPL libraries in-process, while AGPL and unlicensed code remain prohibited). Written from scratch; does not copy code from Eta.
+[MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) (all repository modules including `sdk/`, `agent-core/`, and `app/` remain MITNC-1.0; per [docs/DESIGN.md](docs/DESIGN.md), the host may include separate-process GPL / LGPL tools and compliant LGPL libraries with full notice/source obligations without linking GPL libraries in-process, while AGPL and unlicensed code remain prohibited). Written from scratch; does not copy code from Eta.

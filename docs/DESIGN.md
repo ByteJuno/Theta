@@ -55,8 +55,8 @@ Theta 要解决这个问题：
 
 | 目录 | 内容 |
 |---|---|
-| `sdk/` | 插件 SDK：只有接口和小工具，发布到 Maven Central（始终保持 MIT，不引入 GPL 依赖） |
-| `agent-core/` | 核心内核（始终保持 MIT，不引入 GPL 依赖） |
+| `sdk/` | 插件 SDK：只有接口和小工具，发布到 Maven Central（始终保持 MITNC-1.0，不引入 GPL 依赖） |
+| `agent-core/` | 核心内核（始终保持 MITNC-1.0，不引入 GPL 依赖） |
 | `app/` | 宿主 App、宿主基础能力实现和“扩展”页面 |
 | `plugins/` | 第一方插件：编译进 App，但只用 SDK 接口 |
 | `samples/` | 示例插件，同时用作自动化测试的被测对象 |
@@ -361,7 +361,7 @@ Hook 是厂商适配的主力，调研里相关改动有 28 个 fork、33 个 is
 **基础设施优先用成熟开源库与许可证边界（2026-12-03 修订，取代 2026-11-10 旧稿）**：存储、加密、解析器、网络协议、终端与本地容器运行环境这类基础设施，优先使用成熟开源项目；自己实现要在 PR 里说明理由。
 
 - **允许引入独立进程 GPL 组件与合规 LGPL 库**：主仓允许随包或按需下载**独立进程执行**的 GPL / LGPL 开源原生工具（如 PRoot、BusyBox 等 CLI 组件，通过进程边界调用，不构成同进程链接传染），以及满足动态替换与披露义务的 LGPL 依赖库，并完整履行对应许可证义务——在仓库和发行包中保留 `THIRD_PARTY_NOTICES.md`、版权与许可证文本，并按对应条款同步提供匹配版本的源码与可复现构建脚本。
-- **模块许可分层与 Apache-2.0 兼容约束**：主仓代码（`app/`、`agent-core/`、`sdk/`、`plugin-scanner/`）均维持 MIT。鉴于 `app/` 已同进程依赖大量 Apache-2.0 组件（AndroidX、OkHttp、libxposed 等，与 `GPL-2.0-only` 法律上不兼容）且与第三方 `dex` 插件同进程运行，不在 `app/`、`agent-core/`、`sdk/`、`plugin-scanner/` 同进程直接链接 GPL 库（若未来极特殊场景确需评估同进程引入，仅限与 Apache-2.0 兼容的 `GPL-3.0-or-later` 并须经机主专项批准后同步调整模块许可）。`sdk/` 与 `agent-core/` 始终不引入 GPL 依赖并保持 MIT，避免给外部插件作者带来额外的许可证限制。
+- **模块许可分层与 Apache-2.0 兼容约束**：主仓代码（`app/`、`agent-core/`、`sdk/`、`plugin-scanner/`）均维持 MITNC-1.0。鉴于 `app/` 已同进程依赖大量 Apache-2.0 组件（AndroidX、OkHttp、libxposed 等，与 `GPL-2.0-only` 法律上不兼容）且与第三方 `dex` 插件同进程运行，不在 `app/`、`agent-core/`、`sdk/`、`plugin-scanner/` 同进程直接链接 GPL 库（若未来极特殊场景确需评估同进程引入，仅限与 Apache-2.0 兼容的 `GPL-3.0-or-later` 并须经机主专项批准后同步调整模块许可）。`sdk/` 与 `agent-core/` 始终不引入 GPL 依赖并保持 MITNC-1.0，避免给外部插件作者带来额外的 copyleft 许可证传染限制。
 - **继续禁止**：AGPL、无明确许可证（All Rights Reserved）的代码，以及与开源自由分发冲突的非商业协议代码（如 Eta / 旧 Theta 使用的 PolyForm Noncommercial 1.0.0；第 1 节“全新编写、不复制 Eta 和旧 Theta 的代码”保持不变）。
 
 **存储（2026-11-10 确认）**：调用账本、会话历史和工具结果全文放在同一个 SQLite 数据库里，不再自己实现文件落盘。
@@ -472,7 +472,7 @@ S1 的补充断言（并入现有项目，不新增里程碑）：
 
 2026-12-03 确认：
 
-12. 许可证规则放宽（第 10 节）：允许主仓随包或按需引入独立进程执行的 GPL / LGPL 原生组件及满足动态替换义务的 LGPL 库，并完整履行声明、源码与构建脚本等合规义务；主仓各模块（`app/`、`agent-core/`、`sdk/`、`plugin-scanner/`）均维持 MIT，不在同进程直接链接 GPL 库（避免与 `app/` 现有 Apache-2.0 依赖及同进程 `dex` 插件冲突，`sdk/` 与 `agent-core/` 始终保持纯 MIT）。继续禁止 AGPL、无许可证代码，以及 Eta / 旧 Theta 的 PolyForm Noncommercial 代码。
+12. 许可证规则放宽（第 10 节）：允许主仓随包或按需引入独立进程执行的 GPL / LGPL 原生组件及满足动态替换义务的 LGPL 库，并完整履行声明、源码与构建脚本等合规义务；主仓各模块（`app/`、`agent-core/`、`sdk/`、`plugin-scanner/`）均维持 MITNC-1.0，不在同进程直接链接 GPL 库（避免与 `app/` 现有 Apache-2.0 依赖及同进程 `dex` 插件冲突，`sdk/` 与 `agent-core/` 始终保持纯 MITNC-1.0）。继续禁止 AGPL、无许可证代码，以及 Eta / 旧 Theta 的 PolyForm Noncommercial 代码。
 13. 宿主基础能力直通开放（第 2 节、第 7.1 节）：在核心内核之上增设宿主基础能力层，统一提供并向插件直通开放 5 项共享基础设施——Root 桥、屏幕控制与后台虚拟屏、终端与本地 Linux 环境（rootfs 及工具链按需下载，取消与故障恢复时按进程组清理残留子进程）、共享工作区与任意文件访问、内置浏览器（共享离屏 WebView、底层实例与存储全部直接开放，不做网页内容隔离或提示注入过滤）；业务工具、提供商、厂商 Hook、数据插件等继续留在插件层。
 14. 全栈 SDK API 等级 2 与可自定义 Agent 管线（第 2 节、第 4 节、第 8 节）：公开 `ModelProvider`、6 类宿主能力直通调用桥、`AgentHook` 全链路读写钩子、多子 Agent 派生编排、`SlashCommand` 以及包含 `ChatSurface` 整页替换在内的自定义 UI 扩展点；类加载器不再屏蔽宿主内部类。
 15. 免编译脚本插件与 Agent 自进化（第 1 节、第 4 节、第 5 节）：不在宿主内嵌独立 JS 引擎，直接复用宿主本地 Linux / Python / Node / Shell 环境支持免编译免签名的脚本 ZIP 包与本地单文件脚本工具/钩子，支持免重启热生效，并允许 Agent 直接编写注册新工具脚本完成自我扩展。

@@ -68,4 +68,4 @@ dex 插件和 App 同进程运行，采用与 LSPosed 模块相同的显式信�
 
 ## 许可证
 
-[MIT](LICENSE)（主仓各模块含 `sdk/`、`agent-core/`、`app/` 均保持 MIT；宿主按 [docs/DESIGN.md](docs/DESIGN.md) 的合规规则允许引入独立进程执行的 GPL / LGPL 组件及合规 LGPL 库并履行对应披露与源码义务，不在同进程直接链接 GPL 库，仍禁止 AGPL 与无许可证代码）。本项目全新编写，不复制 Eta 的代码。
+[MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)（主仓各模块含 `sdk/`、`agent-core/`、`app/` 均保持 MITNC-1.0；宿主按 [docs/DESIGN.md](docs/DESIGN.md) 的合规规则允许引入独立进程执行的 GPL / LGPL 组件及合规 LGPL 库并履行对应披露与源码义务，不在同进程直接链接 GPL 库，仍禁止 AGPL 与无许可证代码）。本项目全新编写，不复制 Eta 的代码。

@@ -176,7 +176,7 @@ interface SettingsPage : Extension {
 
 ### API 等级 2 扩展点（Open-3）
 
-在严格保持 API 等级 1 二进制兼容的前提下（不删除或修改既有方法签名、新增 `PluginContext` 成员均带默认实现、新增公开类型均采用接口 + 构建器/工厂函数而非 `data class`、且 `sdk/` 保持零新增 Maven 依赖与 MIT 许可），API 等级 2 正式开放以下全链路扩展点：
+在严格保持 API 等级 1 二进制兼容的前提下（不删除或修改既有方法签名、新增 `PluginContext` 成员均带默认实现、新增公开类型均采用接口 + 构建器/工厂函数而非 `data class`、且 `sdk/` 保持零新增 Maven 依赖与 MITNC-1.0 许可），API 等级 2 正式开放以下全链路扩展点：
 
 #### 1. 第三方模型提供商（`io.github.bytejuno.thetacore.sdk.protocol.ModelProvider`）
 
