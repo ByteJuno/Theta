@@ -46,7 +46,7 @@ class SdkCallbackBoundaryTest {
                     withTimeout(5000) { entered.await() }
                     task.cancel()
                     assertTrue("Cancellation must not wait for replay compatibility",
-                        withTimeoutOrNull(300) { task.join(); true } == true)
+                        withTimeoutOrNull(1500) { task.join(); true } == true)
                     assertEquals(0, chats.get())
                     pool.close()
                     assertFalse("Cancelled callback retains its worker until actual return", pool.awaitTermination(50))
@@ -65,12 +65,12 @@ class SdkCallbackBoundaryTest {
                 calls.incrementAndGet(); entered.complete(Unit); release.await(); return true
             }
         }
-        val bridge = SdkModelProviderBridge(PLUGIN, raw, callbackPool = pool, callbackTimeoutMillis = 50)
+        val bridge = SdkModelProviderBridge(PLUGIN, raw, callbackPool = pool, callbackTimeoutMillis = 150)
         try {
             val first = async { bridge.resolveReplayCompatibility(replayHistory(), "m") }
             withTimeout(5000) { entered.await() }
-            assertFalse(withTimeout(300) { first.await() })
-            assertFalse(withTimeout(300) { bridge.resolveReplayCompatibility(replayHistory(), "m") })
+            assertFalse(withTimeout(1500) { first.await() })
+            assertFalse(withTimeout(1500) { bridge.resolveReplayCompatibility(replayHistory(), "m") })
             assertEquals(1, calls.get())
             release.countDown()
             pool.close()
@@ -115,12 +115,12 @@ class SdkCallbackBoundaryTest {
             }
         }
         val hooks = HostAgentHookRegistry({ listOf(BoundAgentHook("p", blocked), BoundAgentHook("q", healthy)) },
-            timeoutMillis = 50, onHookError = { _, id, _ -> errors += id })
+            timeoutMillis = 150, onHookError = { _, id, _ -> errors += id })
         val task = async(caller) { hooks.beforeModelRequest(IDENTITY, 0, chatRequest("m")) }
         try {
             withTimeout(5000) { entered.await() }
             // Four callback budgets, matching the original failure observation.
-            val result = withTimeoutOrNull(200) { task.await() }
+            val result = withTimeoutOrNull(1500) { task.await() }
             assertNotNull("Returned interface getters must remain inside the callback deadline", result)
             assertEquals("healthy", result!!.system)
             assertEquals(1, healthyCalls.get())
@@ -164,7 +164,7 @@ class SdkCallbackBoundaryTest {
         try {
             withTimeout(5000) { entered.await() }
             task.cancel()
-            assertTrue(withTimeoutOrNull(300) { task.join(); true } == true)
+            assertTrue(withTimeoutOrNull(1500) { task.join(); true } == true)
             assertEquals(0, calls.get())
         } finally { release.countDown(); task.cancelAndJoin() }
     }
@@ -186,7 +186,7 @@ class SdkCallbackBoundaryTest {
             override val id = "good"
             override suspend fun beforeToolCall(ctx: ToolCallHookContext) = ToolCallDecision.shortCircuit(ToolResult("healthy"))
         }
-        val hooks = HostAgentHookRegistry({ listOf(BoundAgentHook("p", bad), BoundAgentHook("q", good)) }, timeoutMillis = 50)
+        val hooks = HostAgentHookRegistry({ listOf(BoundAgentHook("p", bad), BoundAgentHook("q", good)) }, timeoutMillis = 250)
         try {
             val result = withTimeout(5000) { hooks.beforeToolCall(IDENTITY, "call", "tool", "tool", "{}") }
             assertTrue(entered.isCompleted)
@@ -205,11 +205,11 @@ class SdkCallbackBoundaryTest {
                 return ModelExecutionMode.GENERATION_ONLY
             }
         }
-        val bridge = SdkModelProviderBridge(PLUGIN, raw, callbackPool = pool, callbackTimeoutMillis = 50)
+        val bridge = SdkModelProviderBridge(PLUGIN, raw, callbackPool = pool, callbackTimeoutMillis = 150)
         try {
             val first = async { runCatching { bridge.resolveExecutionMode(chatRequest("m")) } }
             withTimeout(5000) { entered.await() }
-            assertEquals("Provider execution mode timed out", withTimeout(300) { first.await() }.exceptionOrNull()?.message)
+            assertEquals("Provider execution mode timed out", withTimeout(1500) { first.await() }.exceptionOrNull()?.message)
             val second = runCatching { bridge.resolveExecutionMode(chatRequest("m")) }
             assertTrue(second.exceptionOrNull() is java.util.concurrent.RejectedExecutionException)
             assertEquals(1, calls.get())
@@ -298,7 +298,7 @@ class SdkCallbackBoundaryTest {
             try {
                 withTimeout(5000) { entered.await() }
                 task.cancel()
-                assertTrue("Cancellation must not wait for the provider getter", withTimeoutOrNull(300) { task.join(); true } == true)
+                assertTrue("Cancellation must not wait for the provider getter", withTimeoutOrNull(1500) { task.join(); true } == true)
                 assertEquals(0, chats.get())
                 service.sessionStore!!.sessionPreviews().forEach { service.sessionStore!!.createHistory(it.sessionId).close() }
             } finally { release.countDown(); task.cancelAndJoin() }

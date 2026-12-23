@@ -26,6 +26,8 @@ def verify(root, repository):
         text(field)
     expected = {
         'androidx.compose.runtime:runtime': 'compile',
+        'androidx.compose.foundation:foundation': 'compile',
+        'androidx.compose.ui:ui': 'compile',
         'org.jetbrains.kotlinx:kotlinx-coroutines-android': 'compile',
         'org.jetbrains.kotlinx:kotlinx-serialization-json': 'compile',
     }

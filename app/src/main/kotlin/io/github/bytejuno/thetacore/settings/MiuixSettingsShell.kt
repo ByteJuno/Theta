@@ -53,6 +53,7 @@ internal fun MiuixSettingsShell(
     subtitle: String? = null,
     headerAction: @Composable () -> Unit = {},
     headerContent: @Composable () -> Unit = {},
+    applySystemBarInsets: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scrollBehavior = MiuixScrollBehavior()
@@ -77,6 +78,7 @@ internal fun MiuixSettingsShell(
                     largeTitleColor = colors.onSurface,
                     subtitleColor = colors.onSurfaceVariant,
                     scrollBehavior = scrollBehavior,
+                    defaultWindowInsetsPadding = applySystemBarInsets,
                     navigationIcon = {
                         IconButton(onClick = onBack, enabled = canGoBack) {
                             Icon(painterResource(R.drawable.ic_settings_back), backDescription,
@@ -89,7 +91,8 @@ internal fun MiuixSettingsShell(
             },
         ) { padding ->
             Column(
-                Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).navigationBarsPadding(),
+                Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
+                    .then(if (applySystemBarInsets) Modifier.navigationBarsPadding() else Modifier),
                 content = content,
             )
         }

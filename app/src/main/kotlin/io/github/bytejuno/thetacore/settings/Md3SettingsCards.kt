@@ -29,12 +29,13 @@ internal fun Md3RadioRow(
     selected: Boolean,
     enabled: Boolean = true,
     subtitle: String? = null,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val source = remember { MutableInteractionSource() }
     Row(
-        Modifier.fillMaxWidth()
+        modifier.fillMaxWidth()
             .heightIn(min = 54.dp)
             .selectable(
                 selected = selected,
@@ -111,12 +112,14 @@ internal fun Md3Link(
     icon: Int? = null,
     enabled: Boolean = true,
     leadingContent: (@Composable () -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    trailingContent: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val source = remember { MutableInteractionSource() }
     Row(
-        Modifier.fillMaxWidth().clickable(
+        modifier.fillMaxWidth().clickable(
             interactionSource = source, indication = LocalIndication.current,
             enabled = enabled, onClick = onClick,
         )
@@ -155,12 +158,16 @@ internal fun Md3Link(
                 color = if (enabled) colors.onSurfaceVariant else colors.disabledContentColor,
             )
         }
-        Icon(
-            painterResource(R.drawable.ic_settings_chevron),
-            null,
-            Modifier.size(16.dp),
-            tint = if (enabled) colors.onSurfaceVariant.copy(alpha = 0.7f) else colors.disabledContentColor,
-        )
+        if (trailingContent != null) {
+            trailingContent()
+        } else {
+            Icon(
+                painterResource(R.drawable.ic_settings_chevron),
+                null,
+                Modifier.size(16.dp),
+                tint = if (enabled) colors.onSurfaceVariant.copy(alpha = 0.7f) else colors.disabledContentColor,
+            )
+        }
     }
 }
 
@@ -189,12 +196,15 @@ internal fun Md3ItemGroup(size: Int, item: @Composable (Int) -> Unit) {
 }
 
 @Composable
-internal fun Md3SettingsCard(content: @Composable ColumnScope.() -> Unit) {
+internal fun Md3SettingsCard(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
     val container = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         color = container,
         contentColor = contentColorFor(container),

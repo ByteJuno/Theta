@@ -2,6 +2,7 @@ package io.github.bytejuno.thetacore.sdk
 
 import android.content.Context
 import io.github.bytejuno.thetacore.sdk.protocol.*
+import io.github.bytejuno.thetacore.sdk.ui.*
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -176,6 +177,12 @@ class SdkApiLevel2ContractTest {
             BrowserSnapshot::class.java,
             BrowserActionRequest::class.java,
             BrowserActionBuilder::class.java,
+            ThetaUiTokens::class.java,
+            ThetaUiTokensBuilder::class.java,
+            ThetaUiKit::class.java,
+            ThetaUiStyle::class.java,
+            ThetaTextRole::class.java,
+            ThetaUi::class.java,
         )
         publicApi2Types.forEach { clazz ->
             val hasComponent1 = clazz.declaredMethods.any { it.name == "component1" }
@@ -271,5 +278,39 @@ class SdkApiLevel2ContractTest {
         val snap = browserSnapshot(browserPageInfo(url = "https://example.com", title = "Example"), "body", emptyList(), png)
         png[0] = 99
         assertEquals(1.toByte(), snap.screenshotPng!![0])
+    }
+
+    @Test
+    fun uiTokensBuilderAndKitDefaultsPreserveBinaryContract() {
+        val tokens = thetaUiTokens {
+            style = ThetaUiStyle.MATERIAL3
+            isDark = true
+            cornerScale = 1.2f
+        }
+        assertEquals(ThetaUiStyle.MATERIAL3, tokens.style)
+        assertFalse(tokens.isHyper)
+        assertTrue(tokens.isDark)
+        assertEquals(1.2f, tokens.cornerScale, 0.0001f)
+        assertNotNull(tokens.cardShape)
+        assertNotNull(tokens.statusShape)
+        assertNotNull(tokens.sheetShape)
+
+        val defaultKit = object : ThetaUiKit {}
+        val methodNames = listOf(
+            "Text", "SettingsPage", "SectionTitle", "Card", "ItemGroup", "HintText",
+            "Divider", "StatusBadge", "EmptyStateCard", "SwitchRow", "RadioRow", "LinkRow",
+            "Switch", "Checkbox", "Slider", "PrimaryButton", "SecondaryButton", "TonalButton",
+            "FilterChip", "SegmentedTabs", "TextField", "CircularProgress", "LinearProgress",
+            "Dialog", "ConfirmDialog", "BottomSheet", "DropdownMenu",
+        )
+        methodNames.forEach { name ->
+            assertTrue(
+                "ThetaUiKit.$name must be declared with a default implementation",
+                ThetaUiKit::class.java.methods.any {
+                    (it.name == name || it.name.startsWith("$name-")) && it.isDefault
+                },
+            )
+        }
+        assertNotNull(defaultKit)
     }
 }

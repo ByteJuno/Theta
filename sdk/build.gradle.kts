@@ -65,6 +65,8 @@ afterEvaluate {
 dependencies {
     api(platform(libs.androidx.compose.bom))
     api(libs.androidx.compose.runtime)
+    api("androidx.compose.foundation:foundation")
+    api("androidx.compose.ui:ui")
     api(libs.kotlinx.coroutines.android)
     api(libs.kotlinx.serialization.json)
     testImplementation("junit:junit:4.13.2")

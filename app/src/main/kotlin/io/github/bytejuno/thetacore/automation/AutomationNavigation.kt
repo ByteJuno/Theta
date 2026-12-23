@@ -18,9 +18,11 @@ internal fun AutomationSessionNavigation(owner: io.github.bytejuno.thetacore.cha
         if (!handled) {
             owner.open().join()
             owner.select(session).join()
-            failed = owner.state.value.sessionId != session
-            request.removeExtra(AUTOMATION_SESSION)
-            handled = true
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                failed = owner.state.value.sessionId != session
+                request.removeExtra(AUTOMATION_SESSION)
+                handled = true
+            }
         }
     }
     if (!handled || failed) Text(uiStrings().get(if (failed) R.string.automation_open_failed else R.string.automation_wait_chat))

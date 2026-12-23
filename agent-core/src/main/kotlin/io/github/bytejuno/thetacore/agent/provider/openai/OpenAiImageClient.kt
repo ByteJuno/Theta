@@ -6,6 +6,9 @@ import kotlinx.coroutines.flow.single
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.serialization.json.*
 import okhttp3.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -129,8 +132,14 @@ class OpenAiImageClient internal constructor(private val generation: OkHttpClien
             return fetch(download, Request.Builder().url(url).get().build(), ImageLimits.BYTES)
         } catch (error: CancellationException) { throw error }
         catch (error: ImageRequestException) { throw error }
-        catch (_: IOException) { throw ImageRequestException(ImageRequestException.Failure.NETWORK) }
-        catch (_: Exception) { throw ImageRequestException(ImageRequestException.Failure.INVALID_RESPONSE) }
+        catch (_: IOException) {
+            currentCoroutineContext().ensureActive()
+            throw ImageRequestException(ImageRequestException.Failure.NETWORK)
+        }
+        catch (_: Exception) {
+            currentCoroutineContext().ensureActive()
+            throw ImageRequestException(ImageRequestException.Failure.INVALID_RESPONSE)
+        }
     }
 
     private fun oneShot(body: RequestBody): RequestBody = object : RequestBody() {
@@ -224,21 +233,30 @@ class OpenAiImageClient internal constructor(private val generation: OkHttpClien
             }
         } catch (error: CancellationException) { throw error }
         catch (error: ImageRequestException) { throw error }
-        catch (_: IOException) { throw ImageRequestException(ImageRequestException.Failure.NETWORK) }
-        catch (_: Exception) { throw ImageRequestException(ImageRequestException.Failure.INVALID_RESPONSE) }
+        catch (_: IOException) {
+            currentCoroutineContext().ensureActive()
+            throw ImageRequestException(ImageRequestException.Failure.NETWORK)
+        }
+        catch (_: Exception) {
+            currentCoroutineContext().ensureActive()
+            throw ImageRequestException(ImageRequestException.Failure.INVALID_RESPONSE)
+        }
     }
 
     private suspend fun fetch(client: OkHttpClient, request: Request, limit: Int): ByteArray = callbackFlow {
         // GET has no one-shot body: OkHttp may follow up a 503 Retry-After: 0 even
         // with connection retries disabled. Permit only one network exchange per fetch.
         val exchanged = AtomicBoolean()
+        val cancelled = AtomicBoolean()
         val call = client.newBuilder().addNetworkInterceptor { chain ->
             if (!exchanged.compareAndSet(false, true))
                 throw IOException("Image request follow-up blocked")
             chain.proceed(chain.request())
         }.build().newCall(request)
         call.enqueue(object : Callback {
-            override fun onFailure(call: Call, error: IOException) { close(error) }
+            override fun onFailure(call: Call, error: IOException) {
+                if (cancelled.get() || call.isCanceled() || !isActive) close() else close(error)
+            }
             override fun onResponse(call: Call, response: Response) {
                 val reader = launch(Dispatchers.IO) {
                     try {
@@ -258,12 +276,18 @@ class OpenAiImageClient internal constructor(private val generation: OkHttpClien
                             send(output.toByteArray())
                         }
                         close()
-                    } catch (error: Exception) { close(error) }
+                    } catch (error: Exception) {
+                        if (error is CancellationException || cancelled.get() || call.isCanceled() || !isActive) close()
+                        else close(error)
+                    }
                 }
                 reader.invokeOnCompletion { response.close() }
             }
         })
-        awaitClose { call.cancel() }
+        awaitClose {
+            cancelled.set(true)
+            call.cancel()
+        }
     }.single()
 
     private fun tooLarge(): Nothing = throw ImageRequestException(ImageRequestException.Failure.TOO_LARGE)

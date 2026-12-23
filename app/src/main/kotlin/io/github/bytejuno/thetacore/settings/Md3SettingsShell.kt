@@ -43,6 +43,7 @@ internal fun Md3SettingsShell(
     subtitle: String? = null,
     headerAction: @Composable () -> Unit = {},
     headerContent: @Composable () -> Unit = {},
+    applySystemBarInsets: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -69,12 +70,17 @@ internal fun Md3SettingsShell(
                             }
                         },
                         actions = { headerAction() },
+                        windowInsets = if (applySystemBarInsets) TopAppBarDefaults.windowInsets else WindowInsets(0, 0, 0, 0),
                         colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.surfaceContainerLow),
                     )
                     headerContent()
                 }
             }
-            Column(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding(), content = content)
+            Column(
+                Modifier.weight(1f).fillMaxWidth()
+                    .then(if (applySystemBarInsets) Modifier.navigationBarsPadding() else Modifier),
+                content = content,
+            )
         }
     }
 }

@@ -348,10 +348,20 @@ private fun ThetaCoreApp(
                     Box(Modifier.fillMaxSize().safeDrawingPadding()) { PluginDataPage(manager, activeDataPage) { leavePage() } }
                 } else if (activePage != null) {
                     BackHandler { leavePage() }
-                    Box(Modifier.fillMaxSize().safeDrawingPadding()) { activePage.Content() }
+                    Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            io.github.bytejuno.thetacore.sdk.ui.LocalThetaPageBack provides { leavePage() },
+                            io.github.bytejuno.thetacore.ui.theme.LocalHostSystemBarsConsumed provides true,
+                        ) { activePage.Content() }
+                    }
                 } else if (activeExternalSession != null) {
                     BackHandler { leavePage() }
-                    Box(Modifier.fillMaxSize().safeDrawingPadding()) { activeExternalSession.first.SessionDetail(activeExternalSession.second) { leavePage() } }
+                    Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            io.github.bytejuno.thetacore.sdk.ui.LocalThetaPageBack provides { leavePage() },
+                            io.github.bytejuno.thetacore.ui.theme.LocalHostSystemBarsConsumed provides true,
+                        ) { activeExternalSession.first.SessionDetail(activeExternalSession.second) { leavePage() } }
+                    }
                 } else {
                     BackHandler(enabled = showPlugins && activePage == null && activeDataPage == null && activeExternalSession == null) { showPlugins = false }
                     io.github.bytejuno.thetacore.ui.theme.ThetaHostRoutes(showPlugins) { plugins ->

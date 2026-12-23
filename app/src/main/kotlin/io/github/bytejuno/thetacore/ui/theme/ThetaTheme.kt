@@ -145,6 +145,7 @@ internal fun ThetaTheme(systemDark: Boolean = isSystemInDarkTheme(), manager: io
         if (key != null && !state.loading && !state.saving && !state.failed && !choices.loading && available.none { it.key == key })
             state.clearUnavailableTheme(key, preferenceRevision)
     }
+    val sdkTokens = remember(colors, tokens, dark) { hostThetaUiTokens(colors, tokens, dark) }
     CompositionLocalProvider(LocalThetaThemeTokens provides tokens,
         LocalBackGestures provides preference.gestures,
         LocalThemePreferenceState provides state, LocalThemeChoices provides choices.copy(themes = available)) {
@@ -155,13 +156,20 @@ internal fun ThetaTheme(systemDark: Boolean = isSystemInDarkTheme(), manager: io
             shapes = themeShapes(theme?.cornerScale ?: 1f),
             motionScheme = if (tokens.hyper) HyperMotion else MotionScheme.expressive(),
         ) {
+            val providedContent: @Composable () -> Unit = {
+                CompositionLocalProvider(
+                    io.github.bytejuno.thetacore.sdk.ui.LocalThetaUiTokens provides sdkTokens,
+                    io.github.bytejuno.thetacore.sdk.ui.LocalThetaUiKit provides HostThetaUiKit,
+                    content = content,
+                )
+            }
             if (tokens.hyper) {
                 val miuixColors = remember(colors, dark) { miuixColorsFrom(colors, dark) }
                 CompositionLocalProvider(LocalSquircleEnabled provides squircleShaderSupported) {
-                    DisplayScaling(preference.sizes) { MiuixTheme(colors = miuixColors, content = content) }
+                    DisplayScaling(preference.sizes) { MiuixTheme(colors = miuixColors, content = providedContent) }
                 }
             } else {
-                DisplayScaling(preference.sizes, content)
+                DisplayScaling(preference.sizes, providedContent)
             }
         }
     }

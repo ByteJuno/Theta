@@ -289,6 +289,35 @@ if (bridge.supported) {
 - 宿主仅保存是否有活动租约。重启或宿主更新后，系统广播可触发后台插件恢复。仍启用的插件应在 `onEnable(ctx)` 读取自己的持久化设置，重新建立连接并申请租约。15 秒内没有租约时，启动服务会退出。故障恢复模式会停止租约并阻止后台恢复。
 - `supported` 表示宿主提供该桥。服务启动仍受 Android 后台限制约束，插件应自行处理网络中断和重连。
 
+#### 7. 统一宿主主题与组件（`io.github.bytejuno.thetacore.sdk.ui`）
+
+为避免插件直接依赖不稳定或未对齐的第三方 Miuix 库（以及重复实现外观），SDK 通过宿主注入的稳定契约开放主题令牌与常用设置/交互组件，不向 `sdk/` 暴露 `top.yukonga.miuix` 或宿主机密类：
+
+- **主题与上下文**：`ThetaUi`（`tokens`、`style`、`isHyper`、`isDark`、`onBack`、`isHostConnected`）、`ThetaUiTokens` / `thetaUiTokens { ... }`（含 `ThetaUiStyle.HYPER` / `MATERIAL3`、语义配色、间距、圆角与形状）、`LocalThetaUiTokens`、`LocalThetaUiKit`、`LocalThetaPageBack`。
+- **共享组件**：`ThetaText`、`ThetaSettingsPage`、`ThetaSectionTitle`、`ThetaCard`、`ThetaItemGroup`、`ThetaHintText`、`ThetaDivider`、`ThetaStatusBadge`、`ThetaEmptyStateCard`、`ThetaSwitchRow`、`ThetaRadioRow`、`ThetaLinkRow`、`ThetaSwitch`、`ThetaCheckbox`、`ThetaSlider`、`ThetaPrimaryButton`、`ThetaSecondaryButton`、`ThetaTonalButton`、`ThetaFilterChip`、`ThetaSegmentedTabs`、`ThetaTextField`、`ThetaCircularProgress`、`ThetaLinearProgress`、`ThetaDialog`、`ThetaConfirmDialog`、`ThetaBottomSheet`、`ThetaDropdownMenu`。
+- **自动继承宿主风格**：在宿主内渲染时，Hyper 风格自动调用真实 Miuix 组件（含安全 squircle 降级与触感反馈），Material 3 风格自动调用原生 Expressive 组件，并同步浅色/深色/纯黑底色、强调色/动态取色/主题包与显示缩放。宿主展示 `SettingsPage` / `ExternalSessionGroup.SessionDetail` 时自动注入 `LocalThetaPageBack` 并避免状态栏/导航栏双重留白。
+- **独立回退**：脱离宿主（如预览或单元测试）时自动使用 `FallbackThetaUiKit`（仅依赖 Compose Foundation/UI），不会抛异常。
+
+```kotlin
+import io.github.bytejuno.thetacore.sdk.ui.*
+
+@Composable
+override fun Content() {
+    var enabled by remember { mutableStateOf(true) }
+    ThetaSettingsPage(title = "我的插件") {
+        ThetaSectionTitle("通用")
+        ThetaCard {
+            ThetaSwitchRow(
+                title = "启用功能",
+                checked = enabled,
+                onCheckedChange = { enabled = it },
+                subtitle = if (ThetaUi.isHyper) "当前为 Miuix 风格" else "当前为 Material 3 风格",
+            )
+        }
+    }
+}
+```
+
 ## 5. Hook 插件
 
 第三方 Hook 第一版只开放普通 App 进程，受限目标见 DESIGN.md 第 9 节。清单里声明要 Hook 的目标：

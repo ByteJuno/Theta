@@ -57,6 +57,7 @@ class AutomationNavigationTest {
             } }
             // The navigation effect removes the extra on the UI thread. Read the same Bundle there too.
             fun awaitResult() = rule.waitUntil(10_000) {
+                org.robolectric.shadows.ShadowLooper.idleMainLooper()
                 rule.runOnUiThread { owner.state.value.sessionId == "result" && !activity.intent.hasExtra(AUTOMATION_SESSION) }
             }
             awaitResult()

@@ -19,8 +19,8 @@ internal fun SettingsSectionTitle(text: String) {
 @Composable
 internal fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
     when (LocalThetaThemeTokens.current.uiStyle) {
-        UiStyle.HYPER -> MiuixSettingsCard(content)
-        UiStyle.MATERIAL3 -> Md3SettingsCard(content)
+        UiStyle.HYPER -> MiuixSettingsCard(content = content)
+        UiStyle.MATERIAL3 -> Md3SettingsCard(content = content)
     }
 }
 
@@ -61,8 +61,8 @@ internal fun SettingsRadioRow(
     onClick: () -> Unit,
 ) {
     when (LocalThetaThemeTokens.current.uiStyle) {
-        UiStyle.HYPER -> MiuixRadioRow(label, selected, enabled, subtitle, onClick)
-        UiStyle.MATERIAL3 -> Md3RadioRow(label, selected, enabled, subtitle, onClick)
+        UiStyle.HYPER -> MiuixRadioRow(label, selected, enabled, subtitle, onClick = onClick)
+        UiStyle.MATERIAL3 -> Md3RadioRow(label, selected, enabled, subtitle, onClick = onClick)
     }
 }
 
@@ -114,7 +114,7 @@ internal fun SettingsLink(
     onClick: () -> Unit,
 ) {
     when (LocalThetaThemeTokens.current.uiStyle) {
-        UiStyle.HYPER -> MiuixLink(title, summary, icon, enabled, leadingContent, onClick)
-        UiStyle.MATERIAL3 -> Md3Link(title, summary, icon, enabled, leadingContent, onClick)
+        UiStyle.HYPER -> MiuixLink(title, summary, icon, enabled, leadingContent, onClick = onClick)
+        UiStyle.MATERIAL3 -> Md3Link(title, summary, icon, enabled, leadingContent, onClick = onClick)
     }
 }

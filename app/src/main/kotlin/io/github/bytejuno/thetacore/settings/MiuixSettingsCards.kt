@@ -35,11 +35,14 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.basic.ArrowRight
 
 @Composable
-internal fun MiuixSettingsCard(content: @Composable ColumnScope.() -> Unit) {
+internal fun MiuixSettingsCard(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     WithSafeSquircle {
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = modifier.fillMaxWidth(),
             cornerRadius = 18.dp,
             colors = CardDefaults.defaultColors(
                 color = if (colors.surface.luminance() < .5f) colors.surfaceContainerLow else colors.surfaceContainerLowest,
@@ -66,12 +69,15 @@ internal fun MiuixItemGroup(size: Int, item: @Composable (Int) -> Unit) {
 @Composable
 internal fun MiuixLink(
     title: String, summary: String?, icon: Int?, enabled: Boolean,
-    leadingContent: (@Composable () -> Unit)? = null, onClick: () -> Unit,
+    leadingContent: (@Composable () -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    trailingContent: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     WithSafeSquircle {
         BasicComponent(
-            modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
+            modifier = modifier.fillMaxWidth().semantics(mergeDescendants = true) {
                 role = Role.Button
                 if (!enabled) disabled()
             },
@@ -103,10 +109,14 @@ internal fun MiuixLink(
                 }
             },
             endActions = {
-                Icon(
-                    MiuixIcons.Basic.ArrowRight, null, Modifier.size(18.dp),
-                    tint = if (enabled) colors.onSurfaceVariant else colors.disabledContentColor,
-                )
+                if (trailingContent != null) {
+                    trailingContent()
+                } else {
+                    Icon(
+                        MiuixIcons.Basic.ArrowRight, null, Modifier.size(18.dp),
+                        tint = if (enabled) colors.onSurfaceVariant else colors.disabledContentColor,
+                    )
+                }
             },
         )
     }
@@ -149,11 +159,15 @@ internal fun MiuixSwitchRow(
 }
 
 @Composable
-internal fun MiuixRadioRow(label: String, selected: Boolean, enabled: Boolean, subtitle: String?, onClick: () -> Unit) {
+internal fun MiuixRadioRow(
+    label: String, selected: Boolean, enabled: Boolean, subtitle: String?,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     WithSafeSquircle {
         BasicComponent(
-            modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
+            modifier = modifier.fillMaxWidth().semantics(mergeDescendants = true) {
                 role = Role.RadioButton
                 this.selected = selected
                 if (!enabled) disabled()
