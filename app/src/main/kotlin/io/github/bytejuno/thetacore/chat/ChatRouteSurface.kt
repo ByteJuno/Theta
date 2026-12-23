@@ -167,6 +167,8 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         readSummary = owner::readSummary,
         searchHistory = owner::searchHistory,
         readMatch = owner::readMatch,
+        readOutline = owner::readOutline,
+        readOutlineTurn = owner::readOutlineTurn,
         searchConversations = owner::searchConversations,
         openConversationMatch = { group, query, hit ->
             navOperation {

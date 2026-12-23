@@ -51,7 +51,30 @@ internal data class ConversationTurnSummary(
     val toolCount: Int,
     val hasImages: Boolean,
     val searchableText: String,
+    val outlineTurn: io.github.bytejuno.thetacore.agent.run.HistoryOutlineTurn? = null,
 )
+
+internal fun io.github.bytejuno.thetacore.agent.run.HistoryOutlineTurn.toConversationTurnSummary(): ConversationTurnSummary =
+    ConversationTurnSummary(
+        turnNumber = turnNumber,
+        messageIndex = -1,
+        absoluteIndex = absoluteIndex,
+        userPreview = userPreview,
+        assistantPreview = assistantPreview,
+        toolCount = toolCount,
+        hasImages = hasImages,
+        searchableText = "$userPreview\n$assistantPreview",
+        outlineTurn = this,
+    )
+
+internal fun resolveCurrentTurnNumber(
+    turns: List<ConversationTurnSummary>,
+    visibleAbsoluteIndex: Long?,
+): Int? {
+    if (turns.isEmpty() || visibleAbsoluteIndex == null) return null
+    return turns.lastOrNull { it.absoluteIndex <= visibleAbsoluteIndex }?.turnNumber
+        ?: turns.first().turnNumber
+}
 
 private fun isCollapsibleCompletedToolMessage(message: Message, state: ChatState): Boolean {
     if (message.role != Role.ASSISTANT) return false
@@ -219,7 +242,7 @@ internal fun buildConversationTurns(
         val assistantFull = assistantTexts.joinToString(" ")
         val assistantPreview = assistantTexts.lastOrNull()
             ?.replace(Regex("\\s+"), " ")
-            ?.take(100)
+            ?.take(200)
             .orEmpty()
 
         turns += ConversationTurnSummary(

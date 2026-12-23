@@ -5,6 +5,8 @@ import io.github.bytejuno.thetacore.agent.protocol.*
 import io.github.bytejuno.thetacore.agent.run.ContextSummary
 import io.github.bytejuno.thetacore.agent.run.HistoryMatch
 import io.github.bytejuno.thetacore.agent.run.HistoryMatches
+import io.github.bytejuno.thetacore.agent.run.HistoryOutline
+import io.github.bytejuno.thetacore.agent.run.HistoryOutlineTurn
 import io.github.bytejuno.thetacore.agent.run.RequestUsagePage
 import io.github.bytejuno.thetacore.provider.ModelSelectionState
 import io.github.bytejuno.thetacore.provider.ModelRef
@@ -113,6 +115,8 @@ internal data class ChatUiActions(
     val subagentReports: SubagentReports? = null,
     val searchHistory: (suspend (String, Long, String) -> HistoryMatches)? = null,
     val readMatch: (suspend (HistoryMatch) -> ChatState)? = null,
+    val readOutline: (suspend (String, Long) -> HistoryOutline)? = null,
+    val readOutlineTurn: (suspend (HistoryOutlineTurn) -> ChatState)? = null,
     val searchConversations: SearchConversations? = null,
     val openConversationMatch: OpenConversationMatch? = null,
     val consumeConversationJump: (ConversationJump) -> Unit = {},

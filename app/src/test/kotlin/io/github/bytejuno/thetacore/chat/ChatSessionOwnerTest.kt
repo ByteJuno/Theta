@@ -518,6 +518,52 @@ class ChatSessionOwnerTest {
         } finally { f.close(); root.deleteRecursively() }
     }
 
+    @Test fun fullOutlineCachesByRevisionRefreshesOnAppendAndOpensEarliestTurnWindow() = runBlocking {
+        val root = Files.createTempDirectory("read-outline").toFile()
+        val f = fixture(root, AtomicInteger(), provider(false))
+        try {
+            f.store.createHistory("long").use { disk ->
+                repeat(55) { n -> disk.append(disk.revision(), listOf(
+                    message(Role.USER, textPart("question $n")),
+                    message(Role.ASSISTANT, textPart("answer $n")))) }
+            }
+            val owner = f.owner
+            owner.open().join()
+            owner.select("long").join()
+            val latest = owner.state.value
+            // Live tail only loaded the latest 40 messages, not turn #1.
+            assertEquals(70L, latest.messageOffset)
+            val outline1 = owner.readOutline("long", latest.historyRevision)
+            val outline2 = owner.readOutline("long", latest.historyRevision)
+            assertSame(outline1, outline2)
+            assertEquals(55, outline1.turns.size)
+            assertEquals(1, outline1.turns.first().turnNumber)
+            assertEquals(55, outline1.turns.last().turnNumber)
+
+            // Cross-page jump opens turn #1 without replacing the live tail.
+            val window = owner.readOutlineTurn(outline1.turns.first())
+            assertTrue(window.showingOlder)
+            assertEquals(0L, window.messageOffset)
+            assertEquals("question 0", messageCopyText(window.messages[0]))
+            assertSame(latest, owner.state.value)
+
+            // Switch away before appending directly to disk, then re-select to verify refresh.
+            owner.newSession().join()
+            f.store.openHistory("long").use { disk ->
+                disk.append(disk.revision(), listOf(
+                    message(Role.USER, textPart("question 55")),
+                    message(Role.ASSISTANT, textPart("answer 55"))))
+            }
+            owner.select("long").join()
+            val refreshed = owner.state.value
+            val outline3 = owner.readOutline("long", refreshed.historyRevision)
+            assertNotSame(outline1, outline3)
+            assertEquals(56, outline3.turns.size)
+            assertTrue(runCatching { owner.readOutlineTurn(outline1.turns.first()) }.isFailure)
+            assertTrue(f.failures.toString(), f.failures.isEmpty())
+        } finally { f.close(); root.deleteRecursively() }
+    }
+
     @Test fun batchDeleteRejectsStaleSelectionsAndReplacesTheCurrentChatOnlyOnce() = runBlocking {
         val root = Files.createTempDirectory("batch-delete").toFile()
         val f = fixture(root, AtomicInteger(), provider(false))

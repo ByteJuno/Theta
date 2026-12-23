@@ -164,6 +164,7 @@ internal class ChatSessionOwner(
     private var cachedPageSession: String? = null
     private var cachedPage: HistoryPage? = null
     private var cachedPageLimit: Int = DEFAULT_HISTORY_PAGE_SIZE
+    private var cachedOutline: HistoryOutline? = null
     private var loadedPageLimit: Int = DEFAULT_HISTORY_PAGE_SIZE
     private val liveThoughtState = MutableStateFlow("")
     internal val liveThought = liveThoughtState.asStateFlow()
@@ -262,7 +263,7 @@ internal class ChatSessionOwner(
                 // Validate the cursor before committing the selection, including for an active chat.
                 selectInternal(hit.sessionId, store.sessionPreviews()) { page = it.readMatch(hit) }
                 selectedHistory(hit.sessionId, hit.revision)
-                readingWindow(hit, requireNotNull(page))
+                readingWindow(hit.sessionId, hit.revision, requireNotNull(page))
             }
         }
 
@@ -370,6 +371,28 @@ internal class ChatSessionOwner(
         matches
     }
 
+    suspend fun readOutline(session: String, revision: Long): HistoryOutline = withContext(Dispatchers.IO) {
+        val disk = gate.withLock {
+            val selected = selectedHistory(session, revision)
+            val cached = cachedOutline
+            if (cached != null && cached.sessionId == session && cached.revision == revision) {
+                return@withContext cached
+            }
+            selected
+        }
+        val context = currentCoroutineContext()
+        val outline = disk.readOutline {
+            context.ensureActive()
+            val current = mutable.value
+            check(current.sessionId == session && current.historyRevision == revision)
+        }
+        gate.withLock {
+            check(selectedHistory(session, revision) === disk)
+            cachedOutline = outline
+        }
+        outline
+    }
+
     /** A reading window belongs to the requesting screen. The live owner keeps its current
      * page, pending controls, queue and stream even while a different screen reads history. */
     suspend fun readMatch(hit: HistoryMatch): ChatState = withContext(Dispatchers.IO) {
@@ -377,16 +400,25 @@ internal class ChatSessionOwner(
         val page = disk.readMatch(hit)
         gate.withLock {
             check(selectedHistory(hit.sessionId, hit.revision) === disk)
-            readingWindow(hit, page)
+            readingWindow(hit.sessionId, hit.revision, page)
         }
     }
 
-    private fun readingWindow(hit: HistoryMatch, page: HistoryPage): ChatState {
+    suspend fun readOutlineTurn(turn: HistoryOutlineTurn): ChatState = withContext(Dispatchers.IO) {
+        val disk = gate.withLock { selectedHistory(turn.sessionId, turn.revision) }
+        val page = disk.readOutlineTurn(turn)
+        gate.withLock {
+            check(selectedHistory(turn.sessionId, turn.revision) === disk)
+            readingWindow(turn.sessionId, turn.revision, page)
+        }
+    }
+
+    private fun readingWindow(sessionId: String, revision: Long, page: HistoryPage): ChatState {
         val host = requireNotNull(tools)
         val records = page.messages.flatMap { it.parts.filterIsInstance<ContentPart.ToolCall>() }
             .mapNotNull { host.ledger.get(it.binding.callId) }.associateBy { it.callId }
         val current = mutable.value
-        return ChatState(sessionId = hit.sessionId, historyRevision = hit.revision, loading = false,
+        return ChatState(sessionId = sessionId, historyRevision = revision, loading = false,
             messages = page.messages, messageOffset = page.totalMessages - page.messages.size,
             replyModels = page.replyModels,
             character = current.character, characterPortrait = current.characterPortrait,

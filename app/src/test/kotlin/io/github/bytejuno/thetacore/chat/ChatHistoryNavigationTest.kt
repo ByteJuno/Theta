@@ -52,6 +52,14 @@ class ChatHistoryNavigationTest {
         assertEquals(listOf(2), filterConversationTurns(turns, "calendar").map { it.turnNumber })
         assertTrue(filterConversationTurns(turns, "nonexistent").isEmpty())
         assertEquals(2, filterConversationTurns(turns, "   ").size)
+
+        assertNull(resolveCurrentTurnNumber(emptyList(), 0L))
+        assertNull(resolveCurrentTurnNumber(turns, null))
+        assertEquals(1, resolveCurrentTurnNumber(turns, 5L))
+        assertEquals(1, resolveCurrentTurnNumber(turns, 20L))
+        assertEquals(1, resolveCurrentTurnNumber(turns, 25L))
+        assertEquals(2, resolveCurrentTurnNumber(turns, 26L))
+        assertEquals(2, resolveCurrentTurnNumber(turns, 99L))
     }
 
     @Test fun reasoningPlusToolStepsCollapseTogetherAndQaOnlyHidesCompletedStepsWhileKeepingFailures() {

@@ -122,8 +122,32 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
         buildTimelineEntries(visibleIndices, state, qaOnly,
             compactThinking = !state.showingOlder && snapshot.messagePartRenderers.isEmpty())
     }
-    val turns = remember(state.messages, state.messageOffset) {
-        buildConversationTurns(state.messages, state.messageOffset)
+    var fullOutline by remember(current.sessionId) { mutableStateOf<io.github.bytejuno.thetacore.agent.run.HistoryOutline?>(null) }
+    LaunchedEffect(current.sessionId, current.historyRevision, current.loading, actions.readOutline) {
+        val reader = actions.readOutline ?: return@LaunchedEffect
+        val sessionId = current.sessionId ?: return@LaunchedEffect
+        if (current.loading) return@LaunchedEffect
+        try {
+            val loaded = reader(sessionId, current.historyRevision)
+            if (loaded.sessionId == current.sessionId) {
+                fullOutline = loaded
+            }
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            // Keep prior outline snapshot if a transient refresh fails.
+        }
+    }
+    val hasFullOutline = fullOutline?.let {
+        it.sessionId == current.sessionId && it.revision == current.historyRevision
+    } == true
+    val turns = remember(fullOutline, current.sessionId, state.messages, state.messageOffset) {
+        val cached = fullOutline
+        if (cached != null && cached.sessionId == current.sessionId) {
+            cached.turns.map { it.toConversationTurnSummary() }
+        } else {
+            buildConversationTurns(state.messages, state.messageOffset)
+        }
     }
     val stream = snapshot.stream
     val liveReasoning = snapshot.liveReasoning
@@ -414,7 +438,7 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (showOutlinePill) {
-                    val outlineLabel = if (turns.isNotEmpty() && !state.showingOlder) {
+                    val outlineLabel = if (turns.isNotEmpty() && (hasFullOutline || !state.showingOlder)) {
                         strings.get(R.string.chat_nav_outline_count, turns.size)
                     } else {
                         strings.get(R.string.chat_nav_outline)
@@ -473,6 +497,26 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
         }
     }
 
+    val currentTurnNumber by remember(turns, timelineEntries, state.messageOffset, headerItemCount, state.showingOlder) {
+        derivedStateOf {
+            if (turns.isEmpty()) return@derivedStateOf null
+            if (!listState.canScrollForward && !state.showingOlder) {
+                return@derivedStateOf turns.last().turnNumber
+            }
+            val firstTimeline = listState.layoutInfo.visibleItemsInfo
+                .firstOrNull { it.index in headerItemCount until (headerItemCount + timelineEntries.size) }
+                ?: return@derivedStateOf turns.last().turnNumber
+            val entry = timelineEntries[firstTimeline.index - headerItemCount]
+            val msgIndex = when (entry) {
+                is ReadingTimelineEntry.Single -> entry.messageIndex
+                is ReadingTimelineEntry.CompletedToolGroup -> entry.messageIndices.first()
+                is ReadingTimelineEntry.WorkGroup -> entry.messageIndices.first()
+            }
+            resolveCurrentTurnNumber(turns, state.messageOffset + msgIndex)
+        }
+    }
+    val loadedRange = state.messageOffset until (state.messageOffset + state.messages.size.toLong())
+
     if (showOutline && pageActive) {
         ChatOutlineSheet(
             session = current.sessionId,
@@ -491,12 +535,21 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
             },
             turns = turns,
             qaOnly = qaOnly,
-            hasOlder = state.older != null,
+            hasOlder = !hasFullOutline && state.older != null,
             loadingOlder = state.loadingOlder,
             onToggleQaOnly = { qaOnly = !qaOnly },
             onLoadOlder = { actions.older() },
             onSelectTurn = { selected ->
                 target = selected.absoluteIndex
+            },
+            currentTurnNumber = currentTurnNumber,
+            loadedRange = loadedRange,
+            readTurn = actions.readOutlineTurn,
+            onTurnPage = { selected, page ->
+                tail.following = false
+                window = page
+                target = selected.absoluteIndex
+                showOutline = false
             },
             onDismiss = { showOutline = false },
         )

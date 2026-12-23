@@ -2,6 +2,7 @@
     <string name="chat_nav_outline">目录</string>
     <string name="chat_nav_outline_count">目录 · %1$d</string>
     <string name="chat_nav_outline_title">对话目录</string>
+    <string name="chat_nav_outline_progress">%1$d / %2$d</string>
     <string name="chat_nav_search_hint">搜索本会话消息…</string>
     <string name="chat_nav_no_matches">没有找到匹配的消息</string>
     <string name="chat_nav_jump_bottom">回到底部</string>

@@ -72,6 +72,57 @@ class SqliteRunHistoryTest {
         }
     }
 
+    @Test fun outlineScansFullMultiBatchHistoryAndReadsArbitraryHistoricalTurn() {
+        TestRunHistory.create(Files.createTempDirectory("history-outline"), durability = durability).use { h ->
+            val longReply = "🙂".repeat(120) + " trailing answer details " + "正".repeat(120)
+            // Turn 1 spans multiple batches with tool call + image + long assistant reply.
+            h.append(0, listOf(message(Role.USER, textPart("first question"), mediaPart(io.github.bytejuno.thetacore.agent.protocol.MediaKind.IMAGE, blobRef("img1", "image/jpeg", 10)))))
+            h.append(h.revision(), pair())
+            h.append(h.revision(), listOf(message(Role.ASSISTANT, textPart(longReply))))
+            // Add 54 more simple turns (55 total).
+            repeat(54) { n ->
+                h.append(h.revision(), listOf(user("question ${n + 2}"), message(Role.ASSISTANT, textPart("answer ${n + 2}"))))
+            }
+            val outline = h.readOutline()
+            assertEquals(55, outline.turns.size)
+            assertEquals(1, outline.turns.first().turnNumber)
+            assertEquals(55, outline.turns.last().turnNumber)
+            assertEquals(0L, outline.turns.first().absoluteIndex)
+            assertEquals("first question", outline.turns.first().userPreview)
+            assertEquals(1, outline.turns.first().toolCount)
+            assertTrue(outline.turns.first().hasImages)
+            assertTrue(outline.turns.first().assistantPreview.length <= 200)
+            assertTrue(HistoryCodec.isUtf8(outline.turns.first().assistantPreview))
+            assertEquals("question 55", outline.turns.last().userPreview)
+            assertEquals("answer 55", outline.turns.last().assistantPreview)
+            assertFalse(outline.turns.last().hasImages)
+
+            // Cancellation check runs without holding the synchronized monitor.
+            var checks = 0
+            assertFailsWith<kotlinx.coroutines.CancellationException> {
+                h.readOutline {
+                    assertFalse(Thread.holdsLock(h))
+                    if (++checks == 4) throw kotlinx.coroutines.CancellationException()
+                }
+            }
+
+            // Cross-page direct read for turn #1 and mid-turn #25.
+            val firstWindow = h.readOutlineTurn(outline.turns.first())
+            val firstOffset = firstWindow.totalMessages - firstWindow.messages.size
+            assertEquals(0L, firstOffset)
+            assertEquals("first question", (firstWindow.messages[0].parts.first() as ContentPart.Text).text)
+
+            val midTurn = outline.turns[24]
+            val midWindow = h.readOutlineTurn(midTurn)
+            val midIndex = (midTurn.absoluteIndex - (midWindow.totalMessages - midWindow.messages.size)).toInt()
+            assertEquals(midTurn.userPreview, (midWindow.messages[midIndex].parts.single() as ContentPart.Text).text)
+
+            // Stale revision is rejected.
+            h.append(h.revision(), listOf(user("new message")))
+            assertFails { h.readOutlineTurn(midTurn) }
+        }
+    }
+
     @Test fun pagingIsOrderedStableAtomicAndLossless() {
         val path = Files.createTempDirectory("history-pages")
         TestRunHistory.create(path, "session", durability).use { h ->
