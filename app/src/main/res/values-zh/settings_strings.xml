@@ -1,7 +1,6 @@
 <resources>
     <string name="settings_back">返回</string>
     <string name="settings_models_agent">模型与智能体</string>
-    <string name="settings_personas_skills">人设与技能</string>
     <string name="settings_safety">安全与权限</string>
     <string name="settings_customization">界面与自定义</string>
     <string name="settings_system">系统与诊断</string>
@@ -22,4 +21,10 @@
     <string name="settings_skills_detail">技能来自已启用的数据插件，智能体会按需读取技能文档。可在“扩展与插件”中管理对应插件包。</string>
     <string name="settings_skills_empty">已启用的数据插件中没有可用技能。</string>
     <string name="settings_provider_saved">服务商已保存。</string>
+    <string name="identity_title">角色与人设</string>
+    <string name="identity_characters">我的角色</string>
+    <string name="identity_personas">助手人设</string>
+    <string name="skills_title">技能管理</string>
+    <string name="skills_summary">查看技能与来源，管理提供技能的插件</string>
+    <string name="skills_failed">部分技能加载失败，请刷新或检查插件</string>
 </resources>

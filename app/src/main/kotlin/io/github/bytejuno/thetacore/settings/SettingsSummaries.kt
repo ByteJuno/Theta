@@ -99,6 +99,7 @@ internal fun settingsSummaries(host: ThetaApplication): Map<SettingsDestination,
         put(SettingsDestination.HOST_CAPABILITIES, strings.get(R.string.host_cap_summary))
         put(SettingsDestination.WORKSPACE, strings.get(R.string.files_summary))
         put(SettingsDestination.TERMINAL, strings.get(R.string.console_summary))
+        put(SettingsDestination.SKILLS, strings.get(R.string.skills_summary))
         put(SettingsDestination.CHARACTERS, strings.get(R.string.character_summary))
         put(SettingsDestination.CHAT_TITLES, if (!titles.enabled) strings.get(R.string.subagents_disabled)
             else strings.get(R.string.titles_summary, titles.model?.modelId ?: strings.get(R.string.subagents_follow), titles.length))
