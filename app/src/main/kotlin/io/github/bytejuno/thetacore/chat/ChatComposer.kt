@@ -43,6 +43,7 @@ import io.github.bytejuno.thetacore.uiStrings
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.GlassTransformPopup
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
@@ -89,6 +90,7 @@ internal fun ChatComposerContent(
     val stop = available.stop
     val send = available.send && !snapshot.models.loading
     var attachments by remember { mutableStateOf(false) }
+    LaunchedEffect(attach) { if (!attach) attachments = false }
     var manageQueue by androidx.compose.runtime.saveable.rememberSaveable(state.sessionId) { mutableStateOf(false) }
     if (manageQueue) {
         val route = if (snapshot.quickChoice != null) snapshot.models.catalog.quickRoute() else null
@@ -163,59 +165,59 @@ internal fun ChatComposerContent(
                     enabled = attach,
                     contentColor = colors.onSurfaceVariant,
                     modifier = Modifier.size(composerButtonSize)
-                        .glassPopupAnchor(attachAnchor, cornerRadius = thetaCorner(Corner.DOCK), floating = true),
+                        .glassPopupAnchor(attachAnchor, cornerRadius = composerButtonSize / 2),
                 ) {
                     Icon(
                         painter = rememberSymbolPainter(MiuixIcons.Symbol.Add),
                         contentDescription = strings.get(R.string.chat_add_attachment),
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(22.dp).glassPopupAnchorContent(attachAnchor),
                     )
                 }
-                if (attachments && attach) {
-                    val photoVec = rememberThetaSymbolVector(MiuixIcons.Symbol.Photos)
-                    val cameraVec = rememberThetaSymbolVector(MiuixIcons.Symbol.Camera1)
-                    val fileVec = rememberThetaSymbolVector(MiuixIcons.Symbol.File)
-                    ThetaOverlayLayer {
-                        GlassTransformPopup(
-                            show = attachments && attach,
-                            onDismissRequest = { attachments = false },
-                            anchor = attachAnchor,
-                            backdrop = overlayBackdrop,
-                            anchorContent = {
-                                Icon(
-                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Add),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(22.dp),
-                                    tint = colors.onSurfaceVariant,
-                                )
-                            },
-                        ) {
+                // Keep the popup mounted so it can morph back into the button.
+                val photoVec = rememberThetaSymbolVector(MiuixIcons.Symbol.Photos)
+                val cameraVec = rememberThetaSymbolVector(MiuixIcons.Symbol.Camera1)
+                val fileVec = rememberThetaSymbolVector(MiuixIcons.Symbol.File)
+                ThetaOverlayLayer {
+                    GlassTransformPopup(
+                        show = attachments && attach,
+                        onDismissRequest = { attachments = false },
+                        anchor = attachAnchor,
+                        backdrop = overlayBackdrop,
+                        gap = 8.dp,
+                        anchorContent = {
+                            Icon(
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Add),
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp),
+                                tint = colors.onSurfaceVariant,
+                            )
+                        },
+                    ) {
+                        GlassPopupItem(
+                            text = strings.get(R.string.chat_image_add_photo),
+                            icon = photoVec,
+                            enabled = draft.images.size < MAX_USER_IMAGES_PER_MESSAGE,
+                            onClick = { attachments = false; actions.gallery() },
+                        )
+                        actions.generatedGallery?.let { open ->
                             GlassPopupItem(
-                                text = strings.get(R.string.chat_image_add_photo),
+                                text = strings.get(R.string.gallery_title),
                                 icon = photoVec,
-                                enabled = draft.images.size < MAX_USER_IMAGES_PER_MESSAGE,
-                                onClick = { attachments = false; actions.gallery() },
-                            )
-                            actions.generatedGallery?.let { open ->
-                                GlassPopupItem(
-                                    text = strings.get(R.string.gallery_title),
-                                    icon = photoVec,
-                                    onClick = { attachments = false; open() },
-                                )
-                            }
-                            GlassPopupItem(
-                                text = strings.get(R.string.chat_image_take_photo),
-                                icon = cameraVec,
-                                enabled = draft.images.size < MAX_USER_IMAGES_PER_MESSAGE,
-                                onClick = { attachments = false; actions.camera() },
-                            )
-                            GlassPopupItem(
-                                text = strings.get(R.string.document_choose),
-                                icon = fileVec,
-                                enabled = draft.documents.size < io.github.bytejuno.thetacore.agent.ledger.DocumentLimits.PER_MESSAGE,
-                                onClick = { attachments = false; actions.files() },
+                                onClick = { attachments = false; open() },
                             )
                         }
+                        GlassPopupItem(
+                            text = strings.get(R.string.chat_image_take_photo),
+                            icon = cameraVec,
+                            enabled = draft.images.size < MAX_USER_IMAGES_PER_MESSAGE,
+                            onClick = { attachments = false; actions.camera() },
+                        )
+                        GlassPopupItem(
+                            text = strings.get(R.string.document_choose),
+                            icon = fileVec,
+                            enabled = draft.documents.size < io.github.bytejuno.thetacore.agent.ledger.DocumentLimits.PER_MESSAGE,
+                            onClick = { attachments = false; actions.files() },
+                        )
                     }
                 }
             }
