@@ -3,4 +3,7 @@
     <string name="ui_style_material">Material 3</string>
     <string name="ui_style_hyper">Miuix (Default)</string>
     <string name="ui_style_hyper_detail">Large titles, borderless cards and capsule switches.</string>
+    <string name="appearance_effects_title">Visual effects</string>
+    <string name="appearance_blur_title">Glass blur</string>
+    <string name="appearance_blur_hint">Use frosted glass blur on top bars and chat overlays. Turn off for solid surfaces.</string>
 </resources>

@@ -16,6 +16,7 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.uiStrings
+import io.github.bytejuno.thetacore.ui.theme.LocalEnableBlur
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import top.yukonga.miuix.kmp.squircle.squircleBorder
@@ -28,6 +29,7 @@ internal fun MiuixChatShell(snapshot: ChatUiSnapshot, actions: ChatUiActions, au
     val hazeState = rememberHazeState()
     val density = LocalDensity.current
     val tokens = LocalThetaThemeTokens.current
+    val enableBlur = LocalEnableBlur.current
     var topHeight by remember { mutableIntStateOf(0) }
     var bottomHeight by remember { mutableIntStateOf(0) }
     ChatNavigationHost(snapshot, actions) { openDrawer, openModel ->
@@ -37,7 +39,7 @@ internal fun MiuixChatShell(snapshot: ChatUiSnapshot, actions: ChatUiActions, au
                 Box(Modifier.fillMaxSize()) {
                     Column(Modifier.fillMaxSize()) {
                         ChatReadingFlow(snapshot, actions,
-                            listModifier = Modifier.hazeSource(hazeState),
+                            listModifier = Modifier.then(if (enableBlur) Modifier.hazeSource(hazeState) else Modifier),
                             chromePadding = PaddingValues(top = with(density) { topHeight.toDp() },
                                 bottom = with(density) { bottomHeight.toDp() }, start = 16.dp, end = 16.dp),
                             compact = compact)
@@ -52,12 +54,21 @@ internal fun MiuixChatShell(snapshot: ChatUiSnapshot, actions: ChatUiActions, au
                     WithSafeSquircle {
                         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { bottomHeight = it.height }
                             .chatHazeEffect(hazeState, tokens.canvas)
-                            .background(Brush.verticalGradient(listOf(tokens.canvas.copy(alpha = 0f),
-                                tokens.canvas.copy(alpha = 0.94f), tokens.canvas.copy(alpha = 0.98f))))) {
+                            .then(
+                                if (enableBlur) {
+                                    Modifier.background(Brush.verticalGradient(listOf(
+                                        tokens.canvas.copy(alpha = 0f),
+                                        tokens.canvas.copy(alpha = 0.94f),
+                                        tokens.canvas.copy(alpha = 0.98f),
+                                    )))
+                                } else {
+                                    Modifier.background(tokens.canvas)
+                                },
+                            )) {
                             Box(Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)
                                 .squircleClip(cornerRadius = 24.dp)
                                 .semantics { contentDescription = strings.get(R.string.chat_shell_glass_bottom) }) {
-                                MiuixComposerCabin(compact, snapshot, actions, autoStartVoiceToken, openModel, glass = true)
+                                MiuixComposerCabin(compact, snapshot, actions, autoStartVoiceToken, openModel, glass = enableBlur)
                             }
                         }
                     }

@@ -86,9 +86,9 @@ internal fun hyperBrandScheme(dark: Boolean): ColorScheme {
         primaryContainer = tone("#E3EEFF", "#143266"), onPrimaryContainer = tone("#0A3685", "#DCEAFF"),
         background = canvas, surface = canvas, onBackground = text, onSurface = text,
         onSurfaceVariant = tone("#595959", "#A3A3A3"),
-        surfaceContainerLowest = tone("#FFFFFF", "#151515"), surfaceContainerLow = tone("#F3F3F3", "#1D1D1D"),
-        surfaceContainer = tone("#EFEFEF", "#242424"), surfaceVariant = tone("#EFEFEF", "#242424"),
-        surfaceContainerHigh = tone("#EAEAEA", "#2A2A2A"), surfaceContainerHighest = tone("#E5E5E5", "#303030"),
+        surfaceContainerLowest = tone("#FFFFFF", "#121212"), surfaceContainerLow = tone("#F3F3F3", "#181818"),
+        surfaceContainer = tone("#EFEFEF", "#202020"), surfaceVariant = tone("#EFEFEF", "#202020"),
+        surfaceContainerHigh = tone("#EAEAEA", "#282828"), surfaceContainerHighest = tone("#E5E5E5", "#303030"),
         outline = tone("#777777", "#929292"), outlineVariant = tone("#B1B1B1", "#535353"),
     )
 }
@@ -146,7 +146,7 @@ internal fun miuixColorsFrom(colors: ColorScheme, dark: Boolean): MiuixColors {
             surfaceContainerHighest = colors.surfaceContainerHighest,
             onSurfaceContainerHighest = colors.onSurface,
             outline = colors.outline,
-            dividerLine = colors.outlineVariant.copy(alpha = 0.48f),
+            dividerLine = colors.outlineVariant.copy(alpha = 0.22f),
         )
     } else {
         miuixLightColorScheme(
@@ -178,7 +178,7 @@ internal fun miuixColorsFrom(colors: ColorScheme, dark: Boolean): MiuixColors {
             surfaceContainerHighest = colors.surfaceContainerHighest,
             onSurfaceContainerHighest = colors.onSurface,
             outline = colors.outline,
-            dividerLine = colors.outlineVariant.copy(alpha = 0.32f),
+            dividerLine = colors.outlineVariant.copy(alpha = 0.16f),
         )
     }
 }

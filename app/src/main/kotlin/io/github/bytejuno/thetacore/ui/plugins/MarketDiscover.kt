@@ -31,6 +31,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
 import top.yukonga.miuix.kmp.utils.overScrollVertical
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineStart
@@ -82,7 +83,7 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
     }
     LazyColumn(
         Modifier.fillMaxWidth()
-            .then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier),
+            .then(if (tokens.hyper) Modifier.scrollEndHaptic().overScrollVertical() else Modifier),
         contentPadding = PaddingValues(horizontal = tokens.pageInset, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(tokens.contentGap),
     ) {

@@ -263,4 +263,33 @@ class ThemePreferenceStoreTest {
         assertTrue(ThemePreference(ThemeMode.DARK).isDark(false))
         assertFalse(ThemePreference(ThemeMode.LIGHT).isDark(true))
     }
+
+    @Test fun enableBlurDefaultsTrueOmitsDefaultAndRejectsInvalidValues() = runBlocking {
+        val dir = Files.createTempDirectory("theta-blur-pref").toFile()
+        try {
+            val file = dir.resolve(ThemePreferenceStore.FILE_NAME)
+            val store = ThemePreferenceStore(dir)
+            assertTrue(store.current().enableBlur)
+            assertTrue(store.peekSync().enableBlur)
+            store.setMode(ThemeMode.DARK)
+            assertFalse(file.readText().contains("enableBlur"))
+            store.setEnableBlur(false)
+            assertFalse(store.current().enableBlur)
+            assertFalse(ThemePreferenceStore(dir).current().enableBlur)
+            assertFalse(ThemePreferenceStore(dir).peekSync().enableBlur)
+            val serializer = ThemePreferenceSerializer()
+            val saved = store.current()
+            val buf = Buffer()
+            serializer.writeTo(saved, buf)
+            assertEquals(saved, serializer.readFrom(buf))
+            assertTrue(file.readText().contains(""""enableBlur":false"""))
+            for (bad in listOf(""""false"""", "1", "null")) {
+                val data = Buffer().writeUtf8("""{"mode":"DARK","dynamic":false,"enableBlur":$bad}""")
+                try { serializer.readFrom(data); fail("accepted $bad") } catch (_: CorruptionException) {}
+            }
+            store.setEnableBlur(true)
+            assertTrue(store.current().enableBlur)
+            assertFalse(file.readText().contains("enableBlur"))
+        } finally { dir.deleteRecursively() }
+    }
 }

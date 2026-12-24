@@ -1,7 +1,9 @@
 package io.github.bytejuno.thetacore.chat
 
+import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import io.github.bytejuno.thetacore.ui.theme.LocalEnableBlur
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.GraphicsContext
@@ -51,8 +53,8 @@ private object ChatGlassFactory : HazeEffectFactory<ChatGlassStyle> {
             // Software canvases never sample GraphicsLayers or construct a native RenderEffect.
             if (style.topFade) {
                 drawRect(Brush.verticalGradient(listOf(
-                    style.tint.copy(alpha = if (hardware) 0.98f else 0.99f),
-                    style.tint.copy(alpha = if (hardware) 0.92f else 0.96f),
+                    style.tint.copy(alpha = if (hardware) 0.88f else 0.98f),
+                    style.tint.copy(alpha = if (hardware) 0.74f else 0.95f),
                 )))
             } else drawRect(style.tint.copy(alpha = if (hardware) 0.86f else 0.94f))
         }
@@ -67,5 +69,13 @@ private object ChatGlassFactory : HazeEffectFactory<ChatGlassStyle> {
 }
 
 @Composable
-internal fun Modifier.chatHazeEffect(state: HazeState, tint: Color, topFade: Boolean = false): Modifier =
+internal fun Modifier.chatHazeEffect(
+    state: HazeState,
+    tint: Color,
+    topFade: Boolean = false,
+    enabled: Boolean = LocalEnableBlur.current,
+): Modifier = if (!enabled) {
+    background(tint)
+} else {
     hazeEffect(factory = ChatGlassFactory, input = HazeInput.Sources(state), style = ChatGlassStyle(tint, topFade = topFade))
+}

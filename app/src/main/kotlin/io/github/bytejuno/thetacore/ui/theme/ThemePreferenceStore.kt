@@ -43,6 +43,7 @@ internal data class ThemePreference(
     val sizes: DisplaySizes = DisplaySizes(),
     val palette: BuiltInPalette = BuiltInPalette(),
     val gestures: BackGestures = BackGestures(),
+    val enableBlur: Boolean = true,
 ) {
     fun isDark(systemDark: Boolean) = when (mode) {
         ThemeMode.SYSTEM -> systemDark
@@ -91,7 +92,9 @@ internal class ThemePreferenceStore(directory: File, private val legacyDynamic: 
                 option("nightSurface")?.let { runCatching { NightSurface.valueOf(it) }.getOrNull() } ?: NightSurface.DEFAULT,
                 option("paletteStyle")?.let { runCatching { PaletteStyle.valueOf(it) }.getOrNull() } ?: PaletteStyle.ORIGINAL,
             )
-            ThemePreference(mode = mode, dynamic = dynamic, themeKey = themeKey, uiStyle = style, palette = palette)
+            val enableBlur = value["enableBlur"]?.jsonPrimitive?.takeIf { !it.isString }?.booleanOrNull ?: true
+            ThemePreference(mode = mode, dynamic = dynamic, themeKey = themeKey, uiStyle = style, palette = palette,
+                enableBlur = enableBlur)
         }.getOrElse { ThemePreference(dynamic = legacyDynamic) }
     }
 
@@ -102,6 +105,7 @@ internal class ThemePreferenceStore(directory: File, private val legacyDynamic: 
     suspend fun setSizes(sizes: DisplaySizes) { lock.withLock { persist(read().copy(sizes = sizes)) } }
     suspend fun setPalette(palette: BuiltInPalette) { lock.withLock { persist(read().copy(palette = palette)) } }
     suspend fun setGestures(gestures: BackGestures) { lock.withLock { persist(read().copy(gestures = gestures)) } }
+    suspend fun setEnableBlur(enabled: Boolean) { lock.withLock { persist(read().copy(enableBlur = enabled)) } }
     suspend fun setMode(mode: ThemeMode) { lock.withLock { persist(read().copy(mode = mode)) } }
     suspend fun setDynamic(dynamic: Boolean) { lock.withLock { persist(read().copy(dynamic = dynamic, themeKey = null)) } }
     suspend fun setTheme(key: String) { lock.withLock { persist(read().copy(themeKey = key, dynamic = false)) } }
@@ -184,7 +188,7 @@ internal class ThemePreferenceSerializer(legacyDynamic: Boolean = false) : OkioS
             require(bytes.size <= 4096)
             val value = Json.parseToJsonElement(bytes.toString(Charsets.UTF_8)).jsonObject
             require(value.keys.all { it in setOf("mode", "dynamic", "themeKey", "uiStyle", "interfacePercent", "messagePercent",
-                "accent", "nightSurface", "paletteStyle", "swipeBack", "predictiveBack") })
+                "accent", "nightSurface", "paletteStyle", "swipeBack", "predictiveBack", "enableBlur") })
             val mode = value.getValue("mode").jsonPrimitive
             val dynamic = value.getValue("dynamic").jsonPrimitive
             require(mode.isString && !dynamic.isString)
@@ -205,7 +209,8 @@ internal class ThemePreferenceSerializer(legacyDynamic: Boolean = false) : OkioS
             fun toggle(key: String) = value[key]?.jsonPrimitive?.let { require(!it.isString); it.boolean } ?: true
             return ThemePreference(ThemeMode.valueOf(mode.content), requireNotNull(dynamic.booleanOrNull), themeKey, style,
                 DisplaySizes(percent("interfacePercent"), percent("messagePercent")), palette,
-                BackGestures(toggle("swipeBack"), toggle("predictiveBack")))
+                BackGestures(toggle("swipeBack"), toggle("predictiveBack")),
+                enableBlur = toggle("enableBlur"))
         } catch (error: Exception) {
             throw CorruptionException("Invalid theme preference", error)
         }
@@ -223,6 +228,7 @@ internal class ThemePreferenceSerializer(legacyDynamic: Boolean = false) : OkioS
             if (t.palette.style != PaletteStyle.ORIGINAL) put("paletteStyle", t.palette.style.name)
             if (!t.gestures.swipe) put("swipeBack", false)
             if (!t.gestures.predictive) put("predictiveBack", false)
+            if (!t.enableBlur) put("enableBlur", false)
         }.toString())
     }
 }

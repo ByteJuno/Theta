@@ -32,6 +32,8 @@ import io.github.bytejuno.thetacore.*
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.plugin.*
 import io.github.bytejuno.thetacore.sdk.SettingsPage
+import dev.chrisbanes.haze.hazeSource
+import io.github.bytejuno.thetacore.settings.LocalMiuixHazeState
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
@@ -106,9 +108,10 @@ internal fun PluginsScreen(
                     }
                 } else {
                     // Exactly one vertical scroll owner; filters wrap instead of creating a second scroll node.
-                    Column(Modifier.fillMaxSize()
-                        .then(scrollModifier)
-                        .verticalScroll(scrollState)
+                    val hazeState = LocalMiuixHazeState.current
+                    Column(Modifier.fillMaxSize().then(scrollModifier).verticalScroll(scrollState)) {
+                    Column(Modifier.fillMaxWidth()
+                        .then(if (hazeState != null) Modifier.hazeSource(hazeState) else Modifier)
                         .padding(horizontal = tokens.pageInset, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(tokens.contentGap)) {
                         MarketNotices(notices, reenable)
@@ -188,6 +191,7 @@ internal fun PluginsScreen(
                         }
                         Text(strings.get(R.string.plugin_env_advisory_notice), Modifier.padding(horizontal = 4.dp),
                             style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    }
                     }
                 }
             }

@@ -112,6 +112,16 @@ internal fun AppearanceSettingsScreen(back: () -> Unit) {
             }
         }
         SettingsHintText(strings.get(R.string.plugin_theme_safety))
+        SettingsSectionTitle(strings.get(R.string.appearance_effects_title))
+        SettingsCard {
+            SettingsSwitchRow(
+                strings.get(R.string.appearance_blur_title),
+                state.preference.enableBlur,
+                { state.setEnableBlur(it) },
+                strings.get(R.string.appearance_blur_hint),
+                enabled,
+            )
+        }
         val gestures = state.preference.gestures
         SettingsSectionTitle(strings.get(R.string.navigation_gestures))
         SettingsCard {

@@ -451,7 +451,7 @@ internal fun ThetaDivider(
     val resolvedColor = if (color != Color.Unspecified) {
         color
     } else {
-        colors.outlineVariant.copy(alpha = if (tokens.hyper) (if (isDark) 0.24f else 0.30f) else 0.45f)
+        colors.outlineVariant.copy(alpha = if (tokens.hyper) (if (isDark) 0.18f else 0.14f) else 0.45f)
     }
     HorizontalDivider(modifier = modifier, thickness = thickness, color = resolvedColor)
 }

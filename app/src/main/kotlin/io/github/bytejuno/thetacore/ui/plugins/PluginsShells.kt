@@ -18,6 +18,7 @@ import io.github.bytejuno.thetacore.settings.MiuixSettingsShell
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaPageActive
 import io.github.bytejuno.thetacore.uiStrings
 import top.yukonga.miuix.kmp.utils.overScrollVertical
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 @Composable
 internal fun MiuixPluginsShell(
@@ -33,7 +34,7 @@ internal fun MiuixPluginsShell(
         subtitle = strings.get(R.string.api_level, THETA_API_LEVEL),
         headerAction = actions,
         headerContent = tabs,
-    ) { content(Modifier.overScrollVertical()) }
+    ) { content(Modifier.scrollEndHaptic().overScrollVertical()) }
 }
 
 @Composable

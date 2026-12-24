@@ -47,7 +47,16 @@ internal fun builtInTheme(preference: ThemePreference, dark: Boolean, base: Colo
     }
     val surface = when {
         !dark || palette.night == NightSurface.DEFAULT -> initial
-        palette.night == NightSurface.BLACK -> initial.copy(background = Color.Black, surface = Color.Black)
+        palette.night == NightSurface.BLACK -> initial.copy(
+            background = Color.Black,
+            surface = Color.Black,
+            surfaceContainerLowest = Color(0xFF0E0E0E),
+            surfaceContainerLow = Color(0xFF161616),
+            surfaceContainer = Color(0xFF1C1C1C),
+            surfaceVariant = Color(0xFF1C1C1C),
+            surfaceContainerHigh = Color(0xFF242424),
+            surfaceContainerHighest = Color(0xFF2C2C2C),
+        )
         else -> initial.copy(background = Color(0xFF121316), surface = Color(0xFF121316))
     }
     val generated = palette.style != PaletteStyle.ORIGINAL

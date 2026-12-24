@@ -43,7 +43,7 @@ internal fun MiuixSettingsCard(
     WithSafeSquircle {
         Card(
             modifier = modifier.fillMaxWidth(),
-            cornerRadius = 18.dp,
+            cornerRadius = 16.dp,
             colors = CardDefaults.defaultColors(
                 color = if (colors.surface.luminance() < .5f) colors.surfaceContainerLow else colors.surfaceContainerLowest,
                 contentColor = colors.onSurface,
@@ -75,6 +75,7 @@ internal fun MiuixLink(
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val isDark = colors.surface.luminance() < .5f
     WithSafeSquircle {
         BasicComponent(
             modifier = modifier.fillMaxWidth().semantics(mergeDescendants = true) {
@@ -94,15 +95,16 @@ internal fun MiuixLink(
                 {
                     WithSafeSquircle {
                         Box(
-                            Modifier.size(36.dp).squircleSurface(
-                                color = if (enabled) colors.primaryContainer else colors.surfaceContainerHigh,
-                                cornerRadius = 18.dp,
+                            Modifier.size(32.dp).squircleSurface(
+                                color = if (enabled) colors.primaryContainer.copy(alpha = if (isDark) 0.52f else 0.68f)
+                                else colors.surfaceContainerHigh,
+                                cornerRadius = 10.dp,
                             ),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                painterResource(resource), null, Modifier.size(19.dp),
-                                tint = if (enabled) colors.onPrimaryContainer else colors.disabledContentColor,
+                                painterResource(resource), null, Modifier.size(18.dp),
+                                tint = if (enabled) colors.primary else colors.disabledContentColor,
                             )
                         }
                     }
@@ -114,7 +116,7 @@ internal fun MiuixLink(
                 } else {
                     Icon(
                         MiuixIcons.Basic.ArrowRight, null, Modifier.size(18.dp),
-                        tint = if (enabled) colors.onSurfaceVariant else colors.disabledContentColor,
+                        tint = if (enabled) colors.onSurfaceVariant.copy(alpha = 0.65f) else colors.disabledContentColor,
                     )
                 }
             },
@@ -248,7 +250,7 @@ internal fun MiuixCardDivider(
 ) {
     val colors = MaterialTheme.colorScheme
     MiuixHorizontalDivider(modifier = Modifier.padding(start = insetStart, end = insetEnd), thickness = .5.dp,
-        color = colors.outlineVariant.copy(alpha = if (colors.surface.luminance() < .5f) .45f else .32f))
+        color = colors.outlineVariant.copy(alpha = if (colors.surface.luminance() < .5f) .18f else .14f))
 }
 
 @Composable

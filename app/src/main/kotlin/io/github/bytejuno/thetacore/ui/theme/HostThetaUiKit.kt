@@ -40,6 +40,8 @@ import io.github.bytejuno.thetacore.settings.Md3SettingsCard
 import io.github.bytejuno.thetacore.settings.Md3SettingsShell
 import io.github.bytejuno.thetacore.settings.MiuixLink
 import io.github.bytejuno.thetacore.settings.MiuixSettingsCard
+import dev.chrisbanes.haze.hazeSource
+import io.github.bytejuno.thetacore.settings.LocalMiuixHazeState
 import io.github.bytejuno.thetacore.settings.MiuixSettingsShell
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsHintText
@@ -50,6 +52,7 @@ import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
 import io.github.bytejuno.thetacore.settings.SettingsSwitchRow
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.utils.overScrollVertical
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 /** True when the host wrapper around a plugin page already applied safeDrawingPadding(). */
 internal val LocalHostSystemBarsConsumed = staticCompositionLocalOf { false }
@@ -157,13 +160,17 @@ internal object HostThetaUiKit : ThetaUiKit {
                 headerAction = headerAction,
                 applySystemBarInsets = applyInsets,
             ) {
-                Column(
-                    Modifier.fillMaxSize().overScrollVertical().verticalScroll(scroll)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    content()
-                    actions()
+                val hazeState = LocalMiuixHazeState.current
+                Column(Modifier.fillMaxSize().scrollEndHaptic().overScrollVertical().verticalScroll(scroll)) {
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .then(if (hazeState != null) Modifier.hazeSource(hazeState) else Modifier)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        content()
+                        actions()
+                    }
                 }
             }
             UiStyle.MATERIAL3 -> Md3SettingsShell(

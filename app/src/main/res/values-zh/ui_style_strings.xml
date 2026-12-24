@@ -3,4 +3,7 @@
     <string name="ui_style_material">Material 3</string>
     <string name="ui_style_hyper">Miuix（默认）</string>
     <string name="ui_style_hyper_detail">大标题、无描边圆角卡片和胶囊开关。</string>
+    <string name="appearance_effects_title">视觉效果</string>
+    <string name="appearance_blur_title">毛玻璃模糊</string>
+    <string name="appearance_blur_hint">在顶栏与聊天悬浮栏启用毛玻璃效果；关闭后切换为纯色背景。</string>
 </resources>

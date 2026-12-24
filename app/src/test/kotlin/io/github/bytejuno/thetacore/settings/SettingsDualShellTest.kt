@@ -125,6 +125,21 @@ class SettingsDualShellTest {
         }
     }
 
+    @Test fun miuixSettingsPageRendersCleanlyWithBlurDisabled() {
+        screen(UiStyle.HYPER, {
+            CompositionLocalProvider(LocalEnableBlur provides false) {
+                SettingsPage(uiStrings().get(R.string.chat_settings), {}) {
+                    SettingsItemGroup(1) {
+                        SettingsLink(uiStrings().get(R.string.providers_title), null) {}
+                    }
+                }
+            }
+        }) { activity ->
+            rule.onNodeWithText(activity.getString(R.string.chat_settings)).assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.providers_title)).assertIsDisplayed()
+        }
+    }
+
     @Test fun md3SegmentedRowsHaveTwoDpGapsAndEmptyGroupsEmitNothing() {
         screen(UiStyle.MATERIAL3, {
             Column {
