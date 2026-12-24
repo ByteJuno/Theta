@@ -10,8 +10,10 @@ internal data class ChatRunPublication(
     val state: ChatState,
     val notice: Int,
     val attention: Boolean,
+    val suppressResult: Boolean = false,
 ) {
     suspend fun deliver(diagnostic: (Throwable) -> Unit) {
+        if (suppressResult) return
         try {
             // Cleanup runs NonCancellable, but optional notification delivery must be bounded.
             // Never retry: an observer may have presented the result before throwing.

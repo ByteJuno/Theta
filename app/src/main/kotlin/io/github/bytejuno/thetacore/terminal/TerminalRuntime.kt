@@ -111,7 +111,12 @@ internal class TerminalRuntime(context: Context) {
         shizukuExecutor = AndroidShizukuCommandExecutor(app),
     )
 
-    fun tools(): List<Tool> = terminalBuiltInTools(executor, linuxEnvironment, WorkspaceManager.get(app).projects) {
+    fun tools(registerWatch: TerminalBgWatchRegistrar? = null): List<Tool> = terminalBuiltInTools(
+        bridge = executor,
+        linuxManager = linuxEnvironment,
+        projects = WorkspaceManager.get(app).projects,
+        registerWatch = registerWatch,
+    ) {
         LinuxHostEnvironment(
             supportedAbis = Build.SUPPORTED_ABIS?.toList().orEmpty(),
             rootReady = RootRuntime.rootReady,

@@ -6,6 +6,7 @@ import io.github.bytejuno.thetacore.agent.ledger.Status
 internal sealed interface ChatTaskProgress {
     data object Model : ChatTaskProgress
     data class Tool(val name: String, val builtinToolKey: String? = null) : ChatTaskProgress
+    data class BackgroundWait(val label: String) : ChatTaskProgress
     data object Approval : ChatTaskProgress
     data object Recovery : ChatTaskProgress
 }

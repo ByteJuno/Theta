@@ -65,6 +65,8 @@ internal data class ChatState(
     val requests: RequestUsagePage = RequestUsagePage(),
     val compacting: Boolean = false,
     val followUps: List<ComposerFollowUp> = emptyList(),
+    val pendingWakeups: List<SessionWakeupSummary> = emptyList(),
+    val wakeupLimitReached: Boolean = false,
 ) {
     fun replyModel(index: Int) = if (index in messages.indices) replyModels[messageOffset + index] else null
 }
