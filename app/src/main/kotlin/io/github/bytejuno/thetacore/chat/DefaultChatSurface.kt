@@ -95,7 +95,10 @@ internal fun ChatNavigationHost(snapshot: ChatUiSnapshot, actions: ChatUiActions
         layout(page.width, page.height) {
             // Read during placement only: dragging never reflows the conversation.
             val x = drawer.requireOffset().roundToInt().coerceIn(0, panel.width)
-            panel.placeRelativeWithLayer(x - panel.width, 0)
+            panel.placeRelativeWithLayer(x - panel.width, 0) {
+                clip = true
+                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+            }
             page.placeRelativeWithLayer(x, 0)
         }
     }

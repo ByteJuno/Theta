@@ -1,7 +1,9 @@
 package io.github.bytejuno.thetacore.chat
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -18,8 +20,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -45,12 +45,7 @@ import io.github.bytejuno.thetacore.sdk.ExternalSessionItem
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
-import io.github.bytejuno.thetacore.ui.theme.ThetaProgressiveBottomBarBackdrop
-import io.github.bytejuno.thetacore.ui.theme.ThetaProgressiveTopBarBackdrop
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
-import io.github.bytejuno.thetacore.ui.theme.captureThetaBackdrop
-import io.github.bytejuno.thetacore.ui.theme.rememberThetaGlassBackdrop
-import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.NewMessage
 import top.yukonga.miuix.kmp.squircle.squircleSurface
@@ -152,12 +147,6 @@ internal fun ColumnScope.ChatSessionDrawer(
             }
         }
     }
-    val drawerBg = colors.surfaceContainerLow
-    val drawerBackdrop = if (tokens.hyper) rememberThetaGlassBackdrop(drawerBg) else null
-    val useGlassDrawerChrome = tokens.hyper && !selecting && !messageSearch
-    val density = LocalDensity.current
-    var headerHeight by remember { mutableIntStateOf(0) }
-    var footerHeight by remember { mutableIntStateOf(0) }
     val drawerHeaderContent: @Composable () -> Unit = {
         if (selecting) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -172,15 +161,18 @@ internal fun ColumnScope.ChatSessionDrawer(
                 Text(strings.get(R.string.app_name), style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 if (tokens.hyper) {
-                    GlassIconButton(
-                        onClick = { if (enabled) closeDrawer(actions.newSession) },
-                        backdrop = drawerBackdrop,
+                    ThetaIconButton(
+                        enabled = enabled,
+                        onClick = { closeDrawer(actions.newSession) },
+                        modifier = Modifier.size(48.dp).background(
+                            color = colors.primaryContainer, shape = CircleShape,
+                        ),
                     ) {
                         Icon(
                             painter = rememberSymbolPainter(MiuixIcons.Symbol.NewMessage),
                             contentDescription = strings.get(R.string.chat_drawer_new_chat),
                             modifier = Modifier.size(22.dp),
-                            tint = colors.onSurface.copy(alpha = if (enabled) 1f else 0.38f),
+                            tint = colors.onPrimaryContainer.copy(alpha = if (enabled) 1f else 0.38f),
                         )
                     }
                 } else {
@@ -223,7 +215,7 @@ internal fun ColumnScope.ChatSessionDrawer(
             )
         }
     }
-    if (!useGlassDrawerChrome) drawerHeaderContent()
+    drawerHeaderContent()
     if (messageSearch && !selecting) {
         val needle = query.trim()
         if (open) key(state.selectedGroup, needle) {
@@ -244,17 +236,20 @@ internal fun ColumnScope.ChatSessionDrawer(
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(state.selectedGroup, query) { listState.scrollToItem(0) }
     val drawerListContent: @Composable () -> Unit = {
-    val listTopPad = if (useGlassDrawerChrome) with(density) { headerHeight.toDp() } + 4.dp else 4.dp
-    val listBottomPad = if (useGlassDrawerChrome) with(density) { footerHeight.toDp() } + 4.dp else 4.dp
     LazyColumn(
-        Modifier.fillMaxSize().then(if (tokens.hyper) Modifier.overScrollVertical().captureThetaBackdrop(drawerBackdrop) else Modifier),
+        Modifier.fillMaxSize().then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier),
         state = listState,
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = listTopPad, bottom = listBottomPad),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         if (!selecting && !searchActive && state.selectedGroup == SessionGroupFilter.All) item {
             val largeType = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f
-            FlowRow(Modifier.fillMaxWidth().padding(bottom = 6.dp), maxItemsInEachRow = if (largeType) 3 else 5,
+            val shortcuts = Modifier.fillMaxWidth().padding(bottom = 6.dp)
+            FlowRow(
+                modifier = if (tokens.hyper) shortcuts.background(
+                    color = colors.surfaceContainerLowest, shape = thetaShape(Corner.TILE),
+                ).padding(vertical = 4.dp) else shortcuts,
+                maxItemsInEachRow = if (largeType) 3 else 5,
                 itemVerticalAlignment = Alignment.CenterVertically) {
                 DrawerShortcut(R.drawable.ic_settings_models, strings.get(R.string.drawer_models), Modifier.weight(1f),
                     onClick = { closeDrawer(actions.providers) })
@@ -554,29 +549,8 @@ internal fun ColumnScope.ChatSessionDrawer(
             }
         }
     }
-    if (useGlassDrawerChrome) {
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            drawerListContent()
-            ThetaProgressiveTopBarBackdrop(
-                backdrop = drawerBackdrop,
-                backgroundColor = drawerBg,
-                modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()
-                    .onSizeChanged { headerHeight = it.height },
-            ) {
-                drawerHeaderContent()
-            }
-            ThetaProgressiveBottomBarBackdrop(
-                backdrop = drawerBackdrop,
-                backgroundColor = drawerBg,
-                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                    .onSizeChanged { footerHeight = it.height },
-            ) {
-                drawerFooterContent()
-            }
-        }
-        return
-    }
-    Box(Modifier.weight(1f).fillMaxWidth()) { drawerListContent() }
+    // Keep scrolling and overscroll inside the viewport, never behind the fixed controls.
+    Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) { drawerListContent() }
     io.github.bytejuno.thetacore.ui.theme.ThetaDivider(thickness = 0.5.dp, color = colors.outlineVariant.copy(alpha = if (tokens.hyper) dividerAlpha else 0.4f))
     if (selecting) {
         val ready = enabled && selectedRows.size == selectedIds.size
