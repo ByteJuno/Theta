@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_builtin_session_schedule">Schedule session wakeup</string>
+    <string name="chat_task_waiting_background">Waiting in background: %1$s</string>
+    <string name="chat_wakeup_waiting_process">Waiting for %1$s</string>
+    <string name="chat_wakeup_waiting_timer">Next check: %1$s (%2$s)</string>
+    <string name="chat_wakeup_waiting_more">+%1$d more</string>
+    <string name="chat_wakeup_check_now">Check now</string>
+    <string name="chat_wakeup_cancel">Cancel</string>
+    <string name="chat_wakeup_limit_reached">Auto-wakeup limit reached. Send a message to continue.</string>
+    <string name="chat_wakeup_in_seconds">in %1$ds</string>
+    <string name="chat_wakeup_in_minutes">in %1$dm</string>
+    <string name="chat_wakeup_in_hours">in %1$dh %2$dm</string>
+</resources>

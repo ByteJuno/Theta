@@ -48,7 +48,7 @@ internal enum class TaskToolGroup(val title: Int, val detail: Int, vararg val to
 internal data class TaskToolScope(val groups: Set<TaskToolGroup>? = null) {
     val includeMemory get() = groups == null || TaskToolGroup.MEMORY_READ in groups
     fun allows(definition: FrozenDefinition): Boolean = when (definition.builtinToolKey) {
-        SCHEDULED_TASKS_KEY -> false // Never expose task creation/management inside unattended runs.
+        SCHEDULED_TASKS_KEY, io.github.bytejuno.thetacore.chat.SESSION_WAKEUP_TOOL_KEY -> false // Never expose task/wakeup creation inside unattended runs.
         TASK_REPORT_KEY, TASK_PROGRESS_KEY -> true // Also gated by this occurrence's scheduledTools.
         else -> groups == null || TaskToolGroup.forTool(definition) in groups
     }

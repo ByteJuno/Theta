@@ -5,6 +5,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.*
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.provider.*
@@ -286,7 +287,15 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
     ChatSessionNavigation(owner, state.sessionId, chatVisible)
     CompositionLocalProvider(LocalToolInputDrafts provides toolInputDrafts,
         LocalMemoryNoticeContent provides {
-            io.github.bytejuno.thetacore.memory.MemoryNoticePill(host, state.sessionId) { settings.open(SettingsDestination.MEMORY) }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                io.github.bytejuno.thetacore.memory.MemoryNoticePill(host, state.sessionId) { settings.open(SettingsDestination.MEMORY) }
+                ChatWaitingBanner(
+                    wakeups = state.pendingWakeups,
+                    limitReached = state.wakeupLimitReached,
+                    onCheckNow = { watchId -> state.sessionId?.let { owner.triggerWakeupNow(it, watchId) } },
+                    onCancel = { watchId -> state.sessionId?.let { owner.cancelWakeup(it, watchId) } },
+                )
+            }
         }) {
         io.github.bytejuno.thetacore.voice.ChatVoicePlayback(state, chatVisible,
             allowAutomatic = quick == null && activeCustomSurface == null) {

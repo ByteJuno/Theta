@@ -386,7 +386,20 @@ internal class PluginManager(context: Context,
             workspaceTools = io.github.bytejuno.thetacore.workspace.workspaceBuiltInTools(
                 io.github.bytejuno.thetacore.workspace.WorkspaceManager.get(app).operations,
             ),
-            terminalTools = io.github.bytejuno.thetacore.terminal.TerminalRuntime.get(app).tools(),
+            terminalTools = io.github.bytejuno.thetacore.terminal.TerminalRuntime.get(app).tools(
+                registerWatch = (app as? io.github.bytejuno.thetacore.ThetaApplication)?.let { host ->
+                    { sessionId, terminalSessionId, label, notifyOnExit, notifyAfterSeconds, wakeupPrompt ->
+                        host.sessionWakeups.registerProcessWatch(
+                            sessionId = sessionId,
+                            terminalSessionId = terminalSessionId,
+                            label = label,
+                            notifyOnExit = notifyOnExit,
+                            notifyAfterSeconds = notifyAfterSeconds,
+                            wakeupPrompt = wakeupPrompt,
+                        )
+                    }
+                },
+            ),
             browserTools = io.github.bytejuno.thetacore.browser.BrowserRuntime.get(app).tools(),
             scriptTools = io.github.bytejuno.thetacore.plugin.script.ScriptRuntime.get(app).tools(),
             notificationTool = io.github.bytejuno.thetacore.notification.recentNotificationsTool(app),

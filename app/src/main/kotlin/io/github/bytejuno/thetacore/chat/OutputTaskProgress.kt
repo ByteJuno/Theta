@@ -15,6 +15,7 @@ internal data class OutputTaskProgress(
 internal fun ChatTaskProgress.outputTask(id: String) = OutputTaskProgress(id, when (this) {
     ChatTaskProgress.Model -> TaskPhase.MODEL
     is ChatTaskProgress.Tool -> TaskPhase.TOOL
+    is ChatTaskProgress.BackgroundWait -> TaskPhase.TOOL
     ChatTaskProgress.Approval -> TaskPhase.APPROVAL
     ChatTaskProgress.Recovery -> TaskPhase.RECOVERY
 }, (this as? ChatTaskProgress.Tool)?.name, (this as? ChatTaskProgress.Tool)?.builtinToolKey)

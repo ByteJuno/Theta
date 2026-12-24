@@ -1,0 +1,568 @@
+package io.github.bytejuno.thetacore.chat
+
+import io.github.bytejuno.thetacore.sdk.TerminalMode
+import io.github.bytejuno.thetacore.sdk.ToolEffect
+import io.github.bytejuno.thetacore.sdk.ToolEnv
+import io.github.bytejuno.thetacore.terminal.TerminalSessionExitEvent
+import java.nio.file.Files
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SessionWakeupCoordinatorTest {
+    private class FakeScheduler : SessionWakeupScheduler {
+        val scheduled = CopyOnWriteArrayList<SessionWakeupWatch>()
+        val cancelled = CopyOnWriteArrayList<String>()
+        override suspend fun schedule(watch: SessionWakeupWatch) {
+            scheduled += watch
+        }
+        override suspend fun cancel(watchId: String) {
+            cancelled += watchId
+        }
+    }
+
+    private class RecordingPresence : ChatTaskPresence {
+        val updates = CopyOnWriteArrayList<Pair<String, ChatTaskProgress>>()
+        val finishes = CopyOnWriteArrayList<Pair<String, ChatTaskProgress?>>()
+        override suspend fun update(executionId: String, progress: ChatTaskProgress) {
+            updates += executionId to progress
+        }
+        override suspend fun finish(executionId: String, waiting: ChatTaskProgress?) {
+            finishes += executionId to waiting
+        }
+    }
+
+    private suspend fun await(predicate: () -> Boolean) = withTimeout(5_000) {
+        while (!predicate()) delay(10)
+    }
+
+    private fun testEnv(sessionId: String = "s1", unattended: Boolean = false) = ToolEnv(
+        runId = "r1",
+        sessionId = sessionId,
+        callId = "call1",
+        unattended = unattended,
+        onProgress = { _, _ -> },
+        onApproval = { _, _ -> true },
+    )
+
+    @Test
+    fun storeRoundTripPersistsWatchesEventsAndCounts() {
+        val dir = Files.createTempDirectory("wakeup-store").toFile()
+        try {
+            val store = SessionWakeupStore(dir)
+            val watch = SessionWakeupWatch(
+                id = "wake-1",
+                sessionId = "s1",
+                kind = SessionWakeupKind.TIMER,
+                label = "PR #42 CI",
+                prompt = "Check CI status",
+                createdAtMs = 1000L,
+                triggerAtMs = 61_000L,
+                intervalSeconds = 60,
+                remainingIterations = 3,
+                cancelCondition = WakeupCancelCondition.USER_MESSAGE,
+            )
+            val event = SessionWakeupEvent(
+                id = "ev-1",
+                sessionId = "s1",
+                watchId = "wake-1",
+                kind = SessionWakeupKind.TIMER,
+                label = "PR #42 CI",
+                prompt = "Check CI status",
+                createdAtMs = 61_000L,
+                iterationRemaining = 2,
+            )
+            val book = SessionWakeupBook(
+                watches = listOf(watch),
+                pendingEvents = listOf(event),
+                autoWakeCounts = mapOf("s1" to 4),
+            )
+            store.write(book)
+            val read = store.read()
+            assertEquals(book, read)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun recurringTimerReschedulesAndCompletesAfterMaxIterations() = runBlocking {
+        val dir = Files.createTempDirectory("wakeup-recurring").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scheduler = FakeScheduler()
+        val delivered = CopyOnWriteArrayList<SessionWakeupEvent>()
+        var clock = 1_000L
+        try {
+            val coordinator = SessionWakeupCoordinator(
+                store = SessionWakeupStore(dir),
+                scheduler = scheduler,
+                scope = scope,
+                now = { clock },
+                wakeSession = { _, ev ->
+                    delivered += ev
+                    WakeDeliveryResult.DISPATCHED
+                },
+            )
+            coordinator.initialize()
+            val watch = coordinator.registerTimerWatch(
+                sessionId = "s1",
+                delaySeconds = 30,
+                prompt = "Check PR checks",
+                label = "PR checks",
+                intervalSeconds = 60,
+                maxIterations = 2,
+            )
+            assertEquals(1, scheduler.scheduled.size)
+
+            clock = 31_000L
+            coordinator.onTimerFired(watch.id)
+            assertEquals(1, delivered.size)
+            assertEquals(1, delivered[0].iterationRemaining)
+            assertEquals(2, scheduler.scheduled.size)
+            assertEquals(91_000L, scheduler.scheduled[1].triggerAtMs)
+            assertEquals(1, coordinator.listWatches("s1").size)
+
+            clock = 91_000L
+            coordinator.onTimerFired(watch.id)
+            assertEquals(2, delivered.size)
+            assertEquals(0, delivered[1].iterationRemaining)
+            assertTrue(coordinator.listWatches("s1").isEmpty())
+            assertFalse(coordinator.hasPendingWakeupsNow("s1"))
+        } finally {
+            scope.cancel()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun processExitDeliversTailCancelsHeartbeatAndAnyEventWatchesAndReleasesPresence() = runBlocking {
+        val dir = Files.createTempDirectory("wakeup-exit").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scheduler = FakeScheduler()
+        val presence = RecordingPresence()
+        val delivered = CopyOnWriteArrayList<SessionWakeupEvent>()
+        val listeners = mutableMapOf<String, (TerminalSessionExitEvent) -> Unit>()
+        var running = true
+        try {
+            val coordinator = SessionWakeupCoordinator(
+                store = SessionWakeupStore(dir),
+                scheduler = scheduler,
+                scope = scope,
+                now = { 10_000L },
+                observeProcessExit = { tid, cb -> listeners[tid] = cb },
+                unobserveProcessExit = { tid -> listeners.remove(tid) },
+                isProcessRunning = { running },
+                readProcessTail = { "still building..." },
+                presence = presence,
+                wakeSession = { _, ev ->
+                    delivered += ev
+                    WakeDeliveryResult.DISPATCHED
+                },
+            )
+            coordinator.initialize()
+            coordinator.registerProcessWatch("s1", "term-1", "Gradle build", true, 120, "Check build result")
+            val fallbackTimer = coordinator.registerTimerWatch(
+                sessionId = "s1",
+                delaySeconds = 300,
+                prompt = "Fallback poll",
+                cancelCondition = WakeupCancelCondition.ANY_EVENT,
+            )
+            val persistentTimer = coordinator.registerTimerWatch(
+                sessionId = "s1",
+                delaySeconds = 600,
+                prompt = "Keep me",
+                cancelCondition = WakeupCancelCondition.NEVER,
+            )
+            assertTrue(presence.updates.any { it.second == ChatTaskProgress.BackgroundWait("Gradle build") })
+
+            running = false
+            listeners.getValue("term-1")(
+                TerminalSessionExitEvent(
+                    sessionId = "term-1",
+                    label = "Gradle build",
+                    mode = TerminalMode.SHELL,
+                    workingDirectory = "/tmp",
+                    exitCode = 0,
+                    durationMs = 42_000L,
+                    outputTail = "BUILD SUCCESSFUL",
+                    outputTruncated = false,
+                    stoppedExplicitly = false,
+                ),
+            )
+            await { delivered.size == 1 }
+            val msg = delivered[0].formatAsWakeupMessage()
+            assertTrue(msg.contains("PROCESS_EXIT"))
+            assertTrue(msg.contains("exited with code 0"))
+            assertTrue(msg.contains("BUILD SUCCESSFUL"))
+            assertTrue(scheduler.cancelled.contains(fallbackTimer.id))
+            assertFalse(scheduler.cancelled.contains(persistentTimer.id))
+            assertEquals(listOf(persistentTimer.id), coordinator.listWatches("s1").map { it.id })
+            assertTrue(presence.finishes.any { it.first == "wakeup-bg:term-1" })
+        } finally {
+            scope.cancel()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun explicitStopAndDeadHeartbeatDoNotWakeSession() = runBlocking {
+        val dir = Files.createTempDirectory("wakeup-silent").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scheduler = FakeScheduler()
+        val delivered = CopyOnWriteArrayList<SessionWakeupEvent>()
+        val listeners = mutableMapOf<String, (TerminalSessionExitEvent) -> Unit>()
+        try {
+            val coordinator = SessionWakeupCoordinator(
+                store = SessionWakeupStore(dir),
+                scheduler = scheduler,
+                scope = scope,
+                observeProcessExit = { tid, cb -> listeners[tid] = cb },
+                isProcessRunning = { false },
+                wakeSession = { _, ev ->
+                    delivered += ev
+                    WakeDeliveryResult.DISPATCHED
+                },
+            )
+            coordinator.initialize()
+            coordinator.registerProcessWatch("s1", "term-2", "Long job", true, 30, null)
+            val heartbeat = coordinator.listWatches("s1").first { it.kind == SessionWakeupKind.PROCESS_HEARTBEAT }
+            coordinator.onTimerFired(heartbeat.id)
+            assertTrue(delivered.isEmpty())
+
+            listeners.getValue("term-2")(
+                TerminalSessionExitEvent(
+                    sessionId = "term-2",
+                    label = "Long job",
+                    mode = TerminalMode.SHELL,
+                    workingDirectory = "/tmp",
+                    exitCode = 143,
+                    durationMs = 5_000L,
+                    outputTail = "",
+                    outputTruncated = false,
+                    stoppedExplicitly = true,
+                ),
+            )
+            delay(100)
+            assertTrue(delivered.isEmpty())
+            assertTrue(coordinator.listWatches("s1").isEmpty())
+        } finally {
+            scope.cancel()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun fastExitInsideObserveCallbackStillWakesSession() = runBlocking {
+        val dir = Files.createTempDirectory("wakeup-fast-exit").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val delivered = CopyOnWriteArrayList<SessionWakeupEvent>()
+        try {
+            val coordinator = SessionWakeupCoordinator(
+                store = SessionWakeupStore(dir),
+                scheduler = FakeScheduler(),
+                scope = scope,
+                observeProcessExit = { tid, cb ->
+                    cb(
+                        TerminalSessionExitEvent(
+                            sessionId = tid,
+                            label = "Quick echo",
+                            mode = TerminalMode.SHELL,
+                            workingDirectory = "/tmp",
+                            exitCode = 0,
+                            durationMs = 50L,
+                            outputTail = "done-fast",
+                            outputTruncated = false,
+                            stoppedExplicitly = false,
+                        ),
+                    )
+                },
+                wakeSession = { _, ev ->
+                    delivered += ev
+                    WakeDeliveryResult.DISPATCHED
+                },
+            )
+            coordinator.initialize()
+            coordinator.registerProcessWatch("s1", "term-fast", "Quick echo", true, null, null)
+            await { delivered.size == 1 }
+            assertEquals("done-fast", delivered[0].outputTail)
+            assertTrue(coordinator.listWatches("s1").isEmpty())
+        } finally {
+            scope.cancel()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun deferredBusyEventDrainsOnSessionIdle() = runBlocking {
+        val dir = Files.createTempDirectory("wakeup-busy").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val delivered = CopyOnWriteArrayList<SessionWakeupEvent>()
+        var busy = true
+        try {
+            val coordinator = SessionWakeupCoordinator(
+                store = SessionWakeupStore(dir),
+                scheduler = FakeScheduler(),
+                scope = scope,
+                wakeSession = { _, ev ->
+                    if (busy) WakeDeliveryResult.DEFERRED_BUSY else {
+                        delivered += ev
+                        WakeDeliveryResult.DISPATCHED
+                    }
+                },
+            )
+            coordinator.initialize()
+            val watch = coordinator.registerTimerWatch("s1", 10, "Check now")
+            coordinator.onTimerFired(watch.id)
+            assertTrue(delivered.isEmpty())
+            assertTrue(coordinator.hasPendingWakeupsNow("s1"))
+
+            busy = false
+            coordinator.onSessionIdle("s1")
+            await { delivered.size == 1 }
+            assertFalse(coordinator.hasPendingWakeupsNow("s1"))
+        } finally {
+            scope.cancel()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun userMessageResetsCapPreservesNeverAndClearsLimit() = runBlocking {
+        val dir = Files.createTempDirectory("wakeup-cap").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val delivered = CopyOnWriteArrayList<SessionWakeupEvent>()
+        var clock = 1_000L
+        try {
+            val coordinator = SessionWakeupCoordinator(
+                store = SessionWakeupStore(dir),
+                scheduler = FakeScheduler(),
+                scope = scope,
+                now = { clock },
+                autoWakeCap = 2,
+                wakeSession = { _, ev ->
+                    delivered += ev
+                    WakeDeliveryResult.DISPATCHED
+                },
+            )
+            coordinator.initialize()
+            val neverWatch = coordinator.registerTimerWatch(
+                sessionId = "s1",
+                delaySeconds = 60,
+                prompt = "Persistent",
+                intervalSeconds = 60,
+                maxIterations = 5,
+                cancelCondition = WakeupCancelCondition.NEVER,
+            )
+            val userWatch = coordinator.registerTimerWatch(
+                sessionId = "s1",
+                delaySeconds = 60,
+                prompt = "Cancel on user",
+                cancelCondition = WakeupCancelCondition.USER_MESSAGE,
+            )
+            // Hit cap = 2
+            clock += 60_000L
+            coordinator.onTimerFired(neverWatch.id)
+            clock += 60_000L
+            coordinator.onTimerFired(neverWatch.id)
+            assertEquals(2, delivered.size)
+
+            // Third fire hits autoWakeCap
+            clock += 60_000L
+            coordinator.onTimerFired(neverWatch.id)
+            assertEquals(2, delivered.size)
+            assertTrue("s1" in coordinator.autoWakeLimitReached.value)
+            assertTrue(coordinator.listWatches("s1").isEmpty())
+
+            // Re-register both condition types and send user message: NEVER stays, USER_MESSAGE dropped, limit cleared
+            val keep = coordinator.registerTimerWatch("s1", 60, "Keep", cancelCondition = WakeupCancelCondition.NEVER)
+            val drop = coordinator.registerTimerWatch("s1", 60, "Drop", cancelCondition = WakeupCancelCondition.USER_MESSAGE)
+            assertEquals(userWatch.cancelCondition, WakeupCancelCondition.USER_MESSAGE)
+            coordinator.onUserMessageSent("s1")
+            assertFalse("s1" in coordinator.autoWakeLimitReached.value)
+            assertEquals(listOf(keep.id), coordinator.listWatches("s1").map { it.id })
+            assertFalse(coordinator.listWatches("s1").any { it.id == drop.id })
+        } finally {
+            scope.cancel()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun stopAndDeleteCancelAllWatchesAndPendingEvents() = runBlocking {
+        val dir = Files.createTempDirectory("wakeup-stop-delete").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scheduler = FakeScheduler()
+        try {
+            val coordinator = SessionWakeupCoordinator(
+                store = SessionWakeupStore(dir),
+                scheduler = scheduler,
+                scope = scope,
+                wakeSession = { _, _ -> WakeDeliveryResult.DEFERRED_BUSY },
+            )
+            coordinator.initialize()
+            val w1 = coordinator.registerTimerWatch("s1", 30, "A")
+            coordinator.registerTimerWatch("s2", 30, "B")
+            coordinator.onTimerFired(w1.id)
+            assertTrue(coordinator.hasPendingWakeupsNow("s1"))
+
+            coordinator.onSessionStoppedByUser("s1")
+            assertFalse(coordinator.hasPendingWakeupsNow("s1"))
+            assertEquals(1, coordinator.listWatches("s2").size)
+
+            coordinator.onSessionDeleted("s2")
+            assertTrue(coordinator.listWatches("s2").isEmpty())
+        } finally {
+            scope.cancel()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun restartRecoversOverdueTimersDeadProcessesAndLiveProcesses() = runBlocking {
+        val dir = Files.createTempDirectory("wakeup-restart").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scheduler = FakeScheduler()
+        val presence = RecordingPresence()
+        val delivered = CopyOnWriteArrayList<SessionWakeupEvent>()
+        val observed = CopyOnWriteArrayList<String>()
+        val baseTime = 1_000L
+        try {
+            val store = SessionWakeupStore(dir)
+            val overdue = SessionWakeupWatch(
+                id = "wake-overdue",
+                sessionId = "s-timer",
+                kind = SessionWakeupKind.TIMER,
+                label = "Overdue check",
+                prompt = "Check PR",
+                createdAtMs = baseTime,
+                triggerAtMs = baseTime + 10_000L,
+            )
+            val deadProc = SessionWakeupWatch(
+                id = "wake-dead",
+                sessionId = "s-dead",
+                kind = SessionWakeupKind.PROCESS_EXIT,
+                label = "Old build",
+                createdAtMs = baseTime,
+                terminalSessionId = "term-dead",
+                cancelCondition = WakeupCancelCondition.NEVER,
+            )
+            val liveProc = SessionWakeupWatch(
+                id = "wake-live",
+                sessionId = "s-live",
+                kind = SessionWakeupKind.PROCESS_EXIT,
+                label = "Live build",
+                createdAtMs = baseTime,
+                terminalSessionId = "term-live",
+                cancelCondition = WakeupCancelCondition.NEVER,
+            )
+            store.write(SessionWakeupBook(watches = listOf(overdue, deadProc, liveProc)))
+
+            val coordinator = SessionWakeupCoordinator(
+                store = store,
+                scheduler = scheduler,
+                scope = scope,
+                now = { baseTime + 60_000L },
+                observeProcessExit = { tid, _ -> observed += tid },
+                isProcessRunning = { it == "term-live" },
+                presence = presence,
+                wakeSession = { _, ev ->
+                    delivered += ev
+                    WakeDeliveryResult.DISPATCHED
+                },
+            )
+            // Calling onUserMessageSent before initialize() must not lose restart recovery.
+            coordinator.onUserMessageSent("unrelated-session")
+            coordinator.initialize()
+
+            assertEquals(listOf("term-live"), observed)
+            assertTrue(presence.updates.any { it.second == ChatTaskProgress.BackgroundWait("Live build") })
+            assertTrue(presence.finishes.any { it.first == "wakeup-bg:term-dead" })
+            val resetEvent = delivered.firstOrNull { it.sessionId == "s-dead" }
+            assertNotNull(resetEvent)
+            assertTrue(resetEvent!!.processLostAfterRestart)
+            assertTrue(resetEvent.formatAsWakeupMessage().contains("PROCESS_RESET"))
+            assertTrue(delivered.any { it.sessionId == "s-timer" && it.watchId == "wake-overdue" })
+            assertEquals(listOf("wake-live"), coordinator.listWatches("s-live").map { it.id })
+        } finally {
+            scope.cancel()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun sessionScheduleToolValidatesAndRejectsUnattended() = runBlocking {
+        val dir = Files.createTempDirectory("wakeup-tool").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val coordinator = SessionWakeupCoordinator(
+                store = SessionWakeupStore(dir),
+                scheduler = FakeScheduler(),
+                scope = scope,
+                wakeSession = { _, _ -> WakeDeliveryResult.DISPATCHED },
+            )
+            val tool = SessionScheduleTool(coordinator)
+
+            val unattended = tool.call(
+                buildJsonObject {
+                    put("action", "set")
+                    put("delaySeconds", 60)
+                    put("prompt", "Nope")
+                },
+                testEnv(unattended = true),
+            )
+            assertTrue(unattended.isError)
+
+            val tooShort = tool.call(
+                buildJsonObject {
+                    put("action", "set")
+                    put("delaySeconds", 3)
+                    put("prompt", "Too fast")
+                },
+                testEnv(),
+            )
+            assertTrue(tooShort.isError)
+
+            val created = tool.call(
+                buildJsonObject {
+                    put("action", "set")
+                    put("delaySeconds", 60)
+                    put("prompt", "Check GitHub CI")
+                    put("label", "PR #99")
+                },
+                testEnv(),
+            )
+            assertFalse(created.isError)
+            assertEquals(ToolEffect.APPLIED, created.effect)
+            val watchId = coordinator.listWatches("s1").single().id
+
+            val listed = tool.call(buildJsonObject { put("action", "list") }, testEnv())
+            assertFalse(listed.isError)
+            assertTrue(listed.text.contains(watchId))
+
+            val cancelled = tool.call(
+                buildJsonObject {
+                    put("action", "cancel")
+                    put("watchId", watchId)
+                },
+                testEnv(),
+            )
+            assertFalse(cancelled.isError)
+            assertTrue(coordinator.listWatches("s1").isEmpty())
+        } finally {
+            scope.cancel()
+            dir.deleteRecursively()
+        }
+    }
+}

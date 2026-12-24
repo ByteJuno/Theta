@@ -1,0 +1,143 @@
+package io.github.bytejuno.thetacore.chat
+
+import java.io.File
+import java.io.FileOutputStream
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+
+/** Durable JSON file store for session-scoped wakeup watches and queued events. */
+internal class SessionWakeupStore(directory: File) {
+    private val file = File(directory, "session-wakeups.json").canonicalFile
+    private val lock = Any()
+
+    fun read(): SessionWakeupBook = synchronized(lock) {
+        if (!file.exists()) return SessionWakeupBook()
+        return runCatching {
+            val bytes = file.readBytes()
+            if (bytes.size > MAX_BOOK_BYTES) return SessionWakeupBook()
+            val root = Json.parseToJsonElement(bytes.toString(Charsets.UTF_8)).jsonObject
+            if ((root["version"]?.jsonPrimitive?.intOrNull ?: 0) != BOOK_VERSION) return SessionWakeupBook()
+            val watches = root["watches"]?.jsonArray.orEmpty().mapNotNull { el ->
+                runCatching { decodeWatch(el.jsonObject) }.getOrNull()
+            }
+            val pendingEvents = root["pendingEvents"]?.jsonArray.orEmpty().mapNotNull { el ->
+                runCatching { decodeEvent(el.jsonObject) }.getOrNull()
+            }
+            val autoWakeCounts = root["autoWakeCounts"]?.jsonObject?.entries?.mapNotNull { (k, v) ->
+                val count = v.jsonPrimitive.intOrNull ?: return@mapNotNull null
+                if (k.isBlank() || count < 0) null else k to count
+            }?.toMap().orEmpty()
+            SessionWakeupBook(
+                version = BOOK_VERSION,
+                watches = watches,
+                pendingEvents = pendingEvents,
+                autoWakeCounts = autoWakeCounts,
+            )
+        }.getOrElse { SessionWakeupBook() }
+    }
+
+    fun write(book: SessionWakeupBook) = synchronized(lock) {
+        val parent = file.parentFile
+        if (parent != null && !parent.exists()) parent.mkdirs()
+        val encoded = encodeBook(book).toString().toByteArray(Charsets.UTF_8)
+        val tmp = File(parent, "${file.name}.tmp")
+        FileOutputStream(tmp).use { out ->
+            out.write(encoded)
+            out.flush()
+            runCatching { out.fd.sync() }
+        }
+        if (!tmp.renameTo(file)) {
+            file.writeBytes(encoded)
+            tmp.delete()
+        }
+    }
+
+    private fun encodeBook(book: SessionWakeupBook): JsonObject = buildJsonObject {
+        put("version", BOOK_VERSION)
+        put("watches", buildJsonArray { book.watches.forEach { add(encodeWatch(it)) } })
+        put("pendingEvents", buildJsonArray { book.pendingEvents.forEach { add(encodeEvent(it)) } })
+        put("autoWakeCounts", buildJsonObject {
+            book.autoWakeCounts.forEach { (k, v) -> put(k, JsonPrimitive(v)) }
+        })
+    }
+
+    private fun encodeWatch(watch: SessionWakeupWatch): JsonObject = buildJsonObject {
+        put("id", watch.id)
+        put("sessionId", watch.sessionId)
+        put("kind", watch.kind.name)
+        put("label", watch.label)
+        put("prompt", watch.prompt)
+        put("createdAtMs", watch.createdAtMs)
+        watch.triggerAtMs?.let { put("triggerAtMs", it) }
+        watch.intervalSeconds?.let { put("intervalSeconds", it) }
+        put("remainingIterations", watch.remainingIterations)
+        watch.terminalSessionId?.let { put("terminalSessionId", it) }
+        put("cancelCondition", watch.cancelCondition.name)
+        put("exactWakeup", watch.exactWakeup)
+    }
+
+    private fun decodeWatch(obj: JsonObject): SessionWakeupWatch = SessionWakeupWatch(
+        id = obj["id"]!!.jsonPrimitive.content,
+        sessionId = obj["sessionId"]!!.jsonPrimitive.content,
+        kind = SessionWakeupKind.valueOf(obj["kind"]!!.jsonPrimitive.content),
+        label = obj[KEY_LABEL]?.jsonPrimitive?.contentOrNull.orEmpty(),
+        prompt = obj["prompt"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+        createdAtMs = obj["createdAtMs"]?.jsonPrimitive?.longOrNull ?: 0L,
+        triggerAtMs = obj["triggerAtMs"]?.jsonPrimitive?.longOrNull,
+        intervalSeconds = obj["intervalSeconds"]?.jsonPrimitive?.intOrNull,
+        remainingIterations = obj["remainingIterations"]?.jsonPrimitive?.intOrNull ?: 1,
+        terminalSessionId = obj["terminalSessionId"]?.jsonPrimitive?.contentOrNull,
+        cancelCondition = obj["cancelCondition"]?.jsonPrimitive?.contentOrNull
+            ?.let { WakeupCancelCondition.valueOf(it) } ?: WakeupCancelCondition.ANY_EVENT,
+        exactWakeup = obj["exactWakeup"]?.jsonPrimitive?.booleanOrNull ?: true,
+    )
+
+    private fun encodeEvent(event: SessionWakeupEvent): JsonObject = buildJsonObject {
+        put("id", event.id)
+        put("sessionId", event.sessionId)
+        put("watchId", event.watchId)
+        put("kind", event.kind.name)
+        put("label", event.label)
+        put("prompt", event.prompt)
+        put("createdAtMs", event.createdAtMs)
+        event.exitCode?.let { put("exitCode", it) }
+        event.durationMs?.let { put("durationMs", it) }
+        event.outputTail?.let { put("outputTail", it) }
+        put("processLostAfterRestart", event.processLostAfterRestart)
+        event.terminalSessionId?.let { put("terminalSessionId", it) }
+        put("iterationRemaining", event.iterationRemaining)
+    }
+
+    private fun decodeEvent(obj: JsonObject): SessionWakeupEvent = SessionWakeupEvent(
+        id = obj["id"]!!.jsonPrimitive.content,
+        sessionId = obj["sessionId"]!!.jsonPrimitive.content,
+        watchId = obj["watchId"]!!.jsonPrimitive.content,
+        kind = SessionWakeupKind.valueOf(obj["kind"]!!.jsonPrimitive.content),
+        label = obj[KEY_LABEL]?.jsonPrimitive?.contentOrNull.orEmpty(),
+        prompt = obj["prompt"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+        createdAtMs = obj["createdAtMs"]?.jsonPrimitive?.longOrNull ?: 0L,
+        exitCode = obj["exitCode"]?.jsonPrimitive?.intOrNull,
+        durationMs = obj["durationMs"]?.jsonPrimitive?.longOrNull,
+        outputTail = obj["outputTail"]?.jsonPrimitive?.contentOrNull,
+        processLostAfterRestart = obj["processLostAfterRestart"]?.jsonPrimitive?.booleanOrNull ?: false,
+        terminalSessionId = obj["terminalSessionId"]?.jsonPrimitive?.contentOrNull,
+        iterationRemaining = obj["iterationRemaining"]?.jsonPrimitive?.intOrNull ?: 0,
+    )
+
+    private companion object {
+        const val BOOK_VERSION = 1
+        const val MAX_BOOK_BYTES = 2_000_000
+        const val KEY_LABEL = "label"
+    }
+}

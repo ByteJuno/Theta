@@ -67,6 +67,7 @@ internal class ChatSessionOwner(
     private val subagentsEnabled: () -> Boolean = { true },
     private val chatTitles: ChatTitles? = null,
     private val routedConfiguration: (ChatModelRoute) -> OpenAiRunSnapshot = { error("Model route unavailable") },
+    private val sessionWakeups: SessionWakeupCoordinator? = null,
 ) {
     private fun resolveConfiguration(session: String, route: ChatModelRoute?) =
         if (route == null) sessionConfiguration(session) else routedConfiguration(route)
@@ -75,6 +76,29 @@ internal class ChatSessionOwner(
 
     private val mutable = MutableStateFlow(ChatState())
     val state = mutable.asStateFlow()
+
+    init {
+        sessionWakeups?.let { coordinator ->
+            scope.launch {
+                coordinator.watchesBySession.collect { all ->
+                    mutable.update { current ->
+                        val sid = current.sessionId ?: return@update current
+                        val next = all[sid].orEmpty()
+                        if (current.pendingWakeups == next) current else current.copy(pendingWakeups = next)
+                    }
+                }
+            }
+            scope.launch {
+                coordinator.autoWakeLimitReached.collect { reached ->
+                    mutable.update { current ->
+                        val sid = current.sessionId ?: return@update current
+                        val next = sid in reached
+                        if (current.wakeupLimitReached == next) current else current.copy(wakeupLimitReached = next)
+                    }
+                }
+            }
+        }
+    }
     internal val composerStore get() = tools?.sessionStore?.composerDrafts
     internal val composerDrafts by lazy { ChatComposerDrafts { composerStore } }
     private val gate = Mutex()
@@ -507,6 +531,7 @@ internal class ChatSessionOwner(
             }
             cancelTitle(id)
             controls.deleted(id)
+            sessionWakeups?.onSessionDeleted(id)
             onSessionDeleted(id)
         }
         if (selected != null) {
@@ -546,7 +571,9 @@ internal class ChatSessionOwner(
                 moreSessionsAvailable = sessions.size == 50, sessionId = key,
                 active = running != null, executionId = running?.executionId,
                 activeSessionIds = activeIds, activeExecutionIds = executionIds,
-                timelineTiming = running?.timelineTiming)
+                timelineTiming = running?.timelineTiming,
+                pendingWakeups = sessionWakeups?.watchesBySession?.value?.get(key).orEmpty(),
+                wakeupLimitReached = sessionWakeups?.autoWakeLimitReached?.value?.contains(key) == true)
             val nextPage = pageState(disk, null, activeForDisk = running != null)(initial)
             admit(disk)
             val story = store.sessionMetadata.characters.forSession(key)
@@ -977,8 +1004,10 @@ internal class ChatSessionOwner(
         val titleConfig = chatTitles?.preferences?.value?.takeIf {
             it.enabled && documents.isEmpty() && images.isEmpty() && text.isNotBlank() && disk.revision() == 0L
         }
-        startAccepted(disk, snapshot, disk.appendUserInput(documentMessage(text, documents, store.documentBlobs, disk.sessionId),
-            mediaParts, draft, hasTypedText = text.isNotBlank(), modelRoute = modelRoute), draft)
+        val identity = disk.appendUserInput(documentMessage(text, documents, store.documentBlobs, disk.sessionId),
+            mediaParts, draft, hasTypedText = text.isNotBlank(), modelRoute = modelRoute)
+        sessionWakeups?.onUserMessageSent(disk.sessionId)
+        startAccepted(disk, snapshot, identity, draft)
         val run = activeRuns[disk.sessionId]
         if (titleConfig != null && run != null && run.character == null && run.scheduled == null) {
             run.titleSeed = TitleSeed(titleConfig, snapshot, text)
@@ -1110,13 +1139,17 @@ internal class ChatSessionOwner(
             running.job?.cancel()
         }
         if (expectedExecutionId != null) {
-            activeRuns.values.firstOrNull { it.executionId == expectedExecutionId }?.let(::cancel)
+            activeRuns.values.firstOrNull { it.executionId == expectedExecutionId }?.let {
+                if (userAction) sessionWakeups?.onSessionStoppedByUser(it.sessionId)
+                cancel(it)
+            }
             return@launchOperation
         }
         val disk = history
         if (expectedPendingSessionId != null && (expectedPendingSessionId in activeRuns || disk?.sessionId != expectedPendingSessionId)) return@launchOperation
         val running = disk?.sessionId?.let { activeRuns[it] }
         if (running != null) {
+            if (userAction) sessionWakeups?.onSessionStoppedByUser(running.sessionId)
             cancel(running)
             return@launchOperation
         }
@@ -1131,10 +1164,13 @@ internal class ChatSessionOwner(
                         recoveries.any { it.callId == record.callId && it.id == expectedPendingRequestId }
                     }) return@launchOperation
                 }
+                if (userAction) sessionWakeups?.onSessionStoppedByUser(disk.sessionId)
                 stopPendingStep(disk, pending)
                 refresh()
                 observeLateExits(requireNotNull(tools), pending.identity.runId)
                 mutable.update { it.copy(notice = R.string.chat_stopped) }
+            } else if (userAction) {
+                sessionWakeups?.onSessionStoppedByUser(disk.sessionId)
             }
         }
     }
@@ -1398,8 +1434,12 @@ internal class ChatSessionOwner(
             catch (error: Exception) { recordDiagnostic(error) }
             try { controls.finished(run.sessionId, run.executionId, notice, finalSnapshot.result, run.history) }
             catch (error: Exception) { reportRunError(run.sessionId, error) }
+            val waitingWakeup = sessionWakeups?.hasPendingWakeupsNow(run.sessionId) == true
+            if (run.sessionId !in activeRuns) {
+                sessionWakeups?.onSessionIdle(run.sessionId)
+            }
             return ChatRunPublication(run.presence(presence), run.sessionId, run.executionId,
-                finalSnapshot, notice, waiting != null)
+                finalSnapshot, notice, waiting != null, suppressResult = completed && waitingWakeup)
         } finally {
             // Queue dispatch can transfer this very handle to the successor. Never close
             // that handle, or the selected session's handle, when retiring the old run.
@@ -1675,6 +1715,59 @@ internal class ChatSessionOwner(
         return if (instructions.isEmpty()) note else instructions + "\n\n" + note
     }
 
+    internal suspend fun wakeFromEvent(sessionId: String, event: SessionWakeupEvent): WakeDeliveryResult = gate.withLock {
+        if (sessionId in activeRuns) return@withLock WakeDeliveryResult.DEFERRED_BUSY
+        val host = tools ?: service().also { tools = it }
+        if (host.submissionsClosed) return@withLock WakeDeliveryResult.BLOCKED
+        val store = host.sessionStore ?: return@withLock WakeDeliveryResult.BLOCKED
+        if (store.sessionMetadata.isDelegated(sessionId) || !store.sessionMetadata.isVisibleChat(sessionId)) {
+            return@withLock WakeDeliveryResult.MISSING_SESSION
+        }
+        val displayed = history?.takeIf { it.sessionId == sessionId }
+        val ownsNewHandle = displayed == null
+        val disk = displayed ?: store.openHistory(sessionId)
+        try {
+            if (ownsNewHandle) prepareSelectedHistory(disk, host)
+            if (chatControlsBlocked(disk, host)) {
+                if (ownsNewHandle) disk.close()
+                return@withLock WakeDeliveryResult.BLOCKED
+            }
+            val snapshot = try {
+                resolveConfiguration(sessionId, disk.chatContext()?.modelRoute)
+            } catch (_: ProviderSettingsException) {
+                if (ownsNewHandle) disk.close()
+                return@withLock WakeDeliveryResult.BLOCKED
+            }
+            disk.checkChatAdmission(host)
+            val identity = disk.appendUserInput(event.formatAsWakeupMessage(), emptyList(), unattended = false)
+            startAccepted(disk, snapshot, identity, null)
+            WakeDeliveryResult.DISPATCHED
+        } catch (cancelled: CancellationException) {
+            if (ownsNewHandle && activeRuns[sessionId]?.history !== disk) {
+                runCatching { disk.close() }
+            }
+            throw cancelled
+        } catch (error: Exception) {
+            if (ownsNewHandle && activeRuns[sessionId]?.history !== disk) {
+                runCatching { disk.close() }
+            }
+            recordDiagnostic(error)
+            WakeDeliveryResult.BLOCKED
+        }
+    }
+
+    fun triggerWakeupNow(sessionId: String, watchId: String) {
+        scope.launch { sessionWakeups?.triggerNow(sessionId, watchId) }
+    }
+
+    fun cancelWakeup(sessionId: String, watchId: String) {
+        scope.launch { sessionWakeups?.cancelWatch(sessionId, watchId) }
+    }
+
+    fun cancelAllWakeups(sessionId: String) {
+        scope.launch { sessionWakeups?.cancelAllForSession(sessionId) }
+    }
+
     private fun configuredRequest(config: OpenAiRunSnapshot, prompts: ChatPromptSnapshot,
         definitions: List<FrozenDefinition>, window: Long?, project: String, character: String?): ChatRequest {
         val reader = definitions.firstOrNull { it.toolKey == "host/skill_read" }?.modelName
@@ -1686,7 +1779,11 @@ internal class ChatSessionOwner(
             }
             val composed = if (character == null) scoped else listOfNotNull(scoped?.takeIf { it.isNotBlank() }, character)
                 .joinToString("\n\n")
-            system = io.github.bytejuno.thetacore.screen.ScreenPrompt.appendIfScreenToolsPresent(composed, definitions)
+            val withScreen = io.github.bytejuno.thetacore.screen.ScreenPrompt.appendIfScreenToolsPresent(composed, definitions)
+            system = if (definitions.any { it.toolKey == SESSION_WAKEUP_TOOL_KEY || it.toolKey == "host/terminal_bg_manage" }) {
+                val guidance = "For long-running work (builds, tests, CI, PR checks, remote MCP/SSH jobs), do not poll in a loop or run shell sleep timers: use terminal_bg_manage with notifyOnExit=true for local commands or session_schedule for remote waits, then end your turn so this session wakes automatically when the event fires."
+                if (withScreen.isNullOrBlank()) guidance else "$withScreen\n\n$guidance"
+            } else withScreen
             tools = definitions.map {
                 modelTool(it.modelName, it.description, Json.parseToJsonElement(it.inputSchema).jsonObject)
             }

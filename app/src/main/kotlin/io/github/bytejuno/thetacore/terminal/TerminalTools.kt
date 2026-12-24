@@ -31,14 +31,25 @@ internal data class LinuxHostEnvironment(
     val rootPreviouslyConfirmed: Boolean = false,
 )
 
+/** Host callback attaching reactive wakeup watches to a background terminal session. */
+internal typealias TerminalBgWatchRegistrar = suspend (
+    sessionId: String,
+    terminalSessionId: String,
+    label: String?,
+    notifyOnExit: Boolean,
+    notifyAfterSeconds: Int?,
+    wakeupPrompt: String?,
+) -> String?
+
 internal fun terminalBuiltInTools(
     bridge: TerminalBridge,
     linuxManager: LinuxEnvironmentManager? = null,
     projects: ProjectDirectories = ProjectDirectories(),
+    registerWatch: TerminalBgWatchRegistrar? = null,
     hostEnvironmentProvider: () -> LinuxHostEnvironment = { LinuxHostEnvironment() },
 ): List<Tool> = listOf(
     TerminalExecTool(bridge, projects),
-    TerminalBgManageTool(bridge, linuxManager, projects, hostEnvironmentProvider),
+    TerminalBgManageTool(bridge, linuxManager, projects, registerWatch, hostEnvironmentProvider),
 )
 
 private fun parseTerminalMode(raw: String?): TerminalMode = when (raw?.trim()?.lowercase()) {
@@ -81,7 +92,7 @@ private class TerminalExecTool(private val bridge: TerminalBridge, private val p
         risk = ToolRisk.WRITE,
         idempotent = false,
         parallelSafe = false,
-        timeoutMs = 120_000L,
+        timeoutMs = 600_000L,
     )
 
     override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult = runTerminalTool(ToolEffect.UNKNOWN) {
@@ -133,12 +144,13 @@ private class TerminalBgManageTool(
     private val bridge: TerminalBridge,
     private val linuxManager: LinuxEnvironmentManager?,
     private val projects: ProjectDirectories,
+    private val registerWatch: TerminalBgWatchRegistrar?,
     private val hostEnvironmentProvider: () -> LinuxHostEnvironment,
 ) : Tool {
     override val id = "terminal_bg_manage"
     override val spec = ToolSpec(
         name = "terminal_bg_manage",
-        description = "Manage background terminal sessions (start, list, read, write, stop, stop_all), inspect Linux status, built-in distro presets, and host runtime hints (linux_status), or provision an independent external proot runtime (proot_install: url and sha256; proot_configure: path). Linux prefers Root chroot, then proot. Android 10+ W^X may prevent executing downloaded binaries; an executable external path or Root is required. proot is downloaded on demand and never bundled in the APK.",
+        description = "Manage background terminal sessions (start, list, read, write, stop, stop_all), inspect Linux status, built-in distro presets, and host runtime hints (linux_status), or provision an independent external proot runtime (proot_install: url and sha256; proot_configure: path). On start, set notifyOnExit=true (and optionally notifyAfterSeconds) to automatically wake the calling chat session when a non-daemon command exits instead of spin-polling. Linux prefers Root chroot, then proot. Android 10+ W^X may prevent executing downloaded binaries; an executable external path or Root is required. proot is downloaded on demand and never bundled in the APK.",
         inputSchema = buildJsonObject {
             put("type", "object")
             put("additionalProperties", false)
@@ -161,6 +173,10 @@ private class TerminalBgManageTool(
                 }
                 putJsonObject("workingDirectory") { put("type", "string") }
                 putJsonObject("environment") { put("type", "object") }
+                putJsonObject("notifyOnExit") { put("type", "boolean") }
+                putJsonObject("notifyAfterSeconds") { put("type", "integer"); put("minimum", 10); put("maximum", 86_400) }
+                putJsonObject("isDaemon") { put("type", "boolean") }
+                putJsonObject("wakeupPrompt") { put("type", "string"); put("maxLength", 2_000) }
                 putJsonObject("input") { put("type", "string") }
                 putJsonObject("appendNewline") { put("type", "boolean") }
                 putJsonObject("offset") { put("type", "integer"); put("minimum", 0) }
@@ -195,6 +211,13 @@ private class TerminalBgManageTool(
                 val workDir = args["workingDirectory"]?.jsonPrimitive?.contentOrNull
                 val envMap = parseEnvMap(args["environment"] as? JsonObject)
                 val label = args["label"]?.jsonPrimitive?.contentOrNull
+                val notifyOnExit = args["notifyOnExit"]?.jsonPrimitive?.booleanOrNull ?: false
+                val notifyAfterSeconds = args["notifyAfterSeconds"]?.jsonPrimitive?.intOrNull
+                val isDaemon = args["isDaemon"]?.jsonPrimitive?.booleanOrNull ?: false
+                val wakeupPrompt = args["wakeupPrompt"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+                if (notifyAfterSeconds != null && notifyAfterSeconds !in 10..86_400) {
+                    return@runTerminalTool ToolResult("notifyAfterSeconds must be within 10..86400", isError = true, effect = ToolEffect.NONE)
+                }
                 val info = bridge.startSession(
                     terminalExecRequest(command) {
                         this.mode = mode
@@ -203,6 +226,10 @@ private class TerminalBgManageTool(
                     }.inProject(projects.directory(env)),
                     label = label,
                 )
+                val shouldWatch = !env.unattended && !isDaemon && (notifyOnExit || notifyAfterSeconds != null)
+                val watchNote = if (shouldWatch) {
+                    registerWatch?.invoke(env.sessionId, info.sessionId, info.label, notifyOnExit, notifyAfterSeconds, wakeupPrompt)
+                } else null
                 val structured = buildJsonObject {
                     put("sessionId", info.sessionId)
                     info.label?.let { put("label", it) }
@@ -210,8 +237,21 @@ private class TerminalBgManageTool(
                     put("workingDirectory", info.workingDirectory)
                     put("running", info.running)
                     put("startedAtMillis", info.startedAtMillis)
+                    if (shouldWatch) {
+                        put("notifyOnExit", notifyOnExit)
+                        notifyAfterSeconds?.let { put("notifyAfterSeconds", it) }
+                        put("wakeupRegistered", watchNote != null)
+                    }
+                    if (isDaemon) put("isDaemon", true)
                 }
-                ToolResult("Started background session ${info.sessionId} (${info.mode.name.lowercase()})", structured = structured, effect = ToolEffect.APPLIED)
+                val message = buildString {
+                    append("Started background session ").append(info.sessionId).append(" (").append(info.mode.name.lowercase()).append(')')
+                    if (watchNote != null) {
+                        append('\n').append(watchNote)
+                        append(" Do not spin-poll in a loop; end your turn and wait for the wakeup event.")
+                    }
+                }
+                ToolResult(message, structured = structured, effect = ToolEffect.APPLIED)
             }
             "list" -> {
                 val list = bridge.listSessions()

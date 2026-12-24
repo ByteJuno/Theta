@@ -21,6 +21,7 @@ internal fun builtinTitleForKey(key: String): Int? = when (key) {
     io.github.bytejuno.thetacore.automation.TASK_PROGRESS_KEY -> R.string.task_notebook_record
     io.github.bytejuno.thetacore.automation.TASK_REPORT_KEY -> R.string.task_notebook_report
     io.github.bytejuno.thetacore.automation.SCHEDULED_TASKS_KEY -> R.string.chat_builtin_scheduled_tasks
+    SESSION_WAKEUP_TOOL_KEY -> R.string.chat_builtin_session_schedule
     "host/screen_observe" -> R.string.chat_builtin_screen_observe
     "host/screen_capture" -> R.string.chat_builtin_screen_capture
     "host/screen_ui_tree" -> R.string.chat_builtin_screen_ui_tree

@@ -291,21 +291,26 @@ internal class AndroidChatTaskPresence(
         startedAtEpochMs: Long = this.startedAtEpochMs,
     ): Notification {
         val toolTitle = (progress as? ChatTaskProgress.Tool)?.let { localizedToolTitle(context, it.name, it.builtinToolKey) }.orEmpty()
-        val headline = if (progress is ChatTaskProgress.Tool && toolTitle.isNotBlank()) {
-            toolTitle
-        } else if (progress is ChatTaskProgress.Tool) {
-            context.getString(R.string.chat_capsule_tool)
-        } else {
-            context.getString(R.string.chat_task_title_model)
+        val isBgWait = progress is ChatTaskProgress.BackgroundWait
+        val headline = when {
+            progress is ChatTaskProgress.BackgroundWait -> context.getString(R.string.chat_task_waiting_background, progress.label)
+            progress is ChatTaskProgress.Tool && toolTitle.isNotBlank() -> toolTitle
+            progress is ChatTaskProgress.Tool -> context.getString(R.string.chat_capsule_tool)
+            else -> context.getString(R.string.chat_task_title_model)
         }
         val body = when (progress) {
+            is ChatTaskProgress.BackgroundWait -> headline
             is ChatTaskProgress.Tool -> context.getString(R.string.chat_task_tool, toolTitle.ifBlank { progress.name.take(80) })
             else -> context.getString(R.string.chat_task_model)
         }
         val open = contentIntent()
         // Let the mascot react to real phase changes without posting frames on a timer.
         val builder = Notification.Builder(context, TASK_CHANNEL)
-            .setSmallIcon(if (progress is ChatTaskProgress.Tool) R.drawable.ic_theta_working else R.drawable.ic_theta_thinking)
+            .setSmallIcon(when {
+                isBgWait -> R.drawable.ic_chat_task
+                progress is ChatTaskProgress.Tool -> R.drawable.ic_theta_working
+                else -> R.drawable.ic_theta_thinking
+            })
             .setColor(BRAND_COLOR)
             .setContentTitle(headline)
             .setContentIntent(open)
@@ -314,9 +319,11 @@ internal class AndroidChatTaskPresence(
             .setOngoing(true)
             .setCategory(Notification.CATEGORY_SERVICE)
             .addAction(Notification.Action.Builder(null, context.getString(R.string.chat_task_action_open), open).build())
-            .addAction(chatTaskSupplementAction(context, token))
-            .addAction(chatTaskStopAction(context, token))
-        if (promote && !suppressLiveUpdate && Build.VERSION.SDK_INT >= 36) {
+        if (!isBgWait) {
+            builder.addAction(chatTaskSupplementAction(context, token))
+                .addAction(chatTaskStopAction(context, token))
+        }
+        if (promote && !isBgWait && !suppressLiveUpdate && Build.VERSION.SDK_INT >= 36) {
             builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
                 .setStyle(Notification.BigTextStyle().bigText(""))
                 .setShortCriticalText(context.getString(if (progress is ChatTaskProgress.Tool)

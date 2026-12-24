@@ -30,6 +30,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 import kotlinx.coroutines.CancellationException
@@ -48,6 +49,21 @@ import rikka.shizuku.Shizuku
 
 internal const val TERMINAL_OUTPUT_BUFFER_BYTES = 512 * 1024
 internal const val TERMINAL_MAX_BG_SESSIONS = 16
+internal const val TERMINAL_EXIT_TAIL_CHARS = 4_000
+private const val TERMINAL_COMPLETED_EXIT_LIMIT = 64
+
+/** Host-internal completion event emitted when a background terminal session exits. */
+internal data class TerminalSessionExitEvent(
+    val sessionId: String,
+    val label: String?,
+    val mode: TerminalMode,
+    val workingDirectory: String,
+    val exitCode: Int?,
+    val durationMs: Long,
+    val outputTail: String,
+    val outputTruncated: Boolean,
+    val stoppedExplicitly: Boolean,
+)
 
 internal data class TerminalStartSpec(
     val command: String,
@@ -563,6 +579,11 @@ internal class HostTerminalExecutor(
 
     private val foreground = ConcurrentHashMap.newKeySet<ManagedTerminalProcess>()
     private val sessions = ConcurrentHashMap<String, ManagedBackgroundSession>()
+    private val exitListeners = ConcurrentHashMap<String, CopyOnWriteArrayList<(TerminalSessionExitEvent) -> Unit>>()
+    private val explicitStops = ConcurrentHashMap.newKeySet<String>()
+    private val completedExitLock = Any()
+    private val completedExitOrder = ArrayDeque<String>()
+    private val completedExitEvents = ConcurrentHashMap<String, TerminalSessionExitEvent>()
     private val mutableRecoverySuspended = MutableStateFlow(false)
     val recoverySuspended: StateFlow<Boolean> = mutableRecoverySuspended.asStateFlow()
 
@@ -831,11 +852,74 @@ internal class HostTerminalExecutor(
             thread(name = "theta-container-reap", isDaemon = true) {
                 while (process.isAlive) Thread.sleep(20)
                 process.close()
+                val tail = runCatching { process.consoleTail() }.getOrDefault(ConsoleTail("", false))
+                val event = TerminalSessionExitEvent(
+                    sessionId = id,
+                    label = session.label,
+                    mode = session.mode,
+                    workingDirectory = session.workingDirectory,
+                    exitCode = process.exitCode,
+                    durationMs = (System.currentTimeMillis() - session.startedAtMillis).coerceAtLeast(0L),
+                    outputTail = tail.text.takeLast(TERMINAL_EXIT_TAIL_CHARS),
+                    outputTruncated = tail.clipped || process.outputTruncated || tail.text.length > TERMINAL_EXIT_TAIL_CHARS,
+                    stoppedExplicitly = explicitStops.remove(id),
+                )
+                recordCompletedExit(event)
+                refreshActiveCount()
+                exitListeners.remove(id)?.forEach { listener ->
+                    runCatching { listener(event) }
+                }
             }
-            if (mutableRecoverySuspended.value) process.requestStop()
+            if (mutableRecoverySuspended.value) {
+                explicitStops.add(id)
+                process.requestStop()
+            }
             refreshActiveCount()
             session.toInfo()
         }
+
+    internal fun observeSessionExit(sessionId: String, listener: (TerminalSessionExitEvent) -> Unit) {
+        completedExitEvents[sessionId]?.let { already ->
+            runCatching { listener(already) }
+            return
+        }
+        val bucket = exitListeners.computeIfAbsent(sessionId) { CopyOnWriteArrayList() }
+        bucket.add(listener)
+        // Re-check after registering to close the race with the reap thread finishing.
+        completedExitEvents[sessionId]?.let { already ->
+            if (bucket.remove(listener)) {
+                runCatching { listener(already) }
+            }
+        }
+    }
+
+    internal fun unobserveSessionExit(sessionId: String) {
+        exitListeners.remove(sessionId)
+    }
+
+    internal fun isSessionRunning(sessionId: String): Boolean =
+        sessions[sessionId]?.process?.isAlive == true
+
+    internal fun readSessionTail(sessionId: String, maxChars: Int = TERMINAL_EXIT_TAIL_CHARS): String? {
+        val safeMax = maxChars.coerceIn(1, 65_536)
+        val session = sessions[sessionId]
+        if (session != null) {
+            return runCatching { session.process.consoleTail().text.takeLast(safeMax) }.getOrNull()
+        }
+        return completedExitEvents[sessionId]?.outputTail?.takeLast(safeMax)
+    }
+
+    private fun recordCompletedExit(event: TerminalSessionExitEvent) {
+        synchronized(completedExitLock) {
+            completedExitOrder.remove(event.sessionId)
+            completedExitOrder.addLast(event.sessionId)
+            completedExitEvents[event.sessionId] = event
+            while (completedExitOrder.size > TERMINAL_COMPLETED_EXIT_LIMIT) {
+                val oldest = completedExitOrder.removeFirst()
+                completedExitEvents.remove(oldest)
+            }
+        }
+    }
 
     override suspend fun listSessions(): List<TerminalSessionInfo> {
         refreshActiveCount()
@@ -876,6 +960,7 @@ internal class HostTerminalExecutor(
 
     override suspend fun stopSession(sessionId: String): Boolean = withContext(NonCancellable + Dispatchers.IO) {
         val session = sessions.remove(sessionId) ?: return@withContext false
+        explicitStops.add(sessionId)
         session.process.requestStop()
         while (session.process.isAlive) {
             delay(15)
@@ -887,7 +972,10 @@ internal class HostTerminalExecutor(
 
     override suspend fun stopAllSessions(): Int = withContext(NonCancellable + Dispatchers.IO) {
         val snapshot = sessions.keys.toList()
-        snapshot.forEach { sessions[it]?.process?.requestStop() }
+        snapshot.forEach {
+            explicitStops.add(it)
+            sessions[it]?.process?.requestStop()
+        }
         snapshot.count { stopSession(it) }
     }
 
@@ -896,6 +984,7 @@ internal class HostTerminalExecutor(
         var count = 0
         snapshot.forEach { id ->
             val session = sessions.remove(id) ?: return@forEach
+            explicitStops.add(id)
             count++
             runCatching { session.process.close() }
         }

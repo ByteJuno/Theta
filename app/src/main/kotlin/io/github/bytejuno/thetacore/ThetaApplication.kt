@@ -54,6 +54,20 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
     internal val floatingProgress by lazy { io.github.bytejuno.thetacore.overlay.FloatingProgressRuntime(this) }
     internal val quickFloatingBall by lazy { io.github.bytejuno.thetacore.overlay.QuickFloatingBall(this, { crashRecovery.policy.skipCode || crashRecovery.policy.skipData }, { floatingProgress.isOverlayActive }) }
     internal val chatTaskPresence by lazy { io.github.bytejuno.thetacore.overlay.floatingTaskPresence(this) }
+    internal val sessionWakeups: io.github.bytejuno.thetacore.chat.SessionWakeupCoordinator by lazy {
+        val terminal = io.github.bytejuno.thetacore.terminal.TerminalRuntime.get(this).executor
+        io.github.bytejuno.thetacore.chat.SessionWakeupCoordinator(
+            store = io.github.bytejuno.thetacore.chat.SessionWakeupStore(noBackupFilesDir),
+            scheduler = io.github.bytejuno.thetacore.chat.WorkSessionWakeupScheduler(this),
+            scope = hostToolsOwner,
+            observeProcessExit = { tid, listener -> terminal.observeSessionExit(tid, listener) },
+            unobserveProcessExit = { tid -> terminal.unobserveSessionExit(tid) },
+            isProcessRunning = { tid -> terminal.isSessionRunning(tid) },
+            readProcessTail = { tid -> terminal.readSessionTail(tid) },
+            presence = chatTaskPresence,
+            wakeSession = { sessionId, event -> chat.wakeFromEvent(sessionId, event) },
+        )
+    }
     internal val sessionBridge by lazy { io.github.bytejuno.thetacore.plugin.createSdkSessionBridge(this) }
     internal val capabilityBridges by lazy { io.github.bytejuno.thetacore.plugin.HostCapabilityBridges.create(this) }
 
@@ -110,7 +124,8 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
             hooks = plugins.agentHooks,
             onBeforeStepToolsRefresh = {
                 io.github.bytejuno.thetacore.plugin.script.ScriptRuntime.get(this).manager.refreshIfChanged()
-            })
+            },
+            sessionWakeups = sessionWakeups)
     }
     private val hostToolsOwner = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var hostToolsStartup: Deferred<HostToolExecutionService>
@@ -198,6 +213,8 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
                         ))
                     it.catalog.registerHost(io.github.bytejuno.thetacore.hook.HOOK_STATUS_TOOL_KEY, "1",
                         io.github.bytejuno.thetacore.hook.HookStatusTool(this@ThetaApplication))
+                    it.catalog.registerHost(io.github.bytejuno.thetacore.chat.SESSION_WAKEUP_TOOL_KEY, "1",
+                        io.github.bytejuno.thetacore.chat.SessionScheduleTool(sessionWakeups))
                     mcp.attach(it.catalog)
                     Log.i("ThetaHostTools", "Host tools initialized")
                 }
@@ -208,6 +225,11 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
             }
         }
         automation.install()
+        hostToolsOwner.launch {
+            try { sessionWakeups.initialize() }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) { Log.e("ThetaWakeup", "Failed to initialize session wakeups: ${error.javaClass.simpleName}") }
+        }
         quickFloatingBall.install()
     }
 }
