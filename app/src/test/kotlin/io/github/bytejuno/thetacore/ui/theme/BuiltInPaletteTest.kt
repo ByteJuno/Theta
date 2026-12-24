@@ -61,10 +61,13 @@ class BuiltInPaletteTest {
                 assertEquals(base.error, colors.error)
                 assertEquals(base.errorContainer, colors.errorContainer)
                 assertEquals(if (!dark || night == NightSurface.DEFAULT) default.background
-                    else if (night == NightSurface.BLACK) Color.Black else Color(0xFF121316), tokens.canvas)
+                    else if (night == NightSurface.BLACK) Color.Black else Color(0xFF141414), tokens.canvas)
                 assertEquals(if (accent == Accent.COBALT) default.primary else if (dark) accent.night else accent.day,
                     colors.primary)
-                if (style == UiStyle.HYPER && accent != Accent.COBALT) assertEquals(accent.day, tokens.userBubbleContainer)
+                if (style == UiStyle.HYPER && accent != Accent.COBALT) {
+                    assertEquals(colors.onSurface, tokens.onUserBubble)
+                    assertTrue(themeContrast(tokens.onUserBubble, tokens.userBubbleContainer) >= 4.5)
+                }
                 for ((fg, bg) in listOf(colors.primary to tokens.canvas, colors.onPrimary to colors.primary,
                     colors.onPrimaryContainer to colors.primaryContainer, tokens.assistantText to tokens.canvas,
                     tokens.onUserBubble to tokens.userBubbleContainer, colors.onSurfaceVariant to tokens.canvas)) {

@@ -28,6 +28,7 @@ import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import io.github.bytejuno.thetacore.uiStrings
+import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 @Composable
@@ -90,15 +91,21 @@ internal fun ProviderProtocolChoice(protocol: String, enabled: Boolean, select: 
                     if (tokens.hyper) {
                         val source = remember { MutableInteractionSource() }
                         val bg = when {
-                            selected -> colors.primaryContainer.copy(alpha = if (isDark) 0.55f else 0.75f)
+                            selected -> colors.primaryContainer.copy(alpha = if (isDark) 0.55f else 0.72f)
                             isDark -> colors.surfaceContainerLow
                             else -> colors.surfaceContainerLowest
+                        }
+                        val rim = when {
+                            selected && enabled -> colors.primary
+                            selected -> colors.primary.copy(alpha = 0.45f)
+                            else -> colors.outlineVariant.copy(alpha = if (isDark) 0.16f else 0.14f)
                         }
                         WithSafeSquircle {
                             Box(
                                 Modifier.weight(1f).fillMaxHeight().heightIn(min = 72.dp)
                                     .hyperPressScale(enabled, source)
                                     .squircleSurface(color = bg, cornerRadius = thetaCorner(Corner.TILE))
+                                    .squircleBorder(if (selected) 1.5.dp else 0.5.dp, rim, cornerRadius = thetaCorner(Corner.TILE))
                                     .selectable(
                                         selected = selected, enabled = enabled, role = Role.RadioButton,
                                         interactionSource = source, indication = null, onClick = { select(wire) },

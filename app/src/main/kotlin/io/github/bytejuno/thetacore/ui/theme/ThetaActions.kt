@@ -2,6 +2,7 @@ package io.github.bytejuno.thetacore.ui.theme
 
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -17,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -33,7 +35,10 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
 import top.yukonga.miuix.kmp.basic.DropdownDefaults as MiuixDropdownDefaults
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.ArrowRight
+import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 private val TextButtonPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
 
@@ -173,8 +178,11 @@ internal fun ThetaMenuItem(
 internal fun ThetaRowArrow(modifier: Modifier = Modifier, enabled: Boolean = true) {
     val colors = MaterialTheme.colorScheme
     val tint = if (enabled) colors.onSurfaceVariant.copy(alpha = 0.7f) else colors.disabledContentColor
-    if (LocalThetaThemeTokens.current.hyper) Icon(MiuixIcons.Basic.ArrowRight, null, modifier.size(16.dp), tint = tint)
-    else Icon(painterResource(R.drawable.ic_settings_chevron), null, modifier.size(16.dp), tint = tint)
+    if (LocalThetaThemeTokens.current.hyper) {
+        Icon(rememberSymbolPainter(MiuixIcons.Symbol.ChevronForward), null, modifier.size(16.dp), tint = tint)
+    } else {
+        Icon(painterResource(R.drawable.ic_settings_chevron), null, modifier.size(16.dp), tint = tint)
+    }
 }
 
 /** Tools docked in the composer. Material gives each a tonal plate; Miuix keeps them bare on the cabin. */
@@ -257,7 +265,11 @@ internal fun ThetaSearchField(
                     field()
                 }
                 if (query.isNotEmpty()) ThetaIconButton(onClick = onClear, enabled = enabled, contentColor = colors.onSurfaceVariant) {
-                    Icon(painterResource(R.drawable.ic_chat_remove_image), stringResource(R.string.chat_search_clear), Modifier.size(18.dp))
+                    if (LocalThetaThemeTokens.current.hyper) {
+                        Icon(rememberSymbolPainter(MiuixIcons.Symbol.Close1), stringResource(R.string.chat_search_clear), Modifier.size(18.dp))
+                    } else {
+                        Icon(painterResource(R.drawable.ic_chat_remove_image), stringResource(R.string.chat_search_clear), Modifier.size(18.dp))
+                    }
                 }
             }
         },
@@ -286,14 +298,24 @@ private fun ThetaSearchFrame(
 ) {
     val colors = MaterialTheme.colorScheme
     val tokens = LocalThetaThemeTokens.current
-    val shape = if (tokens.hyper) tokens.shape(Corner.TILE) else CircleShape
+    val isDark = colors.surface.luminance() < 0.5f
+    val container = if (tokens.hyper) {
+        if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest
+    } else colors.surfaceContainerHigh
+    val borderMod = if (tokens.hyper) {
+        Modifier.border(0.5.dp, if (isDark) Color.White.copy(alpha = 0.08f) else colors.outlineVariant.copy(alpha = 0.3f), CircleShape)
+    } else Modifier
     Row(
-        modifier.fillMaxWidth().clip(shape).background(colors.surfaceContainerHigh).then(interaction)
+        modifier.fillMaxWidth().clip(CircleShape).background(container).then(borderMod).then(interaction)
             .heightIn(min = 48.dp).padding(start = 14.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+        if (tokens.hyper) {
+            Icon(rememberSymbolPainter(MiuixIcons.Symbol.Search), null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+        } else {
+            Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+        }
         content()
     }
 }

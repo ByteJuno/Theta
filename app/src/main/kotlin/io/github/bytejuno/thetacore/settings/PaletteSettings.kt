@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ui.theme.*
 import io.github.bytejuno.thetacore.uiStrings
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val Accent.label get() = when (this) {
@@ -143,17 +145,38 @@ private fun PaletteStyleOptions(preference: ThemePreference, dark: Boolean, sele
                         val sample = remember(preference.dynamic, preference.uiStyle, palette, dark, base.primary) {
                             builtInTheme(preference.copy(palette = palette), dark, base).colors
                         }
-                        val shape = thetaShape(Corner.TILE)
-                        val border = if (selected) Modifier.border(2.dp, colors.primary, shape) else Modifier
-                        Column(Modifier.weight(1f).clip(shape).background(colors.surfaceContainerHigh).then(border)
-                            .selectable(selected, role = Role.RadioButton) { select(option) }.padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val hyper = LocalThetaThemeTokens.current.hyper
+                        val isDark = colors.surface.luminance() < 0.5f
+                        val bg = if (selected) colors.primaryContainer.copy(alpha = if (isDark) 0.45f else 0.65f) else colors.surfaceContainerHigh
+                        val content: @Composable ColumnScope.() -> Unit = {
                             Row(Modifier.fillMaxWidth().height(14.dp).clip(CircleShape)) {
                                 for (tone in listOf(sample.primary, sample.secondary, sample.tertiary, sample.primaryContainer)) {
                                     Box(Modifier.weight(1f).fillMaxHeight().background(tone))
                                 }
                             }
                             Text(strings.get(option.label), style = MaterialTheme.typography.labelLarge)
+                        }
+                        if (hyper) {
+                            val tileCorner = thetaCorner(Corner.TILE)
+                            val rim = if (selected) colors.primary else colors.outlineVariant.copy(alpha = if (isDark) 0.20f else 0.16f)
+                            WithSafeSquircle {
+                                Column(
+                                    Modifier.weight(1f)
+                                        .squircleSurface(color = bg, cornerRadius = tileCorner)
+                                        .squircleBorder(if (selected) 1.5.dp else 0.5.dp, rim, cornerRadius = tileCorner)
+                                        .selectable(selected, role = Role.RadioButton) { select(option) }
+                                        .padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    content = content,
+                                )
+                            }
+                        } else {
+                            val shape = thetaShape(Corner.TILE)
+                            val border = if (selected) Modifier.border(2.dp, colors.primary, shape) else Modifier
+                            Column(Modifier.weight(1f).clip(shape).background(colors.surfaceContainerHigh).then(border)
+                                .selectable(selected, role = Role.RadioButton) { select(option) }.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                content = content)
                         }
                     }
                     if (row.size < across) Spacer(Modifier.weight(1f))

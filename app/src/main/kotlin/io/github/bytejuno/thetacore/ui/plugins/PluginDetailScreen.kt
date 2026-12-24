@@ -26,7 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import dev.chrisbanes.haze.hazeSource
 import io.github.bytejuno.thetacore.HostEntryState
 import io.github.bytejuno.thetacore.HostToolSelection
 import io.github.bytejuno.thetacore.HostUpdateObservation
@@ -40,7 +39,6 @@ import io.github.bytejuno.thetacore.plugin.market.MarketVersionEntry
 import io.github.bytejuno.thetacore.sdk.HookRuntimeState
 import io.github.bytejuno.thetacore.sdk.HookSlotStatus
 import io.github.bytejuno.thetacore.sdk.SettingsPage
-import io.github.bytejuno.thetacore.settings.LocalMiuixHazeState
 import io.github.bytejuno.thetacore.settings.Md3SettingsShell
 import io.github.bytejuno.thetacore.settings.MiuixSettingsShell
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
@@ -96,13 +94,11 @@ internal fun PluginDetailScreen(
     capabilities.revision // Subscribe to preference updates so switches recompute immediately.
 
     val body: @Composable ColumnScope.() -> Unit = {
-        val hazeState = LocalMiuixHazeState.current
         Column(
             Modifier.fillMaxSize().verticalScroll(scrollState),
         ) {
             Column(
                 Modifier.fillMaxWidth()
-                    .then(if (hazeState != null) Modifier.hazeSource(hazeState) else Modifier)
                     .padding(horizontal = tokens.pageInset, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(tokens.contentGap),
             ) {

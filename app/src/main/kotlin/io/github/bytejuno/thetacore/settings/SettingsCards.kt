@@ -3,6 +3,7 @@ package io.github.bytejuno.thetacore.settings
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
@@ -111,10 +112,11 @@ internal fun SettingsLink(
     icon: Int? = null,
     enabled: Boolean = true,
     leadingContent: (@Composable () -> Unit)? = null,
+    iconTint: Color? = null,
     onClick: () -> Unit,
 ) {
     when (LocalThetaThemeTokens.current.uiStyle) {
-        UiStyle.HYPER -> MiuixLink(title, summary, icon, enabled, leadingContent, onClick = onClick)
+        UiStyle.HYPER -> MiuixLink(title, summary, icon, enabled, leadingContent, iconTint = iconTint, onClick = onClick)
         UiStyle.MATERIAL3 -> Md3Link(title, summary, icon, enabled, leadingContent, onClick = onClick)
     }
 }

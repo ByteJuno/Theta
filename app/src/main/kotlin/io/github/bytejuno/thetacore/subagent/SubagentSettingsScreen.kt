@@ -7,9 +7,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
@@ -18,6 +21,8 @@ import io.github.bytejuno.thetacore.settings.*
 import io.github.bytejuno.thetacore.ui.theme.*
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.*
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 @Composable
 internal fun SubagentSettingsScreen(host: ThetaApplication, back: () -> Unit, manage: () -> Unit) {
@@ -48,9 +53,10 @@ internal fun SubagentSettings(runtime: BuiltinSubagents, models: ProviderCatalog
         }
     }
     SettingsPage(strings.get(R.string.subagents_title), back, canGoBack = !busy, headerAction = {
-        ThetaTextButton(onClick = { change(SubagentPreferences()) }, enabled = !busy && config != SubagentPreferences()) {
-            Text(strings.get(R.string.subagents_reset))
-        }
+        SettingsHeaderTextAction(
+            label = strings.get(R.string.subagents_reset),
+            enabled = !busy && config != SubagentPreferences(),
+        ) { change(SubagentPreferences()) }
     }) {
         if (error) Text(strings.get(R.string.subagents_failed), color = MaterialTheme.colorScheme.error)
         SettingsCard {
@@ -91,14 +97,48 @@ private fun LimitGrid(title: String, choices: List<Int>, selected: Int, enabled:
                 values.forEach { value ->
                     val active = value == selected
                     val spoken = strings.get(R.string.subagents_limit_label, title, value)
-                    Surface(modifier = Modifier.weight(1f),
-                        color = if (active) colors.primary else colors.surfaceContainerHigh,
-                        contentColor = if (active) colors.onPrimary else colors.onSurface,
-                        shape = if (hyper) thetaShape(Corner.TILE) else MaterialTheme.shapes.medium) {
-                        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                            .selectable(active, enabled = enabled, role = Role.RadioButton) { select(value) }
-                            .semantics { contentDescription = spoken }, contentAlignment = Alignment.Center) {
-                            Text(value.toString(), style = MaterialTheme.typography.labelLarge)
+                    if (hyper) {
+                        val isDark = colors.surface.luminance() < 0.5f
+                        val bg = if (active) colors.primaryContainer else Color.Transparent
+                        val rim = when {
+                            active && enabled -> colors.primary
+                            active -> colors.primary.copy(alpha = 0.45f)
+                            enabled -> colors.outlineVariant.copy(alpha = if (isDark) 0.42f else 0.52f)
+                            else -> colors.outlineVariant.copy(alpha = 0.22f)
+                        }
+                        val fg = when {
+                            !enabled -> colors.disabledContentColor
+                            active -> colors.onPrimaryContainer
+                            else -> colors.onSurface
+                        }
+                        val tileCorner = thetaCorner(Corner.TILE)
+                        WithSafeSquircle {
+                            Box(
+                                Modifier.weight(1f).heightIn(min = 44.dp)
+                                    .squircleSurface(color = bg, cornerRadius = tileCorner)
+                                    .squircleBorder(if (active) 1.5.dp else 1.dp, rim, cornerRadius = tileCorner)
+                                    .selectable(active, enabled = enabled, role = Role.RadioButton) { select(value) }
+                                    .semantics { contentDescription = spoken },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    value.toString(),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = fg,
+                                )
+                            }
+                        }
+                    } else {
+                        Surface(modifier = Modifier.weight(1f),
+                            color = if (active) colors.primary else colors.surfaceContainerHigh,
+                            contentColor = if (active) colors.onPrimary else colors.onSurface,
+                            shape = MaterialTheme.shapes.medium) {
+                            Box(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .selectable(active, enabled = enabled, role = Role.RadioButton) { select(value) }
+                                .semantics { contentDescription = spoken }, contentAlignment = Alignment.Center) {
+                                Text(value.toString(), style = MaterialTheme.typography.labelLarge)
+                            }
                         }
                     }
                 }

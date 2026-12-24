@@ -88,11 +88,11 @@ internal fun RemoteControlSettingsContent(
     val portInvalid = parsedPort == null || parsedPort !in 1024..65535
 
     SettingsPage(strings.get(R.string.remote_ctrl_title), back, headerAction = {
-        if (historyPage != null) ThetaTextButton(onClick = {
+        if (historyPage != null) SettingsHeaderTextAction(strings.get(R.string.mcp_calls_title)) {
             tokenVisible = false
             passphraseVisible = false
             history = true
-        }) { Text(strings.get(R.string.mcp_calls_title)) }
+        }
     }) {
         if (state.recoverySuspended) {
             SettingsCard {

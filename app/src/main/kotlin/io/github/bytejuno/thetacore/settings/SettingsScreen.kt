@@ -3,8 +3,11 @@ package io.github.bytejuno.thetacore.settings
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalFocusManager
 import io.github.bytejuno.thetacore.ui.theme.ThetaSearchField
+import io.github.bytejuno.thetacore.ui.theme.settingsCategoryTint
 import io.github.bytejuno.thetacore.ui.theme.ThemeMode
 import io.github.bytejuno.thetacore.ui.theme.UiStyle
 import io.github.bytejuno.thetacore.ui.theme.LocalThemePreferenceState
@@ -144,9 +147,9 @@ internal fun SettingsHome(navigate: (SettingsDestination) -> Unit, back: () -> U
         ThetaSearchField(query, { query = it.take(100) }, strings.get(R.string.hub_search),
             onClear = { query = String(); focus.clearFocus() })
         if (sections.isEmpty() && matchingPluginPages.isEmpty()) SettingsHintText(strings.get(R.string.hub_empty))
-        sections.forEach { section ->
+        sections.forEachIndexed { sectionIndex, section ->
             key(section.title) {
-                SettingsGroup(section.title, section.entries, { destination ->
+                SettingsGroup(sectionIndex, section.title, section.entries, { destination ->
                     focus.clearFocus()
                     navigate(destination)
                 }, results, mode, uiStyle)
@@ -171,9 +174,11 @@ internal fun SettingsHome(navigate: (SettingsDestination) -> Unit, back: () -> U
 }
 
 @Composable
-private fun SettingsGroup(title: Int, entries: List<SettingsEntry>, navigate: (SettingsDestination) -> Unit,
+private fun SettingsGroup(sectionIndex: Int, title: Int, entries: List<SettingsEntry>, navigate: (SettingsDestination) -> Unit,
     summaries: Map<SettingsDestination, String>, mode: ThemeMode? = null, uiStyle: UiStyle? = null) {
     val strings = uiStrings()
+    val isDark = androidx.compose.material3.MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val tint = remember(sectionIndex, isDark) { settingsCategoryTint(sectionIndex, isDark) }
     SettingsSectionTitle(strings.get(title))
     SettingsItemGroup(entries.size) { index ->
         val (label, destination, icon) = entries[index]
@@ -203,6 +208,7 @@ private fun SettingsGroup(title: Int, entries: List<SettingsEntry>, navigate: (S
             title = strings.get(label),
             summary = (resolvedSummary ?: summaries[destination])?.takeIf { it.isNotBlank() },
             icon = icon,
+            iconTint = tint,
             onClick = { navigate(destination) },
         )
     }

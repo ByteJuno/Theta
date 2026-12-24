@@ -110,8 +110,12 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
     val entries = remember(displayIndex, query, filter) { displayIndex?.entries.orEmpty().filter { item ->
         (filter == null || item.type == filter) && listOf(item.name, item.id, item.author, item.summary).any { it.contains(query.trim(), true) }
     } }
+    val topBarPad = io.github.bytejuno.thetacore.settings.LocalSettingsTopBarPadding.current.calculateTopPadding()
     if (staging) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = tokens.pageInset), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            Modifier.fillMaxWidth().padding(start = tokens.pageInset, end = tokens.pageInset, top = topBarPad + 6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Text(stringResource(R.string.market_downloading))
             ThetaLinearProgress(Modifier.fillMaxWidth())
             ThetaTextButton(onClick = cancel) { Text(stringResource(R.string.cancel)) }
@@ -120,7 +124,12 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
     LazyColumn(
         Modifier.fillMaxWidth()
             .then(if (tokens.hyper) Modifier.scrollEndHaptic().overScrollVertical() else Modifier),
-        contentPadding = PaddingValues(horizontal = tokens.pageInset, vertical = 10.dp),
+        contentPadding = PaddingValues(
+            start = tokens.pageInset,
+            end = tokens.pageInset,
+            top = (if (staging) 10.dp else topBarPad + 10.dp),
+            bottom = 10.dp,
+        ),
         verticalArrangement = Arrangement.spacedBy(tokens.contentGap),
     ) {
         if (notices.isNotEmpty()) item { Column { MarketNotices(notices, reenable) } }

@@ -21,6 +21,9 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.settings.*
 import io.github.bytejuno.thetacore.ui.theme.*
 import io.github.bytejuno.thetacore.uiStrings
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.File
+import top.yukonga.miuix.kmp.icon.symbol.Info
 
 internal class TaskControls(
     val add: (TaskPreset?) -> Unit,
@@ -77,13 +80,17 @@ internal fun TaskCenter(book: TaskBook?, busy: Boolean, error: Int?, feedback: I
         TaskArchiveSheet(controls.archive, null, null, false, controls.result, { showArchive = false }, refresh = book)
     }
     ToolsPage(strings.get(R.string.automation_title), back, actions = {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (controls.archive != null) ThetaIconButton(onClick = { showArchive = true }) {
-                Icon(painterResource(R.drawable.ic_task_archive), strings.get(R.string.task_archive_title), tint = colors.onSurface)
-            }
-            ThetaIconButton(onClick = { showHealth = true }) {
-                Icon(painterResource(R.drawable.ic_settings_background), strings.get(R.string.task_health_title), tint = colors.onSurface)
-            }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (controls.archive != null) SettingsHeaderIconAction(
+                symbol = MiuixIcons.Symbol.File,
+                fallbackDrawable = R.drawable.ic_task_archive,
+                description = strings.get(R.string.task_archive_title),
+            ) { showArchive = true }
+            SettingsHeaderIconAction(
+                symbol = MiuixIcons.Symbol.Info,
+                fallbackDrawable = R.drawable.ic_settings_background,
+                description = strings.get(R.string.task_health_title),
+            ) { showHealth = true }
             if (tasks.isNotEmpty()) AddAction(R.string.automation_add, canAdd) { controls.add(null) }
         }
     }) {
@@ -91,7 +98,7 @@ internal fun TaskCenter(book: TaskBook?, busy: Boolean, error: Int?, feedback: I
         if (error != null) TaskMessage(error, null)
         if (tasks.isNotEmpty()) {
             ThetaSearchField(query, { query = it; list.requestScrollToItem(0) }, strings.get(R.string.task_center_search),
-                Modifier.padding(horizontal = 14.dp),
+                Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
                 onClear = { query = String(); list.requestScrollToItem(0); focus.clearFocus() })
         }
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(12.dp),

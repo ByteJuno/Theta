@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.Dp
 import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.ThetaRowArrow
 import io.github.bytejuno.thetacore.ui.theme.thetaCorner
+import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.basic.SmallTitle as MiuixSmallTitle
 import top.yukonga.miuix.kmp.basic.HorizontalDivider as MiuixHorizontalDivider
@@ -17,18 +18,22 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaChoiceIndicator
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.disabledContentColor
+import io.github.bytejuno.thetacore.ui.theme.thetaStatusPositiveColors
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentColors
 import top.yukonga.miuix.kmp.basic.Card
@@ -41,12 +46,17 @@ internal fun MiuixSettingsCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val isDark = colors.surface.luminance() < .5f
+    val radius = thetaCorner(Corner.CARD)
     WithSafeSquircle {
         Card(
-            modifier = modifier.fillMaxWidth(),
-            cornerRadius = thetaCorner(Corner.CARD),
+            modifier = modifier.fillMaxWidth().then(
+                if (isDark) Modifier.squircleBorder(0.5.dp, Color.White.copy(alpha = 0.06f), cornerRadius = radius)
+                else Modifier,
+            ),
+            cornerRadius = radius,
             colors = CardDefaults.defaultColors(
-                color = if (colors.surface.luminance() < .5f) colors.surfaceContainerLow else colors.surfaceContainerLowest,
+                color = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest,
                 contentColor = colors.onSurface,
             ),
             content = {
@@ -73,6 +83,7 @@ internal fun MiuixLink(
     leadingContent: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
     trailingContent: (@Composable () -> Unit)? = null,
+    iconTint: Color? = null,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -94,18 +105,18 @@ internal fun MiuixLink(
                 { Box(if (enabled) Modifier else Modifier.alpha(0.45f)) { leadingContent() } }
             } else icon?.let { resource ->
                 {
+                    val accent = iconTint ?: colors.primary
                     WithSafeSquircle {
                         Box(
-                            Modifier.size(32.dp).squircleSurface(
-                                color = if (enabled) colors.primaryContainer.copy(alpha = if (isDark) 0.52f else 0.68f)
-                                else colors.surfaceContainerHigh,
-                                cornerRadius = thetaCorner(Corner.CONTROL),
+                            Modifier.padding(end = 4.dp).size(28.dp).squircleSurface(
+                                color = if (enabled) accent.copy(alpha = if (isDark) 0.20f else 0.13f) else colors.surfaceContainerHigh,
+                                cornerRadius = thetaCorner(Corner.TAG),
                             ),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 painterResource(resource), null, Modifier.size(18.dp),
-                                tint = if (enabled) colors.primary else colors.disabledContentColor,
+                                tint = if (enabled) accent else colors.disabledContentColor,
                             )
                         }
                     }
@@ -182,7 +193,7 @@ internal fun MiuixRadioRow(
             enabled = enabled,
             onClick = onClick,
             role = Role.RadioButton,
-            startAction = { ThetaChoiceIndicator(selected, enabled) },
+            endActions = { ThetaChoiceIndicator(selected, enabled) },
         )
     }
 }
@@ -199,25 +210,28 @@ internal fun MiuixEmptyStateCard(
     val colors = MaterialTheme.colorScheme
     MiuixSettingsCard {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp),
-            horizontalAlignment = Alignment.Start,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             WithSafeSquircle {
                 Box(
-                    Modifier.size(48.dp).squircleSurface(color = colors.primaryContainer, cornerRadius = thetaCorner(Corner.TILE)),
+                    Modifier.size(48.dp).squircleSurface(color = colors.surfaceContainerHigh, cornerRadius = thetaCorner(Corner.TILE)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(painterResource(icon), null, Modifier.size(24.dp), tint = colors.onPrimaryContainer)
+                    Icon(painterResource(icon), null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
                 }
             }
-            Text(title, style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(2.dp))
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
             Text(
                 message,
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant,
+                textAlign = TextAlign.Center,
             )
             if (actionLabel != null && onAction != null) {
+                Spacer(Modifier.height(4.dp))
                 ThetaTonalButton(
                     onClick = onAction,
                     enabled = actionEnabled,
@@ -232,13 +246,13 @@ internal fun MiuixEmptyStateCard(
 @Composable
 internal fun MiuixSectionTitle(text: String) {
     MiuixSmallTitle(text = text, textColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        insideMargin = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 0.dp))
+        insideMargin = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 0.dp))
 }
 
 @Composable
 internal fun MiuixHintText(text: String) {
-    Text(text, Modifier.padding(horizontal = 14.dp, vertical = 2.dp),
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(text, Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f))
 }
 
 @Composable
@@ -248,18 +262,18 @@ internal fun MiuixCardDivider(
 ) {
     val colors = MaterialTheme.colorScheme
     MiuixHorizontalDivider(modifier = Modifier.padding(start = insetStart, end = insetEnd), thickness = .5.dp,
-        color = colors.outlineVariant.copy(alpha = if (colors.surface.luminance() < .5f) .18f else .14f))
+        color = colors.outlineVariant.copy(alpha = if (colors.surface.luminance() < .5f) .22f else .16f))
 }
 
 @Composable
 internal fun MiuixStatusBadge(label: String, positive: Boolean) {
     val colors = MaterialTheme.colorScheme
+    val isDark = colors.surface.luminance() < .5f
+    val (bg, fg) = if (positive) thetaStatusPositiveColors(isDark)
+        else colors.surfaceContainerHigh to colors.onSurfaceVariant
     WithSafeSquircle {
-        Box(Modifier.squircleSurface(
-            color = if (positive) colors.primaryContainer.copy(alpha = .72f) else colors.surfaceContainerHigh,
-            cornerRadius = thetaCorner(Corner.TAG)).padding(horizontal = 10.dp, vertical = 4.dp)) {
-            Text(label, style = MaterialTheme.typography.labelSmall,
-                color = if (positive) colors.onPrimaryContainer else colors.onSurfaceVariant)
+        Box(Modifier.squircleSurface(color = bg, cornerRadius = thetaCorner(Corner.TAG)).padding(horizontal = 8.dp, vertical = 3.dp)) {
+            Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium, color = fg)
         }
     }
 }

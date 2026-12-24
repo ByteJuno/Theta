@@ -30,7 +30,11 @@ val thetaVersionCode = if (thetaBuildEpoch == 0L) 1 else (thetaBuildEpoch - 1704
 
 android {
     namespace = "io.github.bytejuno.thetacore"
-    compileSdk = libs.versions.android.compileSdk.get().toInt()
+    compileSdk {
+        version = release(libs.versions.android.compileSdk.get().toInt()) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "io.github.bytejuno.thetacore"
@@ -154,12 +158,11 @@ dependencies {
     // 1.5.0 exposes the supported expressive API; retain the BOM for other Compose modules.
     implementation("androidx.compose.material3:material3:1.5.0")
     implementation(libs.miuix.ui.android) // Apache-2.0; authentic HyperOS/Miuix UI style.
-    implementation(libs.material.color.utilities) // Match the color engine used by Miuix 0.9.4.
-    implementation(libs.haze.android) { // Apache-2.0; source-backed floating chat chrome.
-        // Haze publishes against 1.12.2 while this app's BOM already supplies the compatible 1.12.1 Compose runtime.
-        exclude(group = "org.jetbrains.compose.animation", module = "animation-core")
-        exclude(group = "org.jetbrains.compose.ui", module = "ui")
-    }
+    implementation(libs.miuix.blur.android) // Apache-2.0; progressive texture blur backdrop.
+    implementation(libs.miuix.glass.android) // Apache-2.0; liquid glass panels, bars, dialogs & sheets.
+    implementation(libs.miuix.material.android) // Apache-2.0; liquid glass material presets & edge strokes.
+    implementation(libs.miuix.icons.symbol.android) // Apache-2.0; HyperOS variable symbol icons.
+    implementation(libs.material.color.utilities) // Match the color engine used by Miuix 0.9.5-rc06.
     implementation(libs.miuix.preference.android) // Apache-2.0; Miuix preference components.
     implementation("com.tom-roush:pdfbox-android:2.0.27.0") // Apache-2.0; document text extraction.
     implementation("org.commonmark:commonmark:0.33.0")

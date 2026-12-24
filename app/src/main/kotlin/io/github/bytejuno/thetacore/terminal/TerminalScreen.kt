@@ -9,6 +9,7 @@ import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import io.github.bytejuno.thetacore.ui.theme.ThetaMonospace
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -304,7 +305,7 @@ private fun ColumnScope.SessionOutput(session: TerminalSessionInfo, output: Cons
             color = MaterialTheme.colorScheme.surfaceContainerLow) {
             SelectionContainer {
                 Text(text.ifEmpty { strings.get(R.string.console_silent) },
-                    Modifier.verticalScroll(scroll).padding(12.dp), fontFamily = FontFamily.Monospace,
+                    Modifier.verticalScroll(scroll).padding(12.dp), fontFamily = ThetaMonospace,
                     style = MaterialTheme.typography.bodySmall)
             }
         }

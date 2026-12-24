@@ -40,6 +40,18 @@ import io.github.bytejuno.thetacore.provider.chatModelAccess
 import io.github.bytejuno.thetacore.provider.availableChatModel
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.uiStrings
+import top.yukonga.miuix.kmp.glass.GlassPopupItem
+import top.yukonga.miuix.kmp.glass.GlassTransformPopup
+import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.Camera1
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.File
+import top.yukonga.miuix.kmp.icon.symbol.Photos
+import top.yukonga.miuix.kmp.icon.symbol.Send
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 private val composerButtonSize = 40.dp
 
@@ -107,40 +119,105 @@ internal fun ChatComposerContent(
     val showUnattendedBar = !showPendingBar && !state.active && state.recovery?.identity?.unattended == true
 
     val attachmentControl: @Composable () -> Unit = {
+        val attachAnchor = rememberGlassPopupAnchor()
+        val overlayBackdrop = currentGlassOverlayBackdrop()
         Box {
-            ThetaAccessoryButton(onClick = { attachments = true }, enabled = attach, modifier = Modifier.size(composerButtonSize)) {
-                Icon(painterResource(R.drawable.ic_chat_attach), strings.get(R.string.chat_add_attachment), Modifier.size(20.dp))
-            }
-            ThetaDropdownMenu(
-                expanded = attachments && attach,
-                onDismissRequest = { attachments = false },
-                offset = DpOffset(0.dp, (-8).dp),
-            ) {
-                ThetaMenuItem(
-                    text = { Text(strings.get(R.string.chat_image_add_photo)) },
-                    leadingIcon = { Icon(painterResource(R.drawable.ic_chat_gallery), null, Modifier.size(20.dp)) },
-                    enabled = draft.images.size < MAX_USER_IMAGES_PER_MESSAGE,
-                    onClick = { attachments = false; actions.gallery() },
-                )
-                actions.generatedGallery?.let { open ->
+            if (!tokens.hyper) {
+                ThetaAccessoryButton(onClick = { attachments = true }, enabled = attach, modifier = Modifier.size(composerButtonSize)) {
+                    Icon(painterResource(R.drawable.ic_chat_attach), strings.get(R.string.chat_add_attachment), Modifier.size(20.dp))
+                }
+                ThetaDropdownMenu(
+                    expanded = attachments && attach,
+                    onDismissRequest = { attachments = false },
+                    offset = DpOffset(0.dp, (-8).dp),
+                ) {
                     ThetaMenuItem(
-                        text = { Text(strings.get(R.string.gallery_title)) },
+                        text = { Text(strings.get(R.string.chat_image_add_photo)) },
                         leadingIcon = { Icon(painterResource(R.drawable.ic_chat_gallery), null, Modifier.size(20.dp)) },
-                        onClick = { attachments = false; open() },
+                        enabled = draft.images.size < MAX_USER_IMAGES_PER_MESSAGE,
+                        onClick = { attachments = false; actions.gallery() },
+                    )
+                    actions.generatedGallery?.let { open ->
+                        ThetaMenuItem(
+                            text = { Text(strings.get(R.string.gallery_title)) },
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_chat_gallery), null, Modifier.size(20.dp)) },
+                            onClick = { attachments = false; open() },
+                        )
+                    }
+                    ThetaMenuItem(
+                        text = { Text(strings.get(R.string.chat_image_take_photo)) },
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_chat_camera), null, Modifier.size(20.dp)) },
+                        enabled = draft.images.size < MAX_USER_IMAGES_PER_MESSAGE,
+                        onClick = { attachments = false; actions.camera() },
+                    )
+                    ThetaMenuItem(
+                        text = { Text(strings.get(R.string.document_choose)) },
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_chat_file), null, Modifier.size(20.dp)) },
+                        enabled = draft.documents.size < io.github.bytejuno.thetacore.agent.ledger.DocumentLimits.PER_MESSAGE,
+                        onClick = { attachments = false; actions.files() },
                     )
                 }
-                ThetaMenuItem(
-                    text = { Text(strings.get(R.string.chat_image_take_photo)) },
-                    leadingIcon = { Icon(painterResource(R.drawable.ic_chat_camera), null, Modifier.size(20.dp)) },
-                    enabled = draft.images.size < MAX_USER_IMAGES_PER_MESSAGE,
-                    onClick = { attachments = false; actions.camera() },
-                )
-                ThetaMenuItem(
-                    text = { Text(strings.get(R.string.document_choose)) },
-                    leadingIcon = { Icon(painterResource(R.drawable.ic_chat_file), null, Modifier.size(20.dp)) },
-                    enabled = draft.documents.size < io.github.bytejuno.thetacore.agent.ledger.DocumentLimits.PER_MESSAGE,
-                    onClick = { attachments = false; actions.files() },
-                )
+            } else {
+                ThetaIconButton(
+                    onClick = { attachments = true },
+                    enabled = attach,
+                    contentColor = colors.onSurfaceVariant,
+                    modifier = Modifier.size(composerButtonSize)
+                        .glassPopupAnchor(attachAnchor, cornerRadius = thetaCorner(Corner.DOCK), floating = true),
+                ) {
+                    Icon(
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Add),
+                        contentDescription = strings.get(R.string.chat_add_attachment),
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                if (attachments && attach) {
+                    val photoVec = rememberThetaSymbolVector(MiuixIcons.Symbol.Photos)
+                    val cameraVec = rememberThetaSymbolVector(MiuixIcons.Symbol.Camera1)
+                    val fileVec = rememberThetaSymbolVector(MiuixIcons.Symbol.File)
+                    ThetaOverlayLayer {
+                        GlassTransformPopup(
+                            show = attachments && attach,
+                            onDismissRequest = { attachments = false },
+                            anchor = attachAnchor,
+                            backdrop = overlayBackdrop,
+                            anchorContent = {
+                                Icon(
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Add),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(22.dp),
+                                    tint = colors.onSurfaceVariant,
+                                )
+                            },
+                        ) {
+                            GlassPopupItem(
+                                text = strings.get(R.string.chat_image_add_photo),
+                                icon = photoVec,
+                                enabled = draft.images.size < MAX_USER_IMAGES_PER_MESSAGE,
+                                onClick = { attachments = false; actions.gallery() },
+                            )
+                            actions.generatedGallery?.let { open ->
+                                GlassPopupItem(
+                                    text = strings.get(R.string.gallery_title),
+                                    icon = photoVec,
+                                    onClick = { attachments = false; open() },
+                                )
+                            }
+                            GlassPopupItem(
+                                text = strings.get(R.string.chat_image_take_photo),
+                                icon = cameraVec,
+                                enabled = draft.images.size < MAX_USER_IMAGES_PER_MESSAGE,
+                                onClick = { attachments = false; actions.camera() },
+                            )
+                            GlassPopupItem(
+                                text = strings.get(R.string.document_choose),
+                                icon = fileVec,
+                                enabled = draft.documents.size < io.github.bytejuno.thetacore.agent.ledger.DocumentLimits.PER_MESSAGE,
+                                onClick = { attachments = false; actions.files() },
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -162,15 +239,19 @@ internal fun ChatComposerContent(
                     ThetaPrimaryButton(
                         onClick = actions.stop,
                         enabled = stop,
-                        cornerRadius = if (tokens.hyper) 20.dp else 24.dp,
+                        cornerRadius = thetaCorner(Corner.DOCK),
                         containerColor = colors.error,
                         contentColor = colors.onError,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         modifier = Modifier.heightIn(min = composerButtonSize)
                             .semantics { contentDescription = strings.get(R.string.chat_stop) },
                     ) {
-                        Icon(painterResource(R.drawable.ic_chat_stop), null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
+                        if (tokens.hyper) {
+                            Icon(rememberSymbolPainter(MiuixIcons.Symbol.Close1), null, Modifier.size(16.dp))
+                        } else {
+                            Icon(painterResource(R.drawable.ic_chat_stop), null, Modifier.size(18.dp))
+                        }
+                        Spacer(Modifier.width(5.dp))
                         Text(strings.get(R.string.chat_stop), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 } else {
@@ -200,12 +281,21 @@ internal fun ChatComposerContent(
                             modifier = Modifier.size(32.dp).background(sendBg, CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(
-                                painterResource(R.drawable.ic_chat_send),
-                                null,
-                                Modifier.size(17.dp),
-                                tint = sendTint,
-                            )
+                            if (tokens.hyper) {
+                                Icon(
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Send),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(17.dp),
+                                    tint = sendTint,
+                                )
+                            } else {
+                                Icon(
+                                    painterResource(R.drawable.ic_chat_send),
+                                    null,
+                                    Modifier.size(17.dp),
+                                    tint = sendTint,
+                                )
+                            }
                         }
                     }
                 }
@@ -213,7 +303,7 @@ internal fun ChatComposerContent(
         }
     }
 
-    Column(Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) {
+    Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
             io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayChatStatus(state.executionId, compact = compact)
             ThetaExpandable(state.queued != null, Modifier.weight(1f, fill = false)) {
                 Column(Modifier.heightIn(max = if (compact) 120.dp else 240.dp)
@@ -406,19 +496,22 @@ internal fun ChatComposerContent(
             }
             // Keep the editor mounted when IME insets switch between compact and full layouts.
             Column(Modifier.fillMaxWidth()) {
-                val inputStyle = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp)
+                val inputStyle = MaterialTheme.typography.bodyLarge.copy(
+                    lineHeight = 22.sp,
+                    lineHeightStyle = EditorialLineHeightStyle,
+                )
                 key(state.sessionId) {
                     BasicTextField(
                         value = draft.text,
                         onValueChange = actions.edit,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 38.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp),
                         enabled = edit,
                         cursorBrush = SolidColor(colors.primary),
                         textStyle = inputStyle.copy(color = colors.onSurface),
                         minLines = 1,
                         maxLines = if (compact) 2 else 6,
                         decorationBox = { innerTextField ->
-                            Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 2.dp),
+                            Box(Modifier.padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 2.dp),
                                 contentAlignment = Alignment.TopStart) {
                                 if (draft.text.isEmpty()) Text(strings.get(
                                     if (state.active && edit) R.string.chat_running_hint else R.string.chat_message),

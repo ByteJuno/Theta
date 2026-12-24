@@ -348,13 +348,15 @@ internal class PluginExecutionBudget(
     }
 
     /** Admission closes immediately; retained slots/pending cancellations continue draining. */
-    override fun close() = synchronized(lock) {
-        if (closed) return
-        closed = true
-        slotReleaseSignal.complete(Unit)
-        active.toList().forEach { it.cancel() }
-        pumpExecution()
-        finishShutdownIfEmpty()
+    override fun close() {
+        synchronized(lock) {
+            if (closed) return
+            closed = true
+            slotReleaseSignal.complete(Unit)
+            active.toList().forEach { it.cancel() }
+            pumpExecution()
+            finishShutdownIfEmpty()
+        }
     }
 
     private fun signalCapacity() {

@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ui.theme.*
 import io.github.bytejuno.thetacore.uiStrings
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import kotlin.math.roundToInt
 
 @Composable
@@ -80,11 +81,27 @@ private fun SizeSlider(label: String, value: Int, bounds: IntRange, change: (Int
 
 @Composable
 private fun SizeStep(plus: Boolean, label: String, enabled: Boolean, click: () -> Unit) {
+    val hyper = LocalThetaThemeTokens.current.hyper
+    val colors = MaterialTheme.colorScheme
     ThetaIconButton(onClick = click, enabled = enabled, modifier = Modifier.size(48.dp).semantics { contentDescription = label }) {
-        val color = LocalContentColor.current
-        Canvas(Modifier.size(16.dp)) {
-            drawLine(color, Offset(0f, center.y), Offset(size.width, center.y), 2.dp.toPx(), StrokeCap.Round)
-            if (plus) drawLine(color, Offset(center.x, 0f), Offset(center.x, size.height), 2.dp.toPx(), StrokeCap.Round)
+        val color = if (enabled) colors.onSurface else colors.disabledContentColor
+        val glyph: @Composable () -> Unit = {
+            Canvas(Modifier.size(14.dp)) {
+                drawLine(color, Offset(0f, center.y), Offset(size.width, center.y), 2.dp.toPx(), StrokeCap.Round)
+                if (plus) drawLine(color, Offset(center.x, 0f), Offset(center.x, size.height), 2.dp.toPx(), StrokeCap.Round)
+            }
         }
+        if (hyper) {
+            val stepCorner = thetaCorner(Corner.CONTROL)
+            WithSafeSquircle {
+                Box(
+                    Modifier.size(34.dp).squircleSurface(
+                        color = if (enabled) colors.surfaceContainerHigh else colors.surfaceContainerHigh.copy(alpha = 0.45f),
+                        cornerRadius = stepCorner,
+                    ),
+                    contentAlignment = Alignment.Center,
+                ) { glyph() }
+            }
+        } else glyph()
     }
 }
