@@ -16,6 +16,7 @@ import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.LocalEnableBlur
 import io.github.bytejuno.thetacore.ui.theme.LocalGlassPageBackdrop
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaBarBackdropOverhang
 import io.github.bytejuno.thetacore.ui.theme.ThetaProgressiveBottomBarBackdrop
 import io.github.bytejuno.thetacore.ui.theme.ThetaProgressiveTopBarBackdrop
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
@@ -36,6 +37,8 @@ internal fun MiuixChatShell(snapshot: ChatUiSnapshot, actions: ChatUiActions, au
     val tokens = LocalThetaThemeTokens.current
     val enableBlur = LocalEnableBlur.current
     val stageBackdrop = rememberThetaGlassBackdrop(tokens.canvas)
+    // The blur draws above the measured composer and would repaint the navigation pills.
+    val blurOverhang = if (stageBackdrop != null) ThetaBarBackdropOverhang else 0.dp
     var topHeight by remember { mutableIntStateOf(0) }
     var bottomHeight by remember { mutableIntStateOf(0) }
     ChatNavigationHost(snapshot, actions) { openDrawer, openModel ->
@@ -48,7 +51,7 @@ internal fun MiuixChatShell(snapshot: ChatUiSnapshot, actions: ChatUiActions, au
                             ChatReadingFlow(snapshot, actions,
                                 listModifier = Modifier.captureThetaBackdrop(stageBackdrop),
                                 chromePadding = PaddingValues(top = with(density) { topHeight.toDp() },
-                                    bottom = with(density) { bottomHeight.toDp() }, start = 16.dp, end = 16.dp),
+                                    bottom = with(density) { bottomHeight.toDp() } + blurOverhang, start = 16.dp, end = 16.dp),
                                 compact = compact)
                         }
                         ThetaProgressiveTopBarBackdrop(
