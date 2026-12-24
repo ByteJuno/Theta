@@ -8,6 +8,7 @@ import io.github.bytejuno.thetacore.*
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.plugin.*
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 
 @Composable
 internal fun PluginManifestEnvironmentSummary(
@@ -62,7 +63,7 @@ internal fun PluginManifestEnvironmentSummary(
         }
         if (evaluation.missingAccessibility) {
             Text(strings.get(R.string.plugin_env_accessibility_guide), style = MaterialTheme.typography.bodySmall)
-            TextButton(onClick = onOpenAccessibility) {
+            ThetaTextButton(onClick = onOpenAccessibility) {
                 Text(strings.get(R.string.plugin_env_open_accessibility))
             }
         }

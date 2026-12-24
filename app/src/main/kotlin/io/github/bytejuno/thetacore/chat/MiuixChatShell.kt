@@ -15,6 +15,8 @@ import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.ui.theme.Corner
+import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.ui.theme.LocalEnableBlur
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
@@ -66,7 +68,7 @@ internal fun MiuixChatShell(snapshot: ChatUiSnapshot, actions: ChatUiActions, au
                                 },
                             )) {
                             Box(Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)
-                                .squircleClip(cornerRadius = 24.dp)
+                                .squircleClip(cornerRadius = thetaCorner(Corner.DOCK))
                                 .semantics { contentDescription = strings.get(R.string.chat_shell_glass_bottom) }) {
                                 MiuixComposerCabin(compact, snapshot, actions, autoStartVoiceToken, openModel, glass = enableBlur)
                             }
@@ -85,8 +87,8 @@ internal fun MiuixComposerCabin(compact: Boolean, snapshot: ChatUiSnapshot, acti
     val colors = MaterialTheme.colorScheme
     WithSafeSquircle {
         Box(Modifier.fillMaxWidth().squircleSurface(
-            color = if (glass) tokens.composerContainer.copy(alpha = 0.98f) else tokens.composerContainer, cornerRadius = 24.dp)
-            .squircleBorder(0.5.dp, colors.outlineVariant.copy(alpha = 0.25f), cornerRadius = 24.dp)) {
+            color = if (glass) tokens.composerContainer.copy(alpha = 0.98f) else tokens.composerContainer, cornerRadius = thetaCorner(Corner.DOCK))
+            .squircleBorder(0.5.dp, colors.outlineVariant.copy(alpha = 0.25f), cornerRadius = thetaCorner(Corner.DOCK))) {
             ChatComposerContent(compact, snapshot, actions, autoStartVoiceToken, layered, openModel)
         }
     }

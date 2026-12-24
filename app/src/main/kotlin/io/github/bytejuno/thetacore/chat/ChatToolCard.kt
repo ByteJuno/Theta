@@ -1,5 +1,9 @@
 package io.github.bytejuno.thetacore.chat
 
+import io.github.bytejuno.thetacore.ui.theme.Corner
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
+import io.github.bytejuno.thetacore.ui.theme.thetaCorner
+import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import androidx.compose.foundation.layout.*
@@ -7,7 +11,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
@@ -278,8 +281,8 @@ internal fun ToolCard(
                             Text(strings.get(R.string.chat_allow_always))
                         }
                     }
-                    TextButton(onClick = { actions.decide(record.callId, approval.id, Decision.DENY) },
-                        colors = ButtonDefaults.textButtonColors(contentColor = colors.error)) {
+                    ThetaTextButton(onClick = { actions.decide(record.callId, approval.id, Decision.DENY) },
+                        contentColor = colors.error) {
                         Text(strings.get(R.string.chat_deny))
                     }
                 }
@@ -288,15 +291,15 @@ internal fun ToolCard(
                 Text(strings.get(R.string.chat_recovery_warning))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
                     itemVerticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { actions.resolve(record.callId, recovery.id, RecoveryResolution.VERIFIED_CLEAR) }) {
+                    ThetaTextButton(onClick = { actions.resolve(record.callId, recovery.id, RecoveryResolution.VERIFIED_CLEAR) }) {
                         Text(strings.get(R.string.chat_verified_clear))
                     }
-                    TextButton(onClick = { actions.resolve(record.callId, recovery.id, RecoveryResolution.ACCEPTED_UNCERTAINTY) }) {
+                    ThetaTextButton(onClick = { actions.resolve(record.callId, recovery.id, RecoveryResolution.ACCEPTED_UNCERTAINTY) }) {
                         Text(strings.get(R.string.chat_accept_unknown))
                     }
                 }
             }
-            if (!forced) TextButton(onClick = { expanded = !expanded }) { Text(strings.get(if (expanded) R.string.chat_collapse else R.string.chat_expand)) }
+            if (!forced) ThetaTextButton(onClick = { expanded = !expanded }) { Text(strings.get(if (expanded) R.string.chat_collapse else R.string.chat_expand)) }
             if (showRaw) {
                 Text(strings.get(R.string.chat_arguments), style = MaterialTheme.typography.labelSmall)
                 ToolRawDetail(call.argsJson)
@@ -314,7 +317,7 @@ internal fun ToolCard(
                 cornerRadius = tokens.cardCorner)) { details() }
         }
     } else if (attention) {
-        Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+        Surface(modifier = Modifier.fillMaxWidth(), shape = thetaShape(Corner.TILE),
             color = colors.errorContainer.copy(alpha = 0.28f), contentColor = colors.onSurface,
             border = BorderStroke(0.8.dp, colors.error.copy(alpha = 0.36f))) { details() }
     } else if (tokens.hyper) {
@@ -323,7 +326,7 @@ internal fun ToolCard(
         modifier = Modifier.fillMaxWidth(),
         color = if (colors.surface.luminance() < 0.5f)
             colors.surfaceContainer else colors.surfaceContainerLowest,
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+        shape = thetaShape(Corner.TILE),
         border = androidx.compose.foundation.BorderStroke(0.5.dp, colors.outlineVariant.copy(alpha = 0.25f)),
     ) { details() }
 }
@@ -340,10 +343,10 @@ private fun ToolRawDetail(text: String) {
     }
     if (tokens.hyper) {
         WithSafeSquircle {
-            Box(Modifier.fillMaxWidth().squircleSurface(color = colors.surfaceContainerHigh, cornerRadius = 10.dp)) {
+            Box(Modifier.fillMaxWidth().squircleSurface(color = colors.surfaceContainerHigh, cornerRadius = thetaCorner(Corner.CONTROL))) {
                 CompositionLocalProvider(LocalContentColor provides colors.onSurface) { content() }
             }
         }
-    } else Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp),
+    } else Surface(Modifier.fillMaxWidth(), shape = thetaShape(Corner.CONTROL),
         color = colors.surfaceContainerHigh, contentColor = colors.onSurface) { content() }
 }

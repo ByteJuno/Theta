@@ -212,7 +212,7 @@ class ConversationSearchTest {
             rule.onNodeWithText(label(R.string.chat_nav_outline)).performClick()
             settle()
             rule.onNode(hasText(needle) and hasSetTextAction()).assertExists()
-            rule.onNodeWithText(label(R.string.chat_nav_clear_search)).performClick()
+            rule.onNodeWithContentDescription(label(R.string.chat_search_clear)).performClick()
             query("slow")
             rule.runOnIdle { live = live.copy(chat = chat.copy(sessionId = "different", older = null), stream = "") }
             settle()

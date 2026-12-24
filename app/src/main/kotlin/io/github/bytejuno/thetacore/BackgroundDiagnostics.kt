@@ -10,7 +10,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +27,7 @@ import io.github.bytejuno.thetacore.settings.SystemSettingsButton
 import io.github.bytejuno.thetacore.settings.SettingsHintText
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 
 @Composable
 internal fun BackgroundDiagnostics() {
@@ -88,7 +88,7 @@ internal fun BackgroundDiagnosticsContent(exempt: Boolean?, settingsUnavailable:
                     )
                 }
                 val description = strings.get(if (expanded) R.string.system_settings_expanded else R.string.system_settings_collapsed)
-                TextButton(onClick = { expanded = !expanded }, modifier = Modifier.heightIn(min = 48.dp)
+                ThetaTextButton(onClick = { expanded = !expanded }, modifier = Modifier.heightIn(min = 48.dp)
                     .semantics { stateDescription = description }) {
                     Text(strings.get(R.string.system_settings_background_help), Modifier.weight(1f, fill = false),
                         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)

@@ -17,7 +17,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -37,9 +36,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
+import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import io.github.bytejuno.thetacore.uiStrings
 import kotlin.math.hypot
 import kotlinx.coroutines.Dispatchers
@@ -168,7 +169,7 @@ internal fun VirtualDisplayChatStatus(runId: String?, compact: Boolean = false) 
             ) {
                 Row(
                     Modifier.weight(1f)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(thetaShape(Corner.TAG))
                         .clickable(role = Role.Button) { expanded = !expanded }
                         .padding(end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -181,9 +182,9 @@ internal fun VirtualDisplayChatStatus(runId: String?, compact: Boolean = false) 
                     )
                     Box(
                         Modifier.size(width = 20.dp, height = 32.dp)
-                            .clip(RoundedCornerShape(5.dp))
+                            .clip(thetaShape(Corner.MICRO))
                             .background(colors.surfaceContainerHighest)
-                            .border(0.75.dp, thumbBorder, RoundedCornerShape(5.dp)),
+                            .border(0.75.dp, thumbBorder, thetaShape(Corner.MICRO)),
                         contentAlignment = Alignment.Center,
                     ) {
                         val thumb = bitmap
@@ -223,7 +224,7 @@ internal fun VirtualDisplayChatStatus(runId: String?, compact: Boolean = false) 
                     strings.get(if (expanded) R.string.virtual_preview_collapse else R.string.virtual_preview_expand),
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.onSurfaceVariant,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                    modifier = Modifier.clip(thetaShape(Corner.TAG))
                         .clickable(role = Role.Button) { expanded = !expanded }
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                 )
@@ -232,7 +233,7 @@ internal fun VirtualDisplayChatStatus(runId: String?, compact: Boolean = false) 
                     strings.get(R.string.virtual_takeover),
                     style = MaterialTheme.typography.labelMedium,
                     color = if (takeoverEnabled) colors.primary else colors.onSurfaceVariant.copy(alpha = 0.45f),
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                    modifier = Modifier.clip(thetaShape(Corner.TAG))
                         .clickable(enabled = takeoverEnabled, role = Role.Button) {
                             val expected = state
                             busy = true

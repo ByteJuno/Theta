@@ -3,7 +3,6 @@ package io.github.bytejuno.thetacore.subagent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -49,7 +48,7 @@ internal fun SubagentSettings(runtime: BuiltinSubagents, models: ProviderCatalog
         }
     }
     SettingsPage(strings.get(R.string.subagents_title), back, canGoBack = !busy, headerAction = {
-        TextButton(onClick = { change(SubagentPreferences()) }, enabled = !busy && config != SubagentPreferences()) {
+        ThetaTextButton(onClick = { change(SubagentPreferences()) }, enabled = !busy && config != SubagentPreferences()) {
             Text(strings.get(R.string.subagents_reset))
         }
     }) {
@@ -95,7 +94,7 @@ private fun LimitGrid(title: String, choices: List<Int>, selected: Int, enabled:
                     Surface(modifier = Modifier.weight(1f),
                         color = if (active) colors.primary else colors.surfaceContainerHigh,
                         contentColor = if (active) colors.onPrimary else colors.onSurface,
-                        shape = if (hyper) RoundedCornerShape(14.dp) else MaterialTheme.shapes.medium) {
+                        shape = if (hyper) thetaShape(Corner.TILE) else MaterialTheme.shapes.medium) {
                         Box(Modifier.fillMaxWidth().heightIn(min = 48.dp)
                             .selectable(active, enabled = enabled, role = Role.RadioButton) { select(value) }
                             .semantics { contentDescription = spoken }, contentAlignment = Alignment.Center) {

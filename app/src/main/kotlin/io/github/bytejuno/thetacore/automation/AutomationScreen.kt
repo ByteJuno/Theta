@@ -4,7 +4,9 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.ThetaMenuItem
+import io.github.bytejuno.thetacore.ui.theme.ThetaRowArrow
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
@@ -29,7 +31,6 @@ import io.github.bytejuno.thetacore.settings.SettingsSwitchRow
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
 import io.github.bytejuno.thetacore.R
@@ -357,8 +358,8 @@ internal fun AutomationEditor(
                     color = colors.onSurfaceVariant,
                 )
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp).hyperPressScale(true, dstSource)
-                        .clickable(interactionSource = dstSource, indication = if (tokens.hyper) null else LocalIndication.current) { dstExpanded = !dstExpanded }.padding(vertical = 4.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .clickable(interactionSource = dstSource, indication = LocalIndication.current) { dstExpanded = !dstExpanded }.padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -528,13 +529,13 @@ internal fun AutomationEditor(
             DatePickerDialog(
                 onDismissRequest = { showDatePicker = false },
                 confirmButton = {
-                    TextButton(onClick = {
+                    ThetaTextButton(onClick = {
                         pickerState.selectedDateMillis?.let { date = formatDateFromUtcMillis(it) }
                         showDatePicker = false
                     }) { Text(strings.get(R.string.web_confirm)) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showDatePicker = false }) { Text(strings.get(R.string.cancel)) }
+                    ThetaTextButton(onClick = { showDatePicker = false }) { Text(strings.get(R.string.cancel)) }
                 },
             ) {
                 DatePicker(state = pickerState)
@@ -551,7 +552,7 @@ private fun AutomationChoice(label: String, selected: String, choices: List<Pair
         AutomationSelector(label, choices.firstOrNull { it.first == selected }?.second ?: uiStrings().get(R.string.automation_select),
             enabled && choices.isNotEmpty()) { expanded = true }
         ThetaDropdownMenu(expanded, { expanded = false }) { choices.forEach { (id, name) ->
-            DropdownMenuItem(text = { Text(name) }, onClick = { select(id); expanded = false })
+            ThetaMenuItem(text = { Text(name) }, onClick = { select(id); expanded = false })
         } }
     }
 }
@@ -564,7 +565,6 @@ private fun AutomationSelector(label: String, value: String, enabled: Boolean, o
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         Text(value, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.End)
-        Icon(painterResource(R.drawable.ic_settings_chevron), null, Modifier.size(16.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        ThetaRowArrow()
     }
 }

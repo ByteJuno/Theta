@@ -66,7 +66,7 @@ internal fun TaskNotebookScreen(task: ScheduledTask, save: suspend (ScheduledTas
                     if (previous.result.isEmpty()) SettingsHintText(strings.get(R.string.task_notebook_waiting))
                     else if (clear || !carry) {
                         SettingsHintText(strings.get(R.string.task_notebook_removed))
-                        TextButton({ clear = false; carry = true }, enabled = !saving) {
+                        ThetaTextButton({ clear = false; carry = true }, enabled = !saving) {
                             Text(strings.get(R.string.task_notebook_undo))
                         }
                     } else {
@@ -74,7 +74,7 @@ internal fun TaskNotebookScreen(task: ScheduledTask, save: suspend (ScheduledTas
                         Text(formattedInstant(requireNotNull(previous.updatedAt), task.schedule.zone),
                             color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                         SelectionContainer { Text(previous.result) }
-                        TextButton({ clear = true }, enabled = !saving) { Text(strings.get(R.string.task_notebook_clear)) }
+                        ThetaTextButton({ clear = true }, enabled = !saving) { Text(strings.get(R.string.task_notebook_clear)) }
                     }
                 }
             }
@@ -90,7 +90,7 @@ internal fun TaskNotebookScreen(task: ScheduledTask, save: suspend (ScheduledTas
                         SelectionContainer {
                             Text(task.notebook.note.ifEmpty { strings.get(R.string.task_notebook_blank) })
                         }
-                        TextButton({ reload(true) }, enabled = !saving) { Text(strings.get(R.string.task_notebook_restore)) }
+                        ThetaTextButton({ reload(true) }, enabled = !saving) { Text(strings.get(R.string.task_notebook_restore)) }
                     }
                 }
             }

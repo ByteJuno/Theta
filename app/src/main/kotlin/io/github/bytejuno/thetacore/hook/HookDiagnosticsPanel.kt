@@ -9,6 +9,7 @@ import io.github.bytejuno.thetacore.UiStrings
 import io.github.bytejuno.thetacore.sdk.HookRuntimeState
 import io.github.bytejuno.thetacore.sdk.HookSlotStatus
 import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.uiStrings
 
 import android.net.Uri
@@ -22,7 +23,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import androidx.compose.runtime.Composable
@@ -203,12 +203,12 @@ fun HookDiagnosticsPanel() {
                                 }
                             }) { Text(strings.get(R.string.hook_reset_quarantine)) }
                         }
-                        TextButton(onClick = {
+                        ThetaTextButton(onClick = {
                             targetSettingsError = if (openTargetAppSettings(context, item.target)) null else item.target
                         }) { Text(strings.get(R.string.hook_open_target_settings)) }
                         val logs = runtimeStatus?.diagnosticLogs.orEmpty()
                         if (logs.isNotEmpty()) {
-                            TextButton(onClick = {
+                            ThetaTextButton(onClick = {
                                 expandedLogs = if (logsVisible) expandedLogs - item.target else expandedLogs + item.target
                             }) { Text(strings.get(R.string.hook_runtime_logs_title, logs.size)) }
                         }
@@ -234,7 +234,7 @@ fun HookDiagnosticsPanel() {
                 HookHost.runAction(action) { HookHost.disable(action) }
             }
         }) { Text(strings.get(R.string.disable_hook)) }
-        TextButton(onClick = {
+        ThetaTextButton(onClick = {
             targetSettingsError = if (openTargetAppSettings(context, HOOK_TARGET)) null else HOOK_TARGET
         }) { Text(strings.get(R.string.target_settings)) }
         Text(strings.get(R.string.hook_recovery_notice), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

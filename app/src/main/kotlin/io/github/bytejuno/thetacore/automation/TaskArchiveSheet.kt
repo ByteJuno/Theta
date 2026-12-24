@@ -53,26 +53,17 @@ internal fun TaskArchiveSheet(read: ReadTaskArchive, taskId: String?, title: Str
             .padding(horizontal = if (LocalThetaThemeTokens.current.hyper) 0.dp else 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (chosen != null) IconButton(onClick = ::back) {
+                if (chosen != null) ThetaIconButton(onClick = ::back) {
                     Icon(painterResource(R.drawable.ic_settings_back), strings.get(R.string.task_archive_channels))
                 }
                 Text(heading, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
-                TextButton(dismiss) { Text(strings.get(R.string.close)) }
+                ThetaTextButton(dismiss) { Text(strings.get(R.string.close)) }
             }
-            ThetaTextField(search, {
+            ThetaSearchField(search, {
                 if (directory) { directoryQuery = it.take(256); channelList.requestScrollToItem(0) }
                 else text = it.take(256)
-            }, Modifier.fillMaxWidth(), singleLine = true, leadingIcon = {
-                Icon(painterResource(R.drawable.ic_chat_search), null)
-            }, placeholder = {
-                Text(strings.get(if (directory) R.string.task_archive_search_channels else R.string.task_archive_hint),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }, trailingIcon = if (search.isEmpty()) null else ({
-                IconButton({ if (directory) directoryQuery = String() else text = String() }) {
-                    Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.chat_search_clear))
-                }
-            }))
+            }, strings.get(if (directory) R.string.task_archive_search_channels else R.string.task_archive_hint))
             if (directory) {
                 val matches = channels.filter { it.title.contains(directoryQuery.trim(), ignoreCase = true) }
                 LazyColumn(Modifier.weight(1f, fill = false), state = channelList,
@@ -125,17 +116,16 @@ internal fun TaskArchiveSheet(read: ReadTaskArchive, taskId: String?, title: Str
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(dispatchTime(item.key.startedAt, zone), Modifier.weight(1f),
                                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                                    Icon(painterResource(R.drawable.ic_settings_chevron), null, Modifier.size(16.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    ThetaRowArrow()
                                 }
                                 Text(item.excerpt.ifBlank { strings.get(R.string.task_archive_placeholder) },
                                     style = MaterialTheme.typography.bodyMedium, maxLines = 5, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
-                    if (failure) item { TextButton({ retry++ }) { Text(strings.get(R.string.task_archive_retry)) } }
+                    if (failure) item { ThetaTextButton({ retry++ }) { Text(strings.get(R.string.task_archive_retry)) } }
                     else if (!loading && next != null) item {
-                        TextButton({ cursor = next }, Modifier.fillMaxWidth()) { Text(strings.get(R.string.task_archive_more)) }
+                        ThetaTextButton({ cursor = next }, Modifier.fillMaxWidth()) { Text(strings.get(R.string.task_archive_more)) }
                     }
                 }
             }

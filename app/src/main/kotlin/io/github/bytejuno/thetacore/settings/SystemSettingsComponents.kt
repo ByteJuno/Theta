@@ -3,12 +3,15 @@ package io.github.bytejuno.thetacore.settings
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontFamily
+import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
+import io.github.bytejuno.thetacore.ui.theme.thetaCorner
+import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,7 +55,7 @@ internal fun SettingsCodeBlock(text: String, copyLabel: String? = null, onCopy: 
                     color = colors.onSurface, softWrap = true)
             }
             if (onCopy != null && copyLabel != null) {
-                TextButton(onClick = onCopy, modifier = Modifier.widthIn(max = 112.dp)) {
+                ThetaTextButton(onClick = onCopy, modifier = Modifier.widthIn(max = 112.dp)) {
                     Icon(painterResource(R.drawable.ic_chat_copy), null, Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(copyLabel, style = MaterialTheme.typography.labelSmall)
@@ -62,7 +65,7 @@ internal fun SettingsCodeBlock(text: String, copyLabel: String? = null, onCopy: 
     }
     if (tokens.hyper) {
         WithSafeSquircle {
-            Box(Modifier.fillMaxWidth().squircleSurface(color = background, cornerRadius = 12.dp)) { content() }
+            Box(Modifier.fillMaxWidth().squircleSurface(color = background, cornerRadius = thetaCorner(Corner.CONTROL))) { content() }
         }
-    } else Surface(Modifier.fillMaxWidth(), color = background, shape = RoundedCornerShape(12.dp), content = content)
+    } else Surface(Modifier.fillMaxWidth(), color = background, shape = thetaShape(Corner.CONTROL), content = content)
 }

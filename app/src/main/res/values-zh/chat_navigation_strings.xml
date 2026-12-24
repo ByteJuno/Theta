@@ -28,7 +28,6 @@
     <string name="chat_nav_expand_message">展开全文</string>
     <string name="chat_nav_collapse_message">收起</string>
     <string name="chat_nav_turn_number">#%1$d</string>
-    <string name="chat_nav_clear_search">清除</string>
     <string name="chat_drawer_match_sessions">会话</string>
     <string name="chat_drawer_match_messages">消息正文</string>
     <string name="chat_drawer_match_hint">搜索消息正文</string>

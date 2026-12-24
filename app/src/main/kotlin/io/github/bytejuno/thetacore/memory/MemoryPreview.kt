@@ -45,7 +45,7 @@ internal fun MemoryPreview(store: MemoryStore, revision: Long, enabled: Boolean?
                     enabled == false -> SettingsHintText(strings.get(R.string.memory_preview_disabled))
                     failed || loadError != null -> {
                         Text(strings.get(loadError ?: R.string.memory_storage_error), color = colors.error)
-                        if (enabled != null) TextButton({ retry++ }) { Text(strings.get(R.string.memory_retry)) }
+                        if (enabled != null) ThetaTextButton({ retry++ }) { Text(strings.get(R.string.memory_retry)) }
                     }
                     snapshot == null -> ThetaLinearProgress(Modifier.fillMaxWidth())
                     else -> {

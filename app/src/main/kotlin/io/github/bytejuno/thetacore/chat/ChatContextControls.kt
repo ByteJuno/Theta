@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -44,11 +42,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaCircularProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaDropdownMenu
+import io.github.bytejuno.thetacore.ui.theme.ThetaMenuItem
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.thetaCorner
+import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import io.github.bytejuno.thetacore.uiStrings
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 
@@ -134,7 +136,7 @@ internal fun ChatThinkingEffortChip(
         ) {
             if (tokens.hyper) {
                 WithSafeSquircle {
-                    Box(Modifier.squircleSurface(color = bgColor, cornerRadius = 11.dp)) { chipInner() }
+                    Box(Modifier.squircleSurface(color = bgColor, cornerRadius = thetaCorner(Corner.CONTROL))) { chipInner() }
                 }
             } else {
                 Surface(
@@ -153,7 +155,7 @@ internal fun ChatThinkingEffortChip(
                 val selected = option == currentLevel
                 val optionText = option?.let(::formatReasoningEffortLabel)
                     ?: strings.get(R.string.chat_reasoning_option_off)
-                DropdownMenuItem(
+                ThetaMenuItem(
                     text = {
                         Text(
                             text = optionText,
@@ -273,7 +275,7 @@ internal fun ChatTurnStatsPill(
     Box(modifier = modifier) {
         Surface(
             onClick = { open = !open },
-            shape = RoundedCornerShape(10.dp),
+            shape = thetaShape(Corner.CONTROL),
             color = colors.surfaceContainerHigh.copy(alpha = 0.65f),
             modifier = Modifier
                 .heightIn(min = 32.dp)

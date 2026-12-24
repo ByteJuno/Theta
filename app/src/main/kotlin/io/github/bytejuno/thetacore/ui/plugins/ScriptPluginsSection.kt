@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.ui.theme.ThetaConfirmDialog
@@ -16,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.plugin.script.ManagedScriptEntry
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.uiStrings
 
 /**
@@ -50,7 +50,7 @@ internal fun ScriptPluginsSection(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         SettingsSectionTitle(strings.get(R.string.script_plugins_section_title))
-        TextButton(onClick = onRefresh) {
+        ThetaTextButton(onClick = onRefresh) {
             Text(strings.get(R.string.script_plugins_refresh))
         }
     }
@@ -77,7 +77,7 @@ internal fun ScriptPluginsSection(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                TextButton(onClick = { onToggle(entry) }) {
+                ThetaTextButton(onClick = { onToggle(entry) }) {
                     Text(
                         strings.get(
                             if (entry.enabled) R.string.script_plugins_disable
@@ -85,7 +85,7 @@ internal fun ScriptPluginsSection(
                         ),
                     )
                 }
-                TextButton(onClick = { deleting = entry }) {
+                ThetaTextButton(onClick = { deleting = entry }) {
                     Text(
                         strings.get(R.string.script_plugins_delete),
                         color = colors.error,

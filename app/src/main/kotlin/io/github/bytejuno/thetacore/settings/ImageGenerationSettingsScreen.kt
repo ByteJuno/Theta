@@ -11,6 +11,7 @@ import io.github.bytejuno.thetacore.ThetaApplication
 import io.github.bytejuno.thetacore.provider.*
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -91,7 +92,7 @@ internal fun ImageGenerationSettingsContent(
         back,
         canGoBack = !busy,
         headerAction = {
-            TextButton(
+            ThetaTextButton(
                 enabled = enabled && prefs != defaults,
                 onClick = { onUpdatePrefs(defaults) },
             ) { Text(strings.get(R.string.image_settings_reset)) }

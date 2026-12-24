@@ -13,7 +13,6 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -33,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.protocol.ContentPart
+import io.github.bytejuno.thetacore.ui.theme.Corner
+import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
@@ -182,7 +183,7 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
                 val source = remember { MutableInteractionSource() }
                 Box(
                     headerModifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(thetaShape(Corner.TAG))
                         .hyperPressScale(true, source)
                         .clickable(
                             role = Role.Button,
@@ -324,7 +325,7 @@ private fun RepeatedCalls(calls: List<ContentPart.ToolCall>, snapshot: ChatUiSna
     var open by rememberSaveable(snapshot.chat.sessionId, calls.first().binding.callId) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+            Modifier.fillMaxWidth().clip(thetaShape(Corner.TAG))
                 .clickable(role = Role.Button, onClickLabel = strings.get(if (open) R.string.chat_collapse else R.string.chat_expand)) {
                     if (!open) onExpandItem()
                     open = !open
@@ -369,7 +370,7 @@ private fun InlineThought(summary: String) {
     var full by rememberSaveable(summary) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+            Modifier.fillMaxWidth().clip(thetaShape(Corner.TAG))
                 .clickable(role = Role.Button) {
                     if (!full) onExpandItem()
                     full = !full

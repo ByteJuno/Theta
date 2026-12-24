@@ -3,15 +3,12 @@ package io.github.bytejuno.thetacore.chat
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -32,7 +29,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.SessionGroupFilter
+import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.ThetaBrandMark
+import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaRowArrow
+import io.github.bytejuno.thetacore.ui.theme.ThetaSearchEntry
+import io.github.bytejuno.thetacore.ui.theme.ThetaSearchField
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
+import io.github.bytejuno.thetacore.ui.theme.thetaCorner
+import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.sdk.ExternalSessionItem
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
@@ -141,7 +146,7 @@ internal fun ColumnScope.ChatSessionDrawer(
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(pluralStringResource(R.plurals.drawer_selection_count, selectedIds.size, selectedIds.size), Modifier.weight(1f),
                 style = MaterialTheme.typography.titleMedium, color = colors.primary)
-            TextButton(onClick = ::cancelSelection) { Text(strings.get(R.string.cancel)) }
+            ThetaTextButton(onClick = ::cancelSelection) { Text(strings.get(R.string.cancel)) }
         }
     } else Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -149,9 +154,8 @@ internal fun ColumnScope.ChatSessionDrawer(
             ThetaBrandMark(Modifier.size(28.dp))
             Text(strings.get(R.string.app_name), style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            val newSource = remember { MutableInteractionSource() }
-            IconButton(enabled = enabled, onClick = { closeDrawer(actions.newSession) }, interactionSource = newSource,
-                modifier = Modifier.size(48.dp).hyperPressScale(enabled, newSource)) {
+            ThetaIconButton(enabled = enabled, onClick = { closeDrawer(actions.newSession) },
+                modifier = Modifier.size(48.dp)) {
                 Surface(shape = CircleShape, color = colors.surfaceContainerHigh, modifier = Modifier.size(32.dp)) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(painterResource(R.drawable.ic_chat_new), strings.get(R.string.chat_drawer_new_chat), Modifier.size(18.dp))
@@ -240,7 +244,7 @@ internal fun ColumnScope.ChatSessionDrawer(
                 Text(strings.get(R.string.task_archive_channels), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                 Text(state.taskChannels.first().title, Modifier.weight(1f, fill = false), maxLines = 1,
                     overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                Icon(painterResource(R.drawable.ic_settings_chevron), null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
+                ThetaRowArrow()
             }
         }
         val filter = query.trim()
@@ -312,7 +316,7 @@ internal fun ColumnScope.ChatSessionDrawer(
             }
         }
         if (state.moreSessionsAvailable) item {
-            TextButton(enabled = enabled, onClick = actions.moreSessions, modifier = Modifier.padding(horizontal = 4.dp)) {
+            ThetaTextButton(enabled = enabled, onClick = actions.moreSessions, modifier = Modifier.padding(horizontal = 4.dp)) {
                 Text(strings.get(R.string.chat_more_sessions))
             }
         }
@@ -340,7 +344,7 @@ internal fun ColumnScope.ChatSessionDrawer(
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.onSurfaceVariant,
                     )
-                    TextButton(
+                    ThetaTextButton(
                         onClick = { externalRefreshSeq++ },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                         modifier = Modifier.heightIn(min = 44.dp),
@@ -400,7 +404,7 @@ internal fun ColumnScope.ChatSessionDrawer(
                                     .hyperPressScale(true, source)
                                     .squircleSurface(
                                         color = Color.Transparent,
-                                        cornerRadius = 14.dp,
+                                        cornerRadius = thetaCorner(Corner.TILE),
                                     )
                                     .clickable(
                                         role = SemanticsRole.Button,
@@ -433,7 +437,7 @@ internal fun ColumnScope.ChatSessionDrawer(
                                     }
                                 }
                                 if (entry.badge.isNotBlank()) {
-                                    Box(Modifier.squircleSurface(color = badgeBg, cornerRadius = 8.dp)) {
+                                    Box(Modifier.squircleSurface(color = badgeBg, cornerRadius = thetaCorner(Corner.TAG))) {
                                         Text(
                                             entry.badge,
                                             Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
@@ -448,7 +452,7 @@ internal fun ColumnScope.ChatSessionDrawer(
                         NavigationDrawerItem(
                             selected = false,
                             onClick = { closeDrawer { actions.openExternalSession(group, entry.id) } },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = thetaShape(Corner.TILE),
                             colors = NavigationDrawerItemDefaults.colors(
                                 unselectedContainerColor = Color.Transparent,
                             ),
@@ -563,7 +567,7 @@ private fun DrawerGroupHeader(label: String, collapsed: Boolean, toggle: () -> U
     val colors = MaterialTheme.colorScheme
     val source = remember { MutableInteractionSource() }
     val action = uiStrings().get(if (collapsed) R.string.drawer_expand_group else R.string.drawer_collapse_group, label)
-    Row(Modifier.fillMaxWidth().hyperPressScale(true, source).clip(RoundedCornerShape(12.dp))
+    Row(Modifier.fillMaxWidth().hyperPressScale(true, source).clip(thetaShape(Corner.CONTROL))
         .clickable(interactionSource = source, indication = if (LocalThetaThemeTokens.current.hyper) null else ripple(),
             role = SemanticsRole.Button, onClickLabel = action, onClick = toggle)
         .heightIn(min = 48.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
@@ -588,97 +592,16 @@ private fun DrawerSearch(
 ) {
     val strings = uiStrings()
     val label = strings.get(if (messages) R.string.chat_drawer_match_hint else R.string.chat_search_sessions)
-    val tokens = LocalThetaThemeTokens.current
-    val colors = MaterialTheme.colorScheme
-    val fieldColor = if (tokens.hyper) tokens.composerContainer else colors.surfaceContainerHigh
-    if (editing || query.isNotEmpty()) {
-        val requester = remember { FocusRequester() }
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            val field: @Composable () -> Unit = {
-                Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (query.isEmpty()) Icon(painterResource(R.drawable.ic_chat_search), null,
-                        Modifier.size(18.dp), tint = colors.onSurfaceVariant)
-                    BasicTextField(
-                        value = query, onValueChange = onChange, singleLine = true,
-                        modifier = Modifier.weight(1f).focusRequester(requester),
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface),
-                        cursorBrush = SolidColor(colors.primary),
-                        decorationBox = { field ->
-                            Box {
-                                if (query.isEmpty()) Text(label, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                                field()
-                            }
-                        },
-                    )
-                    if (query.isNotEmpty()) IconButton(onClick = { onChange(String()) }, modifier = Modifier.size(44.dp)) {
-                        Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.chat_search_clear), Modifier.size(18.dp))
-                    }
-                }
-            }
-            if (tokens.hyper) {
-                WithSafeSquircle {
-                    Box(Modifier.weight(1f).squircleSurface(color = fieldColor, cornerRadius = 16.dp)) { field() }
-                }
-            } else Surface(shape = CircleShape, color = fieldColor, modifier = Modifier.weight(1f)) { field() }
-            TextButton(onClick = onCancel) {
-                Text(strings.get(R.string.cancel))
-            }
-        }
-        LaunchedEffect(requester, editing) { if (editing) requester.requestFocus() }
-    } else if (tokens.hyper) {
-        val source = remember { MutableInteractionSource() }
-        WithSafeSquircle {
-            Row(
-                Modifier
-                    .fillMaxWidth().hyperPressScale(open, source)
-                    .squircleSurface(color = fieldColor, cornerRadius = 16.dp)
-                    .clickable(enabled = open, role = SemanticsRole.Button, interactionSource = source, indication = null,
-                        onClick = { onEditingChange(true) })
-                    .semantics { if (query.isNotEmpty()) contentDescription = label }
-                    .heightIn(min = 48.dp)
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
-                Text(
-                    query.ifEmpty { label },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (query.isEmpty()) colors.onSurfaceVariant else colors.onSurface,
-                )
-            }
-        }
-    } else {
-        Surface(
-            onClick = { onEditingChange(true) },
-            enabled = open,
-            shape = CircleShape,
-            color = fieldColor,
-            modifier = Modifier.fillMaxWidth().semantics { if (query.isNotEmpty()) contentDescription = label },
-        ) {
-            Row(
-                Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
-                Text(
-                    query.ifEmpty { label },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (query.isEmpty()) colors.onSurfaceVariant else colors.onSurface,
-                )
-            }
-        }
+    if (!editing && query.isEmpty()) {
+        ThetaSearchEntry(label, onClick = { onEditingChange(true) }, enabled = open)
+        return
     }
+    val requester = remember { FocusRequester() }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        ThetaSearchField(query, onChange, label, Modifier.weight(1f).focusRequester(requester))
+        ThetaTextButton(onClick = onCancel) { Text(strings.get(R.string.cancel)) }
+    }
+    LaunchedEffect(requester, editing) { if (editing) requester.requestFocus() }
 }
 
 @Composable
@@ -688,7 +611,7 @@ private fun DrawerShortcut(icon: Int, label: String, modifier: Modifier, badge: 
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
     val tint = (if (destructive) colors.error else colors.onSurfaceVariant).copy(alpha = if (enabled) 1f else 0.38f)
-    Column(modifier.hyperPressScale(enabled, source).clip(RoundedCornerShape(12.dp)).clickable(
+    Column(modifier.hyperPressScale(enabled, source).clip(thetaShape(Corner.CONTROL)).clickable(
         enabled = enabled, role = SemanticsRole.Button, interactionSource = source,
         indication = if (tokens.hyper) null else ripple(), onClick = onClick,
     ).heightIn(min = 48.dp).padding(horizontal = 2.dp, vertical = 4.dp),

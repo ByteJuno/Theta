@@ -15,7 +15,7 @@ import io.github.bytejuno.thetacore.ui.theme.*
 @Composable
 internal fun SecretVisibilityButton(shown: Boolean, enabled: Boolean, change: () -> Unit) {
     val strings = uiStrings()
-    IconButton(onClick = change, enabled = enabled, modifier = Modifier.size(48.dp)) {
+    ThetaIconButton(onClick = change, enabled = enabled, modifier = Modifier.size(48.dp)) {
         Icon(painterResource(if (shown) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
             strings.get(if (shown) R.string.provider_key_hide else R.string.provider_key_show))
     }
@@ -33,7 +33,7 @@ internal fun ProviderHeadersSection(rows: List<HeaderDraft>, enabled: Boolean, c
                 ThetaTextField(row.key, { value -> change(rows.map { if (it.id == row.id) it.copy(key = value) else it }) },
                     enabled = enabled, singleLine = true, modifier = Modifier.weight(1f),
                     label = { Text(strings.get(R.string.provider_header_key)) })
-                IconButton(enabled = enabled, onClick = { change(rows.filterNot { it.id == row.id }) }, modifier = Modifier.size(48.dp)) {
+                ThetaIconButton(enabled = enabled, onClick = { change(rows.filterNot { it.id == row.id }) }, modifier = Modifier.size(48.dp)) {
                     Icon(painterResource(R.drawable.ic_chat_delete), strings.get(R.string.provider_header_remove))
                 }
             }

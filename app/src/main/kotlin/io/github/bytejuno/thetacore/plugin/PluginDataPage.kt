@@ -1,6 +1,7 @@
 package io.github.bytejuno.thetacore.plugin
 
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.uiFailure
 import io.github.bytejuno.thetacore.UiText
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,18 +38,18 @@ internal fun PluginDataPage(manager: PluginManager, page: ManagedPluginData, onB
     // Revocation hides retained text in the same composition; an old page never switches version.
     if (!manager.isDataPageActive(page)) return
     Column(Modifier.fillMaxWidth().padding(16.dp)) {
-        TextButton(onClick = onBack) { Text(strings.get(R.string.back)) }
+        ThetaTextButton(onClick = onBack) { Text(strings.get(R.string.back)) }
         Text(strings.get(R.string.package_name_version, page.selection.manifest.name, page.selection.manifest.version))
         Text(strings.get(R.string.data_plain_text_notice))
         error?.let { Text(strings.get(it)) }
         if (path == null) {
             LazyColumn {
                 items(content?.paths.orEmpty()) { name ->
-                    TextButton(onClick = { path = name }) { Text(name) }
+                    ThetaTextButton(onClick = { path = name }) { Text(name) }
                 }
             }
         } else {
-            TextButton(onClick = { path = null }) { Text(strings.get(R.string.files)) }
+            ThetaTextButton(onClick = { path = null }) { Text(strings.get(R.string.files)) }
             Text(path.orEmpty())
             // Chunk long lines too, so a 1 MiB entry is not a single text layout.
             val chunks = remember(content) { content?.text?.chunked(4096).orEmpty() }

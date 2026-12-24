@@ -100,7 +100,7 @@ internal fun ProjectFolderPicker(initial: String, dismiss: () -> Unit, roots: Li
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.get(R.string.project_choose), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                TextButton(onClick = dismiss) { Text(strings.get(R.string.cancel)) }
+                ThetaTextButton(onClick = dismiss) { Text(strings.get(R.string.cancel)) }
             }
             Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { editing = true }.padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -110,16 +110,16 @@ internal fun ProjectFolderPicker(initial: String, dismiss: () -> Unit, roots: Li
                 Icon(painterResource(R.drawable.ic_chat_edit), strings.get(R.string.project_path), tint = colors.primary)
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = { path = "" }, enabled = path.isNotEmpty()) { Text(strings.get(R.string.drawer_workspace)) }
+                ThetaTextButton(onClick = { path = "" }, enabled = path.isNotEmpty()) { Text(strings.get(R.string.drawer_workspace)) }
                 roots.orEmpty().drop(1).forEachIndexed { index, volume ->
-                    TextButton(onClick = { path = volume.path }, enabled = current != volume) {
+                    ThetaTextButton(onClick = { path = volume.path }, enabled = current != volume) {
                         Text(if (index == 0) strings.get(R.string.shared_storage) else volume.name)
                     }
                 }
-                TextButton(onClick = { current?.parent?.let { path = it } }, enabled = current?.parentFile?.let(::accessible) == true) {
+                ThetaTextButton(onClick = { current?.parent?.let { path = it } }, enabled = current?.parentFile?.let(::accessible) == true) {
                     Text(strings.get(R.string.files_up))
                 }
-                TextButton(onClick = { creating = true }, enabled = current != null) { Text(strings.get(R.string.files_create)) }
+                ThetaTextButton(onClick = { creating = true }, enabled = current != null) { Text(strings.get(R.string.files_create)) }
             }
             if (entries.orEmpty().size > 5) ThetaTextField(query, { query = it }, Modifier.fillMaxWidth(),
                 singleLine = true, placeholder = { Text(strings.get(R.string.project_folder_search)) })
@@ -144,7 +144,7 @@ internal fun ProjectFolderPicker(initial: String, dismiss: () -> Unit, roots: Li
             }
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                if (initial.isNotEmpty()) TextButton(onClick = { choose("") }) { Text(strings.get(R.string.project_follow)) }
+                if (initial.isNotEmpty()) ThetaTextButton(onClick = { choose("") }) { Text(strings.get(R.string.project_follow)) }
                 ThetaPrimaryButton(onClick = { if (current != null) choose(current.path) },
                     modifier = Modifier.weight(1f), enabled = current != null && current !in roots.orEmpty()) { Text(strings.get(R.string.project_use)) }
             }

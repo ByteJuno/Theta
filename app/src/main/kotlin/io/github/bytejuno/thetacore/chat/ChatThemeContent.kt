@@ -6,6 +6,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.MessageStyle
+import io.github.bytejuno.thetacore.ui.theme.ThetaActionChip
 
 @Composable
 internal fun ChatAssistantBody(content: @Composable () -> Unit) {
@@ -22,7 +23,5 @@ internal fun ChatAssistantBody(content: @Composable () -> Unit) {
 
 @Composable
 internal fun ChatThemeChip(onClick: () -> Unit, modifier: Modifier = Modifier, label: @Composable () -> Unit) {
-    val tokens = LocalThetaThemeTokens.current
-    SuggestionChip(onClick = onClick, label = label, modifier = modifier, shape = tokens.capsule,
-        colors = SuggestionChipDefaults.suggestionChipColors(containerColor = tokens.capsuleContainer, labelColor = tokens.onCapsule))
+    ThetaActionChip(onClick = onClick, modifier = modifier, label = label)
 }

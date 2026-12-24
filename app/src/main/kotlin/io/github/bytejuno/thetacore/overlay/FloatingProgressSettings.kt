@@ -1,5 +1,7 @@
 package io.github.bytejuno.thetacore.overlay
 
+import io.github.bytejuno.thetacore.ui.theme.Corner
+import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.luminance
@@ -159,7 +161,7 @@ internal fun FloatingProgressSettingsContent(enabled: Boolean, permission: Boole
                         }
                         val tileColor = if (isDark) colors.surfaceContainerHigh else colors.surfaceContainer
                         if (tokens.hyper) WithSafeSquircle {
-                            Box(Modifier.weight(1f).fillMaxHeight().squircleSurface(color = tileColor, cornerRadius = 14.dp)) { tileContent() }
+                            Box(Modifier.weight(1f).fillMaxHeight().squircleSurface(color = tileColor, cornerRadius = thetaCorner(Corner.TILE))) { tileContent() }
                         } else Surface(
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                             shape = tokens.cardShape,

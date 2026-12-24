@@ -22,7 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,8 +52,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import io.github.bytejuno.thetacore.uiStrings
 
 private const val THINKING_TAIL_LINES = 4
@@ -131,7 +133,7 @@ internal fun ChatThinkingTail(
             ) {
                 Box(
                     Modifier.width(1.5.dp).fillMaxHeight()
-                        .background(colors.outlineVariant.copy(alpha = 0.55f), RoundedCornerShape(1.dp)),
+                        .background(colors.outlineVariant.copy(alpha = 0.55f), CircleShape),
                 )
                 Box(Modifier.weight(1f)) {
                     if (expandedFull) {
@@ -187,7 +189,7 @@ internal fun ChatThinkingTail(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(thetaShape(Corner.TAG))
                     .hyperPressScale(true, source)
                     .clickable(role = Role.Button, interactionSource = source, indication = null) {
                         expandedFull = !expandedFull

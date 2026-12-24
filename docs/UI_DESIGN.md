@@ -22,6 +22,24 @@ Theta 默认采用 **Miuix（HyperOS）** 界面，保留用户已选的 Materia
 3. **双语与工程红线**
    - 所有宿主可见文案（含按钮标签、图标 `contentDescription`、错误与占位提示）必须成对落入 `app/src/main/res/values/` 与 `values-zh/` 的资源文件；新增文案按功能拆分，并通过 `:app:verifyUiResources`。
    - 业务 Composable **禁止硬编码 `Color(0xFF...)`**，全部颜色、圆角与间距通过 `ThetaThemeTokens` 统一读取。
+4. **两套风格，各自只有一种写法**
+   - 每个控件只有一个 `Theta*` 原语，风格差异只写在原语里。页面不再直接使用 Material 或 Miuix 控件，也不为外观写 `if (hyper)`。
+   - **圆角**只能取 `Corner` 角色，经 `thetaCorner(role)` 或 `thetaShape(role)` 读取，随主题包的 `cornerScale` 缩放。Miuix 使用连续曲率，Material 使用圆弧。
+
+     | 角色 | Miuix | Material | 用途 |
+     | --- | --- | --- | --- |
+     | `MICRO` | 6 | 4 | 缩略图、分组卡片的内侧接缝 |
+     | `TAG` | 8 | 8 | 徽标、可点的行内文字 |
+     | `CONTROL` | 12 | 12 | 标签、文字按钮、图标按钮、代码框 |
+     | `TILE` | 14 | 16 | 输入框、菜单、图标底板、卡片内的面板 |
+     | `CARD` | 16 | 20 | 页面上的分组卡片、整行按钮 |
+     | `BUBBLE` | 20 | 20 | 用户消息 |
+     | `DOCK` | 24 | 28 | 输入栏、悬浮胶囊、抽屉边缘 |
+     | `SHEET` | 28 | 28 | 底部面板、弹窗 |
+
+   - **按压反馈**按控件的形状区分。卡片里的整行按下变色，独立的按钮和磁贴在 Miuix 下按下回缩、在 Material 下显示涟漪。
+   - **进入下一级**统一用 `ThetaRowArrow`，**搜索**统一用 `ThetaSearchField`，**菜单项**统一用 `ThetaMenuItem`，**弹窗按钮**与页面按钮是同一组件。
+   - `UiConsistencyGuardTest` 会拦下页面里的原生控件和写死的圆角数值。
 
 ---
 

@@ -4,10 +4,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
+import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -88,7 +88,7 @@ internal fun RemoteControlSettingsContent(
     val portInvalid = parsedPort == null || parsedPort !in 1024..65535
 
     SettingsPage(strings.get(R.string.remote_ctrl_title), back, headerAction = {
-        if (historyPage != null) TextButton(onClick = {
+        if (historyPage != null) ThetaTextButton(onClick = {
             tokenVisible = false
             passphraseVisible = false
             history = true
@@ -163,7 +163,7 @@ internal fun RemoteControlSettingsContent(
                         visualTransformation = if (tokenVisible) VisualTransformation.None else PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         trailingIcon = {
-                            IconButton(onClick = { tokenVisible = !tokenVisible }) {
+                            ThetaIconButton(onClick = { tokenVisible = !tokenVisible }) {
                                 Icon(painterResource(if (tokenVisible) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
                                     strings.get(if (tokenVisible) R.string.remote_ctrl_hide_token else R.string.remote_ctrl_show_token))
                             }
@@ -209,7 +209,7 @@ internal fun RemoteControlSettingsContent(
                         visualTransformation = if (passphraseVisible) VisualTransformation.None else PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         trailingIcon = {
-                            IconButton(onClick = { passphraseVisible = !passphraseVisible }) {
+                            ThetaIconButton(onClick = { passphraseVisible = !passphraseVisible }) {
                                 Icon(painterResource(if (passphraseVisible) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
                                     strings.get(if (passphraseVisible) R.string.remote_ctrl_hide_passphrase else R.string.remote_ctrl_show_passphrase))
                             }

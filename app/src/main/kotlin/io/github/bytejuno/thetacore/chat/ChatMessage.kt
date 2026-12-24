@@ -7,7 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -106,7 +106,7 @@ internal fun ChatMessage(
                     style = MaterialTheme.typography.labelMedium,
                     color = LocalContentColor.current.copy(alpha = 0.85f),
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(thetaShape(Corner.CONTROL))
                         .clickable(role = SemanticsRole.Button) { userExpanded = !userExpanded }
                         .heightIn(min = 44.dp)
                         .padding(horizontal = 4.dp, vertical = 12.dp),
@@ -151,7 +151,7 @@ internal fun ChatMessage(
                                         topStart = tokens.bubbleCorner,
                                         topEnd = tokens.bubbleCorner,
                                         bottomStart = tokens.bubbleCorner,
-                                        bottomEnd = (6 * tokens.cornerScale).dp,
+                                        bottomEnd = tokens.bubbleTail,
                                     )
                                     .padding(horizontal = 15.dp, vertical = 10.dp),
                             ) {
@@ -214,7 +214,7 @@ internal fun ChatReasoning(summary: String) {
     Column(Modifier.fillMaxWidth().animateContentSize(thetaContentSizeSpec(tokens.uiStyle))) {
         Row(
             Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
+                .clip(thetaShape(Corner.TAG))
                 .hyperPressScale(true, source)
                 .clickable(
                     role = SemanticsRole.Button,
@@ -251,7 +251,7 @@ internal fun ChatReasoning(summary: String) {
             ) {
                 Box(
                     Modifier.width(2.dp).fillMaxHeight()
-                        .background(colors.outlineVariant.copy(alpha = 0.55f), RoundedCornerShape(1.dp)),
+                        .background(colors.outlineVariant.copy(alpha = 0.55f), CircleShape),
                 )
                 SelectionContainer {
                     Text(summary, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
@@ -290,7 +290,7 @@ internal fun ChatWelcome(access: ChatModelAccess, actions: ChatUiActions, compac
                 strings.get(if (connect) R.string.reading_welcome_setup else R.string.chat_choose_available),
                 style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, textAlign = TextAlign.Center,
             )
-            ThetaPrimaryButton(onClick = if (connect) actions.providers else chooseModel, cornerRadius = 16.dp) {
+            ThetaPrimaryButton(onClick = if (connect) actions.providers else chooseModel) {
                 Text(strings.get(if (connect) R.string.providers_connect else R.string.chat_profile_unconfigured))
             }
         } else if (!compact && showSuggestions && character == null) {
@@ -307,8 +307,8 @@ internal fun ChatWelcome(access: ChatModelAccess, actions: ChatUiActions, compac
                             val prompt = strings.get(promptRes)
                             val source = remember { MutableInteractionSource() }
                             val modifier = Modifier.weight(1f).fillMaxHeight().hyperPressScale(true, source)
-                            val panel = if (hyper) modifier.squircleSurface(color = if (dark) colors.surfaceContainerLow else colors.surfaceContainerLowest, cornerRadius = 16.dp)
-                                else modifier.clip(RoundedCornerShape(16.dp)).background(colors.surfaceContainerLow)
+                            val panel = if (hyper) modifier.squircleSurface(color = if (dark) colors.surfaceContainerLow else colors.surfaceContainerLowest, cornerRadius = thetaCorner(Corner.TILE))
+                                else modifier.clip(thetaShape(Corner.TILE)).background(colors.surfaceContainerLow)
                             Row(panel.clickable(role = SemanticsRole.Button, interactionSource = source,
                                 indication = if (hyper) null else ripple()) { actions.sendSuggestion(prompt) }
                                 .heightIn(min = 60.dp).padding(horizontal = 12.dp, vertical = 10.dp),

@@ -11,14 +11,12 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaChoiceIndicator
-import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
+import io.github.bytejuno.thetacore.ui.theme.ThetaSearchField
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import io.github.bytejuno.thetacore.uiStrings
 
@@ -36,17 +34,7 @@ internal fun <T> ColumnScope.ChatChoiceDirectory(
         if (term.isEmpty()) choices else choices.filter { name(it).contains(term, ignoreCase = true) }
     }
     if (choices.size > 5 || query.isNotEmpty()) {
-        ThetaTextField(
-            value = query, onValueChange = { query = it.take(96) },
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), singleLine = true,
-            leadingIcon = { Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp)) },
-            placeholder = { Text(strings.get(searchLabel)) },
-            trailingIcon = if (query.isEmpty()) null else { {
-                IconButton(onClick = { query = String() }) {
-                    Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.chat_search_clear), Modifier.size(18.dp))
-                }
-            } },
-        )
+        ThetaSearchField(query, { query = it.take(96) }, strings.get(searchLabel), Modifier.padding(vertical = 8.dp))
     }
     key(term) {
         LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 420.dp)) {

@@ -4,6 +4,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.VisualTransformation
 import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
+import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.toggleable
@@ -25,6 +26,7 @@ import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaCheckbox
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -101,10 +103,10 @@ internal fun McpScreen(host: ThetaApplication, close: () -> Unit) {
                     Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(strings.get(R.string.mcp_error), color = colors.error, style = MaterialTheme.typography.bodySmall)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(enabled = !busy, onClick = { action {
+                            ThetaTextButton(enabled = !busy, onClick = { action {
                                 host.mcp.reload(); presets = host.plugins.activeMcpPresets()
                             } }) { Text(strings.get(R.string.mcp_retry)) }
-                            if (replacementAllowed) TextButton(enabled = !busy, onClick = {
+                            if (replacementAllowed) ThetaTextButton(enabled = !busy, onClick = {
                                 selected = null; preset = null; replacing = true; editing = true
                             }) { Text(strings.get(R.string.mcp_replace)) }
                         }
@@ -148,14 +150,14 @@ internal fun McpScreen(host: ThetaApplication, close: () -> Unit) {
                         if (c.authorized) Text(strings.get(R.string.mcp_oauth_connected), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (c.usesOAuth()) {
-                                TextButton(enabled = !busy && !recoveryBlocked, onClick = { action {
+                                ThetaTextButton(enabled = !busy && !recoveryBlocked, onClick = { action {
                                     context.openMcpLogin(host.mcp.beginLogin(c.id, c.name, c.url, c.oauthClient.orEmpty()))
                                 } }) {
                                     Text(strings.get(if (c.authorized) R.string.mcp_oauth_again else R.string.mcp_oauth_login))
                                     Spacer(Modifier.width(4.dp))
                                     Icon(painterResource(R.drawable.ic_settings_open_external), null, Modifier.size(16.dp))
                                 }
-                                if (c.authorized) TextButton(enabled = !busy, onClick = { action { host.mcp.logout(c.id) } }) {
+                                if (c.authorized) ThetaTextButton(enabled = !busy, onClick = { action { host.mcp.logout(c.id) } }) {
                                     Text(strings.get(R.string.mcp_oauth_logout))
                                 }
                             }
@@ -273,7 +275,7 @@ private fun McpEditor(host: ThetaApplication, selected: McpConnectionView?, pres
                     }
                     if (!oauth && !noAuth) {
                         ThetaTextField(token, { token = it }, enabled = !busy, visualTransformation = if (tokenVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                            trailingIcon = { IconButton(onClick = { tokenVisible = !tokenVisible }) {
+                            trailingIcon = { ThetaIconButton(onClick = { tokenVisible = !tokenVisible }) {
                                 Icon(painterResource(if (tokenVisible) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
                                     strings.get(if (tokenVisible) R.string.batch_d_hide_secret else R.string.batch_d_show_secret))
                             } },

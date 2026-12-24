@@ -6,7 +6,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,14 +39,14 @@ internal fun ProjectGuidePicker(directory: String, draft: String, dismiss: () ->
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(strings.get(R.string.project_guide_import), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-            TextButton(onClick = dismiss) { Text(strings.get(R.string.cancel)) }
+            ThetaTextButton(onClick = dismiss) { Text(strings.get(R.string.cancel)) }
         }
         val loaded = guides
         when {
             failed || loaded?.isEmpty() == true -> {
                 Text(strings.get(if (failed) R.string.project_folder_error else R.string.project_guide_missing),
                     color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-                TextButton(onClick = { refresh++ }) { Text(strings.get(R.string.project_guide_retry)) }
+                ThetaTextButton(onClick = { refresh++ }) { Text(strings.get(R.string.project_guide_retry)) }
             }
             loaded == null -> ThetaLinearProgress(Modifier.fillMaxWidth())
             else -> GuideParagraphs(loaded, draft, append)
@@ -120,7 +119,7 @@ private fun ColumnScope.GuideParagraphs(guides: List<ProjectGuide>, draft: Strin
         style = MaterialTheme.typography.labelMedium)
     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = { selected = emptySet() }, enabled = selected.isNotEmpty()) {
+        ThetaTextButton(onClick = { selected = emptySet() }, enabled = selected.isNotEmpty()) {
             Text(strings.get(R.string.project_clear))
         }
         ThetaPrimaryButton(onClick = { append(updated) }, enabled = updated != draft && excess <= 0,

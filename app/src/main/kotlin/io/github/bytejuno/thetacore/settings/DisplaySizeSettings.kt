@@ -52,7 +52,7 @@ private fun DisplaySizeDialog(saved: DisplaySizes, enabled: Boolean, dismiss: ()
             SizeSlider(strings.get(R.string.display_size_ui), ui, DisplaySizes.INTERFACE_RANGE) { ui = it }
             SizeSlider(strings.get(R.string.display_size_message), message, DisplaySizes.MESSAGE_RANGE) { message = it }
             SettingsHintText(strings.get(R.string.display_size_hint))
-            TextButton(modifier = Modifier.align(Alignment.CenterHorizontally), enabled = draft != DisplaySizes(),
+            ThetaTextButton(modifier = Modifier.align(Alignment.CenterHorizontally), enabled = draft != DisplaySizes(),
                 onClick = { ui = 100; message = 100 }) { Text(strings.get(R.string.subagents_reset)) }
         }
     }
@@ -80,7 +80,7 @@ private fun SizeSlider(label: String, value: Int, bounds: IntRange, change: (Int
 
 @Composable
 private fun SizeStep(plus: Boolean, label: String, enabled: Boolean, click: () -> Unit) {
-    IconButton(onClick = click, enabled = enabled, modifier = Modifier.size(48.dp).semantics { contentDescription = label }) {
+    ThetaIconButton(onClick = click, enabled = enabled, modifier = Modifier.size(48.dp).semantics { contentDescription = label }) {
         val color = LocalContentColor.current
         Canvas(Modifier.size(16.dp)) {
             drawLine(color, Offset(0f, center.y), Offset(size.width, center.y), 2.dp.toPx(), StrokeCap.Round)

@@ -8,13 +8,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role as SemanticsRole
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -23,13 +21,17 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.run.HistoryMatch
 import io.github.bytejuno.thetacore.agent.run.HistoryMatches
 import io.github.bytejuno.thetacore.agent.run.HistoryOutlineTurn
+import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaBottomSheet
 import io.github.bytejuno.thetacore.ui.theme.ThetaCircularProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
-import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
+import io.github.bytejuno.thetacore.ui.theme.ThetaSearchField
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.thetaCorner
+import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
@@ -144,25 +146,7 @@ internal fun ChatOutlineSheet(
                 )
             }
 
-            ThetaTextField(
-                value = query,
-                onValueChange = { if (it.length <= 512) onQuery(it) },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(strings.get(R.string.chat_nav_search_hint), style = MaterialTheme.typography.bodyMedium) },
-                leadingIcon = {
-                    Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
-                },
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        TextButton(onClick = { onQuery(String()) }) {
-                            Text(strings.get(R.string.chat_nav_clear_search), style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = if (tokens.hyper) RoundedCornerShape(16.dp) else CircleShape,
-                containerColor = if (tokens.hyper && !isDark) colors.surfaceContainerLow else null,
-            )
+            ThetaSearchField(query, { if (it.length <= 512) onQuery(it) }, strings.get(R.string.chat_nav_search_hint))
 
             if (needle.isNotEmpty() && session != null && search != null && read != null) {
                 key(session, revision, needle) {
@@ -192,7 +176,7 @@ internal fun ChatOutlineSheet(
                 }
             }
             openError?.let { errorRes ->
-                TextButton(
+                ThetaTextButton(
                     onClick = { openError = null },
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 ) {
@@ -202,7 +186,7 @@ internal fun ChatOutlineSheet(
 
             if (hasOlder) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                    TextButton(enabled = !loadingOlder, onClick = onLoadOlder) {
+                    ThetaTextButton(enabled = !loadingOlder, onClick = onLoadOlder) {
                         if (loadingOlder) {
                             ThetaCircularProgress(size = 14.dp, strokeWidth = 2.dp)
                             Spacer(Modifier.width(6.dp))
@@ -342,7 +326,7 @@ private fun OutlineTurnRow(
                 Modifier
                     .fillMaxWidth()
                     .hyperPressScale(enabled, source)
-                    .squircleSurface(color = cardColor, cornerRadius = 16.dp)
+                    .squircleSurface(color = cardColor, cornerRadius = thetaCorner(Corner.TILE))
                     .clickable(enabled = enabled, role = SemanticsRole.Button, interactionSource = source, indication = null, onClick = onClick),
             ) { content() }
         }
@@ -362,7 +346,7 @@ private fun OutlineTurnRow(
         Surface(
             enabled = enabled,
             onClick = onClick,
-            shape = RoundedCornerShape(14.dp),
+            shape = thetaShape(Corner.TILE),
             color = cardColor,
             border = BorderStroke(if (isCurrent) 1.dp else 0.7.dp, borderColor),
             modifier = Modifier.fillMaxWidth(),

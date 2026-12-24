@@ -21,6 +21,7 @@ import io.github.bytejuno.thetacore.settings.*
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaPageActive
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaBottomSheet
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.uiStrings
 
 @Composable
@@ -47,7 +48,7 @@ internal fun TaskHealthSheet(tasks: List<ScheduledTask>, dismiss: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.get(R.string.task_health_title), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                TextButton(onClick = dismiss) { Text(strings.get(R.string.close)) }
+                ThetaTextButton(onClick = dismiss) { Text(strings.get(R.string.close)) }
             }
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {

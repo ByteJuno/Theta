@@ -13,6 +13,7 @@ import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.uiStrings
 
 internal data class ScheduledToolRecovery(val record: InvocationRecord, val request: RecoveryRequest)
@@ -53,7 +54,7 @@ internal fun ScheduledRecoveryCards(state: ChatState, resolve: (String, String, 
                     ThetaSecondaryButton(onClick = { confirmation = RecoveryResolution.VERIFIED_CLEAR }) {
                         Text(strings.get(R.string.chat_verified_clear))
                     }
-                    TextButton(enabled = record.isolation?.resolution != RecoveryResolution.ACCEPTED_UNCERTAINTY,
+                    ThetaTextButton(enabled = record.isolation?.resolution != RecoveryResolution.ACCEPTED_UNCERTAINTY,
                         onClick = { confirmation = RecoveryResolution.ACCEPTED_UNCERTAINTY }) {
                         Text(strings.get(R.string.chat_accept_unknown))
                     }

@@ -42,14 +42,14 @@ internal fun WorldEditorItem(index: Int, entry: EditableLore, busy: Boolean, rem
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.get(R.string.character_world_entry, index + 1), Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                IconButton(onClick = remove, enabled = !busy) {
+                ThetaIconButton(onClick = remove, enabled = !busy) {
                     Icon(painterResource(R.drawable.ic_chat_delete), strings.get(R.string.character_remove))
                 }
             }
             SettingsSwitchRow(strings.get(R.string.character_lore_always), entry.always, { entry.always = it }, enabled = !busy)
             if (!entry.always) EditorField(R.string.character_lore_keywords, entry.keys, busy, 1) { entry.keys = it }
             EditorField(R.string.character_lore_text, entry.text, busy) { entry.text = it }
-            TextButton(onClick = { entry.advanced = !entry.advanced }) {
+            ThetaTextButton(onClick = { entry.advanced = !entry.advanced }) {
                 Text(strings.get(if (entry.advanced) R.string.character_less else R.string.character_world_config))
             }
             if (entry.advanced) {
@@ -87,7 +87,7 @@ internal fun WorldTestSheet(story: CharacterChat, close: () -> Unit) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = inset)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.get(R.string.character_world_title), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                TextButton(onClick = close) { Text(strings.get(R.string.chat_close)) }
+                ThetaTextButton(onClick = close) { Text(strings.get(R.string.chat_close)) }
             }
             LazyColumn(Modifier.fillMaxWidth().heightIn(min = 360.dp).weight(1f, fill = false),
                 verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 12.dp)) {
@@ -101,7 +101,7 @@ internal fun WorldTestSheet(story: CharacterChat, close: () -> Unit) {
                 }
                 val result = preview
                 if (canRetry) item {
-                    TextButton(onClick = { draw++ }, enabled = result != null) {
+                    ThetaTextButton(onClick = { draw++ }, enabled = result != null) {
                         Text(strings.get(R.string.character_world_retry))
                     }
                 }

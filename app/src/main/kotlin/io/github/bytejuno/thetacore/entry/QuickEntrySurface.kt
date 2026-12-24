@@ -21,6 +21,8 @@ import io.github.bytejuno.thetacore.provider.LlmBrandBadge
 import io.github.bytejuno.thetacore.provider.availableChatModel
 import io.github.bytejuno.thetacore.provider.resolveModelBrand
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import io.github.bytejuno.thetacore.uiStrings
@@ -65,7 +67,7 @@ internal fun QuickEntrySurface(
         .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            IconButton(onClick = controls.expand,
+            ThetaIconButton(onClick = controls.expand,
                 enabled = !controls.capturing && !controls.receiving && !snapshot.draft.importing) {
                 Icon(painterResource(R.drawable.ic_quick_expand), strings.get(R.string.quick_expand), Modifier.size(22.dp))
             }
@@ -100,23 +102,22 @@ internal fun QuickEntrySurface(
                     onClick = { choosing = true },
                     modifier = Modifier.weight(1f),
                     enabled = modelEnabled,
-                    cornerRadius = 24.dp,
                     contentPadding = PaddingValues(horizontal = 10.dp),
                     content = modelContent,
                 )
             }
-            IconButton(onClick = controls.capture, enabled = canCapture) {
+            ThetaIconButton(onClick = controls.capture, enabled = canCapture) {
                 Icon(painterResource(R.drawable.ic_quick_capture), captureLabel, Modifier.size(22.dp))
             }
-            IconButton(onClick = controls.close, enabled = !controls.capturing) {
+            ThetaIconButton(onClick = controls.close, enabled = !controls.capturing) {
                 Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.chat_close), Modifier.size(20.dp))
             }
         }
         // Feedback belongs in the scrollable reading area, leaving the composer usable with IME/large text.
         ChatReadingFlow(if (controls.message != null) snapshot.copy(chat = snapshot.chat.copy(notice = controls.message)) else snapshot, actions,
             entryFeedback = controls.retry?.let { retry -> { FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = retry) { Text(strings.get(R.string.quick_share_retry)) }
-                TextButton(onClick = controls.close) { Text(strings.get(R.string.quick_share_dismiss)) }
+                ThetaTextButton(onClick = retry) { Text(strings.get(R.string.quick_share_retry)) }
+                ThetaTextButton(onClick = controls.close) { Text(strings.get(R.string.quick_share_dismiss)) }
             } } })
         ChatComposerSurface(true, snapshot, actions, autoStartVoiceToken = autoStartVoiceToken)
     }

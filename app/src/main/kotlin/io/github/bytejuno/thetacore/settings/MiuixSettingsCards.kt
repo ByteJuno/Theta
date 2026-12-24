@@ -7,6 +7,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.Dp
+import io.github.bytejuno.thetacore.ui.theme.Corner
+import io.github.bytejuno.thetacore.ui.theme.ThetaRowArrow
+import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.basic.SmallTitle as MiuixSmallTitle
 import top.yukonga.miuix.kmp.basic.HorizontalDivider as MiuixHorizontalDivider
@@ -31,8 +34,6 @@ import top.yukonga.miuix.kmp.basic.BasicComponentColors
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.ArrowRight
 
 @Composable
 internal fun MiuixSettingsCard(
@@ -43,7 +44,7 @@ internal fun MiuixSettingsCard(
     WithSafeSquircle {
         Card(
             modifier = modifier.fillMaxWidth(),
-            cornerRadius = 16.dp,
+            cornerRadius = thetaCorner(Corner.CARD),
             colors = CardDefaults.defaultColors(
                 color = if (colors.surface.luminance() < .5f) colors.surfaceContainerLow else colors.surfaceContainerLowest,
                 contentColor = colors.onSurface,
@@ -98,7 +99,7 @@ internal fun MiuixLink(
                             Modifier.size(32.dp).squircleSurface(
                                 color = if (enabled) colors.primaryContainer.copy(alpha = if (isDark) 0.52f else 0.68f)
                                 else colors.surfaceContainerHigh,
-                                cornerRadius = 10.dp,
+                                cornerRadius = thetaCorner(Corner.CONTROL),
                             ),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -114,10 +115,7 @@ internal fun MiuixLink(
                 if (trailingContent != null) {
                     trailingContent()
                 } else {
-                    Icon(
-                        MiuixIcons.Basic.ArrowRight, null, Modifier.size(18.dp),
-                        tint = if (enabled) colors.onSurfaceVariant.copy(alpha = 0.65f) else colors.disabledContentColor,
-                    )
+                    ThetaRowArrow(enabled = enabled)
                 }
             },
         )
@@ -207,7 +205,7 @@ internal fun MiuixEmptyStateCard(
         ) {
             WithSafeSquircle {
                 Box(
-                    Modifier.size(48.dp).squircleSurface(color = colors.primaryContainer, cornerRadius = 14.dp),
+                    Modifier.size(48.dp).squircleSurface(color = colors.primaryContainer, cornerRadius = thetaCorner(Corner.TILE)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(painterResource(icon), null, Modifier.size(24.dp), tint = colors.onPrimaryContainer)
@@ -259,7 +257,7 @@ internal fun MiuixStatusBadge(label: String, positive: Boolean) {
     WithSafeSquircle {
         Box(Modifier.squircleSurface(
             color = if (positive) colors.primaryContainer.copy(alpha = .72f) else colors.surfaceContainerHigh,
-            cornerRadius = 8.dp).padding(horizontal = 10.dp, vertical = 4.dp)) {
+            cornerRadius = thetaCorner(Corner.TAG)).padding(horizontal = 10.dp, vertical = 4.dp)) {
             Text(label, style = MaterialTheme.typography.labelSmall,
                 color = if (positive) colors.onPrimaryContainer else colors.onSurfaceVariant)
         }

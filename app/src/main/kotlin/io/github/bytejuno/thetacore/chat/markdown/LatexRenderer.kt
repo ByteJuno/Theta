@@ -6,12 +6,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -24,8 +22,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
+import io.github.bytejuno.thetacore.ui.theme.thetaCorner
+import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import io.github.bytejuno.thetacore.uiStrings
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 
@@ -52,14 +54,14 @@ internal fun LatexRenderer(source: String, display: Boolean) {
                 ) {
                     LatexNodeView(ast, display = true)
                 }
-                TextButton(onClick = copy) {
+                ThetaTextButton(onClick = copy) {
                     Text(strings.get(R.string.markdown_math_copy), style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
         if (tokens.hyper) {
             WithSafeSquircle {
-                Box(Modifier.fillMaxWidth().squircleSurface(color = background, cornerRadius = 16.dp)) {
+                Box(Modifier.fillMaxWidth().squircleSurface(color = background, cornerRadius = thetaCorner(Corner.TILE))) {
                     CompositionLocalProvider(LocalContentColor provides colors.onSurface) { content() }
                 }
             }
@@ -67,7 +69,7 @@ internal fun LatexRenderer(source: String, display: Boolean) {
             Surface(
                 Modifier.fillMaxWidth(),
                 color = background,
-                shape = RoundedCornerShape(16.dp),
+                shape = thetaShape(Corner.TILE),
                 border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.7f)),
                 content = content,
             )

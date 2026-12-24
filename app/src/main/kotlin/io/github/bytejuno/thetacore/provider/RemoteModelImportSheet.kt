@@ -89,8 +89,8 @@ internal fun RemoteModelImportSheet(
                     val source = remember(id) { MutableInteractionSource() }
                     val checked = id in selected || id in added
                     val canToggle = enabled && id !in added && (checked || remaining > 0)
-                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).hyperPressScale(canToggle, source)
-                        .toggleable(checked, interactionSource = source, indication = if (hyper) null else LocalIndication.current,
+                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                        .toggleable(checked, interactionSource = source, indication = LocalIndication.current,
                             enabled = canToggle, role = Role.Checkbox, onValueChange = { select(if (it) selected + id else selected - id) })
                         .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -11,6 +11,7 @@ import io.github.bytejuno.thetacore.chat.rememberChatPersonaSelection
 import io.github.bytejuno.thetacore.plugin.PluginPromptData
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -47,7 +48,7 @@ internal fun PersonaSettingsContent(state: io.github.bytejuno.thetacore.chat.Cha
         back,
         canGoBack = !state.busy,
         headerAction = {
-            TextButton(enabled = !loading && !state.busy, onClick = reload) {
+            ThetaTextButton(enabled = !loading && !state.busy, onClick = reload) {
                 Text(strings.get(R.string.settings_persona_refresh))
             }
         },

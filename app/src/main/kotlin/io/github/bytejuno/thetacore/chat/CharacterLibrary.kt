@@ -128,27 +128,20 @@ internal fun CharacterLibraryScreen(actions: CharacterLibraryActions, back: () -
     }
     val matches = remember(profiles, query, favorites) { profiles.orEmpty().matchingCharacters(query, favorites) }
     ToolsPage(strings.get(R.string.character_library), back, actions = {
-        IconButton(onClick = { importer.launch(CharacterFiles.importTypes) }, enabled = !busy) {
+        ThetaIconButton(onClick = { importer.launch(CharacterFiles.importTypes) }, enabled = !busy) {
             Icon(painterResource(R.drawable.ic_chat_file), strings.get(R.string.character_import),
                 tint = MaterialTheme.colorScheme.onSurface)
         }
-        IconButton(onClick = { editing = CharacterEdit() }, enabled = !busy) {
+        ThetaIconButton(onClick = { editing = CharacterEdit() }, enabled = !busy) {
             Icon(painterResource(R.drawable.ic_chat_new), strings.get(R.string.character_create),
                 tint = MaterialTheme.colorScheme.onSurface)
         }
     }) {
         if (busy || (profiles == null && !failed)) ThetaLinearProgress(Modifier.fillMaxWidth())
         if (!profiles.isNullOrEmpty()) {
-            ThetaTextField(query, { query = it; grid.requestScrollToItem(0) },
-                Modifier.fillMaxWidth().padding(horizontal = 14.dp), singleLine = true,
-                leadingIcon = { Icon(painterResource(R.drawable.ic_chat_search), null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                placeholder = { Text(strings.get(R.string.character_search), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                trailingIcon = if (query.isEmpty()) null else ({
-                    IconButton(onClick = { query = ""; grid.requestScrollToItem(0); focus.clearFocus() }) {
-                        Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.chat_search_clear),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }))
+            ThetaSearchField(query, { query = it; grid.requestScrollToItem(0) }, strings.get(R.string.character_search),
+                Modifier.padding(horizontal = 14.dp),
+                onClear = { query = ""; grid.requestScrollToItem(0); focus.clearFocus() })
         }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             LazyVerticalGrid(GridCells.Fixed((maxWidth / 164.dp).toInt().coerceIn(2, 4)), state = grid,
@@ -171,7 +164,7 @@ internal fun CharacterLibraryScreen(actions: CharacterLibraryActions, back: () -
                             SettingsEmptyStateCard(R.drawable.ic_settings_persona, strings.get(R.string.character_empty),
                                 strings.get(R.string.character_hint), strings.get(R.string.character_create),
                                 onAction = { if (!busy) editing = CharacterEdit() })
-                            TextButton(onClick = { importer.launch(CharacterFiles.importTypes) }, enabled = !busy) {
+                            ThetaTextButton(onClick = { importer.launch(CharacterFiles.importTypes) }, enabled = !busy) {
                                 Text(strings.get(R.string.character_import))
                             }
                         }
@@ -195,22 +188,22 @@ internal fun CharacterLibraryScreen(actions: CharacterLibraryActions, back: () -
             selected = null
             onCharacterStarted()
         }) {
-            IconButton(onClick = { selected = null; editing = CharacterEdit(item) }, enabled = !busy) {
+            ThetaIconButton(onClick = { selected = null; editing = CharacterEdit(item) }, enabled = !busy) {
                 Icon(painterResource(R.drawable.ic_chat_edit), strings.get(R.string.character_edit))
             }
             Box {
-                IconButton(onClick = { menu = true }, enabled = !busy) {
+                ThetaIconButton(onClick = { menu = true }, enabled = !busy) {
                     Icon(painterResource(R.drawable.ic_session_more), strings.get(R.string.character_export))
                 }
                 ThetaDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     val file = CharacterFiles.fileName(item.card.name)
-                    DropdownMenuItem(text = { Text(strings.get(R.string.character_json)) }, onClick = {
+                    ThetaMenuItem(text = { Text(strings.get(R.string.character_json)) }, onClick = {
                         menu = false; exporting = item; json.launch(file.first)
                     })
-                    if (item.hasPortrait) DropdownMenuItem(text = { Text(strings.get(R.string.character_png)) }, onClick = {
+                    if (item.hasPortrait) ThetaMenuItem(text = { Text(strings.get(R.string.character_png)) }, onClick = {
                         menu = false; exporting = item; png.launch(file.second)
                     })
-                    DropdownMenuItem(text = { Text(strings.get(R.string.character_delete), color = MaterialTheme.colorScheme.error) },
+                    ThetaMenuItem(text = { Text(strings.get(R.string.character_delete), color = MaterialTheme.colorScheme.error) },
                         onClick = { menu = false; selected = null; deleting = item })
                 }
             }
@@ -253,7 +246,7 @@ private fun CharacterTile(item: LocalCharacter, actions: CharacterLibraryActions
                 if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            IconButton(onClick = favorite, modifier = Modifier.align(Alignment.TopEnd), enabled = enabled) {
+            ThetaIconButton(onClick = favorite, modifier = Modifier.align(Alignment.TopEnd), enabled = enabled) {
                 Icon(painterResource(R.drawable.ic_character_heart),
                     strings.get(if (item.favorite) R.string.character_unfavorite else R.string.character_favorite),
                     tint = if (item.favorite) colors.primary else colors.onSurfaceVariant.copy(alpha = 0.65f))

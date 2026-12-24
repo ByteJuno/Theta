@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -291,7 +290,7 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                             )
                         }
                     } else {
-                        TextButton(onClick = { actions.older() }) { Text(strings.get(R.string.chat_older)) }
+                        ThetaTextButton(onClick = { actions.older() }) { Text(strings.get(R.string.chat_older)) }
                     }
                 }
             }
@@ -332,7 +331,7 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                     Modifier
                         .fillMaxWidth()
                         .padding(top = topSpacing)
-                        .background(highlightBg, RoundedCornerShape(16.dp)),
+                        .background(highlightBg, thetaShape(Corner.TILE)),
                 ) {
                     when (entry) {
                         is ReadingTimelineEntry.WorkGroup -> ChatCompactThinkingCard(entry.messageIndices, snapshot, actions,
@@ -654,7 +653,7 @@ private fun ChatReplyArchiveCard(state: ChatState, actions: ChatUiActions) {
                     color = colors.onSurfaceVariant,
                 )
                 if (state.olderJournal != null && !state.active) {
-                    TextButton(onClick = { actions.olderReplies() }) {
+                    ThetaTextButton(onClick = { actions.olderReplies() }) {
                         Text(strings.get(R.string.chat_reply_older))
                     }
                 }
@@ -691,7 +690,7 @@ private fun ChatReplyArchiveCard(state: ChatState, actions: ChatUiActions) {
     } else {
         Surface(
             onClick = { expanded = !expanded },
-            shape = RoundedCornerShape(24.dp),
+            shape = thetaShape(Corner.DOCK),
             color = if (!expanded) Color.Transparent else if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest,
             border = if (tokens.hyper) BorderStroke(0.7.dp, colors.outlineVariant.copy(alpha = if (isDark) 0.36f else 0.5f)) else null,
             modifier = Modifier.fillMaxWidth(),
@@ -718,7 +717,7 @@ private fun QaOnlyTopBanner(
             if (tokens.hyper) {
                 WithSafeSquircle {
                     Box(Modifier.heightIn(min = 48.dp).hyperPressScale(true, source)
-                        .squircleSurface(color = colors.primary, cornerRadius = 14.dp)
+                        .squircleSurface(color = colors.primary, cornerRadius = thetaCorner(Corner.TILE))
                         .clickable(role = SemanticsRole.Button, interactionSource = source, indication = null, onClick = onExit)
                         .padding(horizontal = 14.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
                         Text(text, style = MaterialTheme.typography.labelMedium, color = colors.onPrimary)
@@ -746,8 +745,8 @@ private fun ReadingNavigationPill(onClick: () -> Unit, modifier: Modifier = Modi
         val source = remember { MutableInteractionSource() }
         WithSafeSquircle {
             Box(modifier.sizeIn(minWidth = 34.dp, minHeight = 34.dp).hyperPressScale(true, source)
-                .squircleSurface(color = tokens.composerContainer.copy(alpha = 0.88f), cornerRadius = 17.dp)
-                .squircleBorder(0.5.dp, borderColor, cornerRadius = 17.dp)
+                .squircleSurface(color = tokens.composerContainer.copy(alpha = 0.88f), cornerRadius = thetaCorner(Corner.TILE))
+                .squircleBorder(0.5.dp, borderColor, cornerRadius = thetaCorner(Corner.TILE))
                 .clickable(role = SemanticsRole.Button, interactionSource = source, indication = null, onClick = onClick),
                 contentAlignment = Alignment.Center) { content() }
         }
@@ -767,7 +766,7 @@ private fun TimelineNotice(text: String, error: Boolean = false) {
     }
     if (tokens.hyper) {
         WithSafeSquircle {
-            Box(Modifier.squircleSurface(color = background, cornerRadius = 12.dp)) { content() }
+            Box(Modifier.squircleSurface(color = background, cornerRadius = thetaCorner(Corner.CONTROL))) { content() }
         }
-    } else Surface(color = background, shape = RoundedCornerShape(12.dp), modifier = Modifier.wrapContentWidth(), content = content)
+    } else Surface(color = background, shape = thetaShape(Corner.CONTROL), modifier = Modifier.wrapContentWidth(), content = content)
 }

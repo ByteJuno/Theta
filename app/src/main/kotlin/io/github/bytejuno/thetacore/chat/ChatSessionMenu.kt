@@ -10,6 +10,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaMenuItem
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.agent.run.SessionPreview
 import io.github.bytejuno.thetacore.agent.ledger.SESSION_TITLE_LIMIT
@@ -32,26 +35,26 @@ internal fun ChatSessionMenu(entry: SessionPreview, enabled: Boolean, actions: C
     val project = groups.firstOrNull { it.id == entry.groupId }
     var editingProject by rememberSaveable(entry.sessionId, entry.groupId) { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { expanded = true }, enabled = enabled, modifier = Modifier.size(48.dp)) {
+        ThetaIconButton(onClick = { expanded = true }, enabled = enabled, modifier = Modifier.size(48.dp)) {
             Icon(painterResource(R.drawable.ic_session_more), strings.get(R.string.session_more))
         }
         ThetaDropdownMenu(expanded && enabled, { expanded = false }) {
             if (project != null && actions.saveProject != null) {
-                DropdownMenuItem(text = { Text(strings.get(R.string.project_settings)) },
+                ThetaMenuItem(text = { Text(strings.get(R.string.project_settings)) },
                     onClick = { expanded = false; editingProject = true })
                 if (project.workingDirectory.isNotEmpty() && actions.openProjectFiles != null) {
-                    DropdownMenuItem(text = { Text(strings.get(R.string.project_files)) },
+                    ThetaMenuItem(text = { Text(strings.get(R.string.project_files)) },
                         onClick = { expanded = false; actions.openProjectFiles(project) })
                 }
             }
-            DropdownMenuItem(text = { Text(strings.get(R.string.session_group_move)) }, onClick = { expanded = false; moving = true })
-            if (selectMultiple != null) DropdownMenuItem(text = { Text(strings.get(R.string.drawer_select_multiple)) },
+            ThetaMenuItem(text = { Text(strings.get(R.string.session_group_move)) }, onClick = { expanded = false; moving = true })
+            if (selectMultiple != null) ThetaMenuItem(text = { Text(strings.get(R.string.drawer_select_multiple)) },
                 onClick = { expanded = false; selectMultiple() })
-            DropdownMenuItem(text = { Text(strings.get(R.string.session_rename)) }, onClick = { expanded = false; renaming = true })
-            DropdownMenuItem(text = { Text(strings.get(if (entry.pinned) R.string.session_unpin else R.string.session_pin)) },
+            ThetaMenuItem(text = { Text(strings.get(R.string.session_rename)) }, onClick = { expanded = false; renaming = true })
+            ThetaMenuItem(text = { Text(strings.get(if (entry.pinned) R.string.session_unpin else R.string.session_pin)) },
                 onClick = { expanded = false; actions.pinSession(entry.sessionId, !entry.pinned) })
-            DropdownMenuItem(text = { Text(strings.get(R.string.session_export)) }, enabled = canExport, onClick = { expanded = false; actions.exportSession(entry.sessionId) })
-            DropdownMenuItem(text = { Text(strings.get(R.string.chat_delete_session), color = if (canDelete) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)) }, enabled = canDelete, onClick = { expanded = false; delete() })
+            ThetaMenuItem(text = { Text(strings.get(R.string.session_export)) }, enabled = canExport, onClick = { expanded = false; actions.exportSession(entry.sessionId) })
+            ThetaMenuItem(text = { Text(strings.get(R.string.chat_delete_session), color = if (canDelete) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)) }, enabled = canDelete, onClick = { expanded = false; delete() })
         }
     }
     if (renaming) SessionRenameDialog(entry, enabled, { renaming = false }) { title ->
@@ -83,7 +86,7 @@ internal fun SessionRenameDialog(entry: SessionPreview, enabled: Boolean, dismis
                 modifier = Modifier.fillMaxWidth(), label = { Text(strings.get(R.string.session_title)) },
                 singleLine = true, isError = text.isNotEmpty() && !valid,
                 supportingText = { Text(strings.get(R.string.session_title_hint, SESSION_TITLE_LIMIT)) })
-            TextButton(enabled = enabled, onClick = { save(null) }) { Text(strings.get(R.string.session_title_reset)) }
+            ThetaTextButton(enabled = enabled, onClick = { save(null) }) { Text(strings.get(R.string.session_title_reset)) }
         }
     }
 }

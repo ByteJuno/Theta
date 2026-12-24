@@ -1,11 +1,14 @@
 package io.github.bytejuno.thetacore.chat
 
+import io.github.bytejuno.thetacore.ui.theme.Corner
+import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
+import io.github.bytejuno.thetacore.ui.theme.thetaCorner
+import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import top.yukonga.miuix.kmp.squircle.squircleSurface
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -70,7 +73,7 @@ private fun HistoryImage(description: Int, modifier: Modifier, attach: ((suspend
     bitmap?.let { image ->
         Image(image.asImageBitmap(), strings.get(description),
             modifier = modifier.aspectRatio(image.width.toFloat() / image.height)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(thetaShape(Corner.TAG))
                 .clickable(onClickLabel = strings.get(R.string.chat_preview_image)) { preview = true }, contentScale = ContentScale.Fit)
         if (preview) ThetaDialog(
             onDismissRequest = { preview = false },
@@ -98,11 +101,11 @@ internal fun PendingImagePreview(item: PendingUserImage, enabled: Boolean, compa
                 Box(Modifier.size(48.dp)) {
                     bitmap?.let { image ->
                         Image(image.asImageBitmap(), strings.get(R.string.chat_image_user_description),
-                            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop)
+                            modifier = Modifier.fillMaxSize().clip(thetaShape(Corner.TAG)), contentScale = ContentScale.Crop)
                     }
                 }
-                IconButton(onClick = onRemove, enabled = enabled, interactionSource = removeSource,
-                    modifier = Modifier.size(48.dp).hyperPressScale(enabled, removeSource)) {
+                ThetaIconButton(onClick = onRemove, enabled = enabled,
+                    modifier = Modifier.size(48.dp)) {
                     Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.chat_image_remove))
                 }
             }
@@ -113,12 +116,12 @@ internal fun PendingImagePreview(item: PendingUserImage, enabled: Boolean, compa
                 Image(
                     image.asImageBitmap(),
                     contentDescription = strings.get(R.string.chat_image_user_description),
-                    modifier = Modifier.fillMaxWidth().height(72.dp).clip(RoundedCornerShape(8.dp)),
+                    modifier = Modifier.fillMaxWidth().height(72.dp).clip(thetaShape(Corner.TAG)),
                     contentScale = ContentScale.Crop,
                 )
             }
-            TextButton(onClick = onRemove, enabled = enabled, interactionSource = removeSource,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).hyperPressScale(enabled, removeSource)) {
+            ThetaTextButton(onClick = onRemove, enabled = enabled,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Text(strings.get(R.string.chat_image_remove))
             }
         }
@@ -131,8 +134,8 @@ private fun DraftImageSurface(modifier: Modifier = Modifier, content: @Composabl
     val colors = MaterialTheme.colorScheme
     if (LocalThetaThemeTokens.current.hyper) {
         WithSafeSquircle {
-            Box(modifier.squircleSurface(color = colors.surfaceContainerHigh, cornerRadius = 12.dp)) { content() }
+            Box(modifier.squircleSurface(color = colors.surfaceContainerHigh, cornerRadius = thetaCorner(Corner.CONTROL))) { content() }
         }
-    } else Surface(modifier = modifier, shape = RoundedCornerShape(12.dp), color = colors.surfaceContainerHigh,
+    } else Surface(modifier = modifier, shape = thetaShape(Corner.CONTROL), color = colors.surfaceContainerHigh,
         border = BorderStroke(0.7.dp, colors.outlineVariant.copy(alpha = 0.5f))) { content() }
 }

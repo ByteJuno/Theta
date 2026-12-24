@@ -20,6 +20,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -84,7 +85,7 @@ internal fun AccessibilityEnhancementControls() {
             }
         }, toggle = ::save)
     if (optOutPending && !saving) {
-        TextButton(onClick = { save(false) }) {
+        ThetaTextButton(onClick = { save(false) }) {
             Text(uiStrings().get(R.string.accessibility_enhancer_retry_off))
         }
     }

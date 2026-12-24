@@ -2,7 +2,11 @@ package io.github.bytejuno.thetacore.ui.plugins
 
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.Corner
+import io.github.bytejuno.thetacore.ui.theme.ThetaMenuItem
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
+import io.github.bytejuno.thetacore.ui.theme.thetaCorner
+import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.ThetaSelectionFade
@@ -23,7 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.shadow
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -124,7 +127,7 @@ internal fun PluginsScreen(
                         }
                         // Safety recovery controls are not hidden by a presentation filter.
                         rejectedIds.forEach { id ->
-                            TextButton(onClick = { onRemoveRejected(id) }) { Text(strings.get(R.string.rejected_uninstall, id)) }
+                            ThetaTextButton(onClick = { onRemoveRejected(id) }) { Text(strings.get(R.string.rejected_uninstall, id)) }
                         }
                         FlowRow(
                             Modifier.selectableGroup(),
@@ -168,8 +171,7 @@ internal fun PluginsScreen(
                                 val hookSource = remember { MutableInteractionSource() }
                                 Row(
                                     Modifier.fillMaxWidth()
-                                        .hyperPressScale(true, hookSource)
-                                        .clickable(interactionSource = hookSource, indication = if (tokens.hyper) null else LocalIndication.current) { hookExpanded = !hookExpanded }
+                                        .clickable(interactionSource = hookSource, indication = LocalIndication.current) { hookExpanded = !hookExpanded }
                                         .heightIn(min = 48.dp)
                                         .semantics { stateDescription = state },
                                     verticalAlignment = Alignment.CenterVertically,
@@ -201,44 +203,44 @@ internal fun PluginsScreen(
                 val menuModifier = Modifier.align(Alignment.TopEnd).padding(horizontal = tokens.pageInset, vertical = 4.dp)
                     .widthIn(max = 320.dp).fillMaxWidth().zIndex(1f)
                 if (tokens.hyper) WithSafeSquircle {
-                    Box(menuModifier.shadow(4.dp, RoundedCornerShape(16.dp))
+                    Box(menuModifier.shadow(4.dp, thetaShape(Corner.TILE))
                         .squircleSurface(
                             color = if (colors.surface.luminance() < 0.5f) colors.surfaceContainer else colors.surfaceContainerLowest,
-                            cornerRadius = 16.dp,
+                            cornerRadius = thetaCorner(Corner.TILE),
                         )) {
                         Column {
-                            DropdownMenuItem(text = { Text(strings.get(R.string.import_code)) }, onClick = onPick,
+                            ThetaMenuItem(text = { Text(strings.get(R.string.import_code)) }, onClick = onPick,
                                 enabled = !staging, modifier = Modifier.heightIn(min = 48.dp))
                             SettingsCardDivider(insetStart = 0.dp)
-                            DropdownMenuItem(text = { Text(strings.get(R.string.import_data)) }, onClick = onPickData,
+                            ThetaMenuItem(text = { Text(strings.get(R.string.import_data)) }, onClick = onPickData,
                                 enabled = !staging && !dataRecoveryBlocked, modifier = Modifier.heightIn(min = 48.dp))
                             SettingsCardDivider(insetStart = 0.dp)
-                            if (staging) DropdownMenuItem(text = { Text(strings.get(R.string.cancel_reading)) }, onClick = onCancelReading)
-                            DropdownMenuItem(text = { Text(strings.get(R.string.retry_import_cleanup)) }, onClick = onRetryCleanup)
+                            if (staging) ThetaMenuItem(text = { Text(strings.get(R.string.cancel_reading)) }, onClick = onCancelReading)
+                            ThetaMenuItem(text = { Text(strings.get(R.string.retry_import_cleanup)) }, onClick = onRetryCleanup)
                         }
                     }
                 } else Surface(
                     menuModifier,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = thetaShape(Corner.TILE),
                     color = colors.surfaceContainerHigh,
                     shadowElevation = 6.dp,
                 ) {
                     Column {
-                        DropdownMenuItem(text = { Text(strings.get(R.string.import_code)) }, onClick = onPick,
+                        ThetaMenuItem(text = { Text(strings.get(R.string.import_code)) }, onClick = onPick,
                             enabled = !staging, modifier = Modifier.heightIn(min = 48.dp))
                         SettingsCardDivider(insetStart = 0.dp)
-                        DropdownMenuItem(text = { Text(strings.get(R.string.import_data)) }, onClick = onPickData,
+                        ThetaMenuItem(text = { Text(strings.get(R.string.import_data)) }, onClick = onPickData,
                             enabled = !staging && !dataRecoveryBlocked, modifier = Modifier.heightIn(min = 48.dp))
                         SettingsCardDivider(insetStart = 0.dp)
-                        if (staging) DropdownMenuItem(text = { Text(strings.get(R.string.cancel_reading)) }, onClick = onCancelReading)
-                        DropdownMenuItem(text = { Text(strings.get(R.string.retry_import_cleanup)) }, onClick = onRetryCleanup)
+                        if (staging) ThetaMenuItem(text = { Text(strings.get(R.string.cancel_reading)) }, onClick = onCancelReading)
+                        ThetaMenuItem(text = { Text(strings.get(R.string.retry_import_cleanup)) }, onClick = onRetryCleanup)
                     }
                 }
             }
         }
     }
     val headerAction: @Composable () -> Unit = {
-        if (!discovering) TextButton(onClick = { importing = !importing }) { Text(strings.get(R.string.plugin_import_menu)) }
+        if (!discovering) ThetaTextButton(onClick = { importing = !importing }) { Text(strings.get(R.string.plugin_import_menu)) }
     }
     val tabs: @Composable () -> Unit = {
         ThetaSegmentedTabs(
@@ -277,8 +279,8 @@ private fun PluginRecoveryBanner(policy: PluginRestorePolicy, recovery: Boolean,
                     else -> R.string.suspects_quarantined
                 }), style = MaterialTheme.typography.titleSmall)
                 if (policy.suspects.isNotEmpty()) Text(strings.get(R.string.suspect_plugins, policy.suspects.sorted().joinToString()))
-                TextButton(enabled = !resumeRequested, onClick = onResume,
-                    colors = ButtonDefaults.textButtonColors(contentColor = colors.onErrorContainer, disabledContentColor = colors.disabledContentColor)) {
+                ThetaTextButton(enabled = !resumeRequested, onClick = onResume,
+                    contentColor = colors.onErrorContainer) {
                     Text(strings.get(if (resumeRequested) R.string.resume_saved else R.string.resume_next_start))
                 }
             }
@@ -305,8 +307,7 @@ private fun EnvironmentCard(environment: HostEnvironmentStatus, expanded: Boolea
         val state = strings.get(if (expanded) R.string.plugins_expanded else R.string.plugins_collapsed)
         Row(
             Modifier.fillMaxWidth()
-                .hyperPressScale(true, source)
-                .clickable(interactionSource = source, indication = if (tokens.hyper) null else LocalIndication.current, onClick = onToggle)
+                .clickable(interactionSource = source, indication = LocalIndication.current, onClick = onToggle)
                 .heightIn(min = 48.dp)
                 .semantics { stateDescription = state },
             verticalAlignment = Alignment.CenterVertically,
@@ -350,8 +351,8 @@ private fun EnvironmentCard(environment: HostEnvironmentStatus, expanded: Boolea
         }
         ThetaExpandable(expanded) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onRefresh) { Text(strings.get(R.string.plugin_env_refresh)) }
-                if (!environment.accessibilityEnabled) TextButton(onClick = onOpenAccessibility) {
+                ThetaTextButton(onClick = onRefresh) { Text(strings.get(R.string.plugin_env_refresh)) }
+                if (!environment.accessibilityEnabled) ThetaTextButton(onClick = onOpenAccessibility) {
                     Text(strings.get(R.string.plugin_env_open_accessibility))
                 }
             }

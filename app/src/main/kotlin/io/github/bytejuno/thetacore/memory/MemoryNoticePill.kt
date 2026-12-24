@@ -13,10 +13,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.luminance
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
+import io.github.bytejuno.thetacore.ui.theme.Corner
+import io.github.bytejuno.thetacore.ui.theme.thetaCorner
+import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
@@ -58,7 +60,7 @@ internal fun MemoryNoticePill(host: ThetaApplication, sessionId: String?, open: 
                 strings.get(R.string.memory_undo),
                 style = MaterialTheme.typography.labelMedium,
                 color = if (!busy) colors.primary else colors.onSurfaceVariant.copy(alpha = 0.5f),
-                modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                modifier = Modifier.clip(thetaShape(Corner.TAG))
                     .clickable(enabled = !busy, role = Role.Button) {
                         busy = true
                         scope.launch {
@@ -76,7 +78,7 @@ internal fun MemoryNoticePill(host: ThetaApplication, sessionId: String?, open: 
                 strings.get(R.string.memory_dismiss),
                 style = MaterialTheme.typography.labelMedium,
                 color = if (!busy) colors.onSurfaceVariant else colors.onSurfaceVariant.copy(alpha = 0.5f),
-                modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                modifier = Modifier.clip(thetaShape(Corner.TAG))
                     .clickable(enabled = !busy, role = Role.Button) { host.memoryNotices.dismiss(notice.id) }
                     .padding(horizontal = 8.dp, vertical = 6.dp),
             )
@@ -87,8 +89,8 @@ internal fun MemoryNoticePill(host: ThetaApplication, sessionId: String?, open: 
     if (tokens.hyper) {
         WithSafeSquircle {
             Column(
-                modifier.squircleSurface(color = background, cornerRadius = 14.dp)
-                    .squircleBorder(0.5.dp, borderColor, cornerRadius = 14.dp)
+                modifier.squircleSurface(color = background, cornerRadius = thetaCorner(Corner.TILE))
+                    .squircleBorder(0.5.dp, borderColor, cornerRadius = thetaCorner(Corner.TILE))
                     .padding(horizontal = 12.dp, vertical = 3.dp),
                 content = { content() },
             )

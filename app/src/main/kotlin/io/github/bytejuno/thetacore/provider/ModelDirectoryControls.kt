@@ -5,8 +5,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ui.theme.*
 import io.github.bytejuno.thetacore.uiStrings
@@ -15,14 +13,7 @@ import io.github.bytejuno.thetacore.uiStrings
 internal fun DirectorySearch(query: String, enabled: Boolean, placeholder: Int = R.string.model_search_placeholder,
     change: (String) -> Unit) {
     val strings = uiStrings()
-    ThetaTextField(query, change, enabled = enabled, singleLine = true, modifier = Modifier.fillMaxWidth(),
-        placeholder = { Text(strings.get(placeholder)) },
-        leadingIcon = { Icon(painterResource(R.drawable.ic_chat_search), null) },
-        trailingIcon = if (query.isEmpty()) null else { {
-            IconButton(onClick = { change(String()) }, enabled = enabled, modifier = Modifier.size(48.dp)) {
-                Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.chat_search_clear))
-            }
-        } })
+    ThetaSearchField(query, change, strings.get(placeholder), enabled = enabled)
 }
 
 @Composable
@@ -37,7 +28,7 @@ internal fun ModelBatchActions(visible: Set<String>, selected: Set<String>, revi
             itemVerticalAlignment = Alignment.CenterVertically) {
             ThetaFilterChip(reviewing, { review(!reviewing) }, strings.get(R.string.model_directory_selected, selected.size),
                 enabled = enabled && (reviewing || selected.isNotEmpty()))
-            TextButton(enabled = enabled && visible.isNotEmpty() && fits,
+            ThetaTextButton(enabled = enabled && visible.isNotEmpty() && fits,
                 onClick = { change(if (checked) selected - visible else selected + visible) }) {
                 Text(strings.get(when {
                     reviewing -> R.string.model_directory_clear

@@ -30,11 +30,14 @@ import androidx.compose.ui.unit.sp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.protocol.ModelErrorCode
 import io.github.bytejuno.thetacore.agent.run.RunState
+import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.thetaCorner
+import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -59,7 +62,7 @@ private fun RecoverySurface(
     val colors = MaterialTheme.colorScheme
     val tokens = LocalThetaThemeTokens.current
     val isDark = colors.surface.luminance() < 0.5f
-    val cornerRadius = 14.dp
+    val cornerRadius = thetaCorner(Corner.TILE)
     val containerColor = if (isErrorTone) {
         if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest
     } else {
@@ -107,7 +110,7 @@ private fun RecoveryCompactButton(
     val colors = MaterialTheme.colorScheme
     val tokens = LocalThetaThemeTokens.current
     val isDark = colors.surface.luminance() < 0.5f
-    val cornerRadius = 10.dp
+    val cornerRadius = thetaCorner(Corner.CONTROL)
     val containerColor = when (style) {
         RecoveryButtonStyle.PRIMARY -> colors.primary
         RecoveryButtonStyle.TONAL_PRIMARY -> colors.primary.copy(alpha = if (isDark) 0.22f else 0.11f)
@@ -431,7 +434,7 @@ internal fun ChatRecoveryCard(
 
                 if (!badgeText.isNullOrBlank() || !detailText.isNullOrBlank()) {
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = thetaShape(Corner.CONTROL),
                         color = colors.errorContainer.copy(alpha = if (isDark) 0.28f else 0.24f),
                         modifier = Modifier.fillMaxWidth(),
                     ) {

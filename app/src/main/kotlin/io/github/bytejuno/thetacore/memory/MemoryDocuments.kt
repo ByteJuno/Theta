@@ -66,7 +66,7 @@ internal fun MemoryBlockEditor(title: String, text: String, original: String?, l
                 enabled = !busy && loaded && dirty && !overLimit) {
                 Text(strings.get(if (conflict) R.string.memory_keep_draft else R.string.memory_save))
             }
-            if (dirty) TextButton({ discard = DiscardTarget.EXIT }, enabled = !busy) { Text(strings.get(R.string.memory_doc_discard)) }
+            if (dirty) ThetaTextButton({ discard = DiscardTarget.EXIT }, enabled = !busy) { Text(strings.get(R.string.memory_doc_discard)) }
         }
     }
     discard?.let { target ->

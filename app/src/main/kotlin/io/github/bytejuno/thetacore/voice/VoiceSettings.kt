@@ -2,7 +2,6 @@ package io.github.bytejuno.thetacore.voice
 
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import io.github.bytejuno.thetacore.ui.theme.disabledContentColor
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import android.Manifest
@@ -309,8 +308,8 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
                         }
                     }
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp).hyperPressScale(true, techSource)
-                            .clickable(interactionSource = techSource, indication = if (tokens.hyper) null else LocalIndication.current) { techExpanded = !techExpanded }.padding(vertical = 2.dp),
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .clickable(interactionSource = techSource, indication = LocalIndication.current) { techExpanded = !techExpanded }.padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {

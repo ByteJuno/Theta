@@ -9,7 +9,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -19,7 +18,9 @@ import io.github.bytejuno.thetacore.MainActivity
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
 import io.github.bytejuno.thetacore.chat.*
+import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.ThetaTheme
+import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import kotlinx.coroutines.*
 import kotlin.coroutines.resume
 
@@ -92,7 +93,7 @@ class QuickAskActivity : ComponentActivity() {
                 catch (_: Exception) { message = R.string.chat_operation_failed }
             }
             ThetaTheme(manager = host.plugins) {
-                Surface(Modifier.fillMaxWidth().height(targetHeight), shape = RoundedCornerShape(24.dp)) {
+                Surface(Modifier.fillMaxWidth().height(targetHeight), shape = thetaShape(Corner.DOCK)) {
                     val current by host.chat.state.collectAsState()
                     LaunchedEffect(current.sessionId, current.loading, resumed, pendingWakeup) {
                         if (resumed && !current.loading && current.sessionId != null && pendingWakeup == null &&

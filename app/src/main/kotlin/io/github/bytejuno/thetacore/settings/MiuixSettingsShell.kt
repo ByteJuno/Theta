@@ -22,6 +22,7 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.chat.chatHazeEffect
 import io.github.bytejuno.thetacore.ui.theme.LocalEnableBlur
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.disabledContentColor
 import io.github.bytejuno.thetacore.uiStrings
@@ -98,7 +99,7 @@ internal fun MiuixSettingsShell(
                     scrollBehavior = scrollBehavior,
                     defaultWindowInsetsPadding = applySystemBarInsets,
                     navigationIcon = {
-                        IconButton(onClick = onBack, enabled = canGoBack) {
+                        ThetaIconButton(onClick = onBack, enabled = canGoBack) {
                             Icon(painterResource(R.drawable.ic_settings_back), backDescription,
                                 tint = if (canGoBack) colors.onSurface else colors.disabledContentColor)
                         }

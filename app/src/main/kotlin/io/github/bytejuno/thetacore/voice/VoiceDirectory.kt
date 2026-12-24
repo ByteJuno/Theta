@@ -17,7 +17,10 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.settings.SettingsHintText
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
+import io.github.bytejuno.thetacore.ui.theme.ThetaChoiceIndicator
+import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.CancellationException
@@ -93,7 +96,7 @@ internal fun ColumnScope.VoiceDirectory(config: OpenAiVoiceConfig, preview: Voic
     }
     LaunchedEffect(query, remote) { list.scrollToItem(0) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = back) { Text(strings.get(R.string.back)) }
+        ThetaTextButton(onClick = back) { Text(strings.get(R.string.back)) }
         Text(strings.get(R.string.speech_voices), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
     }
     ThetaTextField(value = query, onValueChange = { query = it.take(100) }, singleLine = true,
@@ -134,7 +137,7 @@ private fun VoiceItem(voice: ReadingVoice, selected: Boolean, preview: VoicePrev
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).selectable(selected, role = Role.RadioButton, onClick = { choose(voice.id) })
             .heightIn(min = 54.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            RadioButton(selected, onClick = null, modifier = Modifier.padding(horizontal = 10.dp))
+            Box(Modifier.padding(horizontal = 10.dp)) { ThetaChoiceIndicator(selected, enabled = true) }
             Column(Modifier.weight(1f)) {
                 Text(voice.name, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     color = if (selected) colors.primary else colors.onSurface, style = MaterialTheme.typography.bodyLarge)
@@ -143,7 +146,7 @@ private fun VoiceItem(voice: ReadingVoice, selected: Boolean, preview: VoicePrev
                     color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
         }
-        IconButton(onClick = { preview.toggle(voice.id) }, enabled = preview.enabled) {
+        ThetaIconButton(onClick = { preview.toggle(voice.id) }, enabled = preview.enabled) {
             Icon(painterResource(if (playing) R.drawable.ic_chat_stop else R.drawable.ic_chat_speaker),
                 if (playing) strings.get(R.string.voice_stop_read) else strings.get(R.string.speech_preview_name, voice.name),
                 modifier = Modifier.size(20.dp), tint = if (playing) colors.primary else LocalContentColor.current)

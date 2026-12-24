@@ -5,7 +5,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -22,10 +21,13 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.run.SessionPreview
 import io.github.bytejuno.thetacore.agent.ledger.SessionGroup
+import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaCheckbox
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.thetaCorner
+import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import io.github.bytejuno.thetacore.uiStrings
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 
@@ -67,7 +69,7 @@ internal fun ChatSessionRow(entry: SessionPreview, title: String, selected: Bool
                 modifier = Modifier
                     .fillMaxWidth()
                     .hyperPressScale(enabled, source)
-                    .squircleSurface(color = if (selected) selectedBg else Color.Transparent, cornerRadius = 14.dp)
+                    .squircleSurface(color = if (selected) selectedBg else Color.Transparent, cornerRadius = thetaCorner(Corner.TILE))
                     .then(interaction)
                     .heightIn(min = 54.dp)
                     .padding(start = 14.dp),
@@ -98,7 +100,7 @@ internal fun ChatSessionRow(entry: SessionPreview, title: String, selected: Bool
         return
     }
     Row(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+        modifier = Modifier.fillMaxWidth().clip(thetaShape(Corner.TILE))
             .background(if (selected) colors.secondaryContainer else Color.Transparent)
             .then(interaction)
             .heightIn(min = 52.dp).padding(start = 16.dp),

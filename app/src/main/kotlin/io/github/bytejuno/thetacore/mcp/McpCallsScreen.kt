@@ -7,7 +7,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -68,7 +67,7 @@ internal fun McpCallsScreen(calls: McpCalls, names: Map<String, String>, incomin
         dismissLabel = strings.get(R.string.cancel), destructive = true,
         onConfirm = { calls.clear(); query = ""; clearing = false }) { Text(strings.get(R.string.mcp_calls_detail)) }
     ToolsPage(strings.get(R.string.mcp_calls_title), close, actions = {
-        if (rows.isNotEmpty()) TextButton(onClick = { clearing = true }) { Text(strings.get(R.string.mcp_calls_clear)) }
+        if (rows.isNotEmpty()) ThetaTextButton(onClick = { clearing = true }) { Text(strings.get(R.string.mcp_calls_clear)) }
     }) {
         LazyColumn(Modifier.weight(1f).imePadding(), contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -76,10 +75,7 @@ internal fun McpCallsScreen(calls: McpCalls, names: Map<String, String>, incomin
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SettingsHintText(strings.get(R.string.mcp_calls_hint, McpCalls.LIMIT))
                     if (rows.isNotEmpty() || query.isNotEmpty()) {
-                        ThetaTextField(query, { query = it.take(128) }, Modifier.fillMaxWidth(), singleLine = true,
-                            leadingIcon = { Icon(painterResource(R.drawable.ic_chat_search), null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                            placeholder = { Text(strings.get(R.string.mcp_calls_query)) })
+                        ThetaSearchField(query, { query = it.take(128) }, strings.get(R.string.mcp_calls_query))
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         CallFilter.entries.forEach { option ->

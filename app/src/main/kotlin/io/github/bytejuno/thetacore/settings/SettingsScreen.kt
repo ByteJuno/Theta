@@ -2,16 +2,9 @@ package io.github.bytejuno.thetacore.settings
 
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.unit.dp
-import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
+import io.github.bytejuno.thetacore.ui.theme.ThetaSearchField
 import io.github.bytejuno.thetacore.ui.theme.ThemeMode
 import io.github.bytejuno.thetacore.ui.theme.UiStyle
 import io.github.bytejuno.thetacore.ui.theme.LocalThemePreferenceState
@@ -148,17 +141,8 @@ internal fun SettingsHome(navigate: (SettingsDestination) -> Unit, back: () -> U
     val results = if (section == DeviceSection.ALL || section == DeviceSection.OPTIONAL) summaries
         else summaries + (SettingsDestination.DEVICE_PERMISSIONS to strings.get(section.label))
     SettingsPage(strings.get(R.string.chat_settings), back) {
-        ThetaTextField(
-            value = query, onValueChange = { query = it.take(100) },
-            modifier = Modifier.fillMaxWidth(), singleLine = true,
-            placeholder = { Text(strings.get(R.string.hub_search)) },
-            leadingIcon = { Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(20.dp)) },
-            trailingIcon = if (query.isNotEmpty()) { {
-                IconButton(onClick = { query = String(); focus.clearFocus() }) {
-                    Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.chat_search_clear), Modifier.size(18.dp))
-                }
-            } } else null,
-        )
+        ThetaSearchField(query, { query = it.take(100) }, strings.get(R.string.hub_search),
+            onClear = { query = String(); focus.clearFocus() })
         if (sections.isEmpty() && matchingPluginPages.isEmpty()) SettingsHintText(strings.get(R.string.hub_empty))
         sections.forEach { section ->
             key(section.title) {

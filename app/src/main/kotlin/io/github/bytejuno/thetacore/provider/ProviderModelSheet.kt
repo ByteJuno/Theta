@@ -11,15 +11,12 @@ import io.github.bytejuno.thetacore.settings.SettingsLink
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
@@ -27,13 +24,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.ui.theme.ThetaSearchField
 import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
 import io.github.bytejuno.thetacore.ui.theme.ThetaChoiceIndicator
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
-import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
@@ -81,21 +78,7 @@ internal fun ProviderModelSheet(
                 if (header != null) item(key = -1) { header() }
                 if (header == null) item { Text(strings.get(purpose.title), style = MaterialTheme.typography.titleLarge) }
                 if (searchable || query.isNotEmpty()) item(key = -2) {
-                    ThetaTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        shape = CircleShape,
-                        leadingIcon = { Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp)) },
-                        placeholder = { Text(strings.get(R.string.providers_search)) },
-                        trailingIcon = if (query.isNotEmpty()) {
-                            { IconButton(onClick = { query = String() }) {
-                                Icon(painterResource(R.drawable.ic_chat_remove_image),
-                                    strings.get(R.string.chat_search_clear), Modifier.size(18.dp))
-                            } }
-                        } else null,
-                    )
+                    ThetaSearchField(query, { query = it }, strings.get(R.string.providers_search))
                 }
                 if (enabledProviders.size > 1) item { ProviderFilterRow(enabledProviders, effectiveFilter, enabled) { providerFilter = it } }
                 if (busy) item { ThetaLinearProgress(Modifier.fillMaxWidth()) }
@@ -207,7 +190,7 @@ private fun ModelChoiceRow(label: String, provider: String?, selected: Boolean, 
         return
     }
     Surface(
-        shape = RoundedCornerShape((14 * tokens.cornerScale).dp),
+        shape = tokens.cardShape,
         color = if (selected) colors.primaryContainer else unselectedBg,
         modifier = Modifier.fillMaxWidth(),
     ) {

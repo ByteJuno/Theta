@@ -7,7 +7,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -116,7 +115,7 @@ internal fun PaletteSettings(state: ThemePreferenceState, enabled: Boolean) {
                     ThetaFilterChip(night == option, { night = option; dark = true }, strings.get(option.label))
                 }
             }
-            TextButton(onClick = {
+            ThetaTextButton(onClick = {
                 night = NightSurface.DEFAULT
                 style = PaletteStyle.ORIGINAL
                 if (!preference.dynamic) accent = Accent.COBALT
@@ -144,7 +143,7 @@ private fun PaletteStyleOptions(preference: ThemePreference, dark: Boolean, sele
                         val sample = remember(preference.dynamic, preference.uiStyle, palette, dark, base.primary) {
                             builtInTheme(preference.copy(palette = palette), dark, base).colors
                         }
-                        val shape = RoundedCornerShape(15.dp)
+                        val shape = thetaShape(Corner.TILE)
                         val border = if (selected) Modifier.border(2.dp, colors.primary, shape) else Modifier
                         Column(Modifier.weight(1f).clip(shape).background(colors.surfaceContainerHigh).then(border)
                             .selectable(selected, role = Role.RadioButton) { select(option) }.padding(10.dp),

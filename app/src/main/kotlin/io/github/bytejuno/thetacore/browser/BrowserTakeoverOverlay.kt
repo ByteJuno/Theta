@@ -180,23 +180,23 @@ internal fun BrowserReader(controller: SharedBrowserController, state: BrowserCo
                     Box {
                         BrowserIcon(R.drawable.ic_session_more, R.string.browser_read_menu, enabled = !busy) { menu = true }
                         ThetaDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            DropdownMenuItem(text = { Text(strings.get(R.string.browser_read_find)) }, enabled = !blank,
+                            ThetaMenuItem(text = { Text(strings.get(R.string.browser_read_find)) }, enabled = !blank,
                                 onClick = { menu = false; find = true })
-                            DropdownMenuItem(text = { Text(strings.get(R.string.browser_read_copy)) }, enabled = address != null,
+                            ThetaMenuItem(text = { Text(strings.get(R.string.browser_read_copy)) }, enabled = address != null,
                                 onClick = {
                                     menu = false
                                     if (address != null) launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(String(), address))) }
                                 })
-                            DropdownMenuItem(text = { Text(strings.get(R.string.browser_read_external)) }, enabled = address != null,
+                            ThetaMenuItem(text = { Text(strings.get(R.string.browser_read_external)) }, enabled = address != null,
                                 onClick = {
                                     menu = false
                                     if (address != null) openMarkdownLink(context, address, strings.get(R.string.markdown_link_failed))
                                 })
-                            DropdownMenuItem(text = { Text(strings.get(R.string.browser_read_close)) }, enabled = !blank && !busy,
+                            ThetaMenuItem(text = { Text(strings.get(R.string.browser_read_close)) }, enabled = !blank && !busy,
                                 onClick = { menu = false; launch { controller.closeFromToolbar() } })
-                            DropdownMenuItem(text = { Text(strings.get(R.string.browser_read_clear)) },
+                            ThetaMenuItem(text = { Text(strings.get(R.string.browser_read_clear)) },
                                 onClick = { menu = false; confirmClear = true })
-                            DropdownMenuItem(text = { Text(strings.get(R.string.browser_read_done)) },
+                            ThetaMenuItem(text = { Text(strings.get(R.string.browser_read_done)) },
                                 onClick = { menu = false; dismiss() })
                         }
                     }
@@ -208,13 +208,13 @@ internal fun BrowserReader(controller: SharedBrowserController, state: BrowserCo
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(state.title, Modifier.weight(1f), color = colors.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    TextButton(onClick = ::dismiss) { Text(strings.get(R.string.browser_read_return_sources)) }
+                    ThetaTextButton(onClick = ::dismiss) { Text(strings.get(R.string.browser_read_return_sources)) }
                 }
             } else if (state.takeoverReason != null && !editing && !find) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(state.takeoverReason, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                    TextButton(onClick = ::dismiss) { Text(strings.get(R.string.host_cap_browser_takeover_done)) }
+                    ThetaTextButton(onClick = ::dismiss) { Text(strings.get(R.string.host_cap_browser_takeover_done)) }
                 }
             }
             if (state.loading || state.clearingData) ThetaLinearProgress(Modifier.fillMaxWidth())
@@ -240,7 +240,7 @@ internal fun BrowserReader(controller: SharedBrowserController, state: BrowserCo
 
 @Composable
 private fun BrowserIcon(icon: Int, label: Int, enabled: Boolean = true, rotation: Float = 0f, action: () -> Unit) {
-    IconButton(onClick = action, enabled = enabled, modifier = Modifier.size(48.dp)) {
+    ThetaIconButton(onClick = action, enabled = enabled, modifier = Modifier.size(48.dp)) {
         Icon(painterResource(icon), uiStrings().get(label), Modifier.rotate(rotation).size(22.dp))
     }
 }

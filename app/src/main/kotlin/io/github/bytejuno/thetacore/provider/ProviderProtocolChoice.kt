@@ -4,7 +4,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -20,11 +19,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.plugin.ProviderTemplateProtocol
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaChoiceIndicator
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.disabledContentColor
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.thetaCorner
+import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import io.github.bytejuno.thetacore.uiStrings
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 
@@ -96,7 +98,7 @@ internal fun ProviderProtocolChoice(protocol: String, enabled: Boolean, select: 
                             Box(
                                 Modifier.weight(1f).fillMaxHeight().heightIn(min = 72.dp)
                                     .hyperPressScale(enabled, source)
-                                    .squircleSurface(color = bg, cornerRadius = 16.dp)
+                                    .squircleSurface(color = bg, cornerRadius = thetaCorner(Corner.TILE))
                                     .selectable(
                                         selected = selected, enabled = enabled, role = Role.RadioButton,
                                         interactionSource = source, indication = null, onClick = { select(wire) },
@@ -111,7 +113,7 @@ internal fun ProviderProtocolChoice(protocol: String, enabled: Boolean, select: 
                         }
                         Surface(
                             modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 72.dp),
-                            shape = RoundedCornerShape(20.dp), color = bg,
+                            shape = thetaShape(Corner.CARD), color = bg,
                         ) {
                             Box(Modifier.fillMaxSize().selectable(
                                 selected = selected, enabled = enabled, role = Role.RadioButton, onClick = { select(wire) },

@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.settings.*
 import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
+import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.uiStrings
 
@@ -39,7 +40,7 @@ internal fun TaskHistory(task: ScheduledTask, open: (String) -> Unit, back: () -
         list.requestScrollToItem(0)
     }
     ToolsPage(strings.get(R.string.task_center_history), { if (searching) reset() else back() }, actions = {
-        IconButton(onClick = {
+        ThetaIconButton(onClick = {
             if (searching) reset() else {
                 searching = true
                 list.requestScrollToItem(0)
@@ -54,7 +55,7 @@ internal fun TaskHistory(task: ScheduledTask, open: (String) -> Unit, back: () -
                 Modifier.fillMaxWidth().padding(horizontal = 14.dp).focusRequester(requester), singleLine = true,
                 placeholder = { Text(strings.get(R.string.task_history_hint)) },
                 trailingIcon = if (query.isEmpty()) null else ({
-                    IconButton(onClick = { query = String(); list.requestScrollToItem(0) }) {
+                    ThetaIconButton(onClick = { query = String(); list.requestScrollToItem(0) }) {
                         Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.chat_search_clear), tint = colors.onSurfaceVariant)
                     }
                 }))
