@@ -450,6 +450,8 @@ class OpenAiChatTest {
     @Test fun `heartbeat after DONE keeps the completed response`() = runTest {
         finished(collect(okStream + ": ping\n\n"))
         finished(collect(okStream + "event: ping\n\n"))
+        finished(collect(okStream + "event: keepalive\ndata: {\"type\":\"keepalive\"}\n\n"))
+        finished(collect("event: keepalive\ndata: {\"type\":\"keepalive\"}\n\n" + okStream))
     }
     @Test fun `content after DONE still fails`() = runTest {
         assertFailure(collect(okStream + "data: " + chunk(text("late")) + "\n\n"))

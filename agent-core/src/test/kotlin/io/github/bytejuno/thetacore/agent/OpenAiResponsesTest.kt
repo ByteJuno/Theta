@@ -124,6 +124,45 @@ class OpenAiResponsesTest {
         assertEquals(FinishReason.STOP, (result.last() as ModelEvent.Finished).reason)
     }
 
+    @Test fun `keepalive SSE frames prove liveness before and are ignored after terminal`() = runTest {
+        val final = text("ok")
+        val inProgress = event("response.in_progress") { put("response", response("in_progress")) }
+        val keepalive = event("keepalive") { put("sequence_number", 2) }
+        val responseKeepalive = event("response.keepalive") { put("sequence_number", 3) }
+        // Named keepalive, response.keepalive, header-only keepalive, and data-only keepalive before and after terminal.
+        val frames = listOf(
+            wire(listOf(created(), inProgress)),
+            wire(listOf(keepalive)),
+            wire(listOf(responseKeepalive)),
+            "event: keepalive\n\n",
+            "data: $keepalive\n\n",
+            wire(listOf(added(0, text("")), delta(0, "msg_1", "output_text", "ok"), ended(0, final), terminal(listOf(final)))),
+            wire(listOf(keepalive)),
+            "data: $keepalive\n\n",
+        )
+        val slowTransport = ModelTransport { _, _, _ -> flow {
+            emit(TransportEvent.Headers(200, "text/event-stream", null))
+            frames.forEachIndexed { index, chunk ->
+                delay(if (index < 6) 60 else 20)
+                emit(TransportEvent.Bytes(chunk.toByteArray()))
+            }
+        } }
+        val result = OpenAiResponsesProvider(config, slowTransport).chat(req(), auth)
+            .validated("test", "req", EventTimeouts(firstMs = 100, idleMs = 100)).toList()
+        assertEquals(FinishReason.STOP, assertIs<ModelEvent.Finished>(result.last()).reason)
+        assertTrue(result.count { it is ModelEvent.KeepAlive } >= 4)
+        assertEquals("ok", assertIs<ContentPart.Text>(reduced(result).assistantMessage().parts.single()).text)
+
+        // Unknown events and non-keepalive post-terminal frames still fail closed.
+        val unknown = collect(listOf(created(), event("response.unknown") { put("sequence_number", 1) }, terminal(emptyList())))
+        assertEquals(ModelErrorCode.PROTOCOL, assertIs<ModelEvent.Failed>(unknown.last()).error.code)
+        val trailingEventMismatch = OpenAiResponsesProvider(
+            config,
+            transport(wire(listOf(created(), added(0, final), ended(0, final), terminal(listOf(final)))) + "event: other\ndata: $keepalive\n\n"),
+        ).chat(req(), auth).validated("test", "req").toList()
+        assertEquals(ModelErrorCode.PROTOCOL, assertIs<ModelEvent.Failed>(trailingEventMismatch.last()).error.code)
+    }
+
     @Test fun `raw reasoning deltas and done text deliver answer and preserve entire replay`() = runTest {
         val reason = rawReasoning(listOf("思考 🌍 complete")); val answer = text("answer")
         val result = collect(listOf(created(), added(0, rawReasoning(emptyList())),

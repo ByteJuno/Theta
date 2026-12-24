@@ -21,7 +21,7 @@ internal class OpenAiChatStream(private val config: OpenAiChatConfig, private va
     private var done = false
 
     override suspend fun frame(event: String?, data: String?, heartbeat: Boolean, emit: suspend (ModelEvent) -> Unit) {
-        val keepAlive = heartbeat || event == "ping" || event == "heartbeat"
+        val keepAlive = heartbeat || event in setOf("ping", "heartbeat", "keepalive")
         // A heartbeat after the terminal is connection noise, anything else may be a second answer.
         if (done) { protocol(keepAlive, "SSE frame after terminal"); return }
         if (keepAlive) { emit(Events.keepAlive()); return }
