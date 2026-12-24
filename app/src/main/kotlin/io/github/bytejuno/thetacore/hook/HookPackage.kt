@@ -207,7 +207,18 @@ internal fun InputStream.bounded(limit: Int): ByteArray {
 internal fun digest(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256")
     .digest(bytes).joinToString("") { "%02x".format(it) }
 
-internal data class HookDescriptor(val id: String, val version: Long, val target: String, val entry: String) {
+internal data class HookDescriptor(
+    val id: String,
+    val version: Long,
+    val target: String,
+    val entry: String,
+    val targets: List<String> = listOf(target),
+) {
+    val displayTargets: String get() = targets.joinToString(", ")
+    val canonicalScopes: List<String>
+        get() = targets.map { HookTargetPolicy.canonicalScopeFor(it) }.distinct()
+    val displayScopes: String get() = canonicalScopes.joinToString(", ")
+
     companion object {
         fun read(bytes: ByteArray): HookDescriptor {
             var manifest: ByteArray? = null
@@ -227,13 +238,32 @@ internal data class HookDescriptor(val id: String, val version: Long, val target
             }
             val json = JSONObject(checkNotNull(manifest) { "Missing assets/theta-hook.json" }.decodeToString())
             require(json.getInt("schema") == 1)
-            val value = HookDescriptor(json.getString("id"), json.getLong("version"),
-                json.getString("target"), json.getString("entry"))
-            require(validHookId(value.id))
-            require(value.entry.matches(Regex("[A-Za-z][A-Za-z0-9_.$]{0,199}")))
-            require(value.version > 0)
-            HookTargetPolicy.checkTarget(value.target)
-            return value
+            val id = json.getString("id")
+            val version = json.getLong("version")
+            val primaryTarget = json.getString("target")
+            val entry = json.getString("entry")
+            require(validHookId(id))
+            require(entry.matches(Regex("[A-Za-z][A-Za-z0-9_.$]{0,199}")))
+            require(version > 0)
+            HookTargetPolicy.checkTarget(primaryTarget)
+            val targets = if (json.has("targets")) {
+                val arr = json.getJSONArray("targets")
+                require(arr.length() in 1..8) { "Hook targets array must have 1..8 entries" }
+                val parsed = mutableListOf<String>()
+                val seen = mutableSetOf<String>()
+                for (i in 0 until arr.length()) {
+                    val raw = arr.get(i)
+                    require(raw is String) { "Hook targets entry must be a string" }
+                    HookTargetPolicy.checkTarget(raw)
+                    require(seen.add(raw)) { "Duplicate hook target: $raw" }
+                    parsed += raw
+                }
+                require(primaryTarget in parsed) { "Hook targets must include primary target" }
+                parsed
+            } else {
+                listOf(primaryTarget)
+            }
+            return HookDescriptor(id, version, primaryTarget, entry, targets)
         }
     }
 }

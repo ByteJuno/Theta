@@ -73,11 +73,11 @@ internal fun CodePluginInstallDialog(
                 }
             }
             plugin.embeddedHook?.let { hook ->
-                val scopeName = io.github.bytejuno.thetacore.hook.HookTargetPolicy.canonicalScopeFor(hook.target)
+                val scopeName = hook.displayScopes
                 SettingsSectionTitle(strings.get(R.string.plugin_embedded_hook_section))
                 SettingsCard {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(strings.get(R.string.plugin_embedded_hook_metadata, hook.id, hook.version, hook.target, scopeName))
+                        Text(strings.get(R.string.plugin_embedded_hook_metadata, hook.id, hook.version, hook.displayTargets, scopeName))
                         Text(strings.get(R.string.hook_system_scope_hint),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)

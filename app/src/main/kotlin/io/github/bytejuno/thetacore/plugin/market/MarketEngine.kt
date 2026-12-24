@@ -165,7 +165,9 @@ internal fun stageMarketPackage(
             val actualSha = marketDigest(bytes)
             dataRequire(actualSha == confirmation.version.sha256, "Market digest mismatch", PluginFailureReason.PACKAGE_DIGEST_MISMATCH)
             val descriptor = try {
-                HookDescriptor.read(bytes).also { hookTargetCheck(it.target) }
+                HookDescriptor.read(bytes).also { descriptor ->
+                    descriptor.targets.forEach(hookTargetCheck)
+                }
             } catch (error: IllegalArgumentException) {
                 throw PluginPackageException(error.message ?: "Invalid Hook descriptor", cause = error)
             } catch (error: IllegalStateException) {

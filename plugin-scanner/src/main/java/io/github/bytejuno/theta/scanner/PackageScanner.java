@@ -83,29 +83,42 @@ public final class PackageScanner {
         boolean dex = payload.containsKey("assets/theta-plugin.json");
         boolean hook = payload.containsKey("assets/theta-hook.json");
         require(rootManifest ? !dex && !hook : dex || hook, "AMBIGUOUS_OR_MISSING_MANIFEST");
-        String manifestPath = rootManifest ? "theta-plugin.json" : hook ? "assets/theta-hook.json" : "assets/theta-plugin.json";
-        require(payload.get(manifestPath).length <= 64 * 1024, "MANIFEST_SIZE_LIMIT");
-        JsonNode manifest = json(payload.get(manifestPath));
+        boolean hybrid = dex && hook;
+        JsonNode manifest;
+        JsonNode hookManifest = null;
         if (rootManifest) {
+            require(payload.get("theta-plugin.json").length <= 64 * 1024, "MANIFEST_SIZE_LIMIT");
+            manifest = json(payload.get("theta-plugin.json"));
             String declaredType = string(manifest, "type");
             require(declaredType.equals("data") || declaredType.equals("script"), "MANIFEST_TYPE_MISMATCH");
             f.type = declaredType;
+            validateManifest(manifest, f, false);
+        } else if (hybrid) {
+            require(payload.get("assets/theta-plugin.json").length <= 64 * 1024, "MANIFEST_SIZE_LIMIT");
+            require(payload.get("assets/theta-hook.json").length <= 64 * 1024, "MANIFEST_SIZE_LIMIT");
+            manifest = json(payload.get("assets/theta-plugin.json"));
+            hookManifest = json(payload.get("assets/theta-hook.json"));
+            f.type = "dex";
+            validateManifest(manifest, f, false);
+            var hookFinding = new Findings();
+            hookFinding.type = "hook";
+            validateManifest(hookManifest, hookFinding, true);
+            require(hookFinding.id.equals(f.id)
+                    && integer(manifest, "versionCode") == integer(hookManifest, "version"), "HOOK_MANIFEST_MISMATCH");
+            // Same entry class (e.g. hook-fixture) stays "hook"; distinct ThetaPlugin + HookPlugin entries are hybrid "dex".
+            if (string(manifest, "entry").equals(string(hookManifest, "entry"))) {
+                f.type = "hook";
+            }
         } else {
+            String manifestPath = hook ? "assets/theta-hook.json" : "assets/theta-plugin.json";
+            require(payload.get(manifestPath).length <= 64 * 1024, "MANIFEST_SIZE_LIMIT");
+            manifest = json(payload.get(manifestPath));
             f.type = hook ? "hook" : "dex";
+            validateManifest(manifest, f, hook);
         }
         boolean data = "data".equals(f.type);
         boolean script = "script".equals(f.type);
         boolean codeApk = !data && !script;
-        validateManifest(manifest, f, hook);
-        if (hook && dex) {
-            require(payload.get("assets/theta-plugin.json").length <= 64 * 1024, "MANIFEST_SIZE_LIMIT");
-            var companion = json(payload.get("assets/theta-plugin.json"));
-            var companionFinding = new Findings(); companionFinding.type = "dex";
-            validateManifest(companion, companionFinding, false);
-            require(companionFinding.id.equals(f.id)
-                    && integer(companion, "versionCode") == integer(manifest, "version")
-                    && string(companion, "entry").equals(string(manifest, "entry")), "HOOK_MANIFEST_MISMATCH");
-        }
         if (data || script) {
             require(bytes.length <= 16 * MIB && payload.size() <= 512, data ? "DATA_ARCHIVE_LIMIT" : "SCRIPT_ARCHIVE_LIMIT");
             require(payload.values().stream().mapToLong(v -> v.length).sum() <= 32 * MIB, data ? "DATA_EXPANDED_LIMIT" : "SCRIPT_EXPANDED_LIMIT");
@@ -147,7 +160,12 @@ public final class PackageScanner {
                 f.urls(name, utf8(content));
             }
         }
-        if (codeApk) require(f.classes.contains("L" + string(manifest, "entry").replace('.', '/') + ";"), "ENTRY_CLASS_MISSING");
+        if (codeApk) {
+            require(f.classes.contains("L" + string(manifest, "entry").replace('.', '/') + ";"), "ENTRY_CLASS_MISSING");
+            if (hookManifest != null) {
+                require(f.classes.contains("L" + string(hookManifest, "entry").replace('.', '/') + ";"), "ENTRY_CLASS_MISSING");
+            }
+        }
     }
 
     private static boolean hasJarSignatureEntries(Map<String, byte[]> payload) {
@@ -255,12 +273,21 @@ public final class PackageScanner {
         }
     }
 
+    private static void validateHookTarget(String target) throws Rejected {
+        require(target.length() <= 200
+                && !target.contains("..")
+                && !target.endsWith(".")
+                && !target.endsWith(":")
+                && !target.contains("::")
+                && target.matches("[A-Za-z][A-Za-z0-9_.:-]*"), "INVALID_HOOK_TARGET");
+    }
+
     private static void validateManifest(JsonNode m, Findings f, boolean hook) throws Rejected {
         require(integer(m, "schema") == 1, "UNSUPPORTED_SCHEMA");
         f.id = string(m, "id");
         require(f.id.length() <= 200 && f.id.matches("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+"), "INVALID_PLUGIN_ID");
         if (hook) {
-            fields(m, Set.of("schema", "id", "version", "target", "entry", "apiLevel"));
+            fields(m, Set.of("schema", "id", "version", "target", "targets", "entry", "apiLevel"));
             require(integer(m, "version") >= 1, "INVALID_VERSION");
             // Current theta-hook schema 1 predates apiLevel and implies SDK API 1; API 1..2 supported.
             if (m.has("apiLevel")) {
@@ -268,12 +295,19 @@ public final class PackageScanner {
                 require(api >= MIN_API_LEVEL && api <= MAX_API_LEVEL, "UNSUPPORTED_API");
             }
             String target = string(m, "target");
-            require(target.length() <= 200
-                    && !target.contains("..")
-                    && !target.endsWith(".")
-                    && !target.endsWith(":")
-                    && !target.contains("::")
-                    && target.matches("[A-Za-z][A-Za-z0-9_.:-]*"), "INVALID_HOOK_TARGET");
+            validateHookTarget(target);
+            if (m.has("targets")) {
+                JsonNode targetsNode = m.get("targets");
+                require(targetsNode.isArray() && targetsNode.size() >= 1 && targetsNode.size() <= 8, "INVALID_HOOK_TARGET");
+                var seen = new TreeSet<String>();
+                for (var item : targetsNode) {
+                    require(item.isTextual() && !item.textValue().isBlank(), "INVALID_HOOK_TARGET");
+                    String t = item.textValue();
+                    validateHookTarget(t);
+                    require(seen.add(t), "INVALID_HOOK_TARGET");
+                }
+                require(seen.contains(target), "INVALID_HOOK_TARGET");
+            }
             require(string(m, "entry").matches("[A-Za-z_$][A-Za-z0-9_$.]+"), "INVALID_ENTRY");
             return;
         }

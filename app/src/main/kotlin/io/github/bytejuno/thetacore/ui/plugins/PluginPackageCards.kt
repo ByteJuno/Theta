@@ -95,7 +95,7 @@ internal fun CodePackages(
     val strings = uiStrings()
     SettingsSectionTitle(strings.get(R.string.code_packages))
     val actionColors = ButtonDefaults.textButtonColors(disabledContentColor = MaterialTheme.colorScheme.disabledContentColor)
-    val statusesById = remember(hookStatuses) { hookStatuses.associateBy { it.id } }
+    val statusesById = remember(hookStatuses) { hookStatuses.groupBy { it.id } }
     if (plugins.isEmpty()) {
         SettingsEmptyStateCard(R.drawable.ic_drawer_plugins, strings.get(R.string.no_plugins),
             strings.get(R.string.plugin_empty_code_hint))
@@ -111,14 +111,24 @@ internal fun CodePackages(
             )
             PluginBadge(strings.get(plugin.status))
             plugin.embeddedHook?.let { hook ->
-                val hookStatus = statusesById[hook.id]
+                val slotStatuses = statusesById[hook.id].orEmpty()
+                val unhealthyStates = setOf(
+                    io.github.bytejuno.thetacore.sdk.HookRuntimeState.QUARANTINED,
+                    io.github.bytejuno.thetacore.sdk.HookRuntimeState.CIRCUIT_OPEN,
+                    io.github.bytejuno.thetacore.sdk.HookRuntimeState.ERROR,
+                )
+                val hookStatus = slotStatuses.firstOrNull { it.state in unhealthyStates }
+                    ?: slotStatuses.firstOrNull { it.state == io.github.bytejuno.thetacore.sdk.HookRuntimeState.SCOPE_MISSING }
+                    ?: slotStatuses.firstOrNull { it.state == io.github.bytejuno.thetacore.sdk.HookRuntimeState.PENDING_RESTART }
+                    ?: slotStatuses.firstOrNull { it.state == io.github.bytejuno.thetacore.sdk.HookRuntimeState.ACTIVE }
+                    ?: slotStatuses.firstOrNull()
                 val hookLabel = io.github.bytejuno.thetacore.hook.hookStatusBadgeLabel(
                     strings = strings,
                     status = hookStatus,
                     enabled = hookStatus?.enabled ?: false,
                     publishedVersion = hookStatus?.publishedVersionCode ?: hook.version,
                 )
-                val scopeName = io.github.bytejuno.thetacore.hook.HookTargetPolicy.canonicalScopeFor(hook.target)
+                val scopeName = hook.displayScopes
                 SettingsCardDivider(insetStart = 0.dp)
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(
@@ -134,10 +144,34 @@ internal fun CodePackages(
                         PluginBadge(hookLabel)
                     }
                     Text(
-                        strings.get(R.string.plugin_embedded_hook_metadata, hook.id, hook.version, hook.target, scopeName),
+                        strings.get(R.string.plugin_embedded_hook_metadata, hook.id, hook.version, hook.displayTargets, scopeName),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (slotStatuses.size > 1) {
+                        slotStatuses.forEach { slot ->
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    slot.target,
+                                    Modifier.weight(1f),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                PluginBadge(
+                                    io.github.bytejuno.thetacore.hook.hookStatusBadgeLabel(
+                                        strings = strings,
+                                        status = slot,
+                                        enabled = slot.enabled,
+                                        publishedVersion = slot.publishedVersionCode,
+                                    ),
+                                )
+                            }
+                        }
+                    }
                     hookStatus?.lastError?.takeIf { it.isNotBlank() }?.let { err ->
                         Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     }
@@ -148,20 +182,15 @@ internal fun CodePackages(
                         ) {
                             Text(
                                 strings.get(
-                                    if (hookStatus == null) R.string.plugin_embedded_hook_publish_action
+                                    if (slotStatuses.isEmpty()) R.string.plugin_embedded_hook_publish_action
                                     else R.string.plugin_embedded_hook_update_action,
                                 ),
                             )
                         }
-                        if (hookStatus?.state in setOf(
-                                io.github.bytejuno.thetacore.sdk.HookRuntimeState.QUARANTINED,
-                                io.github.bytejuno.thetacore.sdk.HookRuntimeState.CIRCUIT_OPEN,
-                                io.github.bytejuno.thetacore.sdk.HookRuntimeState.ERROR,
-                            )
-                        ) {
+                        if (hookStatus != null && hookStatus.state in unhealthyStates) {
                             ThetaSecondaryButton(
                                 enabled = !plugin.busy && !plugin.pendingDelete,
-                                onClick = { onResetHookQuarantine(hook.target) },
+                                onClick = { onResetHookQuarantine(hookStatus.target) },
                             ) {
                                 Text(strings.get(R.string.hook_reset_quarantine))
                             }

@@ -434,6 +434,69 @@ class HookRuntimeAndPolicyTest {
         assertTrue(selected.any { it.first == "system_server" && it.second.id == "local.theta.other" })
     }
 
+    @Test fun multiTargetDescriptorReadsAndRejectsInvalidTargets() {
+        fun archive(json: String): ByteArray = ByteArrayOutputStream().also { out ->
+            ZipOutputStream(out).use { zip ->
+                zip.putNextEntry(ZipEntry("assets/theta-hook.json"))
+                zip.write(json.toByteArray())
+                zip.closeEntry()
+            }
+        }.toByteArray()
+
+        val single = HookDescriptor.read(hookArchive("test.single", 1L, "com.example.app"))
+        assertEquals(listOf("com.example.app"), single.targets)
+        assertEquals("com.example.app", single.displayTargets)
+        assertEquals(listOf("com.example.app"), single.canonicalScopes)
+
+        val multi = HookDescriptor.read(
+            archive(
+                """{"schema":1,"id":"test.multi","version":3,"target":"system","targets":["system","com.heytap.speechassist"],"entry":"sample.Entry"}""",
+            ),
+        )
+        assertEquals("system", multi.target)
+        assertEquals(listOf("system", "com.heytap.speechassist"), multi.targets)
+        assertEquals("system, com.heytap.speechassist", multi.displayTargets)
+        assertEquals(listOf("system", "com.heytap.speechassist"), multi.canonicalScopes)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            HookDescriptor.read(
+                archive(
+                    """{"schema":1,"id":"test.dup","version":1,"target":"system","targets":["system","system"],"entry":"sample.Entry"}""",
+                ),
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            HookDescriptor.read(
+                archive(
+                    """{"schema":1,"id":"test.missing","version":1,"target":"system","targets":["com.heytap.speechassist"],"entry":"sample.Entry"}""",
+                ),
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            HookDescriptor.read(
+                archive(
+                    """{"schema":1,"id":"test.empty","version":1,"target":"system","targets":[],"entry":"sample.Entry"}""",
+                ),
+            )
+        }
+
+        val prefs = app.getSharedPreferences("hook-multi-slot-same-id-test", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        val sharedFile = newHookPayloadName()
+        val sha = "c".repeat(64)
+        assertTrue(HookSlotPreferences.writePublication(prefs, multi, sharedFile, sha, 512, "sig", slotTarget = "system"))
+        assertTrue(HookSlotPreferences.writePublication(prefs, multi, sharedFile, sha, 512, "sig", slotTarget = "com.heytap.speechassist"))
+        val published = readPublishedHooksFromPrefs(prefs)
+        assertEquals(2, published.size)
+        assertEquals(setOf("system", "com.heytap.speechassist"), published.map { it.target }.toSet())
+        assertEquals(setOf(sharedFile), readSelectedRemoteFiles(prefs))
+
+        // Disable both slots by ID via HookHost local fallback.
+        HookHost.recordLocalPublishedHookForTest(app, multi, sharedFile, sha, "sig")
+        HookHost.disableById(app, multi.id)
+        assertFalse(HookHost.statusForId(multi.id)?.enabled ?: true)
+    }
+
     @Test fun hookStatusToolReturnsStructuredReadOnlyPayload() = kotlinx.coroutines.runBlocking {
         val tool = HookStatusTool(app)
         assertEquals("hook_status", tool.id)

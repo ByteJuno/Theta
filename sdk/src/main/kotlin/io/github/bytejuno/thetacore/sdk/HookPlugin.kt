@@ -59,6 +59,10 @@ interface HookEnvironment {
         autoSend: Boolean = false,
     ): Boolean = false
 
+    /** Target slot identifier (e.g. "system" or a package name) for which this hook is being installed. */
+    val target: String
+        get() = ""
+
     /**
      * Record a lightweight diagnostic line inside the target process ring buffer for UI / AI inspection.
      * Hosts must never block or throw from this method.

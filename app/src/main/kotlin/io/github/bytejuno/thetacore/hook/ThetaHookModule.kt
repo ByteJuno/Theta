@@ -153,7 +153,7 @@ class ThetaHookModule : XposedModule() {
         require(
             descriptor.id == selected.getString("id") &&
                 descriptor.version == selected.getLong("version") &&
-                descriptor.target == target,
+                target in descriptor.targets,
         )
         val version = if (context != null) {
             runCatching { context.packageManager.getPackageInfo(target, 0).longVersionCode }.getOrDefault(0L)
@@ -161,7 +161,7 @@ class ThetaHookModule : XposedModule() {
         val journalKeyInput = if (target == HOOK_TARGET) {
             "${descriptor.id}:${descriptor.version}:$version"
         } else {
-            "${descriptor.id}:${descriptor.version}:${descriptor.target}:$version"
+            "${descriptor.id}:${descriptor.version}:$target:$version"
         }
         val journalKey = digest(journalKeyInput.toByteArray())
         val journalDir = resolveJournalDir(context)
@@ -261,6 +261,8 @@ class ThetaHookModule : XposedModule() {
             val loader = InMemoryDexClassLoader(dex.toTypedArray(), HookPlugin::class.java.classLoader)
             val plugin = loader.loadClass(descriptor.entry).getDeclaredConstructor().newInstance() as HookPlugin
             plugin.install(object : HookEnvironment {
+                override val target: String = target
+
                 override fun afterString(className: String, methodName: String, callback: HookStringCallback) {
                     check(installing.get() && handles.size < MAX_HOOK_HANDLES)
                     val method = resolveHookMethod(targetLoader, className, methodName, emptyList())

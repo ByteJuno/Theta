@@ -424,6 +424,99 @@ public class PackageScannerTest {
         rejects(zip(traversal, false), "UNSAFE_ZIP_PATH");
     }
 
+    @Test public void multiTargetHookAndHybridDexHookWithDistinctEntriesAreAcceptedAndValidated() throws Exception {
+        Path root = Path.of(System.getProperty("theta.root"));
+        Path hookApk = root.resolve("samples/hook-fixture/build/outputs/apk/debug/hook-fixture-debug.apk");
+        Map<String, byte[]> hookBase = new LinkedHashMap<>();
+        try (var zip = new java.util.zip.ZipFile(hookApk.toFile())) {
+            var all = zip.entries();
+            while (all.hasMoreElements()) {
+                var entry = all.nextElement();
+                if (isJarSignatureEntry(entry.getName())) continue;
+                try (var input = zip.getInputStream(entry)) { hookBase.put(entry.getName(), input.readAllBytes()); }
+            }
+        }
+        String originalHookJson = new String(hookBase.get("assets/theta-hook.json"), StandardCharsets.UTF_8);
+        var hookNode = (com.fasterxml.jackson.databind.node.ObjectNode) PackageScanner.JSON.readTree(originalHookJson);
+        String hookId = hookNode.get("id").textValue();
+        long hookVersion = hookNode.get("version").longValue();
+        String hookEntry = hookNode.get("entry").textValue();
+
+        // Multi-target pure hook manifest accepted
+        var multiEntries = new LinkedHashMap<>(hookBase);
+        var multiHookNode = hookNode.deepCopy();
+        multiHookNode.put("target", "system");
+        multiHookNode.putArray("targets").add("system").add("com.heytap.speechassist");
+        multiEntries.put("assets/theta-hook.json", text(multiHookNode.toString()));
+        var multiReport = scan(zip(multiEntries, false));
+        assertTrue(multiReport.accepted(), multiReport.toString());
+        assertEquals(multiReport.type(), "hook");
+        assertTrue(multiReport.violations().isEmpty(), multiReport.violations().toString());
+
+        // Duplicate target / missing primary target rejected
+        var dupHookNode = hookNode.deepCopy();
+        dupHookNode.put("target", "system");
+        dupHookNode.putArray("targets").add("system").add("system");
+        var dupEntries = new LinkedHashMap<>(hookBase);
+        dupEntries.put("assets/theta-hook.json", text(dupHookNode.toString()));
+        rejects(zip(dupEntries, false), "INVALID_HOOK_TARGET");
+
+        var missingPrimaryNode = hookNode.deepCopy();
+        missingPrimaryNode.put("target", "system");
+        missingPrimaryNode.putArray("targets").add("com.heytap.speechassist");
+        var missingPrimaryEntries = new LinkedHashMap<>(hookBase);
+        missingPrimaryEntries.put("assets/theta-hook.json", text(missingPrimaryNode.toString()));
+        rejects(zip(missingPrimaryEntries, false), "INVALID_HOOK_TARGET");
+
+        // Hybrid Dex+Hook APK with distinct entry classes (using hello's dex entry + hook's entry)
+        var dexEntryClass = "test.hybrid.SettingsPlugin";
+        var hookEntryClass = "test.hybrid.UnifiedHook";
+        var clsDex = new org.jf.dexlib2.immutable.ImmutableClassDef(
+                "L" + dexEntryClass.replace('.', '/') + ";", 1, "Ljava/lang/Object;",
+                java.util.List.of(), null, java.util.List.of(), java.util.List.of(), java.util.List.of());
+        var clsHook = new org.jf.dexlib2.immutable.ImmutableClassDef(
+                "L" + hookEntryClass.replace('.', '/') + ";", 1, "Ljava/lang/Object;",
+                java.util.List.of(), null, java.util.List.of(), java.util.List.of(), java.util.List.of());
+        var poolOut = new org.jf.dexlib2.writer.io.MemoryDataStore();
+        byte[] hybridDex;
+        try {
+            org.jf.dexlib2.writer.pool.DexPool.writeTo(poolOut, new org.jf.dexlib2.immutable.ImmutableDexFile(
+                    org.jf.dexlib2.Opcodes.forApi(33), java.util.List.of(clsDex, clsHook)));
+            hybridDex = poolOut.getData();
+        } finally { poolOut.close(); }
+
+        String pluginManifest = """
+                {"schema":1,"type":"dex","id":"%s","name":"Hybrid","version":"1.0.0","versionCode":%d,"apiLevel":2,"entry":"%s","provides":["settings"],"declares":["root"],"requires":{"root":true,"lsposed":true},"hooks":[]}
+                """.formatted(hookId, hookVersion, dexEntryClass);
+        String hybridHookManifest = """
+                {"schema":1,"id":"%s","version":%d,"apiLevel":2,"target":"system","targets":["system","com.heytap.speechassist"],"entry":"%s"}
+                """.formatted(hookId, hookVersion, hookEntryClass);
+        var hybridEntries = new LinkedHashMap<>(hookBase);
+        hybridEntries.put("classes.dex", hybridDex);
+        hybridEntries.put("assets/theta-plugin.json", text(pluginManifest));
+        hybridEntries.put("assets/theta-hook.json", text(hybridHookManifest));
+        var hybridReport = scan(zip(hybridEntries, false));
+        assertTrue(hybridReport.accepted(), hybridReport.toString());
+        assertEquals(hybridReport.type(), "dex");
+        assertEquals(hybridReport.pluginId(), hookId);
+        assertTrue(hybridReport.violations().isEmpty(), hybridReport.violations().toString());
+
+        // Missing hook entry class rejected
+        var missingHookClsEntries = new LinkedHashMap<>(hybridEntries);
+        missingHookClsEntries.put("assets/theta-hook.json", text(hybridHookManifest.replace(hookEntryClass, "test.hybrid.AbsentHook")));
+        rejects(zip(missingHookClsEntries, false), "ENTRY_CLASS_MISSING");
+
+        // Mismatched versionCode vs hook version rejected
+        var mismatchEntries = new LinkedHashMap<>(hybridEntries);
+        mismatchEntries.put("assets/theta-hook.json", text(hybridHookManifest.replace("\"version\":" + hookVersion, "\"version\":" + (hookVersion + 1))));
+        rejects(zip(mismatchEntries, false), "HOOK_MANIFEST_MISMATCH");
+
+        // Mismatched id rejected
+        var mismatchIdEntries = new LinkedHashMap<>(hybridEntries);
+        mismatchIdEntries.put("assets/theta-hook.json", text(hybridHookManifest.replace(hookId, "other.plugin.id")));
+        rejects(zip(mismatchIdEntries, false), "HOOK_MANIFEST_MISMATCH");
+    }
+
     @Test public void cliReturnsNonzeroWithJsonForRejectedPackages() throws Exception {
         Path file = Files.createTempFile("theta-rejected-cli", ".zip");
         try {

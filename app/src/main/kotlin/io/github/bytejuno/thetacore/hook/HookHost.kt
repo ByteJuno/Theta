@@ -23,7 +23,12 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal data class HookImport(val bytes: ByteArray, val descriptor: HookDescriptor, val signers: String)
-internal data class HookPublishGrant(val service: XposedService, val action: Long, val target: String)
+internal data class HookPublishGrant(
+    val service: XposedService,
+    val action: Long,
+    val target: String,
+    val targets: List<String> = listOf(target),
+)
 
 private const val LOCAL_HOOK_REGISTRY_PREFS = "theta-hook-registry"
 
@@ -39,26 +44,28 @@ internal object HookSlotPreferences {
         publishedBootCount: Long = -1L,
         publishedAtMillis: Long = 0L,
         keepRunningOnUpdate: Boolean = false,
+        slotTarget: String = descriptor.target,
     ): Boolean {
-        HookTargetPolicy.checkTarget(descriptor.target)
+        require(slotTarget in descriptor.targets) { "Hook slot target not declared in descriptor" }
+        HookTargetPolicy.checkTarget(slotTarget)
         val selection = JSONObject()
             .put("file", fileName)
             .put("sha256", sha256)
             .put("size", size)
             .put("id", descriptor.id)
             .put("version", descriptor.version)
-            .put("target", descriptor.target)
+            .put("target", slotTarget)
             .put("signers", signers)
             .put("publishedBootCount", publishedBootCount)
             .put("publishedAtMillis", publishedAtMillis)
             .put("keepRunningOnUpdate", keepRunningOnUpdate)
             .toString()
-        val targets = readHookTargets(preferences) + descriptor.target
+        val targets = readHookTargets(preferences) + slotTarget
         val editor = preferences.edit()
             .putString(HOOK_SLOTS_KEY, encodeHookTargets(targets))
-            .putString(hookSlotSelectionKey(descriptor.target), selection)
-            .putBoolean(hookSlotEnabledKey(descriptor.target), true)
-        if (descriptor.target == HOOK_TARGET) {
+            .putString(hookSlotSelectionKey(slotTarget), selection)
+            .putBoolean(hookSlotEnabledKey(slotTarget), true)
+        if (slotTarget == HOOK_TARGET) {
             editor.putString("selection", selection).putBoolean("enabled", true)
         }
         return editor.commit()
@@ -347,7 +354,7 @@ internal object HookHost {
                 PlatformPluginSignatureVerifier(context.packageManager).verify(file).sha256.joinToString(",")
             }.getOrDefault("")
             val descriptor = HookDescriptor.read(bytes)
-            HookTargetPolicy.check(context, descriptor.target)
+            descriptor.targets.forEach { HookTargetPolicy.check(context, it) }
             return HookImport(bytes, descriptor, signers)
         } finally { file.delete() }
     }
@@ -364,6 +371,53 @@ internal object HookHost {
             ticket.finish(HookTargetPolicy.isScopeGranted(ticket.target, approved))
         }
         override fun onScopeRequestFailed(message: String) { ticket.finish(false) }
+    }
+
+    private class MultiScopeListener(
+        private val ticket: HookScopeTicket,
+        private val requestedScopes: List<String>,
+    ) : XposedService.OnScopeEventListener {
+        override fun onScopeRequestApproved(approved: List<String>) {
+            ticket.finish(requestedScopes.any { HookTargetPolicy.isScopeGranted(it, approved) })
+        }
+        override fun onScopeRequestFailed(message: String) { ticket.finish(false) }
+    }
+
+    suspend fun requestScopes(targets: List<String>, action: Long): HookPublishGrant {
+        order.checkCurrent(action)
+        val distinctTargets = targets.distinct()
+        require(distinctTargets.isNotEmpty()) { "Hook targets must not be empty" }
+        distinctTargets.forEach { HookTargetPolicy.checkTarget(it) }
+        val current = service ?: error("Framework unavailable")
+        val canonicalScopes = distinctTargets.map { HookTargetPolicy.canonicalScopeFor(it) }.distinct()
+        val initialRaw = current.scope
+        mutableGrantedScopes.value = initialRaw.toSet()
+        val missingScopes = canonicalScopes.filterNot { HookTargetPolicy.isScopeGranted(it, initialRaw) }
+        if (missingScopes.isNotEmpty()) {
+            check(service === current) { "Framework connection changed" }
+            order.checkCurrent(action)
+            val ticket = scopeBudget.reserve(missingScopes.joinToString(","))
+            val outcome = ticket.outcome()
+            actions.waiting(action)
+            try {
+                current.requestScope(missingScopes, MultiScopeListener(ticket, missingScopes))
+                val approved = withTimeout(60_000) { outcome.await() }
+                if (!approved && missingScopes.any { HookTargetPolicy.isSystemTarget(it) }) {
+                    android.util.Log.w(
+                        "ThetaHook",
+                        "Scope request for '$missingScopes' was not approved; check LSPosed Manager system scope",
+                    )
+                }
+            } finally { ticket.detach() }
+        }
+        val rawScope = current.scope
+        mutableGrantedScopes.value = rawScope.toSet()
+        check(service === current) { "Framework connection changed" }
+        order.checkCurrent(action)
+        val grantedTargets = distinctTargets.filter { HookTargetPolicy.isScopeGranted(it, rawScope) }
+        check(grantedTargets.isNotEmpty()) { "Target scope not approved" }
+        rebuildStatuses()
+        return HookPublishGrant(current, action, grantedTargets.first(), grantedTargets)
     }
 
     suspend fun requestScope(target: String, action: Long): HookPublishGrant {
@@ -409,25 +463,30 @@ internal object HookHost {
         val current = grant.service
         order.checkCurrent(grant.action)
         check(service === current) { "Framework connection changed" }
-        check(
-            value.descriptor.target == grant.target ||
-                HookTargetPolicy.canonicalScopeFor(value.descriptor.target) == grant.target,
-        ) { "Scope grant target changed" }
-        HookTargetPolicy.check(context, value.descriptor.target)
-        check(HookTargetPolicy.isScopeGranted(value.descriptor.target, current.scope)) {
-            "Target absent from granted scope"
+        val publishTargets = grant.targets.distinct().ifEmpty { listOf(grant.target) }
+        for (t in publishTargets) {
+            check(
+                t in value.descriptor.targets ||
+                    value.descriptor.targets.any { HookTargetPolicy.canonicalScopeFor(it) == t },
+            ) { "Scope grant target changed" }
+            HookTargetPolicy.check(context, t)
+            check(HookTargetPolicy.isScopeGranted(t, current.scope)) {
+                "Target absent from granted scope"
+            }
         }
         mutableGrantedScopes.value = current.scope.toSet()
         val hash = digest(value.bytes)
         val name = newHookPayloadName()
         val preferences = current.getRemotePreferences(HOOK_GROUP)
         syncRuntimeToken(context.applicationContext, preferences)
-        val existingForTarget = readPublishedHooksFromPrefs(preferences)
-            .firstOrNull { it.target == value.descriptor.target }
-        val keepRunning = HookTargetPolicy.isSystemTarget(value.descriptor.target) &&
-            existingForTarget != null &&
-            existingForTarget.id == value.descriptor.id &&
-            existingForTarget.enabled
+        val existingByTarget = readPublishedHooksFromPrefs(preferences).associateBy { it.target }
+        val keepRunningByTarget = publishTargets.associateWith { t ->
+            val existingForTarget = existingByTarget[t]
+            HookTargetPolicy.isSystemTarget(t) &&
+                existingForTarget != null &&
+                existingForTarget.id == value.descriptor.id &&
+                existingForTarget.enabled
+        }
         val retention = HookPayloadRetention(object : HookPayloadDirectory {
             override fun list() = current.listRemoteFiles().toList()
             override fun selected(): String? {
@@ -442,9 +501,11 @@ internal object HookHost {
         retention.prepare(name)
         order.checkCurrent(grant.action)
         // Keep same-ID system hooks active until reboot to avoid a dead window; pause all other updates.
-        if (!keepRunning) {
-            check(HookSlotPreferences.writeTargetEnabled(preferences, value.descriptor.target, false)) {
-                "Could not pause prior selection"
+        for (t in publishTargets) {
+            if (keepRunningByTarget[t] != true) {
+                check(HookSlotPreferences.writeTargetEnabled(preferences, t, false)) {
+                    "Could not pause prior selection"
+                }
             }
         }
         try {
@@ -461,35 +522,44 @@ internal object HookHost {
                 pins.edit().putString(value.descriptor.id, value.signers).commit()
             }
             order.checkCurrent(grant.action)
+            val bootCount = readCurrentBootCount(context)
+            val nowMillis = System.currentTimeMillis()
             selectionFence.beforeCommit()
-            check(
-                HookSlotPreferences.writePublication(
-                    preferences = preferences,
-                    descriptor = value.descriptor,
-                    fileName = name,
-                    sha256 = hash,
-                    size = value.bytes.size,
-                    signers = value.signers,
-                    publishedBootCount = readCurrentBootCount(context),
-                    publishedAtMillis = System.currentTimeMillis(),
-                    keepRunningOnUpdate = keepRunning,
-                ),
-            ) {
-                "Selection commit failed; restart Theta to reload framework state before retry"
+            for (t in publishTargets) {
+                check(
+                    HookSlotPreferences.writePublication(
+                        preferences = preferences,
+                        descriptor = value.descriptor,
+                        fileName = name,
+                        sha256 = hash,
+                        size = value.bytes.size,
+                        signers = value.signers,
+                        publishedBootCount = bootCount,
+                        publishedAtMillis = nowMillis,
+                        keepRunningOnUpdate = keepRunningByTarget[t] == true,
+                        slotTarget = t,
+                    ),
+                ) {
+                    "Selection commit failed; restart Theta to reload framework state before retry"
+                }
             }
             selectionFence.committed()
             // A disable/new action arriving during commit must win, not be lost in the IO queue.
             order.checkCurrent(grant.action)
             check(service === current) { "Framework connection changed during selection commit" }
-            if (HookTargetPolicy.isSystemTarget(value.descriptor.target)) {
-                val aliases = readPublishedHooksFromPrefs(preferences).filter {
-                    it.id == value.descriptor.id &&
-                        it.target != value.descriptor.target &&
-                        HookTargetPolicy.isSystemTarget(it.target) &&
-                        it.enabled
-                }
-                for (alias in aliases) {
-                    runCatching { HookSlotPreferences.writeTargetEnabled(preferences, alias.target, false) }
+            val publishTargetSet = publishTargets.toSet()
+            for (t in publishTargets) {
+                if (HookTargetPolicy.isSystemTarget(t)) {
+                    val aliases = readPublishedHooksFromPrefs(preferences).filter {
+                        it.id == value.descriptor.id &&
+                            it.target != t &&
+                            it.target !in publishTargetSet &&
+                            HookTargetPolicy.isSystemTarget(it.target) &&
+                            it.enabled
+                    }
+                    for (alias in aliases) {
+                        runCatching { HookSlotPreferences.writeTargetEnabled(preferences, alias.target, false) }
+                    }
                 }
             }
             order.published(grant.action)
@@ -498,11 +568,18 @@ internal object HookHost {
             mutablePublishedHooks.value = updated
             rebuildStatuses()
         } catch (error: Throwable) {
-            val paused = if (!keepRunning) {
-                runCatching {
-                    HookSlotPreferences.writeTargetEnabled(preferences, value.descriptor.target, false)
-                }.getOrDefault(false)
-            } else false
+            var allPaused = true
+            var anyPaused = false
+            for (t in publishTargets) {
+                if (keepRunningByTarget[t] != true) {
+                    anyPaused = true
+                    val ok = runCatching {
+                        HookSlotPreferences.writeTargetEnabled(preferences, t, false)
+                    }.getOrDefault(false)
+                    allPaused = allPaused && ok
+                }
+            }
+            val paused = anyPaused && allPaused
             val cleaned = runCatching { retention.clean() }.isSuccess
             throw IllegalStateException("Publication failed; pause=$paused cleanup=$cleaned; ${error.message.orEmpty().take(150)}", error)
         }

@@ -621,7 +621,7 @@ internal class PluginManager(context: Context,
         val action = hookHost.beginAction()
         try {
             withContext(Dispatchers.IO) {
-                val grant = hookHost.requestScope(staged.hook.descriptor.target, action)
+                val grant = hookHost.requestScopes(staged.hook.descriptor.targets, action)
                 hookHost.publish(app, staged.hook, grant)
             }
             session.hook = null
@@ -1053,7 +1053,7 @@ internal class PluginManager(context: Context,
         }
         val action = io.github.bytejuno.thetacore.hook.HookHost.beginAction()
         io.github.bytejuno.thetacore.hook.HookHost.runAction(action) {
-            val grant = io.github.bytejuno.thetacore.hook.HookHost.requestScope(imported.descriptor.target, action)
+            val grant = io.github.bytejuno.thetacore.hook.HookHost.requestScopes(imported.descriptor.targets, action)
             io.github.bytejuno.thetacore.hook.HookHost.publish(app, imported, grant)
         }
     }
@@ -1068,7 +1068,7 @@ internal class PluginManager(context: Context,
             }
             val action = io.github.bytejuno.thetacore.hook.HookHost.beginAction()
             io.github.bytejuno.thetacore.hook.HookHost.runAction(action) {
-                val grant = io.github.bytejuno.thetacore.hook.HookHost.requestScope(imported.descriptor.target, action)
+                val grant = io.github.bytejuno.thetacore.hook.HookHost.requestScopes(imported.descriptor.targets, action)
                 io.github.bytejuno.thetacore.hook.HookHost.publish(app, imported, grant)
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {

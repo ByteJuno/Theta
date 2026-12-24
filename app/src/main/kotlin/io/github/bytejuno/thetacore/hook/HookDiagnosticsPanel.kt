@@ -130,7 +130,7 @@ fun HookDiagnosticsPanel() {
         reviewed?.let { value ->
             val signerLabel = value.signers.ifBlank { strings.get(R.string.hook_signer_unsigned) }
             SettingsCardDivider(insetStart = 0.dp)
-            Text(strings.get(R.string.hook_package_metadata, value.descriptor.id, value.descriptor.version, value.descriptor.target, signerLabel),
+            Text(strings.get(R.string.hook_package_metadata, value.descriptor.id, value.descriptor.version, value.descriptor.displayTargets, signerLabel),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(strings.get(R.string.hook_publish_notice), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             ThetaPrimaryButton(enabled = !busy, onClick = {
@@ -140,7 +140,7 @@ fun HookDiagnosticsPanel() {
                 scope.launch(start = CoroutineStart.UNDISPATCHED) {
                     try {
                         HookHost.runAction(action) {
-                            val grant = HookHost.requestScope(value.descriptor.target, action)
+                            val grant = HookHost.requestScopes(value.descriptor.targets, action)
                             currentCoroutineContext().ensureActive()
                             HookHost.publish(context, value, grant)
                         }
