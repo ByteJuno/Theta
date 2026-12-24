@@ -1,5 +1,8 @@
 package io.github.bytejuno.thetacore.chat
 
+import io.github.bytejuno.thetacore.ui.theme.Corner
+import io.github.bytejuno.thetacore.ui.theme.thetaCorner
+import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
@@ -19,7 +22,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -66,7 +68,7 @@ internal fun ChatCodeBlockCard(block: MarkdownBlock.Code) {
                 )
                 DisableSelection {
                     Row(
-                        modifier = Modifier.hyperPressScale(true, copySource).clip(RoundedCornerShape(8.dp))
+                        modifier = Modifier.hyperPressScale(true, copySource).clip(thetaShape(Corner.TAG))
                             .clickable(role = Role.Button, interactionSource = copySource,
                                 indication = if (tokens.hyper) null else ripple()) {
                             copied = runCatching {
@@ -96,11 +98,11 @@ internal fun ChatCodeBlockCard(block: MarkdownBlock.Code) {
         WithSafeSquircle {
             Box(Modifier.fillMaxWidth().squircleSurface(
                 color = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest,
-                cornerRadius = 16.dp)) { content() }
+                cornerRadius = thetaCorner(Corner.TILE))) { content() }
         }
     } else Surface(Modifier.fillMaxWidth(),
         color = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest,
-        shape = RoundedCornerShape(14.dp),
+        shape = thetaShape(Corner.TILE),
         border = BorderStroke(0.5.dp, colors.outlineVariant.copy(alpha = 0.28f))) { content() }
 
 }

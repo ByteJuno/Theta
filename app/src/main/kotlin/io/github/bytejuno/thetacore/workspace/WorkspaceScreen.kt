@@ -90,22 +90,16 @@ private fun WorkspaceFiles(browser: WorkspaceBrowser, back: () -> Unit, settings
     }
     val shown = remember(entries, query) { entries.orEmpty().filter { it.name.contains(query.trim(), true) } }
     ToolsPage(strings.get(if (projectDirectory == null) R.string.drawer_workspace else R.string.project_files), ::up, actions = {
-        IconButton(enabled = !busy, onClick = { revision++; notice = null }) {
+        ThetaIconButton(enabled = !busy, onClick = { revision++; notice = null }) {
             Icon(painterResource(R.drawable.ic_chat_refresh), strings.get(R.string.mcp_refresh))
         }
-        IconButton(enabled = !busy, onClick = settings) {
+        ThetaIconButton(enabled = !busy, onClick = settings) {
             Icon(painterResource(R.drawable.ic_settings_workspace), strings.get(R.string.host_cap_title))
         }
     }) {
         val context = LocalContext.current
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            ThetaTextField(query, { query = it.take(128) }, Modifier.fillMaxWidth(), singleLine = true,
-                placeholder = { Text(strings.get(R.string.files_search)) },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(20.dp)) },
-                trailingIcon = if (query.isEmpty()) null else { {
-                    IconButton(onClick = { query = "" }) { Icon(painterResource(R.drawable.ic_chat_remove_image),
-                        strings.get(R.string.chat_search_clear), Modifier.size(18.dp)) }
-                } })
+            ThetaSearchField(query, { query = it.take(128) }, strings.get(R.string.files_search))
             if (busy || (entries == null && !failed)) ThetaLinearProgress(Modifier.fillMaxWidth())
         }
         key(path, query) {
@@ -117,7 +111,7 @@ private fun WorkspaceFiles(browser: WorkspaceBrowser, back: () -> Unit, settings
                             Text(strings.get(R.string.files_import))
                         }
                         ThetaSecondaryButton(enabled = !busy, onClick = { creating = true }) { Text(strings.get(R.string.files_create)) }
-                        TextButton(enabled = !busy, onClick = terminal) { Text(strings.get(R.string.console_title)) }
+                        ThetaTextButton(enabled = !busy, onClick = terminal) { Text(strings.get(R.string.console_title)) }
                     }
                 }
                 notice?.let { message -> item { SettingsHintText(message) } }

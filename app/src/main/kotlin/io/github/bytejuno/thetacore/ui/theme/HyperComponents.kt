@@ -1,9 +1,7 @@
 package io.github.bytejuno.thetacore.ui.theme
 
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -11,7 +9,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.*
@@ -52,7 +49,6 @@ import top.yukonga.miuix.kmp.basic.Slider as MiuixSlider
 import top.yukonga.miuix.kmp.basic.SliderDefaults as MiuixSliderDefaults
 import top.yukonga.miuix.kmp.basic.Switch as MiuixSwitch
 import top.yukonga.miuix.kmp.basic.SwitchDefaults as MiuixSwitchDefaults
-import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import top.yukonga.miuix.kmp.squircle.LocalSquircleEnabled
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.squircle.squircleBorder
@@ -340,7 +336,7 @@ internal fun ThetaPrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    cornerRadius: Dp = 16.dp,
+    cornerRadius: Dp = thetaCorner(Corner.CARD),
     containerColor: Color = Color.Unspecified,
     contentColor: Color = Color.Unspecified,
     contentPadding: PaddingValues? = null,
@@ -380,7 +376,7 @@ internal fun ThetaPrimaryButton(
                 disabledContentColor = resolvedContent.copy(alpha = 0.6f),
             ),
         ) {
-            CompositionLocalProvider(LocalContentColor provides activeContentColor) { content() }
+            HyperButtonContent(activeContentColor, MaterialTheme.typography.titleMedium) { content() }
         }
     }
 }
@@ -391,7 +387,7 @@ internal fun ThetaTonalButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    cornerRadius: Dp = 16.dp,
+    cornerRadius: Dp = thetaCorner(Corner.CARD),
     containerColor: Color = Color.Unspecified,
     contentColor: Color = Color.Unspecified,
     contentPadding: PaddingValues? = null,
@@ -434,7 +430,7 @@ internal fun ThetaTonalButton(
                 disabledContentColor = colors.disabledContentColor,
             ),
         ) {
-            CompositionLocalProvider(LocalContentColor provides activeContentColor) { content() }
+            HyperButtonContent(activeContentColor, MaterialTheme.typography.titleMedium) { content() }
         }
     }
 }
@@ -463,7 +459,7 @@ internal fun ThetaSecondaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    cornerRadius: Dp = 16.dp,
+    cornerRadius: Dp = thetaCorner(Corner.CARD),
     content: @Composable RowScope.() -> Unit,
 ) {
     if (!LocalThetaThemeTokens.current.hyper) {
@@ -500,7 +496,7 @@ internal fun ThetaFilterChip(
             onClick = onClick,
             enabled = enabled,
             modifier = modifier,
-            shape = RoundedCornerShape(12.dp),
+            shape = thetaShape(Corner.CONTROL),
             colors = FilterChipDefaults.filterChipColors(
                 selectedContainerColor = colors.secondaryContainer,
                 selectedLabelColor = colors.onSecondaryContainer,
@@ -554,7 +550,7 @@ internal fun ThetaFilterChip(
         ) {
             Row(
                 modifier = Modifier
-                    .squircleSurface(color = bg, cornerRadius = 14.dp)
+                    .squircleSurface(color = bg, cornerRadius = thetaCorner(Corner.CONTROL))
                     .heightIn(min = 40.dp)
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -622,12 +618,13 @@ internal fun ThetaSegmentedTabs(
     val isDark = colors.surface.luminance() < 0.5f
     val trackBg = if (isDark) colors.surfaceContainerLowest else colors.surfaceContainerHigh
     val activeBg = if (isDark) colors.surfaceContainerHighest else colors.surfaceContainerLowest
+    val trackCorner = thetaCorner(Corner.TILE)
     WithSafeSquircle {
         BoxWithConstraints(
             modifier = modifier
                 .fillMaxWidth()
                 .padding(contentPadding)
-                .squircleSurface(color = trackBg, cornerRadius = 14.dp)
+                .squircleSurface(color = trackBg, cornerRadius = trackCorner)
                 .padding(4.dp),
         ) {
             val gap = 4.dp
@@ -642,7 +639,8 @@ internal fun ThetaSegmentedTabs(
                         .offset(x = indicatorOffset)
                         .width(itemWidth)
                         .fillMaxHeight()
-                        .squircleSurface(color = activeBg, cornerRadius = 11.dp),
+                        // Concentric with the track: its corner minus the 4dp inset.
+                        .squircleSurface(color = activeBg, cornerRadius = (trackCorner - 4.dp).coerceAtLeast(0.dp)),
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth().selectableGroup(),
@@ -730,7 +728,7 @@ internal fun ThetaTextField(
             singleLine = singleLine,
             minLines = minLines,
             maxLines = maxLines,
-            shape = shape ?: RoundedCornerShape(14.dp),
+            shape = shape ?: tokens.shape(Corner.TILE),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = mdContainer,
                 unfocusedContainerColor = mdContainer,
@@ -763,11 +761,11 @@ internal fun ThetaTextField(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .squircleSurface(color = if (enabled) container else container.copy(alpha = 0.62f), cornerRadius = 16.dp)
+                    .squircleSurface(color = if (enabled) container else container.copy(alpha = 0.62f), cornerRadius = tokens.corner(Corner.TILE))
                     .squircleBorder(
                         width = if (focused || isError) 1.5.dp else 1.dp,
                         color = outline,
-                        cornerRadius = 16.dp,
+                        cornerRadius = tokens.corner(Corner.TILE),
                     )
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -824,10 +822,10 @@ internal fun ThetaDropdownMenu(
                 onDismissRequest = onDismissRequest,
                 modifier = modifier.squircleSurface(
                     color = if (isDark) colors.surfaceContainer else colors.surfaceContainerLowest,
-                    cornerRadius = 16.dp,
+                    cornerRadius = tokens.corner(Corner.TILE),
                 ),
                 offset = offset,
-                shape = RoundedCornerShape(16.dp),
+                shape = tokens.shape(Corner.TILE),
                 containerColor = if (isDark) colors.surfaceContainer else colors.surfaceContainerLowest,
                 tonalElevation = 0.dp,
                 shadowElevation = 6.dp,
@@ -839,7 +837,7 @@ internal fun ThetaDropdownMenu(
                 onDismissRequest = onDismissRequest,
                 modifier = modifier,
                 offset = offset,
-                shape = RoundedCornerShape(16.dp),
+                shape = tokens.shape(Corner.TILE),
                 containerColor = colors.surfaceContainerHigh,
                 tonalElevation = 2.dp,
                 shadowElevation = 4.dp,
@@ -891,25 +889,20 @@ private fun Md3Dialog(
             onDismissRequest = onDismissRequest,
             modifier = if (wide) Modifier.fillMaxWidth(0.92f).widthIn(max = 560.dp) else Modifier,
             properties = if (wide) DialogProperties(usePlatformDefaultWidth = false) else DialogProperties(),
-            shape = RoundedCornerShape(28.dp),
+            shape = thetaShape(Corner.SHEET),
             containerColor = colors.surfaceContainerHigh,
             title = title?.let { { Text(it) } },
             text = { Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), content = content) },
             confirmButton = {
-                if (confirmLabel != null && onConfirm != null) {
-                    Button(
-                        enabled = confirmEnabled,
-                        onClick = onConfirm,
-                        colors = if (destructive) ButtonDefaults.buttonColors(
-                            containerColor = colors.error, contentColor = colors.onError,
-                            disabledContainerColor = colors.error.copy(alpha = 0.38f),
-                            disabledContentColor = colors.onError.copy(alpha = 0.6f),
-                        ) else ButtonDefaults.buttonColors(disabledContentColor = colors.disabledContentColor),
-                    ) { Text(confirmLabel) }
-                }
+                if (confirmLabel != null && onConfirm != null) ThetaPrimaryButton(
+                    onClick = onConfirm,
+                    enabled = confirmEnabled,
+                    containerColor = if (destructive) colors.error else Color.Unspecified,
+                    contentColor = if (destructive) colors.onError else Color.Unspecified,
+                ) { Text(confirmLabel) }
             },
             dismissButton = if (dismissLabel != null && onDismiss != null) {
-                { TextButton(enabled = dismissEnabled, onClick = onDismiss) { Text(dismissLabel) } }
+                { ThetaTextButton(enabled = dismissEnabled, onClick = onDismiss) { Text(dismissLabel) } }
             } else null,
         )
     }
@@ -932,9 +925,6 @@ private fun MiuixDialog(
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
     val dialogBg = if (isDark) colors.surfaceContainer else colors.surfaceContainerLowest
-    val secondaryBg = if (isDark) colors.surfaceContainerHighest else colors.surfaceContainerHigh
-    val confirmBg = if (destructive) colors.error else colors.primary
-    val confirmFg = if (destructive) colors.onError else colors.onPrimary
     ThetaPageWindow {
         WithSafeSquircle {
             WindowDialog(
@@ -951,44 +941,36 @@ private fun MiuixDialog(
                         Column(Modifier.fillMaxWidth().weight(1f, fill = false),
                             verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
                         if ((dismissLabel != null && onDismiss != null) || (confirmLabel != null && onConfirm != null)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                if (dismissLabel != null && onDismiss != null) {
-                                    MiuixTextButton(
-                                        text = dismissLabel,
-                                        onClick = onDismiss,
-                                        enabled = dismissEnabled,
-                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                        colors = MiuixButtonDefaults.textButtonColors(
-                                            color = secondaryBg,
-                                            disabledColor = secondaryBg.copy(alpha = 0.5f),
-                                            textColor = colors.onSurface,
-                                            disabledTextColor = colors.disabledContentColor,
-                                        ),
-                                    )
-                                }
-                                if (confirmLabel != null && onConfirm != null) {
-                                    MiuixTextButton(
-                                        text = confirmLabel,
-                                        onClick = onConfirm,
-                                        enabled = confirmEnabled,
-                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                        colors = MiuixButtonDefaults.textButtonColorsPrimary(
-                                            color = confirmBg,
-                                            disabledColor = confirmBg.copy(alpha = 0.38f),
-                                            textColor = confirmFg,
-                                            disabledTextColor = confirmFg.copy(alpha = 0.6f),
-                                        ),
-                                    )
-                                }
-                            }
+                            HyperDialogActions(confirmLabel, onConfirm, confirmEnabled, dismissLabel, onDismiss, dismissEnabled, destructive)
                         }
                     }
                 }
             }
         }
+    }
+}
+
+/** Equal-width dialog actions, dismiss first, built from the same buttons every page uses. */
+@Composable
+private fun HyperDialogActions(
+    confirmLabel: String?, onConfirm: (() -> Unit)?, confirmEnabled: Boolean,
+    dismissLabel: String?, onDismiss: (() -> Unit)?, dismissEnabled: Boolean,
+    destructive: Boolean,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (dismissLabel != null && onDismiss != null) ThetaTonalButton(
+            onClick = onDismiss,
+            modifier = Modifier.weight(1f),
+            enabled = dismissEnabled,
+        ) { Text(dismissLabel) }
+        if (confirmLabel != null && onConfirm != null) ThetaPrimaryButton(
+            onClick = onConfirm,
+            modifier = Modifier.weight(1f),
+            enabled = confirmEnabled,
+            containerColor = if (destructive) colors.error else Color.Unspecified,
+            contentColor = if (destructive) colors.onError else Color.Unspecified,
+        ) { Text(confirmLabel) }
     }
 }
 
@@ -1005,74 +987,24 @@ internal fun ThetaConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
     if (!LocalThetaThemeTokens.current.hyper) {
-        ThetaPageWindow { AlertDialog(
-            onDismissRequest = onDismiss,
-            shape = RoundedCornerShape(28.dp),
-            containerColor = colors.surfaceContainerHigh,
-            title = { Text(title) },
-            text = { Text(message) },
-            confirmButton = {
-                Button(
-                    enabled = confirmEnabled,
-                    onClick = onConfirm,
-                    colors = if (destructive) ButtonDefaults.buttonColors(
-                        containerColor = colors.error, contentColor = colors.onError,
-                        disabledContainerColor = colors.error.copy(alpha = 0.38f),
-                        disabledContentColor = colors.onError.copy(alpha = 0.6f),
-                    ) else ButtonDefaults.buttonColors(disabledContentColor = colors.disabledContentColor),
-                ) { Text(confirmLabel) }
-            },
-            dismissButton = {
-                TextButton(enabled = dismissEnabled, onClick = onDismiss) { Text(dismissLabel) }
-            },
-        ) }
+        Md3Dialog(title, onDismiss, confirmLabel, onConfirm, confirmEnabled, dismissLabel, onDismiss, dismissEnabled, destructive) {
+            Text(message)
+        }
         return
     }
+    val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
-    val dialogBg = if (isDark) colors.surfaceContainer else colors.surfaceContainerLowest
-    val secondaryBg = if (isDark) colors.surfaceContainerHighest else colors.surfaceContainerHigh
-    val confirmBg = if (destructive) colors.error else colors.primary
-    val confirmFg = if (destructive) colors.onError else colors.onPrimary
     ThetaPageWindow { WithSafeSquircle { WindowDialog(
         show = true,
         title = title,
         titleColor = colors.onSurface,
         summary = message,
         summaryColor = colors.onSurfaceVariant,
-        backgroundColor = dialogBg,
+        backgroundColor = if (isDark) colors.surfaceContainer else colors.surfaceContainerLowest,
         onDismissRequest = onDismiss,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            MiuixTextButton(
-                text = dismissLabel,
-                onClick = onDismiss,
-                enabled = dismissEnabled,
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                colors = MiuixButtonDefaults.textButtonColors(
-                    color = secondaryBg,
-                    disabledColor = secondaryBg.copy(alpha = 0.5f),
-                    textColor = colors.onSurface,
-                    disabledTextColor = colors.disabledContentColor,
-                ),
-            )
-            MiuixTextButton(
-                text = confirmLabel,
-                onClick = onConfirm,
-                enabled = confirmEnabled,
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                colors = MiuixButtonDefaults.textButtonColorsPrimary(
-                    color = confirmBg,
-                    disabledColor = confirmBg.copy(alpha = 0.38f),
-                    textColor = confirmFg,
-                    disabledTextColor = confirmFg.copy(alpha = 0.6f),
-                ),
-            )
-        }
+        HyperDialogActions(confirmLabel, onConfirm, confirmEnabled, dismissLabel, onDismiss, dismissEnabled, destructive)
     } } }
 }
 
@@ -1123,7 +1055,7 @@ private fun Md3BottomSheet(
             onDismissRequest = onDismissRequest,
             modifier = modifier,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = skipPartiallyExpanded),
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            shape = LocalThetaThemeTokens.current.sheetShape,
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             dragHandle = { BottomSheetDefaults.DragHandle() },
         ) {

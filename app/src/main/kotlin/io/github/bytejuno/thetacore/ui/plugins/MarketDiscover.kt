@@ -1,7 +1,5 @@
 package io.github.bytejuno.thetacore.ui.plugins
 
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Alignment
 import android.content.ActivityNotFoundException
@@ -21,6 +19,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.UiText
+import io.github.bytejuno.thetacore.settings.SettingsCardDivider
+import io.github.bytejuno.thetacore.ui.theme.ThetaSearchField
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.plugin.market.*
 import io.github.bytejuno.thetacore.sdk.THETA_API_LEVEL
@@ -113,7 +114,7 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
         Column(Modifier.fillMaxWidth().padding(horizontal = tokens.pageInset), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.market_downloading))
             ThetaLinearProgress(Modifier.fillMaxWidth())
-            TextButton(onClick = cancel) { Text(stringResource(R.string.cancel)) }
+            ThetaTextButton(onClick = cancel) { Text(stringResource(R.string.cancel)) }
         }
     }
     LazyColumn(
@@ -135,8 +136,8 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
                     Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = configure, enabled = !staging) { Text(stringResource(R.string.market_configure)) }
-                    TextButton(onClick = refresh, enabled = !loading && !staging) { Text(stringResource(R.string.market_refresh)) }
+                    ThetaTextButton(onClick = configure, enabled = !staging) { Text(stringResource(R.string.market_configure)) }
+                    ThetaTextButton(onClick = refresh, enabled = !loading && !staging) { Text(stringResource(R.string.market_refresh)) }
                 }
             }
         }
@@ -188,14 +189,7 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
         if (displayIndex != null) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ThetaTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
-                        containerColor = if (tokens.hyper && MaterialTheme.colorScheme.surface.luminance() >= 0.5f)
-                            MaterialTheme.colorScheme.surfaceContainerLowest else null,
-                        leadingIcon = { Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp)) },
-                        trailingIcon = if (query.isNotEmpty()) { { IconButton(onClick = { query = String() }) {
-                            Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.chat_search_clear), Modifier.size(18.dp))
-                        } } } else null,
-                        placeholder = { Text(stringResource(R.string.market_search)) })
+                    ThetaSearchField(query, { query = it }, stringResource(R.string.market_search))
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(tokens.smallGap),
                         verticalArrangement = Arrangement.spacedBy(tokens.smallGap),
@@ -273,8 +267,8 @@ private fun MarketListing(entry: MarketPluginEntry, model: MarketReviewModel, in
         ThetaPrimaryButton(onClick = { version?.let { stage(entry.id, it.versionCode) } },
             enabled = available && action in listOf(R.string.install, R.string.market_update)) { Text(stringResource(action)) }
         FlowRow {
-            TextButton(onClick = { linkFailed = !open(version?.repositoryUrl ?: entry.repositoryUrl) }) { Text(stringResource(R.string.market_source)) }
-            TextButton(onClick = { linkFailed = !open(entry.reportUrl) }) { Text(stringResource(R.string.market_report)) }
+            ThetaTextButton(onClick = { linkFailed = !open(version?.repositoryUrl ?: entry.repositoryUrl) }) { Text(stringResource(R.string.market_source)) }
+            ThetaTextButton(onClick = { linkFailed = !open(entry.reportUrl) }) { Text(stringResource(R.string.market_report)) }
         }
         if (linkFailed) Text(stringResource(R.string.market_link_failed), color = MaterialTheme.colorScheme.error)
     }
@@ -320,19 +314,19 @@ internal fun MarketSourceDialog(
             ThetaTextField(url, { if (it.length <= 2048) url = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.market_url)) })
             ThetaTextField(key, { if (it.length <= 256) key = it }, Modifier.fillMaxWidth(), maxLines = 4, label = { Text(stringResource(R.string.market_key)) })
             if (valid == null && url.isNotBlank() && key.isNotBlank()) Text(stringResource(R.string.market_invalid), color = MaterialTheme.colorScheme.error)
-            if (isCustomSource) TextButton(onClick = { save(null) }) {
+            if (isCustomSource) ThetaTextButton(onClick = { save(null) }) {
                 Text(stringResource(if (hasDefault) R.string.market_reset_official else R.string.market_remove))
             }
             if (extraSources.isNotEmpty() || onAddExtraSource != {}) {
-                HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                SettingsCardDivider(insetStart = 0.dp)
                 Text(stringResource(R.string.market_extra_sources_title), style = MaterialTheme.typography.titleSmall)
                 Text(stringResource(R.string.market_extra_sources_help), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 extraSources.forEach { extra ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(extra.url, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        TextButton(onClick = { onRemoveExtraSource(extra.url) }) {
-                            Text(stringResource(R.string.market_extra_source_remove), color = MaterialTheme.colorScheme.error)
+                        ThetaTextButton(onClick = { onRemoveExtraSource(extra.url) }, contentColor = MaterialTheme.colorScheme.error) {
+                            Text(stringResource(R.string.market_extra_source_remove))
                         }
                     }
                 }

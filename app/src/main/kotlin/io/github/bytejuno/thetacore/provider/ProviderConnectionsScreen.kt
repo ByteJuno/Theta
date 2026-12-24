@@ -35,11 +35,11 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSegmentedTabs
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import kotlinx.coroutines.*
 import java.util.UUID
@@ -174,18 +174,18 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
             ProviderPage.EDIT -> editor?.connection?.displayName ?: strings.get(R.string.providers_add)
         },
         headerAction = {
-            if (page == ProviderPage.DIRECTORY && !unreadable) TextButton(enabled = editable, onClick = { page = ProviderPage.ADD; saved = false }) {
+            if (page == ProviderPage.DIRECTORY && !unreadable) ThetaTextButton(enabled = editable, onClick = { page = ProviderPage.ADD; saved = false }) {
                 Text(strings.get(R.string.providers_add))
             }
             if (page == ProviderPage.EDIT) {
                 if (models.isEmpty() && tab != EditorTab.MODELS) {
-                    TextButton(enabled = editable, onClick = { tab = EditorTab.MODELS }) {
+                    ThetaTextButton(enabled = editable, onClick = { tab = EditorTab.MODELS }) {
                         Text(strings.get(R.string.provider_open_models))
                     }
                 } else {
                     val canSave = editable && models.isNotEmpty() && form.endpoint.isNotBlank() &&
                         form.profileName.isNotBlank() && connectionValid
-                    TextButton(enabled = canSave, onClick = {
+                    ThetaTextButton(enabled = canSave, onClick = {
                         operate {
                             val connection = form.draftConnection(protocol, requireNotNull(headerValidation.headers), version, providerEnabled)
                                 .copy(providerId = form.profileId ?: UUID.randomUUID().toString())
@@ -206,8 +206,8 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                 error?.let { Text(strings.get(it), color = MaterialTheme.colorScheme.error) }
                 if (saved) Text(strings.get(R.string.settings_provider_saved))
                 if (unreadable || error == R.string.providers_recovered) {
-                    TextButton(enabled = !busy, onClick = { scope.launch { reload() } }) { Text(strings.get(R.string.chat_provider_reload)) }
-                    if (unreadable) TextButton(enabled = !busy, onClick = { consent = true }) { Text(strings.get(R.string.chat_provider_reenter)) }
+                    ThetaTextButton(enabled = !busy, onClick = { scope.launch { reload() } }) { Text(strings.get(R.string.chat_provider_reload)) }
+                    if (unreadable) ThetaTextButton(enabled = !busy, onClick = { consent = true }) { Text(strings.get(R.string.chat_provider_reenter)) }
                 }
                 if (replacing) Text(strings.get(R.string.providers_replace_warning), color = MaterialTheme.colorScheme.error)
                 when (page) {
@@ -278,7 +278,7 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                                     Text(strings.get(R.string.chat_provider_template_host, t.host))
                                     if (t.authorUnverified) Text(strings.get(R.string.chat_provider_template_unverified), color = MaterialTheme.colorScheme.error)
                                     if (!t.supported) Text(strings.get(R.string.chat_provider_template_unsupported, t.protocol.wire))
-                                    else TextButton(enabled = editable, onClick = {
+                                    else ThetaTextButton(enabled = editable, onClick = {
                                         edit(null)
                                         protocol = t.protocol.wire
                                         // Copy through the same validated, key-free template projection used by #135.
@@ -360,8 +360,8 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                                     Text(strings.get(R.string.model_probe_latency, testLatency), style = MaterialTheme.typography.bodySmall)
                                 }
                                 testFailure?.let { Text(strings.get(R.string.provider_test_failure, strings.get(it)), color = MaterialTheme.colorScheme.error) }
-                                if (editor != null) TextButton(enabled = editable,
-                                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                if (editor != null) ThetaTextButton(enabled = editable,
+                                    contentColor = MaterialTheme.colorScheme.error,
                                     onClick = { deleteConfirmation = true }) { Text(strings.get(R.string.providers_delete)) }
                             }
                             EditorTab.ADVANCED -> {
@@ -461,10 +461,10 @@ internal fun ProviderExpandRow(label: String, expanded: Boolean, enabled: Boolea
     val strings = uiStrings()
     val description = strings.get(if (expanded) R.string.system_settings_expanded else R.string.system_settings_collapsed)
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).hyperPressScale(enabled, source)
+        Modifier.fillMaxWidth().heightIn(min = 48.dp)
             .semantics { stateDescription = description }
             .clickable(enabled = enabled, role = Role.Button, interactionSource = source,
-                indication = if (hyper) null else LocalIndication.current, onClick = onClick)
+                indication = LocalIndication.current, onClick = onClick)
             .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
     ) {

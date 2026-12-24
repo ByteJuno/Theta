@@ -1,7 +1,6 @@
 package io.github.bytejuno.thetacore.chat
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -13,7 +12,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -21,6 +19,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaRowArrow
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.ThetaCircularProgress
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
@@ -28,8 +27,6 @@ import io.github.bytejuno.thetacore.uiStrings
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator as MiuixCircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator as MiuixInfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults as MiuixProgressIndicatorDefaults
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.ArrowRight
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 @Composable
@@ -80,16 +77,7 @@ internal fun ChatToolPill(title: String, state: Int, expand: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            if (tokens.hyper) {
-                Image(
-                    imageVector = MiuixIcons.Basic.ArrowRight,
-                    contentDescription = null,
-                    modifier = Modifier.size(width = 8.dp, height = 13.dp),
-                    colorFilter = ColorFilter.tint(foreground.copy(alpha = 0.7f)),
-                )
-            } else {
-                Icon(painterResource(R.drawable.ic_settings_chevron), null, Modifier.size(14.dp), tint = foreground)
-            }
+            ThetaRowArrow()
         }
     }
     if (tokens.hyper) {

@@ -4,10 +4,11 @@ import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Guards host UI screens against introducing raw Material 3 controls outside shared primitives. */
+/** Guards host UI screens against bypassing the shared primitives and the corner ladder. */
 class UiConsistencyGuardTest {
     private val allowlist = setOf(
         "HyperComponents.kt",
+        "ThetaActions.kt",
         "HostThetaUiKit.kt",
         "Md3SettingsCards.kt",
         "Md3SettingsShell.kt",
@@ -22,11 +23,22 @@ class UiConsistencyGuardTest {
     )
 
     private val rawControlPattern = Regex(
-        """\b(AlertDialog|ModalBottomSheet|OutlinedTextField|TextField|DropdownMenu|Button|FilledTonalButton|OutlinedButton|FilterChip|Switch|Checkbox|Slider|LinearProgressIndicator|CircularProgressIndicator|HorizontalDivider)\s*\(""",
+        """\b(AlertDialog|ModalBottomSheet|OutlinedTextField|TextField|DropdownMenu|Button|FilledTonalButton|OutlinedButton|FilterChip|Switch|Checkbox|Slider|LinearProgressIndicator|CircularProgressIndicator|HorizontalDivider|TextButton|IconButton|FilledIconButton|FilledTonalIconButton|OutlinedIconButton|DropdownMenuItem|RadioButton|AssistChip|SuggestionChip|InputChip|Card|ElevatedCard|OutlinedCard)\s*\(""",
     )
 
+    /** A number here belongs to no style and ignores a theme pack's cornerScale; use a [Corner] role. */
+    private val literalCornerPattern = Regex("""\b(RoundedCornerShape\(\s*\d|cornerRadius\s*=\s*\d)""")
+
     @Test
-    fun businessUiUsesThetaPrimitivesInsteadOfRawMaterialControls() {
+    fun businessUiUsesThetaPrimitivesInsteadOfRawMaterialControls() =
+        assertNoMatches("raw Material 3 controls outside shared primitives", rawControlPattern, allowlist)
+
+    /** Style-owned shells are held to the ladder too: only the ladder itself may name sizes. */
+    @Test
+    fun hostUiTakesCornersFromTheLadder() =
+        assertNoMatches("literal corner sizes", literalCornerPattern, setOf("ThetaCorners.kt"))
+
+    private fun assertNoMatches(what: String, pattern: Regex, allowed: Set<String>) {
         val candidates = listOf(
             File("src/main/kotlin/io/github/bytejuno/thetacore"),
             File("app/src/main/kotlin/io/github/bytejuno/thetacore"),
@@ -36,7 +48,7 @@ class UiConsistencyGuardTest {
 
         val violations = mutableListOf<String>()
         root.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" && it.name !in allowlist }
+            .filter { it.isFile && it.extension == "kt" && it.name !in allowed }
             .forEach { file ->
                 var inBlockComment = false
                 file.readLines(Charsets.UTF_8).forEachIndexed { index, rawLine ->
@@ -61,7 +73,7 @@ class UiConsistencyGuardTest {
                     if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
                     val lineNoString = trimmed.replace(Regex("\"(?:\\\\.|[^\"])*\""), "\"\"")
                     val codePart = lineNoString.substringBefore("//")
-                    val match = rawControlPattern.find(codePart)
+                    val match = pattern.find(codePart)
                     if (match != null) {
                         violations += "${file.relativeTo(root).path}:${index + 1}: ${match.value.trim()} -> ${trimmed}"
                     }
@@ -69,7 +81,7 @@ class UiConsistencyGuardTest {
             }
 
         assertTrue(
-            "Found raw Material 3 controls outside shared primitives:\n${violations.joinToString("\n")}",
+            "Found $what:\n${violations.joinToString("\n")}",
             violations.isEmpty(),
         )
     }

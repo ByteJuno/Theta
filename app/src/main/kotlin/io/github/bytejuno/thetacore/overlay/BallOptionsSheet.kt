@@ -71,7 +71,7 @@ internal fun BallOptionsSheet(initial: BallOptions, items: List<QuickWorkflowPre
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.get(R.string.ball_customize), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                TextButton(onClick = dismiss) { Text(strings.get(R.string.cancel)) }
+                ThetaTextButton(onClick = dismiss) { Text(strings.get(R.string.cancel)) }
             }
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {

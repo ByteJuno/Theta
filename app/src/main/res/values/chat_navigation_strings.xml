@@ -30,7 +30,6 @@
     <string name="chat_nav_expand_message">Show more</string>
     <string name="chat_nav_collapse_message">Show less</string>
     <string name="chat_nav_turn_number">#%1$d</string>
-    <string name="chat_nav_clear_search">Clear</string>
     <string name="chat_drawer_match_sessions">Chats</string>
     <string name="chat_drawer_match_messages">Messages</string>
     <string name="chat_drawer_match_hint">Search messages</string>

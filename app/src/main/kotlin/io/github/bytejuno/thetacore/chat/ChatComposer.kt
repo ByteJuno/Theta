@@ -107,23 +107,8 @@ internal fun ChatComposerContent(
     val showUnattendedBar = !showPendingBar && !state.active && state.recovery?.identity?.unattended == true
 
     val attachmentControl: @Composable () -> Unit = {
-        val attachSource = remember { MutableInteractionSource() }
         Box {
-            if (!tokens.hyper) FilledTonalIconButton(
-                onClick = { attachments = true },
-                enabled = attach,
-                modifier = Modifier.size(composerButtonSize).hyperPressScale(attach, attachSource),
-            ) {
-                Icon(painterResource(R.drawable.ic_chat_attach), strings.get(R.string.chat_add_attachment), Modifier.size(20.dp))
-            } else IconButton(
-                onClick = { attachments = true },
-                enabled = attach,
-                interactionSource = attachSource,
-                colors = IconButtonDefaults.iconButtonColors(
-                    contentColor = colors.onSurfaceVariant,
-                ),
-                modifier = Modifier.size(composerButtonSize).hyperPressScale(attach, attachSource),
-            ) {
+            ThetaAccessoryButton(onClick = { attachments = true }, enabled = attach, modifier = Modifier.size(composerButtonSize)) {
                 Icon(painterResource(R.drawable.ic_chat_attach), strings.get(R.string.chat_add_attachment), Modifier.size(20.dp))
             }
             ThetaDropdownMenu(
@@ -131,26 +116,26 @@ internal fun ChatComposerContent(
                 onDismissRequest = { attachments = false },
                 offset = DpOffset(0.dp, (-8).dp),
             ) {
-                DropdownMenuItem(
+                ThetaMenuItem(
                     text = { Text(strings.get(R.string.chat_image_add_photo)) },
                     leadingIcon = { Icon(painterResource(R.drawable.ic_chat_gallery), null, Modifier.size(20.dp)) },
                     enabled = draft.images.size < MAX_USER_IMAGES_PER_MESSAGE,
                     onClick = { attachments = false; actions.gallery() },
                 )
                 actions.generatedGallery?.let { open ->
-                    DropdownMenuItem(
+                    ThetaMenuItem(
                         text = { Text(strings.get(R.string.gallery_title)) },
                         leadingIcon = { Icon(painterResource(R.drawable.ic_chat_gallery), null, Modifier.size(20.dp)) },
                         onClick = { attachments = false; open() },
                     )
                 }
-                DropdownMenuItem(
+                ThetaMenuItem(
                     text = { Text(strings.get(R.string.chat_image_take_photo)) },
                     leadingIcon = { Icon(painterResource(R.drawable.ic_chat_camera), null, Modifier.size(20.dp)) },
                     enabled = draft.images.size < MAX_USER_IMAGES_PER_MESSAGE,
                     onClick = { attachments = false; actions.camera() },
                 )
-                DropdownMenuItem(
+                ThetaMenuItem(
                     text = { Text(strings.get(R.string.document_choose)) },
                     leadingIcon = { Icon(painterResource(R.drawable.ic_chat_file), null, Modifier.size(20.dp)) },
                     enabled = draft.documents.size < io.github.bytejuno.thetacore.agent.ledger.DocumentLimits.PER_MESSAGE,
@@ -270,14 +255,14 @@ internal fun ChatComposerContent(
                             modifier = Modifier.weight(1f),
                         )
                         if (state.pendingUnattended) {
-                            ThetaTonalButton(onClick = actions.newSession, cornerRadius = 10.dp) {
+                            ThetaTonalButton(onClick = actions.newSession) {
                                 Text(strings.get(R.string.chat_unattended_new_chat))
                             }
                         } else {
-                            ThetaTonalButton(onClick = actions.continueSavedStep, cornerRadius = 10.dp) {
+                            ThetaTonalButton(onClick = actions.continueSavedStep) {
                                 Text(strings.get(R.string.chat_finish_saved))
                             }
-                            TextButton(onClick = actions.stop) {
+                            ThetaTextButton(onClick = actions.stop) {
                                 Text(strings.get(R.string.chat_pending_step_stop))
                             }
                         }
@@ -300,7 +285,7 @@ internal fun ChatComposerContent(
                             color = colors.onSurfaceVariant,
                             modifier = Modifier.weight(1f),
                         )
-                        ThetaTonalButton(onClick = actions.newSession, cornerRadius = 10.dp) {
+                        ThetaTonalButton(onClick = actions.newSession) {
                             Text(strings.get(R.string.chat_unattended_new_chat))
                         }
                     }
@@ -347,7 +332,7 @@ internal fun ChatComposerContent(
                                 contentAlignment = Alignment.Center) {
                                 Text(strings.get(R.string.chat_close), color = colors.onSecondaryContainer)
                             }
-                        } else TextButton(onClick = actions.dismissPluginNotice) {
+                        } else ThetaTextButton(onClick = actions.dismissPluginNotice) {
                             Text(strings.get(R.string.chat_close))
                         }
                     }
@@ -412,25 +397,10 @@ internal fun ChatComposerContent(
                 ) {
                     items(visiblePluginActions, key = { it.key }) { bound ->
                         val pluginAction = bound.action
-                        if (tokens.hyper) {
-                            val source = remember { MutableInteractionSource() }
-                            WithSafeSquircle {
-                                Row(Modifier.heightIn(min = 48.dp).hyperPressScale(true, source)
-                                    .squircleSurface(color = tokens.capsuleContainer, cornerRadius = 12.dp)
-                                    .clickable(role = Role.Button, interactionSource = source, indication = null) {
-                                        runCatching { pluginAction.onClick(actionContext) }
-                                    }.padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    pluginAction.Icon()
-                                    Text(pluginAction.label, color = tokens.onCapsule)
-                                }
-                            }
-                        } else AssistChip(
+                        ThetaActionChip(
                             onClick = { runCatching { pluginAction.onClick(actionContext) } },
-                            label = { Text(pluginAction.label) },
                             leadingIcon = { pluginAction.Icon() },
-                        )
+                        ) { Text(pluginAction.label) }
                     }
                 }
             }
@@ -472,26 +442,14 @@ internal fun ChatComposerContent(
                         attachmentControl()
                         if (layered && snapshot.slashCommands.isNotEmpty()) {
                             val prefix = strings.get(R.string.chat_shell_command_prefix)
-                            val source = remember { MutableInteractionSource() }
-                            if (!tokens.hyper) FilledTonalIconButton(
+                            ThetaAccessoryButton(
                                 onClick = {
                                     if (!draft.text.startsWith(prefix)) {
                                         actions.edit(if (draft.text.isEmpty()) prefix else prefix + draft.text)
                                     }
                                 },
                                 enabled = edit,
-                                modifier = Modifier.size(composerButtonSize).hyperPressScale(edit, source),
-                            ) {
-                                Icon(painterResource(R.drawable.ic_chat_slash), strings.get(R.string.chat_shell_commands), Modifier.size(20.dp))
-                            } else IconButton(
-                                onClick = {
-                                    if (!draft.text.startsWith(prefix)) {
-                                        actions.edit(if (draft.text.isEmpty()) prefix else prefix + draft.text)
-                                    }
-                                },
-                                enabled = edit,
-                                interactionSource = source,
-                                modifier = Modifier.size(composerButtonSize).hyperPressScale(edit, source),
+                                modifier = Modifier.size(composerButtonSize),
                             ) {
                                 Icon(painterResource(R.drawable.ic_chat_slash), strings.get(R.string.chat_shell_commands), Modifier.size(20.dp))
                             }

@@ -123,8 +123,8 @@ internal fun ModelEditSheet(original: EnabledModel, protocol: String, providerNa
                     }
                 }) { Text(strings.get(if (probing) R.string.model_probe_testing else R.string.model_probe_test)) }
                 result?.let { ProbeResultCard(it) }
-                TextButton(enabled = editable, onClick = remove, modifier = Modifier.heightIn(min = 48.dp),
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+                ThetaTextButton(enabled = editable, onClick = remove, modifier = Modifier.heightIn(min = 48.dp),
+                    contentColor = MaterialTheme.colorScheme.error) {
                     Text(strings.get(R.string.providers_remove_model))
                 }
             }

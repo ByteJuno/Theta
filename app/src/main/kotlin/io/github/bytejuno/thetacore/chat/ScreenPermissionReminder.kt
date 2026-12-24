@@ -17,6 +17,7 @@ import io.github.bytejuno.thetacore.root.RootRuntime
 import io.github.bytejuno.thetacore.screen.ScreenTool
 import io.github.bytejuno.thetacore.screen.ThetaAccessibilityService
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.uiStrings
 import java.util.Locale
 
@@ -47,7 +48,7 @@ internal fun ScreenPermissionReminder(record: InvocationRecord?, devicePermissio
             ThetaSecondaryButton(onClick = { launchFailed = !openAccessibilitySettings(context) }) {
                 Text(strings.get(R.string.device_accessibility_open))
             }
-            TextButton(onClick = devicePermissions) { Text(strings.get(R.string.chat_device_permissions)) }
+            ThetaTextButton(onClick = devicePermissions) { Text(strings.get(R.string.chat_device_permissions)) }
         }
         if (launchFailed) Text(strings.get(R.string.plugin_env_settings_unavailable), color = MaterialTheme.colorScheme.error)
     }

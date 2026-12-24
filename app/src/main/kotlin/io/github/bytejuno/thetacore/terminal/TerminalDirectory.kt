@@ -7,7 +7,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.sdk.TerminalSessionInfo
@@ -65,12 +64,9 @@ internal fun TerminalDirectory(rows: List<TerminalSessionInfo>, selected: String
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.get(R.string.console_sessions), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                TextButton(onClick = { choose(null) }) { Text(strings.get(R.string.console_fresh)) }
+                ThetaTextButton(onClick = { choose(null) }) { Text(strings.get(R.string.console_fresh)) }
             }
-            ThetaTextField(query, { query = it.take(256) }, Modifier.fillMaxWidth(), singleLine = true,
-                leadingIcon = { Icon(painterResource(R.drawable.ic_chat_search), null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                placeholder = { Text(strings.get(R.string.console_query)) })
+            ThetaSearchField(query, { query = it.take(256) }, strings.get(R.string.console_query))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 TerminalFilter.entries.forEach { option ->
                     val count = when (option) {

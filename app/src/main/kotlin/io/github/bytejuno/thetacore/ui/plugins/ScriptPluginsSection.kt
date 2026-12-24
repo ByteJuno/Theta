@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -20,6 +19,7 @@ import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.ui.theme.ThetaConfirmDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.uiStrings
 
 /**
@@ -63,7 +63,7 @@ internal fun ScriptPluginsSection(
         SettingsSectionTitle(
             strings.get(if (showEmptyWorkbench) R.string.script_workbench_title else R.string.script_plugins_section_title),
         )
-        TextButton(onClick = onRefresh) {
+        ThetaTextButton(onClick = onRefresh) {
             Text(strings.get(R.string.script_plugins_refresh))
         }
     }
@@ -120,7 +120,7 @@ internal fun ScriptPluginsSection(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                TextButton(onClick = { onToggle(entry) }) {
+                ThetaTextButton(onClick = { onToggle(entry) }) {
                     Text(
                         strings.get(
                             if (entry.enabled) R.string.script_plugins_disable
@@ -129,20 +129,17 @@ internal fun ScriptPluginsSection(
                     )
                 }
                 if (onRunScript != null) {
-                    TextButton(onClick = { onRunScript(entry) }) {
+                    ThetaTextButton(onClick = { onRunScript(entry) }) {
                         Text(strings.get(R.string.script_workbench_run))
                     }
                 }
                 if (!entry.isZipPackage && onEditScript != null) {
-                    TextButton(onClick = { onEditScript(entry) }) {
+                    ThetaTextButton(onClick = { onEditScript(entry) }) {
                         Text(strings.get(R.string.script_workbench_edit))
                     }
                 }
-                TextButton(onClick = { deleting = entry }) {
-                    Text(
-                        strings.get(R.string.script_plugins_delete),
-                        color = colors.error,
-                    )
+                ThetaTextButton(onClick = { deleting = entry }, contentColor = colors.error) {
+                    Text(strings.get(R.string.script_plugins_delete))
                 }
             }
         }

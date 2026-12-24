@@ -11,14 +11,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,7 +24,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.hazeSource
@@ -53,8 +48,10 @@ import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaRowArrow
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
 import io.github.bytejuno.thetacore.ui.theme.UiStyle
 import io.github.bytejuno.thetacore.uiStrings
@@ -159,9 +156,9 @@ internal fun PluginDetailScreen(
                                 Text(strings.get(R.string.rollback_plugin_named, plugin.manifest.name))
                             }
                         }
-                        TextButton(
+                        ThetaTextButton(
                             enabled = !plugin.busy && !plugin.pendingDelete,
-                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                            contentColor = MaterialTheme.colorScheme.error,
                             onClick = { onUninstall(plugin) },
                         ) {
                             Text(strings.get(R.string.uninstall_plugin_named, plugin.manifest.name))
@@ -192,12 +189,7 @@ internal fun PluginDetailScreen(
                                         )
                                     }
                                 }
-                                Icon(
-                                    painterResource(R.drawable.ic_settings_chevron),
-                                    null,
-                                    Modifier.size(20.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                ThetaRowArrow()
                             }
                         }
                     }
@@ -271,7 +263,7 @@ internal fun PluginDetailScreen(
                                         }
                                     }
                                     if (logs.isNotEmpty()) {
-                                        TextButton(onClick = {
+                                        ThetaTextButton(onClick = {
                                             expandedHookLogs = if (logsOpen) expandedHookLogs - target else expandedHookLogs + target
                                         }) {
                                             Text(strings.get(R.string.hook_runtime_logs_title, logs.size))
@@ -352,7 +344,7 @@ internal fun PluginDetailScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Text(toolId, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                                TextButton(
+                                ThetaTextButton(
                                     enabled = !plugin.busy && !plugin.pendingDelete,
                                     onClick = { onTool(HostToolSelection(plugin.manifest.id, idx, tool)) },
                                 ) {
@@ -401,7 +393,7 @@ internal fun PluginDetailScreen(
                             ) {
                                 Text(formatSlashCommandLabel(cmdName), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                                 if (hasConflict) {
-                                    TextButton(
+                                    ThetaTextButton(
                                         onClick = {
                                             capabilities.setPreferredSlashCommandOwner(cmdName, if (isPreferred) null else ownerKey)
                                         },
@@ -455,7 +447,7 @@ internal fun PluginDetailScreen(
                             }
                         }
                         if (preferredSurface != null && preferredSurface.startsWith(pluginCapabilityOwnerPrefix(plugin.manifest.id))) {
-                            TextButton(onClick = { capabilities.setPreferredChatSurfaceKey(null) }) {
+                            ThetaTextButton(onClick = { capabilities.setPreferredChatSurfaceKey(null) }) {
                                 Text(strings.get(R.string.plugin_detail_auto_priority))
                             }
                         }

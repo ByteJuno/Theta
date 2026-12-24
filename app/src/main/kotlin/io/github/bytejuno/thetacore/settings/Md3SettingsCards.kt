@@ -161,33 +161,31 @@ internal fun Md3Link(
         if (trailingContent != null) {
             trailingContent()
         } else {
-            Icon(
-                painterResource(R.drawable.ic_settings_chevron),
-                null,
-                Modifier.size(16.dp),
-                tint = if (enabled) colors.onSurfaceVariant.copy(alpha = 0.7f) else colors.disabledContentColor,
-            )
+            ThetaRowArrow(enabled = enabled)
         }
     }
 }
 
-internal fun md3SettingsItemShape(index: Int, size: Int): RoundedCornerShape = RoundedCornerShape(
-    topStart = if (index == 0) 20.dp else 4.dp,
-    topEnd = if (index == 0) 20.dp else 4.dp,
-    bottomStart = if (index == size - 1) 20.dp else 4.dp,
-    bottomEnd = if (index == size - 1) 20.dp else 4.dp,
-)
+/** Outer ends carry the card corner, inner joints a small one, so a group reads as a single cut block. */
+internal fun md3SettingsItemShape(index: Int, size: Int, scale: Float = 1f): RoundedCornerShape {
+    val outer = Corner.CARD.size(UiStyle.MATERIAL3, scale)
+    val joint = Corner.MICRO.size(UiStyle.MATERIAL3, scale)
+    val top = if (index == 0) outer else joint
+    val bottom = if (index == size - 1) outer else joint
+    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+}
 
 @Composable
 internal fun Md3ItemGroup(size: Int, item: @Composable (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val tokens = LocalThetaThemeTokens.current
     val isDark = colors.surface.luminance() < 0.5f
     val container = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         repeat(size) { index ->
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = md3SettingsItemShape(index, size),
+                shape = md3SettingsItemShape(index, size, tokens.cornerScale),
                 color = container,
                 contentColor = contentColorFor(container),
             ) { item(index) }
@@ -205,7 +203,7 @@ internal fun Md3SettingsCard(
     val container = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = thetaShape(Corner.CARD),
         color = container,
         contentColor = contentColorFor(container),
     ) { Column(content = content) }
@@ -277,7 +275,7 @@ internal fun Md3CardDivider(insetStart: Dp, insetEnd: Dp = if (insetStart == 0.d
 @Composable
 internal fun Md3StatusBadge(label: String, positive: Boolean) {
     val colors = MaterialTheme.colorScheme
-    Surface(shape = RoundedCornerShape(6.dp),
+    Surface(shape = thetaShape(Corner.TAG),
         color = if (positive) colors.primaryContainer.copy(alpha = .45f) else colors.surfaceContainerHigh,
         contentColor = if (positive) colors.onPrimaryContainer else colors.onSurfaceVariant) {
         Text(label, Modifier.padding(horizontal = 10.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall)

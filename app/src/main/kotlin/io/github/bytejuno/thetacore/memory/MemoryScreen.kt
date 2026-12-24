@@ -2,7 +2,10 @@ package io.github.bytejuno.thetacore.memory
 
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.Corner
+import io.github.bytejuno.thetacore.ui.theme.ThetaRowArrow
+import io.github.bytejuno.thetacore.ui.theme.ThetaSearchField
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
@@ -20,7 +23,6 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
@@ -35,6 +37,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
+import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.*
 
@@ -186,7 +189,7 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
                     error?.let { Text(strings.get(it), color = colors.error, style = MaterialTheme.typography.bodySmall) }
                     ThetaPrimaryButton(onClick = { mutate { store.save(content, storedCategory(editCategory), pinned, id = editingId) } },
                         enabled = !busy && content.isNotBlank() && editCategory.isNotBlank(),
-                        cornerRadius = 14.dp, modifier = Modifier.fillMaxWidth()) {
+                        cornerRadius = thetaCorner(Corner.TILE), modifier = Modifier.fillMaxWidth()) {
                         Text(strings.get(R.string.memory_save))
                     }
                 }
@@ -248,8 +251,8 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
                     if (index > 0) SettingsCardDivider()
                     val block = page?.blocks?.firstOrNull { it.key == key }
                     val blockSource = remember { MutableInteractionSource() }
-                    Row(Modifier.fillMaxWidth().hyperPressScale(!busy && page != null, blockSource)
-                        .clickable(interactionSource = blockSource, indication = if (tokens.hyper) null else LocalIndication.current, enabled = !busy && page != null) {
+                    Row(Modifier.fillMaxWidth()
+                        .clickable(interactionSource = blockSource, indication = LocalIndication.current, enabled = !busy && page != null) {
                         original = block?.content; blockText = original.orEmpty(); error = null; blockKey = key
                     }.heightIn(min = 48.dp).padding(tokens.pageInset).testTag(MemoryUiKeys.BLOCK_PREFIX + key),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -259,7 +262,7 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
                                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2,
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
-                        Icon(painterResource(R.drawable.ic_settings_chevron), null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
+                        ThetaRowArrow()
                     }
                 }
             }
@@ -296,17 +299,11 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
                 )
             }
             if (hasAnyMemories || query.isNotBlank() || category.isNotBlank()) {
-                ThetaTextField(
+                ThetaSearchField(
                     query,
                     { if (it.length <= MemoryStore.MAX_QUERY_CHARS) { query = it; offset = 0 } },
-                    Modifier.fillMaxWidth().testTag(MemoryUiKeys.SEARCH),
-                    containerColor = if (tokens.hyper && !isDark) colors.surfaceContainerLowest else null,
-                    singleLine = true,
-                    leadingIcon = { Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp), tint = colors.onSurfaceVariant) },
-                    label = { Text(strings.get(R.string.memory_search)) },
-                    trailingIcon = if (query.isNotEmpty()) { { IconButton(onClick = { query = String(); offset = 0 }) {
-                        Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.chat_search_clear), Modifier.size(18.dp), tint = colors.onSurfaceVariant)
-                    } } } else null,
+                    strings.get(R.string.memory_search),
+                    Modifier.testTag(MemoryUiKeys.SEARCH),
                 )
             }
             page?.categories?.takeIf { it.isNotEmpty() }?.let { categories ->
@@ -316,7 +313,7 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
                 SettingsCard {
                     Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(strings.get(it), color = colors.error, style = MaterialTheme.typography.bodySmall)
-                        TextButton(onClick = { error = null; loadError = null; reload++ }, enabled = !busy) { Text(strings.get(R.string.memory_retry)) }
+                        ThetaTextButton(onClick = { error = null; loadError = null; reload++ }, enabled = !busy) { Text(strings.get(R.string.memory_retry)) }
                     }
                 }
             }
@@ -350,8 +347,8 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 val entrySource = remember { MutableInteractionSource() }
-                                Column(Modifier.weight(1f).hyperPressScale(!busy, entrySource).testTag(MemoryUiKeys.ENTRY)
-                                    .clickable(interactionSource = entrySource, indication = if (tokens.hyper) null else LocalIndication.current, enabled = !busy, onClickLabel = strings.get(R.string.memory_edit)) {
+                                Column(Modifier.weight(1f).testTag(MemoryUiKeys.ENTRY)
+                                    .clickable(interactionSource = entrySource, indication = LocalIndication.current, enabled = !busy, onClickLabel = strings.get(R.string.memory_edit)) {
                                     editingId = item.id; content = item.content; editCategory = displayCategory(item.category)
                                     pinned = item.pinned; error = null; editing = true
                                 }.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -394,7 +391,6 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
             if (hasAnyMemories || page?.blocks?.isNotEmpty() == true) io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton(
                 onClick = { clear = true },
                 enabled = !busy,
-                cornerRadius = 16.dp,
                 containerColor = colors.errorContainer,
                 contentColor = colors.onErrorContainer,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),

@@ -1,7 +1,6 @@
 package io.github.bytejuno.thetacore.settings
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -28,7 +27,7 @@ internal fun AppearanceSettingsScreen(back: () -> Unit) {
             SettingsCard {
                 Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(strings.get(R.string.settings_theme_failed), color = colors.error, style = MaterialTheme.typography.bodyMedium)
-                    TextButton(onClick = state::load, enabled = enabled) { Text(strings.get(R.string.chat_provider_reload)) }
+                    ThetaTextButton(onClick = state::load, enabled = enabled) { Text(strings.get(R.string.chat_provider_reload)) }
                 }
             }
         }
@@ -90,7 +89,7 @@ internal fun AppearanceSettingsScreen(back: () -> Unit) {
             if (choices.failed) {
                 Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(strings.get(R.string.plugin_theme_load_failed), color = colors.error, style = MaterialTheme.typography.bodyMedium)
-                    TextButton(onClick = choices.reload, enabled = enabled && !choices.loading) { Text(strings.get(R.string.chat_provider_reload)) }
+                    ThetaTextButton(onClick = choices.reload, enabled = enabled && !choices.loading) { Text(strings.get(R.string.chat_provider_reload)) }
                 }
             }
             if (!choices.loading && !choices.failed && choices.themes.isEmpty()) {
@@ -163,7 +162,7 @@ internal fun ThemeChatPreview() {
                                 topStart = tokens.bubbleCorner,
                                 topEnd = tokens.bubbleCorner,
                                 bottomStart = tokens.bubbleCorner,
-                                bottomEnd = (8 * tokens.cornerScale).dp,
+                                bottomEnd = tokens.bubbleTail,
                             )
                             .padding(horizontal = 14.dp, vertical = 8.dp),
                     ) {
@@ -192,14 +191,14 @@ internal fun ThemeChatPreview() {
         Box(Modifier.fillMaxWidth().padding(10.dp)) {
             if (tokens.hyper) {
                 WithSafeSquircle {
-                    Box(Modifier.fillMaxWidth().squircleSurface(color = tokens.canvas, cornerRadius = 14.dp)) {
+                    Box(Modifier.fillMaxWidth().squircleSurface(color = tokens.canvas, cornerRadius = thetaCorner(Corner.TILE))) {
                         previewContent()
                     }
                 }
             } else {
                 Surface(
                     color = tokens.canvas,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = thetaShape(Corner.CONTROL),
                     modifier = Modifier.fillMaxWidth(),
                 ) { previewContent() }
             }

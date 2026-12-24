@@ -4,10 +4,8 @@ import android.content.ClipData
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,12 +22,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.protocol.*
+import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaDropdownMenu
+import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaMenuItem
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.thetaCorner
+import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -85,7 +88,7 @@ internal fun ChatQueueStatus(snapshot: ChatUiSnapshot, actions: ChatUiActions, m
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(thetaShape(Corner.TAG))
                             .clickable(role = SemanticsRole.Button, onClick = onRecall)
                             .padding(horizontal = 4.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -112,7 +115,7 @@ internal fun ChatQueueStatus(snapshot: ChatUiSnapshot, actions: ChatUiActions, m
                 }
                 if (snapshot.chat.active && !item.interrupt) {
                     val steerDesc = strings.get(R.string.chat_queue_steer_cd)
-                    IconButton(
+                    ThetaIconButton(
                         onClick = actions.steerQueue,
                         modifier = Modifier
                             .size(36.dp)
@@ -131,22 +134,22 @@ internal fun ChatQueueStatus(snapshot: ChatUiSnapshot, actions: ChatUiActions, m
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                if (actions.reviseQueue != null && item.external == null) TextButton(onClick = manage) {
+                if (actions.reviseQueue != null && item.external == null) ThetaTextButton(onClick = manage) {
                     Text(strings.get(R.string.queue_open, 1 + snapshot.chat.followUps.size))
                 }
                 if (item.entry == null) {
-                    TextButton(onClick = actions.cancelQueue) { Text(strings.get(R.string.chat_controls_cancel_queue)) }
-                    TextButton(onClick = onRecall) { Text(strings.get(R.string.chat_controls_edit_queue)) }
+                    ThetaTextButton(onClick = actions.cancelQueue) { Text(strings.get(R.string.chat_controls_cancel_queue)) }
+                    ThetaTextButton(onClick = onRecall) { Text(strings.get(R.string.chat_controls_edit_queue)) }
                 }
                 if (managed && !item.held && !item.interrupt) actions.pauseQueue?.let { pause ->
-                    TextButton(onClick = pause) { Text(strings.get(R.string.queue_pause)) }
+                    ThetaTextButton(onClick = pause) { Text(strings.get(R.string.queue_pause)) }
                 }
                 if (item.held && !snapshot.chat.active && !blocked) {
-                    TextButton(onClick = actions.sendQueue) {
+                    ThetaTextButton(onClick = actions.sendQueue) {
                         Text(strings.get(if (managed) R.string.queue_next else R.string.chat_controls_send_held))
                     }
                     if (managed && snapshot.chat.followUps.isNotEmpty()) actions.resumeQueue?.let { resume ->
-                        TextButton(onClick = resume) { Text(strings.get(R.string.queue_resume)) }
+                        ThetaTextButton(onClick = resume) { Text(strings.get(R.string.queue_resume)) }
                     }
                 }
             }
@@ -166,14 +169,14 @@ internal fun ChatQueueStatus(snapshot: ChatUiSnapshot, actions: ChatUiActions, m
     Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)) {
         if (tokens.hyper) {
             WithSafeSquircle {
-                Box(Modifier.fillMaxWidth().squircleSurface(color = colors.surfaceContainerHighest.copy(alpha = 0.6f), cornerRadius = 14.dp)) {
+                Box(Modifier.fillMaxWidth().squircleSurface(color = colors.surfaceContainerHighest.copy(alpha = 0.6f), cornerRadius = thetaCorner(Corner.TILE))) {
                     inner()
                 }
             }
         } else {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
+                shape = thetaShape(Corner.TILE),
                 color = colors.surfaceContainerHighest.copy(alpha = 0.52f),
                 border = BorderStroke(0.5.dp, colors.outlineVariant.copy(alpha = 0.35f)),
             ) { inner() }
@@ -193,10 +196,10 @@ internal fun ChatRunningSendActions(snapshot: ChatUiSnapshot, actions: ChatUiAct
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         val full = snapshot.chat.followUps.size + 1 >= io.github.bytejuno.thetacore.agent.ledger.MAX_COMPOSER_FOLLOW_UPS
-        ThetaTonalButton(onClick = { actions.queue(false) }, enabled = editable && !full, cornerRadius = 12.dp) {
+        ThetaTonalButton(onClick = { actions.queue(false) }, enabled = editable && !full) {
             Text(strings.get(if (full) R.string.queue_full else R.string.chat_controls_queue))
         }
-        if (snapshot.chat.active) TextButton(onClick = { actions.queue(true) }, enabled = editable && !full) {
+        if (snapshot.chat.active) ThetaTextButton(onClick = { actions.queue(true) }, enabled = editable && !full) {
             Icon(painterResource(R.drawable.ic_chat_bolt), null, Modifier.size(15.dp))
             Spacer(Modifier.width(4.dp))
             Text(strings.get(R.string.chat_controls_interrupt))
@@ -240,9 +243,6 @@ internal fun ChatMessageActions(
         }
     }
     val copyLabel = strings.get(if (copied) R.string.chat_controls_copied else R.string.chat_controls_copy)
-    val copySource = remember { MutableInteractionSource() }
-    val regenSource = remember { MutableInteractionSource() }
-    val moreSource = remember { MutableInteractionSource() }
     val isAssistant = message.role == Role.ASSISTANT
     val subtleIconTint = colors.onSurfaceVariant.copy(alpha = if (isAssistant) 0.62f else 0.42f)
     fun copyText() {
@@ -253,20 +253,18 @@ internal fun ChatMessageActions(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(0.dp),
     ) {
-        if (isAssistant && text.isNotEmpty()) IconButton(
+        if (isAssistant && text.isNotEmpty()) ThetaIconButton(
             onClick = ::copyText,
-            interactionSource = copySource,
-            modifier = Modifier.size(width = 36.dp, height = 40.dp).hyperPressScale(true, copySource),
+            modifier = Modifier.size(width = 36.dp, height = 40.dp),
         ) {
             Icon(painterResource(if (copied) R.drawable.ic_chat_copied else R.drawable.ic_chat_copy),
                 copyLabel, Modifier.size(16.dp), tint = if (copied) colors.primary else subtleIconTint)
         }
         if (isAssistant) io.github.bytejuno.thetacore.voice.ReadAloudAction(message)
         if (isAssistant && enabled && point != null) {
-            IconButton(
+            ThetaIconButton(
                 onClick = { actions.fork(point, null) },
-                interactionSource = regenSource,
-                modifier = Modifier.size(width = 36.dp, height = 40.dp).hyperPressScale(true, regenSource),
+                modifier = Modifier.size(width = 36.dp, height = 40.dp),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_chat_refresh),
@@ -277,11 +275,9 @@ internal fun ChatMessageActions(
             }
         }
         Box {
-            IconButton(
+            ThetaIconButton(
                 onClick = { menu = true },
-                interactionSource = moreSource,
-                modifier = Modifier.size(width = if (isAssistant) 36.dp else 32.dp, height = 40.dp)
-                    .hyperPressScale(true, moreSource),
+                modifier = Modifier.size(width = if (isAssistant) 36.dp else 32.dp, height = 40.dp),
             ) {
                 Icon(
                     painterResource(R.drawable.ic_session_more),
@@ -291,16 +287,16 @@ internal fun ChatMessageActions(
                 )
             }
             ThetaDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                if (message.role == Role.USER) DropdownMenuItem(
+                if (message.role == Role.USER) ThetaMenuItem(
                     text = { Text(copyLabel) },
                     enabled = text.isNotEmpty(),
                     onClick = { menu = false; copyText() },
                 )
-                if (canAddNote) DropdownMenuItem(
+                if (canAddNote) ThetaMenuItem(
                     text = { Text(strings.get(R.string.character_story_add)) },
                     onClick = { menu = false; addingNote = true },
                 )
-                DropdownMenuItem(
+                ThetaMenuItem(
                     enabled = enabled,
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -343,7 +339,7 @@ internal fun ChatResendEditor(message: Message, snapshot: ChatUiSnapshot, action
             edited,
             { if (it.length <= 32_000) edited = it },
             Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
+            shape = thetaShape(Corner.TILE),
             label = { Text(strings.get(R.string.chat_message)) },
             maxLines = 8,
         )
@@ -351,12 +347,12 @@ internal fun ChatResendEditor(message: Message, snapshot: ChatUiSnapshot, action
             ThetaTonalButton(
                 enabled = enabled && (edited.isNotBlank() || message.parts.any { it is ContentPart.Media } ||
                     message.parts.filterIsInstance<ContentPart.Text>().any { documentMessageBlobIds(it.text).isNotEmpty() }),
-                cornerRadius = 12.dp,
+                cornerRadius = thetaCorner(Corner.CONTROL),
                 onClick = { close(); actions.fork(requireNotNull(point), edited) },
             ) {
                 Text(strings.get(R.string.chat_controls_fork_send))
             }
-            TextButton(onClick = close) { Text(strings.get(R.string.chat_close)) }
+            ThetaTextButton(onClick = close) { Text(strings.get(R.string.chat_close)) }
         }
     }
 }

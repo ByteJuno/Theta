@@ -8,7 +8,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +33,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSegmentedTabs
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.uiStrings
 import java.io.File
@@ -208,7 +208,7 @@ internal fun ScriptTestRunDialog(
                 )
                 Text(strings.get(R.string.script_run_output_label), style = MaterialTheme.typography.labelSmall)
                 SettingsCodeBlock(text.ifBlank { strings.get(R.string.script_run_output_empty) })
-                TextButton(onClick = { copyScriptOutputToClipboard(context, text) }) {
+                ThetaTextButton(onClick = { copyScriptOutputToClipboard(context, text) }) {
                     Text(strings.get(R.string.script_run_copy_output))
                 }
             }

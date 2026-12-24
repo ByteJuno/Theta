@@ -249,7 +249,7 @@ internal object HostThetaUiKit : ThetaUiKit {
                     if (hyper) {
                         WithSafeSquircle {
                             Box(
-                                Modifier.size(48.dp).squircleSurface(color = colors.primaryContainer, cornerRadius = 14.dp),
+                                Modifier.size(48.dp).squircleSurface(color = colors.primaryContainer, cornerRadius = thetaCorner(Corner.TILE)),
                                 contentAlignment = Alignment.Center,
                             ) { icon() }
                         }

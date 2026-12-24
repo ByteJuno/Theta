@@ -123,7 +123,7 @@ internal fun CharacterEditor(draft: CharacterEdit, actions: CharacterLibraryActi
         else -> R.string.character_create
     }
     ToolsPage(strings.get(title), back = { if (!busy) { if (draft.dirty()) discard = true else back() } }, actions = {
-        IconButton(onClick = { draft.favorite = !draft.favorite }, enabled = !busy) {
+        ThetaIconButton(onClick = { draft.favorite = !draft.favorite }, enabled = !busy) {
             Icon(painterResource(R.drawable.ic_character_heart),
                 strings.get(if (draft.favorite) R.string.character_unfavorite else R.string.character_favorite),
                 tint = if (draft.favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
@@ -161,13 +161,13 @@ internal fun CharacterEditor(draft: CharacterEdit, actions: CharacterLibraryActi
                         Box(Modifier.weight(1f)) {
                             EditorField(R.string.character_alternatives, value, busy) { draft.greetings[index] = it }
                         }
-                        IconButton(onClick = { draft.greetings.removeAt(index) }, enabled = !busy) {
+                        ThetaIconButton(onClick = { draft.greetings.removeAt(index) }, enabled = !busy) {
                             Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.character_remove))
                         }
                     }
                 }
                 item {
-                    TextButton(onClick = { draft.greetings.add("") }, enabled = !busy && draft.greetings.size < 32) {
+                    ThetaTextButton(onClick = { draft.greetings.add("") }, enabled = !busy && draft.greetings.size < 32) {
                         Text(strings.get(R.string.character_add_greeting))
                     }
                 }
@@ -177,7 +177,7 @@ internal fun CharacterEditor(draft: CharacterEdit, actions: CharacterLibraryActi
                     ThetaSecondaryButton(onClick = { world = !world }, modifier = Modifier.weight(1f)) {
                         Text(strings.get(R.string.character_lore_count, draft.lore.size))
                     }
-                    if (draft.lore.isNotEmpty()) TextButton(onClick = {
+                    if (draft.lore.isNotEmpty()) ThetaTextButton(onClick = {
                         val snapshot = draft.build()
                         if (runCatching { snapshot.checked() }.isFailure) error = R.string.character_invalid
                         else { error = 0; testing = CharacterChat(expected?.id.orEmpty(), snapshot) }
@@ -190,7 +190,7 @@ internal fun CharacterEditor(draft: CharacterEdit, actions: CharacterLibraryActi
                     WorldEditorItem(index, entry, busy) { draft.lore.remove(entry) }
                 }
                 item {
-                    TextButton(onClick = { draft.lore.add(EditableLore(CharacterLore(emptyList(), ""))) },
+                    ThetaTextButton(onClick = { draft.lore.add(EditableLore(CharacterLore(emptyList(), ""))) },
                         enabled = !busy && draft.lore.size < 256) { Text(strings.get(R.string.character_lore_add)) }
                 }
             }

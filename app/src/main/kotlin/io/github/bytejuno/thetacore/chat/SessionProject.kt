@@ -147,7 +147,7 @@ internal fun ProjectEditor(group: SessionGroup, save: SaveProject, startWithGuid
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.get(R.string.project_settings), Modifier.weight(1f),
                     style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                TextButton(onClick = dismiss, enabled = !saving) { Text(strings.get(R.string.chat_close)) }
+                ThetaTextButton(onClick = dismiss, enabled = !saving) { Text(strings.get(R.string.chat_close)) }
             }
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -173,7 +173,7 @@ internal fun ProjectEditor(group: SessionGroup, save: SaveProject, startWithGuid
                     Icon(painterResource(R.drawable.ic_chat_edit), strings.get(R.string.project_choose), tint = colors.primary)
                 }
                 if (directory.isNotEmpty()) {
-                    TextButton(onClick = { importing = true }, enabled = !saving && !stale && !invalid) {
+                    ThetaTextButton(onClick = { importing = true }, enabled = !saving && !stale && !invalid) {
                         Icon(painterResource(R.drawable.ic_chat_file), null)
                         Spacer(Modifier.width(8.dp))
                         Text(strings.get(R.string.project_guide_import))
@@ -184,7 +184,7 @@ internal fun ProjectEditor(group: SessionGroup, save: SaveProject, startWithGuid
                     invalid -> R.string.project_invalid
                     else -> R.string.project_failed
                 }), color = colors.error, style = MaterialTheme.typography.bodyMedium)
-                if (stale) TextButton(onClick = {
+                if (stale) ThetaTextButton(onClick = {
                     original = group.instructions
                     originalDirectory = group.workingDirectory
                     directory = originalDirectory
@@ -196,7 +196,7 @@ internal fun ProjectEditor(group: SessionGroup, save: SaveProject, startWithGuid
             }
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { input = ""; failed = false }, enabled = !saving && input.isNotEmpty()) {
+                ThetaTextButton(onClick = { input = ""; failed = false }, enabled = !saving && input.isNotEmpty()) {
                     Text(strings.get(R.string.project_clear))
                 }
                 ThetaPrimaryButton(modifier = Modifier.weight(1f),

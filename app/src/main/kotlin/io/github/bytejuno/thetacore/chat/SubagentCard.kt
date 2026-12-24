@@ -101,7 +101,7 @@ internal fun SubagentSheet(rows: List<Subtask>, loading: Boolean, raw: String, a
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.get(R.string.subagents_inspector), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                TextButton(close) { Text(strings.get(R.string.chat_close)) }
+                ThetaTextButton(close) { Text(strings.get(R.string.chat_close)) }
             }
             if (rows.isNotEmpty()) {
                 Text(strings.get(R.string.subagents_batch, rows.size - active, rows.size),
@@ -128,7 +128,7 @@ internal fun SubagentSheet(rows: List<Subtask>, loading: Boolean, raw: String, a
                 if (!loading && raw.isNotBlank()) item {
                     var details by rememberSaveable { mutableStateOf(false) }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (rows.isNotEmpty()) TextButton({ details = !details }) {
+                        if (rows.isNotEmpty()) ThetaTextButton({ details = !details }) {
                             Text(strings.get(if (details) R.string.chat_collapse else R.string.subagents_raw))
                         }
                         if (details || rows.isEmpty()) {
@@ -202,7 +202,7 @@ private fun TaskRow(number: Int, row: Subtask) {
                         maxLines = if (expanded) Int.MAX_VALUE else 5, overflow = TextOverflow.Ellipsis,
                         onTextLayout = { if (!expanded) clipped = it.hasVisualOverflow })
                 }
-                if (clipped || expanded) TextButton({ expanded = !expanded }) {
+                if (clipped || expanded) ThetaTextButton({ expanded = !expanded }) {
                     Text(strings.get(if (expanded) R.string.subagents_hide_result else R.string.subagents_expand_result))
                 }
             }

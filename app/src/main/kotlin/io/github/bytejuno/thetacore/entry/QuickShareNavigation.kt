@@ -4,11 +4,11 @@ import android.app.Activity
 import android.content.Intent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.activity.compose.LocalActivity
 import io.github.bytejuno.thetacore.MainActivity
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.uiStrings
 
 internal fun fullChatIntent(
@@ -34,6 +34,6 @@ internal fun PendingQuickShareNotice() {
     val strings = uiStrings()
     Column {
         Text(strings.get(R.string.quick_share_pending_navigation))
-        TextButton(onClick = { activity.finish() }) { Text(strings.get(R.string.quick_share_return)) }
+        ThetaTextButton(onClick = { activity.finish() }) { Text(strings.get(R.string.quick_share_return)) }
     }
 }

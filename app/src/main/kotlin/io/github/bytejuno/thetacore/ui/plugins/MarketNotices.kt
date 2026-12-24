@@ -10,6 +10,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.uiFailure
 import io.github.bytejuno.thetacore.plugin.*
 import io.github.bytejuno.thetacore.plugin.market.*
@@ -95,7 +96,7 @@ internal fun MarketNotices(notices: List<DisabledMarketPlugin>, reenable: (Marke
         PluginCard {
             Text(stringResource(R.string.market_disabled_name, item.name), style = MaterialTheme.typography.titleMedium)
             Text(reason, style = MaterialTheme.typography.bodyMedium)
-            TextButton(onClick = { reenable(item) }, enabled = item.canEnable) { Text(stringResource(R.string.market_reenable)) }
+            ThetaTextButton(onClick = { reenable(item) }, enabled = item.canEnable) { Text(stringResource(R.string.market_reenable)) }
         }
     }
 }

@@ -71,15 +71,15 @@ internal fun GeneratedImageGalleryScreen(
         catch (_: Exception) { failed = true }
     }
     ToolsPage(strings.get(R.string.gallery_title), back, actions = {
-        IconButton(configure, enabled = !deleting) {
+        ThetaIconButton(configure, enabled = !deleting) {
             Icon(painterResource(R.drawable.ic_drawer_settings), strings.get(R.string.image_settings_title))
         }
-        IconButton(refresh, enabled = (failed || images != null) && !deleting) {
+        ThetaIconButton(refresh, enabled = (failed || images != null) && !deleting) {
             Icon(painterResource(R.drawable.ic_chat_refresh), strings.get(R.string.gallery_refresh))
         }
         if (matches.isNotEmpty()) {
             val filtered = query.isNotBlank()
-            IconButton(onClick = {
+            ThetaIconButton(onClick = {
                 focus.clearFocus()
                 deletion = GalleryDeletion(matches, if (filtered) R.string.gallery_results_title else R.string.gallery_clear_title)
             }, enabled = !deleting) {
@@ -98,17 +98,10 @@ internal fun GeneratedImageGalleryScreen(
                     onAction = if (failed) refresh else configure)
             }
         } else {
-            ThetaTextField(query, {
+            ThetaSearchField(query, {
                 query = it
                 grid.requestScrollToItem(0)
-            }, Modifier.fillMaxWidth().padding(horizontal = 14.dp), singleLine = true,
-                leadingIcon = { Icon(painterResource(R.drawable.ic_chat_search), null) },
-                placeholder = { Text(strings.get(R.string.gallery_search), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                trailingIcon = if (query.isEmpty()) null else ({
-                    IconButton(clearSearch) {
-                        Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.chat_search_clear))
-                    }
-                }))
+            }, strings.get(R.string.gallery_search), Modifier.padding(horizontal = 14.dp), onClear = clearSearch)
             if (matches.isEmpty()) {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(14.dp)) {
                     SettingsEmptyStateCard(R.drawable.ic_chat_search, strings.get(R.string.gallery_no_matches),
@@ -164,7 +157,7 @@ private fun GalleryTile(source: GallerySource, item: GeneratedImageGalleryItem, 
         Column(Modifier.fillMaxWidth().clickable(onClick = open)) {
             Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
                 GalleryBitmap(source, item, thumbnail = true)
-                IconButton(onClick = delete, modifier = Modifier.align(Alignment.TopEnd)) {
+                ThetaIconButton(onClick = delete, modifier = Modifier.align(Alignment.TopEnd)) {
                     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)) {
                         Icon(painterResource(R.drawable.ic_chat_delete), strings.get(R.string.gallery_delete),
                             Modifier.padding(7.dp).size(17.dp))

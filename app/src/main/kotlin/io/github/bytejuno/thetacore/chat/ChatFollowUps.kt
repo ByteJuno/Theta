@@ -71,7 +71,7 @@ internal fun FollowUpSheet(chat: ChatState, actions: ChatUiActions, route: ChatM
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.get(R.string.queue_title, count, MAX_COMPOSER_FOLLOW_UPS), Modifier.weight(1f),
                     style = MaterialTheme.typography.titleLarge)
-                TextButton(close, enabled = !busy) { Text(strings.get(R.string.chat_close)) }
+                ThetaTextButton(close, enabled = !busy) { Text(strings.get(R.string.chat_close)) }
             }
             LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), state = listState,
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -116,29 +116,29 @@ internal fun FollowUpSheet(chat: ChatState, actions: ChatUiActions, route: ChatM
                                 }
                                 var menu by remember { mutableStateOf(false) }
                                 Box {
-                                    IconButton({ menu = true }, enabled = enabled) {
+                                    ThetaIconButton({ menu = true }, enabled = enabled) {
                                         Icon(painterResource(R.drawable.ic_session_more), strings.get(R.string.chat_message_actions),
                                             Modifier.size(20.dp))
                                     }
                                     ThetaDropdownMenu(menu, { menu = false }) {
-                                        if (index > 1) DropdownMenuItem(text = { Text(strings.get(R.string.queue_front)) },
+                                        if (index > 1) ThetaMenuItem(text = { Text(strings.get(R.string.queue_front)) },
                                             onClick = { menu = false; submit(toFront()) })
-                                        if (chat.active && fixed == null) DropdownMenuItem(text = { Text(strings.get(R.string.queue_steer)) },
+                                        if (chat.active && fixed == null) ThetaMenuItem(text = { Text(strings.get(R.string.queue_steer)) },
                                             onClick = { menu = false; submit(toFront(), interrupt = true) })
-                                        DropdownMenuItem(text = { Text(strings.get(R.string.queue_remove), color = MaterialTheme.colorScheme.error) },
+                                        ThetaMenuItem(text = { Text(strings.get(R.string.queue_remove), color = MaterialTheme.colorScheme.error) },
                                             onClick = { menu = false; submit(items - entry) })
                                     }
                                 }
                             }
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                TextButton({ editing = entry; text = entry.text; failure = null }, enabled = enabled) {
+                                ThetaTextButton({ editing = entry; text = entry.text; failure = null }, enabled = enabled) {
                                     Text(strings.get(R.string.queue_edit))
                                 }
-                                if (index > 0) TextButton({
+                                if (index > 0) ThetaTextButton({
                                     submit(items.toMutableList().apply { add(index - 1, removeAt(index)) })
                                 }, enabled = enabled) { Text(strings.get(R.string.queue_up)) }
                                 actions.recallEntry?.let { recall ->
-                                    TextButton({
+                                    ThetaTextButton({
                                         busy = true
                                         recall(entry) { ok ->
                                             busy = false
@@ -161,7 +161,7 @@ internal fun FollowUpSheet(chat: ChatState, actions: ChatUiActions, route: ChatM
             ThetaTextField(text, { text = it; failure = null }, enabled = !busy, modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text(strings.get(R.string.queue_hint)) }, maxLines = 4, isError = over)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (editing != null) TextButton({ clear() }, enabled = !busy) { Text(strings.get(R.string.cancel)) }
+                if (editing != null) ThetaTextButton({ clear() }, enabled = !busy) { Text(strings.get(R.string.cancel)) }
                 val full = editing == null && count >= MAX_COMPOSER_FOLLOW_UPS
                 val content = text.isNotBlank() || !stale && (editing?.attachments ?: 0) > 0
                 ThetaTonalButton(onClick = {

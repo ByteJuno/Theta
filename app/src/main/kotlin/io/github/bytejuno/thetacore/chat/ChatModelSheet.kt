@@ -15,6 +15,8 @@ import io.github.bytejuno.thetacore.provider.*
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
+import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.uiStrings
 
 @Composable
@@ -52,11 +54,11 @@ internal fun ChatModelSheet(snapshot: ChatUiSnapshot, actions: ChatUiActions, cl
                     Text(strings.get(if (snapshot.quickChoice == null) R.string.chat_session_model_title else R.string.quick_model_title),
                         Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     actions.characters?.let { open ->
-                        TextButton(onClick = { close(); open() }, enabled = !busy) {
+                        ThetaTextButton(onClick = { close(); open() }, enabled = !busy) {
                             Text(strings.get(R.string.character_library), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
-                    IconButton(onClick = { close(); actions.personas() }, enabled = !busy) {
+                    ThetaIconButton(onClick = { close(); actions.personas() }, enabled = !busy) {
                         Icon(painterResource(R.drawable.ic_settings_persona), strings.get(R.string.settings_personas_skills),
                             Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
                     }
@@ -70,7 +72,7 @@ internal fun ChatModelSheet(snapshot: ChatUiSnapshot, actions: ChatUiActions, cl
                     }
                 }
                 if (character != null && actions.saveStory != null) {
-                    TextButton(onClick = { story = true }, modifier = Modifier.fillMaxWidth()) {
+                    ThetaTextButton(onClick = { story = true }, modifier = Modifier.fillMaxWidth()) {
                         Text(character.card.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(strings.get(R.string.character_story))
                     }
@@ -103,7 +105,7 @@ private fun ChatPersonaChoices(persona: ChatPersonaState, actions: ChatUiActions
     val strings = uiStrings()
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (persona.personas.size > 5) {
-            TextButton(onClick = browse, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+            ThetaTextButton(onClick = browse, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
                 Text(strings.get(R.string.chat_persona), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.width(12.dp))
                 Text(persona.label ?: strings.get(R.string.chat_persona_none), Modifier.weight(1f),
@@ -120,7 +122,7 @@ private fun ChatPersonaChoices(persona: ChatPersonaState, actions: ChatUiActions
         }
         if (persona.error) {
             Text(strings.get(R.string.chat_persona_failed), color = MaterialTheme.colorScheme.error)
-            TextButton(enabled = !persona.busy, onClick = actions.reloadPersona) { Text(strings.get(R.string.chat_provider_reload)) }
+            ThetaTextButton(enabled = !persona.busy, onClick = actions.reloadPersona) { Text(strings.get(R.string.chat_provider_reload)) }
         }
         if (persona.selection.unavailable) Text(strings.get(R.string.chat_persona_unavailable))
         if (persona.selection.recovered) Text(strings.get(R.string.chat_persona_recovered))

@@ -4,7 +4,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -74,7 +73,7 @@ internal fun ColumnScope.ConversationMatches(
     val found = results
     val error = failure
     when {
-        error != null -> TextButton(onClick = {
+        error != null -> ThetaTextButton(onClick = {
             failure = null
             selected = null
             results = null
@@ -131,9 +130,9 @@ private fun MatchCard(hit: HistoryMatch, title: String? = null, enabled: Boolean
         }
     }
     if (tokens.hyper) WithSafeSquircle {
-        Box(Modifier.squircleSurface(color = tokens.composerContainer, cornerRadius = 16.dp)
+        Box(Modifier.squircleSurface(color = tokens.composerContainer, cornerRadius = thetaCorner(Corner.TILE))
             .clickable(enabled = enabled, role = SemanticsRole.Button, onClick = onClick)) { card() }
-    } else Surface(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(16.dp),
+    } else Surface(onClick = onClick, enabled = enabled, shape = thetaShape(Corner.TILE),
         color = if (colors.surface.luminance() < 0.5f) colors.surfaceContainer else colors.surfaceContainerLowest,
     ) { card() }
 }
@@ -164,7 +163,7 @@ internal fun ColumnScope.DrawerMatches(group: io.github.bytejuno.thetacore.agent
     ) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (failed || found.partial) TextButton(onClick = { attempt++ }) {
+                if (failed || found.partial) ThetaTextButton(onClick = { attempt++ }) {
                     Text(strings.get(if (failed) R.string.chat_nav_search_error else R.string.chat_drawer_match_partial))
                 }
                 if (!failed && query.isNotEmpty() && !found.complete) Row(verticalAlignment = Alignment.CenterVertically,

@@ -2,7 +2,6 @@ package io.github.bytejuno.thetacore.web
 
 import io.github.bytejuno.thetacore.settings.SettingsHintText
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -20,8 +19,10 @@ import io.github.bytejuno.thetacore.settings.SettingsPage
 import io.github.bytejuno.thetacore.settings.SettingsRadioRow
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaConfirmDialog
+import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.*
@@ -84,7 +85,7 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
     val browser = remember(context) { BrowserRuntime.get(context).controller }
     val page by browser.state.collectAsState()
     SettingsPage(strings.get(R.string.web_title), close, canGoBack = !busy, headerAction = {
-        TextButton(enabled = !busy && !page.recoverySuspended && !page.clearingData, onClick = {
+        ThetaTextButton(enabled = !busy && !page.recoverySuspended && !page.clearingData, onClick = {
             browser.showFromSettings()
         }) { Text(strings.get(R.string.browser_read_title), color = colors.primary) }
     }) {
@@ -159,7 +160,7 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text(strings.get(R.string.web_key)) },
                     visualTransformation = if (keyVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                    trailingIcon = { IconButton(onClick = { keyVisible = !keyVisible }) {
+                    trailingIcon = { ThetaIconButton(onClick = { keyVisible = !keyVisible }) {
                         Icon(painterResource(if (keyVisible) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
                             strings.get(if (keyVisible) R.string.provider_key_hide else R.string.provider_key_show))
                     } },
@@ -183,12 +184,10 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !busy && !loading,
                         onClick = { if (unreadable) confirmReplace = true else save() },
-                        cornerRadius = 14.dp,
                     ) { Text(strings.get(R.string.web_save)) }
-                    TextButton(
+                    ThetaTextButton(
                         enabled = (original != null || unreadable) && !busy && !loading,
                         onClick = { confirmClear = true },
-                        shape = RoundedCornerShape(14.dp),
                     ) { Text(strings.get(R.string.web_restore_default)) }
                 }
             }

@@ -110,7 +110,7 @@ internal fun SharedFolderSheet(store: SharedFolders, snapshot: FolderSnapshot, s
                     ThetaSwitch(row.enabled, { editing = EditFolder(edit.old, row.copy(enabled = it)); issue = null }, !busy)
                 }
                 if (row.enabled && row.validName) SettingsHintText(strings.get(R.string.shared_path, row.target))
-                if (edit.old != null) TextButton(enabled = !busy, onClick = {
+                if (edit.old != null) ThetaTextButton(enabled = !busy, onClick = {
                     removing = edit.old; editing = null; issue = null
                 }) { Text(strings.get(R.string.shared_remove), color = MaterialTheme.colorScheme.error) }
             }
@@ -124,10 +124,10 @@ internal fun SharedFolderSheet(store: SharedFolders, snapshot: FolderSnapshot, s
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.get(R.string.shared_folders), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                IconButton(onClick = { issue = null; refresh() }, enabled = !busy) {
+                ThetaIconButton(onClick = { issue = null; refresh() }, enabled = !busy) {
                     Icon(painterResource(R.drawable.ic_chat_refresh), strings.get(R.string.mcp_refresh))
                 }
-                TextButton(onClick = dismiss, enabled = !busy) { Text(strings.get(R.string.cancel)) }
+                ThetaTextButton(onClick = dismiss, enabled = !busy) { Text(strings.get(R.string.cancel)) }
             }
             if (snapshot.rows.size > 5) ThetaTextField(query, { query = it }, Modifier.fillMaxWidth(),
                 singleLine = true, placeholder = { Text(strings.get(R.string.shared_search)) })
@@ -155,7 +155,7 @@ internal fun SharedFolderSheet(store: SharedFolders, snapshot: FolderSnapshot, s
                             val label = strings.get(R.string.shared_enable, row.name)
                             ThetaSwitch(row.enabled, { update(row, row.copy(enabled = it)) }, !busy && (!missing || row.enabled),
                                 Modifier.semantics { contentDescription = label })
-                            IconButton(onClick = { issue = null; editing = EditFolder(row, row) }, enabled = !busy) {
+                            ThetaIconButton(onClick = { issue = null; editing = EditFolder(row, row) }, enabled = !busy) {
                                 Icon(painterResource(R.drawable.ic_chat_edit), strings.get(R.string.shared_edit, row.name))
                             }
                         }

@@ -8,14 +8,16 @@ import androidx.core.net.toUri
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
+import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.MessageTextSize
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
+import io.github.bytejuno.thetacore.ui.theme.thetaCorner
+import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
@@ -288,11 +290,11 @@ private fun MarkdownCard(content: @Composable () -> Unit) {
     val background = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest
     if (tokens.hyper) {
         WithSafeSquircle {
-            Box(Modifier.fillMaxWidth().squircleSurface(color = background, cornerRadius = 16.dp)) {
+            Box(Modifier.fillMaxWidth().squircleSurface(color = background, cornerRadius = thetaCorner(Corner.TILE))) {
                 CompositionLocalProvider(LocalContentColor provides colors.onSurface) { content() }
             }
         }
-    } else Surface(Modifier.fillMaxWidth(), color = background, shape = RoundedCornerShape(16.dp),
+    } else Surface(Modifier.fillMaxWidth(), color = background, shape = thetaShape(Corner.TILE),
         border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.7f)), content = content)
 }
 

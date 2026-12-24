@@ -10,7 +10,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,7 +63,7 @@ internal fun ColumnScope.DictationTrial(config: OpenAiVoiceConfig, back: () -> U
         trial.start(granted)
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = { trial.close(); back() }) { Text(strings.get(R.string.back)) }
+        ThetaTextButton(onClick = { trial.close(); back() }) { Text(strings.get(R.string.back)) }
         Text(strings.get(R.string.dictation_trial_title), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
     }
     Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
@@ -75,7 +74,7 @@ internal fun ColumnScope.DictationTrial(config: OpenAiVoiceConfig, back: () -> U
         if (result.isNotEmpty()) {
             SettingsSectionTitle(strings.get(R.string.dictation_result))
             SelectionContainer { Text(result, Modifier.fillMaxWidth().padding(horizontal = 14.dp)) }
-            TextButton(onClick = { result = "" }) { Text(strings.get(R.string.dictation_trial_clear)) }
+            ThetaTextButton(onClick = { result = "" }) { Text(strings.get(R.string.dictation_trial_clear)) }
         }
     }
     ThetaPrimaryButton(modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp), onClick = {

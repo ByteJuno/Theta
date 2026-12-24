@@ -12,12 +12,14 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaDropdownMenu
+import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaMenuItem
 import io.github.bytejuno.thetacore.uiStrings
 
 @Composable
 internal fun AddAction(label: Int, enabled: Boolean, onClick: () -> Unit) {
     val tokens = LocalThetaThemeTokens.current
-    IconButton(onClick = onClick, enabled = enabled) {
+    ThetaIconButton(onClick = onClick, enabled = enabled) {
         if (tokens.hyper) {
             Surface(shape = CircleShape, color = tokens.composerContainer, modifier = Modifier.size(38.dp)) {
                 Box(contentAlignment = Alignment.Center) {
@@ -37,12 +39,12 @@ internal fun ItemMenu(description: String, actions: List<ItemAction>) {
     val strings = uiStrings()
     var expanded by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { expanded = true }) {
+        ThetaIconButton(onClick = { expanded = true }) {
             Icon(painterResource(R.drawable.ic_session_more), description, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         ThetaDropdownMenu(expanded, onDismissRequest = { expanded = false }) {
             actions.forEach { action ->
-                DropdownMenuItem(text = { Text(strings.get(action.label)) }, enabled = action.enabled, onClick = {
+                ThetaMenuItem(text = { Text(strings.get(action.label)) }, enabled = action.enabled, onClick = {
                     expanded = false
                     action.run()
                 })

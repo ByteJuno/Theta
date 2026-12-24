@@ -90,8 +90,8 @@ internal fun ConfiguredModelRows(models: List<EnabledModel>, catalog: ProviderCa
                 if (visible.isEmpty()) item { Text(strings.get(R.string.model_remote_empty), Modifier.padding(16.dp)) }
                 items(visible, key = { it.modelId }) { row(it, batch) }
             }
-            if (batch) TextButton(onClick = { confirm = true }, enabled = enabled && selected.isNotEmpty(),
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            if (batch) ThetaTextButton(onClick = { confirm = true }, enabled = enabled && selected.isNotEmpty(),
+                contentColor = MaterialTheme.colorScheme.error,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Text(removeTitle)
             }
@@ -126,10 +126,10 @@ private fun ConfiguredModelRow(model: EnabledModel, catalog: ProviderCatalog, pr
     val ref = providerId?.let { ModelRef(it, model.modelId) }
     val source = remember(model.modelId) { MutableInteractionSource() }
     SettingsCard {
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).hyperPressScale(enabled, source)
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
             .then(if (batch) Modifier.semantics { this.selected = model.modelId in selected } else Modifier)
             .clickable(enabled = enabled, role = if (batch) Role.Checkbox else Role.Button,
-                interactionSource = source, indication = if (hyper) null else LocalIndication.current) {
+                interactionSource = source, indication = LocalIndication.current) {
             click()
         }.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (batch) ThetaCheckbox(model.modelId in selected, null, enabled = enabled)

@@ -36,7 +36,7 @@ internal fun CharacterOpening(character: CharacterChat, compact: Boolean) {
         if (greeting.isNotBlank()) Text(greeting, style = MaterialTheme.typography.bodyLarge,
             maxLines = if (expanded) Int.MAX_VALUE else if (compact) 3 else 10, overflow = TextOverflow.Ellipsis,
             onTextLayout = { if (!expanded) clipped = it.hasVisualOverflow })
-        if (clipped || expanded) TextButton(onClick = { expanded = !expanded }) {
+        if (clipped || expanded) ThetaTextButton(onClick = { expanded = !expanded }) {
             Text(strings.get(if (expanded) R.string.chat_nav_collapse_message else R.string.chat_nav_expand_message))
         }
     }
@@ -103,7 +103,7 @@ private fun StorySheet(original: CharacterChat, starting: Boolean, dismiss: () -
                             if (greetings.size > 1) Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(strings.get(R.string.character_greeting_choice, choice % greetings.size + 1, greetings.size),
                                     Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                                TextButton(onClick = { choice = (choice + 1) % greetings.size }, enabled = !busy) {
+                                ThetaTextButton(onClick = { choice = (choice + 1) % greetings.size }, enabled = !busy) {
                                     Text(strings.get(R.string.character_next_greeting))
                                 }
                             }
@@ -127,7 +127,7 @@ private fun StorySheet(original: CharacterChat, starting: Boolean, dismiss: () -
             if (!valid || error != 0) Text(strings.get(if (!valid) R.string.character_invalid else error), color = colors.error)
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextButton(onClick = dismiss, enabled = !busy) { Text(strings.get(R.string.cancel)) }
+                ThetaTextButton(onClick = dismiss, enabled = !busy) { Text(strings.get(R.string.cancel)) }
                 ThetaPrimaryButton(modifier = Modifier.weight(1f), enabled = !busy && valid && (starting || edited != original),
                     onClick = {
                         if (busy) return@ThetaPrimaryButton

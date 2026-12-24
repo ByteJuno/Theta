@@ -28,7 +28,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -59,6 +58,7 @@ import io.github.bytejuno.thetacore.plugin.detectHostEnvironmentSafely
 import io.github.bytejuno.thetacore.plugin.openAccessibilitySettings
 import io.github.bytejuno.thetacore.sdk.ExternalSessionGroup
 import io.github.bytejuno.thetacore.sdk.SettingsPage
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import java.io.IOException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineStart
@@ -392,7 +392,7 @@ private fun ThetaCoreApp(
                     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                         Text(if (!resumed || !pageLease.ownsPage) strings.get(R.string.plugin_page_paused)
                             else strings.get(R.string.plugin_page_journal_blocked))
-                        TextButton(onClick = { leavePage() }) { Text(strings.get(R.string.back_to_plugins)) }
+                        ThetaTextButton(onClick = { leavePage() }) { Text(strings.get(R.string.back_to_plugins)) }
                     }
                 } else if (activeDataPage != null) {
                     BackHandler { leavePage() }

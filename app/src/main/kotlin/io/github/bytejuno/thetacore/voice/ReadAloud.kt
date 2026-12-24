@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
+import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import io.github.bytejuno.thetacore.R
@@ -73,7 +74,7 @@ internal fun ReadAloudAction(message: Message) {
     if (message.parts.none { it is ContentPart.Text && it.text.isNotBlank() }) return
     val strings = uiStrings()
     val active = playback.reader.current === message
-    IconButton(onClick = {
+    ThetaIconButton(onClick = {
         val spoken = if (active) strings.get(R.string.voice_empty_value) else spokenReply(message, strings.get(R.string.voice_code))
         playback.reader.toggle(message, spoken, playback.rate)
     }, modifier = androidx.compose.ui.Modifier.size(48.dp)) {

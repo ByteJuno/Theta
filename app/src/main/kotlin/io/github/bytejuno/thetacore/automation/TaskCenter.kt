@@ -78,10 +78,10 @@ internal fun TaskCenter(book: TaskBook?, busy: Boolean, error: Int?, feedback: I
     }
     ToolsPage(strings.get(R.string.automation_title), back, actions = {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (controls.archive != null) IconButton(onClick = { showArchive = true }) {
+            if (controls.archive != null) ThetaIconButton(onClick = { showArchive = true }) {
                 Icon(painterResource(R.drawable.ic_task_archive), strings.get(R.string.task_archive_title), tint = colors.onSurface)
             }
-            IconButton(onClick = { showHealth = true }) {
+            ThetaIconButton(onClick = { showHealth = true }) {
                 Icon(painterResource(R.drawable.ic_settings_background), strings.get(R.string.task_health_title), tint = colors.onSurface)
             }
             if (tasks.isNotEmpty()) AddAction(R.string.automation_add, canAdd) { controls.add(null) }
@@ -90,15 +90,9 @@ internal fun TaskCenter(book: TaskBook?, busy: Boolean, error: Int?, feedback: I
         if (busy || book == null && error == null) ThetaLinearProgress(Modifier.fillMaxWidth())
         if (error != null) TaskMessage(error, null)
         if (tasks.isNotEmpty()) {
-            ThetaTextField(query, { query = it; list.requestScrollToItem(0) },
-                Modifier.fillMaxWidth().padding(horizontal = 14.dp), singleLine = true,
-                leadingIcon = { Icon(painterResource(R.drawable.ic_chat_search), null, tint = colors.onSurfaceVariant) },
-                placeholder = { Text(strings.get(R.string.task_center_search), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                trailingIcon = if (query.isEmpty()) null else ({
-                    IconButton(onClick = { query = String(); list.requestScrollToItem(0); focus.clearFocus() }) {
-                        Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.chat_search_clear), tint = colors.onSurfaceVariant)
-                    }
-                }))
+            ThetaSearchField(query, { query = it; list.requestScrollToItem(0) }, strings.get(R.string.task_center_search),
+                Modifier.padding(horizontal = 14.dp),
+                onClear = { query = String(); list.requestScrollToItem(0); focus.clearFocus() })
         }
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -111,7 +105,7 @@ internal fun TaskCenter(book: TaskBook?, busy: Boolean, error: Int?, feedback: I
                             itemVerticalAlignment = Alignment.CenterVertically) {
                             Text(strings.get(R.string.task_center_overview, tasks.count { it.enabled }, tasks.size),
                                 style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
-                            TextButton({ templates = !templates }, enabled = canAdd) {
+                            ThetaTextButton({ templates = !templates }, enabled = canAdd) {
                                 Text(strings.get(R.string.task_center_templates))
                                 ThetaExpandChevron(templates)
                             }
@@ -200,7 +194,7 @@ private fun TaskRow(task: ScheduledTask, busy: Boolean, controls: TaskControls, 
                 Text(task.activeModel?.model ?: if (task.followDefault) strings.get(R.string.task_route_follow) else task.model.modelId,
                     Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant)
-                Icon(painterResource(R.drawable.ic_settings_chevron), null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
+                ThetaRowArrow()
             }
             if (task.expired) Text(strings.get(R.string.task_center_expired), style = MaterialTheme.typography.bodySmall, color = colors.error)
             if (task.enabled) task.nextAt?.let {
@@ -310,12 +304,12 @@ private fun TaskDetails(task: ScheduledTask, busy: Boolean, controls: TaskContro
                         Text(taskPreview(task.summary), maxLines = if (expanded) Int.MAX_VALUE else 5, overflow = TextOverflow.Ellipsis,
                             onTextLayout = { if (!expanded) truncated = it.hasVisualOverflow })
                     }
-                    if (truncated || expanded) TextButton({ expanded = !expanded }) {
+                    if (truncated || expanded) ThetaTextButton({ expanded = !expanded }) {
                         Text(strings.get(if (expanded) R.string.chat_nav_collapse_message else R.string.chat_nav_expand_message))
                     }
                 }
                 task.sessionId?.let { session ->
-                    TextButton({ controls.result(session) }) { Text(strings.get(R.string.automation_result)) }
+                    ThetaTextButton({ controls.result(session) }) { Text(strings.get(R.string.automation_result)) }
                 }
             }
             val count = task.completedRuns().size + if (task.activeToken != null) 1 else 0

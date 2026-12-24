@@ -46,7 +46,7 @@ internal fun ChatContextSheet(state: ChatState, actions: ChatUiActions, stats: C
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.get(R.string.chat_context_usage_title), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                TextButton(onClick = close) { Text(strings.get(R.string.chat_close)) }
+                ThetaTextButton(onClick = close) { Text(strings.get(R.string.chat_close)) }
             }
             ThetaSegmentedTabs(InsightTab.entries.map { strings.get(it.title) }, tab.ordinal,
                 { tab = InsightTab.entries[it] }, contentPadding = PaddingValues(0.dp))
@@ -76,7 +76,7 @@ internal fun ChatContextSheet(state: ChatState, actions: ChatUiActions, stats: C
                     val read = actions.readUsage
                     if (cursor != null && session != null && read != null) item {
                         if (failed) Hint(R.string.insights_failed)
-                        TextButton(modifier = Modifier.fillMaxWidth(), enabled = !busy, onClick = {
+                        ThetaTextButton(modifier = Modifier.fillMaxWidth(), enabled = !busy, onClick = {
                             if (!busy) {
                                 busy = true
                                 failed = false
@@ -177,7 +177,7 @@ private fun SummaryDetails(session: String?, read: (suspend (String) -> ContextS
             busy -> item { Hint(R.string.insights_loading) }
             failed -> item {
                 Hint(R.string.insights_failed)
-                TextButton({ retry++ }) { Text(strings.get(R.string.insights_retry)) }
+                ThetaTextButton({ retry++ }) { Text(strings.get(R.string.insights_retry)) }
             }
             summary == null -> item { Hint(R.string.insights_summary_empty) }
             else -> {
@@ -185,7 +185,7 @@ private fun SummaryDetails(session: String?, read: (suspend (String) -> ContextS
                     InsightCard(strings.get(R.string.insights_coverage, summary.coveredMessages, summary.remainingMessages)) {
                         Count(R.string.insights_before, summary.beforeEstimatedTokens)
                         Count(R.string.insights_post, summary.afterEstimatedTokens)
-                        TextButton(onClick = {
+                        ThetaTextButton(onClick = {
                             scope.launch {
                                 val result = try {
                                     clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(String(), summary.text)))

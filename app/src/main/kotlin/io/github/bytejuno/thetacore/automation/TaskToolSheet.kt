@@ -15,6 +15,7 @@ import io.github.bytejuno.thetacore.settings.*
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaBottomSheet
 import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.uiStrings
 
 internal fun TaskToolScope.historyLabel(strings: UiStrings): String {
@@ -60,8 +61,8 @@ internal fun TaskToolSheet(initial: TaskToolScope, dismiss: () -> Unit, apply: (
                     if (custom) Text(strings.get(R.string.task_tools_count, selected.size), color = MaterialTheme.colorScheme.primary,
                         style = MaterialTheme.typography.bodySmall)
                 }
-                TextButton(onClick = dismiss) { Text(strings.get(R.string.cancel)) }
-                TextButton(onClick = { apply(selection) }) {
+                ThetaTextButton(onClick = dismiss) { Text(strings.get(R.string.cancel)) }
+                ThetaTextButton(onClick = { apply(selection) }) {
                     Text(strings.get(R.string.task_tools_confirm))
                 }
             }

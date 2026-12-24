@@ -19,6 +19,7 @@ import io.github.bytejuno.thetacore.root.RootPermissionState
 import io.github.bytejuno.thetacore.root.RootRuntime
 import io.github.bytejuno.thetacore.screen.ThetaAccessibilityService
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
@@ -83,7 +84,7 @@ internal fun DevicePermissionsContent(status: DevicePermissionsStatus, checkStat
             val parent = deliveryParent
             if (parent == null) back() else { section = parent; deliveryParent = null }
         }, headerAction = {
-            IconButton(onClick = { directory = true }) {
+            ThetaIconButton(onClick = { directory = true }) {
                 Icon(painterResource(R.drawable.ic_session_groups), strings.get(R.string.access_directory), Modifier.size(22.dp))
             }
         }) {

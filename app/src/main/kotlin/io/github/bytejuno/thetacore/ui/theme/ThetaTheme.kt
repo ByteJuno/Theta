@@ -45,22 +45,24 @@ internal data class ThetaThemeTokens(
     val contentGap get() = if (hyper) 14.dp else 12.dp
     val borderWidth get() = if (hyper) 0.dp else 0.7.dp
     fun cardBorder(color: Color) = if (hyper) null else androidx.compose.foundation.BorderStroke(borderWidth, color)
-    val sheetCorner get() = if (hyper) 28.dp else 26.dp
+    val sheetCorner get() = corner(Corner.SHEET)
     val sheetShape get() = RoundedCornerShape(topStart = sheetCorner, topEnd = sheetCorner)
-    val drawerCorner get() = if (hyper) 26.dp else 24.dp
-    val capsuleCorner get() = ((if (hyper) 22 else 24) * cornerScale).dp
-    val capsule get() = RoundedCornerShape(capsuleCorner)
-    val bubbleCorner get() = (20 * cornerScale).dp
+    val drawerCorner get() = corner(Corner.DOCK)
+    val capsuleCorner get() = corner(Corner.DOCK)
+    val capsule get() = shape(Corner.DOCK)
+    val bubbleCorner get() = corner(Corner.BUBBLE)
+    /** The corner nearest the sender stays tight, pointing the bubble at its author. */
+    val bubbleTail get() = corner(Corner.TAG)
     val bubbleShape get() = RoundedCornerShape(
         topStart = bubbleCorner,
         topEnd = bubbleCorner,
         bottomStart = bubbleCorner,
-        bottomEnd = (6 * cornerScale).dp,
+        bottomEnd = bubbleTail,
     )
-    val cardCorner get() = ((if (hyper) 18 else 18) * cornerScale).dp
-    val cardShape get() = RoundedCornerShape(cardCorner)
-    val statusCorner get() = ((if (hyper) 16 else 12) * cornerScale).dp
-    val statusShape get() = RoundedCornerShape(statusCorner)
+    val cardCorner get() = corner(Corner.CARD)
+    val cardShape get() = shape(Corner.CARD)
+    val statusCorner get() = corner(Corner.TILE)
+    val statusShape get() = shape(Corner.TILE)
     val messageGap get() = if (messageStyle == MessageStyle.COMPACT) 6.dp else 18.dp
 }
 
@@ -155,7 +157,7 @@ internal fun ThetaTheme(systemDark: Boolean = isSystemInDarkTheme(), manager: io
         MaterialTheme(
             colorScheme = colors,
             typography = if (tokens.hyper) HyperTypography else ThetaTypography,
-            shapes = themeShapes(theme?.cornerScale ?: 1f),
+            shapes = themeShapes(tokens.uiStyle, tokens.cornerScale),
             motionScheme = if (tokens.hyper) HyperMotion else MotionScheme.expressive(),
         ) {
             val providedContent: @Composable () -> Unit = {
@@ -177,10 +179,11 @@ internal fun ThetaTheme(systemDark: Boolean = isSystemInDarkTheme(), manager: io
     }
 }
 
-internal fun themeShapes(scale: Float) = Shapes(
-    extraSmall = RoundedCornerShape((6 * scale).dp),
-    small = RoundedCornerShape((10 * scale).dp),
-    medium = RoundedCornerShape((14 * scale).dp),
-    large = RoundedCornerShape((18 * scale).dp),
-    extraLarge = RoundedCornerShape((28 * scale).dp),
+/** Material components fall back to these when no shape is passed, so they follow the same ladder. */
+internal fun themeShapes(style: UiStyle, scale: Float) = Shapes(
+    extraSmall = RoundedCornerShape(Corner.TAG.size(style, scale)),
+    small = RoundedCornerShape(Corner.CONTROL.size(style, scale)),
+    medium = RoundedCornerShape(Corner.TILE.size(style, scale)),
+    large = RoundedCornerShape(Corner.CARD.size(style, scale)),
+    extraLarge = RoundedCornerShape(Corner.SHEET.size(style, scale)),
 )

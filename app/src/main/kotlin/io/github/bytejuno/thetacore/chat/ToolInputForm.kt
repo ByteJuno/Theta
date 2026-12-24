@@ -11,6 +11,7 @@ import io.github.bytejuno.thetacore.plugin.ToolInputRequest
 import io.github.bytejuno.thetacore.ui.theme.ThetaCheckbox
 import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.serialization.json.*
@@ -55,7 +56,7 @@ internal fun ToolInputForm(request: ToolInputRequest, respond: (JsonObject?) -> 
             ThetaPrimaryButton(enabled = !submitted && answer != null, onClick = { submitted = true; respond(answer) }) {
                 Text(strings.get(R.string.tool_input_send))
             }
-            TextButton(enabled = !submitted, onClick = { submitted = true; respond(null) }) {
+            ThetaTextButton(enabled = !submitted, onClick = { submitted = true; respond(null) }) {
                 Text(strings.get(R.string.tool_input_decline))
             }
         }

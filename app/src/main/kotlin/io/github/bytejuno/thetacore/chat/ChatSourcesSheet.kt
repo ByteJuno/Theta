@@ -116,7 +116,7 @@ internal fun ReplySourcesSheet(sources: List<ReplySource>, read: ((String) -> Un
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.get(R.string.sources_count, visible.size), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                TextButton(onClick = close) { Text(strings.get(R.string.chat_close)) }
+                ThetaTextButton(onClick = close) { Text(strings.get(R.string.chat_close)) }
             }
             if (sources.size > 5) ThetaTextField(query, { query = it; list.requestScrollToItem(0) }, modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text(strings.get(R.string.sources_hint)) }, singleLine = true)
@@ -130,7 +130,7 @@ internal fun ReplySourcesSheet(sources: List<ReplySource>, read: ((String) -> Un
                 }
                 if (visible.isEmpty()) item {
                     Text(strings.get(R.string.sources_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    TextButton({ select(null); query = String() }) { Text(strings.get(R.string.sources_reset)) }
+                    ThetaTextButton({ select(null); query = String() }) { Text(strings.get(R.string.sources_reset)) }
                 }
                 itemsIndexed(visible, key = { _, item -> item.url }) { index, item ->
                     SettingsCard {
@@ -149,17 +149,17 @@ internal fun ReplySourcesSheet(sources: List<ReplySource>, read: ((String) -> Un
                                     color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             }
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                TextButton({ expanded = !expanded }, modifier = Modifier.weight(1f)) {
+                                ThetaTextButton({ expanded = !expanded }, modifier = Modifier.weight(1f)) {
                                     Text(strings.get(if (expanded) R.string.sources_collapse else R.string.sources_address))
                                 }
-                                if (read != null) IconButton({ read(item.url) }) {
+                                if (read != null) ThetaIconButton({ read(item.url) }) {
                                     Icon(painterResource(R.drawable.ic_settings_web), strings.get(R.string.browser_read_source), Modifier.size(20.dp))
                                 }
-                                IconButton({ copy(item.url) }) {
+                                ThetaIconButton({ copy(item.url) }) {
                                     Icon(painterResource(if (copied == item.url) R.drawable.ic_chat_copied else R.drawable.ic_chat_copy),
                                         strings.get(R.string.sources_copy), Modifier.size(19.dp))
                                 }
-                                IconButton({
+                                ThetaIconButton({
                                     openMarkdownLink(context, item.url, strings.get(R.string.markdown_link_failed))
                                 }) {
                                     Icon(painterResource(R.drawable.ic_settings_open_external), strings.get(R.string.sources_open), Modifier.size(20.dp))

@@ -67,10 +67,10 @@ internal fun GalleryPreview(source: GallerySource, items: List<GeneratedImageGal
                 val detailHeight = maxHeight * 0.43f
                 Column(Modifier.fillMaxSize()) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(close) { Icon(painterResource(R.drawable.ic_settings_back), strings.get(R.string.close)) }
+                        ThetaIconButton(close) { Icon(painterResource(R.drawable.ic_settings_back), strings.get(R.string.close)) }
                         Text(strings.get(R.string.gallery_position, pager.settledPage + 1, items.size),
                             Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        IconButton(onClick = { delete(item) }, enabled = idle) {
+                        ThetaIconButton(onClick = { delete(item) }, enabled = idle) {
                             Icon(painterResource(R.drawable.ic_chat_delete), strings.get(R.string.gallery_delete))
                         }
                     }
@@ -99,17 +99,17 @@ internal fun GalleryPreview(source: GallerySource, items: List<GeneratedImageGal
                             if (actions != null) {
                                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     if (actions.attach != null && draftId != null && actions.sessionId == draftId) {
-                                        TextButton(onClick = {
+                                        ThetaTextButton(onClick = {
                                             actions.attach.invoke { withContext(Dispatchers.IO) { source.read(item) } }
                                             close()
                                         }, enabled = available) { Text(strings.get(R.string.chat_image_attach_again)) }
                                     }
                                     if (actions.reusePrompt != null && draftId != null && actions.sessionId == draftId && item.prompt.isNotBlank()) {
-                                        TextButton(onClick = { actions.reusePrompt.invoke(item.prompt); close() }, enabled = idle) {
+                                        ThetaTextButton(onClick = { actions.reusePrompt.invoke(item.prompt); close() }, enabled = idle) {
                                             Text(strings.get(R.string.gallery_reuse_prompt))
                                         }
                                     }
-                                    TextButton(onClick = { close(); actions.openSession(item.image.sessionId) }, enabled = idle) {
+                                    ThetaTextButton(onClick = { close(); actions.openSession(item.image.sessionId) }, enabled = idle) {
                                         Text(strings.get(R.string.gallery_source))
                                     }
                                 }

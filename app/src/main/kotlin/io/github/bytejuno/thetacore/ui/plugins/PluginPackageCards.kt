@@ -2,7 +2,11 @@ package io.github.bytejuno.thetacore.ui.plugins
 
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.Corner
+import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaMenuItem
+import io.github.bytejuno.thetacore.ui.theme.ThetaRowArrow
+import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import androidx.compose.foundation.clickable
@@ -26,7 +30,7 @@ import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaDropdownMenu
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
-import io.github.bytejuno.thetacore.ui.theme.disabledContentColor
+import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 @Composable
@@ -73,17 +77,16 @@ internal fun DataPackages(
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             SettingsCardDivider(insetStart = 0.dp)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(enabled = !plugin.state.pendingDelete && (plugin.state.enabled || (!dataRecoveryBlocked && plugin.canEnable)),
-                    colors = ButtonDefaults.textButtonColors(disabledContentColor = colors.disabledContentColor),
+                ThetaTextButton(enabled = !plugin.state.pendingDelete && (plugin.state.enabled || (!dataRecoveryBlocked && plugin.canEnable)),
                     onClick = { onToggleData(plugin) }) {
                     Text(if (plugin.state.enabled) strings.get(R.string.disable_data) else strings.get(R.string.enable_data))
                 }
-                TextButton(onClick = { onUninstallData(plugin) }, colors = ButtonDefaults.textButtonColors(contentColor = colors.error)) {
+                ThetaTextButton(onClick = { onUninstallData(plugin) }, contentColor = colors.error) {
                     Text(if (plugin.state.pendingDelete) strings.get(R.string.retry_data_uninstall) else strings.get(R.string.uninstall_data))
                 }
             }
             plugin.page?.takeIf { it.active }?.let { page ->
-                TextButton(onClick = { onOpenData(page) }) { Text(strings.get(R.string.view_data_content)) }
+                ThetaTextButton(onClick = { onOpenData(page) }) { Text(strings.get(R.string.view_data_content)) }
             }
         }
     }
@@ -104,7 +107,6 @@ internal fun CodePackages(
 ) {
     val strings = uiStrings()
     SettingsSectionTitle(strings.get(R.string.code_packages))
-    val actionColors = ButtonDefaults.textButtonColors(disabledContentColor = MaterialTheme.colorScheme.disabledContentColor)
     val statusesById = remember(hookStatuses) { hookStatuses.groupBy { it.id } }
     if (plugins.isEmpty()) {
         SettingsEmptyStateCard(R.drawable.ic_drawer_plugins, strings.get(R.string.no_plugins),
@@ -155,8 +157,8 @@ internal fun CodePackages(
                 val tokens = LocalThetaThemeTokens.current
                 val source = remember { MutableInteractionSource() }
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp).hyperPressScale(true, source)
-                        .clickable(interactionSource = source, indication = if (tokens.hyper) null else LocalIndication.current) { onOpen(page) }
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .clickable(interactionSource = source, indication = LocalIndication.current) { onOpen(page) }
                         .padding(vertical = tokens.smallGap),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -168,7 +170,7 @@ internal fun CodePackages(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
-                    Icon(painterResource(R.drawable.ic_settings_chevron), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    ThetaRowArrow()
                 }
             }
             // Show concise warning / quick action only if embedded Hook is missing or unhealthy.
@@ -224,20 +226,19 @@ internal fun CodePackages(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                TextButton(
+                ThetaTextButton(
                     onClick = { onToggle(plugin) },
                     modifier = Modifier.weight(1f, fill = false),
-                    colors = actionColors,
                     enabled = !plugin.busy && !plugin.pendingDelete,
                 ) { Text(strings.get(R.string.toggle_plugin, if (plugin.enabled) strings.get(R.string.disable) else strings.get(R.string.enable), plugin.manifest.name), maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (onOpenDetail != null) {
-                        TextButton(onClick = { onOpenDetail(plugin) }) {
+                        ThetaTextButton(onClick = { onOpenDetail(plugin) }) {
                             Text(strings.get(R.string.plugin_details_action))
                         }
                     }
                     Box {
-                        IconButton(
+                        ThetaIconButton(
                             onClick = { moreMenu = true },
                             enabled = !plugin.busy && !plugin.pendingDelete,
                         ) {
@@ -251,12 +252,12 @@ internal fun CodePackages(
                             onDismissRequest = { moreMenu = false },
                         ) {
                             if (plugin.canRollback) {
-                                DropdownMenuItem(
+                                ThetaMenuItem(
                                     text = { Text(strings.get(R.string.rollback_plugin_named, plugin.manifest.name), maxLines = 2, overflow = TextOverflow.Ellipsis) },
                                     onClick = { moreMenu = false; onRollback(plugin) },
                                 )
                             }
-                            DropdownMenuItem(
+                            ThetaMenuItem(
                                 text = {
                                     Text(
                                         strings.get(R.string.uninstall_plugin_named, plugin.manifest.name),
@@ -300,7 +301,7 @@ internal fun PluginBadge(label: String) {
         val isDark = colors.surface.luminance() < 0.5f
         val bg = if (isDark) colors.surfaceContainerHighest else colors.surfaceContainerHigh
         WithSafeSquircle {
-            Box(Modifier.squircleSurface(color = bg, cornerRadius = 8.dp)) {
+            Box(Modifier.squircleSurface(color = bg, cornerRadius = thetaCorner(Corner.TAG))) {
                 Text(label, Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                     style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             }

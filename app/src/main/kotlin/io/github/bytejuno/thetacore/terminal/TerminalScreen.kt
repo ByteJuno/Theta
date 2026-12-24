@@ -148,13 +148,13 @@ internal fun TerminalScreen(executor: TerminalBridge, back: () -> Unit, settings
         }
     }
     ToolsPage(strings.get(R.string.console_title), ::up, actions = {
-        if (!sessions.isNullOrEmpty()) IconButton(enabled = !busy, onClick = { directory = true }) {
+        if (!sessions.isNullOrEmpty()) ThetaIconButton(enabled = !busy, onClick = { directory = true }) {
             Icon(painterResource(R.drawable.ic_chat_menu), strings.get(R.string.console_directory))
         }
-        IconButton(onClick = { failed = false; refresh++ }) {
+        ThetaIconButton(onClick = { failed = false; refresh++ }) {
             Icon(painterResource(R.drawable.ic_chat_refresh), strings.get(R.string.mcp_refresh))
         }
-        IconButton(onClick = settings) {
+        ThetaIconButton(onClick = settings) {
             Icon(painterResource(R.drawable.ic_settings_workspace), strings.get(R.string.host_cap_title))
         }
     }) {
@@ -182,7 +182,7 @@ internal fun TerminalScreen(executor: TerminalBridge, back: () -> Unit, settings
                                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 ThetaFilterChip(!linux, { linux = false }, strings.get(R.string.console_shell), enabled = !busy)
                                 ThetaFilterChip(linux, { linux = true }, strings.get(R.string.console_linux), enabled = !busy && canUseLinux)
-                                if (name == null) TextButton(onClick = { name = "" }, enabled = !busy) {
+                                if (name == null) ThetaTextButton(onClick = { name = "" }, enabled = !busy) {
                                     Text(strings.get(R.string.console_add_name))
                                 }
                             }
@@ -293,10 +293,10 @@ private fun ColumnScope.SessionOutput(session: TerminalSessionInfo, output: Cons
                     style = MaterialTheme.typography.titleMedium)
                 Text(sessionStatus(session), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
             }
-            IconButton(enabled = text.isNotEmpty(), onClick = {
+            ThetaIconButton(enabled = text.isNotEmpty(), onClick = {
                 scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(String(), text))) }
             }) { Icon(painterResource(R.drawable.ic_chat_copy), strings.get(R.string.chat_controls_copy)) }
-            TextButton(enabled = !busy, onClick = close) {
+            ThetaTextButton(enabled = !busy, onClick = close) {
                 Text(strings.get(if (session.running) R.string.console_stop else R.string.console_remove))
             }
         }
@@ -330,7 +330,6 @@ private fun ColumnScope.SessionOutput(session: TerminalSessionInfo, output: Cons
                     ThetaTonalButton(
                         onClick = { send(key.sequence, false, false) },
                         enabled = !busy,
-                        cornerRadius = 12.dp,
                         contentPadding = PaddingValues(0.dp),
                         modifier = Modifier.weight(1f).semantics { contentDescription = description },
                     ) {
@@ -341,7 +340,7 @@ private fun ColumnScope.SessionOutput(session: TerminalSessionInfo, output: Cons
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ThetaTextField(line, edit, Modifier.weight(1f), enabled = !busy, singleLine = true,
                     placeholder = { Text(strings.get(R.string.console_input), maxLines = 1, overflow = TextOverflow.Ellipsis) })
-                IconButton(enabled = !busy, onClick = { send(line, true, true) }) {
+                ThetaIconButton(enabled = !busy, onClick = { send(line, true, true) }) {
                     Icon(painterResource(R.drawable.ic_chat_send), strings.get(R.string.chat_send))
                 }
             }
