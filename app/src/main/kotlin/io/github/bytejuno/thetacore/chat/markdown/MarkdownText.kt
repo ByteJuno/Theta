@@ -224,50 +224,54 @@ private fun tableColumnWidths(block: MarkdownBlock.Table): List<Dp> {
 private fun MarkdownTable(block: MarkdownBlock.Table, mdStyle: ThetaMarkdownStyle) {
     val widths = remember(block) { tableColumnWidths(block) }
     if (widths.isEmpty()) return
-    val totalWidth = widths.fold(0.dp) { acc, w -> acc + w }
+    val naturalWidth = widths.fold(0.dp) { acc, w -> acc + w }
     val background = if (mdStyle.isDark) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerLowest
     MarkdownCard(background, mdStyle.borderColor) {
-        Column(Modifier.horizontalScroll(rememberScrollState())) {
-            if (block.headers.isNotEmpty()) {
-                Row(
-                    Modifier.width(totalWidth).background(mdStyle.tableHeaderBackground),
-                ) {
-                    widths.forEachIndexed { col, width ->
-                        val cell = block.headers.getOrNull(col)
-                        Box(Modifier.width(width).padding(horizontal = 12.dp, vertical = 10.dp)) {
-                            if (cell != null) {
-                                Text(
-                                    rememberMarkdownAnnotatedString(cell.runs, mdStyle),
-                                    style = mdStyle.tableHeader,
-                                    color = mdStyle.strongInk,
-                                    textAlign = cell.alignment.toTextAlign(),
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // Share surplus space across columns, but keep wide tables scrollable.
+            val totalWidth = if (constraints.hasBoundedWidth) maxOf(maxWidth, naturalWidth) else naturalWidth
+            Column(Modifier.horizontalScroll(rememberScrollState())) {
+                if (block.headers.isNotEmpty()) {
+                    Row(
+                        Modifier.width(totalWidth).background(mdStyle.tableHeaderBackground),
+                    ) {
+                        widths.forEachIndexed { col, width ->
+                            val cell = block.headers.getOrNull(col)
+                            Box(Modifier.weight(width.value).padding(horizontal = 12.dp, vertical = 10.dp)) {
+                                if (cell != null) {
+                                    Text(
+                                        rememberMarkdownAnnotatedString(cell.runs, mdStyle),
+                                        style = mdStyle.tableHeader,
+                                        color = mdStyle.strongInk,
+                                        textAlign = cell.alignment.toTextAlign(),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
                             }
                         }
                     }
+                    ThetaDivider(Modifier.width(totalWidth), color = mdStyle.borderColor)
                 }
-                ThetaDivider(Modifier.width(totalWidth), color = mdStyle.borderColor)
-            }
-            block.rows.forEachIndexed { rowIndex, row ->
-                if (rowIndex > 0) {
-                    ThetaDivider(Modifier.width(totalWidth), color = mdStyle.borderColor.copy(alpha = mdStyle.borderColor.alpha * 0.7f))
-                }
-                Row(
-                    Modifier.width(totalWidth)
-                        .background(if (rowIndex % 2 == 1) mdStyle.tableStripeBackground else Color.Transparent),
-                ) {
-                    widths.forEachIndexed { col, width ->
-                        val cell = row.getOrNull(col)
-                        Box(Modifier.width(width).padding(horizontal = 12.dp, vertical = 10.dp)) {
-                            if (cell != null) {
-                                Text(
-                                    rememberMarkdownAnnotatedString(cell.runs, mdStyle),
-                                    style = mdStyle.tableBody,
-                                    color = mdStyle.bodyInk,
-                                    textAlign = cell.alignment.toTextAlign(),
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
+                block.rows.forEachIndexed { rowIndex, row ->
+                    if (rowIndex > 0) {
+                        ThetaDivider(Modifier.width(totalWidth), color = mdStyle.borderColor.copy(alpha = mdStyle.borderColor.alpha * 0.7f))
+                    }
+                    Row(
+                        Modifier.width(totalWidth)
+                            .background(if (rowIndex % 2 == 1) mdStyle.tableStripeBackground else Color.Transparent),
+                    ) {
+                        widths.forEachIndexed { col, width ->
+                            val cell = row.getOrNull(col)
+                            Box(Modifier.weight(width.value).padding(horizontal = 12.dp, vertical = 10.dp)) {
+                                if (cell != null) {
+                                    Text(
+                                        rememberMarkdownAnnotatedString(cell.runs, mdStyle),
+                                        style = mdStyle.tableBody,
+                                        color = mdStyle.bodyInk,
+                                        textAlign = cell.alignment.toTextAlign(),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
                             }
                         }
                     }
