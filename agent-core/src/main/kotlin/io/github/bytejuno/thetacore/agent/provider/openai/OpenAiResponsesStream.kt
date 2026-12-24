@@ -21,14 +21,26 @@ internal class OpenAiResponsesStream(private val request: ChatRequest, private v
     private var started = false
     private var done = false
 
+    private companion object {
+        val KEEPALIVE_EVENTS = setOf("ping", "heartbeat", "keepalive", "response.keepalive")
+    }
+
     override suspend fun frame(event: String?, data: String?, heartbeat: Boolean, emit: suspend (ModelEvent) -> Unit) {
-        val ping = heartbeat || event in setOf("ping", "heartbeat")
-        if (done) { protocol(ping, "SSE frame after terminal"); return }
-        if (ping) { emit(Events.keepAlive()); return }
+        val ping = heartbeat || event in KEEPALIVE_EVENTS
+        if (ping) {
+            if (!done) emit(Events.keepAlive())
+            return
+        }
+        if (done) {
+            val type = data?.let { runCatching { (Json.parseToJsonElement(it) as? JsonObject)?.string("type") }.getOrNull() }
+            protocol(event == null && type in KEEPALIVE_EVENTS, "SSE frame after terminal")
+            return
+        }
         if (data == null) { protocol(event == null, "Empty Responses event"); return }
         val root = Json.parseToJsonElement(data) as? JsonObject ?: throw ProtocolException("Expected Responses object")
         val type = root.string("type") ?: throw ProtocolException("Missing Responses event type")
         protocol(event == null || event == type, "SSE event type mismatch")
+        if (type in KEEPALIVE_EVENTS) { emit(Events.keepAlive()); return }
         when (type) {
             "error" -> { emit(Events.failed(decodeError(root, null, null))); done = true }
             "response.created" -> start(root.getValue("response").jsonObject, emit)
