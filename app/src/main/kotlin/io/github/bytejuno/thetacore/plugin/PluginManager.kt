@@ -110,6 +110,15 @@ internal class ManagedPlugin(val manifest: PluginManifest, state: PluginState) {
     val registeredTools: List<Pair<String, Tool>>
         get() = runtime?.takeIf { it.active && !it.context.faults.hasFault() }
             ?.context?.registeredTools.orEmpty()
+    val registeredAgentHooks: List<Pair<String, AgentHook>>
+        get() = runtime?.takeIf { it.active && !it.context.faults.hasFault() }
+            ?.context?.registeredAgentHookPairs.orEmpty()
+    val registeredSlashCommands: List<Pair<String, SlashCommand>>
+        get() = runtime?.takeIf { it.active && !it.context.faults.hasFault() }
+            ?.context?.registeredSlashCommandPairs.orEmpty()
+    val registeredChatSurfaces: List<Pair<String, ChatSurface>>
+        get() = runtime?.takeIf { it.active && !it.context.faults.hasFault() }
+            ?.context?.registeredChatSurfacePairs.orEmpty()
 
     internal fun state(state: PluginState) {
         enabled = state.enabled
@@ -152,14 +161,38 @@ internal class PluginManager(context: Context,
         capabilityBridgesProvider?.invoke()
             ?: throw IllegalStateException("HostCapabilityBridges are not initialized")
 
+    internal val capabilities by lazy { PluginCapabilityPreferences(app) }
+    var pendingComposerPrompt by mutableStateOf<String?>(null)
+
     internal val isSafeMode: Boolean
         get() = skipLoading || crashRecovery?.policy?.skipCode == true
 
-    internal fun activeAgentHooks(): List<BoundAgentHook> =
-        if (isSafeMode) emptyList()
+    internal fun needsRestart(plugin: ManagedPlugin): Boolean =
+        plugin.pendingDelete ||
+            plugin.manifest.id in deferred ||
+            plugin.runtime?.closeFailed == true ||
+            plugin.status == uiText(R.string.status_update_installed) ||
+            plugin.status == uiText(R.string.status_enabled_next_start) ||
+            plugin.status == uiText(R.string.status_disabled_restart) ||
+            plugin.status == uiText(R.string.status_rollback_scheduled)
+
+    val hasPendingRestart: Boolean
+        get() = plugins.any(::needsRestart)
+
+    fun setPluginToolEnabled(pluginId: String, toolId: String, enabled: Boolean) {
+        capabilities.setToolEnabled(pluginId, toolId, enabled)
+        pluginToolBridge.refreshToolFilter(pluginId)
+    }
+
+    internal fun activeAgentHooks(): List<BoundAgentHook> {
+        capabilities.revision
+        return if (isSafeMode) emptyList()
         else plugins.flatMap { plugin ->
             plugin.runtime?.takeIf { it.active && !it.context.faults.hasFault() }?.context?.activeAgentHooks.orEmpty()
+        }.filter { bound ->
+            capabilities.isAgentHookEnabled(bound.pluginId, bound.registeredId ?: bound.hook.id)
         }
+    }
 
     internal fun activeModelProviders(): List<io.github.bytejuno.thetacore.provider.BoundModelProvider> =
         if (isSafeMode) emptyList()
@@ -170,9 +203,21 @@ internal class PluginManager(context: Context,
     internal fun activeSubagentTemplates(): List<BoundSubagentTemplate> =
         if (isSafeMode) emptyList() else subagentBridge.activeTemplates()
 
-    internal fun activeSlashCommands(): List<SlashCommand> =
-        if (isSafeMode) emptyList()
-        else plugins.flatMap { it.slashCommands }
+    internal fun activeSlashCommands(): List<SlashCommand> {
+        capabilities.revision
+        if (isSafeMode) return emptyList()
+        val pairs = plugins.flatMap { plugin ->
+            plugin.registeredSlashCommands.filter { (cmdId, _) ->
+                capabilities.isSlashCommandEnabled(plugin.manifest.id, cmdId)
+            }.map { (cmdId, cmd) -> Triple(plugin.manifest.id, cmdId, cmd) }
+        }
+        return pairs.sortedWith(
+            compareByDescending<Triple<String, String, SlashCommand>> { (pluginId, cmdId, cmd) ->
+                val preferred = capabilities.preferredSlashCommandOwner(cmd.name)
+                preferred != null && preferred == "$pluginId/$cmdId"
+            }.thenBy { it.first }.thenBy { it.second },
+        ).map { it.third }
+    }
 
     internal fun activeMessagePartRenderers(): List<MessagePartRenderer> =
         if (isSafeMode) emptyList()
@@ -183,10 +228,20 @@ internal class PluginManager(context: Context,
         else plugins.flatMap { plugin -> plugin.composerActions.map { BoundComposerAction(plugin.manifest.id, it) } }
             .sortedByDescending { it.action.priority }
 
-    internal fun activeChatSurfaces(): List<Pair<String, ChatSurface>> =
-        if (isSafeMode) emptyList()
-        else plugins.flatMap { plugin -> plugin.chatSurfaces.map { plugin.manifest.id to it } }
-            .sortedWith(compareByDescending<Pair<String, ChatSurface>> { it.second.priority }.thenBy { it.first }.thenBy { it.second.id })
+    internal fun activeChatSurfaces(): List<Pair<String, ChatSurface>> {
+        capabilities.revision
+        if (isSafeMode) return emptyList()
+        val preferred = capabilities.preferredChatSurfaceKey()
+        return plugins.flatMap { plugin ->
+            plugin.registeredChatSurfaces.map { (surfaceId, surface) ->
+                Triple(plugin.manifest.id, surfaceId, surface)
+            }
+        }.sortedWith(
+            compareByDescending<Triple<String, String, ChatSurface>> { (pluginId, surfaceId, _) ->
+                preferred != null && preferred == "$pluginId/$surfaceId"
+            }.thenByDescending { it.third.priority }.thenBy { it.first }.thenBy { it.second },
+        ).map { it.first to it.third }
+    }
 
     internal val agentHooks by lazy {
         HostAgentHookRegistry(::activeAgentHooks, ::isSafeMode) { _, _, error -> logHostFailure(error) }
@@ -341,6 +396,7 @@ internal class PluginManager(context: Context,
             memoryTools = { io.github.bytejuno.thetacore.memory.memoryTools(app, it) }) {
             AndroidAgentStore.open(app)
         }.also { service ->
+            pluginToolBridge.toolEnabledFilter = capabilities::isToolEnabled
             pluginToolBridge.attachCatalog(service.catalog)
             subagentBridge.attachCatalog(service.catalog)
             io.github.bytejuno.thetacore.plugin.script.ScriptRuntime.get(app).setRecoverySuspended(!restored || skipLoading || skipDataLoading)
@@ -531,7 +587,9 @@ internal class PluginManager(context: Context,
         }
     }
 
-    val market by lazy { MarketCatalog(app, this) }
+    private val marketLazy = lazy { MarketCatalog(app, this) }
+    val market: MarketCatalog get() = marketLazy.value
+    internal fun peekMarket(): MarketCatalog? = if (marketLazy.isInitialized()) marketLazy.value else null
 
     fun marketEngine(trustedKeys: List<ByteArray>, available: () -> Boolean = { true }): MarketEngine = MarketEngine(this,
         MarketDownloader(app.cacheDir, PlatformPluginSignatureVerifier(app.packageManager)), trustedKeys, sourceAvailable = available)
@@ -744,6 +802,122 @@ internal class PluginManager(context: Context,
     }
 
     suspend fun retryImportCleanup() = operation { withContext(Dispatchers.IO) { stageCleanup.retry() } }
+
+    suspend fun stageSmart(uri: Uri, session: PluginImportSession, displayName: String? = null): SmartStage? =
+        importSource(
+            uri, session, PACKAGE_MAX_BYTES,
+            stageLocal = { file ->
+                when (detectPluginKind(file, displayName)) {
+                    DetectedPluginKind.CODE -> SmartStage.Code(
+                        stagePluginInput(
+                            open = { file.inputStream() },
+                            stage = store::stage,
+                            discard = store::discard,
+                            validate = {
+                                dataRequire(
+                                    isSupportedPluginApiLevel(it.manifest.apiLevel),
+                                    "Unsupported API level",
+                                    PluginFailureReason.UNSUPPORTED_API,
+                                )
+                            },
+                        ),
+                    )
+                    DetectedPluginKind.DATA -> {
+                        dataRequire(
+                            !dataRecoveryBlocked,
+                            "Data recovery mode; resume on next cold start before importing",
+                            PluginFailureReason.DATA_RECOVERY,
+                        )
+                        SmartStage.Data(
+                            stagePluginInput(
+                                open = { file.inputStream() },
+                                stage = dataCatalog::stage,
+                                discard = dataCatalog::discard,
+                            ),
+                        )
+                    }
+                    DetectedPluginKind.HOOK_ONLY -> {
+                        val copy = File.createTempFile("smart-hook-", ".apk", app.cacheDir)
+                        file.copyTo(copy, overwrite = true)
+                        try {
+                            val imported = io.github.bytejuno.thetacore.hook.HookHost.inspectBytes(app, copy.readBytes())
+                            SmartStage.Hook(StagedLocalHook(copy, imported))
+                        } catch (error: Throwable) {
+                            copy.delete()
+                            throw error
+                        }
+                    }
+                    DetectedPluginKind.SCRIPT_ZIP -> {
+                        dataRequire(!dataRecoveryBlocked, "Plugin recovery blocks script import", PluginFailureReason.DATA_RECOVERY)
+                        val copy = File.createTempFile("smart-script-", ".zip", app.cacheDir)
+                        file.copyTo(copy, overwrite = true)
+                        try {
+                            val manifest = io.github.bytejuno.thetacore.plugin.script.ScriptPluginManager.readManifestFromZip(copy)
+                            SmartStage.ScriptZip(StagedLocalScriptZip(copy, manifest))
+                        } catch (error: Throwable) {
+                            copy.delete()
+                            throw error
+                        }
+                    }
+                    DetectedPluginKind.SCRIPT_FILE -> {
+                        dataRequire(!dataRecoveryBlocked, "Plugin recovery blocks script import", PluginFailureReason.DATA_RECOVERY)
+                        val ext = (displayName ?: file.name).lowercase().substringAfterLast('.', "sh")
+                        val content = decodeUtf8Strict(file.readBytes())
+                        val toolName = sanitizeScriptToolName(displayName)
+                        SmartStage.ScriptFile(StagedLocalScriptFile(file, toolName, ext, content))
+                    }
+                }
+            },
+            discard = { staged ->
+                when (staged) {
+                    is SmartStage.Code -> store.discard(staged.staged)
+                    is SmartStage.Data -> dataCatalog.discard(staged.staged)
+                    is SmartStage.Hook -> staged.staged.file.delete()
+                    is SmartStage.ScriptZip -> staged.staged.file.delete()
+                    is SmartStage.ScriptFile -> Unit
+                }
+            },
+            assign = { staged ->
+                when (staged) {
+                    is SmartStage.Code -> session.code = staged.staged
+                    is SmartStage.Data -> session.data = staged.staged
+                    is SmartStage.Hook, is SmartStage.ScriptZip, is SmartStage.ScriptFile -> Unit
+                }
+            },
+        )
+
+    suspend fun installLocalHook(staged: StagedLocalHook) = operation {
+        val hookHost = io.github.bytejuno.thetacore.hook.HookHost
+        val action = hookHost.beginAction()
+        try {
+            withContext(Dispatchers.IO) {
+                val grant = hookHost.requestScopes(staged.hook.descriptor.targets, action)
+                hookHost.publish(app, staged.hook, grant)
+            }
+        } finally {
+            withContext(Dispatchers.IO) { staged.file.delete() }
+        }
+    }
+
+    suspend fun installLocalScriptZip(staged: StagedLocalScriptZip) = operation {
+        dataRequire(!dataRecoveryBlocked && !isSafeMode, "Plugin recovery blocks script activation", PluginFailureReason.DATA_RECOVERY)
+        try {
+            withContext(Dispatchers.IO) { scriptManager.installZip(staged.file) }
+        } finally {
+            withContext(Dispatchers.IO) { staged.file.delete() }
+        }
+    }
+
+    suspend fun installLocalScriptFile(staged: StagedLocalScriptFile) = operation {
+        dataRequire(!dataRecoveryBlocked && !isSafeMode, "Plugin recovery blocks script activation", PluginFailureReason.DATA_RECOVERY)
+        withContext(Dispatchers.IO) {
+            scriptManager.writeLocalScript(
+                name = staged.toolName,
+                extension = staged.extension,
+                content = staged.content,
+            )
+        }
+    }
 
     suspend fun stage(uri: Uri, session: PluginImportSession): StagedPlugin? = importSource(
         uri, session, PACKAGE_MAX_BYTES,
@@ -1225,9 +1399,10 @@ internal class PluginManager(context: Context,
             plugin.status(uiText(R.string.status_uninstall_pending))
             runCatching {
                 withContext(Dispatchers.IO) {
-                    io.github.bytejuno.thetacore.hook.HookHost.disableById(app, id)
+                    io.github.bytejuno.thetacore.hook.HookHost.removeById(app, id)
                 }
             }
+            if (clearData) capabilities.clearPlugin(id)
             close(plugin)
             if (!gate.wasAttempted(id)) {
                 deletePluginRecovery(id, recoveryBlocked) {
@@ -1560,7 +1735,16 @@ internal class HostPluginContext(
         private set
     var registeredTools by mutableStateOf<List<Pair<String, Tool>>>(emptyList())
         private set
+    var registeredAgentHookPairs by mutableStateOf<List<Pair<String, AgentHook>>>(emptyList())
+        private set
+    var registeredSlashCommandPairs by mutableStateOf<List<Pair<String, SlashCommand>>>(emptyList())
+        private set
+    var registeredChatSurfacePairs by mutableStateOf<List<Pair<String, ChatSurface>>>(emptyList())
+        private set
     @Volatile private var latestRegisteredTools: List<Pair<String, Tool>> = emptyList()
+    @Volatile private var latestRegisteredAgentHookPairs: List<Pair<String, AgentHook>> = emptyList()
+    @Volatile private var latestRegisteredSlashCommandPairs: List<Pair<String, SlashCommand>> = emptyList()
+    @Volatile private var latestRegisteredChatSurfacePairs: List<Pair<String, ChatSurface>> = emptyList()
 
     private val publication: PluginPublication<Extension> = PluginPublication<Extension> {
         // Always enqueue, even on Main: never acquire the registry lock in reverse
@@ -1569,6 +1753,9 @@ internal class HostPluginContext(
             host.launch(Dispatchers.Main) {
                 extensions = publicationSnapshot()
                 registeredTools = latestRegisteredTools
+                registeredAgentHookPairs = latestRegisteredAgentHookPairs
+                registeredSlashCommandPairs = latestRegisteredSlashCommandPairs
+                registeredChatSurfacePairs = latestRegisteredChatSurfacePairs
                 synchronizeExtensions()
             }
         } catch (error: Throwable) { logHostFailure(error) }
@@ -1588,6 +1775,15 @@ internal class HostPluginContext(
         latestRegisteredTools = if (closed) emptyList() else entries.mapNotNull { entry ->
             (entry.value as? Tool)?.let { tool -> entry.id to tool }
         }
+        latestRegisteredAgentHookPairs = if (closed) emptyList() else entries.mapNotNull { entry ->
+            (entry.value as? AgentHook)?.let { hook -> entry.id to hook }
+        }
+        latestRegisteredSlashCommandPairs = if (closed) emptyList() else entries.mapNotNull { entry ->
+            (entry.value as? SlashCommand)?.let { cmd -> entry.id to cmd }
+        }
+        latestRegisteredChatSurfacePairs = if (closed) emptyList() else entries.mapNotNull { entry ->
+            (entry.value as? ChatSurface)?.let { surface -> entry.id to surface }
+        }
         outputBinding?.update(entries, closed)
         toolBridge?.onRegistrationsChanged(pluginId, this, entries, closed)
         subagentBridge?.onRegistrationsChanged(pluginId, this, entries, closed)
@@ -1602,6 +1798,9 @@ internal class HostPluginContext(
         outputBinding?.activate()
         extensions = publicationSnapshot()
         registeredTools = latestRegisteredTools
+        registeredAgentHookPairs = latestRegisteredAgentHookPairs
+        registeredSlashCommandPairs = latestRegisteredSlashCommandPairs
+        registeredChatSurfacePairs = latestRegisteredChatSurfacePairs
         synchronizeExtensions()
         toolBridge?.activatePlugin(pluginId, this)
         subagentBridge?.activatePlugin(pluginId, this)

@@ -87,6 +87,26 @@ internal object HookSlotPreferences {
         }
         return editor.commit()
     }
+
+    fun removeTargets(preferences: SharedPreferences, targetsToRemove: Set<String>): Boolean {
+        if (targetsToRemove.isEmpty()) return true
+        val remaining = readHookTargets(preferences) - targetsToRemove
+        val editor = preferences.edit()
+        if (remaining.isEmpty()) {
+            editor.remove(HOOK_SLOTS_KEY)
+        } else {
+            editor.putString(HOOK_SLOTS_KEY, encodeHookTargets(remaining))
+        }
+        for (target in targetsToRemove) {
+            editor.remove(hookSlotSelectionKey(target))
+                .remove(hookSlotEnabledKey(target))
+                .remove(hookSlotResetKey(target))
+            if (target == HOOK_TARGET) {
+                editor.remove("selection").remove("enabled")
+            }
+        }
+        return editor.commit()
+    }
 }
 
 /** The official bootstrap delegate is reached through the platform-UID-gated provider. */
@@ -548,18 +568,18 @@ internal object HookHost {
             order.checkCurrent(grant.action)
             check(service === current) { "Framework connection changed during selection commit" }
             val publishTargetSet = publishTargets.toSet()
-            for (t in publishTargets) {
-                if (HookTargetPolicy.isSystemTarget(t)) {
-                    val aliases = readPublishedHooksFromPrefs(preferences).filter {
-                        it.id == value.descriptor.id &&
-                            it.target != t &&
-                            it.target !in publishTargetSet &&
-                            HookTargetPolicy.isSystemTarget(it.target) &&
-                            it.enabled
-                    }
-                    for (alias in aliases) {
-                        runCatching { HookSlotPreferences.writeTargetEnabled(preferences, alias.target, false) }
-                    }
+            val declaredTargetSet = value.descriptor.targets.toSet()
+            val existingSameId = readPublishedHooksFromPrefs(preferences).filter { it.id == value.descriptor.id }
+            for (slot in existingSameId) {
+                val isStaleUndeclared = slot.target !in declaredTargetSet
+                val isSystemAlias = publishTargets.any { t ->
+                    HookTargetPolicy.isSystemTarget(t) &&
+                        slot.target != t &&
+                        slot.target !in publishTargetSet &&
+                        HookTargetPolicy.isSystemTarget(slot.target)
+                }
+                if ((isStaleUndeclared || isSystemAlias) && slot.enabled) {
+                    runCatching { HookSlotPreferences.writeTargetEnabled(preferences, slot.target, false) }
                 }
             }
             order.published(grant.action)
@@ -584,9 +604,23 @@ internal object HookHost {
             throw IllegalStateException("Publication failed; pause=$paused cleanup=$cleaned; ${error.message.orEmpty().take(150)}", error)
         }
         val cleaned = runCatching { retention.clean() }.isSuccess
-        actions.complete(grant.action, uiText(R.string.hook_publication_status,
-            uiText(R.string.status_hook_published, value.descriptor.id),
-            if (cleaned) uiText(R.string.empty) else uiText(R.string.status_hook_cleanup_incomplete)))
+        val publishTargetSet = publishTargets.toSet()
+        val skippedTargets = value.descriptor.targets.filterNot { it in publishTargetSet }
+        if (skippedTargets.isNotEmpty()) {
+            actions.complete(
+                grant.action,
+                uiText(
+                    R.string.status_hook_published_partial,
+                    value.descriptor.id,
+                    publishTargets.joinToString(", "),
+                    skippedTargets.joinToString(", "),
+                ),
+            )
+        } else {
+            actions.complete(grant.action, uiText(R.string.hook_publication_status,
+                uiText(R.string.status_hook_published, value.descriptor.id),
+                if (cleaned) uiText(R.string.empty) else uiText(R.string.status_hook_cleanup_incomplete)))
+        }
     }
 
     fun disableTarget(context: Context, target: String, action: Long) = order.exclusive {
@@ -681,6 +715,50 @@ internal object HookHost {
                 "Local hook revocation disable failed"
             }
         }
+        val updated = if (remote != null) {
+            readPublishedHooksFromPrefs(remote).also { mirrorToLocal(local, it) }
+        } else {
+            readPublishedHooksFromPrefs(local)
+        }
+        mutablePublishedHooks.value = updated
+        rebuildStatuses()
+    }
+
+    /** Removes all published hook slots matching [id] from remote/local registries and cleans orphan payloads. */
+    fun removeById(context: Context, id: String) = order.exclusive {
+        appContext = context.applicationContext
+        val local = localRegistryPrefs(context)
+        val current = service
+        val remote = current?.getRemotePreferences(HOOK_GROUP)
+        val targets = ((remote?.let(::readPublishedHooksFromPrefs).orEmpty()) + readPublishedHooksFromPrefs(local))
+            .filter { it.id == id }
+            .map { it.target }
+            .toSet()
+        if (targets.isEmpty()) return@exclusive
+        if (remote != null) {
+            check(HookSlotPreferences.removeTargets(remote, targets)) {
+                "Remote hook slot removal failed"
+            }
+            runCatching {
+                HookPayloadRetention(
+                    object : HookPayloadDirectory {
+                        override fun list() = current.listRemoteFiles().toList()
+                        override fun selected(): String? {
+                            val text = remote.getString("selection", null) ?: return null
+                            require(text.length <= 16384) { "Existing selection too large" }
+                            return JSONObject(text).getString("file")
+                        }
+                        override fun selectedFiles(): Set<String> = readSelectedRemoteFiles(remote)
+                        override fun delete(name: String) { current.deleteRemoteFile(name) }
+                    },
+                    selectionFence,
+                ).clean()
+            }
+        }
+        check(HookSlotPreferences.removeTargets(local, targets)) {
+            "Local hook slot removal failed"
+        }
+        targets.forEach { runtimeStore.clearTarget(it) }
         val updated = if (remote != null) {
             readPublishedHooksFromPrefs(remote).also { mirrorToLocal(local, it) }
         } else {

@@ -83,6 +83,16 @@ internal class PluginToolBridge(
     private val lock = Any()
     private var catalog: FrozenToolCatalog? = null
     private val plugins = linkedMapOf<String, PluginBinding>()
+    @Volatile var toolEnabledFilter: (pluginId: String, toolId: String) -> Boolean = { _, _ -> true }
+
+    /** Re-evaluates [toolEnabledFilter] for [pluginId] immediately without restarting the host or plugin. */
+    fun refreshToolFilter(pluginId: String) {
+        synchronized(lock) {
+            val binding = plugins[pluginId] ?: return
+            if (binding.closed || !binding.active) return
+            reconcileLocked(binding)
+        }
+    }
 
     fun attachPlugin(
         pluginId: String,
@@ -207,7 +217,9 @@ internal class PluginToolBridge(
             binding.initialRegistrations = binding.tools.mapTo(linkedSetOf()) { it.registrationId }
             binding.initialPassSettled = CompletableDeferred()
         }
-        val desiredByRegId = binding.tools.associateBy { it.registrationId }
+        val desiredByRegId = binding.tools
+            .filter { toolEnabledFilter(binding.pluginId, it.id) }
+            .associateBy { it.registrationId }
         val revokedToolIds = linkedSetOf<String>()
 
         val removedRegistered = binding.registered.entries
@@ -235,7 +247,9 @@ internal class PluginToolBridge(
         settleInitialPassLocked(binding)
 
         val hasPending = binding.tools.any { entry ->
-            entry.registrationId !in binding.registered && entry.registrationId !in binding.failed
+            toolEnabledFilter(binding.pluginId, entry.id) &&
+                entry.registrationId !in binding.registered &&
+                entry.registrationId !in binding.failed
         }
         if (hasPending && binding.syncJob == null) {
             binding.syncJob = scope.launch { drainPluginRegistrations(binding, target) }
@@ -244,7 +258,7 @@ internal class PluginToolBridge(
 
     private fun settleInitialPassLocked(binding: PluginBinding) {
         val pending = binding.initialRegistrations ?: return
-        pending.retainAll(binding.tools.mapTo(hashSetOf()) { it.registrationId })
+        pending.retainAll(binding.tools.filter { toolEnabledFilter(binding.pluginId, it.id) }.mapTo(hashSetOf()) { it.registrationId })
         pending.removeAll(binding.registered.keys)
         pending.removeAll(binding.failed)
         if (pending.isEmpty()) binding.initialPassSettled.complete(Unit)
@@ -262,7 +276,9 @@ internal class PluginToolBridge(
                     }
                     settleInitialPassLocked(binding)
                     val candidate = binding.tools.firstOrNull { entry ->
-                        entry.registrationId !in binding.registered && entry.registrationId !in binding.failed
+                        toolEnabledFilter(binding.pluginId, entry.id) &&
+                            entry.registrationId !in binding.registered &&
+                            entry.registrationId !in binding.failed
                     }
                     if (candidate == null) {
                         binding.inFlight = null
@@ -295,6 +311,7 @@ internal class PluginToolBridge(
                             val stillCurrent = !binding.closed &&
                                 binding.active &&
                                 catalog === target &&
+                                toolEnabledFilter(binding.pluginId, next.id) &&
                                 binding.tools.any { it.registrationId == next.registrationId }
                             if (!stillCurrent) {
                                 if (binding.inFlight?.registrationId == next.registrationId) binding.inFlight = null
@@ -331,7 +348,9 @@ internal class PluginToolBridge(
                         // background slot-release continuation proceeds asynchronously.
                         binding.initialPassSettled.complete(Unit)
                         !binding.closed && binding.active && catalog === target && binding.tools.any { entry ->
-                            entry.registrationId !in binding.registered && entry.registrationId !in binding.failed
+                            toolEnabledFilter(binding.pluginId, entry.id) &&
+                                entry.registrationId !in binding.registered &&
+                                entry.registrationId !in binding.failed
                         }
                     }
                     if (hasMorePending && !target.isBudgetClosed()) {

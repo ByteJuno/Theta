@@ -34,6 +34,8 @@ internal fun DataPackages(
     dataInventory: List<ManagedDataRecord>, dataRecoveryBlocked: Boolean,
     onToggleData: (ManagedDataRecord) -> Unit, onUninstallData: (ManagedDataRecord) -> Unit,
     onOpenData: (ManagedPluginData) -> Unit,
+    availableUpdates: Map<String, io.github.bytejuno.thetacore.plugin.market.MarketVersionEntry> = emptyMap(),
+    onUpdatePlugin: (String, Long) -> Unit = { _, _ -> },
 ) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
@@ -62,6 +64,11 @@ internal fun DataPackages(
                 PluginBadge(strings.get(R.string.plugin_env_none_required))
             }
             PluginBadge(strings.get(plugin.status))
+            availableUpdates[plugin.id]?.let { upd ->
+                ThetaSecondaryButton(onClick = { onUpdatePlugin(plugin.id, upd.versionCode) }) {
+                    Text(strings.get(R.string.plugin_update_to_version, upd.version))
+                }
+            }
             if (manifest == null) Text(strings.get(R.string.recorded_digest, plugin.state.sha256),
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             SettingsCardDivider(insetStart = 0.dp)
@@ -91,6 +98,9 @@ internal fun CodePackages(
     hookStatuses: List<io.github.bytejuno.thetacore.sdk.HookSlotStatus> = emptyList(),
     onPublishEmbeddedHook: (ManagedPlugin) -> Unit = {},
     onResetHookQuarantine: (String) -> Unit = {},
+    availableUpdates: Map<String, io.github.bytejuno.thetacore.plugin.market.MarketVersionEntry> = emptyMap(),
+    onUpdatePlugin: (String, Long) -> Unit = { _, _ -> },
+    onOpenDetail: ((ManagedPlugin) -> Unit)? = null,
 ) {
     val strings = uiStrings()
     SettingsSectionTitle(strings.get(R.string.code_packages))
@@ -103,78 +113,70 @@ internal fun CodePackages(
     plugins.forEach { plugin ->
         PluginCard {
             PluginPackageHeading(strings.get(R.string.package_name_version, plugin.manifest.name, plugin.manifest.version), plugin.manifest.id)
-            PluginManifestEnvironmentSummary(
-                manifest = plugin.manifest,
-                environment = hostEnvironment,
-                onOpenAccessibility = onOpenAccessibility,
-                showAdvisoryNotice = false,
+            val unhealthyStates = setOf(
+                io.github.bytejuno.thetacore.sdk.HookRuntimeState.QUARANTINED,
+                io.github.bytejuno.thetacore.sdk.HookRuntimeState.CIRCUIT_OPEN,
+                io.github.bytejuno.thetacore.sdk.HookRuntimeState.ERROR,
             )
-            PluginBadge(strings.get(plugin.status))
-            plugin.embeddedHook?.let { hook ->
-                val slotStatuses = statusesById[hook.id].orEmpty()
-                val unhealthyStates = setOf(
-                    io.github.bytejuno.thetacore.sdk.HookRuntimeState.QUARANTINED,
-                    io.github.bytejuno.thetacore.sdk.HookRuntimeState.CIRCUIT_OPEN,
-                    io.github.bytejuno.thetacore.sdk.HookRuntimeState.ERROR,
-                )
-                val hookStatus = slotStatuses.firstOrNull { it.state in unhealthyStates }
-                    ?: slotStatuses.firstOrNull { it.state == io.github.bytejuno.thetacore.sdk.HookRuntimeState.SCOPE_MISSING }
-                    ?: slotStatuses.firstOrNull { it.state == io.github.bytejuno.thetacore.sdk.HookRuntimeState.PENDING_RESTART }
-                    ?: slotStatuses.firstOrNull { it.state == io.github.bytejuno.thetacore.sdk.HookRuntimeState.ACTIVE }
-                    ?: slotStatuses.firstOrNull()
-                val hookLabel = io.github.bytejuno.thetacore.hook.hookStatusBadgeLabel(
-                    strings = strings,
-                    status = hookStatus,
-                    enabled = hookStatus?.enabled ?: false,
-                    publishedVersion = hookStatus?.publishedVersionCode ?: hook.version,
-                )
-                val scopeName = hook.displayScopes
-                SettingsCardDivider(insetStart = 0.dp)
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            strings.get(R.string.plugin_embedded_hook_section),
-                            Modifier.weight(1f),
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                        PluginBadge(hookLabel)
-                    }
-                    Text(
-                        strings.get(R.string.plugin_embedded_hook_metadata, hook.id, hook.version, hook.displayTargets, scopeName),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+            val hookStatusesForPlugin = plugin.embeddedHook?.let { statusesById[it.id].orEmpty() }.orEmpty()
+            val representativeHook = hookStatusesForPlugin.firstOrNull { it.state in unhealthyStates }
+                ?: hookStatusesForPlugin.firstOrNull { it.state == io.github.bytejuno.thetacore.sdk.HookRuntimeState.SCOPE_MISSING }
+                ?: hookStatusesForPlugin.firstOrNull { it.state == io.github.bytejuno.thetacore.sdk.HookRuntimeState.PENDING_RESTART }
+                ?: hookStatusesForPlugin.firstOrNull { it.state == io.github.bytejuno.thetacore.sdk.HookRuntimeState.ACTIVE }
+                ?: hookStatusesForPlugin.firstOrNull()
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                PluginBadge(strings.get(plugin.status))
+                plugin.embeddedHook?.let { hook ->
+                    PluginBadge(
+                        io.github.bytejuno.thetacore.hook.hookStatusBadgeLabel(
+                            strings = strings,
+                            status = representativeHook,
+                            enabled = representativeHook?.enabled ?: false,
+                            publishedVersion = representativeHook?.publishedVersionCode ?: hook.version,
+                        ),
                     )
-                    if (slotStatuses.size > 1) {
-                        slotStatuses.forEach { slot ->
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    slot.target,
-                                    Modifier.weight(1f),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                PluginBadge(
-                                    io.github.bytejuno.thetacore.hook.hookStatusBadgeLabel(
-                                        strings = strings,
-                                        status = slot,
-                                        enabled = slot.enabled,
-                                        publishedVersion = slot.publishedVersionCode,
-                                    ),
-                                )
-                            }
+                }
+            }
+            availableUpdates[plugin.manifest.id]?.let { upd ->
+                ThetaSecondaryButton(
+                    enabled = !plugin.busy && !plugin.pendingDelete,
+                    onClick = { onUpdatePlugin(plugin.manifest.id, upd.versionCode) },
+                ) {
+                    Text(strings.get(R.string.plugin_update_to_version, upd.version))
+                }
+            }
+            // Promote primary settings entry right below the status so it is one tap away.
+            plugin.pages.forEach { page ->
+                SettingsCardDivider(insetStart = 0.dp)
+                val tokens = LocalThetaThemeTokens.current
+                val source = remember { MutableInteractionSource() }
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).hyperPressScale(true, source)
+                        .clickable(interactionSource = source, indication = if (tokens.hyper) null else LocalIndication.current) { onOpen(page) }
+                        .padding(vertical = tokens.smallGap),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(page.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        page.summary?.takeIf { it.isNotBlank() }?.let { summary ->
+                            Text(summary, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
-                    hookStatus?.lastError?.takeIf { it.isNotBlank() }?.let { err ->
-                        Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                    }
+                    Icon(painterResource(R.drawable.ic_settings_chevron), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            // Show concise warning / quick action only if embedded Hook is missing or unhealthy.
+            plugin.embeddedHook?.let { hook ->
+                val needsHookAttention = hookStatusesForPlugin.isEmpty() ||
+                    representativeHook?.state in unhealthyStates ||
+                    representativeHook?.state == io.github.bytejuno.thetacore.sdk.HookRuntimeState.SCOPE_MISSING
+                if (needsHookAttention) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         ThetaSecondaryButton(
                             enabled = !plugin.busy && !plugin.pendingDelete,
@@ -182,21 +184,38 @@ internal fun CodePackages(
                         ) {
                             Text(
                                 strings.get(
-                                    if (slotStatuses.isEmpty()) R.string.plugin_embedded_hook_publish_action
+                                    if (hookStatusesForPlugin.isEmpty()) R.string.plugin_embedded_hook_publish_action
                                     else R.string.plugin_embedded_hook_update_action,
                                 ),
                             )
                         }
-                        if (hookStatus != null && hookStatus.state in unhealthyStates) {
+                        if (representativeHook != null && representativeHook.state in unhealthyStates) {
                             ThetaSecondaryButton(
                                 enabled = !plugin.busy && !plugin.pendingDelete,
-                                onClick = { onResetHookQuarantine(hookStatus.target) },
+                                onClick = { onResetHookQuarantine(representativeHook.target) },
                             ) {
                                 Text(strings.get(R.string.hook_reset_quarantine))
                             }
                         }
                     }
                 }
+            }
+            val summaryParts = listOfNotNull(
+                plugin.tools.size.takeIf { it > 0 }?.let { strings.get(R.string.plugin_capabilities_summary_tools, it) },
+                plugin.agentHooks.size.takeIf { it > 0 }?.let { strings.get(R.string.plugin_capabilities_summary_hooks, it) },
+                plugin.slashCommands.size.takeIf { it > 0 }?.let { strings.get(R.string.plugin_capabilities_summary_commands, it) },
+                plugin.chatSurfaces.size.takeIf { it > 0 }?.let { strings.get(R.string.plugin_capabilities_summary_surfaces, it) },
+                plugin.externalSessionGroups.size.takeIf { it > 0 }?.let { strings.get(R.string.plugin_capabilities_summary_sessions, it) },
+                plugin.modelProviders.size.takeIf { it > 0 }?.let { strings.get(R.string.plugin_capabilities_summary_providers, it) },
+            )
+            if (summaryParts.isNotEmpty()) {
+                Text(
+                    io.github.bytejuno.thetacore.plugin.formatCapabilitySummary(summaryParts),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
             SettingsCardDivider(insetStart = 0.dp)
             var moreMenu by remember(plugin.manifest.id) { mutableStateOf(false) }
@@ -211,77 +230,47 @@ internal fun CodePackages(
                     colors = actionColors,
                     enabled = !plugin.busy && !plugin.pendingDelete,
                 ) { Text(strings.get(R.string.toggle_plugin, if (plugin.enabled) strings.get(R.string.disable) else strings.get(R.string.enable), plugin.manifest.name), maxLines = 2, overflow = TextOverflow.Ellipsis) }
-                Box {
-                    IconButton(
-                        onClick = { moreMenu = true },
-                        enabled = !plugin.busy && !plugin.pendingDelete,
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.ic_session_more),
-                            strings.get(R.string.plugin_more_actions, plugin.manifest.name),
-                        )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (onOpenDetail != null) {
+                        TextButton(onClick = { onOpenDetail(plugin) }) {
+                            Text(strings.get(R.string.plugin_details_action))
+                        }
                     }
-                    ThetaDropdownMenu(
-                        expanded = moreMenu,
-                        onDismissRequest = { moreMenu = false },
-                    ) {
-                        if (plugin.canRollback) {
-                            DropdownMenuItem(
-                                text = { Text(strings.get(R.string.rollback_plugin_named, plugin.manifest.name), maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                                onClick = { moreMenu = false; onRollback(plugin) },
+                    Box {
+                        IconButton(
+                            onClick = { moreMenu = true },
+                            enabled = !plugin.busy && !plugin.pendingDelete,
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_session_more),
+                                strings.get(R.string.plugin_more_actions, plugin.manifest.name),
                             )
                         }
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    strings.get(R.string.uninstall_plugin_named, plugin.manifest.name),
-                                    color = MaterialTheme.colorScheme.error,
+                        ThetaDropdownMenu(
+                            expanded = moreMenu,
+                            onDismissRequest = { moreMenu = false },
+                        ) {
+                            if (plugin.canRollback) {
+                                DropdownMenuItem(
+                                    text = { Text(strings.get(R.string.rollback_plugin_named, plugin.manifest.name), maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                                    onClick = { moreMenu = false; onRollback(plugin) },
                                 )
-                            },
-                            onClick = { moreMenu = false; onUninstall(plugin) },
-                        )
+                            }
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        strings.get(R.string.uninstall_plugin_named, plugin.manifest.name),
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                },
+                                onClick = { moreMenu = false; onUninstall(plugin) },
+                            )
+                        }
                     }
                 }
             }
             plugin.updateObservation?.let { HostUpdateObservation(it) }
             if (plugin.entryCapacityExceeded) Text(strings.get(R.string.entry_capacity_notice))
-            val entries = plugin.entries
-            if (entries.isNotEmpty()) Text(strings.get(R.string.entry_backend_notice))
-            entries.forEachIndexed { index, entry -> HostEntryState(entry, index) }
-            val registered = plugin.registeredTools
-            val toolPairs = if (registered.size == plugin.tools.size) registered else plugin.tools.map { "" to it }
-            var toolsExpanded by remember(plugin.manifest.id) { mutableStateOf(false) }
-            if (toolPairs.size > 1) {
-                TextButton(onClick = { toolsExpanded = !toolsExpanded }) {
-                    Text(strings.get(if (toolsExpanded) R.string.plugin_hide_tools else R.string.plugin_show_tools, toolPairs.size))
-                }
-            }
-            if (toolPairs.size == 1 || (toolPairs.isNotEmpty() && toolsExpanded)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    toolPairs.forEachIndexed { index, (toolId, tool) ->
-                        // Never call Tool.id/spec (or any plugin getter) on Main; toolId is captured by the host during registration.
-                        val label = toolId.takeIf { it.isNotBlank() } ?: strings.get(R.string.invoke_tool, index + 1)
-                        ThetaSecondaryButton(
-                            enabled = !plugin.busy && !plugin.pendingDelete,
-                            onClick = { onTool(HostToolSelection(plugin.manifest.id, index, tool)) },
-                        ) {
-                            Text(label)
-                        }
-                    }
-                }
-            }
-            plugin.pages.forEach { page ->
-                SettingsCardDivider(insetStart = 0.dp)
-                val tokens = LocalThetaThemeTokens.current
-                val source = remember { MutableInteractionSource() }
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).hyperPressScale(true, source)
-                    .clickable(interactionSource = source, indication = if (tokens.hyper) null else LocalIndication.current) { onOpen(page) }
-                    .padding(vertical = tokens.contentGap),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(page.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    Icon(painterResource(R.drawable.ic_settings_chevron), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
         }
     }
 }

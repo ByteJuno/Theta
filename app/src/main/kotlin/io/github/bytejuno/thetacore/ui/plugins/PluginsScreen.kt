@@ -1,44 +1,54 @@
 package io.github.bytejuno.thetacore.ui.plugins
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
-import top.yukonga.miuix.kmp.squircle.squircleSurface
-import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
-import io.github.bytejuno.thetacore.ui.theme.ThetaSelectionFade
-import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
-import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.activity.compose.BackHandler
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.shadow
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import dev.chrisbanes.haze.hazeSource
 import io.github.bytejuno.thetacore.*
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.plugin.*
+import io.github.bytejuno.thetacore.plugin.copyDiagnosticsToClipboard
+import io.github.bytejuno.thetacore.plugin.joinDiagnosticsLines
+import io.github.bytejuno.thetacore.plugin.market.MarketPluginType
+import io.github.bytejuno.thetacore.plugin.market.MarketVersionEntry
+import io.github.bytejuno.thetacore.plugin.script.ManagedScriptEntry
 import io.github.bytejuno.thetacore.sdk.SettingsPage
-import dev.chrisbanes.haze.hazeSource
+import io.github.bytejuno.thetacore.sdk.THETA_API_LEVEL
 import io.github.bytejuno.thetacore.settings.LocalMiuixHazeState
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
+import io.github.bytejuno.thetacore.settings.SettingsCodeBlock
 import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
+import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
+import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
+import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSegmentedTabs
+import io.github.bytejuno.thetacore.ui.theme.ThetaSelectionFade
+import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
+import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.disabledContentColor
+import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 /** Host-owned presentation only. Import, recovery, admission and confirmations stay in the host. */
 @Composable
@@ -63,39 +73,91 @@ internal fun PluginsScreen(
     onResetHookQuarantine: (String) -> Unit = {},
     scrollState: ScrollState = rememberScrollState(),
     initialFilter: PluginFilter = PluginFilter.ALL,
+    onPickSmart: (() -> Unit)? = null,
+    onRestartApp: () -> Unit = {},
+    onAskAiCreateScript: (() -> Unit)? = null,
 ) {
     val strings = uiStrings()
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
-    // A new route starts on the caller's requested filter (All by default, Data from Persona & Skills).
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val scriptRuntime = remember(context) { io.github.bytejuno.thetacore.plugin.script.ScriptRuntime.get(context) }
+    val scriptEntries by scriptRuntime.manager.entries.collectAsState()
+    val publishedHooks by io.github.bytejuno.thetacore.hook.HookHost.publishedHooks.collectAsState()
+    val hookStatuses by io.github.bytejuno.thetacore.hook.HookHost.hookStatuses.collectAsState()
+
     var discovering by rememberSaveable { mutableStateOf(false) }
     var filter by rememberSaveable(initialFilter) { mutableStateOf(initialFilter) }
     var environmentExpanded by rememberSaveable { mutableStateOf(false) }
     var hookExpanded by rememberSaveable { mutableStateOf(false) }
     var importing by rememberSaveable { mutableStateOf(false) }
-    val shellContent: @Composable ColumnScope.(Modifier) -> Unit = { scrollModifier ->
-        val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
-        val scriptRuntime = remember(context) { io.github.bytejuno.thetacore.plugin.script.ScriptRuntime.get(context) }
-        val scriptEntries by scriptRuntime.manager.entries.collectAsState()
-        val publishedHooks by io.github.bytejuno.thetacore.hook.HookHost.publishedHooks.collectAsState()
-        val hookStatuses by io.github.bytejuno.thetacore.hook.HookHost.hookStatuses.collectAsState()
-        LaunchedEffect(context) {
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                io.github.bytejuno.thetacore.hook.HookHost.loadRegistry(context)
-            }
-            runCatching { io.github.bytejuno.thetacore.hook.HookHost.refreshRuntimeStatus(context) }
+    var detailPluginId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showDiagnostics by remember { mutableStateOf(false) }
+    var editingScript by remember { mutableStateOf<Pair<Boolean, ManagedScriptEntry?>?>(null) }
+    var runningScript by remember { mutableStateOf<ManagedScriptEntry?>(null) }
+
+    LaunchedEffect(context) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            io.github.bytejuno.thetacore.hook.HookHost.loadRegistry(context)
         }
-        val inventory = marketInventory(plugins, dataInventory, dataRecoveryBlocked, publishedHooks, scriptEntries)
+        runCatching { io.github.bytejuno.thetacore.hook.HookHost.refreshRuntimeStatus(context) }
+    }
+    val activeMarket = if (discovering) manager.market else manager.peekMarket()
+    LaunchedEffect(activeMarket) {
+        activeMarket?.let { runCatching { it.hydrateCachedIndex() } }
+    }
+
+    val inventory = marketInventory(plugins, dataInventory, dataRecoveryBlocked, publishedHooks, scriptEntries)
+    val availableUpdates: Map<String, MarketVersionEntry> = remember(activeMarket?.index, activeMarket?.cachedIndex, inventory) {
+        val index = activeMarket?.index ?: activeMarket?.cachedIndex ?: return@remember emptyMap()
+        val byId = inventory.associateBy { it.id }
+        buildMap {
+            index.entries.forEach { entry ->
+                if (entry.revocation.revoked) return@forEach
+                val installed = byId[entry.id] ?: return@forEach
+                val latest = entry.versions
+                    .filter { it.apiLevel <= THETA_API_LEVEL && !it.revocation.revoked }
+                    .maxByOrNull { it.versionCode } ?: return@forEach
+                val hybridUpgrade = installed.type == MarketPluginType.HOOK && entry.type == MarketPluginType.CODE
+                val sameTypeUpgrade = installed.type == entry.type && latest.versionCode > installed.version
+                if (hybridUpgrade || sameTypeUpgrade) put(entry.id, latest)
+            }
+        }
+    }
+
+    val detailPlugin = detailPluginId?.let { id -> plugins.firstOrNull { it.manifest.id == id } }
+    if (detailPlugin != null) {
+        PluginDetailScreen(
+            manager = manager,
+            plugin = detailPlugin,
+            hostEnvironment = hostEnvironment,
+            hookStatuses = hookStatuses,
+            availableUpdate = availableUpdates[detailPlugin.manifest.id],
+            onBack = { detailPluginId = null },
+            onOpenAccessibility = onOpenAccessibility,
+            onToggle = onToggle,
+            onUninstall = { plugin -> detailPluginId = null; onUninstall(plugin) },
+            onRollback = onRollback,
+            onTool = onTool,
+            onOpenPage = onOpen,
+            onPublishEmbeddedHook = onPublishEmbeddedHook,
+            onResetHookQuarantine = onResetHookQuarantine,
+            onUpdatePlugin = onMarketStage,
+        )
+        return
+    }
+
+    val shellContent: @Composable ColumnScope.(Modifier) -> Unit = { scrollModifier ->
         val notices = marketNotices(manager, inventory)
         val reenable: (MarketInventoryItem) -> Unit = { item ->
             when (item.type) {
-                io.github.bytejuno.thetacore.plugin.market.MarketPluginType.CODE ->
+                MarketPluginType.CODE ->
                     plugins.find { it.manifest.id == item.id && !it.enabled }?.let(onToggle)
-                io.github.bytejuno.thetacore.plugin.market.MarketPluginType.DATA ->
+                MarketPluginType.DATA ->
                     dataInventory.find { it.id == item.id && !it.state.enabled }?.let(onToggleData)
-                io.github.bytejuno.thetacore.plugin.market.MarketPluginType.HOOK ->
+                MarketPluginType.HOOK ->
                     onReenableHook(item.id)
-                io.github.bytejuno.thetacore.plugin.market.MarketPluginType.SCRIPT ->
+                MarketPluginType.SCRIPT ->
                     onReenableScript(item.id)
             }
         }
@@ -114,13 +176,66 @@ internal fun PluginsScreen(
                         .then(if (hazeState != null) Modifier.hazeSource(hazeState) else Modifier)
                         .padding(horizontal = tokens.pageInset, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(tokens.contentGap)) {
+                        val hasPendingRestart = manager.hasPendingRestart || plugins.any(manager::needsRestart)
+                        if (hasPendingRestart) {
+                            PluginCard {
+                                Text(
+                                    strings.get(R.string.plugin_restart_required_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                )
+                                Text(
+                                    strings.get(R.string.plugin_restart_required_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant,
+                                )
+                                ThetaPrimaryButton(onClick = onRestartApp) {
+                                    Text(strings.get(R.string.plugin_restart_now))
+                                }
+                            }
+                        }
+                        if (availableUpdates.isNotEmpty()) {
+                            PluginCard {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        strings.get(R.string.plugin_updates_available_banner, availableUpdates.size),
+                                        Modifier.weight(1f),
+                                        style = MaterialTheme.typography.titleSmall,
+                                    )
+                                    ThetaTonalButton(onClick = { discovering = true }) {
+                                        Text(strings.get(R.string.plugin_updates_view_action))
+                                    }
+                                }
+                            }
+                        }
                         MarketNotices(notices, reenable)
                         PluginRecoveryBanner(restorePolicy, recovery, resumeRequested, onResume)
                         if (dataRecoveryBlocked) Text(strings.get(R.string.data_recovery_notice), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         error?.let { Text(strings.get(it), color = colors.error, style = MaterialTheme.typography.bodySmall) }
                         if (failures.isNotEmpty()) {
                             LaunchedEffect(failures.toList()) { failures.forEach(::logUiDiagnostic) }
-                            Text(strings.get(R.string.plugin_diagnostics_failed, failures.size), color = colors.error, style = MaterialTheme.typography.bodySmall)
+                            PluginCard {
+                                Row(
+                                    Modifier.fillMaxWidth().clickable { showDiagnostics = true },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        strings.get(R.string.plugin_diagnostics_failed, failures.size),
+                                        Modifier.weight(1f),
+                                        color = colors.error,
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                    Text(
+                                        strings.get(R.string.plugin_diagnostics_tap_hint),
+                                        color = colors.primary,
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                }
+                            }
                         }
                         // Safety recovery controls are not hidden by a presentation filter.
                         rejectedIds.forEach { id ->
@@ -136,17 +251,35 @@ internal fun PluginsScreen(
                                 PluginFilterItem(selected, strings.get(item.label)) { filter = item }
                             }
                         }
-                        val codeFirst = filter == PluginFilter.ALL && plugins.isNotEmpty() && dataInventory.isEmpty()
+                        val codeFirst = filter == PluginFilter.ALL && plugins.isNotEmpty()
                         if (codeFirst) {
-                            if (filter.code) CodePackages(plugins, hostEnvironment, onOpenAccessibility, onToggle, onUninstall,
-                                onRollback, onTool, onOpen, hookStatuses, onPublishEmbeddedHook, onResetHookQuarantine)
-                            if (filter.data) DataPackages(dataInventory, dataRecoveryBlocked, onToggleData, onUninstallData, onOpenData)
+                            if (filter.code) CodePackages(
+                                plugins, hostEnvironment, onOpenAccessibility, onToggle, onUninstall,
+                                onRollback, onTool, onOpen, hookStatuses, onPublishEmbeddedHook, onResetHookQuarantine,
+                                availableUpdates = availableUpdates,
+                                onUpdatePlugin = onMarketStage,
+                                onOpenDetail = { detailPluginId = it.manifest.id },
+                            )
+                            if (filter.data) DataPackages(
+                                dataInventory, dataRecoveryBlocked, onToggleData, onUninstallData, onOpenData,
+                                availableUpdates = availableUpdates,
+                                onUpdatePlugin = onMarketStage,
+                            )
                         } else {
-                            if (filter.data) DataPackages(dataInventory, dataRecoveryBlocked, onToggleData, onUninstallData, onOpenData)
-                            if (filter.code) CodePackages(plugins, hostEnvironment, onOpenAccessibility, onToggle, onUninstall,
-                                onRollback, onTool, onOpen, hookStatuses, onPublishEmbeddedHook, onResetHookQuarantine)
+                            if (filter.data) DataPackages(
+                                dataInventory, dataRecoveryBlocked, onToggleData, onUninstallData, onOpenData,
+                                availableUpdates = availableUpdates,
+                                onUpdatePlugin = onMarketStage,
+                            )
+                            if (filter.code) CodePackages(
+                                plugins, hostEnvironment, onOpenAccessibility, onToggle, onUninstall,
+                                onRollback, onTool, onOpen, hookStatuses, onPublishEmbeddedHook, onResetHookQuarantine,
+                                availableUpdates = availableUpdates,
+                                onUpdatePlugin = onMarketStage,
+                                onOpenDetail = { detailPluginId = it.manifest.id },
+                            )
                         }
-                        if (filter.code) {
+                        if (filter.scripts) {
                             ScriptPluginsSection(
                                 entries = scriptEntries,
                                 onToggle = { entry ->
@@ -158,6 +291,12 @@ internal fun PluginsScreen(
                                     if (entry.isZipPackage) scriptRuntime.manager.uninstallPackage(entry.id)
                                     else scriptRuntime.manager.deleteLocalScript(entry.path)
                                 },
+                                showEmptyWorkbench = filter == PluginFilter.SCRIPTS,
+                                onCreateScript = if (filter == PluginFilter.SCRIPTS) ({ editingScript = true to null }) else null,
+                                onEditScript = { entry -> editingScript = true to entry },
+                                onRunScript = { entry -> runningScript = entry },
+                                onImportScript = if (filter == PluginFilter.SCRIPTS) (onPickSmart ?: onPickData) else null,
+                                onAskAiCreateScript = if (filter == PluginFilter.SCRIPTS) onAskAiCreateScript else null,
                             )
                         }
                         if (filter.environment) {
@@ -200,22 +339,28 @@ internal fun PluginsScreen(
                 BackHandler(enabled = importing) { importing = false }
                 val menuModifier = Modifier.align(Alignment.TopEnd).padding(horizontal = tokens.pageInset, vertical = 4.dp)
                     .widthIn(max = 320.dp).fillMaxWidth().zIndex(1f)
+                val menuItems: @Composable ColumnScope.() -> Unit = {
+                    if (onPickSmart != null) {
+                        DropdownMenuItem(text = { Text(strings.get(R.string.import_smart)) }, onClick = onPickSmart,
+                            enabled = !staging, modifier = Modifier.heightIn(min = 48.dp))
+                        SettingsCardDivider(insetStart = 0.dp)
+                    }
+                    DropdownMenuItem(text = { Text(strings.get(R.string.import_code)) }, onClick = onPick,
+                        enabled = !staging, modifier = Modifier.heightIn(min = 48.dp))
+                    SettingsCardDivider(insetStart = 0.dp)
+                    DropdownMenuItem(text = { Text(strings.get(R.string.import_data)) }, onClick = onPickData,
+                        enabled = !staging && !dataRecoveryBlocked, modifier = Modifier.heightIn(min = 48.dp))
+                    SettingsCardDivider(insetStart = 0.dp)
+                    if (staging) DropdownMenuItem(text = { Text(strings.get(R.string.cancel_reading)) }, onClick = onCancelReading)
+                    DropdownMenuItem(text = { Text(strings.get(R.string.retry_import_cleanup)) }, onClick = onRetryCleanup)
+                }
                 if (tokens.hyper) WithSafeSquircle {
                     Box(menuModifier.shadow(4.dp, RoundedCornerShape(16.dp))
                         .squircleSurface(
                             color = if (colors.surface.luminance() < 0.5f) colors.surfaceContainer else colors.surfaceContainerLowest,
                             cornerRadius = 16.dp,
                         )) {
-                        Column {
-                            DropdownMenuItem(text = { Text(strings.get(R.string.import_code)) }, onClick = onPick,
-                                enabled = !staging, modifier = Modifier.heightIn(min = 48.dp))
-                            SettingsCardDivider(insetStart = 0.dp)
-                            DropdownMenuItem(text = { Text(strings.get(R.string.import_data)) }, onClick = onPickData,
-                                enabled = !staging && !dataRecoveryBlocked, modifier = Modifier.heightIn(min = 48.dp))
-                            SettingsCardDivider(insetStart = 0.dp)
-                            if (staging) DropdownMenuItem(text = { Text(strings.get(R.string.cancel_reading)) }, onClick = onCancelReading)
-                            DropdownMenuItem(text = { Text(strings.get(R.string.retry_import_cleanup)) }, onClick = onRetryCleanup)
-                        }
+                        Column(content = menuItems)
                     }
                 } else Surface(
                     menuModifier,
@@ -223,16 +368,7 @@ internal fun PluginsScreen(
                     color = colors.surfaceContainerHigh,
                     shadowElevation = 6.dp,
                 ) {
-                    Column {
-                        DropdownMenuItem(text = { Text(strings.get(R.string.import_code)) }, onClick = onPick,
-                            enabled = !staging, modifier = Modifier.heightIn(min = 48.dp))
-                        SettingsCardDivider(insetStart = 0.dp)
-                        DropdownMenuItem(text = { Text(strings.get(R.string.import_data)) }, onClick = onPickData,
-                            enabled = !staging && !dataRecoveryBlocked, modifier = Modifier.heightIn(min = 48.dp))
-                        SettingsCardDivider(insetStart = 0.dp)
-                        if (staging) DropdownMenuItem(text = { Text(strings.get(R.string.cancel_reading)) }, onClick = onCancelReading)
-                        DropdownMenuItem(text = { Text(strings.get(R.string.retry_import_cleanup)) }, onClick = onRetryCleanup)
-                    }
+                    Column(content = menuItems)
                 }
             }
         }
@@ -254,13 +390,60 @@ internal fun PluginsScreen(
         io.github.bytejuno.thetacore.ui.theme.UiStyle.MATERIAL3 ->
             Md3PluginsShell(onBack, scrollState, headerAction, tabs, shellContent)
     }
+
+    if (showDiagnostics) {
+        val text = joinDiagnosticsLines(failures)
+        ThetaDialog(
+            title = strings.get(R.string.plugin_diagnostics_title),
+            onDismissRequest = { showDiagnostics = false },
+            confirmLabel = strings.get(R.string.plugin_diagnostics_copy_all),
+            onConfirm = {
+                copyDiagnosticsToClipboard(context, text)
+                showDiagnostics = false
+            },
+            dismissLabel = strings.get(R.string.plugin_diagnostics_clear),
+            onDismiss = {
+                manager.failures.clear()
+                showDiagnostics = false
+            },
+            wide = true,
+        ) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                SettingsCodeBlock(text)
+            }
+        }
+    }
+
+    editingScript?.let { (_, target) ->
+        ScriptEditorDialog(
+            scriptManager = scriptRuntime.manager,
+            editing = target,
+            onDismiss = { editingScript = null },
+            onSaved = { editingScript = null },
+        )
+    }
+
+    runningScript?.let { target ->
+        ScriptTestRunDialog(
+            scriptManager = scriptRuntime.manager,
+            entry = target,
+            onDismiss = { runningScript = null },
+        )
+    }
 }
 
-internal enum class PluginFilter(val label: Int, val code: Boolean, val data: Boolean, val environment: Boolean) {
-    ALL(R.string.plugins_filter_all, true, true, true),
-    CODE(R.string.plugins_filter_code, true, false, false),
-    DATA(R.string.plugins_filter_data, false, true, false),
-    ENVIRONMENT(R.string.plugins_filter_environment, false, false, true),
+internal enum class PluginFilter(
+    val label: Int,
+    val code: Boolean,
+    val data: Boolean,
+    val environment: Boolean,
+    val scripts: Boolean = code,
+) {
+    ALL(R.string.plugins_filter_all, true, true, true, true),
+    CODE(R.string.plugins_filter_code, true, false, false, true),
+    DATA(R.string.plugins_filter_data, false, true, false, false),
+    SCRIPTS(R.string.plugins_filter_scripts, false, false, false, true),
+    ENVIRONMENT(R.string.plugins_filter_environment, false, false, true, false),
 }
 
 @Composable

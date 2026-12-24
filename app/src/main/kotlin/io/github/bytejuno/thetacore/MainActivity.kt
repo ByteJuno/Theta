@@ -179,6 +179,11 @@ private fun ThetaCoreApp(
     var stagedData by remember { mutableStateOf<StagedPluginData?>(null) }
     var stagedHook by remember { mutableStateOf<StagedHookPlugin?>(null) }
     var stagedScript by remember { mutableStateOf<io.github.bytejuno.thetacore.plugin.market.StagedScriptPlugin?>(null) }
+    var stagedLocalHook by remember { mutableStateOf<io.github.bytejuno.thetacore.plugin.StagedLocalHook?>(null) }
+    var stagedLocalScriptZip by remember { mutableStateOf<io.github.bytejuno.thetacore.plugin.StagedLocalScriptZip?>(null) }
+    var stagedLocalScriptFile by remember { mutableStateOf<io.github.bytejuno.thetacore.plugin.StagedLocalScriptFile?>(null) }
+    var pendingScriptPrompt by remember { mutableStateOf<io.github.bytejuno.thetacore.entry.WakeupRequest?>(null) }
+    var scriptPromptSeq by remember { mutableIntStateOf(10_000) }
     var importKindUri by remember { mutableStateOf<Uri?>(null) }
     var dataUninstall by remember { mutableStateOf<String?>(null) }
     var staged by remember { mutableStateOf<StagedPlugin?>(null) }
@@ -245,6 +250,9 @@ private fun ThetaCoreApp(
         stagedData = null
         stagedHook = null
         stagedScript = null
+        stagedLocalHook?.file?.delete(); stagedLocalHook = null
+        stagedLocalScriptZip?.file?.delete(); stagedLocalScriptZip = null
+        stagedLocalScriptFile = null
     }
 
     fun stage(data: Boolean = false, read: suspend (io.github.bytejuno.thetacore.plugin.PluginImportSession) -> MarketStage?) {
@@ -285,6 +293,49 @@ private fun ThetaCoreApp(
         else manager.stage(uri, session)?.let(MarketStage::Code)
     }
 
+    fun resolveDisplayName(uri: Uri): String? = runCatching {
+        context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        } ?: uri.lastPathSegment
+    }.getOrNull()
+
+    fun stageSmartUri(uri: Uri) {
+        if (staging) return
+        val request = requests.begin()
+        staging = true
+        staged = null
+        stagedData = null
+        stagedHook = null
+        stagedScript = null
+        stagedLocalHook?.file?.delete(); stagedLocalHook = null
+        stagedLocalScriptZip?.file?.delete(); stagedLocalScriptZip = null
+        stagedLocalScriptFile = null
+        error = null
+        val displayName = resolveDisplayName(uri)
+        request.job = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                val result = manager.stageSmart(uri, request.session, displayName)
+                if (requests.owns(request)) when (result) {
+                    is io.github.bytejuno.thetacore.plugin.SmartStage.Code -> staged = result.staged
+                    is io.github.bytejuno.thetacore.plugin.SmartStage.Data -> stagedData = result.staged
+                    is io.github.bytejuno.thetacore.plugin.SmartStage.Hook -> stagedLocalHook = result.staged
+                    is io.github.bytejuno.thetacore.plugin.SmartStage.ScriptZip -> stagedLocalScriptZip = result.staged
+                    is io.github.bytejuno.thetacore.plugin.SmartStage.ScriptFile -> stagedLocalScriptFile = result.staged
+                    null -> Unit
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                if (requests.owns(request)) error = uiFailure(e)
+            } finally {
+                if (requests.finishReading(request)) staging = false
+            }
+        }
+        request.job?.start()
+    }
+
+    val smartPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(::stageSmartUri)
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { stageUri(it) }
     }
@@ -304,7 +355,7 @@ private fun ThetaCoreApp(
     LaunchedEffect(incoming) {
         incoming?.let {
             onIncomingTaken()
-            importKindUri = it
+            stageSmartUri(it)
         }
     }
 
@@ -371,8 +422,11 @@ private fun ThetaCoreApp(
                                     host = application,
                                     drafts = drafts,
                                     resumed = resumed && !showPlugins,
-                                    wakeupRequest = wakeupRequest,
-                                    onWakeupConsumed = onWakeupConsumed,
+                                    wakeupRequest = pendingScriptPrompt ?: wakeupRequest,
+                                    onWakeupConsumed = {
+                                        if (pendingScriptPrompt != null) pendingScriptPrompt = null
+                                        else onWakeupConsumed()
+                                    },
                                     onPlugins = {
                                         pluginsInitialFilter = io.github.bytejuno.thetacore.ui.plugins.PluginFilter.ALL
                                         showPlugins = true
@@ -428,6 +482,16 @@ private fun ThetaCoreApp(
                                 },
                                 onPick = { picker.launch(arrayOf("*/*")) },
                                 onPickData = { dataPicker.launch(arrayOf("*/*")) },
+                                onPickSmart = { smartPicker.launch(arrayOf("*/*")) },
+                                onRestartApp = { io.github.bytejuno.thetacore.plugin.restartThetaApp(application) },
+                                onAskAiCreateScript = {
+                                    pendingScriptPrompt = io.github.bytejuno.thetacore.entry.WakeupRequest(
+                                        id = ++scriptPromptSeq,
+                                        initialText = strings.get(R.string.script_ai_create_prompt),
+                                        autoSend = false,
+                                    )
+                                    showPlugins = false
+                                },
                                 onOpenData = { page ->
                                     if (pageLease.beforeRender(page.selection.manifest.id)) dataPage = page
                                     else error = uiText(R.string.page_journal_failed)
@@ -468,6 +532,84 @@ private fun ThetaCoreApp(
                     onConfirm = { importKindUri = null; stageUri(uri, data = true) },
                     onDismiss = { importKindUri = null; stageUri(uri) },
                 )
+            }
+            stagedLocalHook?.let { localHook ->
+                val desc = localHook.hook.descriptor
+                val signerLabel = localHook.hook.signers.ifBlank { strings.get(R.string.hook_signer_unsigned) }
+                io.github.bytejuno.thetacore.ui.theme.ThetaDialog(
+                    title = strings.get(R.string.import_smart_hook_title),
+                    onDismissRequest = { localHook.file.delete(); stagedLocalHook = null },
+                    confirmLabel = strings.get(R.string.import_smart_confirm_install),
+                    onConfirm = {
+                        stagedLocalHook = null
+                        operate { manager.installLocalHook(localHook) }
+                    },
+                    dismissLabel = strings.get(R.string.cancel),
+                    onDismiss = { localHook.file.delete(); stagedLocalHook = null },
+                ) {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        Text(
+                            strings.get(
+                                R.string.import_smart_hook_metadata,
+                                desc.id,
+                                desc.version,
+                                desc.displayTargets,
+                                desc.displayScopes,
+                                signerLabel,
+                            ),
+                        )
+                        if (!HookHost.isConnected) {
+                            Text(strings.get(R.string.market_hook_framework_required), color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            }
+            stagedLocalScriptZip?.let { localScript ->
+                val m = localScript.manifest
+                io.github.bytejuno.thetacore.ui.theme.ThetaDialog(
+                    title = strings.get(R.string.import_smart_script_zip_title),
+                    onDismissRequest = { localScript.file.delete(); stagedLocalScriptZip = null },
+                    confirmLabel = strings.get(R.string.import_smart_confirm_install),
+                    onConfirm = {
+                        stagedLocalScriptZip = null
+                        operate { manager.installLocalScriptZip(localScript) }
+                    },
+                    dismissLabel = strings.get(R.string.cancel),
+                    onDismiss = { localScript.file.delete(); stagedLocalScriptZip = null },
+                ) {
+                    Text(
+                        strings.get(
+                            R.string.import_smart_script_zip_metadata,
+                            m.name,
+                            m.id,
+                            m.version,
+                            m.versionCode,
+                            m.tools.size,
+                        ),
+                    )
+                }
+            }
+            stagedLocalScriptFile?.let { localFile ->
+                io.github.bytejuno.thetacore.ui.theme.ThetaDialog(
+                    title = strings.get(R.string.import_smart_script_file_title),
+                    onDismissRequest = { stagedLocalScriptFile = null },
+                    confirmLabel = strings.get(R.string.import_smart_confirm_install),
+                    onConfirm = {
+                        stagedLocalScriptFile = null
+                        operate { manager.installLocalScriptFile(localFile) }
+                    },
+                    dismissLabel = strings.get(R.string.cancel),
+                    onDismiss = { stagedLocalScriptFile = null },
+                ) {
+                    Text(
+                        strings.get(
+                            R.string.import_smart_script_file_metadata,
+                            localFile.toolName,
+                            localFile.extension,
+                            localFile.content.length,
+                        ),
+                    )
+                }
             }
             stagedScript?.let { scriptStage ->
                 val importSession = checkNotNull(requests.current).session

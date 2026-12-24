@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- P0: Restart, partial scope & smart import -->
+    <string name="plugin_restart_required_title">Restart required to apply changes</string>
+    <string name="plugin_restart_required_desc">One or more plugin updates, rollbacks, or removals will take effect after Theta restarts.</string>
+    <string name="plugin_restart_now">Restart Theta</string>
+    <string name="status_hook_published_partial">Published %1$s to %2$s (skipped ungranted scopes: %3$s)</string>
+    <string name="import_smart">Import plugin package (auto-detect)</string>
+    <string name="import_smart_hook_title">Install Hook APK</string>
+    <string name="import_smart_hook_metadata">ID: %1$s\nVersion: v%2$d\nTargets: %3$s\nScopes: %4$s\nSigner SHA-256: %5$s</string>
+    <string name="import_smart_script_zip_title">Install script package</string>
+    <string name="import_smart_script_zip_metadata">Name: %1$s\nID: %2$s\nVersion: %3$s (%4$d)\nTools: %5$d</string>
+    <string name="import_smart_script_file_title">Import local script</string>
+    <string name="import_smart_script_file_metadata">Tool name: %1$s\nLanguage: %2$s\nSize: %3$d chars</string>
+    <string name="import_smart_confirm_install">Install</string>
+
+    <!-- P1: Market cache, extra sources & updates -->
+    <string name="market_version_upgrade">v%1$d → v%2$s</string>
+    <string name="market_version_hybrid_upgrade">Hook → Hybrid code+Hook v%1$s</string>
+    <string name="market_stale_cache_notice">Showing verified offline cache; refresh failed.</string>
+    <string name="market_extra_sources_title">Additional repositories</string>
+    <string name="market_extra_sources_help">Add up to 5 extra signed repositories alongside the primary source.</string>
+    <string name="market_extra_source_add">Add repository</string>
+    <string name="market_extra_source_remove">Remove</string>
+    <string name="market_extra_source_errors">%1$d extra repository failed to refresh.</string>
+    <string name="plugin_updates_available_banner">%1$d plugin update(s) available</string>
+    <string name="plugin_updates_view_action">View updates</string>
+    <string name="plugin_update_to_version">Update to v%1$s</string>
+
+    <!-- P1: Compact cards, plugin detail screen & diagnostics -->
+    <string name="plugin_details_action">Details</string>
+    <string name="plugin_capabilities_summary_tools">%1$d tool(s)</string>
+    <string name="plugin_capabilities_summary_hooks">%1$d hook(s)</string>
+    <string name="plugin_capabilities_summary_commands">%1$d command(s)</string>
+    <string name="plugin_capabilities_summary_surfaces">%1$d UI surface(s)</string>
+    <string name="plugin_capabilities_summary_sessions">%1$d session group(s)</string>
+    <string name="plugin_capabilities_summary_providers">%1$d provider(s)</string>
+    <string name="plugin_detail_overview">Overview</string>
+    <string name="plugin_detail_meta">Version %1$s (%2$d) · API %3$d</string>
+    <string name="plugin_detail_settings_pages">Settings pages</string>
+    <string name="plugin_detail_hook_slots">Embedded Hook slots</string>
+    <string name="plugin_detail_capabilities">Capabilities &amp; fine-grained controls</string>
+    <string name="plugin_detail_tools">Tools</string>
+    <string name="plugin_detail_agent_hooks">Agent hooks</string>
+    <string name="plugin_detail_slash_commands">Slash commands</string>
+    <string name="plugin_detail_chat_surfaces">Chat surfaces</string>
+    <string name="plugin_detail_other_capabilities">Other registered extensions</string>
+    <string name="plugin_detail_no_capabilities">No runtime extensions registered yet.</string>
+    <string name="plugin_detail_test_tool">Test</string>
+    <string name="plugin_detail_set_default">Set default</string>
+    <string name="plugin_detail_is_default">Default</string>
+    <string name="plugin_detail_auto_priority">Use automatic priority</string>
+    <string name="plugin_detail_environment">Environment &amp; requirements</string>
+    <string name="plugin_detail_slot_enable">Enabled</string>
+    <string name="plugin_diagnostics_title">Plugin diagnostics</string>
+    <string name="plugin_diagnostics_copy_all">Copy all</string>
+    <string name="plugin_diagnostics_copied">Copied diagnostics to clipboard.</string>
+    <string name="plugin_diagnostics_clear">Clear</string>
+    <string name="plugin_diagnostics_tap_hint">Tap to inspect</string>
+
+    <!-- P2: Script workbench -->
+    <string name="plugins_filter_scripts">Scripts</string>
+    <string name="script_workbench_title">Script workbench</string>
+    <string name="script_workbench_empty_title">No script plugins yet</string>
+    <string name="script_workbench_empty_desc">Create hot-reload .sh / .py / .js tools or import a script ZIP package without compiling an APK.</string>
+    <string name="script_workbench_new">New script</string>
+    <string name="script_workbench_import">Import script</string>
+    <string name="script_workbench_ask_ai">Ask AI to create</string>
+    <string name="script_workbench_edit">Edit</string>
+    <string name="script_workbench_run">Run test</string>
+    <string name="script_editor_title_new">New local script</string>
+    <string name="script_editor_title_edit">Edit script: %1$s</string>
+    <string name="script_editor_name_label">Tool name</string>
+    <string name="script_editor_name_hint">Letters, digits, _ or - (e.g. fetch_weather)</string>
+    <string name="script_editor_desc_label">Description</string>
+    <string name="script_editor_code_label">Script source</string>
+    <string name="script_editor_save">Save &amp; reload</string>
+    <string name="script_editor_invalid_name">Name must match [a-zA-Z][a-zA-Z0-9_-]{0,63}</string>
+    <string name="script_run_title">Test run: %1$s</string>
+    <string name="script_run_args_label">JSON arguments</string>
+    <string name="script_run_execute">Run</string>
+    <string name="script_run_running">Running…</string>
+    <string name="script_run_output_label">Output</string>
+    <string name="script_run_copy_output">Copy output</string>
+    <string name="script_run_status_ok">Succeeded</string>
+    <string name="script_run_status_err">Failed</string>
+    <string name="script_run_output_empty">(empty)</string>
+    <string name="plugin_detail_tool_fallback">Tool %1$d</string>
+    <string name="script_ai_create_prompt">Please create a local hot-reload script plugin using script_write (or check existing ones with script_list). Ask me what tool it should implement if needed, then write, test, and verify it.</string>
+    <string name="plugin_detail_providers_count">Model providers: %1$d</string>
+    <string name="plugin_detail_subagents_count">Subagent templates: %1$d</string>
+    <string name="plugin_detail_sessions_count">External session groups: %1$d</string>
+    <string name="plugin_detail_composer_count">Composer actions: %1$d</string>
+    <string name="plugin_detail_renderers_count">Message renderers: %1$d</string>
+    <string name="plugin_detail_entries_count">Entry adapters: %1$d</string>
+    <string name="plugin_detail_keepalive_count">Active keep-alive leases: %1$d</string>
+</resources>

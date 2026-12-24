@@ -45,33 +45,68 @@ internal fun MarketDiscoverRoute(catalog: MarketCatalog, inventory: List<MarketI
     var refresh by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(catalog, source, catalog.isCustomSource, refresh) { if (source != null) catalog.refresh(source) }
-    MarketDiscoverContent(source, catalog.isCustomSource, catalog.index, catalog.loading, catalog.failure, inventory, notices, reenable,
-        staging, blocked, error, stage, cancel, { editing = true }, { refresh++ })
-    if (editing) MarketSourceDialog(source.takeIf { catalog.isCustomSource }, catalog.isCustomSource, catalog.defaultSource != null, { editing = false }) {
-        editing = false
-        scope.launch(start = CoroutineStart.UNDISPATCHED) { catalog.configure(it) }
-    }
+    MarketDiscoverContent(
+        source = source,
+        isCustomSource = catalog.isCustomSource,
+        index = catalog.index,
+        loading = catalog.loading,
+        failure = catalog.failure,
+        inventory = inventory,
+        notices = notices,
+        reenable = reenable,
+        staging = staging,
+        blocked = blocked,
+        error = error,
+        stage = stage,
+        cancel = cancel,
+        configure = { editing = true },
+        refresh = { refresh++ },
+        refreshing = catalog.refreshing,
+        staleFailure = catalog.failure?.takeIf { it == R.string.market_network_failed && catalog.cachedIndex != null },
+        extraSourceErrorCount = catalog.extraSourceErrors.size,
+        cachedIndex = catalog.cachedIndex,
+    )
+    if (editing) MarketSourceDialog(
+        source = source.takeIf { catalog.isCustomSource },
+        isCustomSource = catalog.isCustomSource,
+        hasDefault = catalog.defaultSource != null,
+        dismiss = { editing = false },
+        save = {
+            editing = false
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { catalog.configure(it) }
+        },
+        extraSources = catalog.extraSources,
+        onAddExtraSource = { extra ->
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { catalog.addExtraSource(extra) }
+        },
+        onRemoveExtraSource = { url ->
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { catalog.removeExtraSource(url) }
+        },
+    )
 }
 
 @Composable
 internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolean, index: MarketIndex?, loading: Boolean, failure: Int?,
     inventory: List<MarketInventoryItem>, notices: List<DisabledMarketPlugin>, reenable: (MarketInventoryItem) -> Unit,
     staging: Boolean, blocked: Boolean, error: UiText?, stage: (String, Long) -> Unit, cancel: () -> Unit,
-    configure: () -> Unit, refresh: () -> Unit) {
+    configure: () -> Unit, refresh: () -> Unit,
+    refreshing: Boolean = false, staleFailure: Int? = null, extraSourceErrorCount: Int = 0,
+    cachedIndex: MarketIndex? = null) {
     val tokens = LocalThetaThemeTokens.current
     val context = LocalContext.current
     val strings = uiStrings()
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf<MarketPluginType?>(null) }
-    val expired by produceState(index != null && System.currentTimeMillis() > index.expiresAtEpochMs, index) {
+    val displayIndex = index ?: cachedIndex?.takeIf { loading || failure == R.string.market_network_failed }
+    val expired by produceState(displayIndex != null && System.currentTimeMillis() > displayIndex.expiresAtEpochMs, displayIndex) {
         value = false
-        if (index != null) {
-            val remaining = index.expiresAtEpochMs - System.currentTimeMillis()
+        if (displayIndex != null) {
+            val remaining = displayIndex.expiresAtEpochMs - System.currentTimeMillis()
             if (remaining >= 0) delay(remaining + 1)
             value = true
         }
     }
-    val entries = remember(index, query, filter) { index?.entries.orEmpty().filter { item ->
+    val entries = remember(displayIndex, query, filter) { displayIndex?.entries.orEmpty().filter { item ->
         (filter == null || item.type == filter) && listOf(item.name, item.id, item.author, item.summary).any { it.contains(query.trim(), true) }
     } }
     if (staging) {
@@ -110,6 +145,22 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
                 Text(stringResource(R.string.market_loading))
                 ThetaLinearProgress(Modifier.fillMaxWidth())
             }
+        } else if (refreshing && displayIndex != null) item {
+            ThetaLinearProgress(Modifier.fillMaxWidth())
+        }
+        if (staleFailure != null && index == null && displayIndex != null && !expired) item {
+            PluginCard {
+                Text(stringResource(R.string.market_stale_cache_notice),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                ThetaTonalButton(onClick = refresh, enabled = !loading && !refreshing && !staging) {
+                    Text(stringResource(R.string.market_retry_action))
+                }
+            }
+        }
+        if (extraSourceErrorCount > 0) item {
+            Text(stringResource(R.string.market_extra_source_errors, extraSourceErrorCount),
+                Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error)
         }
         if (failure != null || expired) item {
             val resolvedFailure = when {
@@ -134,7 +185,7 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
         }
         if (blocked) item { Text(stringResource(R.string.market_recovery)) }
         if (error != null) item { Text(strings.get(error), color = MaterialTheme.colorScheme.error) }
-        if (index != null) {
+        if (displayIndex != null) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ThetaTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
@@ -158,7 +209,7 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
             if (entries.isEmpty()) item { Text(stringResource(R.string.market_no_matches)) }
             items(entries, key = { it.id }) { entry ->
                 val installed = inventory.find { it.id == entry.id }
-                MarketListing(entry, index.reviewModel, installed, !blocked && !expired && !loading && !staging && failure == null,
+                MarketListing(entry, displayIndex.reviewModel, installed, index != null && !blocked && !expired && !loading && !staging && failure == null,
                     stage, { openMarketLink(context, it) })
             }
         }
@@ -182,10 +233,15 @@ private fun MarketListing(entry: MarketPluginEntry, model: MarketReviewModel, in
         compatible.filterNot { it.revocation.revoked }.maxByOrNull { it.versionCode } ?: compatible.maxByOrNull { it.versionCode }
     }
     val withdrawal = if (entry.revocation.revoked) entry.revocation else version?.revocation?.takeIf { it.revoked }
+    val isHybridUpgrade = installed != null &&
+        installed.type == MarketPluginType.HOOK &&
+        entry.type == MarketPluginType.CODE
+    val typeCompatible = installed == null || installed.type == entry.type || isHybridUpgrade
     val action = when {
         withdrawal != null -> R.string.market_revoked
-        version == null || (installed != null && installed.type != entry.type) -> R.string.market_incompatible
+        version == null || !typeCompatible -> R.string.market_incompatible
         installed == null -> R.string.install
+        isHybridUpgrade -> R.string.market_update
         installed.version >= version.versionCode -> R.string.market_installed
         else -> R.string.market_update
     }
@@ -201,6 +257,13 @@ private fun MarketListing(entry: MarketPluginEntry, model: MarketReviewModel, in
         if (version != null) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(R.string.market_version, version.version), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (isHybridUpgrade) {
+                    Text(stringResource(R.string.market_version_hybrid_upgrade, version.version),
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                } else if (installed != null && installed.type == entry.type && version.versionCode > installed.version) {
+                    Text(stringResource(R.string.market_version_upgrade, installed.version, version.version),
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                }
                 Text(stringResource(R.string.market_reviewed), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val single = model == MarketReviewModel.SINGLE_MAINTAINER || entry.type == MarketPluginType.DATA
                 Text(stringResource(if (single) R.string.market_single else R.string.market_dual), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -226,10 +289,22 @@ internal fun openMarketLink(context: Context, raw: String): Boolean {
 }
 
 @Composable
-internal fun MarketSourceDialog(source: MarketSource?, isCustomSource: Boolean, hasDefault: Boolean, dismiss: () -> Unit, save: (MarketSource?) -> Unit) {
+internal fun MarketSourceDialog(
+    source: MarketSource?,
+    isCustomSource: Boolean,
+    hasDefault: Boolean,
+    dismiss: () -> Unit,
+    save: (MarketSource?) -> Unit,
+    extraSources: List<MarketSource> = emptyList(),
+    onAddExtraSource: (MarketSource) -> Unit = {},
+    onRemoveExtraSource: (String) -> Unit = {},
+) {
     var url by remember(source) { mutableStateOf(source?.url.orEmpty()) }
     var key by remember(source) { mutableStateOf(source?.key.orEmpty()) }
+    var extraUrl by remember { mutableStateOf("") }
+    var extraKey by remember { mutableStateOf("") }
     val valid = remember(url, key) { MarketSource.parse(url, key) }
+    val extraValid = remember(extraUrl, extraKey) { MarketSource.parse(extraUrl, extraKey) }
     ThetaDialog(
         title = stringResource(R.string.market_custom),
         onDismissRequest = dismiss,
@@ -247,6 +322,34 @@ internal fun MarketSourceDialog(source: MarketSource?, isCustomSource: Boolean, 
             if (valid == null && url.isNotBlank() && key.isNotBlank()) Text(stringResource(R.string.market_invalid), color = MaterialTheme.colorScheme.error)
             if (isCustomSource) TextButton(onClick = { save(null) }) {
                 Text(stringResource(if (hasDefault) R.string.market_reset_official else R.string.market_remove))
+            }
+            if (extraSources.isNotEmpty() || onAddExtraSource != {}) {
+                HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                Text(stringResource(R.string.market_extra_sources_title), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.market_extra_sources_help), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                extraSources.forEach { extra ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(extra.url, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        TextButton(onClick = { onRemoveExtraSource(extra.url) }) {
+                            Text(stringResource(R.string.market_extra_source_remove), color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+                if (extraSources.size < MAX_EXTRA_MARKET_SOURCES) {
+                    ThetaTextField(extraUrl, { if (it.length <= 2048) extraUrl = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.market_url)) })
+                    ThetaTextField(extraKey, { if (it.length <= 256) extraKey = it }, Modifier.fillMaxWidth(), maxLines = 3, label = { Text(stringResource(R.string.market_key)) })
+                    ThetaTonalButton(
+                        enabled = extraValid != null,
+                        onClick = {
+                            extraValid?.let {
+                                onAddExtraSource(it)
+                                extraUrl = ""
+                                extraKey = ""
+                            }
+                        },
+                    ) { Text(stringResource(R.string.market_extra_source_add)) }
+                }
             }
         }
     }

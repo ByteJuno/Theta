@@ -39,7 +39,7 @@ internal data class InstalledScriptPackageRecord(
 internal class ScriptPluginManager(
     private val filesDir: File,
     private val workspaceDirProvider: () -> File,
-    private val runner: ScriptSubprocessRunner,
+    internal val runner: ScriptSubprocessRunner,
 ) {
     private val lock = Any()
     private val pluginsStorageRoot = File(filesDir, "plugins")

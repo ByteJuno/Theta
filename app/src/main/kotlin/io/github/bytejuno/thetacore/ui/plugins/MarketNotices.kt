@@ -25,22 +25,50 @@ internal fun marketInventory(
     blocked: Boolean,
     hooks: List<io.github.bytejuno.thetacore.hook.PublishedHook> = emptyList(),
     scripts: List<io.github.bytejuno.thetacore.plugin.script.ManagedScriptEntry> = emptyList(),
-) =
-    code.map { plugin ->
+): List<MarketInventoryItem> {
+    val result = linkedMapOf<String, MarketInventoryItem>()
+    code.forEach { plugin ->
         // Before first activation of an update, the old runtime may have been withdrawn.
         // The update record survives a restart that clears the in-memory runtime.
         val pending = plugin.updateObservation?.takeIf { it.to == plugin.manifest.versionCode && it.startedAt == null }
-        MarketInventoryItem(plugin.manifest.id, plugin.manifest.name, MarketPluginType.CODE, plugin.manifest.versionCode,
-            plugin.runtime?.version ?: pending?.from, plugin.enabled, !plugin.pendingDelete && !plugin.busy)
-    } +
-    data.map { MarketInventoryItem(it.id, it.record.selection?.manifest?.name ?: it.id, MarketPluginType.DATA,
-        it.state.version, null, it.state.enabled, !blocked && it.canEnable) } +
-    hooks.map { hook ->
-        MarketInventoryItem(hook.id, hook.id, MarketPluginType.HOOK, hook.version, null, hook.enabled, true)
-    } + scripts.filter { it.isZipPackage }.map { script ->
-        MarketInventoryItem(script.id, script.name, MarketPluginType.SCRIPT, checkNotNull(script.versionCode),
-            null, script.enabled, !blocked)
+        result[plugin.manifest.id] = MarketInventoryItem(
+            plugin.manifest.id, plugin.manifest.name, MarketPluginType.CODE, plugin.manifest.versionCode,
+            plugin.runtime?.version ?: pending?.from, plugin.enabled, !plugin.pendingDelete && !plugin.busy,
+        )
     }
+    data.forEach { item ->
+        result.putIfAbsent(
+            item.id,
+            MarketInventoryItem(
+                item.id, item.record.selection?.manifest?.name ?: item.id, MarketPluginType.DATA,
+                item.state.version, null, item.state.enabled, !blocked && item.canEnable,
+            ),
+        )
+    }
+    scripts.filter { it.isZipPackage }.forEach { script ->
+        result.putIfAbsent(
+            script.id,
+            MarketInventoryItem(
+                script.id, script.name, MarketPluginType.SCRIPT, checkNotNull(script.versionCode),
+                null, script.enabled, !blocked,
+            ),
+        )
+    }
+    // Deduplicate multi-target Hook slots by plugin ID (prefer enabled slot, then highest version),
+    // and skip hooks already owned by an installed CODE/hybrid package.
+    hooks.groupBy { it.id }.forEach { (id, slots) ->
+        if (id in result) return@forEach
+        val representative = slots.sortedWith(
+            compareByDescending<io.github.bytejuno.thetacore.hook.PublishedHook> { it.enabled }
+                .thenByDescending { it.version },
+        ).first()
+        result[id] = MarketInventoryItem(
+            representative.id, representative.id, MarketPluginType.HOOK,
+            representative.version, null, slots.any { it.enabled }, true,
+        )
+    }
+    return result.values.toList()
+}
 
 internal data class DisabledMarketPlugin(val installed: MarketInventoryItem, val reason: String)
 

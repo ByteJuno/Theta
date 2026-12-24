@@ -1,26 +1,31 @@
 package io.github.bytejuno.thetacore.ui.plugins
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
-import io.github.bytejuno.thetacore.settings.SettingsCardDivider
-import io.github.bytejuno.thetacore.ui.theme.ThetaConfirmDialog
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.plugin.script.ManagedScriptEntry
+import io.github.bytejuno.thetacore.settings.SettingsCardDivider
+import io.github.bytejuno.thetacore.settings.SettingsEmptyStateCard
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
+import io.github.bytejuno.thetacore.ui.theme.ThetaConfirmDialog
+import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.uiStrings
 
 /**
- * Displays installed compilation-free script ZIP packages and local hot-reload scripts
- * on the Extensions screen without disturbing S1 empty-state expectations.
+ * Displays installed compilation-free script ZIP packages and local hot-reload scripts.
+ * When [showEmptyWorkbench] is false (default on ALL/CODE tabs), stays hidden when empty
+ * so S1 empty-state expectations are preserved.
  */
 @Composable
 internal fun ScriptPluginsSection(
@@ -28,8 +33,14 @@ internal fun ScriptPluginsSection(
     onToggle: (ManagedScriptEntry) -> Unit,
     onRefresh: () -> Unit,
     onDelete: (ManagedScriptEntry) -> Unit,
+    showEmptyWorkbench: Boolean = false,
+    onCreateScript: (() -> Unit)? = null,
+    onEditScript: ((ManagedScriptEntry) -> Unit)? = null,
+    onRunScript: ((ManagedScriptEntry) -> Unit)? = null,
+    onImportScript: (() -> Unit)? = null,
+    onAskAiCreateScript: (() -> Unit)? = null,
 ) {
-    if (entries.isEmpty()) return
+    if (entries.isEmpty() && !showEmptyWorkbench) return
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     var deleting by remember { mutableStateOf<ManagedScriptEntry?>(null) }
@@ -49,10 +60,41 @@ internal fun ScriptPluginsSection(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        SettingsSectionTitle(strings.get(R.string.script_plugins_section_title))
+        SettingsSectionTitle(
+            strings.get(if (showEmptyWorkbench) R.string.script_workbench_title else R.string.script_plugins_section_title),
+        )
         TextButton(onClick = onRefresh) {
             Text(strings.get(R.string.script_plugins_refresh))
         }
+    }
+    if (showEmptyWorkbench && (onCreateScript != null || onImportScript != null || onAskAiCreateScript != null)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            onCreateScript?.let { action ->
+                ThetaPrimaryButton(onClick = action) {
+                    Text(strings.get(R.string.script_workbench_new))
+                }
+            }
+            onImportScript?.let { action ->
+                ThetaSecondaryButton(onClick = action) {
+                    Text(strings.get(R.string.script_workbench_import))
+                }
+            }
+            onAskAiCreateScript?.let { action ->
+                ThetaSecondaryButton(onClick = action) {
+                    Text(strings.get(R.string.script_workbench_ask_ai))
+                }
+            }
+        }
+    }
+    if (entries.isEmpty() && showEmptyWorkbench) {
+        SettingsEmptyStateCard(
+            R.drawable.ic_drawer_plugins,
+            strings.get(R.string.script_workbench_empty_title),
+            strings.get(R.string.script_workbench_empty_desc),
+        )
     }
     entries.forEach { entry ->
         PluginCard {
@@ -73,9 +115,10 @@ internal fun ScriptPluginsSection(
                 overflow = TextOverflow.Ellipsis,
             )
             SettingsCardDivider(insetStart = 0.dp)
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 TextButton(onClick = { onToggle(entry) }) {
                     Text(
@@ -84,6 +127,16 @@ internal fun ScriptPluginsSection(
                             else R.string.script_plugins_enable,
                         ),
                     )
+                }
+                if (onRunScript != null) {
+                    TextButton(onClick = { onRunScript(entry) }) {
+                        Text(strings.get(R.string.script_workbench_run))
+                    }
+                }
+                if (!entry.isZipPackage && onEditScript != null) {
+                    TextButton(onClick = { onEditScript(entry) }) {
+                        Text(strings.get(R.string.script_workbench_edit))
+                    }
                 }
                 TextButton(onClick = { deleting = entry }) {
                     Text(

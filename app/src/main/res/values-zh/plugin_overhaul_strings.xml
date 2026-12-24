@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- P0: 重启、部分作用域提示与智能导入 -->
+    <string name="plugin_restart_required_title">需要重启以生效更改</string>
+    <string name="plugin_restart_required_desc">部分插件的更新、回滚或卸载将在重启 Theta 后完全生效。</string>
+    <string name="plugin_restart_now">立即重启 Theta</string>
+    <string name="status_hook_published_partial">已将 %1$s 发布至 %2$s（未授权作用域已跳过：%3$s）</string>
+    <string name="import_smart">智能导入插件包（自动识别）</string>
+    <string name="import_smart_hook_title">安装 Hook APK</string>
+    <string name="import_smart_hook_metadata">ID：%1$s\n版本：v%2$d\n目标：%3$s\n作用域：%4$s\n签名 SHA-256：%5$s</string>
+    <string name="import_smart_script_zip_title">安装脚本插件包</string>
+    <string name="import_smart_script_zip_metadata">名称：%1$s\nID：%2$s\n版本：%3$s（%4$d）\n工具数：%5$d</string>
+    <string name="import_smart_script_file_title">导入本地脚本</string>
+    <string name="import_smart_script_file_metadata">工具名：%1$s\n语言：%2$s\n大小：%3$d 字符</string>
+    <string name="import_smart_confirm_install">安装</string>
+
+    <!-- P1: 市场缓存、多源叠加与更新提示 -->
+    <string name="market_version_upgrade">v%1$d → v%2$s</string>
+    <string name="market_version_hybrid_upgrade">纯 Hook → 混合插件 v%1$s</string>
+    <string name="market_stale_cache_notice">当前展示已验签的离线缓存；后台刷新失败。</string>
+    <string name="market_extra_sources_title">附加插件源</string>
+    <string name="market_extra_sources_help">保留主源的同时，最多可叠加 5 个额外已签名仓库。</string>
+    <string name="market_extra_source_add">添加仓库</string>
+    <string name="market_extra_source_remove">移除</string>
+    <string name="market_extra_source_errors">有 %1$d 个附加源刷新失败。</string>
+    <string name="plugin_updates_available_banner">发现 %1$d 个插件可更新</string>
+    <string name="plugin_updates_view_action">查看更新</string>
+    <string name="plugin_update_to_version">更新至 v%1$s</string>
+
+    <!-- P1: 精简卡片、插件详情页与诊断弹窗 -->
+    <string name="plugin_details_action">详情</string>
+    <string name="plugin_capabilities_summary_tools">%1$d 个工具</string>
+    <string name="plugin_capabilities_summary_hooks">%1$d 个 Hook</string>
+    <string name="plugin_capabilities_summary_commands">%1$d 条命令</string>
+    <string name="plugin_capabilities_summary_surfaces">%1$d 个界面</string>
+    <string name="plugin_capabilities_summary_sessions">%1$d 个外部会话</string>
+    <string name="plugin_capabilities_summary_providers">%1$d 个模型源</string>
+    <string name="plugin_detail_overview">概览</string>
+    <string name="plugin_detail_meta">版本 %1$s（%2$d）· API %3$d</string>
+    <string name="plugin_detail_settings_pages">设置页面</string>
+    <string name="plugin_detail_hook_slots">内嵌 Hook 槽位</string>
+    <string name="plugin_detail_capabilities">能力清单与细粒度控制</string>
+    <string name="plugin_detail_tools">工具</string>
+    <string name="plugin_detail_agent_hooks">Agent 拦截器</string>
+    <string name="plugin_detail_slash_commands">斜杠命令</string>
+    <string name="plugin_detail_chat_surfaces">自定义聊天界面</string>
+    <string name="plugin_detail_other_capabilities">其他已注册扩展</string>
+    <string name="plugin_detail_no_capabilities">暂未注册运行时扩展。</string>
+    <string name="plugin_detail_test_tool">测试</string>
+    <string name="plugin_detail_set_default">设为默认</string>
+    <string name="plugin_detail_is_default">默认</string>
+    <string name="plugin_detail_auto_priority">恢复自动优先级</string>
+    <string name="plugin_detail_environment">环境与权限要求</string>
+    <string name="plugin_detail_slot_enable">启用</string>
+    <string name="plugin_diagnostics_title">插件诊断日志</string>
+    <string name="plugin_diagnostics_copy_all">复制全部</string>
+    <string name="plugin_diagnostics_copied">已复制诊断信息到剪贴板。</string>
+    <string name="plugin_diagnostics_clear">清空</string>
+    <string name="plugin_diagnostics_tap_hint">点击查看详情</string>
+
+    <!-- P2: 脚本插件工作台 -->
+    <string name="plugins_filter_scripts">脚本</string>
+    <string name="script_workbench_title">脚本工作台</string>
+    <string name="script_workbench_empty_title">暂无脚本插件</string>
+    <string name="script_workbench_empty_desc">无需编译 APK，可直接创建热重载 .sh / .py / .js 工具或导入脚本 ZIP 包。</string>
+    <string name="script_workbench_new">新建脚本</string>
+    <string name="script_workbench_import">导入脚本</string>
+    <string name="script_workbench_ask_ai">让 AI 创建</string>
+    <string name="script_workbench_edit">编辑</string>
+    <string name="script_workbench_run">测试运行</string>
+    <string name="script_editor_title_new">新建本地脚本</string>
+    <string name="script_editor_title_edit">编辑脚本：%1$s</string>
+    <string name="script_editor_name_label">工具名称</string>
+    <string name="script_editor_name_hint">字母开头，支持字母、数字、_ 或 -（如 fetch_weather）</string>
+    <string name="script_editor_desc_label">功能描述</string>
+    <string name="script_editor_code_label">脚本源码</string>
+    <string name="script_editor_save">保存并热重载</string>
+    <string name="script_editor_invalid_name">名称须匹配 [a-zA-Z][a-zA-Z0-9_-]{0,63}</string>
+    <string name="script_run_title">测试运行：%1$s</string>
+    <string name="script_run_args_label">JSON 参数</string>
+    <string name="script_run_execute">运行</string>
+    <string name="script_run_running">运行中…</string>
+    <string name="script_run_output_label">输出</string>
+    <string name="script_run_copy_output">复制输出</string>
+    <string name="script_run_status_ok">执行成功</string>
+    <string name="script_run_status_err">执行失败</string>
+    <string name="script_run_output_empty">（空）</string>
+    <string name="plugin_detail_tool_fallback">工具 %1$d</string>
+    <string name="script_ai_create_prompt">请使用 script_write 创建一个本地热重载脚本插件（也可先用 script_list 查看已有脚本）。如果需要我确认具体功能请先问我，写完后请运行测试确认可用。</string>
+    <string name="plugin_detail_providers_count">模型提供商：%1$d</string>
+    <string name="plugin_detail_subagents_count">子 Agent 模板：%1$d</string>
+    <string name="plugin_detail_sessions_count">外部会话分组：%1$d</string>
+    <string name="plugin_detail_composer_count">输入栏快捷动作：%1$d</string>
+    <string name="plugin_detail_renderers_count">消息渲染器：%1$d</string>
+    <string name="plugin_detail_entries_count">唤醒入口适配器：%1$d</string>
+    <string name="plugin_detail_keepalive_count">活跃保活租约：%1$d</string>
+</resources>
