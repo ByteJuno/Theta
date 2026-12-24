@@ -47,11 +47,17 @@ import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaCircularProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaDropdownMenu
 import io.github.bytejuno.thetacore.ui.theme.ThetaMenuItem
+import io.github.bytejuno.thetacore.ui.theme.ThetaOverlayLayer
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
+import io.github.bytejuno.thetacore.ui.theme.currentGlassOverlayBackdrop
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import io.github.bytejuno.thetacore.uiStrings
+import top.yukonga.miuix.kmp.glass.GlassPopupItem
+import top.yukonga.miuix.kmp.glass.GlassTransformPopup
+import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 /**
@@ -94,6 +100,8 @@ internal fun ChatThinkingEffortChip(
     val fgColor = if (active) colors.primary else colors.onSurfaceVariant
     val borderColor = if (active) colors.primary.copy(alpha = 0.28f) else colors.outlineVariant.copy(alpha = 0.35f)
     val source = remember { MutableInteractionSource() }
+    val popupAnchor = rememberGlassPopupAnchor()
+    val overlayBackdrop = currentGlassOverlayBackdrop()
     val handleClick = {
         if (binaryTarget != null) onSelect(binaryTarget) else expanded = true
     }
@@ -124,6 +132,10 @@ internal fun ChatThinkingEffortChip(
             modifier = Modifier
                 .heightIn(min = 36.dp)
                 .hyperPressScale(enabled, source)
+                .then(
+                    if (tokens.hyper) Modifier.glassPopupAnchor(popupAnchor, cornerRadius = thetaCorner(Corner.CONTROL), floating = true)
+                    else Modifier,
+                )
                 .clickable(
                     enabled = enabled,
                     role = Role.Button,
@@ -146,38 +158,70 @@ internal fun ChatThinkingEffortChip(
                 ) { chipInner() }
             }
         }
-        ThetaDropdownMenu(
-            expanded = expanded && enabled && binaryTarget == null,
-            onDismissRequest = { expanded = false },
-            offset = DpOffset(0.dp, (-8).dp),
-        ) {
-            choices.forEach { option ->
-                val selected = option == currentLevel
-                val optionText = option?.let(::formatReasoningEffortLabel)
-                    ?: strings.get(R.string.chat_reasoning_option_off)
-                ThetaMenuItem(
-                    text = {
-                        Text(
-                            text = optionText,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (selected) colors.primary else colors.onSurface,
-                        )
-                    },
-                    trailingIcon = if (selected) {
-                        {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_chat_check),
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = colors.primary,
+        if (tokens.hyper) {
+            if (expanded && enabled && binaryTarget == null) {
+                ThetaOverlayLayer {
+                    GlassTransformPopup(
+                        show = expanded && enabled && binaryTarget == null,
+                        onDismissRequest = { expanded = false },
+                        anchor = popupAnchor,
+                        backdrop = overlayBackdrop,
+                        anchorContent = {
+                            WithSafeSquircle {
+                                Box(Modifier.squircleSurface(color = bgColor, cornerRadius = thetaCorner(Corner.CONTROL))) { chipInner() }
+                            }
+                        },
+                    ) {
+                        choices.forEach { option ->
+                            val selected = option == currentLevel
+                            val optionText = option?.let(::formatReasoningEffortLabel)
+                                ?: strings.get(R.string.chat_reasoning_option_off)
+                            GlassPopupItem(
+                                text = optionText,
+                                selected = selected,
+                                onClick = {
+                                    expanded = false
+                                    onSelect(option)
+                                },
                             )
                         }
-                    } else null,
-                    onClick = {
-                        expanded = false
-                        onSelect(option)
-                    },
-                )
+                    }
+                }
+            }
+        } else {
+            ThetaDropdownMenu(
+                expanded = expanded && enabled && binaryTarget == null,
+                onDismissRequest = { expanded = false },
+                offset = DpOffset(0.dp, (-8).dp),
+            ) {
+                choices.forEach { option ->
+                    val selected = option == currentLevel
+                    val optionText = option?.let(::formatReasoningEffortLabel)
+                        ?: strings.get(R.string.chat_reasoning_option_off)
+                    ThetaMenuItem(
+                        text = {
+                            Text(
+                                text = optionText,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (selected) colors.primary else colors.onSurface,
+                            )
+                        },
+                        trailingIcon = if (selected) {
+                            {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_chat_check),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = colors.primary,
+                                )
+                            }
+                        } else null,
+                        onClick = {
+                            expanded = false
+                            onSelect(option)
+                        },
+                    )
+                }
             }
         }
     }
@@ -272,17 +316,18 @@ internal fun ChatTurnStatsPill(
     val colors = MaterialTheme.colorScheme
     var open by remember { mutableStateOf(false) }
     val desc = strings.get(R.string.chat_turn_stats_cd, label)
+    val isDark = colors.surface.luminance() < 0.5f
     Box(modifier = modifier) {
         Surface(
             onClick = { open = !open },
             shape = thetaShape(Corner.CONTROL),
-            color = colors.surfaceContainerHigh.copy(alpha = 0.65f),
+            color = colors.onSurface.copy(alpha = if (isDark) 0.07f else 0.05f),
             modifier = Modifier
-                .heightIn(min = 32.dp)
+                .heightIn(min = 26.dp)
                 .semantics { contentDescription = desc },
         ) {
             Box(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(

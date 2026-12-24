@@ -14,14 +14,12 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import dev.chrisbanes.haze.hazeSource
 import io.github.bytejuno.thetacore.*
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.plugin.*
@@ -32,11 +30,12 @@ import io.github.bytejuno.thetacore.plugin.market.MarketVersionEntry
 import io.github.bytejuno.thetacore.plugin.script.ManagedScriptEntry
 import io.github.bytejuno.thetacore.sdk.SettingsPage
 import io.github.bytejuno.thetacore.sdk.THETA_API_LEVEL
-import io.github.bytejuno.thetacore.settings.LocalMiuixHazeState
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsCodeBlock
+import io.github.bytejuno.thetacore.settings.SettingsHeaderTextAction
 import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
 import io.github.bytejuno.thetacore.ui.theme.Corner
+import io.github.bytejuno.thetacore.ui.theme.LocalGlassPageBackdrop
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
@@ -49,7 +48,10 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.thetaCorner
+import io.github.bytejuno.thetacore.ui.theme.thetaPopupGlassPanel
 import io.github.bytejuno.thetacore.ui.theme.thetaShape
+import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 /** Host-owned presentation only. Import, recovery, admission and confirmations stay in the host. */
@@ -172,11 +174,11 @@ internal fun PluginsScreen(
                     }
                 } else {
                     // Exactly one vertical scroll owner; filters wrap instead of creating a second scroll node.
-                    val hazeState = LocalMiuixHazeState.current
-                    Column(Modifier.fillMaxSize().then(scrollModifier).verticalScroll(scrollState)) {
-                    Column(Modifier.fillMaxWidth()
-                        .then(if (hazeState != null) Modifier.hazeSource(hazeState) else Modifier)
-                        .padding(horizontal = tokens.pageInset, vertical = 10.dp),
+                    val topBarPad = io.github.bytejuno.thetacore.settings.LocalSettingsTopBarPadding.current.calculateTopPadding()
+                    Column(Modifier.fillMaxSize()
+                        .then(scrollModifier)
+                        .verticalScroll(scrollState)
+                        .padding(start = tokens.pageInset, end = tokens.pageInset, top = topBarPad + 10.dp, bottom = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(tokens.contentGap)) {
                         val hasPendingRestart = manager.hasPendingRestart || plugins.any(manager::needsRestart)
                         if (hasPendingRestart) {
@@ -332,13 +334,14 @@ internal fun PluginsScreen(
                         Text(strings.get(R.string.plugin_env_advisory_notice), Modifier.padding(horizontal = 4.dp),
                             style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
-                    }
                 }
             }
             // An anchored in-tree dropdown keeps the list stationary and its scroll owner intact.
             if (!discovering && (importing || staging)) {
                 BackHandler(enabled = importing) { importing = false }
-                val menuModifier = Modifier.align(Alignment.TopEnd).padding(horizontal = tokens.pageInset, vertical = 4.dp)
+                val menuTopPad = io.github.bytejuno.thetacore.settings.LocalSettingsTopBarPadding.current.calculateTopPadding()
+                val menuModifier = Modifier.align(Alignment.TopEnd)
+                    .padding(start = tokens.pageInset, end = tokens.pageInset, top = menuTopPad + 4.dp, bottom = 4.dp)
                     .widthIn(max = 320.dp).fillMaxWidth().zIndex(1f)
                 val menuItems: @Composable ColumnScope.() -> Unit = {
                     if (onPickSmart != null) {
@@ -355,13 +358,31 @@ internal fun PluginsScreen(
                     if (staging) ThetaMenuItem(text = { Text(strings.get(R.string.cancel_reading)) }, onClick = onCancelReading)
                     ThetaMenuItem(text = { Text(strings.get(R.string.retry_import_cleanup)) }, onClick = onRetryCleanup)
                 }
-                if (tokens.hyper) WithSafeSquircle {
-                    Box(menuModifier.shadow(4.dp, thetaShape(Corner.TILE))
+                if (tokens.hyper) {
+                    val isDark = colors.surface.luminance() < 0.5f
+                    val menuCorner = thetaCorner(Corner.TILE)
+                    val shape = remember(menuCorner) { GlassShape(menuCorner) }
+                    val fallback = Modifier
                         .squircleSurface(
-                            color = if (colors.surface.luminance() < 0.5f) colors.surfaceContainer else colors.surfaceContainerLowest,
-                            cornerRadius = thetaCorner(Corner.TILE),
-                        )) {
-                        Column(content = menuItems)
+                            color = if (isDark) colors.surfaceContainer.copy(alpha = 0.94f) else colors.surfaceContainerLowest.copy(alpha = 0.96f),
+                            cornerRadius = menuCorner,
+                        )
+                        .squircleBorder(
+                            0.5.dp,
+                            colors.outlineVariant.copy(alpha = if (isDark) 0.24f else 0.16f),
+                            cornerRadius = menuCorner,
+                        )
+                    WithSafeSquircle {
+                        Box(
+                            menuModifier.thetaPopupGlassPanel(
+                                backdrop = LocalGlassPageBackdrop.current,
+                                shape = shape,
+                                isDark = isDark,
+                                fallback = fallback,
+                            ),
+                        ) {
+                            Column(content = menuItems)
+                        }
                     }
                 } else Surface(
                     menuModifier,
@@ -375,7 +396,11 @@ internal fun PluginsScreen(
         }
     }
     val headerAction: @Composable () -> Unit = {
-        if (!discovering) ThetaTextButton(onClick = { importing = !importing }) { Text(strings.get(R.string.plugin_import_menu)) }
+        if (!discovering) {
+            SettingsHeaderTextAction(label = strings.get(R.string.plugin_import_menu)) {
+                importing = !importing
+            }
+        }
     }
     val tabs: @Composable () -> Unit = {
         ThetaSegmentedTabs(

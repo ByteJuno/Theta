@@ -1,40 +1,163 @@
 package io.github.bytejuno.thetacore.settings
 
+import androidx.compose.foundation.MutatePriority
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.ScrollScope
+import androidx.compose.foundation.gestures.ScrollableDefaults
+import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.ScrollAxisRange
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.verticalScrollAxisRange
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
+import kotlin.math.roundToInt
 import io.github.bytejuno.thetacore.R
-import io.github.bytejuno.thetacore.chat.chatHazeEffect
 import io.github.bytejuno.thetacore.ui.theme.LocalEnableBlur
+import io.github.bytejuno.thetacore.ui.theme.LocalGlassPageBackdrop
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
-import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
+import io.github.bytejuno.thetacore.ui.theme.captureThetaBackdrop
 import io.github.bytejuno.thetacore.ui.theme.disabledContentColor
+import io.github.bytejuno.thetacore.ui.theme.rememberThetaGlassBackdrop
 import io.github.bytejuno.thetacore.uiStrings
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
-internal val LocalMiuixHazeState = staticCompositionLocalOf<HazeState?> { null }
+/** Top-bar inset provided when a scrollable container renders underneath the progressive-blur header. */
+internal val LocalSettingsTopBarPadding = compositionLocalOf { PaddingValues(0.dp) }
+
+@Stable
+private class UnclippedScrollState(initial: Int = 0) : ScrollableState {
+    var value: Int by mutableIntStateOf(initial)
+        private set
+    var maxValue: Int by mutableIntStateOf(Int.MAX_VALUE)
+        private set
+    private var accumulator: Float = 0f
+
+    private val scrollableState = ScrollableState { delta ->
+        val absolute = value + delta + accumulator
+        val newValue = absolute.coerceIn(0f, maxValue.toFloat())
+        val changed = absolute != newValue
+        val consumed = newValue - value
+        val consumedInt = consumed.roundToInt()
+        value += consumedInt
+        accumulator = consumed - consumedInt
+        if (changed) consumed else delta
+    }
+
+    fun updateMaxValue(newMax: Int) {
+        if (maxValue != newMax) {
+            maxValue = newMax
+        }
+        Snapshot.withoutReadObservation {
+            if (value > newMax) {
+                value = newMax
+            }
+        }
+    }
+
+    override val isScrollInProgress: Boolean
+        get() = scrollableState.isScrollInProgress
+
+    override val canScrollForward: Boolean
+        get() = value < maxValue
+
+    override val canScrollBackward: Boolean
+        get() = value > 0
+
+    override suspend fun scroll(
+        scrollPriority: MutatePriority,
+        block: suspend ScrollScope.() -> Unit,
+    ) = scrollableState.scroll(scrollPriority, block)
+
+    override fun dispatchRawDelta(delta: Float): Float = scrollableState.dispatchRawDelta(delta)
+
+    companion object {
+        val Saver: Saver<UnclippedScrollState, *> = Saver(
+            save = { it.value },
+            restore = { UnclippedScrollState(it) },
+        )
+    }
+}
+
+/**
+ * Vertical scroll viewport that starts below the top app bar in layout/semantics
+ * without clipping its children at the viewport top, so content still slides under
+ * [GlassTopAppBar] for progressive texture blur while `performScrollTo()` and
+ * header-collapse bounds checks target the visible area below the bar.
+ */
+@Composable
+internal fun UnclippedVerticalScroll(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val scroll = rememberSaveable(saver = UnclippedScrollState.Saver) { UnclippedScrollState() }
+    val reverseDirection = ScrollableDefaults.reverseDirection(
+        layoutDirection = LocalLayoutDirection.current,
+        orientation = Orientation.Vertical,
+        reverseScrolling = false,
+    )
+    Layout(
+        content = content,
+        modifier = modifier
+            .semantics {
+                verticalScrollAxisRange = ScrollAxisRange(
+                    value = { scroll.value.toFloat() },
+                    maxValue = { scroll.maxValue.toFloat() },
+                    reverseScrolling = false,
+                )
+            }
+            .scrollable(
+                state = scroll,
+                orientation = Orientation.Vertical,
+                reverseDirection = reverseDirection,
+                flingBehavior = ScrollableDefaults.flingBehavior(),
+            ),
+    ) { measurables, constraints ->
+        val childConstraints = constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
+        val placeables = measurables.map { it.measure(childConstraints) }
+        val contentHeight = placeables.maxOfOrNull { it.height } ?: 0
+        val contentWidth = placeables.maxOfOrNull { it.width } ?: 0
+        val viewportHeight = contentHeight.coerceIn(constraints.minHeight, constraints.maxHeight)
+        val viewportWidth = contentWidth.coerceIn(constraints.minWidth, constraints.maxWidth)
+        scroll.updateMaxValue((contentHeight - viewportHeight).coerceAtLeast(0))
+        layout(viewportWidth, viewportHeight) {
+            val offsetY = -scroll.value
+            placeables.forEach { it.placeRelativeWithLayer(0, offsetY) }
+        }
+    }
+}
 
 @Composable
 internal fun MiuixSettingsPage(
@@ -42,24 +165,23 @@ internal fun MiuixSettingsPage(
     headerAction: @Composable () -> Unit, actions: @Composable () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val scroll = rememberScrollState()
-    MiuixSettingsShell(title, onBack, canGoBack, headerAction = headerAction) {
-        val hazeState = LocalMiuixHazeState.current
-        Column(Modifier.fillMaxSize().scrollEndHaptic().overScrollVertical().verticalScroll(scroll)) {
-            Column(
-                Modifier.fillMaxWidth()
-                    .then(if (hazeState != null) Modifier.hazeSource(hazeState) else Modifier)
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                content()
-                actions()
+    MiuixSettingsShell(title, onBack, canGoBack, headerAction = headerAction, contentUnderTopBar = true) {
+        val topPadding = LocalSettingsTopBarPadding.current.calculateTopPadding()
+        Box(Modifier.fillMaxSize().scrollEndHaptic().overScrollVertical()) {
+            UnclippedVerticalScroll(Modifier.fillMaxSize().padding(top = topPadding)) {
+                Column(
+                    Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    content()
+                    actions()
+                }
             }
         }
     }
 }
 
-/** Native app bar owns both title layouts and the nested-scroll collapse state. */
+/** Native GlassTopAppBar owns both title layouts, progressive texture blur, and collapse state. */
 @Composable
 internal fun MiuixSettingsShell(
     title: String,
@@ -70,6 +192,7 @@ internal fun MiuixSettingsShell(
     headerAction: @Composable () -> Unit = {},
     headerContent: @Composable () -> Unit = {},
     applySystemBarInsets: Boolean = true,
+    contentUnderTopBar: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scrollBehavior = MiuixScrollBehavior()
@@ -79,42 +202,68 @@ internal fun MiuixSettingsShell(
     val largeTitlePlaceholder = 0x200B.toChar().toString()
     val colors = MaterialTheme.colorScheme
     val tokens = LocalThetaThemeTokens.current
-    val enableBlur = LocalEnableBlur.current
-    val hazeState = rememberHazeState()
+    val pageBackdrop = rememberThetaGlassBackdrop(tokens.canvas)
+    val bandBrush = remember(tokens.canvas) { GlassTopAppBarDefaults.bandBrush(tokens.canvas) }
+    val progressiveBlur = LocalEnableBlur.current && isRuntimeShaderSupported()
     WithSafeSquircle {
         Scaffold(
             modifier = Modifier.fillMaxSize().imePadding().nestedScroll(scrollBehavior.nestedScrollConnection),
             containerColor = tokens.canvas,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
-                TopAppBar(
-                    modifier = Modifier.chatHazeEffect(hazeState, tokens.canvas, topFade = true),
+                GlassTopAppBar(
                     title = if (collapsed) title else "",
                     largeTitle = if (collapsed) largeTitlePlaceholder else title,
                     subtitle = subtitle.orEmpty(),
-                    color = Color.Transparent,
-                    titleColor = colors.onSurface,
-                    largeTitleColor = colors.onSurface,
-                    subtitleColor = colors.onSurfaceVariant,
                     scrollBehavior = scrollBehavior,
+                    progressiveBlur = progressiveBlur,
+                    backdrop = pageBackdrop,
+                    bandBrush = bandBrush,
                     defaultWindowInsetsPadding = applySystemBarInsets,
                     navigationIcon = {
-                        ThetaIconButton(onClick = onBack, enabled = canGoBack) {
-                            Icon(painterResource(R.drawable.ic_settings_back), backDescription,
-                                tint = if (canGoBack) colors.onSurface else colors.disabledContentColor)
+                        GlassIconButton(
+                            onClick = { if (canGoBack) onBack() },
+                            backdrop = pageBackdrop,
+                            modifier = if (!canGoBack) Modifier.semantics { disabled() } else Modifier,
+                        ) {
+                            Icon(
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.ChevronBackward),
+                                contentDescription = backDescription,
+                                modifier = Modifier.size(26.dp),
+                                tint = if (canGoBack) colors.onSurface else colors.disabledContentColor,
+                            )
                         }
                     },
-                    actions = { headerAction() },
+                    actions = {
+                        Row(
+                            modifier = Modifier.padding(end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            headerAction()
+                        }
+                    },
                     bottomContent = headerContent,
                 )
             },
         ) { padding ->
-            CompositionLocalProvider(LocalMiuixHazeState provides if (enableBlur) hazeState else null) {
-                Column(
-                    Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
-                        .then(if (applySystemBarInsets) Modifier.navigationBarsPadding() else Modifier),
-                    content = content,
-                )
+            val topInset = if (contentUnderTopBar) PaddingValues(top = padding.calculateTopPadding()) else PaddingValues(0.dp)
+            val bodyModifier = if (contentUnderTopBar) {
+                Modifier.fillMaxSize()
+                    .captureThetaBackdrop(pageBackdrop)
+                    .then(if (applySystemBarInsets) Modifier.navigationBarsPadding() else Modifier)
+            } else {
+                Modifier.fillMaxSize()
+                    .padding(padding)
+                    .consumeWindowInsets(padding)
+                    .captureThetaBackdrop(pageBackdrop)
+                    .then(if (applySystemBarInsets) Modifier.navigationBarsPadding() else Modifier)
+            }
+            CompositionLocalProvider(
+                LocalGlassPageBackdrop provides pageBackdrop,
+                LocalSettingsTopBarPadding provides topInset,
+            ) {
+                Column(modifier = bodyModifier, content = content)
             }
         }
     }

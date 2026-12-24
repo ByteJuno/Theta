@@ -3,6 +3,7 @@ package io.github.bytejuno.thetacore.workspace
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import io.github.bytejuno.thetacore.ui.theme.ThetaMonospace
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -174,7 +175,7 @@ private fun WorkspaceFiles(browser: WorkspaceBrowser, back: () -> Unit, settings
                 else -> {
                     if (value.truncated) SettingsHintText(strings.get(R.string.files_partial))
                     SelectionContainer { Text(value.text, Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
-                        fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
+                        fontFamily = ThetaMonospace, style = MaterialTheme.typography.bodySmall) }
                 }
             }
         }

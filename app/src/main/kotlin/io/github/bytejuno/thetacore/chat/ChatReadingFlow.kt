@@ -41,8 +41,13 @@ import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.ArrowDown
+import top.yukonga.miuix.kmp.icon.symbol.ListView
+import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 
 private const val STREAM_ITEM_KEY = -13
@@ -453,7 +458,16 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
-                            Icon(painterResource(R.drawable.ic_chat_menu), null, Modifier.size(14.dp), tint = colors.onSurfaceVariant)
+                            if (tokens.hyper) {
+                                Icon(
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.ListView),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp),
+                                    tint = colors.onSurfaceVariant,
+                                )
+                            } else {
+                                Icon(painterResource(R.drawable.ic_chat_menu), null, Modifier.size(14.dp), tint = colors.onSurfaceVariant)
+                            }
                             Text(outlineLabel, style = MaterialTheme.typography.labelSmall)
                         }
                     }
@@ -476,7 +490,15 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
                                 if (state.showingOlder) Text(strings.get(R.string.chat_nav_latest), style = MaterialTheme.typography.labelSmall)
-                                Icon(painterResource(R.drawable.ic_chat_chevron_down), null, Modifier.size(16.dp))
+                                if (tokens.hyper) {
+                                    Icon(
+                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.ArrowDown),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                } else {
+                                    Icon(painterResource(R.drawable.ic_chat_chevron_down), null, Modifier.size(16.dp))
+                                }
                             }
                         }
                         if (current.active || live.stream.isNotEmpty()) {
@@ -622,8 +644,8 @@ private fun ChatReplyArchiveCard(state: ChatState, actions: ChatUiActions) {
     val content: @Composable () -> Unit = {
         Column(
             Modifier.animateContentSize(thetaContentSizeSpec(tokens.uiStyle))
-                .heightIn(min = if (expanded) 40.dp else 34.dp)
-                .padding(horizontal = if (expanded) 12.dp else 2.dp, vertical = if (expanded) 10.dp else 4.dp),
+                .heightIn(min = if (expanded) 40.dp else 36.dp)
+                .padding(horizontal = 12.dp, vertical = if (expanded) 10.dp else 8.dp),
             verticalArrangement = Arrangement.spacedBy(if (expanded) 8.dp else 4.dp),
         ) {
             Row(
@@ -631,10 +653,18 @@ private fun ChatReplyArchiveCard(state: ChatState, actions: ChatUiActions) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                if (tokens.hyper) {
+                    Icon(
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.ListView),
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                        tint = colors.onSurfaceVariant.copy(alpha = 0.72f),
+                    )
+                }
                 Text(
                     strings.get(R.string.chat_reply_archive),
                     style = MaterialTheme.typography.labelSmall,
-                    color = colors.onSurfaceVariant.copy(alpha = 0.78f),
+                    color = colors.onSurfaceVariant.copy(alpha = 0.80f),
                     modifier = Modifier.weight(1f),
                 )
                 if (state.journal.isNotEmpty()) {
@@ -677,23 +707,29 @@ private fun ChatReplyArchiveCard(state: ChatState, actions: ChatUiActions) {
             }
         }
     }
+    val collapsedBg = colors.onSurface.copy(alpha = if (isDark) 0.05f else 0.035f)
     if (tokens.hyper) {
         val source = remember { MutableInteractionSource() }
         WithSafeSquircle {
             Box(
                 Modifier
-                    .fillMaxWidth().hyperPressScale(true, source)
-                    .squircleSurface(color = if (expanded) tokens.composerContainer else Color.Transparent, cornerRadius = tokens.cardCorner)
+                    .fillMaxWidth()
+                    .padding(top = 6.dp, bottom = 4.dp)
+                    .hyperPressScale(true, source)
+                    .squircleSurface(
+                        color = if (expanded) tokens.composerContainer else collapsedBg,
+                        cornerRadius = if (expanded) tokens.cardCorner else thetaCorner(Corner.CONTROL),
+                    )
                     .clickable(role = SemanticsRole.Button, interactionSource = source, indication = null, onClick = { expanded = !expanded }),
             ) { content() }
         }
     } else {
         Surface(
             onClick = { expanded = !expanded },
-            shape = thetaShape(Corner.DOCK),
-            color = if (!expanded) Color.Transparent else if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest,
-            border = if (tokens.hyper) BorderStroke(0.7.dp, colors.outlineVariant.copy(alpha = if (isDark) 0.36f else 0.5f)) else null,
-            modifier = Modifier.fillMaxWidth(),
+            shape = if (expanded) thetaShape(Corner.DOCK) else thetaShape(Corner.CONTROL),
+            color = if (!expanded) collapsedBg else if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest,
+            border = null,
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp),
         ) { content() }
     }
 }
@@ -740,13 +776,18 @@ private fun QaOnlyTopBanner(
 private fun ReadingNavigationPill(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
+    val isDark = colors.surface.luminance() < 0.5f
     val borderColor = colors.outlineVariant.copy(alpha = 0.32f)
     if (tokens.hyper) {
         val source = remember { MutableInteractionSource() }
+        val pillCorner = thetaCorner(Corner.TILE)
+        val shape = remember(pillCorner) { GlassShape(pillCorner) }
+        val fallback = Modifier
+            .squircleSurface(color = tokens.composerContainer.copy(alpha = 0.90f), cornerRadius = pillCorner)
+            .squircleBorder(0.5.dp, borderColor, cornerRadius = pillCorner)
         WithSafeSquircle {
             Box(modifier.sizeIn(minWidth = 34.dp, minHeight = 34.dp).hyperPressScale(true, source)
-                .squircleSurface(color = tokens.composerContainer.copy(alpha = 0.88f), cornerRadius = thetaCorner(Corner.TILE))
-                .squircleBorder(0.5.dp, borderColor, cornerRadius = thetaCorner(Corner.TILE))
+                .thetaGlassPanel(backdrop = LocalGlassPageBackdrop.current, shape = shape, isDark = isDark, fallback = fallback)
                 .clickable(role = SemanticsRole.Button, interactionSource = source, indication = null, onClick = onClick),
                 contentAlignment = Alignment.Center) { content() }
         }

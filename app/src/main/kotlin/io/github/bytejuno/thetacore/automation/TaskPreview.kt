@@ -5,11 +5,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
+import io.github.bytejuno.thetacore.ui.theme.ThetaMonospace
 import io.github.bytejuno.thetacore.chat.markdown.MarkdownBlock
 import io.github.bytejuno.thetacore.chat.markdown.MarkdownParser
 import io.github.bytejuno.thetacore.chat.markdown.MarkdownRun
@@ -31,7 +31,7 @@ internal fun formatTaskPreview(source: String): AnnotatedString {
                 withStyle(SpanStyle(
                     fontWeight = if (heading || style.bold) FontWeight.SemiBold else null,
                     fontStyle = if (style.italic) FontStyle.Italic else null,
-                    fontFamily = if (style.code) FontFamily.Monospace else null,
+                    fontFamily = if (style.code) ThetaMonospace else null,
                     textDecoration = if (style.strike) TextDecoration.LineThrough else null,
                 )) { append(run.text) }
             }
@@ -41,8 +41,8 @@ internal fun formatTaskPreview(source: String): AnnotatedString {
                 if (index > 0) append('\n')
                 when (block) {
                     is MarkdownBlock.Paragraph -> runs(block.runs, block.heading > 0)
-                    is MarkdownBlock.Code -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace)) { append(block.text.trimEnd()) }
-                    is MarkdownBlock.Math -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace)) { append(block.source) }
+                    is MarkdownBlock.Code -> withStyle(SpanStyle(fontFamily = ThetaMonospace)) { append(block.text.trimEnd()) }
+                    is MarkdownBlock.Math -> withStyle(SpanStyle(fontFamily = ThetaMonospace)) { append(block.source) }
                     is MarkdownBlock.ListEntry -> { append(block.marker); append(' '); blocks(block.blocks) }
                     is MarkdownBlock.Quote -> blocks(block.blocks)
                     is MarkdownBlock.Table -> (listOf(block.headers) + block.rows).forEachIndexed { i, row ->

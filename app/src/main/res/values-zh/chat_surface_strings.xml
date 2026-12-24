@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="chat_open_drawer">打开导航菜单</string>
+    <string name="chat_top_more_actions">更多操作</string>
     <string name="chat_settings">设置</string>
     <string name="chat_search_sessions">搜索会话</string>
     <string name="chat_no_sessions">没有匹配的会话</string>

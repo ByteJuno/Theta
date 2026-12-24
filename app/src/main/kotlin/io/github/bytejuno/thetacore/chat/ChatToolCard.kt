@@ -6,6 +6,7 @@ import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
+import io.github.bytejuno.thetacore.ui.theme.ThetaMonospace
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -119,7 +120,7 @@ internal fun ToolCard(
                             Text(
                                 outcomeLine,
                                 style = if (isTerminalToolKey(toolKey)) {
-                                    MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace)
+                                    MaterialTheme.typography.labelSmall.copy(fontFamily = ThetaMonospace)
                                 } else {
                                     MaterialTheme.typography.labelSmall
                                 },
@@ -338,7 +339,7 @@ private fun ToolRawDetail(text: String) {
     val content: @Composable () -> Unit = {
         SelectionContainer {
             Text(text, Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 18.sp)
+                fontFamily = ThetaMonospace, fontSize = 12.sp, lineHeight = 18.sp)
         }
     }
     if (tokens.hyper) {

@@ -25,19 +25,17 @@ class BrandContrastTest {
         assertEquals(Color(0xFF303748), dark.surfaceContainerHighest)
     }
 
-    @Test fun hyperUserBubbleUsesVibrantWhiteTextBlueWithoutChangingBrandPrimary() {
+    @Test fun hyperUserBubbleUsesLightNeutralSurfaceAndCharcoalDarkCanvas() {
         for (dark in listOf(false, true)) {
             val scheme = hyperBrandScheme(dark)
             val (bubble, foreground) = hyperUserBubbleColors(scheme, dark, dynamic = false)
-            assertEquals(Color.White, foreground)
-            assertTrue(themeContrast(foreground, bubble) >= 4.7)
-            assertEquals(if (dark) Color(0xFF226CE8) else Color(0xFF1466EA), bubble)
+            assertEquals(scheme.surfaceContainerHigh, bubble)
+            assertEquals(scheme.onSurface, foreground)
+            assertTrue(themeContrast(foreground, bubble) >= 10.0)
         }
-        val muted = androidx.compose.material3.lightColorScheme(primary = Color(0xFF4E5E8B))
-        val (bubble, foreground) = hyperUserBubbleColors(muted, dark = false, dynamic = true)
-        assertEquals(Color.White, foreground)
-        assertTrue(themeContrast(foreground, bubble) >= 4.5)
-        assertTrue(bubble.blue > bubble.red && bubble.blue > bubble.green)
+        assertEquals(brandColor("#141414"), hyperBrandScheme(true).background)
+        assertEquals(brandColor("#141414"), hyperBrandScheme(true).surface)
+        assertEquals(brandColor("#F7F7F7"), hyperBrandScheme(false).background)
         assertEquals(brandColor("#0B57D0"), hyperBrandScheme(false).primary)
     }
 

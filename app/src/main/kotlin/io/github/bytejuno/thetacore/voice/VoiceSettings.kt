@@ -2,8 +2,10 @@ package io.github.bytejuno.thetacore.voice
 
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.disabledContentColor
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
+import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -43,7 +45,9 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSlider
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
+import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.uiStrings
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import java.io.IOException
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -182,9 +186,20 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
                         Text(strings.get(R.string.system_settings_voice_rate), Modifier.weight(1f),
                             style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium,
                             color = if (preference.enabled) colors.onSurface else colors.disabledContentColor)
-                        Text(strings.get(R.string.system_settings_voice_multiplier, multiplier),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (preference.enabled) colors.onSurface else colors.disabledContentColor)
+                        val pillBg = if (preference.enabled) colors.primaryContainer else colors.surfaceContainerHigh
+                        val pillFg = if (preference.enabled) colors.onPrimaryContainer else colors.disabledContentColor
+                        if (tokens.hyper) {
+                            WithSafeSquircle {
+                                Box(Modifier.squircleSurface(color = pillBg, cornerRadius = thetaCorner(Corner.TAG)).padding(horizontal = 9.dp, vertical = 3.dp)) {
+                                    Text(strings.get(R.string.system_settings_voice_multiplier, multiplier),
+                                        style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = pillFg)
+                                }
+                            }
+                        } else {
+                            Text(strings.get(R.string.system_settings_voice_multiplier, multiplier),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (preference.enabled) colors.onSurface else colors.disabledContentColor)
+                        }
                     }
                     ThetaSlider(
                         value = rate,
@@ -211,24 +226,28 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
                     }
                     val sample = sampleText.takeIf { customSample && it.isNotBlank() }
                         ?: strings.get(R.string.system_settings_voice_sample)
-                    ThetaSecondaryButton(enabled = preference.enabled, onClick = {
-                        reader.toggle(previewKey, sample, rate.roundToInt() / 100f)
-                    }) {
-                        Text(strings.get(if (reader.current != null) R.string.voice_stop_read else R.string.system_settings_voice_preview))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ThetaSecondaryButton(modifier = Modifier.weight(1f), enabled = preference.enabled, onClick = {
+                            reader.toggle(previewKey, sample, rate.roundToInt() / 100f)
+                        }) {
+                            Text(strings.get(if (reader.current != null) R.string.voice_stop_read else R.string.system_settings_voice_preview))
+                        }
+                        ThetaSecondaryButton(modifier = Modifier.weight(1f), enabled = preference.enabled, onClick = {
+                            reader.close()
+                            customSample = !customSample
+                        }) {
+                            Text(strings.get(if (customSample) R.string.voice_use_default_sample else R.string.voice_custom_sample))
+                        }
                     }
                     if (reader.failed) Text(strings.get(reader.error ?: R.string.system_settings_voice_unavailable),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                    ThetaSecondaryButton(enabled = preference.enabled, onClick = {
-                        reader.close()
-                        customSample = !customSample
-                    }) {
-                        Text(strings.get(if (customSample) R.string.voice_use_default_sample else R.string.voice_custom_sample))
+                    ThetaExpandable(customSample) {
+                        ThetaTextField(value = sampleText, onValueChange = {
+                            reader.close()
+                            sampleText = it.take(500)
+                        }, modifier = Modifier.fillMaxWidth(), enabled = preference.enabled, maxLines = 3,
+                            label = { Text(strings.get(R.string.voice_sample_text)) })
                     }
-                    if (customSample) ThetaTextField(value = sampleText, onValueChange = {
-                        reader.close()
-                        sampleText = it.take(500)
-                    }, modifier = Modifier.fillMaxWidth(), enabled = preference.enabled, maxLines = 3,
-                        label = { Text(strings.get(R.string.voice_sample_text)) })
                 }
                 SettingsCardDivider()
                 SettingsSwitchRow(title = strings.get(R.string.voice_auto_speak),

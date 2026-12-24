@@ -140,7 +140,7 @@ internal fun ChatMessage(
             ) {
                 if (showActions) ChatMessageActions(message, snapshot, actions) { editing = true }
                 // Reserve the menu target before measuring the bubble. Short prompts wrap to content.
-                val bubbleWidth = Modifier.weight(1f, fill = false).widthIn(max = 520.dp)
+                val bubbleWidth = Modifier.weight(1f, fill = false).widthIn(max = if (tokens.hyper) 316.dp else 520.dp)
                 if (userNonMediaParts.isNotEmpty()) {
                     if (tokens.hyper) {
                         WithSafeSquircle {
@@ -153,9 +153,15 @@ internal fun ChatMessage(
                                         bottomStart = tokens.bubbleCorner,
                                         bottomEnd = tokens.bubbleTail,
                                     )
-                                    .padding(horizontal = 15.dp, vertical = 10.dp),
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
                             ) {
-                                CompositionLocalProvider(LocalContentColor provides tokens.onUserBubble) {
+                                CompositionLocalProvider(
+                                    LocalContentColor provides tokens.onUserBubble,
+                                    LocalTextStyle provides MaterialTheme.typography.bodyLarge.copy(
+                                        lineHeight = 23.sp,
+                                        lineHeightStyle = EditorialLineHeightStyle,
+                                    ),
+                                ) {
                                     renderParts(userNonMediaParts)
                                 }
                             }
@@ -254,7 +260,11 @@ internal fun ChatReasoning(summary: String) {
                         .background(colors.outlineVariant.copy(alpha = 0.55f), CircleShape),
                 )
                 SelectionContainer {
-                    Text(summary, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    Text(
+                        summary,
+                        style = MaterialTheme.typography.bodySmall.copy(lineHeightStyle = EditorialLineHeightStyle),
+                        color = colors.onSurfaceVariant,
+                    )
                 }
             }
         }

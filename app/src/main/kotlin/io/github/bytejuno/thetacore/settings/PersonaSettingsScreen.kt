@@ -48,9 +48,11 @@ internal fun PersonaSettingsContent(state: io.github.bytejuno.thetacore.chat.Cha
         back,
         canGoBack = !state.busy,
         headerAction = {
-            ThetaTextButton(enabled = !loading && !state.busy, onClick = reload) {
-                Text(strings.get(R.string.settings_persona_refresh))
-            }
+            SettingsHeaderTextAction(
+                label = strings.get(R.string.settings_persona_refresh),
+                enabled = !loading && !state.busy,
+                onClick = reload,
+            )
         },
     ) {
         if (loading || state.busy) ThetaLinearProgress(Modifier.fillMaxWidth())

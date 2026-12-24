@@ -6,10 +6,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ui.theme.*
 import io.github.bytejuno.thetacore.uiStrings
+import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 @Composable
@@ -146,6 +149,7 @@ internal fun ThemeChatPreview() {
     val strings = uiStrings()
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
+    val isDark = colors.surface.luminance() < 0.5f
     val previewContent: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
@@ -167,7 +171,12 @@ internal fun ThemeChatPreview() {
                             .padding(horizontal = 14.dp, vertical = 8.dp),
                     ) {
                         CompositionLocalProvider(LocalContentColor provides tokens.onUserBubble) {
-                            MessageTextSize { Text(strings.get(R.string.settings_preview_user), style = MaterialTheme.typography.bodyLarge) }
+                            MessageTextSize {
+                                Text(
+                                    strings.get(R.string.settings_preview_user),
+                                    style = MaterialTheme.typography.bodyLarge.copy(lineHeightStyle = EditorialLineHeightStyle),
+                                )
+                            }
                         }
                     }
                 }
@@ -182,16 +191,44 @@ internal fun ThemeChatPreview() {
                         style = MaterialTheme.typography.bodyLarge) }
                 }
             }
-            MessageTextSize { Text(strings.get(R.string.settings_preview_reply), color = tokens.assistantText,
-                style = MaterialTheme.typography.bodyLarge) }
-            Text(strings.get(R.string.chat_tool_complete), color = colors.primary, style = MaterialTheme.typography.labelMedium)
+            MessageTextSize {
+                Text(
+                    strings.get(R.string.settings_preview_reply),
+                    color = tokens.assistantText,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        lineHeightStyle = if (tokens.hyper) EditorialLineHeightStyle else MaterialTheme.typography.bodyLarge.lineHeightStyle,
+                    ),
+                )
+            }
+            if (tokens.hyper) {
+                val (pillBg, pillFg) = thetaStatusPositiveColors(isDark)
+                WithSafeSquircle {
+                    Box(
+                        Modifier.squircleSurface(color = pillBg, cornerRadius = thetaCorner(Corner.TAG))
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            strings.get(R.string.chat_tool_complete),
+                            color = pillFg,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
+            } else {
+                Text(strings.get(R.string.chat_tool_complete), color = colors.primary, style = MaterialTheme.typography.labelMedium)
+            }
         }
     }
     SettingsCard {
         Box(Modifier.fillMaxWidth().padding(10.dp)) {
             if (tokens.hyper) {
                 WithSafeSquircle {
-                    Box(Modifier.fillMaxWidth().squircleSurface(color = tokens.canvas, cornerRadius = thetaCorner(Corner.TILE))) {
+                    Box(
+                        Modifier.fillMaxWidth()
+                            .squircleSurface(color = tokens.canvas, cornerRadius = thetaCorner(Corner.TILE))
+                            .squircleBorder(0.5.dp, colors.outlineVariant.copy(alpha = if (isDark) 0.16f else 0.12f), cornerRadius = thetaCorner(Corner.TILE)),
+                    ) {
                         previewContent()
                     }
                 }

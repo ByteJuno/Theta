@@ -1,26 +1,28 @@
 [versions]
 shizuku = "13.1.5"
 agp = "9.4.1"
-kotlin = "2.4.20"
+kotlin = "2.5.0"
 android-compileSdk = "37"
 android-targetSdk = "37"
 android-minSdk = "33"
 activity-compose = "1.13.0"
 compose-bom = "2026.09.00"
 kotlinx-coroutines = "1.11.0"
-kotlinx-serialization = "1.12.0"
+kotlinx-serialization = "1.13.0"
 okhttp = "5.5.1"
 sqlite = "2.7.1"
-miuix = "0.9.4"
-materialkolor = "5.0.1"
-haze = "2.2.0"
+miuix = "0.9.5-rc06"
+materialkolor = "6.1.0"
 
 [libraries]
 material-color-utilities = { group = "com.materialkolor", name = "material-color-utilities", version.ref = "materialkolor" }
-haze-android = { group = "dev.chrisbanes.haze", name = "haze-android", version.ref = "haze" }
 shizuku-api = { group = "dev.rikka.shizuku", name = "api", version.ref = "shizuku" }
 shizuku-provider = { group = "dev.rikka.shizuku", name = "provider", version.ref = "shizuku" }
 miuix-ui-android = { group = "top.yukonga.miuix.kmp", name = "miuix-ui-android", version.ref = "miuix" }
+miuix-blur-android = { group = "top.yukonga.miuix.kmp", name = "miuix-blur-android", version.ref = "miuix" }
+miuix-glass-android = { group = "top.yukonga.miuix.kmp", name = "miuix-glass-android", version.ref = "miuix" }
+miuix-material-android = { group = "top.yukonga.miuix.kmp", name = "miuix-material-android", version.ref = "miuix" }
+miuix-icons-symbol-android = { group = "top.yukonga.miuix.kmp", name = "miuix-icons-symbol-android", version.ref = "miuix" }
 miuix-preference-android = { group = "top.yukonga.miuix.kmp", name = "miuix-preference-android", version.ref = "miuix" }
 androidx-sqlite = { group = "androidx.sqlite", name = "sqlite", version.ref = "sqlite" }
 androidx-sqlite-framework = { group = "androidx.sqlite", name = "sqlite-framework", version.ref = "sqlite" }

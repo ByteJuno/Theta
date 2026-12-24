@@ -40,9 +40,9 @@ import io.github.bytejuno.thetacore.settings.Md3SettingsCard
 import io.github.bytejuno.thetacore.settings.Md3SettingsShell
 import io.github.bytejuno.thetacore.settings.MiuixLink
 import io.github.bytejuno.thetacore.settings.MiuixSettingsCard
-import dev.chrisbanes.haze.hazeSource
-import io.github.bytejuno.thetacore.settings.LocalMiuixHazeState
+import io.github.bytejuno.thetacore.settings.LocalSettingsTopBarPadding
 import io.github.bytejuno.thetacore.settings.MiuixSettingsShell
+import io.github.bytejuno.thetacore.settings.UnclippedVerticalScroll
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsHintText
 import io.github.bytejuno.thetacore.settings.SettingsItemGroup
@@ -159,17 +159,18 @@ internal object HostThetaUiKit : ThetaUiKit {
                 subtitle = subtitle,
                 headerAction = headerAction,
                 applySystemBarInsets = applyInsets,
+                contentUnderTopBar = true,
             ) {
-                val hazeState = LocalMiuixHazeState.current
-                Column(Modifier.fillMaxSize().scrollEndHaptic().overScrollVertical().verticalScroll(scroll)) {
-                    Column(
-                        Modifier.fillMaxWidth()
-                            .then(if (hazeState != null) Modifier.hazeSource(hazeState) else Modifier)
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        content()
-                        actions()
+                val topPadding = LocalSettingsTopBarPadding.current.calculateTopPadding()
+                Box(Modifier.fillMaxSize().scrollEndHaptic().overScrollVertical()) {
+                    UnclippedVerticalScroll(Modifier.fillMaxSize().padding(top = topPadding)) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 28.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            content()
+                            actions()
+                        }
                     }
                 }
             }

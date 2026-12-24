@@ -25,7 +25,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.uiStrings
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Microphone
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 @Composable
 internal fun ReleaseVoiceOnExit(owner: Any, release: () -> Unit, onPause: Boolean = false) {
@@ -125,9 +130,23 @@ internal fun MicrophoneButton(control: Dictation, enabled: Boolean) {
             } finally { control.release(aborted = true) }
         }
     }) {
-        Icon(painterResource(if (control.listening) R.drawable.ic_chat_stop else R.drawable.ic_voice_mic),
-            strings.get(if (control.listening) R.string.voice_stop_input else R.string.voice_start_input),
-            modifier = androidx.compose.ui.Modifier.size(20.dp),
-            tint = if (control.listening) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+        val hyper = LocalThetaThemeTokens.current.hyper
+        val tint = if (control.listening) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+        val desc = strings.get(if (control.listening) R.string.voice_stop_input else R.string.voice_start_input)
+        if (hyper) {
+            Icon(
+                painter = rememberSymbolPainter(if (control.listening) MiuixIcons.Symbol.Close1 else MiuixIcons.Symbol.Microphone),
+                contentDescription = desc,
+                modifier = Modifier.size(21.dp),
+                tint = tint,
+            )
+        } else {
+            Icon(
+                painterResource(if (control.listening) R.drawable.ic_chat_stop else R.drawable.ic_voice_mic),
+                desc,
+                modifier = Modifier.size(20.dp),
+                tint = tint,
+            )
+        }
     }
 }

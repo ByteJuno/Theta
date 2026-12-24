@@ -25,6 +25,8 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.ListView
 
 internal enum class DeviceControlReadiness { ROOT, ACCESSIBILITY, NOT_READY }
 
@@ -84,9 +86,11 @@ internal fun DevicePermissionsContent(status: DevicePermissionsStatus, checkStat
             val parent = deliveryParent
             if (parent == null) back() else { section = parent; deliveryParent = null }
         }, headerAction = {
-            ThetaIconButton(onClick = { directory = true }) {
-                Icon(painterResource(R.drawable.ic_session_groups), strings.get(R.string.access_directory), Modifier.size(22.dp))
-            }
+            SettingsHeaderIconAction(
+                symbol = MiuixIcons.Symbol.ListView,
+                fallbackDrawable = R.drawable.ic_session_groups,
+                description = strings.get(R.string.access_directory),
+            ) { directory = true }
         }) {
             fun show(group: DeviceSection) = section == DeviceSection.ALL || section == group
             if (show(DeviceSection.OPTIONAL)) DeviceAccessOverview(status.access, openAccess)

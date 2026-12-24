@@ -230,11 +230,13 @@ internal class PluginInvocation(
         this
     }
 
-    private fun reportProgress(text: String, fraction: Float?) = synchronized(budget.gate) {
-        if (completion.isCompleted || expireIfDue()) return
-        if (approvalWait == null) lastProgressNanos = clock.nowNanos()
-        mutableProgress.value = PluginToolProgress(text.take(1024), fraction?.takeIf { it.isFinite() }?.coerceIn(0f, 1f))
-        armDeadline()
+    private fun reportProgress(text: String, fraction: Float?) {
+        synchronized(budget.gate) {
+            if (completion.isCompleted || expireIfDue()) return
+            if (approvalWait == null) lastProgressNanos = clock.nowNanos()
+            mutableProgress.value = PluginToolProgress(text.take(1024), fraction?.takeIf { it.isFinite() }?.coerceIn(0f, 1f))
+            armDeadline()
+        }
     }
 
     fun setHumanApprovalWaiting(waiting: Boolean): Boolean = synchronized(budget.gate) {

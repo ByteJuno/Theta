@@ -36,7 +36,13 @@ import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.ui.graphics.luminance
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Copy
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.squircle.squircleSurface
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 @Composable
 internal fun ChatQueueStatus(snapshot: ChatUiSnapshot, actions: ChatUiActions, manage: () -> Unit) {
@@ -243,48 +249,81 @@ internal fun ChatMessageActions(
         }
     }
     val copyLabel = strings.get(if (copied) R.string.chat_controls_copied else R.string.chat_controls_copy)
+    val hyper = LocalThetaThemeTokens.current.hyper
+    val isDark = colors.surface.luminance() < 0.5f
     val isAssistant = message.role == Role.ASSISTANT
-    val subtleIconTint = colors.onSurfaceVariant.copy(alpha = if (isAssistant) 0.62f else 0.42f)
+    val subtleIconTint = colors.onSurface.copy(alpha = if (isAssistant) { if (isDark) 0.48f else 0.44f } else 0.42f)
     fun copyText() {
         scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(String(), text))); copied = true }
     }
     Row(
-        modifier = if (isAssistant) Modifier.offset(x = (-10).dp) else Modifier,
+        modifier = if (isAssistant) Modifier.padding(top = 2.dp).offset(x = (-6).dp) else Modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(0.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         if (isAssistant && text.isNotEmpty()) ThetaIconButton(
             onClick = ::copyText,
-            modifier = Modifier.size(width = 36.dp, height = 40.dp),
+            modifier = Modifier.size(width = 32.dp, height = 40.dp),
         ) {
-            Icon(painterResource(if (copied) R.drawable.ic_chat_copied else R.drawable.ic_chat_copy),
-                copyLabel, Modifier.size(16.dp), tint = if (copied) colors.primary else subtleIconTint)
+            if (hyper && !copied) {
+                Icon(
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Copy),
+                    contentDescription = copyLabel,
+                    modifier = Modifier.size(16.dp),
+                    tint = subtleIconTint,
+                )
+            } else {
+                Icon(
+                    painterResource(if (copied) R.drawable.ic_chat_copied else R.drawable.ic_chat_copy),
+                    copyLabel,
+                    Modifier.size(16.dp),
+                    tint = if (copied) colors.primary else subtleIconTint,
+                )
+            }
         }
         if (isAssistant) io.github.bytejuno.thetacore.voice.ReadAloudAction(message)
         if (isAssistant && enabled && point != null) {
             ThetaIconButton(
                 onClick = { actions.fork(point, null) },
-                modifier = Modifier.size(width = 36.dp, height = 40.dp),
+                modifier = Modifier.size(width = 32.dp, height = 40.dp),
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_chat_refresh),
-                    contentDescription = strings.get(R.string.chat_controls_regenerate),
-                    modifier = Modifier.size(16.dp),
-                    tint = subtleIconTint,
-                )
+                if (hyper) {
+                    Icon(
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Refresh),
+                        contentDescription = strings.get(R.string.chat_controls_regenerate),
+                        modifier = Modifier.size(16.dp),
+                        tint = subtleIconTint,
+                    )
+                } else {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_chat_refresh),
+                        contentDescription = strings.get(R.string.chat_controls_regenerate),
+                        modifier = Modifier.size(16.dp),
+                        tint = subtleIconTint,
+                    )
+                }
             }
         }
         Box {
             ThetaIconButton(
                 onClick = { menu = true },
-                modifier = Modifier.size(width = if (isAssistant) 36.dp else 32.dp, height = 40.dp),
+                modifier = Modifier.size(width = if (isAssistant) 32.dp else 30.dp, height = 40.dp),
             ) {
-                Icon(
-                    painterResource(R.drawable.ic_session_more),
-                    strings.get(R.string.chat_message_actions),
-                    Modifier.size(if (isAssistant) 16.dp else 15.dp),
-                    tint = subtleIconTint,
-                )
+                if (hyper) {
+                    Icon(
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.More),
+                        contentDescription = strings.get(R.string.chat_message_actions),
+                        modifier = Modifier.size(if (isAssistant) 16.dp else 15.dp),
+                        tint = subtleIconTint,
+                    )
+                } else {
+                    Icon(
+                        painterResource(R.drawable.ic_session_more),
+                        strings.get(R.string.chat_message_actions),
+                        Modifier.size(if (isAssistant) 16.dp else 15.dp),
+                        tint = subtleIconTint,
+                    )
+                }
             }
             ThetaDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 if (message.role == Role.USER) ThetaMenuItem(

@@ -57,7 +57,7 @@ internal fun builtInTheme(preference: ThemePreference, dark: Boolean, base: Colo
             surfaceContainerHigh = Color(0xFF242424),
             surfaceContainerHighest = Color(0xFF2C2C2C),
         )
-        else -> initial.copy(background = Color(0xFF121316), surface = Color(0xFF121316))
+        else -> initial.copy(background = Color(0xFF141414), surface = Color(0xFF141414))
     }
     val generated = palette.style != PaletteStyle.ORIGINAL
     val accent = palette.accent.takeUnless { it == Accent.COBALT || preference.dynamic || generated }
@@ -72,8 +72,8 @@ internal fun builtInTheme(preference: ThemePreference, dark: Boolean, base: Colo
     val tokens = thetaTokens(colors).copy(uiStyle = preference.uiStyle)
     if (!hyper) return ThemeAppearance(colors, tokens)
     val bubble = when {
-        generated -> colors.primary to colors.onPrimary
-        accent != null -> accent.day to Color.White
+        generated -> colors.surfaceContainerHigh to colors.onSurface
+        accent != null -> lerp(colors.surfaceContainerHigh, colors.primaryContainer, 0.35f) to colors.onSurface
         else -> hyperUserBubbleColors(colors, dark, preference.dynamic)
     }
     return ThemeAppearance(colors, tokens.copy(userBubbleContainer = bubble.first, onUserBubble = bubble.second,

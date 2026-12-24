@@ -114,13 +114,22 @@ class SettingsDualShellTest {
             }
         }) { activity ->
             val scroller = rule.onNode(hasScrollAction())
+            val title = activity.getString(R.string.chat_settings)
             val before = scroller.fetchSemanticsNode().boundsInRoot.top
+            val beforeTitleBottom = rule.onNodeWithText(title).fetchSemanticsNode().boundsInRoot.bottom
             scroller.performTouchInput { swipeUp() }
             rule.waitForIdle()
             val after = scroller.fetchSemanticsNode().boundsInRoot.top
-            if (collapses) assertTrue("Native app bar must release space after an upward gesture", after < before - 10f)
-            else assertEquals(before, after, .5f)
-            rule.onAllNodesWithText(activity.getString(R.string.chat_settings)).assertCountEquals(1)
+            val afterTitleBottom = rule.onNodeWithText(title).fetchSemanticsNode().boundsInRoot.bottom
+            if (collapses) {
+                assertTrue("Native app bar must release space after an upward gesture", after < before - 10f)
+                assertTrue("Native app bar title must collapse upward", afterTitleBottom < beforeTitleBottom - 10f)
+            }
+            else {
+                assertEquals(before, after, .5f)
+                assertEquals(beforeTitleBottom, afterTitleBottom, .5f)
+            }
+            rule.onAllNodesWithText(title).assertCountEquals(1)
             rule.onNodeWithContentDescription(activity.getString(R.string.settings_back)).assertIsDisplayed()
         }
     }

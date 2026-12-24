@@ -79,17 +79,17 @@ internal fun thetaBrandScheme(dark: Boolean): ColorScheme = if (dark) darkColorS
 /** Keep the host error roles when changing only the built-in brand palette. */
 internal fun hyperBrandScheme(dark: Boolean): ColorScheme {
     fun tone(light: String, night: String) = brandColor(if (dark) night else light)
-    val canvas = tone("#F5F6F8", "#000000")
-    val text = tone("#111111", "#F5F5F5")
+    val canvas = tone("#F7F7F7", "#141414")
+    val text = tone("#111111", "#F2F2F2")
     return thetaBrandScheme(dark).copy(
         primary = tone("#0B57D0", "#87BAFF"), onPrimary = tone("#FFFFFF", "#001E4D"),
         primaryContainer = tone("#E3EEFF", "#143266"), onPrimaryContainer = tone("#0A3685", "#DCEAFF"),
         background = canvas, surface = canvas, onBackground = text, onSurface = text,
-        onSurfaceVariant = tone("#595959", "#A3A3A3"),
-        surfaceContainerLowest = tone("#FFFFFF", "#121212"), surfaceContainerLow = tone("#F3F3F3", "#181818"),
-        surfaceContainer = tone("#EFEFEF", "#202020"), surfaceVariant = tone("#EFEFEF", "#202020"),
-        surfaceContainerHigh = tone("#EAEAEA", "#282828"), surfaceContainerHighest = tone("#E5E5E5", "#303030"),
-        outline = tone("#777777", "#929292"), outlineVariant = tone("#B1B1B1", "#535353"),
+        onSurfaceVariant = tone("#595959", "#A6A6A6"),
+        surfaceContainerLowest = tone("#FFFFFF", "#101010"), surfaceContainerLow = tone("#F3F3F3", "#222222"),
+        surfaceContainer = tone("#ECECEC", "#282828"), surfaceVariant = tone("#ECECEC", "#282828"),
+        surfaceContainerHigh = tone("#E6E6E6", "#2F2F2F"), surfaceContainerHighest = tone("#DFDFDF", "#363636"),
+        outline = tone("#777777", "#8C8C8C"), outlineVariant = tone("#B3B3B3", "#5E5E5E"),
     )
 }
 
@@ -135,9 +135,9 @@ internal fun miuixColorsFrom(colors: ColorScheme, dark: Boolean): MiuixColors {
             surface = colors.surface,
             onSurface = colors.onSurface,
             surfaceVariant = cardSurface,
-            onSurfaceSecondary = colors.onSurface.copy(alpha = 0.8f),
-            onSurfaceVariantSummary = colors.onSurfaceVariant,
-            onSurfaceVariantActions = colors.onSurfaceVariant.copy(alpha = 0.72f),
+            onSurfaceSecondary = colors.onSurface.copy(alpha = 0.88f),
+            onSurfaceVariantSummary = colors.onSurface.copy(alpha = 0.65f),
+            onSurfaceVariantActions = colors.onSurface.copy(alpha = 0.48f),
             surfaceContainer = cardSurface,
             onSurfaceContainer = colors.onSurface,
             onSurfaceContainerVariant = colors.onSurfaceVariant,
@@ -167,9 +167,9 @@ internal fun miuixColorsFrom(colors: ColorScheme, dark: Boolean): MiuixColors {
             surface = colors.surface,
             onSurface = colors.onSurface,
             surfaceVariant = cardSurface,
-            onSurfaceSecondary = colors.onSurface.copy(alpha = 0.8f),
-            onSurfaceVariantSummary = colors.onSurfaceVariant,
-            onSurfaceVariantActions = colors.onSurfaceVariant.copy(alpha = 0.72f),
+            onSurfaceSecondary = colors.onSurface.copy(alpha = 0.86f),
+            onSurfaceVariantSummary = colors.onSurface.copy(alpha = 0.56f),
+            onSurfaceVariantActions = colors.onSurface.copy(alpha = 0.44f),
             surfaceContainer = cardSurface,
             onSurfaceContainer = colors.onSurface,
             onSurfaceContainerVariant = colors.onSurfaceVariant,
@@ -192,52 +192,37 @@ internal val squircleShaderSupported: Boolean by lazy {
 }
 
 internal fun hyperUserBubbleColors(colors: ColorScheme, dark: Boolean, dynamic: Boolean): Pair<Color, Color> {
-    val fallback = brandColor(if (dark) "#226CE8" else "#1466EA")
-    if (!dynamic) return fallback to Color.White
+    // Light, neutral bubble surface paired with full-ink foreground for calm reading contrast.
+    return colors.surfaceContainerHigh to colors.onSurface
+}
 
-    val primary = colors.primary.convert(ColorSpaces.Srgb)
-    val red = primary.red
-    val green = primary.green
-    val blue = primary.blue
-    val maximum = maxOf(red, green, blue)
-    val minimum = minOf(red, green, blue)
-    val chroma = maximum - minimum
-    val hue = when {
-        chroma == 0f -> 0f
-        maximum == red -> 60f * (((green - blue) / chroma) % 6f)
-        maximum == green -> 60f * (((blue - red) / chroma) + 2f)
-        else -> 60f * (((red - green) / chroma) + 4f)
-    }.let { if (it < 0f) it + 360f else it }
-    val hsv = floatArrayOf(hue, if (maximum == 0f) 0f else chroma / maximum, maximum)
-    if (hsv[1] < 0.5f) return fallback to Color.White
+/** Semantic positive status badge pair (container, content) with >= 4.5:1 contrast. */
+internal fun thetaStatusPositiveColors(dark: Boolean): Pair<Color, Color> =
+    if (dark) brandColor("#183526") to brandColor("#81C995")
+    else brandColor("#E6F4EA") to brandColor("#137333")
 
-    hsv[1] = hsv[1].coerceAtLeast(0.62f)
-    fun hsvColor(value: Float): Color {
-        val chroma = value * hsv[1]
-        val x = chroma * (1f - kotlin.math.abs((hsv[0] / 60f) % 2f - 1f))
-        val (r, g, b) = when {
-            hsv[0] < 60f -> Triple(chroma, x, 0f)
-            hsv[0] < 120f -> Triple(x, chroma, 0f)
-            hsv[0] < 180f -> Triple(0f, chroma, x)
-            hsv[0] < 240f -> Triple(0f, x, chroma)
-            hsv[0] < 300f -> Triple(x, 0f, chroma)
-            else -> Triple(chroma, 0f, x)
-        }
-        val offset = value - chroma
-        return Color(r + offset, g + offset, b + offset)
-    }
-    var candidate = hsvColor(hsv[2])
-    if (themeContrast(Color.White, candidate) < 4.5) {
-        var low = 0f
-        var high = hsv[2]
-        repeat(18) {
-            val value = (low + high) / 2f
-            val test = hsvColor(value)
-            if (themeContrast(Color.White, test) >= 4.5) low = value else high = value
-        }
-        candidate = hsvColor(low)
-    }
-    return (if (themeContrast(Color.White, candidate) >= 4.5) candidate else fallback) to Color.White
+/** Refined per-section accent tints for Settings Hub category icons in Hyper mode. */
+internal fun settingsCategoryTint(index: Int, dark: Boolean): Color {
+    val light = arrayOf(
+        "#2563EB", // Models & Agent — Cobalt
+        "#059669", // Tools — Emerald
+        "#D97706", // Safety — Amber
+        "#4F46E5", // Device — Indigo
+        "#7C3AED", // Preferences — Violet
+        "#0891B2", // Data — Cyan
+        "#475569", // About — Slate
+    )
+    val night = arrayOf(
+        "#70A5FF",
+        "#5CD6A3",
+        "#FBBF24",
+        "#93A4FF",
+        "#B69CFF",
+        "#5AD1E8",
+        "#94A3B8",
+    )
+    val palette = if (dark) night else light
+    return brandColor(palette[index.mod(palette.size)])
 }
 
 internal fun thetaTokens(colors: ColorScheme): ThetaThemeTokens {

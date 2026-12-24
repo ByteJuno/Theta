@@ -34,6 +34,7 @@ internal fun MiuixPluginsShell(
         subtitle = strings.get(R.string.api_level, THETA_API_LEVEL),
         headerAction = actions,
         headerContent = tabs,
+        contentUnderTopBar = true,
     ) { content(Modifier.scrollEndHaptic().overScrollVertical()) }
 }
 

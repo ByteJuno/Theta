@@ -6,7 +6,9 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaSearchField
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import androidx.compose.ui.graphics.luminance
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
+import io.github.bytejuno.thetacore.settings.SettingsHeaderTextAction
 import io.github.bytejuno.thetacore.settings.SettingsRadioRow
+import io.github.bytejuno.thetacore.settings.SettingsSearchBar
 import io.github.bytejuno.thetacore.settings.SettingsSwitchRow
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.ui.theme.ThetaConfirmDialog
@@ -76,7 +78,12 @@ internal fun ToolApprovalDialog(host: ThetaApplication, onClose: () -> Unit) {
     SettingsPage(
         onBack = onClose, canGoBack = !busy,
         title = strings.get(R.string.tool_rules_title),
-        headerAction = { ThetaTextButton(onClick = { update() }, enabled = !busy) { Text(strings.get(R.string.tool_rules_refresh)) } },
+        headerAction = {
+            SettingsHeaderTextAction(
+                label = strings.get(R.string.tool_rules_refresh),
+                enabled = !busy,
+            ) { update() }
+        },
         content = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(strings.get(R.string.tool_rules_explanation), style = MaterialTheme.typography.bodySmall)

@@ -15,15 +15,18 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.browser.BrowserRuntime
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
+import io.github.bytejuno.thetacore.settings.SettingsHeaderTextAction
 import io.github.bytejuno.thetacore.settings.SettingsPage
 import io.github.bytejuno.thetacore.settings.SettingsRadioRow
+import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaConfirmDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
-import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
+import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.*
 
@@ -85,9 +88,11 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
     val browser = remember(context) { BrowserRuntime.get(context).controller }
     val page by browser.state.collectAsState()
     SettingsPage(strings.get(R.string.web_title), close, canGoBack = !busy, headerAction = {
-        ThetaTextButton(enabled = !busy && !page.recoverySuspended && !page.clearingData, onClick = {
-            browser.showFromSettings()
-        }) { Text(strings.get(R.string.browser_read_title), color = colors.primary) }
+        SettingsHeaderTextAction(
+            label = strings.get(R.string.browser_read_title),
+            enabled = !busy && !page.recoverySuspended && !page.clearingData,
+            emphasized = true,
+        ) { browser.showFromSettings() }
     }) {
         if (loading || busy) ThetaLinearProgress(Modifier.fillMaxWidth())
         val activeBackendName = strings.get(when (original?.backend ?: SearchBackend.DUCKDUCKGO) {
@@ -178,16 +183,18 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
                 }
                 Column(
                     Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     ThetaPrimaryButton(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !busy && !loading,
                         onClick = { if (unreadable) confirmReplace = true else save() },
                     ) { Text(strings.get(R.string.web_save)) }
-                    ThetaTextButton(
+                    ThetaSecondaryButton(
+                        modifier = Modifier.fillMaxWidth(),
                         enabled = (original != null || unreadable) && !busy && !loading,
                         onClick = { confirmClear = true },
+                        cornerRadius = thetaCorner(Corner.TILE),
                     ) { Text(strings.get(R.string.web_restore_default)) }
                 }
             }
