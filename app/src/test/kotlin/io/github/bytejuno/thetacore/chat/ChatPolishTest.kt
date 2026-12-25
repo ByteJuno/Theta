@@ -79,7 +79,7 @@ class ChatPolishTest {
             for (label in listOf("Full auto", "Full-auto", "全自动", "省心模式", "严格模式")) {
                 rule.onAllNodes(hasText(label, substring = true, ignoreCase = true)).assertCountEquals(0)
             }
-            val stop = rule.onNodeWithText(text(R.string.chat_stop))
+            val stop = rule.onNodeWithContentDescription(text(R.string.chat_stop))
             stop.assertIsDisplayed().performClick()
             assertTrue(stop.fetchSemanticsNode().boundsInRoot.height >= 48)
             rule.runOnIdle { assertEquals(1, stopped) }

@@ -33,7 +33,7 @@ internal class VirtualDisplayPreviewPanel(context: Context) : LinearLayout(conte
     private val runtime = VirtualDisplayRuntime.get(context)
     private val palette = resolveOverlayThemePalette(context)
     private val density = context.resources.displayMetrics.density
-    private val image = ImageView(context).apply {
+    internal val image = ImageView(context).apply {
         visibility = View.GONE
         scaleType = ImageView.ScaleType.FIT_CENTER
         contentDescription = context.getString(R.string.virtual_preview_label)
@@ -151,6 +151,7 @@ internal class VirtualDisplayPreviewPanel(context: Context) : LinearLayout(conte
         }
     }
     private val previewFrame = android.widget.FrameLayout(context).apply {
+        visibility = View.GONE
         background = GradientDrawable().apply {
             setColor(palette.surfaceInput)
             cornerRadius = context.dp(palette.cardCornerDp).toFloat()
@@ -228,6 +229,7 @@ internal class VirtualDisplayPreviewPanel(context: Context) : LinearLayout(conte
     }
 
     private fun applyDecodedFrame(frame: CaptureFrame?, next: Bitmap?) {
+        previewFrame.visibility = if (next == null) View.GONE else View.VISIBLE
         image.visibility = if (next == null) View.GONE else View.VISIBLE
         if (next == null) image.setImageDrawable(null) else image.setImageBitmap(next)
         onThumbnailChanged?.invoke(next)

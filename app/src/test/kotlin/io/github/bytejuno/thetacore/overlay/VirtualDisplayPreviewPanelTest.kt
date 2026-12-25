@@ -32,7 +32,7 @@ class VirtualDisplayPreviewPanelTest {
         panel.showFrame(CaptureFrame(bytes, 64, 128, true))
         assertEquals(app.getString(R.string.virtual_preview_secure), panel.notice.text.toString())
         assertEquals(View.VISIBLE, panel.notice.visibility)
-        val image = panel.getChildAt(0) as ImageView
+        val image = panel.image
         val previous = (image.drawable as android.graphics.drawable.BitmapDrawable).bitmap
         panel.showFrame(CaptureFrame(bytes, 64, 128, false))
         assertTrue(previous.isRecycled); assertEquals(View.GONE, panel.notice.visibility)
