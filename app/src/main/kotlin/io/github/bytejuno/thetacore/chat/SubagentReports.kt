@@ -55,3 +55,6 @@ internal suspend fun subagentHistory(session: String, record: InvocationRecord,
             output = result.text("output"), reason = result.text("reason").take(2048))
     }
 }
+
+internal fun InvocationRecord.isBackgroundDelegation(): Boolean =
+    ((executionArgs ?: input.argsJson).asObject()?.get("background") as? JsonPrimitive)?.booleanOrNull == true

@@ -29,7 +29,7 @@ internal fun SubagentCard(title: String, record: InvocationRecord, elapsed: Stri
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     var open by rememberSaveable(session, record.callId) { mutableStateOf(false) }
-    val background = (record.executionArgs ?: record.input.argsJson).contains("\"background\"")
+    val background = remember(record.executionArgs, record.input.argsJson) { record.isBackgroundDelegation() }
     val live = if (running || background || (open && !record.hasSubagentReceipt(session))) {
         remember(session, record.callId, reports) { reports.live(session, record.callId) }
             .collectAsState(emptyList()).value
@@ -173,7 +173,7 @@ private fun TaskRow(number: Int, row: Subtask, stop: ((Int) -> Unit)?) {
         if (row.steps > 0) add(if (row.active && row.limit != null) strings.get(R.string.subagents_budget, row.steps, row.limit)
             else strings.get(R.string.subagents_step, row.steps))
         if (row.tools > 0) add(strings.get(R.string.subagents_calls, row.tools))
-        if (row.elapsedMs > 0) add("${row.elapsedMs / 1000}s")
+        if (row.elapsedMs > 0) add(strings.get(R.string.subagents_elapsed_seconds, row.elapsedMs / 1000))
         row.tokens?.let { add(strings.get(R.string.subagents_tokens, it)) }
     }
     SettingsCard {
@@ -201,7 +201,7 @@ private fun TaskRow(number: Int, row: Subtask, stop: ((Int) -> Unit)?) {
                 Text(strings.get(R.string.subagents_stop_one), color = colors.error)
             }
             if (row.childId.isNotBlank()) SelectionContainer {
-                Text("${strings.get(R.string.subagents_child_id)} · ${row.childId}",
+                Text(strings.get(R.string.subagents_child_id, row.childId),
                     style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             }
             if (row.problem && row.reason.isNotBlank()) SelectionContainer {
