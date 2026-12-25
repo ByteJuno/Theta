@@ -16,7 +16,7 @@ internal fun HostToolExecutionService.chatDefinitions(runId: String, story: Bool
     val keys = if (story || !subagents || taskScope?.groups != null) {
         catalog.registeredDefinitions(scheduledTools.isNotEmpty()).asSequence()
             .filter { taskScope?.allows(it) != false }
-            .filterNot { story && it.toolKey.startsWith("host/memory_") }
+            .filterNot { story && (it.toolKey.startsWith("host/memory_") || it.toolKey.startsWith("host/conversation_")) }
             .filterNot { !subagents && it.toolKey == io.github.bytejuno.thetacore.subagent.BUILTIN_SUBAGENT_KEY }
             .mapTo(linkedSetOf()) { it.toolKey }
     } else null

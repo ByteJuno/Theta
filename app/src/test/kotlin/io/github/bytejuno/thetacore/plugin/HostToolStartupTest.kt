@@ -37,6 +37,7 @@ class HostToolStartupTest {
                     utilityTools = androidUtilityTools(app),
                     notificationTool = io.github.bytejuno.thetacore.notification.recentNotificationsTool(app),
                     memoryTools = { memoryTools(app, it) },
+                    conversationTools = { io.github.bytejuno.thetacore.chat.conversationHistoryTools(it) },
                 ) { store }
                 val keys = service.catalog.freeze("startup-check").values.mapTo(linkedSetOf()) { it.toolKey }
                 for (expected in listOf(
@@ -57,9 +58,14 @@ class HostToolStartupTest {
                     "host/notifications_recent",
                     "host/clipboard_write",
                     "host/device_open_url",
+                    "host/device_status",
+                    "host/device_flashlight",
+                    "host/device_alarm",
                     "host/memory_search",
                     "host/memory_save",
                     "host/memory_delete",
+                    "host/conversation_search",
+                    "host/conversation_read",
                     "host/screen_info",
                     "host/blob_read",
                     "host/skill_read",

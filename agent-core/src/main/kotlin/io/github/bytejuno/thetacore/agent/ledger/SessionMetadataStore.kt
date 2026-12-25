@@ -5,6 +5,7 @@ import io.github.bytejuno.thetacore.agent.run.HistoryCodec
 import io.github.bytejuno.thetacore.agent.run.HistoryMatch
 import io.github.bytejuno.thetacore.agent.run.SqliteRunHistory
 import io.github.bytejuno.thetacore.agent.run.SessionPreview
+import io.github.bytejuno.thetacore.agent.run.TranscriptSlice
 
 const val SESSION_TITLE_LIMIT = 120
 
@@ -367,6 +368,27 @@ class SessionMetadataStore(private val database: AgentDatabase) {
         val hit = SqliteRunHistory.latestMatch(database, id, query.trim(), checkCancelled) ?: return null
         checkCancelled()
         return hit.takeIf { containsMatch(it, scope) }
+    }
+
+    /** Return session preview only when the session is an ordinary visible chat. */
+    fun sessionPreviewIfVisible(id: String): SessionPreview? = database.access {
+        if (visibleRevision(id, SessionGroupFilter.All) == null) null
+        else database.sessionPreview(id)
+    }
+
+    /** Read a bounded transcript snapshot for a visible chat without acquiring a session writer. */
+    fun readTranscript(
+        id: String,
+        maxRawMessages: Int = 80,
+        fromEnd: Boolean = true,
+        aroundQuery: String? = null,
+        checkCancelled: () -> Unit = {},
+    ): TranscriptSlice? {
+        checkCancelled()
+        if (visibleRevision(id, SessionGroupFilter.All) == null) return null
+        val slice = SqliteRunHistory.readTranscript(database, id, maxRawMessages, fromEnd, aroundQuery, checkCancelled)
+        checkCancelled()
+        return slice.takeIf { visibleRevision(id, SessionGroupFilter.All) != null }
     }
 
     /** Scan bounded metadata rows, including old sessions outside the first visible page. */

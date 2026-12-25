@@ -7,4 +7,17 @@
     <string name="utility_url_missing">没有可打开此网页链接的应用。</string>
     <string name="utility_url_denied">Android 阻止了此次打开网页链接的操作。</string>
     <string name="utility_url_opened">已将链接交给外部应用。</string>
+    <string name="utility_device_status_failed">当前无法读取设备状态。</string>
+    <string name="utility_flashlight_on">手电筒已开启。</string>
+    <string name="utility_flashlight_off">手电筒已关闭。</string>
+    <string name="utility_flashlight_ready">设备支持手电筒。</string>
+    <string name="utility_flashlight_unavailable">此设备没有可用的闪光灯手电筒。</string>
+    <string name="utility_flashlight_busy">相机正在使用中，暂时无法控制手电筒。</string>
+    <string name="utility_flashlight_denied">Android 阻止了手电筒控制操作。</string>
+    <string name="utility_flashlight_invalid">手电筒操作仅支持 on、off 或 status。</string>
+    <string name="utility_alarm_created">已将闹钟请求发送至系统时钟应用。</string>
+    <string name="utility_timer_created">已将计时器请求发送至系统时钟应用。</string>
+    <string name="utility_alarm_invalid">请提供有效的闹钟或计时器参数。</string>
+    <string name="utility_alarm_missing">未找到可处理闹钟或计时器的时钟应用。</string>
+    <string name="utility_alarm_denied">Android 阻止了打开系统时钟应用。</string>
 </resources>
