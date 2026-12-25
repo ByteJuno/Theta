@@ -69,9 +69,9 @@ class LearningProposalsUiTest {
             }
             rule.onNodeWithTag(MemoryUiKeys.PROPOSAL_APPROVE).performScrollTo().performClick()
             rule.waitUntil(10_000) {
-                agentStore.memories.search().any { it.content == "Prefers jasmine tea in the afternoon" }
+                runBlocking { proposalStore.read().pendingCount == 0 }
             }
-            assertEquals(0, runBlocking { proposalStore.read().pendingCount })
+            assertTrue(agentStore.memories.search().any { it.content == "Prefers jasmine tea in the afternoon" })
         } finally {
             controller.pause().stop().destroy()
             agentStore.close()

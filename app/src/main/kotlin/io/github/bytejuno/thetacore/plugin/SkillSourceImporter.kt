@@ -291,7 +291,7 @@ internal class SkillSourceImporter(
                 }
                 .take(MAX_EXTRA_DOCS_PER_SKILL)
                 .associate { (p, text) -> p.removePrefix(prefix) to text }
-            val md = SkillDataZipBuilder.ensureFrontmatter(textEntries.getValue(mainPath), folderName, folderName)
+            val md = SkillDataZipBuilder.ensureFrontmatterFromMarkdown(textEntries.getValue(mainPath), folderName)
             SkillBundleEntry(folderName, md, extras)
         }
         return packageBundles(pluginId, fallbackSlug, versionCode, sourceLabel, bundles)
@@ -341,7 +341,7 @@ internal class SkillSourceImporter(
                 ?: throw SkillImportException("GitHub file has no download URL.")
             val text = dataUtf8(downloadBounded(downloadUrl, MAX_REMOTE_MD_BYTES))
             val folder = slugFromFilePath(path.ifEmpty { name }, spec.repo)
-            return listOf(SkillBundleEntry(folder, SkillDataZipBuilder.ensureFrontmatter(text, folder, folder)))
+            return listOf(SkillBundleEntry(folder, SkillDataZipBuilder.ensureFrontmatterFromMarkdown(text, folder)))
         }
         val entries = (element as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
         // 1. Direct SKILL.md in target directory
@@ -419,7 +419,7 @@ internal class SkillSourceImporter(
         }
         return SkillBundleEntry(
             folder = folderName,
-            skillMarkdown = SkillDataZipBuilder.ensureFrontmatter(mdText, folderName, folderName),
+            skillMarkdown = SkillDataZipBuilder.ensureFrontmatterFromMarkdown(mdText, folderName),
             extraDocs = extras,
         )
     }
@@ -432,7 +432,7 @@ internal class SkillSourceImporter(
             val bytes = runCatching { downloadBounded(url, MAX_REMOTE_MD_BYTES) }.getOrNull() ?: continue
             val text = runCatching { dataUtf8(bytes) }.getOrNull() ?: continue
             val folder = path.substringAfterLast('/').ifBlank { spec.repo }
-            return listOf(SkillBundleEntry(folder, SkillDataZipBuilder.ensureFrontmatter(text, folder, folder)))
+            return listOf(SkillBundleEntry(folder, SkillDataZipBuilder.ensureFrontmatterFromMarkdown(text, folder)))
         }
         return null
     }

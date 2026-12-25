@@ -60,6 +60,19 @@ internal object SkillDataZipBuilder {
         }
     }
 
+    /** Ensures YAML frontmatter while preserving any Markdown heading/summary already in [markdown]. */
+    fun ensureFrontmatterFromMarkdown(markdown: String, fallbackSlug: String): String {
+        val trimmed = markdown.removePrefix("\uFEFF").replace("\r\n", "\n").trimStart()
+        if (trimmed.startsWith("---\n") || trimmed == "---") return trimmed
+        val folder = normalizeSkillFolder(fallbackSlug)
+        val probe = runCatching {
+            parseDataSkill("skill.probe", "skills/$folder/SKILL.md", trimmed.toByteArray(Charsets.UTF_8))
+        }.getOrNull()
+        val name = probe?.name?.takeIf { it.isNotBlank() } ?: fallbackSlug
+        val desc = probe?.description?.takeIf { it.isNotBlank() } ?: name
+        return ensureFrontmatter(trimmed, name, desc)
+    }
+
     fun buildSingleSkillZip(
         pluginId: String,
         packageName: String,
