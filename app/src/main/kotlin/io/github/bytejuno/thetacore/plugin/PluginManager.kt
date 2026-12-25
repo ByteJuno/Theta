@@ -407,7 +407,10 @@ internal class PluginManager(context: Context,
                 ::activeSessionBridge),
             agentHooks = agentHooks,
             memoryTools = { io.github.bytejuno.thetacore.memory.memoryTools(app, it) },
-            conversationTools = { io.github.bytejuno.thetacore.chat.conversationHistoryTools(it) }) {
+            conversationTools = { io.github.bytejuno.thetacore.chat.conversationHistoryTools(it) },
+            learningTool = (app as? io.github.bytejuno.thetacore.ThetaApplication)?.let {
+                io.github.bytejuno.thetacore.memory.LearningProposalTool(it.learningProposalStore)
+            }) {
             AndroidAgentStore.open(app)
         }.also { service ->
             pluginToolBridge.toolEnabledFilter = capabilities::isToolEnabled

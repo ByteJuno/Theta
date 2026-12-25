@@ -98,6 +98,14 @@ internal fun PluginsScreen(
     var showDiagnostics by remember { mutableStateOf(false) }
     var editingScript by remember { mutableStateOf<Pair<Boolean, ManagedScriptEntry?>?>(null) }
     var runningScript by remember { mutableStateOf<ManagedScriptEntry?>(null) }
+    var showSkillImport by remember { mutableStateOf(false) }
+    var importedSkillName by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(importedSkillName) {
+        if (importedSkillName != null) {
+            kotlinx.coroutines.delay(4000)
+            importedSkillName = null
+        }
+    }
 
     LaunchedEffect(context) {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -356,6 +364,13 @@ internal fun PluginsScreen(
                     ThetaMenuItem(text = { Text(strings.get(R.string.import_data)) }, onClick = onPickData,
                         enabled = !staging && !dataRecoveryBlocked, modifier = Modifier.heightIn(min = 48.dp))
                     SettingsCardDivider(insetStart = 0.dp)
+                    ThetaMenuItem(
+                        text = { Text(strings.get(R.string.skill_import_menu)) },
+                        onClick = { importing = false; showSkillImport = true },
+                        enabled = !staging && !dataRecoveryBlocked,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    )
+                    SettingsCardDivider(insetStart = 0.dp)
                     if (staging) ThetaMenuItem(text = { Text(strings.get(R.string.cancel_reading)) }, onClick = onCancelReading)
                     ThetaMenuItem(text = { Text(strings.get(R.string.retry_import_cleanup)) }, onClick = onRetryCleanup)
                 }
@@ -451,6 +466,27 @@ internal fun PluginsScreen(
             entry = target,
             onDismiss = { runningScript = null },
         )
+    }
+
+    if (showSkillImport) {
+        SkillImportDialog(
+            manager = manager,
+            onDismiss = { showSkillImport = false },
+            onInstalled = { name ->
+                showSkillImport = false
+                importedSkillName = name
+            },
+        )
+    }
+    importedSkillName?.let { name ->
+        ThetaDialog(
+            title = strings.get(R.string.skill_import_title),
+            onDismissRequest = { importedSkillName = null },
+            confirmLabel = strings.get(R.string.close),
+            onConfirm = { importedSkillName = null },
+        ) {
+            Text(strings.get(R.string.skill_import_installed, name))
+        }
     }
 }
 

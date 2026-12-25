@@ -55,7 +55,9 @@ internal fun MemoryScreen(host: ThetaApplication, back: () -> Unit) {
     if (current != null) MemoryContent(current, back,
         resolveSessionTitle = { id -> requireNotNull(host.hostTools().sessionStore).sessionPreview(id).title },
         extractRecent = { host.memoriesExtractor().extractFromRecentSessions() },
-        consolidate = { host.memoriesExtractor().consolidateMemories() })
+        consolidate = { host.memoriesExtractor().consolidateMemories() },
+        proposals = host.learningProposals,
+        reflectToProposals = { host.memoriesExtractor().reviewRecentSessionsToProposals() })
     else SettingsPage(uiStrings().get(R.string.memory_title), back) {
         if (failed) SettingsCard {
             Text(uiStrings().get(R.string.memory_storage_error),
@@ -75,7 +77,9 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit) = MemoryContent
 internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
     resolveSessionTitle: suspend (String) -> String?,
     extractRecent: (suspend () -> MemoryMaintenanceResult)? = null,
-    consolidate: (suspend () -> MemoryMaintenanceResult)? = null) {
+    consolidate: (suspend () -> MemoryMaintenanceResult)? = null,
+    proposals: LearningProposalCoordinator? = null,
+    reflectToProposals: (suspend () -> MemoryMaintenanceResult)? = null) {
     val strings = uiStrings()
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
@@ -99,6 +103,8 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
     var blockText by rememberSaveable { mutableStateOf("") }
     var original by rememberSaveable { mutableStateOf<String?>(null) }
     var preview by rememberSaveable { mutableStateOf(false) }
+    var showProposals by rememberSaveable { mutableStateOf(false) }
+    val proposalBook = proposals?.store?.data?.collectAsState(initial = LearningProposalBook())?.value
     val pages = rememberSaveableStateHolder()
     var maintenance by remember { mutableStateOf<MemoryMaintenanceResult?>(null) }
     val revision by store.changes.collectAsState()
@@ -164,6 +170,10 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
             catch (_: Exception) { maintenance = MemoryMaintenanceResult(failed = true) }
             finally { busy = false }
         }
+    }
+    if (showProposals && proposals != null) {
+        LearningProposalsScreen(proposals) { showProposals = false; reload++ }
+        return
     }
     if (preview) {
         MemoryPreview(store, revision, page?.enabled, loadError, ::blockTitle, ::displayCategory) { preview = false }
@@ -234,6 +244,31 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
                     { value -> mutate { store.setAutoExtractEnabled(value) } }, enabled = memoryEnabled && !busy && !loading,
                     subtitle = if (page?.enabled == false) strings.get(R.string.memory_extraction_paused) else null,
                     switchModifier = Modifier.testTag(MemoryUiKeys.AUTO_EXTRACT))
+                if (proposals != null && proposalBook != null) {
+                    SettingsCardDivider()
+                    SettingsSwitchRow(
+                        strings.get(R.string.learning_approval_mode_title),
+                        proposalBook.requireApprovalForAutoExtract,
+                        { value ->
+                            scope.launch {
+                                runCatching { withContext(Dispatchers.IO) { proposals.store.setRequireApprovalForAutoExtract(value) } }
+                            }
+                        },
+                        enabled = memoryEnabled && page?.autoExtract == true && !busy && !loading,
+                        subtitle = strings.get(R.string.learning_approval_mode_hint),
+                        switchModifier = Modifier.testTag(MemoryUiKeys.APPROVAL_SWITCH),
+                    )
+                    SettingsCardDivider()
+                    val pendingCount = proposalBook.pendingCount
+                    Box(Modifier.testTag(MemoryUiKeys.PROPOSALS_LINK)) {
+                        SettingsLink(
+                            strings.get(R.string.learning_proposals_title),
+                            if (pendingCount > 0) strings.get(R.string.learning_proposals_pending_count, pendingCount)
+                            else strings.get(R.string.learning_proposals_none_pending),
+                            enabled = !busy,
+                        ) { showProposals = true }
+                    }
+                }
                 SettingsCardDivider()
                 Text(
                     strings.get(R.string.memory_description),
@@ -275,6 +310,11 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
                         ThetaSecondaryButton(onClick = { maintain { extractRecent?.invoke() ?: MemoryMaintenanceResult(unavailable = true) } }, enabled = !busy && memoryEnabled) {
                             Text(strings.get(R.string.memory_extract_recent))
                         }
+                        if (reflectToProposals != null) {
+                            ThetaSecondaryButton(onClick = { maintain { reflectToProposals.invoke() } }, enabled = !busy && memoryEnabled) {
+                                Text(strings.get(R.string.learning_reflect_button))
+                            }
+                        }
                         ThetaSecondaryButton(onClick = { maintain { consolidate?.invoke() ?: MemoryExtractor(store).consolidateMemories() } }, enabled = !busy && page != null) {
                             Text(strings.get(R.string.memory_consolidate))
                         }
@@ -284,7 +324,8 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
                         Text(when {
                             result.failed -> strings.get(R.string.memory_maintenance_failed)
                             result.unavailable -> strings.get(R.string.memory_maintenance_unavailable)
-                            else -> strings.get(R.string.memory_maintenance_done, result.changed)
+                            result.proposed > 0 && result.changed == 0 -> strings.get(R.string.learning_maintenance_proposed, result.proposed)
+                            else -> strings.get(R.string.memory_maintenance_done, result.changed + result.proposed)
                         }, Modifier.testTag(MemoryUiKeys.MAINTENANCE_FEEDBACK), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
                 }

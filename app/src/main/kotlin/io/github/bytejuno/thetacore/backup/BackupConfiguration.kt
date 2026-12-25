@@ -44,6 +44,10 @@ internal fun backupConfiguration(context: Context): List<BackupTarget> {
                     activeModel = null, activeDispatch = null, stopRequested = false)
             }), it) }
         } }, { file -> runBlocking { file.inputStream().use { TaskBookSerializer.readFrom(it) } }; Unit }),
+        config("learning-proposals.json", { output -> runBlocking {
+            val book = io.github.bytejuno.thetacore.memory.LearningProposalStore(ownerRoot).read()
+            output.outputStream().use { io.github.bytejuno.thetacore.memory.LearningProposalSerializer.writeTo(book, it) }
+        } }, { file -> runBlocking { file.inputStream().use { io.github.bytejuno.thetacore.memory.LearningProposalSerializer.readFrom(it) } }; Unit }),
         config("chat-approval-v1/settings.properties", { output ->
             val settings = ChatApprovalSettingsStore(ownerRoot).ensureLoaded()
             require(!settings.rulesUnavailable)

@@ -16,7 +16,7 @@ internal enum class TaskToolGroup(val title: Int, val detail: Int, vararg val to
     MEMORY_READ(R.string.task_tools_recall, R.string.task_tools_recall_desc,
         "memory_search", "conversation_search", "conversation_read"),
     MEMORY_WRITE(R.string.task_tools_remember, R.string.task_tools_remember_desc,
-        "memory_save", "memory_delete", "memory_update", "memory_block_update"),
+        "memory_save", "memory_delete", "memory_update", "memory_block_update", "learning_propose"),
     IMAGE(R.string.task_tools_image, R.string.task_tools_image_desc, "generate_image"),
     SKILLS(R.string.task_tools_skills, R.string.task_tools_skills_desc, "skill_read"),
     DELEGATE(R.string.task_tools_delegate, R.string.task_tools_delegate_desc, BUILTIN_SUBAGENT_KEY.removePrefix("host/")),

@@ -52,4 +52,12 @@ internal object MemoryUiKeys {
     const val NOTICE = "memory-notice"
     const val USER_PROFILE = "user_profile"
     const val PREFERENCES = "preferences"
+    const val PROPOSALS_LINK = "memory-proposals-link"
+    const val APPROVAL_SWITCH = "memory-approval-switch"
+    const val PROPOSAL_APPROVE = "proposal-approve"
+    const val PROPOSAL_REJECT = "proposal-reject"
+    const val PROPOSAL_EDIT_INPUT = "proposal-edit-input"
+    const val SKILL_IMPORT_INPUT = "skill-import-input"
+    const val SKILL_IMPORT_FETCH = "skill-import-fetch"
+    const val SKILL_IMPORT_INSTALL = "skill-import-install"
 }

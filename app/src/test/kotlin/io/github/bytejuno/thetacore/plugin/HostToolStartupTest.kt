@@ -2,6 +2,9 @@ package io.github.bytejuno.thetacore.plugin
 
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import io.github.bytejuno.thetacore.chat.ImageAttachments
+import io.github.bytejuno.thetacore.memory.LEARNING_PROPOSE_TOOL_KEY
+import io.github.bytejuno.thetacore.memory.LearningProposalStore
+import io.github.bytejuno.thetacore.memory.LearningProposalTool
 import io.github.bytejuno.thetacore.memory.memoryTools
 import io.github.bytejuno.thetacore.plugin.tools.AndroidScreenBackend
 import io.github.bytejuno.thetacore.plugin.tools.HostImageGenerationTool
@@ -38,6 +41,7 @@ class HostToolStartupTest {
                     notificationTool = io.github.bytejuno.thetacore.notification.recentNotificationsTool(app),
                     memoryTools = { memoryTools(app, it) },
                     conversationTools = { io.github.bytejuno.thetacore.chat.conversationHistoryTools(it) },
+                    learningTool = LearningProposalTool(LearningProposalStore(directory.toFile())),
                 ) { store }
                 val keys = service.catalog.freeze("startup-check").values.mapTo(linkedSetOf()) { it.toolKey }
                 for (expected in listOf(
@@ -64,6 +68,7 @@ class HostToolStartupTest {
                     "host/memory_search",
                     "host/memory_save",
                     "host/memory_delete",
+                    LEARNING_PROPOSE_TOOL_KEY,
                     "host/conversation_search",
                     "host/conversation_read",
                     "host/screen_info",
