@@ -67,8 +67,8 @@ class ChatSessionDrawerTest {
                                 ChatDraftSnapshot("", emptyList(), null), 2), callbacks, true, { it() }, {})
                         }
                         when (style) {
-                            UiStyle.HYPER -> MiuixSessionDrawer(content)
-                            UiStyle.MATERIAL3 -> Md3SessionDrawer(content)
+                            UiStyle.HYPER -> MiuixSessionDrawer(content = content)
+                            UiStyle.MATERIAL3 -> Md3SessionDrawer(content = content)
                         }
                     }
                 }

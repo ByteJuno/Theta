@@ -5,6 +5,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
@@ -97,9 +98,23 @@ internal fun <T> SettingsOptions(title: String, choices: List<T>, selected: T, e
     val index = choices.indexOf(selected).coerceAtLeast(0)
     val labels = choices.map { label(it) }
     if (LocalThetaThemeTokens.current.hyper) {
-        top.yukonga.miuix.kmp.glass.GlassDropdownPreference(
-            title = title, items = labels, selectedIndex = index, enabled = enabled,
-            backdrop = currentGlassOverlayBackdrop(), renderInRootScaffold = false,
+        val colors = MaterialTheme.colorScheme
+        val isDark = colors.surface.luminance() < 0.5f
+        val popupColors = thetaPopupSurfaceColors(colors, isDark)
+        top.yukonga.miuix.kmp.preference.WindowDropdownPreference(
+            title = title,
+            items = labels,
+            selectedIndex = index,
+            enabled = enabled,
+            dropdownColors = top.yukonga.miuix.kmp.basic.DropdownDefaults.dropdownColors(
+                contentColor = colors.onSurface,
+                summaryColor = colors.onSurfaceVariant,
+                containerColor = popupColors.container,
+                selectedContentColor = colors.primary,
+                selectedSummaryColor = colors.primary,
+                selectedContainerColor = colors.primaryContainer.copy(alpha = if (isDark) 0.28f else 0.45f),
+                selectedIndicatorColor = colors.primary,
+            ),
             onSelectedIndexChange = { next ->
                 if (enabled && next in choices.indices && next != index) select(choices[next])
             },

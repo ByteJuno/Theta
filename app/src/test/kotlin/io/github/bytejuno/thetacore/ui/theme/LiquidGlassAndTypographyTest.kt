@@ -5,8 +5,11 @@ import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import io.github.bytejuno.thetacore.settings.SettingsOptions
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
@@ -229,5 +232,73 @@ class LiquidGlassAndTypographyTest {
             assertEquals("", query)
             assertEquals(1, copied)
         }
+    }
+
+    @Test fun popupSurfaceColorsAreOpaqueWithHighContrastInLightAndDark() {
+        for (dark in listOf(false, true)) {
+            val scheme = hyperBrandScheme(dark)
+            val popup = thetaPopupSurfaceColors(scheme, dark)
+            assertEquals("Popup container must be fully opaque (dark=$dark)", 1f, popup.container.alpha, 0.001f)
+            val contrast = themeContrast(scheme.onSurface, popup.container)
+            assertTrue("Expected popup text contrast >= 4.5 (dark=$dark), got $contrast", contrast >= 4.5)
+            if (dark) {
+                assertTrue(
+                    "Dark popup container must be elevated above pure black/charcoal canvas",
+                    popup.container != scheme.background,
+                )
+            }
+        }
+    }
+
+    @Test fun demandSceneBackdropLeaseRemainsActiveUntilAllLeasesReleased() = withHyperActivity { _, view ->
+        var holder: ThetaDemandSceneBackdrop? = null
+        view.setContent {
+            ThetaTheme {
+                val delegate = rememberLayerBackdrop(backgroundColor = Color.Black)
+                holder = remember(delegate) { ThetaDemandSceneBackdrop(delegate, Color.Black) }
+            }
+        }
+        rule.waitForIdle()
+        val scene = requireNotNull(holder)
+        assertFalse(scene.isActive)
+        scene.acquireLease()
+        scene.acquireLease()
+        assertTrue(scene.isActive)
+        scene.releaseLease()
+        assertTrue(scene.isActive)
+        scene.releaseLease()
+        assertFalse(scene.isActive)
+        scene.releaseLease()
+        assertFalse(scene.isActive)
+    }
+
+    @Test fun hyperDropdownMenuAndSettingsOptionsRenderAndSelect() = withHyperActivity { _, view ->
+        var menuOpen by mutableStateOf(true)
+        var pickedMenu = ""
+        var selectedOption by mutableStateOf("Low")
+        view.setContent {
+            ThetaTheme {
+                androidx.compose.foundation.layout.Column {
+                    ThetaDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        ThetaMenuItem(text = { Text("Choice A") }, onClick = { pickedMenu = "A"; menuOpen = false })
+                    }
+                    SettingsOptions(
+                        title = "Effort",
+                        choices = listOf("Low", "High"),
+                        selected = selectedOption,
+                        enabled = true,
+                        label = { it },
+                        select = { selectedOption = it },
+                    )
+                }
+            }
+        }
+        rule.onNodeWithText("Choice A").assertIsDisplayed().performClick()
+        rule.waitForIdle()
+        assertEquals("A", pickedMenu)
+        rule.onNodeWithText("Effort").assertIsDisplayed().performClick()
+        rule.onNodeWithText("High").assertIsDisplayed().performClick()
+        rule.waitForIdle()
+        assertEquals("High", selectedOption)
     }
 }

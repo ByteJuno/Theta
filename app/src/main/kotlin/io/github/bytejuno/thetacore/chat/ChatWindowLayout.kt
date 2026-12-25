@@ -10,6 +10,14 @@ import androidx.compose.ui.unit.dp
 internal fun compactChatWindow(availableHeightDp: Float, fontScale: Float): Boolean =
     availableHeightDp < 480f * fontScale.coerceAtLeast(1f)
 
+internal val TabletSidebarBreakpoint = 600.dp
+
+internal fun useDockedChatSidebar(availableWidthDp: Float): Boolean =
+    availableWidthDp >= TabletSidebarBreakpoint.value
+
+internal fun dockedChatSidebarWidthDp(availableWidthDp: Float): Float =
+    minOf(308f, availableWidthDp * 0.42f)
+
 @Composable
 internal fun ChatWindowLayout(
     horizontalPadding: Boolean = true,
