@@ -30,6 +30,7 @@ import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaDropdownMenu
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
+import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 
@@ -159,7 +160,8 @@ internal fun CodePackages(
                 val source = remember { MutableInteractionSource() }
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .clickable(interactionSource = source, indication = LocalIndication.current) { onOpen(page) }
+                        .hyperPressScale(true, source)
+                        .clickable(interactionSource = source, indication = if (tokens.hyper) null else LocalIndication.current) { onOpen(page) }
                         .padding(vertical = tokens.smallGap),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),

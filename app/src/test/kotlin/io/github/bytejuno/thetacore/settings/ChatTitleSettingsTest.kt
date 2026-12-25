@@ -89,7 +89,7 @@ class ChatTitleSettingsTest {
         rule.waitUntil(5000) { runtime.preferences.value.model == null }
         settle()
         assertEquals("medium", TitlePreferenceStore(activity).read().reasoning)
-        rule.onNodeWithText("恢复默认").performScrollTo().performClick()
+        rule.onNodeWithText("恢复默认").assertIsDisplayed().performClick()
         rule.waitUntil(5000) { runtime.preferences.value == TitlePreferences() }
         settle()
         rule.onNodeWithText("标题模型").assertDoesNotExist()
@@ -102,8 +102,8 @@ class ChatTitleSettingsTest {
         click("40", "Character limit") { it.length == 40 }
         click("Include first reply") { it.includeReply }
         capture("large")
-        rule.onNodeWithText("Reset").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Chats you name yourself keep their titles.").assertIsDisplayed()
+        rule.onNodeWithText("Reset").assertIsDisplayed()
+        rule.onNodeWithText("Chats you name yourself keep their titles.").performScrollTo().assertIsDisplayed()
         capture("reset")
         assertEquals(TitlePreferences(enabled = true, length = 40, includeReply = true), TitlePreferenceStore(activity).read())
     }

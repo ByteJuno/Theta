@@ -1,26 +1,40 @@
 package io.github.bytejuno.thetacore.settings
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.ui.theme.Corner
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.disabledContentColor
+import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import io.github.bytejuno.thetacore.ui.theme.thetaShape
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 internal fun choiceColumns(width: Dp, minimum: Dp, scale: Float, count: Int): Int {
     if (count <= 0) return 0
@@ -43,6 +57,9 @@ internal fun <T> SettingsChoiceTiles(
 ) {
     if (choices.isEmpty()) return
     val colors = MaterialTheme.colorScheme
+    val hyper = LocalThetaThemeTokens.current.hyper
+    val haptic = LocalHapticFeedback.current
+    val corner = thetaCorner(Corner.TILE)
     val shape = thetaShape(Corner.TILE)
     BoxWithConstraints(Modifier.fillMaxWidth().padding(12.dp).selectableGroup()) {
         val columns = choiceColumns(maxWidth, minimum, LocalDensity.current.fontScale, choices.size)
@@ -52,23 +69,68 @@ internal fun <T> SettingsChoiceTiles(
                     row.forEach { (value, label) ->
                         val active = selected == value
                         val interactive = enabled && available(value)
-                        val ink = when {
-                            !interactive -> colors.disabledContentColor
-                            active -> colors.onPrimaryContainer
-                            else -> colors.onSurface
-                        }
-                        Column(
-                            Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp).clip(shape)
-                                .background(if (active) colors.primaryContainer else colors.surfaceContainer)
-                                .then(if (active) Modifier.border(1.dp, colors.primary.copy(alpha = .65f), shape) else Modifier)
-                                .selectable(active, enabled = interactive, role = Role.RadioButton) { onSelect(value) }
-                                .padding(horizontal = 6.dp, vertical = 10.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
-                        ) {
+                        val ink by animateColorAsState(
+                            when {
+                                !interactive -> colors.disabledContentColor
+                                active -> colors.onPrimaryContainer
+                                else -> colors.onSurface
+                            },
+                            tween(150),
+                        )
+                        val bg by animateColorAsState(
+                            if (active) colors.primaryContainer else colors.surfaceContainer,
+                            tween(150),
+                        )
+                        val border by animateColorAsState(
+                            if (active) colors.primary.copy(alpha = .65f) else Color.Transparent,
+                            tween(150),
+                        )
+                        val source = remember { MutableInteractionSource() }
+                        val tileContent: @Composable ColumnScope.() -> Unit = {
                             preview?.invoke(value, ink)
                             Text(label, style = MaterialTheme.typography.labelLarge, color = ink,
                                 textAlign = TextAlign.Center, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
+                        }
+                        if (hyper) {
+                            WithSafeSquircle {
+                                Column(
+                                    Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
+                                        .hyperPressScale(interactive, source)
+                                        .squircleSurface(color = bg, cornerRadius = corner)
+                                        .squircleBorder(if (active) 1.dp else 0.dp, border, cornerRadius = corner)
+                                        .selectable(
+                                            selected = active,
+                                            enabled = interactive,
+                                            role = Role.RadioButton,
+                                            interactionSource = source,
+                                            indication = null,
+                                        ) {
+                                            if (!active) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onSelect(value)
+                                        }
+                                        .padding(horizontal = 6.dp, vertical = 10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+                                    content = tileContent,
+                                )
+                            }
+                        } else {
+                            Column(
+                                Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp).clip(shape)
+                                    .background(bg)
+                                    .then(if (active) Modifier.border(1.dp, border, shape) else Modifier)
+                                    .selectable(
+                                        selected = active,
+                                        enabled = interactive,
+                                        role = Role.RadioButton,
+                                        interactionSource = source,
+                                        indication = LocalIndication.current,
+                                    ) { onSelect(value) }
+                                    .padding(horizontal = 6.dp, vertical = 10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+                                content = tileContent,
+                            )
                         }
                     }
                 }

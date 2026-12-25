@@ -46,6 +46,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSlider
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
+import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import io.github.bytejuno.thetacore.uiStrings
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import java.io.IOException
@@ -326,9 +327,11 @@ internal fun VoiceSettingsContent(preference: VoicePreference?, failed: Boolean,
                             Text(strings.get(R.string.voice_mic_open_settings))
                         }
                     }
+                    val hyper = LocalThetaThemeTokens.current.hyper
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                            .clickable(interactionSource = techSource, indication = LocalIndication.current) { techExpanded = !techExpanded }.padding(vertical = 2.dp),
+                            .hyperPressScale(true, techSource)
+                            .clickable(interactionSource = techSource, indication = if (hyper) null else LocalIndication.current) { techExpanded = !techExpanded }.padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {

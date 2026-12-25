@@ -125,11 +125,11 @@ private fun ConfiguredModelRow(model: EnabledModel, catalog: ProviderCatalog, pr
     val hyper = LocalThetaThemeTokens.current.hyper
     val ref = providerId?.let { ModelRef(it, model.modelId) }
     val source = remember(model.modelId) { MutableInteractionSource() }
-    SettingsCard {
+    SettingsCard(modifier = Modifier.hyperPressScale(enabled, source)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
             .then(if (batch) Modifier.semantics { this.selected = model.modelId in selected } else Modifier)
             .clickable(enabled = enabled, role = if (batch) Role.Checkbox else Role.Button,
-                interactionSource = source, indication = LocalIndication.current) {
+                interactionSource = source, indication = if (hyper) null else LocalIndication.current) {
             click()
         }.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (batch) ThetaCheckbox(model.modelId in selected, null, enabled = enabled)
@@ -139,11 +139,11 @@ private fun ConfiguredModelRow(model: EnabledModel, catalog: ProviderCatalog, pr
                 if (model.alias != null) Text(model.modelId, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     (model.contextWindow ?: inferKnownContextWindow(model.modelId))?.let {
-                        SettingsStatusBadge(formatContextWindowShort(it), positive = true)
+                        SettingsStatusBadge(formatContextWindowShort(it), positive = false)
                     }
-                    model.parameters.reasoningLevel?.let { SettingsStatusBadge(strings.get(R.string.model_reasoning_badge, it), positive = true) }
-                    if (model.chat) SettingsStatusBadge(strings.get(R.string.providers_badge_chat), positive = true)
-                    if (model.image) SettingsStatusBadge(strings.get(R.string.providers_badge_image), positive = true)
+                    model.parameters.reasoningLevel?.let { SettingsStatusBadge(strings.get(R.string.model_reasoning_badge, it), positive = false) }
+                    if (model.chat) SettingsStatusBadge(strings.get(R.string.providers_badge_chat), positive = false)
+                    if (model.image) SettingsStatusBadge(strings.get(R.string.providers_badge_image), positive = false)
                     if (ref != null && ref == catalog.bindings.activeChatModelRef) SettingsStatusBadge(strings.get(R.string.providers_badge_default_chat), positive = true)
                     if (ref != null && ref == catalog.bindings.activeImageModelRef) SettingsStatusBadge(strings.get(R.string.providers_badge_default_image), positive = true)
                 }

@@ -67,7 +67,7 @@ internal fun McpCallsScreen(calls: McpCalls, names: Map<String, String>, incomin
         dismissLabel = strings.get(R.string.cancel), destructive = true,
         onConfirm = { calls.clear(); query = ""; clearing = false }) { Text(strings.get(R.string.mcp_calls_detail)) }
     ToolsPage(strings.get(R.string.mcp_calls_title), close, actions = {
-        if (rows.isNotEmpty()) ThetaTextButton(onClick = { clearing = true }) { Text(strings.get(R.string.mcp_calls_clear)) }
+        if (rows.isNotEmpty()) SettingsHeaderTextAction(label = strings.get(R.string.mcp_calls_clear)) { clearing = true }
     }) {
         LazyColumn(Modifier.weight(1f).imePadding(), contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {

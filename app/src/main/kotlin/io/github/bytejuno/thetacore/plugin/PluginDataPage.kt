@@ -1,18 +1,13 @@
 package io.github.bytejuno.thetacore.plugin
 
+import androidx.compose.foundation.layout.Arrangement
 import io.github.bytejuno.thetacore.ui.plugins.PluginIconSpec
 import io.github.bytejuno.thetacore.ui.plugins.PluginPackageHeading
-import io.github.bytejuno.thetacore.R
-import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
-import io.github.bytejuno.thetacore.uiStrings
-import io.github.bytejuno.thetacore.uiFailure
-import io.github.bytejuno.thetacore.UiText
-
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,43 +17,99 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.UiText
+import io.github.bytejuno.thetacore.settings.SettingsCard
+import io.github.bytejuno.thetacore.settings.SettingsHeaderTextAction
+import io.github.bytejuno.thetacore.settings.SettingsHintText
+import io.github.bytejuno.thetacore.settings.SettingsItemGroup
+import io.github.bytejuno.thetacore.settings.SettingsLink
+import io.github.bytejuno.thetacore.settings.SettingsPage
+import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
+import io.github.bytejuno.thetacore.ui.theme.ThetaMonospace
+import io.github.bytejuno.thetacore.uiFailure
+import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.CancellationException
 
 /** Only filenames and one bounded entry live in Compose; all validation/IO runs in the manager. */
 @Composable
 internal fun PluginDataPage(manager: PluginManager, page: ManagedPluginData, onBack: () -> Unit) {
     val strings = uiStrings()
+    val tokens = LocalThetaThemeTokens.current
+    val colors = MaterialTheme.colorScheme
     var path by remember(page) { mutableStateOf<String?>(null) }
     var content by remember(page) { mutableStateOf<PluginDataContent?>(null) }
     var error by remember(page) { mutableStateOf<UiText?>(null) }
     LaunchedEffect(page, path) {
         content = null
+        error = null
         try { content = manager.readDataPage(page, path) }
         catch (e: CancellationException) { throw e }
         catch (e: Exception) { error = uiFailure(e) }
     }
     // Revocation hides retained text in the same composition; an old page never switches version.
     if (!manager.isDataPageActive(page)) return
-    Column(Modifier.fillMaxWidth().padding(16.dp)) {
-        ThetaTextButton(onClick = onBack) { Text(strings.get(R.string.back)) }
-        PluginPackageHeading(
-            strings.get(R.string.package_name_version, page.selection.manifest.name, page.selection.manifest.version),
-            page.selection.manifest.id, PluginIconSpec.data(page.selection.manifest.id, page.selection),
-        )
-        Text(strings.get(R.string.data_plain_text_notice))
-        error?.let { Text(strings.get(it)) }
-        if (path == null) {
-            LazyColumn {
-                items(content?.paths.orEmpty()) { name ->
-                    ThetaTextButton(onClick = { path = name }) { Text(name) }
+    val currentPath = path
+    SettingsPage(
+        title = page.selection.manifest.name,
+        onBack = { if (currentPath != null) path = null else onBack() },
+        headerAction = {
+            if (currentPath != null) {
+                SettingsHeaderTextAction(strings.get(R.string.files)) { path = null }
+            }
+        },
+    ) {
+        SettingsCard {
+            Column(Modifier.fillMaxWidth().padding(tokens.pageInset)) {
+                PluginPackageHeading(
+                    strings.get(R.string.package_name_version, page.selection.manifest.name, page.selection.manifest.version),
+                    page.selection.manifest.id,
+                    PluginIconSpec.data(page.selection.manifest.id, page.selection),
+                )
+            }
+        }
+        SettingsHintText(strings.get(R.string.data_plain_text_notice))
+        error?.let {
+            Text(
+                strings.get(it),
+                Modifier.padding(horizontal = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.error,
+            )
+        }
+        if (content == null && error == null) ThetaLinearProgress(Modifier.fillMaxWidth())
+        if (currentPath == null) {
+            val paths = content?.paths.orEmpty()
+            if (paths.isNotEmpty()) {
+                SettingsSectionTitle(strings.get(R.string.files))
+                SettingsItemGroup(paths.size) { index ->
+                    val name = paths[index]
+                    SettingsLink(title = name, summary = null, icon = R.drawable.ic_chat_file) { path = name }
                 }
             }
         } else {
-            ThetaTextButton(onClick = { path = null }) { Text(strings.get(R.string.files)) }
-            Text(path.orEmpty())
+            SettingsSectionTitle(currentPath)
             // Chunk long lines too, so a 1 MiB entry is not a single text layout.
             val chunks = remember(content) { content?.text?.chunked(4096).orEmpty() }
-            LazyColumn { items(chunks) { Text(it) } }
+            if (chunks.isNotEmpty()) SettingsCard {
+                SelectionContainer {
+                    Column(
+                        Modifier.fillMaxWidth().padding(tokens.pageInset),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        chunks.forEach { chunk ->
+                            Text(
+                                text = chunk,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = ThetaMonospace,
+                                color = colors.onSurface,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

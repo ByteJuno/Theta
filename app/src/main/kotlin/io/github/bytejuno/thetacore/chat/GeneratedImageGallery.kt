@@ -28,6 +28,10 @@ import io.github.bytejuno.thetacore.UiStrings
 import io.github.bytejuno.thetacore.settings.*
 import io.github.bytejuno.thetacore.ui.theme.*
 import io.github.bytejuno.thetacore.uiStrings
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Settings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -71,20 +75,28 @@ internal fun GeneratedImageGalleryScreen(
         catch (_: Exception) { failed = true }
     }
     ToolsPage(strings.get(R.string.gallery_title), back, actions = {
-        ThetaIconButton(configure, enabled = !deleting) {
-            Icon(painterResource(R.drawable.ic_drawer_settings), strings.get(R.string.image_settings_title))
-        }
-        ThetaIconButton(refresh, enabled = (failed || images != null) && !deleting) {
-            Icon(painterResource(R.drawable.ic_chat_refresh), strings.get(R.string.gallery_refresh))
-        }
+        SettingsHeaderIconAction(
+            symbol = MiuixIcons.Symbol.Settings,
+            fallbackDrawable = R.drawable.ic_drawer_settings,
+            description = strings.get(R.string.image_settings_title),
+            enabled = !deleting,
+        ) { configure() }
+        SettingsHeaderIconAction(
+            symbol = MiuixIcons.Symbol.Refresh,
+            fallbackDrawable = R.drawable.ic_chat_refresh,
+            description = strings.get(R.string.gallery_refresh),
+            enabled = (failed || images != null) && !deleting,
+        ) { refresh() }
         if (matches.isNotEmpty()) {
             val filtered = query.isNotBlank()
-            ThetaIconButton(onClick = {
+            SettingsHeaderIconAction(
+                symbol = MiuixIcons.Symbol.Delete,
+                fallbackDrawable = R.drawable.ic_chat_delete,
+                description = strings.get(if (filtered) R.string.gallery_clear_results else R.string.gallery_clear),
+                enabled = !deleting,
+            ) {
                 focus.clearFocus()
                 deletion = GalleryDeletion(matches, if (filtered) R.string.gallery_results_title else R.string.gallery_clear_title)
-            }, enabled = !deleting) {
-                Icon(painterResource(R.drawable.ic_chat_delete),
-                    strings.get(if (filtered) R.string.gallery_clear_results else R.string.gallery_clear))
             }
         }
     }) {

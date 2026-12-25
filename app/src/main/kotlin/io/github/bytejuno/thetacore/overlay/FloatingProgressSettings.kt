@@ -177,7 +177,7 @@ internal fun FloatingProgressSettingsContent(enabled: Boolean, permission: Boole
             R.string.system_settings_overlay_stop to R.string.system_settings_overlay_stop_detail,
         )) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(strings.get(heading), Modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.titleSmall)
+                Text(strings.get(heading), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleSmall)
                 SettingsHintText(strings.get(detail))
             }
         }

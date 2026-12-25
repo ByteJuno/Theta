@@ -13,6 +13,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.CharacterChat
+import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SettingsSwitchRow
 import io.github.bytejuno.thetacore.ui.theme.*
 import io.github.bytejuno.thetacore.uiStrings
@@ -36,8 +37,7 @@ internal fun WorldOptions(draft: CharacterEdit, busy: Boolean) {
 @Composable
 internal fun WorldEditorItem(index: Int, entry: EditableLore, busy: Boolean, remove: () -> Unit) {
     val strings = uiStrings()
-    val colors = MaterialTheme.colorScheme
-    Surface(color = colors.surfaceContainerLow, shape = LocalThetaThemeTokens.current.cardShape) {
+    SettingsCard {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.get(R.string.character_world_entry, index + 1), Modifier.weight(1f),

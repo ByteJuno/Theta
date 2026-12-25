@@ -47,6 +47,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaSelectionFade
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
+import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import io.github.bytejuno.thetacore.ui.theme.thetaPopupSurfaceColors
 import io.github.bytejuno.thetacore.ui.theme.thetaShape
@@ -309,7 +310,8 @@ internal fun PluginsScreen(
                                 val hookSource = remember { MutableInteractionSource() }
                                 Row(
                                     Modifier.fillMaxWidth()
-                                        .clickable(interactionSource = hookSource, indication = LocalIndication.current) { hookExpanded = !hookExpanded }
+                                        .hyperPressScale(true, hookSource)
+                                        .clickable(interactionSource = hookSource, indication = if (tokens.hyper) null else LocalIndication.current) { hookExpanded = !hookExpanded }
                                         .heightIn(min = 48.dp)
                                         .semantics { stateDescription = state },
                                     verticalAlignment = Alignment.CenterVertically,
@@ -500,7 +502,8 @@ private fun EnvironmentCard(environment: HostEnvironmentStatus, expanded: Boolea
         val state = strings.get(if (expanded) R.string.plugins_expanded else R.string.plugins_collapsed)
         Row(
             Modifier.fillMaxWidth()
-                .clickable(interactionSource = source, indication = LocalIndication.current, onClick = onToggle)
+                .hyperPressScale(true, source)
+                .clickable(interactionSource = source, indication = if (tokens.hyper) null else LocalIndication.current, onClick = onToggle)
                 .heightIn(min = 48.dp)
                 .semantics { stateDescription = state },
             verticalAlignment = Alignment.CenterVertically,

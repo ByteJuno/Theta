@@ -37,6 +37,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
+import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.*
@@ -252,7 +253,8 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
                     val block = page?.blocks?.firstOrNull { it.key == key }
                     val blockSource = remember { MutableInteractionSource() }
                     Row(Modifier.fillMaxWidth()
-                        .clickable(interactionSource = blockSource, indication = LocalIndication.current, enabled = !busy && page != null) {
+                        .hyperPressScale(!busy && page != null, blockSource)
+                        .clickable(interactionSource = blockSource, indication = if (tokens.hyper) null else LocalIndication.current, enabled = !busy && page != null) {
                         original = block?.content; blockText = original.orEmpty(); error = null; blockKey = key
                     }.heightIn(min = 48.dp).padding(tokens.pageInset).testTag(MemoryUiKeys.BLOCK_PREFIX + key),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -348,7 +350,8 @@ internal fun MemoryContent(store: MemoryStore, back: () -> Unit,
                             ) {
                                 val entrySource = remember { MutableInteractionSource() }
                                 Column(Modifier.weight(1f).testTag(MemoryUiKeys.ENTRY)
-                                    .clickable(interactionSource = entrySource, indication = LocalIndication.current, enabled = !busy, onClickLabel = strings.get(R.string.memory_edit)) {
+                                    .hyperPressScale(!busy, entrySource)
+                                    .clickable(interactionSource = entrySource, indication = if (tokens.hyper) null else LocalIndication.current, enabled = !busy, onClickLabel = strings.get(R.string.memory_edit)) {
                                     editingId = item.id; content = item.content; editCategory = displayCategory(item.category)
                                     pinned = item.pinned; error = null; editing = true
                                 }.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

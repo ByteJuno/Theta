@@ -560,6 +560,7 @@ internal fun ThetaFilterChip(
         enabled -> colors.onSurface
         else -> colors.disabledContentColor
     }
+    val haptic = LocalHapticFeedback.current
     val source = remember { MutableInteractionSource() }
     WithSafeSquircle {
         Box(
@@ -571,7 +572,10 @@ internal fun ThetaFilterChip(
                     role = Role.Tab,
                     interactionSource = source,
                     indication = null,
-                    onClick = onClick,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onClick()
+                    },
                 )
                 .sizeIn(minWidth = 48.dp, minHeight = 44.dp),
             contentAlignment = Alignment.Center,
@@ -674,6 +678,7 @@ internal fun ThetaSegmentedTabs(
                         .squircleBorder(0.5.dp, activeRim, cornerRadius = indicatorCorner)
                         .squircleSurface(color = activeBg, cornerRadius = indicatorCorner),
                 )
+                val haptic = LocalHapticFeedback.current
                 Row(
                     modifier = Modifier.fillMaxWidth().selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(gap),
@@ -692,7 +697,10 @@ internal fun ThetaSegmentedTabs(
                                     role = Role.Tab,
                                     interactionSource = source,
                                     indication = null,
-                                    onClick = { onSelect(index) },
+                                    onClick = {
+                                        if (!selected) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSelect(index)
+                                    },
                                 )
                                 .padding(horizontal = 10.dp, vertical = 7.dp),
                             contentAlignment = Alignment.Center,
@@ -751,7 +759,7 @@ internal fun ThetaTextField(
             modifier = modifier,
             enabled = enabled,
             readOnly = readOnly,
-            textStyle = if (monospace) LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace) else LocalTextStyle.current,
+            textStyle = if (monospace) LocalTextStyle.current.copy(fontFamily = ThetaMonospace) else LocalTextStyle.current,
             label = label,
             placeholder = placeholder,
             leadingIcon = leadingIcon,
@@ -841,7 +849,7 @@ internal fun ThetaTextField(
                     readOnly = readOnly,
                     textStyle = MaterialTheme.typography.bodyMedium.copy(
                         color = if (enabled) colors.onSurface else colors.disabledContentColor,
-                        fontFamily = if (monospace) FontFamily.Monospace else MaterialTheme.typography.bodyMedium.fontFamily,
+                        fontFamily = if (monospace) ThetaMonospace else MaterialTheme.typography.bodyMedium.fontFamily,
                         lineHeightStyle = EditorialLineHeightStyle,
                     ),
                     cursorBrush = SolidColor(if (isError) colors.error else colors.primary),

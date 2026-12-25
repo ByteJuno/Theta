@@ -95,7 +95,13 @@ internal fun BackgroundDiagnosticsContent(exempt: Boolean?, settingsUnavailable:
                     Spacer(Modifier.width(8.dp))
                     ThetaExpandChevron(expanded, Modifier.size(18.dp))
                 }
-                ThetaExpandable(expanded) { SettingsHintText(strings.get(R.string.background_vendor_hint)) }
+                ThetaExpandable(expanded) {
+                    Text(
+                        strings.get(R.string.background_vendor_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
             }
         }
         if (!notificationsGranted) {

@@ -113,7 +113,7 @@ internal fun BallOptionsSheet(initial: BallOptions, items: List<QuickWorkflowPre
                             draft = draft.copy(tap = BallOptions.action(item)); missing = false
                         }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            ThetaCheckbox(selected, null)
+                            ThetaChoiceIndicator(selected, enabled = true)
                             Text(item.title, Modifier.weight(1f))
                             if (item.attachScreenshot) Icon(painterResource(R.drawable.ic_chat_camera),
                                 strings.get(R.string.quick_workflow_screenshot), tint = colors.onSurfaceVariant)

@@ -44,6 +44,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
+import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import kotlinx.coroutines.*
 import java.util.UUID
@@ -173,7 +174,7 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
             finally { testingConnection = false }
         }
     }
-    key(page, tab) { SettingsPage(
+    key(page) { SettingsPage(
         onBack = { if (page == ProviderPage.DIRECTORY) onClose() else home() }, canGoBack = !busy && !testingConnection,
         title = when (page) {
             ProviderPage.DIRECTORY -> strings.get(R.string.providers_title)
@@ -259,7 +260,6 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                     }
                     ProviderPage.ADD -> {
                         ThetaSecondaryButton(enabled = editable, onClick = { edit(null) }) { Text(strings.get(R.string.providers_custom)) }
-                        SettingsSectionTitle(strings.get(R.string.provider_presets_title))
                         BuiltinProviderCategory.entries.forEach { category ->
                             val presets = BuiltinProviderPresets.all.filter { it.category == category }
                             SettingsSectionTitle(strings.get(category.label))
@@ -560,9 +560,10 @@ internal fun ProviderExpandRow(label: String, expanded: Boolean, enabled: Boolea
     val description = strings.get(if (expanded) R.string.system_settings_expanded else R.string.system_settings_collapsed)
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .hyperPressScale(enabled, source)
             .semantics { stateDescription = description }
             .clickable(enabled = enabled, role = Role.Button, interactionSource = source,
-                indication = LocalIndication.current, onClick = onClick)
+                indication = if (hyper) null else LocalIndication.current, onClick = onClick)
             .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
     ) {

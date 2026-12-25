@@ -57,6 +57,9 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 /** Top-bar inset provided when a scrollable container renders underneath the progressive-blur header. */
 internal val LocalSettingsTopBarPadding = compositionLocalOf { PaddingValues(0.dp) }
 
+/** Syncs vertical overscroll displacement back into the owning [MiuixScrollBehavior] header state. */
+internal val LocalSettingsOverscrollCallback = compositionLocalOf<((Float) -> Unit)?> { null }
+
 @Stable
 private class UnclippedScrollState(initial: Int = 0) : ScrollableState {
     var value: Int by mutableIntStateOf(initial)
@@ -167,7 +170,8 @@ internal fun MiuixSettingsPage(
 ) {
     MiuixSettingsShell(title, onBack, canGoBack, headerAction = headerAction, contentUnderTopBar = true) {
         val topPadding = LocalSettingsTopBarPadding.current.calculateTopPadding()
-        Box(Modifier.fillMaxSize().scrollEndHaptic().overScrollVertical()) {
+        val onOverscroll = LocalSettingsOverscrollCallback.current
+        Box(Modifier.fillMaxSize().scrollEndHaptic().overScrollVertical(onOffsetChanged = { onOverscroll?.invoke(it) })) {
             UnclippedVerticalScroll(Modifier.fillMaxSize().padding(top = topPadding)) {
                 Column(
                     Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = SettingsReadingWidth).fillMaxWidth()
@@ -263,6 +267,7 @@ internal fun MiuixSettingsShell(
             CompositionLocalProvider(
                 LocalGlassPageBackdrop provides pageBackdrop,
                 LocalSettingsTopBarPadding provides topInset,
+                LocalSettingsOverscrollCallback provides { scrollBehavior.state.overscrollOffset = it },
             ) {
                 Column(modifier = bodyModifier, content = content)
             }

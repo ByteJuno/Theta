@@ -2,6 +2,7 @@ package io.github.bytejuno.thetacore.settings
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -10,7 +11,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -40,6 +43,7 @@ internal fun thetaBuildSummary(strings: UiStrings) = strings.get(
 internal fun AboutThetaScreen(back: () -> Unit) {
     val strings = uiStrings()
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
@@ -114,6 +118,8 @@ internal fun AboutThetaScreen(back: () -> Unit) {
                     rows.forEach { (label, value, _) -> appendLine(strings.get(R.string.theta_build_pair, strings.get(label), value)) }
                 }
                 context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(title, info))
+                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                Toast.makeText(context, strings.get(R.string.chat_controls_copied), Toast.LENGTH_SHORT).show()
             }
         }
     }

@@ -19,6 +19,9 @@ import io.github.bytejuno.thetacore.ui.theme.*
 import io.github.bytejuno.thetacore.uiStrings
 import java.io.File
 import kotlinx.coroutines.*
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Folder
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 internal val FolderIssue.messageId: Int get() = when (this) {
     FolderIssue.NAME -> R.string.shared_input
@@ -180,8 +183,13 @@ private fun FolderChoice(title: String, path: String?, chosen: Boolean, enabled:
         Row(Modifier.weight(1f).semantics { selected = chosen }.clickable(enabled = enabled, role = Role.RadioButton,
             onClick = choose).heightIn(min = 54.dp).padding(end = 8.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Icon(painterResource(if (chosen) R.drawable.ic_chat_check else R.drawable.ic_session_groups), null,
-                Modifier.size(21.dp), tint = if (chosen) colors.primary else colors.onSurfaceVariant)
+            if (chosen || !LocalThetaThemeTokens.current.hyper) {
+                Icon(painterResource(if (chosen) R.drawable.ic_chat_check else R.drawable.ic_session_groups), null,
+                    Modifier.size(21.dp), tint = if (chosen) colors.primary else colors.onSurfaceVariant)
+            } else {
+                Icon(rememberSymbolPainter(MiuixIcons.Symbol.Folder), null,
+                    Modifier.size(21.dp), tint = colors.onSurfaceVariant)
+            }
             Column {
                 Text(title, color = if (chosen) colors.primary else colors.onSurface, style = MaterialTheme.typography.titleMedium)
                 if (path != null) Text(path, style = MaterialTheme.typography.bodySmall, maxLines = 1,
