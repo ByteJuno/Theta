@@ -39,7 +39,7 @@ by plugin ID plus theme ID, so separate plugins can reuse the same theme ID.
 
 All other fields are optional. Defaults are `useDynamicColor: false`, empty color
 overrides, `cornerScale: 1`, and `messageStyle: "editorial"`. Corner scale is a
-finite number in `0.5..1.5`, affecting Material shapes and message/chip corners.
+finite number in `0.5..1.5`, affecting Miuix and Material shapes and message/chip corners.
 `editorial` keeps the open assistant reading flow, `bubble` adds an assistant
 container, and `compact` reduces message spacing without shrinking touch targets.
 Saved messages, streaming text, and retained replies use the same presentation.
@@ -67,4 +67,4 @@ pass against the brand fallback. Dynamic themes are additionally checked against
 both actual wallpaper palettes at composition time; an incompatible theme is not
 selectable and an active incompatible theme falls back to the brand palette.
 The host retains all `error`, `onError`, `errorContainer`, and `onErrorContainer`
-roles used by full-auto warnings and expanded tool approval/recovery cards.
+roles used by expanded tool approval, error, and recovery cards.

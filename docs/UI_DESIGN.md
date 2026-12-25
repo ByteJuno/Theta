@@ -1,24 +1,22 @@
 # Theta UI 设计规范与插件 UI 扩展架构
 
-> 默认界面基线 v0.4（2026-12-16）。
-> 关联文档：[DESIGN.md](DESIGN.md)、[PROTOCOL.md](PROTOCOL.md)、[PLUGIN_API.md](PLUGIN_API.md)、[theta-icon.svg](theta-icon.svg)。
+> 默认界面基线 v0.5（2026-12-25）。
+> 关联文档：[DESIGN.md](DESIGN.md)、[PROTOCOL.md](PROTOCOL.md)、[PLUGIN_API.md](PLUGIN_API.md)、[PLUGIN_THEMES.md](PLUGIN_THEMES.md)、[theta-icon.svg](theta-icon.svg)。
 
 ## 1. 设计目标与视觉方向
 
-Theta 默认采用 **Miuix（HyperOS）** 界面，保留用户已选的 Material 3 外观。两种界面共享聊天、分组、模型选择与草稿逻辑。
+Theta 默认采用 **Miuix 0.9.5 液态玻璃（HyperOS 风格）** 界面，完整保留用户可选的 **Material 3** 外观。两种界面共享聊天、分组、模型选择、草稿与插件扩展逻辑。
 
-1. **原生现代质感（零重依赖）**
-   - 直接基于仓库已锁定的 `compose-bom = 2026.09.00`（Material 3 + `surfaceContainer*` 分层容器 + `ModalNavigationDrawer` + `ModalBottomSheet` + `MotionScheme.expressive()` 弹簧物理动效），遵循系统「减弱动画」无障碍设置。
-   - 图标优先采用轻量 Android Vector Drawable（`res/drawable/ic_*.xml`）或 `material-icons-core`，**禁止引入体积庞大的 `material-icons-extended`**；常规宿主界面与聊天消息渲染不引入 WebView（WebView 仅限 [DESIGN.md](DESIGN.md) 第 2 节定义的宿主内置浏览器基础能力层受控使用）。
-2. **品牌识别（取自 [theta-icon.svg](theta-icon.svg)）**
-   - 吉祥物「探头团子」：钴蓝 `#315DCE` 底色、白色圆润剪影与双竖椭圆眼、顶部暖金 `#FFC94D` 天线光点。
-   - **默认品牌色板 + 可选动态取色**。新安装默认使用 `hyperBrandScheme`，浅色主色为 `#0B57D0`，深色为 `#87BAFF`，明暗跟随系统。已有明确保存的外观、动态取色、明暗模式和插件主题选择不被升级覆盖。可选的 Material 3 品牌色板如下。
-     - 主色 `primary`：`#2554C7`（浅色，与现有品牌图标一致）/ `#9BB9FF`（深色）；
-     - 品牌点缀 `brandAccent`：`#FFC94D`（仅用于空态插画与极细微状态点缀，绝不作为正文文字色）；
-     - 浅色画布：灰白 `#F7F8FA`（底面）、白色输入栏、`#E4ECFF`（用户消息胶囊）；
-     - 深色画布：炭灰 `#0E1015`（底面）、`#1E222D`（分层容器与输入栏），避免刺眼纯黑与生硬高对比边框。
-   - 内置配色提供八种强调色，夜间底色可选默认、深灰或纯黑。动态配色保留已选的内置强调色，回到内置配色后恢复。保存前可以独立切换深浅预览，取消预览不会改动当前主题。
-   - 界面大小为 90% 到 120%，消息字号为 85% 到 150%，两项默认为 100%。消息字号只调节内置提问和回复正文。编辑框、按钮继续使用界面大小与系统字号。
+1. **原生现代质感（Miuix 0.9.5 液态玻璃 + Material 3 双引擎）**
+   - Miuix 侧基于仓库锁定的 `miuix = 0.9.5-rc06`（`miuix-ui` / `miuix-blur` / `miuix-glass` / `miuix-material` / `miuix-icons-symbol` / `miuix-preference`），提供液态玻璃面板与渐进毛玻璃顶/底栏（`progressiveTextureBlur`、`glassPanel`、`ThetaDemandSceneBackdrop` 按需采帧、`LocalEnableBlur` 实时毛玻璃开关），并在 Android 14+ 安全启用 AGSL 连续曲率（squircle）。
+   - Material 3 侧基于 `compose-bom = 2026.09.00`（`surfaceContainer*` 分层容器、`MotionScheme.expressive()` 弹簧动效；Hyper 模式使用临界阻尼 `HyperMotion`），共同遵循系统「减弱动画」无障碍设置。
+   - 图标优先采用轻量 Android Vector Drawable（`res/drawable/ic_*.xml`）、Miuix VariableSymbol 与 `material-icons-core`，**禁止引入体积庞大的 `material-icons-extended`**；常规宿主界面与聊天消息渲染不引入 WebView（WebView 仅限 [DESIGN.md](DESIGN.md) 第 2 节定义的宿主内置浏览器基础能力层受控使用）。
+2. **品牌识别、统一经典色板与排版**
+   - 吉祥物「探头团子」（[theta-icon.svg](theta-icon.svg)）通过 `ThetaBrandMark` 保持 25% 圆角裁剪，用于欢迎页、品牌标识与设置关于页。
+   - **统一经典中性高对比色板（已移除早期蓝金 `#FFC94D` 界面点缀）**：Miuix 与 Material 3 默认共享 `classicScheme`，浅色底面 `#F7F7F7` / 主文字 `#111111`，深色默认炭灰 `#141414` / 主文字 `#F2F2F2`；Miuix 下用户消息气泡默认使用温和的中性容器（`surfaceContainerHigh` + `onSurface` 全墨色）保持长文本阅读舒适度。已有明确保存的外观、动态取色、明暗模式和插件主题选择不被升级覆盖。
+   - **色彩与材质自定义**：内置 8 种强调色（Cobalt / Violet / Rose / Red / Orange / Amber / Green / Teal）、11 种基于 HCT 的色板风格（`ORIGINAL`、`TONAL`、`NEUTRAL`、`VIBRANT`、`EXPRESSIVE`、`RAINBOW`、`FRUIT`、`MONO`、`FIDELITY`、`CONTENT`、`CMF`），支持壁纸动态取色、数据插件主题包、全局毛玻璃开关（`LocalEnableBlur`），以及深色模式下可选「默认 / 深灰（`#141414`）/ 纯黑 AMOLED（`#000000` + 阶梯式深灰容器）」底色。保存前可独立切换深浅预览，取消不改动当前主题。
+   - **字体与数学公式排版**：内置无连字 **JetBrains Mono**（`ThetaMonospace`，OFL-1.1）用于代码块、表格与终端对齐；阅读正文采用 5 级墨色层级与 `EditorialLineHeightStyle`，支持纯 Compose **Markdown + 原生 LaTeX 数学公式**（行内与块级）流畅混排。
+   - 界面大小为 90% 到 120%，消息字号为 85% 到 150%，两项默认为 100%。消息字号只调节内置提问和回复正文；编辑框、按钮继续使用界面大小与系统字号。
 3. **双语与工程红线**
    - 所有宿主可见文案（含按钮标签、图标 `contentDescription`、错误与占位提示）必须成对落入 `app/src/main/res/values/` 与 `values-zh/` 的资源文件；新增文案按功能拆分，并通过 `:app:verifyUiResources`。
    - 业务 Composable **禁止硬编码 `Color(0xFF...)`**，全部颜色、圆角与间距通过 `ThetaThemeTokens` 统一读取。
@@ -54,7 +52,7 @@ flowchart TD
     Snapshot --> HostShell["宿主安全外壳 HostShell (安全模式回退 + 安装/审批护栏)"]
     Tokens --> HostShell
     HostShell -->|"默认或安全模式回退"| DefaultUI["内置聊天界面 (Miuix / Material 3)"]
-    HostShell -->|"未来启用整页界面插件时"| PluginSurface["第三方整页插件 ChatSurface (dex)"]
+    HostShell -->|"启用整页界面插件时"| PluginSurface["第三方整页插件 ChatSurface (dex)"]
     DefaultUI --> Renderers["可插拔渲染分发链 MessagePartRenderer / ComposerAction"]
     PluginSurface -.->|"可选复用"| Renderers
     HostShell --> SafetyOverlay["宿主安全确认层 (安装签名 / 数据ZIP / 卸载 / 回滚 / 审批护栏)"]
@@ -62,90 +60,114 @@ flowchart TD
 
 ### 2.1 三条不可让渡的宿主安全底线
 
-即使未来允许第三方插件深度定制甚至整页替换聊天界面，以下 **3 类宿主安全壳** 始终由宿主固定渲染与兜底，绝不由外部主题包或界面插件接管或隐藏：
+即使第三方插件深度定制甚至整页替换聊天界面，以下 **3 类宿主安全壳** 始终由宿主固定渲染与兜底，绝不由外部主题包或界面插件接管或隐藏：
 
 1. **冷启动安全模式与崩溃救援回退**：按 [DESIGN.md](DESIGN.md) §7，Compose 组合期异常不可 `try/catch`。一旦第三方 `ChatSurface` 崩溃触发连续崩溃保护，冷启动必须自动回退到宿主内置 `DefaultChatSurface` 并隔离嫌疑插件，保证 App 永不变砖。
 2. **插件安装签名确认 / 数据 ZIP 确认 / 卸载 / 回滚弹窗**：固定由宿主 `MainActivity` 顶层安全壳渲染，防止异常 UI 隐藏证书指纹、目标域名或不可逆风险说明。
-3. **工具审批与未知副作用核对护栏**：待审批调用（`showApproval(record)`）与未知副作用/恢复卡片（`effect == UNKNOWN` / `recoveryPending` / `ChatRecoveryCard`）必须自动展开且保持高对比度可见；未来数据主题包加载时强制校验最小对比度且**禁止覆写错误/危险警示色**。
+3. **工具审批与未知副作用核对护栏**：待审批调用（`showApproval(record)`）与未知副作用/恢复卡片（`effect == UNKNOWN` / `recoveryPending` / `ChatRecoveryCard`）必须自动展开且保持高对比度可见；数据主题包加载时强制校验最小对比度（WCAG 4.5:1）且**禁止覆写错误/危险警示色**。
 
-### 2.2 内部抽象先行、SDK 延后冻结
+### 2.2 内部抽象与 SDK API Level 2 契约
 
-- 在 **UI-1** 阶段先在 `app/` 内部建立 `ThetaTheme`、`ThetaThemeTokens`（经 `CompositionLocalProvider` 下发，同时包装标准 `MaterialTheme` 使现有第三方 `SettingsPage` 自动继承）以及只读 `ChatUiSnapshot` + `ChatUiActions`。
-- 待基础 UI 经真机日常使用打磨稳定后，再在后续阶段按 [DESIGN.md](DESIGN.md) §8 规则（**公开 API 不用 `data class`、接口方法带默认实现、纯增量向后兼容**）提炼发布为 SDK API Level 2 扩展点。
+- 宿主内部通过 `ThetaTheme`、`ThetaThemeTokens`、`LocalThetaUiTokens`、`LocalThetaUiKit`（同步包装 `MaterialTheme` 与 `MiuixTheme`）向下透传主题与共享组件。
+- SDK API Level 2 已遵循 [DESIGN.md](DESIGN.md) §8 规则（公开 API 不用 `data class`、接口方法带默认实现、纯增量向后兼容）正式开放 `io.github.bytejuno.thetacore.sdk.ui` 统一组件契约以及 `SlashCommand`、`MessagePartRenderer`、`ComposerAction`、`ChatSurface` 扩展点（详见 [PLUGIN_API.md](PLUGIN_API.md)）。
 
 ---
 
 ## 3. 核心界面规范
 
-### 3.1 聊天主页（`ChatScreen` — UI-1）
+### 3.1 聊天主页（`ChatScreen`）
 
-彻底移除当前堆叠在顶部的 6–7 个 `TextButton` 行，转为极简现代 AI 阅读流：
+极简现代 AI 阅读流，兼顾多会话并行、实时可视化工具舞台与清晰错误诊断：
 
-1. **单行极简 `TopAppBar`**
-   - **左侧**：汉堡菜单图标按钮（打开左侧会话抽屉；必须提供双语 `contentDescription`，如 `Open navigation menu` / `打开导航菜单`）；
-   - **中间**：无描边的模型选择入口，上行显示模型，下行显示当前人设或「默认助手」。保留至少 48dp 点击区域，点击同一底部面板切换模型与人设；未配置时仍可通过面板底部的管理入口连接服务商；
-   - **右侧**为新建会话图标按钮。其他会话运行时仍可新建会话，加载期间禁用。
-2. **工具执行**
-   - 宿主统一使用 `FULL_AUTO`。升级时保留已设置的单工具规则和授权，忽略旧全局模式。聊天、模型选择、设置和定时任务均不显示模式切换或全自动警示条。
-3. **现代 AI 阅读流（`LazyColumn`）**
-   - **用户消息**：右对齐紧凑圆角胶囊（`userBubbleContainer`），内嵌已发送图片缩略图（支持点击预览与长按复制文本）；
-   - **助手回复**：**左对齐无边框全宽排版**，直接复用 `#156` 纯 Compose Markdown 渲染（流式输出按帧合批，无闪烁、可选中复制、围栏代码块横向滚动 + 一键复制）；
-     - 同一连续助手回复仅在起始处显示紧凑 Theta 品牌标识，不在工具往返和正文之间重复堆标题。
-   - **思考过程（`ContentPart.Reasoning`）**：默认折叠为单行可点击微胶囊（展示思考状态/摘要入口），点击展开弱化字色正文；
-   - **工具调用（`ContentPart.ToolCall`）**：
-     - 常规态（等待/运行中/已完成/已拒绝/已取消/失败）收敛为无描边轻量状态行（显示工具名称与本地化状态，点击展开参数、进度与结果摘要）；状态含义不依赖彩色圆点，主题的状态容器与前景色统一继承语义 Token；
+1. **单行极简液态玻璃 `TopAppBar`**
+   - **左侧**：汉堡菜单图标按钮（联动左侧会话抽屉平滑滑动；提供双语 `contentDescription`，如 `Open navigation menu` / `打开导航菜单`）；
+   - **中间**：无描边的模型与身份选择入口，上行显示模型、下行显示当前角色/人设或「默认助手」（支持单会话独立绑定模型与人设）；保留至少 48dp 点击区域，同一底部面板可切换模型/身份并快速跳转服务商配置；
+   - **右侧**：新建会话图标按钮。支持**多会话并行执行**，其他会话运行时仍可自由新建或切换会话，仅加载期间禁用。
+2. **工具执行与按需加载**
+   - 宿主统一使用 `FULL_AUTO`。升级时保留已设置的单工具规则和授权，忽略旧全局模式；聊天、模型选择、设置和定时任务均不显示模式切换或全自动警示条。
+   - 一方 `host/` 工具保持直出；当外部工具（MCP / dex 插件 / 脚本）超过 64 个时，宿主自动通过 `host/tool_search` 与 `host/tool_call` 按需检索调用，避免工具列表撑爆上下文。
+3. **现代 AI 阅读流与实时交互舞台（`LazyColumn`）**
+   - **用户消息**：右对齐紧凑圆角胶囊（`userBubbleContainer`），内嵌已发送图片/文档缩略图（支持点击预览与长按复制文本）；
+   - **助手回复**：**左对齐无边框全宽排版**，纯 Compose Markdown + **原生 LaTeX 数学公式**（行内与块级）渲染（流式输出按帧合批，无闪烁、可选中复制、JetBrains Mono 围栏代码块横向滚动 + 一键复制）；同一连续助手回复仅在起始处显示紧凑 Theta 品牌标识。
+   - **思考过程与工具时间线（Eta 风格重构）**：
+     - 思考过程（`ContentPart.Reasoning`）默认折叠为单行可点击微胶囊，点击展开弱化字色正文；
+     - 连续中间工具调用按执行轨迹紧凑分组展示（显示工具名、状态与耗时，点击展开参数、进度与结果摘要）；状态不依赖单一彩色圆点；
      - **待审批（`showApproval(record)`）与未知副作用待核对（`effect == UNKNOWN` / `recoveryPending`）自动展开为高对比度 `OutlinedCard`**，清晰展示风险徽标、摘要与全部操作按钮，绝不折叠隐藏。
-   - **空会话欢迎页**。未配置时提供连接服务商或选择可用模型的入口。常规高度且模型可用时显示双列快捷提问，开始编辑或添加附件后收起。
-   - **完整保留既有状态与恢复能力**：加载进度条、`state.error`、`personaUnavailable` / `personaRecovered`、历史分页（`older` / `latest`）、保留回复日志（`journal` / `olderJournal`）、`ChatRecoveryCard`、`ChatDiagnostics`、`continueSavedStep`（完成已保存步骤）与 `#157` 断链保活提示均完整保留且不丢失功能。
-4. **悬浮整合输入栏（兼顾竖屏、横屏与分屏 `#158`）**
-   - 已选待发送图片缩略图条紧贴输入框内顶部展示（可单张移除）；
-   - 输入框位于上行，下行包含附件、可用的推理强度、语音和发送或停止操作。附件与发送按钮至少 48dp，紧凑窗口优先保留发送和停止操作。
+   - **聊天内实时可视化舞台**：
+     - 后台虚拟屏运行时，在聊天中提供可折叠的**交互式实时预览卡片**（支持直接点按/滑动与一键无损迁回主屏）；
+     - 共享浏览器自动化运行时，提供**实时视觉舞台**（页面实时预览、操作反馈提示、三态停靠与前台手动接管浮层）。
+   - **统一等待与诊断恢复体验**：
+     - 后台进程/定时器唤醒与零 Token 条件轮询统一汇聚到简洁的等待横幅（`ChatWaitingBanner`）；
+     - 运行报错、网络中断与上下文/内存超限（含 3 层上下文窗口自动识别与覆盖、`MEMORY_BUDGET` 精确诊断、非破坏性手动压缩与断点续跑）收敛为统一的可折叠诊断与恢复卡片，支持一键复制报错并继续对话。
+   - **全会话目录大纲**：右下角悬浮目录按钮支持按轮次快速浏览整段会话，点击即可跨分页直达对应消息并短暂高亮定位。
+   - **空会话欢迎页**：未配置时提供连接服务商或选择可用模型的入口；常规高度且模型可用时显示双列快捷提问，开始编辑或添加附件后收起。
+4. **悬浮整合输入栏与语音听写（兼顾竖屏、横屏与分屏）**
+   - 已选待发送图片/文档缩略图条紧贴输入框内顶部展示（可单张移除）；
+   - 输入框位于上行（输入 `/` 触发 `SlashCommand` 自动补全），下行包含 `+` 附件菜单（展开/收起变形动效，挂载相册、文档、生图、上下文用量与插件 `ComposerAction`）、可用的推理强度、语音与发送或停止操作。附件与发送按钮至少 48dp，紧凑窗口优先保留发送和停止操作。
+   - **长按听写面板**：长按麦克风进入独立听写面板，展示录音时长、实时转写预览与上滑取消手势；支持系统及多服务商语音识别。
    - 从历史图片预览中点「加入草稿」可继续提问，保留已输入的文字和其他附件。快捷入口自动发送只提交本次文字，普通唤起追加文字。跨会话回调不得修改新会话的输入内容。
-   - 输入或附件变更停顿 500 毫秒后，只保存当前会话有变化的草稿。切换会话或离开聊天页时立即补存。主窗口和快捷提问共享草稿，发送回执只清除已提交的内容。系统在写入完成前强制结束进程时，最后一次编辑仍可能丢失。
+   - 输入或附件变更停顿 500 毫秒后，只保存当前会话有变化的草稿；切换会话或离开聊天页时立即补存。主窗口和快捷提问共享草稿，发送回执只清除已提交的内容。
    - 旋转、横屏与分屏时优先保留消息列表和输入操作，按会话恢复文字、图片和文档。
 
-### 3.2 左侧导航抽屉与半屏快捷切换（UI-1）
+### 3.2 左侧导航抽屉与半屏快捷切换
 
-1. **左侧 `ModalNavigationDrawer`**
+1. **左侧联动侧滑抽屉**
    - **顶部**：Theta 品牌标识与名称 + 会话搜索框（按标题/预览本地过滤） + `+ 新建对话` 强调按钮；
-   - **会话列表**优先显示运行中的会话，其他会话按自定义分组、置顶和时间排列。运行中和待处理会话不可删除。
-   - **分组**在搜索框下显示当前范围。点击打开纵向分组目录，顶部提供全部与未分组。超过五组可按名称搜索，移动和管理复用同一目录。分组内搜索时可保留关键词一键返回全部。点分组标题可折叠或展开，搜索时临时显示匹配项。
-   - **批量整理**可长按会话或从会话菜单进入多选，支持移动到已有分组、新建分组并移入、移回未分组。整批修改在一个数据库事务中完成，不改变消息历史或置顶状态。
-   - **快捷入口**。在全部会话且未搜索时显示模型、定时、工作区与记忆。底部固定设置、插件和分组管理入口。
-2. **底部 `ModalBottomSheet`（模型与人设切换）**
-   - **顶部**显示当前会话模型标题和人设管理入口。少量人设自动换行，超过五个可打开纵向搜索列表。选定人设后仍可继续选择模型。
-   - **中部**：按 `#159` v3 服务商分组的已启用对话模型列表，严格保持 `#159` 串行持久化落盘锁与失败可重试双语提示；
-   - **底部**保留服务商管理入口。已选模型不可用时保留草稿，让用户重新选择后再发送。
+   - **会话列表**：运行中的多个并行会话优先置顶展示，其他会话按自定义分组、置顶和时间排列。运行中和待处理会话不可删除。
+   - **分组与批量整理**：搜索框下显示当前分组范围，点击打开纵向分组目录（支持超五组搜索与折叠/展开）；长按或通过菜单进入多选批量移动，整批修改在单个数据库事务中完成，不改变消息历史或置顶状态。
+   - **快捷入口**：全部会话且未搜索时显示模型、定时、工作区与记忆；底部固定设置、插件和分组管理入口。
+2. **底部 `ModalBottomSheet`（模型、身份与上下文切换）**
+   - **顶部**显示当前会话模型标题、身份（角色/人设）管理入口及本会话上下文/Token 概览；少量身份自动换行，超过五个可打开纵向搜索列表，选定后仍可继续切换模型；
+   - **中部**按服务商分组的已启用对话模型列表（含插件注册的第三方 `ModelProvider`），串行持久化落盘并带失败可重试双语提示；
+   - **底部**保留服务商管理入口。已选模型不可用时保留草稿并明确提示，不静默回退到旧模型。
 
-### 3.3 全屏设置中心（`SettingsScreen` — UI-2）
+### 3.3 全屏设置中心（`SettingsScreen`）
 
-设置中心采用分组圆角卡片和独立全屏二级页，跟随全局界面风格，支持系统返回键与大字、横屏下的纵向滚动。
+设置中心顶部提供**双语关键词实时搜索**（不索引密钥或聊天数据），正文采用分组圆角卡片和独立全屏二级页，跟随全局界面风格，支持系统返回键、横滑/预测性返回手势与大字/横屏纵向滚动。
 
-| 一级分组 | 设置项 | 对应二级全屏页 / 能力来源 |
+| 一级分组 | 设置项 | 核心能力与二级页 |
 | --- | --- | --- |
-| **模型与智能体** | 模型服务商与槽位绑定 | 迁入 `ProviderScreen` 全屏页（`#159` + `#154` + `#155`） |
-| | 人设与技能 | 迁入人设与技能配置全屏页（`#134`） |
-| | MCP 工具源 | 迁入 Streamable HTTP MCP 管理全屏页（`#136`） |
-| **安全与权限** | 工具权限 | 管理单工具询问与拒绝、风险调整、Root 长期授权及撤销 |
-| **界面与自定义** | 外观与主题 | 深浅色模式（跟随系统 / 浅色 / 深色）、动态取色开关（Material You / Theta 品牌默认色），并持久化偏好；预留「主题皮肤包」与「聊天界面插件」扩展位 |
-| **系统与诊断** | 界面语言 | 迁入应用语言切换（跟随系统 / English / 中文，复用既有语言切换逻辑） |
-| | 后台运行与保活诊断 | 迁入国产 ROM 后台保活检测与安全跳转页（`#157`） |
+| **模型与智能体** | 模型服务商 | 对话 / 生图服务商管理、原生协议配置、自定义请求体与输出策略 |
+| | 用量与费用 | 全局 Token 用量账本与 3 层价格体系（自定义单价 / `models.dev` 同步 / 内置参考价） |
+| | 身份（角色与人设） | 合并角色卡（SillyTavern PNG/JSON、世界书）与助手人设双页签管理 |
+| | 技能 | 独立 `SKILL.md` 技能列表与开关管理 |
+| | 长期记忆 | 记忆条目浏览、编辑与清理 |
+| | 子智能体 | 子任务并发策略、步数、模型与推理配置 |
+| | 自动标题 | 首轮提问自动生成会话标题开关与模型选择 |
+| **工具** | 图片画廊 | AI 生成与编辑图片作品浏览与管理 |
+| | 生图设置 | 宽高比、分辨率、参考图编辑及多服务商（Gemini / OpenAI / xAI / 硅基 / 火山 / 通义）配置 |
+| | 联网搜索 | 搜索引擎（DuckDuckGo / Brave / Tavily / SearXNG）与网页阅读配置 |
+| | 定时任务 | 定时自动化计划、独立频道归档、精确唤醒与条件就绪检查 |
+| | MCP | Streamable HTTP / OAuth MCP 服务器连接与工具调用记录 |
+| **安全与权限** | 工具权限 | 单工具询问与拒绝、风险调整、Root 长期授权及撤销 |
+| | 设备权限 | 统一管理可选权限、通知渠道、精确闹钟、控屏 Root、无障碍增强、虚拟屏 Shizuku 与通知使用权 |
+| **设备与运行** | 工作区 | 共享工作区文件浏览、搜索、导入与导出 |
+| | 终端与控制台 | 本地终端、后台常驻进程、起始目录与共享文件夹挂载 |
+| | 主机能力 | 按需 Linux 容器（`chroot` / `proot`）、目录与内置共享浏览器 |
+| | 远程控制 | 本地 / 局域网 HTTP + SSE API 与宿主内置 MCP Server 控制面 |
+| | 悬浮窗与快捷入口 | 悬浮球（透明度/单击动作/小窗模型）、悬浮进度、实时通知、桌面小组件、快捷磁贴与划词提问 |
+| | 后台运行与保活 | 国产 ROM 后台保活检测、电池优化与安全跳转诊断 |
+| **偏好设置** | 外观与主题 | Miuix / Material 3 切换、毛玻璃开关、强调色与 11 种色板、壁纸动态取色、插件主题包、夜间深灰/纯黑底色、界面/消息缩放、返回手势 |
+| | 界面语言 | 跟随系统 / English / 简体中文 |
+| | 语音 | 长按听写、热词与多服务商 ASR / TTS 音色试听（系统 / Qwen / MiMo / MiniMax / Gemini / OpenAI） |
+| **数据** | 备份与恢复 | 本地数据备份导出与恢复导入 |
+| **插件设置**（动态挂载） | 各插件一级设置页 | 自动聚合已启用插件 `SettingsPage.showInHostSettings = true` 的页面并接入搜索；安全模式下自动隐藏 |
+| **关于 Theta** | 关于 | 版本、构建号与 Git 提交信息 |
 
-### 3.4 扩展与插件页（`PluginsScreen` — UI-3）
+### 3.4 扩展与插件页（`PluginsScreen`）
 
-将 `MainActivity.kt` 中扁平堆叠的 `PluginList` 升级为结构清晰的 Material 3 全屏管理页，同时**严格守住 S1/S2 自动化设备验收契约**：
+全屏管理页统一承载代码/混合插件、数据插件、轻量脚本、Hook 槽位与多源插件市场，同时**严格守住 S1/S2 自动化设备验收契约**：
 
 1. **视觉与信息层级**
-   - 顶栏：返回按钮 + 「扩展与插件」标题 + API 等级副标题；
-   - 顶部紧凑导入操作条：保留清晰可达的 `Import code APK` 与 `Import data ZIP` 按钮（支持取消读取与重试清理）；
-   - 轻量分段筛选标签：`All`（默认选中）/ `Code` / `Data` / `Environment & Hook`；
-   - 顶部可折叠「设备运行环境摘要卡片」（无障碍 / Shizuku / Root / LSPosed 状态 + 刷新与快捷跳转）；
-   - 数据插件与代码插件分别使用 M3 圆角卡片呈现：名称与版本、状态徽标、紧凑能力标签（`免 Root` 等）、操作按钮行、已展开工具/页面/Entry 状态；
-   - 底部仅保留一次免责提示（保持 PR #147 去重成果）与 Hook 诊断折叠卡片。
+   - **顶栏与智能导入**：返回按钮 + 标题 + API 等级（`API 1..2`）副标题；提供智能统一导入（自动识别代码 APK、混合 Dex+Hook APK、脚本 ZIP 与数据 ZIP），同时保留清晰可达的 `Import code APK` 与 `Import data ZIP` 操作入口（支持取消读取与重试清理）；
+   - **分段筛选与多源市场（发现页）**：`All`（默认选中）/ `Code` / `Data` / `Scripts` / `Environment & Hook`，并可一键切换至**发现页**浏览多源市场索引、缓存版本、`v1/stats.json` 下载/星标统计与排序安装；
+   - **详情页与混合 Hook 管理**：卡片展示名称、版本、状态徽标与能力标签，点击进入独立插件详情页；混合 Dex+Hook APK 在卡片与详情页内提供一键发布/更新内嵌 Hook、实时运行态（`ACTIVE` / `PENDING_RESTART` / `SCOPE_MISSING` / `QUARANTINED` 等）与隔离重置；
+   - **脚本工作台**：管理 `type: "script"` ZIP 包与本地热重载单文件脚本，内置脚本编辑器、启停开关与“让 AI 帮我写脚本”入口；
+   - **可折叠环境与 Hook 诊断**：折叠展示无障碍 / Shizuku / Root / LSPosed 状态、刷新快捷跳转、单一免责提示与 Hook 运行日志导出。
 2. **S1/S2 自动化回归脚本兼容性红线（强制遵守）**
    - `scripts/emulator-test.py`、`scripts/lifecycle-acceptance.py` 与受保护的 `scripts/verify-signatures.sh`（调用 `scripts/signature-acceptance.py`）依赖 `uiautomator` 节点文本匹配：
-     - **UI-1 导航同步**：将 `Plugins and diagnostics` 移入左侧抽屉后，UI-1 必须同步更新 `scripts/emulator-test.py`、`scripts/lifecycle-acceptance.py` 与 `scripts/acceptance-observation-test.py` 的入口打开辅助函数（先查屏幕是否已有 `Plugins and diagnostics`，否则通过抽屉菜单图标 `content-desc` 打开抽屉再点击 `Plugins and diagnostics`），并确保恢复模式（`--ez skip_plugins true`）继续直达插件恢复界面。
-     - **UI-3 默认视图可达性**：插件页默认停留在 `All` 标签，主列表保持单一 `scrollable="true"` 纵向容器，保证以下英文精确文本节点在默认视图下**唯一且滚屏可达**（避免重复文本触发 `require(len(matches) <= 1)` 失败）：
+     - **抽屉导航入口**：先查屏幕是否已有 `Plugins and diagnostics`，否则通过抽屉菜单图标 `content-desc` 打开抽屉再点击 `Plugins and diagnostics`，并确保恢复模式（`--ez skip_plugins true`）继续直达插件恢复界面。
+     - **默认视图可达性**：插件页默认停留在 `All` 标签，主列表保持单一 `scrollable="true"` 纵向容器，保证以下英文精确文本节点在默认视图下**唯一且滚屏可达**（避免重复文本触发 `require(len(matches) <= 1)` 失败）：
        - `Import code APK`、`Import data ZIP`、`Code packages`、`Data packages`、`No plugins installed`、`No selected data packages`
        - `Disable <name>` / `Enable <name>` / `Uninstall <name>` / `Roll back <name>` / `Clear-data uninstall <id>`
        - `Disable data` / `Enable data` / `Uninstall data` / `View data content`
@@ -153,27 +175,27 @@ flowchart TD
 
 ---
 
-## 4. 插件 UI 扩展路线（后续阶段：UI-4 与 UI-5）
+## 4. 已落地的插件 UI 扩展体系（L1 – L3 与 `sdk.ui`）
 
-基础 UI（UI-1 ~ UI-3）合入并在真机日常使用验证稳定后，按以下两步开放插件 UI 生态：
+基础 UI 与插件 UI 生态（原 UI-1 ~ UI-5 全部阶段）均已落地：
 
-### 4.1 UI-4（L1 · 数据插件零代码主题皮肤包）
-- 在数据插件目录规范中新增可选 `themes/<id>.json`（纯声明式数据，无可执行代码）：
-  - 字段：`id`、`displayName`、`useDynamicColor`、`light` / `dark` 语义色覆盖、`cornerScale`、`messageStyle`（`"editorial" | "bubble" | "compact"`）。
-- 加载校验：严格解析十六进制色值与有限枚举，执行 WCAG 最低文本对比度检查，**禁止覆盖安全/错误警示色**，单条损坏 fail-closed 隔离；停用或卸载数据插件立即回退默认主题。
+### 4.1 L1 · 数据插件零代码主题皮肤包（`themes/<id>.json`）
+- 数据插件可在 `themes/<id>.json` 提供纯声明式配色、圆角缩放（`0.5..1.5`）与消息风格（`"editorial" | "bubble" | "compact"`），完整格式见 [PLUGIN_THEMES.md](PLUGIN_THEMES.md)。
+- 加载时严格校验十六进制色值与有限枚举，执行 WCAG 4.5:1 对比度检查，**禁止覆盖安全/错误警示色**，单条损坏 fail-closed 隔离；停用或卸载数据插件立即回退默认主题。
 
-### 4.2 UI-5（L2 & L3 · SDK API Level 2 局部渲染器与整页聊天视图）
-- 遵循 [DESIGN.md](DESIGN.md) §8 二进制兼容约定新增可选扩展点：
-  - `MessagePartRenderer : Extension`：按 `toolKey` / `mimeType` / `partKind` 自定义消息或工具结果卡片渲染，未命中回退默认渲染器；
-  - `ComposerAction : Extension`：向输入栏 `+` 菜单注册自定义快捷动作；
-  - `ChatSurface : Extension`：允许 dex 插件替换主聊天视图，宿主注入只读 `ChatUiSnapshot`、`ChatUiActions` 与受保护的 `ChatHostSlots`（审批卡片、恢复卡片、抽屉与设置入口）；同一时间最多启用 1 个 `ChatSurface`，触发连续崩溃保护时冷启动自动回退 `DefaultChatSurface` 并隔离嫌疑插件。
+### 4.2 L2 & L3 · SDK API Level 2 扩展点与 `sdk.ui` 共享组件契约
+- 遵循 [DESIGN.md](DESIGN.md) §8 二进制兼容约定开放以下 UI 扩展能力（详见 [PLUGIN_API.md](PLUGIN_API.md)）：
+  - **`io.github.bytejuno.thetacore.sdk.ui`（`ThetaUi` / `ThetaUiKit`）**：宿主注入 20+ 共享设置与交互组件（`ThetaSettingsPage`、`ThetaCard`、`ThetaSwitchRow`、`ThetaDialog`、`ThetaBottomSheet` 等），在宿主内自动匹配 Miuix 液态玻璃或 Material 3 外观与用户主题设置，脱离宿主时自动回退至 `FallbackThetaUiKit`；
+  - **`SettingsPage` 一级设置挂载**：通过 `summary` 与 `showInHostSettings = true` 自动挂载到宿主设置首页“插件设置”并支持搜索；
+  - **`SlashCommand` / `ComposerAction` / `MessagePartRenderer`**：向输入栏与消息流注册斜杠命令、快捷动作和自定义消息/工具结果卡片渲染器；
+  - **`ChatSurface`**：允许 dex 插件按优先级替换主聊天界面；进入安全模式或触发连续崩溃保护时冷启动自动回退内置 `DefaultChatSurface` 并隔离嫌疑插件。
 
 ---
 
-## 5. 分阶段落地排期
+## 5. 演进里程碑记录
 
-1. **UI-1**：主题 Token 体系 + `ChatUiSnapshot`/`ChatUiActions` 内部抽象 + 现代 AI 阅读流 `ChatScreen` + `ModalNavigationDrawer` + 模型/人设 `ModalBottomSheet` + S1 抽屉导航适配。
-2. **UI-2**：独立全屏设置中心与全量二级设置页迁移（模型/人设/MCP/审批/外观偏好/语言/保活诊断）。
-3. **UI-3**：扩展与插件页 Material 3 改版（默认 `All` 视图 + 分段筛选 + 可折叠环境摘要 + S1/S2 验收全绿）。
-4. **UI-4**（基础 UI 稳定后）：L1 `themes/*.json` 数据插件主题皮肤包。
-5. **UI-5**（基础 UI 稳定后）：L2/L3 SDK API Level 2 `MessagePartRenderer`、`ComposerAction` 与 `ChatSurface`。
+- **UI-1（已落地）**：主题 Token 体系、`ChatUiSnapshot`/`ChatUiActions` 抽象、现代 AI 阅读流与 Eta 风格时间线重构、联动侧滑抽屉与模型/身份底部面板。
+- **UI-2（已落地）**：独立全屏设置中心（7 大分组 + 双语搜索 + 一级插件设置挂载）与全部二级页。
+- **UI-3（已落地）**：扩展与插件页改版（智能导入 + 多源市场发现页 + 独立详情页 + 混合 Hook 状态 + 脚本工作台 + S1/S2 验收红线）。
+- **UI-4（已落地）**：L1 `themes/*.json` 数据插件主题皮肤包与 `samples/official-themes` 官方主题。
+- **UI-5（已落地）**：L2/L3 SDK API Level 2 `MessagePartRenderer`、`ComposerAction`、`SlashCommand`、`ChatSurface` 与 `io.github.bytejuno.thetacore.sdk.ui` 统一宿主 UI 组件库；Miuix 0.9.5 液态玻璃与统一经典配色。

@@ -1,9 +1,11 @@
 # Build, scan and submit a Theta plugin
 
-Theta API level **1** supports trusted in-process code plugins and declarative
-data plugins. Code plugins can access the host process and its credentials;
-the SDK is a cooperation contract, not a sandbox. A successful static scan is
-input to human review, not a claim that a package is safe.
+Theta API levels **1 and 2** (`THETA_MIN_API_LEVEL = 1` .. `THETA_API_LEVEL = 2`)
+support trusted in-process code plugins, Hook and hybrid Dex+Hook APKs,
+compilation-free script ZIP packages, and declarative data plugins. Code plugins
+can access the host process and its credentials; the SDK is a cooperation
+contract, not a sandbox. A successful static scan is input to human review, not
+a claim that a package is safe.
 
 ## SDK and authoring
 
@@ -28,12 +30,12 @@ Kotlin, Compose, coroutine and serialization classes must not be bundled into
 the APK. Use `samples/hello` and the existing `build-logic` plugin as the build
 reference; its `theta { ... }` block generates `assets/theta-plugin.json`.
 Choose your own reverse-domain ID, entry class, display name and increasing
-`versionCode`. Keep `apiLevel = 1`. Sign the APK and keep the same signer on
+`versionCode`. Set `apiLevel = 1` or `2`. Sign the APK and keep the same signer on
 updates. The sample's debug signature is for testing, not author authentication.
 
 Data packages need no Android toolchain or signature. Put `theta-plugin.json`
 at the ZIP root (`schema: 1`, `type: "data"`, `id`, `name`, `version`,
-`versionCode`, `apiLevel: 1`). Supported payloads are `skills/<id>/SKILL.md`
+`versionCode`, `apiLevel: 1` or `2`). Supported payloads are `skills/<id>/SKILL.md`
 (Markdown/text), and JSON objects under `personas/`, `providers/`, `mcp/`,
 `lang/`, `themes/`, `locales/`. No executable files, symlinks or native code.
 For theme fields, contrast and host installation tests use
@@ -44,13 +46,28 @@ For theme fields, contrast and host installation tests use
 # build/distributions/official-themes.zip
 ```
 
-Hook APKs use the current schema-1 `assets/theta-hook.json` with `id`, integer
-`version`, `target`, `entry`; this legacy schema implies API 1 when `apiLevel`
-is absent. If present, only API 1 is accepted. See `samples/hook-fixture`.
-When the generated `theta-plugin.json` is also present, ID, version code and
-entry must agree with the Hook manifest; both manifests are validated.
-The scanner rejects known forbidden critical targets. Default launcher/dialer
-targets still require host/device checks because they vary by device.
+Lightweight script packages also need no Android toolchain or signature. Put
+`theta-plugin.json` at the ZIP root (`schema: 1`, `type: "script"`, `id`,
+`name`, `version`, `versionCode`, `apiLevel: 1` or `2`, plus optional `entry`,
+`tools`, `scripts`, `description`, `provides`, `declares`, `requires`, `hooks`).
+Allowed payloads are UTF-8 `.py`, `.js`, `.sh`, `.json`, `.md`, and `.txt` files.
+Script ZIPs install, update, toggle, and uninstall live without restarting the host.
+
+Hook APKs use schema-1 `assets/theta-hook.json` with `schema: 1`, `id`, integer
+`version`, `target`, optional `targets` array (1..8 unique targets that must
+include `target`), `entry`, and optional `apiLevel` (`1` or `2`; omitted implies
+API 1). See `samples/hook-fixture`. Under the open Hook target policy, the
+scanner validates target syntax and bounds rather than enforcing hardcoded
+package blacklists; target scope is strictly controlled by the user in LSPosed
+Manager (`system`, `system_server`, and `android` normalize to `system`).
+
+Hybrid Dex+Hook APKs can include both `assets/theta-plugin.json` and
+`assets/theta-hook.json` in one APK. Both manifests are validated, `id` and
+`versionCode == version` must match, and every declared entry class must exist in
+DEX. When both manifests name the same entry class (for example
+`samples/hook-fixture`), the scanner classifies the package as `hook`; when they
+declare distinct `ThetaPlugin` and `HookPlugin` entry classes, it classifies the
+package as a hybrid `dex` plugin.
 
 ## Local scan and CI
 
@@ -71,25 +88,26 @@ plugin to inspect it. APK verification and scanning use the same immutable byte
 snapshot. Data ZIPs have no signer and do not authenticate an author.
 
 Limits: archives 64 MiB, 4,096 entries, 32 MiB per entry, 128 MiB expanded and
-200:1 compression ratio. Data ZIPs additionally allow only 16 MiB compressed,
-512 entries, 1 MiB per file and 32 MiB expanded. Manifests are 64 KiB, themes
-16 KiB and locale packs 128 KiB. Invalid UTF-8/JSON, duplicate JSON keys,
-truncated/ambiguous ZIP structures, CRC disagreement, duplicate or unsafe paths,
-special/executable entries and unsupported DEX fail closed. No ZIP entry is
-extracted. APK signature verification uses Android apksig; DEX strings and
-structures use dexlib2, including materialization of lazy class/method data.
+200:1 compression ratio. Data and script ZIPs additionally allow only 16 MiB
+compressed, 512 entries, 1 MiB per file and 32 MiB expanded. Manifests are
+64 KiB, themes 16 KiB and locale packs 128 KiB. Invalid UTF-8/JSON, duplicate
+JSON keys, truncated/ambiguous ZIP structures, CRC disagreement, duplicate or
+unsafe paths, special/executable entries and unsupported DEX fail closed. No
+ZIP entry is extracted. APK signature verification uses Android apksig on the
+same immutable byte snapshot (unsigned APKs are allowed by the scanner with an
+empty `signerSha256` list, while tampered or corrupted signed APKs fail closed);
+DEX strings and structures use dexlib2, including materialization of lazy
+class/method data.
 
-External `http://` and `ws://` literals are rejected except exact `localhost`,
-`127.0.0.1` and `[::1]` endpoints for local development MCP/provider services.
-These exceptions are reported and never resolved through DNS. Other URI
-transports are reported and rejected. HTTP documentation links are also rejected
-by this conservative policy. JSON strings are decoded before scanning so escaped
-URLs are visible. Credentials in URLs are rejected. The scanner lists literal
-URLs; computed, encrypted or fragmented destinations still need source review.
-It does not connect to reported addresses. Keep submitted packages/reports free
-of secrets. Android install/delete packages, manage users, reboot, secure settings,
-master clear, granting permissions and cross-user-full permissions are forbidden.
-Other declared permissions remain visible for human review; declarations are not
+The scanner objectively inventories all literal URI candidates (decoding JSON
+strings first so escaped URLs are visible, flagging `localhost`, `127.0.0.1`,
+and `[::1]` with `cleartextExemption: true`) and all declared `uses-permission*`
+attributes in `AndroidManifest.xml` into the report for human review, without
+blocking cleartext/custom schemes or hardcoding permission blacklists. Invalid
+provider/MCP endpoints and credentials embedded in URLs are rejected. Because
+the scanner only sees literals (not computed, encrypted, or fragmented strings)
+and does not connect to reported addresses, source review remains required. Keep
+submitted packages and reports free of secrets; permission declarations are not
 a sandbox for same-process code.
 
 The existing `scripts/verify-plugins.sh` CI step runs scanner tests, scans current
