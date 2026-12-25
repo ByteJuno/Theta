@@ -45,9 +45,14 @@ internal val BuiltinProviderCategory.label: Int get() = when (this) {
     BuiltinProviderCategory.CHINA -> R.string.provider_category_china
     BuiltinProviderCategory.LOCAL -> R.string.provider_category_local
 }
-internal fun ProviderSettingsForm.draftConnection(protocol: String, headers: Map<String, String>, version: String, enabled: Boolean) =
-    ProviderConnection(profileId ?: "draft", profileName.trim(), endpoint.trim(), protocol, noAuth, providerCompat(),
-        headers, validateAnthropicVersion(version), enabled)
+internal fun ProviderSettingsForm.draftConnection(
+    protocol: String,
+    headers: Map<String, String>,
+    version: String,
+    enabled: Boolean,
+    extraBodyJson: String? = null,
+) = ProviderConnection(profileId ?: "draft", profileName.trim(), endpoint.trim(), protocol, noAuth, providerCompat(),
+    headers, validateAnthropicVersion(version), enabled, extraBodyJson = extraBodyJson?.takeIf { it.isNotBlank() })
 internal fun ProviderSettingsForm.canTest(secret: String) = targetHost != null &&
     (noAuth || if (secret.isNotEmpty()) validApiKey(secret) else canReuseKey)
 
@@ -59,8 +64,9 @@ internal fun validContextDraft(value: String) = value.isBlank() || value.toIntOr
 internal fun validOutputDraft(value: String) = value.isBlank() || value.toIntOrNull()?.let { it > 0 } == true
 internal fun validDecimalDraft(value: String, maximum: Double) = value.isBlank() ||
     value.toDoubleOrNull()?.let { it.isFinite() && it in 0.0..maximum } == true
-internal fun validExtraBodyDraft(value: String) = value.length <= 16_384 &&
-    (value.isBlank() || runCatching { Json.parseToJsonElement(value) is JsonObject }.getOrDefault(false))
+internal fun validExtraBodyDraft(value: String, protocol: String? = null, reasoningField: String? = null) =
+    io.github.bytejuno.thetacore.agent.provider.CustomBodyFilter.parseJsonObject(value, protocol, reasoningField) is
+        io.github.bytejuno.thetacore.agent.provider.CustomBodyFilter.ParseResult.Valid
 internal fun stopDraft(values: List<String>) = values.joinToString("\n")
 internal fun parseStops(value: String) = value.lines().filter { it.isNotEmpty() }
 internal fun validStops(value: String) = parseStops(value).let { it.size <= 16 && it.all { s -> s.length <= 4096 } }
@@ -83,10 +89,10 @@ internal data class ModelGenerationDraft(
     val temperature: String, val topP: String, val parallel: Boolean?, val stops: String,
     val levels: String, val system: String, val extra: String,
 ) {
-    fun resolved(model: EnabledModel, protocol: String): EnabledModel? {
+    fun resolved(model: EnabledModel, protocol: String, reasoningField: String? = null): EnabledModel? {
         if (!validDecimalDraft(temperature, if (protocol == ProviderTemplateProtocol.ANTHROPIC.wire) 1.0 else 2.0) ||
             !validDecimalDraft(topP, 1.0) || !validStops(stops) || !validLevels(levels) ||
-            !validExtraBodyDraft(extra) || system.length > MAX_SYSTEM_PROMPT_CHARS) return null
+            !validExtraBodyDraft(extra, protocol, reasoningField) || system.length > MAX_SYSTEM_PROMPT_CHARS) return null
         return runCatching { model.copy(
             parameters = OpenAiParameters(model.parameters.maxOutputTokens, temperature.toDoubleOrNull(), topP.toDoubleOrNull(),
                 model.parameters.reasoningLevel, parallel,

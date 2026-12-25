@@ -85,6 +85,7 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
     var providerEnabled by remember { mutableStateOf(true) }
     var headers by remember { mutableStateOf(emptyList<HeaderDraft>()) }
     var version by remember { mutableStateOf(String()) }
+    var providerExtraBody by remember { mutableStateOf(String()) }
     var remoteSheet by remember { mutableStateOf(false) }
     var deleteConfirmation by remember { mutableStateOf(false) }
     var testingConnection by remember { mutableStateOf(false) }
@@ -129,6 +130,7 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
         providerEnabled = provider?.connection?.enabled ?: true
         headers = provider?.connection?.customHeaders?.map { HeaderDraft(key = it.key, value = it.value) }.orEmpty()
         version = provider?.connection?.anthropicVersion.orEmpty()
+        providerExtraBody = provider?.connection?.extraBodyJson.orEmpty()
         form = provider?.let { p ->
             val c = p.connection
             val m = p.models.first()
@@ -146,7 +148,8 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
     val editable = !loading && !busy && !testingConnection && (!unreadable || replacing)
     val headerValidation = validateHeaderDrafts(headers)
     val versionValid = validVersionDraft(version)
-    val connectionValid = headerValidation.headers != null && versionValid && form.canTest(secret)
+    val providerExtraValid = validExtraBodyDraft(providerExtraBody, protocol, form.reasoningField.ifBlank { null })
+    val connectionValid = headerValidation.headers != null && versionValid && providerExtraValid && form.canTest(secret)
     LaunchedEffect(form.endpoint, secret, protocol, headers, version, form.noAuth) {
         testCount = null; testFailure = null
     }
@@ -192,7 +195,7 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                         form.profileName.isNotBlank() && connectionValid
                     SettingsHeaderTextAction(strings.get(R.string.chat_save), enabled = canSave, emphasized = true) {
                         operate {
-                            val connection = form.draftConnection(protocol, requireNotNull(headerValidation.headers), version, providerEnabled)
+                            val connection = form.draftConnection(protocol, requireNotNull(headerValidation.headers), version, providerEnabled, providerExtraBody)
                                 .copy(providerId = form.profileId ?: UUID.randomUUID().toString())
                             catalog = withContext(Dispatchers.IO) {
                                 store.saveProvider(connection, models, if (connection.noAuth) "" else secret, replacing)
@@ -305,7 +308,7 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                         }
                     }
                     ProviderPage.EDIT -> {
-                        val tabs = EditorTab.entries.filter { it != EditorTab.ADVANCED || hasCompatOptions(protocol) }
+                        val tabs = EditorTab.entries
                         ThetaSegmentedTabs(
                             labels = tabs.map { strings.get(it.title) },
                             selectedIndex = tabs.indexOf(tab).coerceAtLeast(0),
@@ -411,14 +414,24 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                                 }
                             }
                             EditorTab.ADVANCED -> {
-                                SettingsSectionTitle(strings.get(R.string.providers_defaults))
-                                SettingsCard {
-                                    Column(Modifier.fillMaxWidth().padding(horizontal = LocalThetaThemeTokens.current.pageInset, vertical = 8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        if (protocol == ProviderTemplateProtocol.OPENAI_CHAT.wire) ProviderCompat(form.providerCompat(), editable) { form = form.withCompat(it) }
-                                        else ResponsesCompat(form.providerCompat(), editable) { form = form.withCompat(it) }
+                                if (hasCompatOptions(protocol)) {
+                                    SettingsSectionTitle(strings.get(R.string.providers_defaults))
+                                    SettingsCard {
+                                        Column(Modifier.fillMaxWidth().padding(horizontal = LocalThetaThemeTokens.current.pageInset, vertical = 8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            if (protocol == ProviderTemplateProtocol.OPENAI_CHAT.wire) ProviderCompat(form.providerCompat(), editable) { form = form.withCompat(it) }
+                                            else ResponsesCompat(form.providerCompat(), editable) { form = form.withCompat(it) }
+                                        }
                                     }
                                 }
+                                CustomBodyEditorCard(
+                                    value = providerExtraBody,
+                                    protocol = protocol,
+                                    reasoningField = form.reasoningField.ifBlank { null },
+                                    hintRes = R.string.provider_extra_body_hint,
+                                    enabled = editable,
+                                    onChange = { providerExtraBody = it },
+                                )
                             }
                             EditorTab.MODELS -> {
                                 SettingsSectionTitle(strings.get(R.string.providers_fetch_section_title))
@@ -508,7 +521,7 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
             onSavePrice = { price -> host.usagePricing.saveCustomPrice(form.profileId, model.modelId, price) },
             onClearPrice = { host.usagePricing.clearCustomPrice(form.profileId, model.modelId) },
             probe = { draft -> ModelCapabilityProbe.probe(store.snapshotForModelProbe(
-                form.draftConnection(protocol, requireNotNull(headerValidation.headers), version, providerEnabled), draft, secret, form.profileId)) },
+                form.draftConnection(protocol, requireNotNull(headerValidation.headers), version, providerEnabled, providerExtraBody), draft, secret, form.profileId)) },
             close = { selectedModel = null },
             save = { next -> models = models.map { if (it.modelId == id) next else it }; selectedModel = null },
             remove = { models = models.filterNot { it.modelId == id }; selectedModel = null })

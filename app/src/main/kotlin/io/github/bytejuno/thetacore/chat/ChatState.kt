@@ -64,6 +64,7 @@ internal data class ChatState(
     val usageStats: ChatUsageStats = ChatUsageStats(),
     val requests: RequestUsagePage = RequestUsagePage(),
     val compacting: Boolean = false,
+    val compactionStatus: CompactionStatusRecord? = null,
     val followUps: List<ComposerFollowUp> = emptyList(),
     val pendingWakeups: List<SessionWakeupSummary> = emptyList(),
     val wakeupLimitReached: Boolean = false,

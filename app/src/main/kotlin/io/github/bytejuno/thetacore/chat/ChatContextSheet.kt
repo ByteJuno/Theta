@@ -67,7 +67,7 @@ internal fun ChatContextSheet(state: ChatState, actions: ChatUiActions, stats: C
                 { tab = InsightTab.entries[it] }, contentPadding = PaddingValues(0.dp))
             val body = Modifier.fillMaxWidth().weight(1f)
             if (tab == InsightTab.SUMMARY) {
-                SummaryDetails(session, actions.readSummary, body)
+                SummaryDetails(session, state.compactionStatus, actions.readSummary, body)
             } else key(tab) {
                 LazyColumn(body, verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
                     if (tab == InsightTab.OVERVIEW) {
@@ -202,7 +202,12 @@ private fun RequestDetails(request: RequestUsage) {
 }
 
 @Composable
-private fun SummaryDetails(session: String?, read: (suspend (String) -> ContextSummary?)?, modifier: Modifier) {
+private fun SummaryDetails(
+    session: String?,
+    status: io.github.bytejuno.thetacore.agent.run.CompactionStatusRecord?,
+    read: (suspend (String) -> ContextSummary?)?,
+    modifier: Modifier,
+) {
     val strings = uiStrings()
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
@@ -221,6 +226,30 @@ private fun SummaryDetails(session: String?, read: (suspend (String) -> ContextS
     }
     val summary = value
     LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
+        if (status != null) {
+            item {
+                val titleRes = when (status.status) {
+                    io.github.bytejuno.thetacore.agent.run.CompactionStatus.RUNNING -> R.string.compaction_status_running
+                    io.github.bytejuno.thetacore.agent.run.CompactionStatus.SUCCEEDED -> R.string.compaction_status_succeeded
+                    io.github.bytejuno.thetacore.agent.run.CompactionStatus.FAILED -> R.string.compaction_status_failed
+                }
+                InsightCard(strings.get(titleRes)) {
+                    status.beforeEstimatedTokens?.let { Count(R.string.insights_before, it) }
+                    status.afterEstimatedTokens?.let { Count(R.string.insights_post, it) }
+                    status.reason?.takeIf { it.isNotBlank() }?.let { reason ->
+                        Text(
+                            strings.get(R.string.compaction_status_reason, reason),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (status.status == io.github.bytejuno.thetacore.agent.run.CompactionStatus.FAILED) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
+                }
+            }
+        }
         when {
             busy -> item { Hint(R.string.insights_loading) }
             failed -> item {

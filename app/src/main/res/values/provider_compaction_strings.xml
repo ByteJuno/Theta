@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="provider_extra_body_title">Custom request body (JSON)</string>
+    <string name="provider_extra_body_hint">Provider-level defaults merged into every model request. Model values override nested keys.</string>
+    <string name="provider_extra_body_count">%1$d top-level keys configured</string>
+    <string name="provider_extra_body_format">Format JSON</string>
+    <string name="provider_extra_body_too_large">Custom body exceeds the 16 KB UTF-8 limit.</string>
+    <string name="provider_extra_body_not_object">Custom body must be a JSON object ({...}).</string>
+    <string name="provider_extra_body_blank_key">JSON object keys cannot be blank.</string>
+    <string name="provider_extra_body_reserved_key">Key "%1$s" is managed by the protocol and cannot be overridden here.</string>
+    <string name="provider_extra_body_thinking_warning">Contains thinking/reasoning keys. They will be stripped automatically when reasoning is off.</string>
+    <string name="model_max_output_override_hint">Optional override. Leave blank to use catalog default (%1$d).</string>
+    <string name="model_max_output_override_blank_hint">Optional override. Leave blank for the automatic safe limit.</string>
+    <string name="model_extra_body_merge_hint">Deep-merged over provider defaults; model values win on conflicts.</string>
+    <string name="compaction_status_running">Compacting context…</string>
+    <string name="compaction_status_succeeded">Last compaction succeeded</string>
+    <string name="compaction_status_failed">Last compaction failed</string>
+    <string name="compaction_status_reason">Reason: %1$s</string>
+</resources>

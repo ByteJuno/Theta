@@ -86,9 +86,13 @@ class ModelContextCatalogTest {
         )
         assertEquals(500_000, backfilled[0].contextWindow)
         assertEquals(4_096, backfilled[0].parameters.maxOutputTokens)
+        assertEquals(32_000, backfilled[0].catalogMaxOutputTokens)
+        assertEquals(4_096, backfilled[0].effectiveMaxOutputTokens)
         assertEquals(128_000, backfilled[1].contextWindow)
         assertEquals(65_536, backfilled[2].contextWindow)
-        assertEquals(8_192, backfilled[2].parameters.maxOutputTokens)
+        assertNull(backfilled[2].parameters.maxOutputTokens)
+        assertEquals(8_192, backfilled[2].catalogMaxOutputTokens)
+        assertEquals(8_192, backfilled[2].effectiveMaxOutputTokens)
     }
 
     @Test fun parseContextWindowFromErrorCoversMajorProviderFormats() {

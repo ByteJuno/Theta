@@ -45,7 +45,7 @@ internal fun ModelEditSheet(original: EnabledModel, protocol: String, providerNa
     val aliasValid = alias.isBlank() || validProfileDisplayName(alias)
     val contextValid = validContextDraft(context)
     val outputValid = isNativeProtocol(protocol) || validOutputDraft(output)
-    val candidate = if (aliasValid && contextValid && outputValid && nativeValid) generation.resolved(model, protocol)?.copy(
+    val candidate = if (aliasValid && contextValid && outputValid && nativeValid) generation.resolved(model, protocol, defaults.reasoningField)?.copy(
         alias = alias.takeIf { it.isNotBlank() }, contextWindow = context.toIntOrNull(),
     ) else null
     val editable = enabled && !probing
@@ -92,11 +92,19 @@ internal fun ModelEditSheet(original: EnabledModel, protocol: String, providerNa
                     ProviderTemplateProtocol.ANTHROPIC.wire -> AnthropicModelOptions(model, editable, { model = it }, { nativeValid = it })
                     ProviderTemplateProtocol.GEMINI.wire -> GeminiModelOptions(model, editable, { model = it }, { nativeValid = it })
                     else -> {
+                        val catalogMax = model.catalogMaxOutputTokens
                         ThetaTextField(output, { value ->
                             output = value
                             if (validOutputDraft(value)) model = model.copy(parameters = anthropicParameters(model.parameters, maxTokens = value.toIntOrNull()))
                         }, enabled = editable, isError = !outputValid, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), label = { Text(strings.get(R.string.model_max_output_tokens)) })
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            label = { Text(strings.get(R.string.model_max_output_tokens)) },
+                            supportingText = {
+                                Text(
+                                    if (catalogMax != null) strings.get(R.string.model_max_output_override_hint, catalogMax)
+                                    else strings.get(R.string.model_max_output_override_blank_hint),
+                                )
+                            })
                         Text(strings.get(R.string.anthropic_effort), style = MaterialTheme.typography.titleSmall)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             AnthropicEffort.entries.forEach { effort ->
@@ -108,7 +116,7 @@ internal fun ModelEditSheet(original: EnabledModel, protocol: String, providerNa
                 }
                 ProviderExpandRow(strings.get(R.string.model_generation_parameters), expanded, editable) { expanded = !expanded }
                 ThetaExpandable(expanded, spacing = 8.dp) {
-                    ModelGenerationFields(generation, protocol, editable) { generation = it }
+                    ModelGenerationFields(generation, protocol, model.compat?.reasoningField ?: defaults.reasoningField, editable) { generation = it }
                     if (hasCompatOptions(protocol)) {
                         ProviderCheck(strings.get(R.string.providers_override), model.compat != null, editable) { model = model.copy(compat = if (it) defaults else null) }
                         model.compat?.let { compat ->
@@ -164,7 +172,13 @@ internal fun ModelEditSheet(original: EnabledModel, protocol: String, providerNa
 }
 
 @Composable
-private fun ModelGenerationFields(value: ModelGenerationDraft, protocol: String, enabled: Boolean, change: (ModelGenerationDraft) -> Unit) {
+private fun ModelGenerationFields(
+    value: ModelGenerationDraft,
+    protocol: String,
+    reasoningField: String?,
+    enabled: Boolean,
+    change: (ModelGenerationDraft) -> Unit,
+) {
     val strings = uiStrings()
     val temperatureMax = if (protocol == ProviderTemplateProtocol.ANTHROPIC.wire) 1.0 else 2.0
     ThetaTextField(value.temperature, { change(value.copy(temperature = it)) }, enabled = enabled,
@@ -182,10 +196,14 @@ private fun ModelGenerationFields(value: ModelGenerationDraft, protocol: String,
         supportingText = { Text(strings.get(R.string.model_reasoning_levels_hint)) })
     ThetaTextField(value.system, { change(value.copy(system = it)) }, enabled = enabled, isError = value.system.length > MAX_SYSTEM_PROMPT_CHARS,
         minLines = 2, maxLines = 6, modifier = Modifier.fillMaxWidth(), label = { Text(strings.get(R.string.chat_system_prompt)) })
-    val validJson = validExtraBodyDraft(value.extra)
-    ThetaTextField(value.extra, { change(value.copy(extra = it)) }, enabled = enabled, isError = !validJson, minLines = 2, maxLines = 6,
-        modifier = Modifier.fillMaxWidth(), label = { Text(strings.get(R.string.model_extra_body_json)) },
-        supportingText = { Text(strings.get(if (validJson) R.string.model_extra_body_hint else R.string.model_invalid_json)) })
+    CustomBodyEditorCard(
+        value = value.extra,
+        protocol = protocol,
+        reasoningField = reasoningField,
+        hintRes = R.string.model_extra_body_merge_hint,
+        enabled = enabled,
+        onChange = { change(value.copy(extra = it)) },
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)

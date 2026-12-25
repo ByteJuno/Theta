@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="provider_extra_body_title">自定义请求体（JSON）</string>
+    <string name="provider_extra_body_hint">服务商级默认字段，会递归合并到该服务商下所有模型请求；模型级同名字段优先。</string>
+    <string name="provider_extra_body_count">已配置 %1$d 个顶层字段</string>
+    <string name="provider_extra_body_format">格式化 JSON</string>
+    <string name="provider_extra_body_too_large">自定义请求体超过 16 KB（UTF-8）上限。</string>
+    <string name="provider_extra_body_not_object">自定义请求体必须是 JSON 对象（{...}）。</string>
+    <string name="provider_extra_body_blank_key">JSON 对象键名不能为空。</string>
+    <string name="provider_extra_body_reserved_key">字段 “%1$s” 由协议核心接管，不可在此覆盖。</string>
+    <string name="provider_extra_body_thinking_warning">检测到思考/推理相关字段；关闭推理时将自动剥离。</string>
+    <string name="model_max_output_override_hint">可选覆写；留空使用目录默认值（%1$d）。</string>
+    <string name="model_max_output_override_blank_hint">可选覆写；留空使用自动安全上限。</string>
+    <string name="model_extra_body_merge_hint">会与服务商级自定义请求体递归合并，冲突时以模型级为准。</string>
+    <string name="compaction_status_running">正在压缩上下文…</string>
+    <string name="compaction_status_succeeded">上次压缩成功</string>
+    <string name="compaction_status_failed">上次压缩失败</string>
+    <string name="compaction_status_reason">原因：%1$s</string>
+</resources>

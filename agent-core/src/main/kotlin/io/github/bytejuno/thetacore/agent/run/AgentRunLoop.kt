@@ -65,6 +65,7 @@ class AgentRunLoop(
     private val reasoningCapabilities: ReasoningCapabilityObserver = ReasoningCapabilityObserver { _, _ -> },
     private val hooks: AgentRunHooks = AgentRunHooks.NONE,
     private val refreshToolsAtStepBoundary: (suspend () -> List<io.github.bytejuno.thetacore.agent.ledger.FrozenDefinition>?)? = null,
+    private val onCompactionStatus: ((CompactionStatusRecord) -> Unit)? = null,
 ) {
     private var target = target.copy()
     private var config = copyRequest(request, emptyList())
@@ -301,6 +302,25 @@ class AgentRunLoop(
             (checkpoint.kind == "VIEW" || checkpoint.sourceRevision == source.revision && checkpoint.sourceCount == source.messages.size) &&
             checkpoint.sourceDigest == sourceDigestOf(source, checkpoint.sourceCount)
 
+    private fun recordCompactionStatus(
+        status: CompactionStatus,
+        reason: String? = null,
+        beforeTokens: Long? = null,
+        afterTokens: Long? = null,
+        summarized: Int = 0,
+    ) {
+        val record = CompactionStatusRecord(
+            status = status,
+            reason = reason,
+            timestampMs = System.currentTimeMillis(),
+            beforeEstimatedTokens = beforeTokens,
+            afterEstimatedTokens = afterTokens,
+            summarizedMessages = summarized,
+        )
+        runCatching { (history as? SqliteRunHistory)?.saveCompactionStatus(record) }
+        onCompactionStatus?.invoke(record)
+    }
+
     private suspend fun summarize(snapshot: HistorySnapshot, source: List<Message>,
         records: List<InvocationRecord>, reference: String): String? {
         val hookSummary = try {
@@ -310,10 +330,17 @@ class AgentRunLoop(
         } catch (_: Throwable) {
             null
         }
-        if (!hookSummary.isNullOrBlank()) return hookSummary
+        if (!hookSummary.isNullOrBlank() && isValidSummaryOutput(hookSummary)) return hookSummary
         val model = contextPolicy?.summaryModel ?: return null
         val disk = history as? SqliteRunHistory ?: return null
-        return ContextSummarizer(model, journal, timeouts, disk::createSummarySpool) {
+        return ContextSummarizer(
+            model,
+            journal,
+            timeouts,
+            disk::createSummarySpool,
+            roleplay = contextPolicy?.roleplay == true,
+            truncateOversizedToolResults = true,
+        ) {
             if (limits.stepLimitReached(steps) || retries >= limits.maxRetries ||
                 (proactiveAttempt && (limits.stepLimitReached(steps + 1) || retries + 2 >= limits.maxRetries))) false
             else {
@@ -423,50 +450,71 @@ class AgentRunLoop(
         val ends = atomicTurnEndIndices(source.messages)
         if (ends.isEmpty()) return false
         val capacity = budget.limit(config.model)
-        val keepOptions = when {
-            proactive -> listOf(2, 1)
-            capacity == null -> listOf(1, 0)
-            else -> listOf(2, 1, 0)
-        }
         val summaryReserve = policy.summaryModel?.request?.maxOutputTokens?.toLong() ?: 1024L
-        var chosenSplit: Int? = null
-        var fallbackSplit: Int? = null
-        for (keep in keepOptions) {
-            val endIndex = ends.size - 1 - keep
-            if (endIndex < 0) continue
-            val split = ends[endIndex]
-            if (split <= baseCount) continue
-            val deltaSlice = source.messages.subList(baseCount, split)
-            // Never summarize a prefix that contains no completed assistant/tool turn (e.g. a lone short user prompt).
-            if (deltaSlice.none { it.role != Role.USER }) continue
-            if (fallbackSplit == null) fallbackSplit = split
-            if (proactive) {
-                chosenSplit = split
-                break
+        var splitIndex = selectRetainedTailIndex(
+            messages = source.messages,
+            baseCount = baseCount,
+            atomicEnds = ends,
+            minTailTurns = 2,
+            maxTailTurns = 4,
+            fallbackKeep = if (proactive) 1 else 0,
+        ) ?: return false
+        if (!proactive && capacity != null) {
+            fun fitsTail(split: Int): Boolean {
+                val tail = source.messages.subList(split, source.messages.size)
+                if (!requestViewLimit.admits(tail)) return false
+                val tailTokens = budget.tokens(copyRequest(config, tail)) ?: return false
+                return tailTokens + summaryReserve <= capacity
             }
-            val tail = source.messages.subList(split, source.messages.size)
-            val tailFitsMemory = requestViewLimit.admits(tail)
-            val tailTokens = if (tailFitsMemory) budget.tokens(copyRequest(config, tail)) else null
-            val tailFitsWindow = capacity == null || (tailTokens != null && tailTokens + summaryReserve <= capacity)
-            if (tailFitsMemory && tailFitsWindow) {
-                chosenSplit = split
-                break
+            if (!fitsTail(splitIndex)) {
+                // Step fallbackKeep down gradually (1, then 0) before sacrificing the latest turn.
+                val keepOneEnd = ends.size - 2
+                val keepOneSplit = if (keepOneEnd >= 0) ends[keepOneEnd] else -1
+                if (keepOneSplit > baseCount && keepOneSplit > splitIndex &&
+                    source.messages.subList(baseCount, keepOneSplit).any { it.role != Role.USER } &&
+                    fitsTail(keepOneSplit)
+                ) {
+                    splitIndex = keepOneSplit
+                } else {
+                    val fullEnd = ends.last()
+                    if (fullEnd > baseCount && source.messages.subList(baseCount, fullEnd).any { it.role != Role.USER }) {
+                        splitIndex = fullEnd
+                    }
+                }
             }
         }
-        val splitIndex = chosenSplit ?: fallbackSplit ?: return false
         val toSummarize = if (existing == null) source.messages.subList(0, splitIndex)
             else listOf(existing.prefixMessage()) + source.messages.subList(existing.sourceCount, splitIndex)
         val beforeMessages = requestMessages(source)
         val beforeTokens = if (requestViewLimit.admits(beforeMessages)) budget.tokens(copyRequest(config, beforeMessages)) else null
-        val summary = summarize(source, toSummarize, records, "${identity.sessionId}@${source.revision}") ?: return false
+        recordCompactionStatus(CompactionStatus.RUNNING, beforeTokens = beforeTokens)
+        val summary = try {
+            summarize(source, toSummarize, records, "${identity.sessionId}@${source.revision}")
+        } catch (e: CancellationException) {
+            recordCompactionStatus(CompactionStatus.FAILED, reason = "Cancelled", beforeTokens = beforeTokens)
+            throw e
+        } catch (e: UncertainSummaryResponse) {
+            recordCompactionStatus(CompactionStatus.FAILED, reason = "Summary response uncertain", beforeTokens = beforeTokens)
+            throw e
+        } ?: run {
+            recordCompactionStatus(CompactionStatus.FAILED, reason = "Summary unavailable or rejected", beforeTokens = beforeTokens)
+            return false
+        }
         val saved = checkpoint(source, splitIndex, summary, "VIEW", "Active run summary", false,
             tools.currentCheckpointRecords(records))
         val summarized = saved.messages(source.messages)
-        if (!requestViewLimit.admits(summarized)) return false
+        if (!requestViewLimit.admits(summarized)) {
+            recordCompactionStatus(CompactionStatus.FAILED, reason = "Summary exceeds memory limit", beforeTokens = beforeTokens)
+            return false
+        }
         val afterTokens = budget.tokens(copyRequest(config, summarized))
-        if (beforeTokens != null && (afterTokens == null || afterTokens >= beforeTokens)) return false
+        if (beforeTokens != null && (afterTokens == null || afterTokens >= beforeTokens)) {
+            recordCompactionStatus(CompactionStatus.FAILED, reason = "No token reduction", beforeTokens = beforeTokens, afterTokens = afterTokens)
+            return false
+        }
         disk.saveCheckpoint(saved)
         contextView = saved
+        recordCompactionStatus(CompactionStatus.SUCCEEDED, beforeTokens = beforeTokens, afterTokens = afterTokens, summarized = splitIndex)
         return true
     }
 
@@ -713,9 +761,24 @@ class AgentRunLoop(
             var cancelled = false
             confirmedGenerationResponse = false
             val evidence = ResponseEvidence()
+            // CRITICAL: Clamp maxOutputTokens ONLY on this ephemeral outbound request so
+            // ContextCheckpoint.settingsKey (derived from config) is never mutated.
+            val outboundMaxOutput = io.github.bytejuno.thetacore.agent.provider.MaxOutputTokensPolicy.resolveOutboundMaxOutputTokens(
+                requestedMaxTokens = effectiveRequest.maxOutputTokens,
+                contextWindow = capacity,
+                estimatedInputChars = estimateRequestChars(effectiveRequest),
+                minFloor = if (target.provider is io.github.bytejuno.thetacore.agent.provider.openai.OpenAiResponsesProvider) 16 else 1,
+            )
+            val outboundRequest = if (outboundMaxOutput != effectiveRequest.maxOutputTokens) {
+                object : ChatRequest by effectiveRequest {
+                    override val maxOutputTokens: Int? = outboundMaxOutput
+                }
+            } else {
+                effectiveRequest
+            }
             try {
                 // Wrap creation as well as collection: synchronous chat() failures obey 2.8 too.
-                evidence.observe(flow { emitAll(target.provider.chat(effectiveRequest, target.credentials)) })
+                evidence.observe(flow { emitAll(target.provider.chat(outboundRequest, target.credentials)) })
                     .validated(target.id, effectiveRequest.requestId, timeouts).collect {
                         reducer.accept(it)
                         if (it is ModelEvent.TextDelta || it is ModelEvent.ReasoningDelta || it is ModelEvent.ToolCallStart ||
@@ -1038,6 +1101,13 @@ class AgentRunLoop(
         target = proposal.target.copy()
         config = copyRequest(next, emptyList())
         return true
+    }
+
+    private fun estimateRequestChars(request: ChatRequest): Long {
+        var total = (request.system?.length ?: 0).toLong() +
+            request.tools.sumOf { it.name.length.toLong() + it.description.length.toLong() + it.inputSchema.toString().length }
+        for (m in request.messages) total += estimateMessageChars(m)
+        return total
     }
 
     private fun removed(param: String?, before: ChatRequest, after: ChatRequest): Boolean = when (param) {

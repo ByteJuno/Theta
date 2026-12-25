@@ -720,6 +720,7 @@ internal class ChatSessionOwner(
             forkBlocked = activeForDisk || chatControlsBlocked(disk, host),
             failureDetail = effectiveFailure,
             requests = journal.requests,
+            compactionStatus = disk.compactionStatus(),
             usageStats = currentUsageStats(disk.sessionId).withRequests(journal.requests.items),
             sessionUsage = usageLedger?.sessionRecord(disk.sessionId)) }
     }
@@ -870,6 +871,12 @@ internal class ChatSessionOwner(
                 budget = budget,
                 goal = context?.goal ?: "Conversation",
                 hooks = hooks,
+                roleplay = character != null,
+                onStatus = { statusRecord ->
+                    if (history?.sessionId == sid) {
+                        mutable.update { it.copy(compactionStatus = statusRecord) }
+                    }
+                },
             )
             host.finishChatRun(identity.runId)
             if (result.compacted) {
@@ -1633,7 +1640,13 @@ internal class ChatSessionOwner(
                     dropIncompatibleReasoning = autoCompactByDefault && !id.unattended,
                     supersedeStaleReview = autoCompactByDefault && !id.unattended,
                     trimMemoryInRequestView = autoCompactByDefault && !id.unattended,
+                    roleplay = run.character != null,
                 ),
+                onCompactionStatus = { statusRecord ->
+                    if (history?.sessionId == run.sessionId) {
+                        mutable.update { it.copy(compactionStatus = statusRecord) }
+                    }
+                },
                 requestViewLimit = runViewLimit,
                 beforeModelSubmit = { gate.withLock {
                     currentCoroutineContext().ensureActive()

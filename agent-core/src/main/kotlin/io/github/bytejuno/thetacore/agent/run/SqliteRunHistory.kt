@@ -421,6 +421,21 @@ open class SqliteRunHistory private constructor(
             estimates?.before, estimates?.after)
     }
 
+    /** Persists the latest compaction lifecycle status under `history_values` with no schema migration. */
+    @Synchronized fun saveCompactionStatus(record: CompactionStatusRecord) {
+        ready()
+        val safe = record.copy(reason = record.reason?.trim()?.take(240)?.takeIf { it.isNotEmpty() })
+        write("compaction-status", HistoryCodec.json.encodeToString(safe))
+    }
+
+    @Synchronized fun compactionStatus(): CompactionStatusRecord? {
+        ready()
+        if (!hasValue("compaction-status")) return null
+        return runCatching {
+            HistoryCodec.json.decodeFromString<CompactionStatusRecord>(read<String>("compaction-status"))
+        }.getOrNull()
+    }
+
     @Synchronized internal fun verifiedSourceDigest(source: HistorySnapshot, count: Int): String {
         ready()
         require(count in 0..source.messages.size)
