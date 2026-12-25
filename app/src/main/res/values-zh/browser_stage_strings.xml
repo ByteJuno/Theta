@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="browser_stage_title">内置浏览器</string>
+    <string name="browser_stage_running">正在浏览</string>
+    <string name="browser_stage_desktop">桌面版</string>
+    <string name="browser_stage_mobile">移动版</string>
+    <string name="browser_stage_expand">展开预览</string>
+    <string name="browser_stage_collapse">收起预览</string>
+    <string name="browser_stage_takeover">接管</string>
+    <string name="browser_stage_dismiss">隐藏预览</string>
+    <string name="browser_stage_switch_viewport">切换视口</string>
+    <string name="browser_stage_loading">正在加载网页…</string>
+    <string name="browser_stage_preview_desc">内置浏览器实时预览</string>
+</resources>

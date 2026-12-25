@@ -2,11 +2,14 @@ package io.github.bytejuno.thetacore.browser
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.MutableContextWrapper
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.view.Surface
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebStorage
@@ -40,6 +43,12 @@ import kotlin.coroutines.resume
 /** Injectable backend seam so browser logic and tools can be verified in deterministic JVM tests. */
 internal interface SharedBrowserBackend {
     fun observePage(listener: (BrowserPageInfo) -> Unit) {}
+    fun observeProgress(listener: (Int) -> Unit) {}
+    fun observeVisualCue(listener: (BrowserVisualCue) -> Unit) {}
+    fun attachPreviewSurface(surface: Surface, width: Int, height: Int): Boolean = false
+    fun detachPreviewSurface() {}
+    suspend fun capturePreviewFrame(): BrowserLiveFrame? = null
+    suspend fun setViewportPreset(preset: BrowserViewportPreset) {}
     suspend fun stopLoading(): BrowserPageInfo = currentPage()
     suspend fun closePage(): BrowserPageInfo = open(BLANK_PAGE, "none", 0)
     suspend fun clearBrowsingData(): BrowserPageInfo
@@ -81,11 +90,26 @@ internal class AndroidWebViewBrowserBackend(
     @Volatile private var pageFinishedSignal: CompletableDeferred<Unit>? = null
     @Volatile private var lastUrl: String = ""
     @Volatile private var lastTitle: String = ""
+    @Volatile private var viewportPreset: BrowserViewportPreset = BrowserViewportPreset.DESKTOP
+    @Volatile private var takeoverContainer: ViewGroup? = null
+    private var defaultUserAgent: String = ""
+    private var cueSequence = 0L
+    private var frameSequence = 0L
+    private val surfaceHost = BrowserSurfaceHost(context.applicationContext)
     private var pageListener: ((BrowserPageInfo) -> Unit)? = null
+    private var progressListener: ((Int) -> Unit)? = null
+    private var cueListener: ((BrowserVisualCue) -> Unit)? = null
     private var closingPage = false
     private var blankReady: CompletableDeferred<Unit>? = null
 
     override fun observePage(listener: (BrowserPageInfo) -> Unit) { pageListener = listener }
+    override fun observeProgress(listener: (Int) -> Unit) { progressListener = listener }
+    override fun observeVisualCue(listener: (BrowserVisualCue) -> Unit) { cueListener = listener }
+
+    private fun emitCue(kind: BrowserCueKind, x: Float? = null, y: Float? = null, endX: Float? = null, endY: Float? = null) {
+        val next = BrowserVisualCue(++cueSequence, kind, x, y, endX, endY, System.currentTimeMillis())
+        cueListener?.invoke(next)
+    }
 
     private fun notifyPage(view: WebView?) {
         pageListener?.invoke(browserPageInfo(lastUrl, lastTitle, loading,
@@ -95,7 +119,8 @@ internal class AndroidWebViewBrowserBackend(
     @SuppressLint("SetJavaScriptEnabled")
     private fun ensureWebViewOnMain(): WebView {
         webView?.let { return it }
-        val view = WebView(context.applicationContext).apply {
+        val wrapper = MutableContextWrapper(context.applicationContext)
+        val view = WebView(wrapper).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.databaseEnabled = true
@@ -104,10 +129,13 @@ internal class AndroidWebViewBrowserBackend(
             settings.builtInZoomControls = true
             settings.displayZoomControls = false
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            defaultUserAgent = settings.userAgentString.orEmpty()
+            applyViewportSettings(this, viewportPreset)
             CookieManager.getInstance().setAcceptCookie(true)
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                    progressListener?.invoke(newProgress.coerceIn(0, 100))
                     // Chromium reports progress before onPageStarted when a link is waiting for headers.
                     if (!loading && newProgress in 1..99 && !closingPage) {
                         loading = true
@@ -142,20 +170,88 @@ internal class AndroidWebViewBrowserBackend(
                         blankReady?.complete(Unit)
                     }
                     loading = false
+                    progressListener?.invoke(100)
                     if (!url.isNullOrBlank()) lastUrl = url
                     view?.title?.let { lastTitle = it }
+                    if (viewportPreset == BrowserViewportPreset.DESKTOP && url != BLANK_PAGE) {
+                        view?.evaluateJavascript(DESKTOP_VIEWPORT_META_JS, null)
+                    }
                     pageFinishedSignal?.complete(Unit)
                     notifyPage(view)
                 }
+
+                override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                    surfaceHost.detach(view)
+                    (view?.parent as? ViewGroup)?.removeView(view)
+                    runCatching { view?.destroy() }
+                    if (webView === view) webView = null
+                    loading = false
+                    progressListener?.invoke(0)
+                    pageFinishedSignal?.complete(Unit)
+                    notifyPage(null)
+                    return true
+                }
             }
             measure(
-                View.MeasureSpec.makeMeasureSpec(OFFSCREEN_WIDTH_PX, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(OFFSCREEN_HEIGHT_PX, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(viewportPreset.widthPx, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(viewportPreset.heightPx, View.MeasureSpec.EXACTLY),
             )
-            layout(0, 0, OFFSCREEN_WIDTH_PX, OFFSCREEN_HEIGHT_PX)
+            layout(0, 0, viewportPreset.widthPx, viewportPreset.heightPx)
         }
         webView = view
         return view
+    }
+
+    private fun applyViewportSettings(view: WebView, preset: BrowserViewportPreset) {
+        view.settings.userAgentString = if (preset == BrowserViewportPreset.DESKTOP) {
+            buildDesktopUserAgent(defaultUserAgent)
+        } else {
+            defaultUserAgent
+        }
+    }
+
+    override suspend fun setViewportPreset(preset: BrowserViewportPreset) {
+        viewportPreset = preset
+        withContext(Dispatchers.Main.immediate) {
+            val view = webView ?: return@withContext
+            applyViewportSettings(view, preset)
+            if (takeoverContainer == null && !surfaceHost.isAttached) {
+                view.measure(
+                    View.MeasureSpec.makeMeasureSpec(preset.widthPx, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(preset.heightPx, View.MeasureSpec.EXACTLY),
+                )
+                view.layout(0, 0, preset.widthPx, preset.heightPx)
+            }
+            if (preset == BrowserViewportPreset.DESKTOP && !lastUrl.isBlank() && lastUrl != BLANK_PAGE) {
+                view.evaluateJavascript(DESKTOP_VIEWPORT_META_JS, null)
+            }
+            view.reload()
+        }
+    }
+
+    override fun attachPreviewSurface(surface: Surface, width: Int, height: Int): Boolean {
+        // Exclusive parent arbitration: never steal WebView from full-screen takeover.
+        if (takeoverContainer != null) return false
+        val view = runCatching { ensureWebViewOnMain() }.getOrNull() ?: return false
+        return surfaceHost.attach(surface, width, height, view, viewportPreset)
+    }
+
+    override fun detachPreviewSurface() {
+        val view = webView
+        surfaceHost.detach(view)
+        if (view != null && takeoverContainer == null) {
+            view.measure(
+                View.MeasureSpec.makeMeasureSpec(viewportPreset.widthPx, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(viewportPreset.heightPx, View.MeasureSpec.EXACTLY),
+            )
+            view.layout(0, 0, viewportPreset.widthPx, viewportPreset.heightPx)
+        }
+    }
+
+    override suspend fun capturePreviewFrame(): BrowserLiveFrame? {
+        if (takeoverContainer != null) return null
+        val png = runCatching { capturePng() }.getOrNull() ?: return null
+        return BrowserLiveFrame(++frameSequence, png, viewportPreset.widthPx, viewportPreset.heightPx)
     }
 
     override suspend fun open(url: String, waitUntil: String, timeoutMs: Long): BrowserPageInfo {
@@ -166,6 +262,7 @@ internal class AndroidWebViewBrowserBackend(
             pageFinishedSignal = signal
             loading = true
             lastUrl = cleanUrl
+            emitCue(BrowserCueKind.NAVIGATE)
             view.loadUrl(cleanUrl)
         }
         val waitMode = waitUntil.trim().lowercase()
@@ -284,13 +381,21 @@ internal class AndroidWebViewBrowserBackend(
                     "right" -> amount to 0
                     else -> 0 to amount
                 }
+                when (dir) {
+                    "up" -> emitCue(BrowserCueKind.SCROLL, 0.5f, 0.72f, 0.5f, 0.28f)
+                    "left" -> emitCue(BrowserCueKind.SCROLL, 0.75f, 0.5f, 0.25f, 0.5f)
+                    "right" -> emitCue(BrowserCueKind.SCROLL, 0.25f, 0.5f, 0.75f, 0.5f)
+                    else -> emitCue(BrowserCueKind.SCROLL, 0.5f, 0.28f, 0.5f, 0.72f)
+                }
                 evalJsRaw("window.scrollBy($dx, $dy); 'ok';")
             }
             "click" -> {
+                emitElementCue(BrowserCueKind.CLICK, request)
                 val script = buildClickScript(request)
                 evalJsRaw(script)
             }
             "fill", "type" -> {
+                emitElementCue(BrowserCueKind.FILL, request)
                 val script = buildFillScript(request)
                 evalJsRaw(script)
             }
@@ -323,6 +428,8 @@ internal class AndroidWebViewBrowserBackend(
 
     override fun attachToContainer(container: ViewGroup) {
         val view = ensureWebViewOnMain()
+        surfaceHost.detach(view)
+        takeoverContainer = container
         val currentParent = view.parent as? ViewGroup
         if (currentParent === container) return
         currentParent?.removeView(view)
@@ -338,13 +445,33 @@ internal class AndroidWebViewBrowserBackend(
 
     override fun detachFromContainer(container: ViewGroup) {
         val view = webView ?: return
+        if (takeoverContainer === container) takeoverContainer = null
         if (view.parent === container) {
             container.removeView(view)
             view.measure(
-                View.MeasureSpec.makeMeasureSpec(OFFSCREEN_WIDTH_PX, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(OFFSCREEN_HEIGHT_PX, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(viewportPreset.widthPx, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(viewportPreset.heightPx, View.MeasureSpec.EXACTLY),
             )
-            view.layout(0, 0, OFFSCREEN_WIDTH_PX, OFFSCREEN_HEIGHT_PX)
+            view.layout(0, 0, viewportPreset.widthPx, viewportPreset.heightPx)
+        }
+    }
+
+    private suspend fun emitElementCue(kind: BrowserCueKind, request: BrowserActionRequest) {
+        val targetExpr = resolveTargetJs(request)
+        if (targetExpr != null) {
+            val raw = runCatching { decodeJsJsonString(evalJsRaw(buildCueGeometryJs(targetExpr))) }.getOrNull().orEmpty()
+            val obj = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull()
+            val nx = obj?.get("x")?.jsonPrimitive?.contentOrNull?.toFloatOrNull()
+            val ny = obj?.get("y")?.jsonPrimitive?.contentOrNull?.toFloatOrNull()
+            if (nx != null && ny != null) {
+                emitCue(kind, nx.coerceIn(0f, 1f), ny.coerceIn(0f, 1f))
+                return
+            }
+        }
+        if (request.x != null && request.y != null) {
+            val w = viewportPreset.widthPx.toFloat().coerceAtLeast(1f)
+            val h = viewportPreset.heightPx.toFloat().coerceAtLeast(1f)
+            emitCue(kind, (request.x!! / w).coerceIn(0f, 1f), (request.y!! / h).coerceIn(0f, 1f))
         }
     }
 
@@ -359,8 +486,8 @@ internal class AndroidWebViewBrowserBackend(
 
     private suspend fun capturePng(): ByteArray? = withContext(Dispatchers.Main.immediate) {
         val view = ensureWebViewOnMain()
-        val width = view.width.takeIf { it > 0 } ?: OFFSCREEN_WIDTH_PX
-        val height = view.height.takeIf { it > 0 } ?: OFFSCREEN_HEIGHT_PX
+        val width = view.width.takeIf { it > 0 } ?: viewportPreset.widthPx
+        val height = view.height.takeIf { it > 0 } ?: viewportPreset.heightPx
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         try {
             val canvas = Canvas(bitmap)

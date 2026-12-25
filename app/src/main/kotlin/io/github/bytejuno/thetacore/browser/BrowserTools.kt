@@ -58,7 +58,9 @@ private class BrowserOpenTool(private val bridge: BrowserBridge) : Tool {
             ?: return@runBrowserTool ToolResult("Missing required 'url' argument", isError = true, effect = ToolEffect.NONE)
         val waitUntil = args["waitUntil"]?.jsonPrimitive?.contentOrNull ?: "load"
         val timeoutMs = args["timeoutMs"]?.jsonPrimitive?.longOrNull ?: 30_000L
-        val page = bridge.open(url, waitUntil = waitUntil, timeoutMs = timeoutMs)
+        val page = withBrowserStage(bridge, env, BrowserCueKind.NAVIGATE) {
+            bridge.open(url, waitUntil = waitUntil, timeoutMs = timeoutMs)
+        }
         val structured = pageToJson(page)
         ToolResult("Opened ${page.url} (${page.title.ifBlank { "untitled" }})", structured = structured, effect = ToolEffect.APPLIED)
     }
@@ -112,7 +114,12 @@ private class BrowserActTool(private val bridge: BrowserBridge) : Tool {
             amount = args["amount"]?.jsonPrimitive?.intOrNull
             reason = args["reason"]?.jsonPrimitive?.contentOrNull
         }
-        val page = bridge.act(req)
+        val cueKind = when (req.action) {
+            "scroll" -> BrowserCueKind.SCROLL
+            "fill", "type" -> BrowserCueKind.FILL
+            else -> BrowserCueKind.CLICK
+        }
+        val page = withBrowserStage(bridge, env, cueKind) { bridge.act(req) }
         val structured = pageToJson(page)
         val msg = if (req.action == "takeover") {
             "Foreground manual browser takeover requested for ${page.url.ifBlank { "current page" }}"
@@ -145,7 +152,7 @@ private class BrowserEvalJsTool(private val bridge: BrowserBridge) : Tool {
     override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult = runBrowserTool(ToolEffect.APPLIED) {
         val script = args["script"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
             ?: return@runBrowserTool ToolResult("Missing required 'script' argument", isError = true, effect = ToolEffect.NONE)
-        val result = bridge.evalJs(script)
+        val result = withBrowserStage(bridge, env, BrowserCueKind.EVAL) { bridge.evalJs(script) }
         val structured = buildJsonObject { put("result", result) }
         ToolResult(result, structured = structured, effect = ToolEffect.APPLIED)
     }
@@ -180,13 +187,15 @@ private class BrowserSnapshotTool(private val bridge: BrowserBridge) : Tool {
         val includeScreenshot = args["includeScreenshot"]?.jsonPrimitive?.booleanOrNull ?: false
         val maxTextChars = args["maxTextChars"]?.jsonPrimitive?.intOrNull ?: 16_000
         val maxElements = args["maxElements"]?.jsonPrimitive?.intOrNull ?: 80
-        val snap = bridge.snapshot(
-            includeText = includeText,
-            includeElements = includeElements,
-            includeScreenshot = includeScreenshot,
-            maxTextChars = maxTextChars,
-            maxElements = maxElements,
-        )
+        val snap = withBrowserStage(bridge, env, BrowserCueKind.SNAPSHOT) {
+            bridge.snapshot(
+                includeText = includeText,
+                includeElements = includeElements,
+                includeScreenshot = includeScreenshot,
+                maxTextChars = maxTextChars,
+                maxElements = maxElements,
+            )
+        }
         val text = buildString {
             append("Page: ${snap.page.url} | ${snap.page.title}")
             if (snap.screenshotPng != null) append(" | screenshot=${snap.screenshotPng!!.size}B")
@@ -232,6 +241,17 @@ private fun pageToJson(page: io.github.bytejuno.thetacore.sdk.BrowserPageInfo): 
     put("canGoForward", page.canGoForward)
     put("takeoverActive", page.takeoverActive)
     put("recoverySuspended", page.recoverySuspended)
+}
+
+private suspend fun <T> withBrowserStage(
+    bridge: BrowserBridge,
+    env: ToolEnv,
+    kind: BrowserCueKind,
+    block: suspend () -> T,
+): T = if (bridge is SharedBrowserController) {
+    bridge.runAgentAction(env.sessionId, env.runId, kind, block)
+} else {
+    block()
 }
 
 private suspend inline fun runBrowserTool(

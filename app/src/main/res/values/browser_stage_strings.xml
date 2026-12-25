@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="browser_stage_title">Built-in browser</string>
+    <string name="browser_stage_running">Browsing</string>
+    <string name="browser_stage_desktop">Desktop</string>
+    <string name="browser_stage_mobile">Mobile</string>
+    <string name="browser_stage_expand">Expand preview</string>
+    <string name="browser_stage_collapse">Collapse preview</string>
+    <string name="browser_stage_takeover">Open</string>
+    <string name="browser_stage_dismiss">Hide preview</string>
+    <string name="browser_stage_switch_viewport">Switch viewport</string>
+    <string name="browser_stage_loading">Loading page…</string>
+    <string name="browser_stage_preview_desc">Live built-in browser preview</string>
+</resources>
