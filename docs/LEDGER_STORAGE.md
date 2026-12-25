@@ -65,15 +65,37 @@ remain queryable after restart and preserve approval grants, task-chain claim
 counts, frozen bindings and callback replay identity. This follows the existing
 protocol requirement to keep original invocation history available.
 
-Both the writer and coordinator hold snapshots including text in memory. Memory
-therefore grows with retained history; this change removes repeated disk scans,
-not all O(history) policy work or unbounded-history memory growth. A future host
-archive/retention integration must preserve query access, grants, claim counters,
-retry uncertainty and recovery semantics before introducing any deletion or body
-eviction. No bounded storage or lazy-body guarantee is made here.
+The writer and coordinator both hold snapshots including text in memory. Indexing
+removes repeated disk scans. Memory use and some policy checks still scale with
+retained history. Any general eviction policy must preserve query access, grants,
+claim counters, retry uncertainty and recovery semantics. The cleanup described
+below applies only to eligible scheduled chats. It does not bound total storage
+or provide lazy loading of message bodies.
 
 `LedgerStorageIndexTest` covers a counting store seeded with 3000 records, text
 occurrence and restart round trips, late evidence, legacy reads, corrupt text
 references, snapshot aliasing and retained grants/budgets/recovery barriers. The
 existing ledger fault-injection and cold-start tests remain required. These are
 JVM checks, not Android filesystem or device evidence.
+
+## Scheduled chat archives (schema 23)
+
+[TaskArchiveStore](../agent-core/src/main/kotlin/io/github/bytejuno/thetacore/agent/ledger/TaskArchiveStore.kt)
+associates a session with a task. The additive migration introduces `group_id`,
+`status`, nullable `changed` and the `task_archive_group` index. An unknown
+change flag is distinct from an explicit no-change report.
+
+- `opened` indicates promotion to the regular chat list. Selecting a preview
+  leaves it at zero. A follow-up or **Save to chats** promotes the session.
+  [SessionMetadataStore](../agent-core/src/main/kotlin/io/github/bytejuno/thetacore/agent/ledger/SessionMetadataStore.kt)
+  also handles explicit moves, pins and renames.
+- The drawer calls `channels()` with grouped results enabled. A timeline is
+  eligible if `channel = 1` **or** it has a group binding. The drawer's collapsed
+  folder preferences are local UI state and do not change database membership.
+- Independent runs can discard a redundant successful archive or prune older
+  unpromoted sessions. The default retention is 20. A zero limit disables rolling
+  pruning. Saved, pinned, active, selected and `ATTENTION` sessions are protected
+  from pruning. A retained task run log can outlive its archived conversation.
+- Reusing a conversation appends to its existing history. The independent-run
+  pruning and unchanged-archive rules do not apply. See the
+  [automation guide](AUTOMATION_EN.md) for user-visible controls.

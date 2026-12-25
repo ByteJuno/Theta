@@ -4,17 +4,44 @@
 
 <img src="docs/theta-icon.svg" width="88" height="88" alt="Theta icon" align="right" />
 
-Theta is an open, customizable Android AI assistant base. The host shares Agent execution and device capabilities, while plugins extend model protocols, tools, execution flows, chat UI, and OEM integrations so customizations can be installed and shared independently.
+Theta is an Android AI assistant that lets you choose your models, tools and plugins. Run several conversations in parallel, work with files and web pages, or schedule a task for a specific time or device event.
 
-## Shared Host Capabilities
+[Get started](#install-and-start-a-chat) · [Automation](docs/AUTOMATION_EN.md) · [Plugin API](docs/PLUGIN_API.md) · [Community](#community--feedback)
 
-- **Agent Core**: ledger-backed execution, crash recovery and safe mode, concurrent multi-session runs with per-session models, 3-layer automatic context-window detection, non-destructive context compaction and long-term memory; on-demand tool loading (`tool_search` / `tool_call`) when external tools exceed 64; global token usage and 3-layer cost ledger (custom overrides / `models.dev` / built-in reference pricing), scheduled automation, reactive event wakeups and zero-token condition watchers; native OpenAI Chat / Responses, Anthropic, and Gemini protocols, plus roleplay character cards (SillyTavern PNG/JSON) and backup/restore.
-- **Multimodal, typography, and voice**: pure-Compose Markdown with native LaTeX math rendering, multi-provider image generation with Gemini native reference-image editing and gallery; long-press dictation panel and multi-provider ASR / TTS voice synthesis (System, Qwen, MiMo, MiniMax, Gemini, OpenAI).
-- **Terminal and Linux**: a local terminal, persistent background processes, and on-demand Linux containers using Root `chroot` / external `proot`, with shared workspace mounts.
-- **Files and visual browser**: direct file tools for the shared workspace and a built-in shared WebView browser with an in-chat live visual stage, page interaction, and a manual takeover overlay.
-- **Screen and background virtual display**: screen control, Set-of-Mark annotations, and background virtual displays with Root / Shizuku / accessibility enhancements, featuring interactive in-chat live previews, per-action `auto / virtual / main` routing, lossless `present_to_user` transfer back to the main screen, and instant main-screen touch takeover. Availability depends on device support and granted permissions.
-- **Bidirectional external control and quick entry**: Intent / Share / Quick Settings tile / floating ball / home widget / selection quick-ask, a local or LAN HTTP + SSE API, and a built-in MCP Server; external programs can call the host, and the host can use external tools.
-- **Dual UI appearance**: defaults to **Miuix 0.9.5 liquid glass** (with glass blur toggle, charcoal / pure-black AMOLED night surfaces, multiple palette styles, and data theme packs), while preserving full **Material 3** support, full-session outline jump, and bilingual Settings search.
+## Install and start a chat
+
+Requires **Android 13 (API 33) or later**. This guide describes `main`. Check which commit your APK was built from.
+
+| Build | Where to get it |
+|---|---|
+| Signed test build | Sign in to GitHub, open [Signed build](https://github.com/ByteJuno/Theta/actions/workflows/signed-build.yml) and choose a successful run for the branch and commit you want. Download `theta-core-release` under **Artifacts**, unzip it and install `app-release.apk`. Artifacts expire after seven days. |
+| Release or prerelease | When a version is available on [Releases](https://github.com/ByteJuno/Theta/releases), download `theta-<tag>.apk` and verify it against the accompanying `.apk.sha256` file. |
+| Local build | See [Build from source](#build-from-source). |
+
+1. Choose **Connect a provider** on the welcome screen or go to **Settings → Providers and models → Add provider**. Select the protocol your provider supports and enter the endpoint and credentials it requires.
+2. Add or enable a chat model and select it as the default. Start a new chat and send a short message to check the connection.
+3. Review which tools can run before asking the assistant to take actions. Tools run automatically by default. You can require confirmation or disable individual tools. Grant device permissions as needed. Text chat works without root, Shizuku or accessibility access.
+
+If the provider connects but you cannot send a message, check that a chat model is enabled. An existing chat can have its own model selection. Start a fresh chat to compare it with the default.
+
+## Everyday use
+
+| Goal | Where to start |
+|---|---|
+| Organize projects | Use **Groups** in the sidebar for project instructions, working directories and conversations. Tap a folder to toggle it. Theta remembers each group's state across restarts. At a window width of 600 dp or more, the sidebar can sit beside the conversation or collapse. |
+| Check usage | Open **Context & usage** to inspect requests and compaction. **Settings → Usage & cost** shows global token usage. Cost estimates use custom rates first, then manually synced `models.dev` rates and built-in rates. Check the provider's invoice for actual charges. |
+| Automate recurring work | In **Settings → Scheduled tasks**, choose a schedule or device event. Each task can have one sidebar timeline. Previewing a result keeps it out of the chat list. See [triggers, retention and troubleshooting](docs/AUTOMATION_EN.md). |
+| Wait for a result | A process exit, timer or local condition can wake the current conversation. Local polling uses no model tokens. Inference after wakeup can incur charges. |
+| Browse or control a device | Preview, expand or take over the shared browser in chat. Device control supports annotated screens, main and virtual displays, touch takeover and `present_to_user`. See [Screen tools](docs/SCREEN_TOOLS.md). |
+| Use voice and images | Hold the microphone to dictate and slide up to cancel. Depending on the model, use speech recognition, read-aloud, image generation, Gemini reference-image editing and the shared gallery. |
+| Start outside Theta | Share content, select text, use a Quick Settings tile, or open the floating ball or home-screen widget. See [Quick entry](docs/QUICK_ENTRY.md). |
+
+## Models and runtime
+
+- **Models and context.** Connect OpenAI Chat or Responses, Anthropic and Gemini. Choose a model per chat, customize request bodies at the provider and model levels, and configure context and output limits. Compaction preserves the original history.
+- **Personalization.** Import SillyTavern PNG/JSON character cards, configure personas, skills and long-term memory, and back up or restore your setup. Chat supports Markdown and LaTeX. The default Miuix glass interface and the optional Material 3 interface share the same conversations.
+- **Tools and files.** Use the terminal, background processes, shared workspace and an optional Linux environment (root `chroot` or external `proot`). Above 64 external tools the model can discover tools with `tool_search` and invoke them through `tool_call`.
+- **Integrations.** Connect over local or LAN HTTP + SSE, use the built-in MCP server or connect external MCP services. The execution ledger tracks tool calls and supports crash recovery.
 
 ## Four Extension and Plugin Types
 
@@ -29,20 +56,16 @@ The SDK's six host bridges are `ModelBridge`, `TerminalBridge`, `WorkspaceBridge
 
 dex plugins run in-process with the host app under the same explicit trust model as LSPosed modules: install plugins only from authors you trust. Uninstalling revokes host registrations immediately; a restart may still be required for complete cleanup. Users explicitly select Hook target scopes in LSPosed.
 
-## Download and Install
-
-Visit [GitHub Releases](https://github.com/ByteJuno/Theta/releases), select a version, and download `theta-<tag>.apk` to install it. Use the accompanying `theta-<tag>.apk.sha256` to verify the download. Requires Android 13 (API 33) or later.
-
 ## Build from Source
 
-Requires JDK 17 or higher (CI uses JDK 25) and Android SDK Platform 37.
+Use **JDK 25** and **Android SDK Platform 37** to match CI. [`agent-core`](agent-core/build.gradle.kts) selects a JDK 25 toolchain and targets JVM 17 bytecode. On Windows use `.\gradlew.bat` in place of `./gradlew`.
 
 ```bash
 ./gradlew assembleDebug
 ./gradlew assembleRelease
 ```
 
-Local Release builds use debug signing when release signing is not configured. The official release workflow reads signing material from the protected `release` environment and enforces the expected certificate fingerprint.
+The debug APK is at `app/build/outputs/apk/debug/app-debug.apk`. Local release builds use debug signing when release signing is not configured. The official release workflow reads signing material from the protected `release` environment and enforces the expected certificate fingerprint.
 
 Push a version tag (for example, `v0.1.0`), or manually run the [Release workflow](.github/workflows/release.yml) with an existing tag, to build that tag's officially signed APK, create or update its GitHub Release, and upload the APK and SHA-256 checksum. Selecting `prerelease` manually or including `-` in the tag marks it as a prerelease. Repository administrators must configure signing secrets in the `release` environment and allow the release refs (automatic runs use `v*` tags) through its protection rules.
 
@@ -66,14 +89,11 @@ These entries match the modules and included build in [settings.gradle.kts](sett
 | `samples/storage-fixture` | Storage test fixtures |
 | `samples/official-themes` | Official theme data samples; not a Gradle subproject |
 
-Documentation: see [docs/DESIGN.md](docs/DESIGN.md) for architecture, [docs/PLUGIN_API.md](docs/PLUGIN_API.md) for the plugin API (Chinese), [docs/PLUGIN_PUBLISHING.md](docs/PLUGIN_PUBLISHING.md) for building/scanning/publishing plugins (English), [docs/PLUGIN_THEMES.md](docs/PLUGIN_THEMES.md) for theme packs (English), [docs/SCREEN_TOOLS.md](docs/SCREEN_TOOLS.md) for screen and virtual display tools (English), and [docs/UI_DESIGN.md](docs/UI_DESIGN.md) for UI design guidelines (Chinese).
+## Developer guides
 
-## Community & Feedback
-
-- Telegram Group: [t.me/AndroidTheta](https://t.me/AndroidTheta)
-- Plugin Directory: [bytejuno.github.io/theta-plugins](https://bytejuno.github.io/theta-plugins/)
-- Discussions: [GitHub Discussions](https://github.com/ByteJuno/Theta/discussions)
-- Bug Reports & Feature Requests: [GitHub Issues](https://github.com/ByteJuno/Theta/issues)
+- [Architecture](docs/DESIGN.md) · [Execution protocol](docs/PROTOCOL.md) · [Ledger and archive storage](docs/LEDGER_STORAGE.md)
+- [UI guidelines](docs/UI_DESIGN.md) · [Quick entry](docs/QUICK_ENTRY.md) · [Screen and virtual display tools](docs/SCREEN_TOOLS.md)
+- [Plugin API](docs/PLUGIN_API.md) · [Build, scan and publish plugins](docs/PLUGIN_PUBLISHING.md) · [Theme packs](docs/PLUGIN_THEMES.md)
 
 ## Community & Feedback
 
