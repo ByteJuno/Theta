@@ -20,4 +20,8 @@
     <string name="chat_wakeup_in_seconds">%1$d 秒后</string>
     <string name="chat_wakeup_in_minutes">%1$d 分钟后</string>
     <string name="chat_wakeup_in_hours">%1$d 小时 %2$d 分后</string>
+    <string name="chat_background_tasks">后台任务</string>
+    <string name="chat_task_queued">结果已就绪 · 等待会话空闲</string>
+    <string name="chat_task_blocked">暂时无法继续 · 请检查会话后重试</string>
+    <string name="chat_task_retry">重试</string>
 </resources>

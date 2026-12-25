@@ -20,4 +20,8 @@
     <string name="chat_wakeup_in_seconds">in %1$ds</string>
     <string name="chat_wakeup_in_minutes">in %1$dm</string>
     <string name="chat_wakeup_in_hours">in %1$dh %2$dm</string>
+    <string name="chat_background_tasks">Background tasks</string>
+    <string name="chat_task_queued">Result queued · waiting for this chat</string>
+    <string name="chat_task_blocked">Continuation blocked · check the chat and retry</string>
+    <string name="chat_task_retry">Retry</string>
 </resources>

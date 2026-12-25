@@ -48,6 +48,7 @@ internal fun AgentDatabase.sessionPreviewValue(sessionId: String): String? = acc
 }
 
 internal fun firstUserText(message: Message): String? {
+    if (message.taskEventId != null) return null
     val parts = message.parts.filterIsInstance<ContentPart.Text>()
     return if (parts.isEmpty()) null else compactSessionPreview(parts.asSequence().map { it.text })
 }

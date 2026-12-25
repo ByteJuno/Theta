@@ -39,6 +39,8 @@ internal class SessionWakeupCoordinator(
     private var initialized = false
     private var book = SessionWakeupBook()
     private val draining = mutableSetOf<String>()
+    private val blockedEvents = mutableSetOf<String>()
+    private val deferredIdle = mutableSetOf<String>()
     private val limitReached = mutableSetOf<String>()
     private val watchJobs = mutableMapOf<String, Job>()
     private val watchTelemetry = mutableMapOf<String, WatchLiveTelemetry>()
@@ -500,6 +502,10 @@ internal class SessionWakeupCoordinator(
 
     suspend fun triggerNow(sessionId: String, watchId: String) {
         ensureInitialized()
+        if (gate.withLock { book.pendingEvents.any { it.sessionId == sessionId && it.id == watchId } }) {
+            drainSession(sessionId)
+            return
+        }
         val (watch, prevChecks, oldJob) = gate.withLock {
             val match = book.watches.firstOrNull { it.sessionId == sessionId && it.id == watchId } ?: return
             val existingJob = if (match.kind == SessionWakeupKind.CONDITION_WATCH) watchJobs.remove(watchId) else null
@@ -543,6 +549,12 @@ internal class SessionWakeupCoordinator(
     suspend fun cancelWatch(sessionId: String, watchId: String): Boolean {
         ensureInitialized()
         val removed = gate.withLock {
+            if (book.pendingEvents.any { it.sessionId == sessionId && it.id == watchId }) {
+                if (sessionId in draining) return false
+                book = book.copy(pendingEvents = book.pendingEvents.filterNot { it.sessionId == sessionId && it.id == watchId })
+                persistAndPublishLocked()
+                return true
+            }
             val match = book.watches.firstOrNull { it.sessionId == sessionId && it.id == watchId } ?: return false
             book = book.copy(watches = book.watches.filterNot { it.id == watchId })
             persistAndPublishLocked()
@@ -608,7 +620,12 @@ internal class SessionWakeupCoordinator(
     }
 
     fun onSessionIdle(sessionId: String) {
-        scope.launch { drainSession(sessionId) }
+        scope.launch {
+            val busy = gate.withLock {
+                (sessionId in draining).also { if (it) deferredIdle += sessionId }
+            }
+            if (!busy) drainSession(sessionId)
+        }
     }
 
     fun hasPendingWakeupsNow(sessionId: String): Boolean =
@@ -661,7 +678,7 @@ internal class SessionWakeupCoordinator(
         }
 
         var missingWatches: List<SessionWakeupWatch> = emptyList()
-        gate.withLock {
+        val retryIdle = gate.withLock {
             draining.remove(sessionId)
             when (result) {
                 WakeDeliveryResult.DISPATCHED -> {
@@ -682,9 +699,15 @@ internal class SessionWakeupCoordinator(
                     )
                     persistAndPublishLocked()
                 }
-                WakeDeliveryResult.DEFERRED_BUSY, WakeDeliveryResult.BLOCKED -> Unit
+                WakeDeliveryResult.DEFERRED_BUSY, WakeDeliveryResult.BLOCKED -> {
+                    if (result == WakeDeliveryResult.BLOCKED) blockedEvents += event.id else blockedEvents -= event.id
+                    publishWatchesLocked()
+                }
             }
+            deferredIdle.remove(sessionId) && result != WakeDeliveryResult.BLOCKED &&
+                book.pendingEvents.any { it.sessionId == sessionId }
         }
+        if (retryIdle) onSessionIdle(sessionId)
         if (missingWatches.isNotEmpty()) {
             cleanupRemovedWatches(missingWatches)
         }
@@ -723,7 +746,18 @@ internal class SessionWakeupCoordinator(
                     ),
                 ).map { it.toSummary(watchTelemetry[it.id]) }
             }
-        mutableWatchesBySession.value = grouped
+        // Do not disappear between process exit and admission of the continuation. Keep the
+        // observation list separate from the durable registration list used to arm timers.
+        blockedEvents.retainAll(book.pendingEvents.map { it.id }.toSet())
+        val displayed = grouped.toMutableMap()
+        book.pendingEvents.groupBy { it.sessionId }.forEach { (session, events) ->
+            val pending = events.map { event ->
+                SessionWakeupSummary(event.id, event.kind, event.label, null, event.terminalSessionId, 0,
+                    awaitingDelivery = true, blocked = event.id in blockedEvents)
+            }
+            displayed[session] = pending + grouped[session].orEmpty()
+        }
+        mutableWatchesBySession.value = displayed
         mutableLimitReached.value = limitReached.toSet()
     }
 

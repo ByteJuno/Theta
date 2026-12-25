@@ -44,7 +44,7 @@ internal class MemoryExtractor(
     }
 
     private suspend fun extract(session: MemoryConversation, automatic: Boolean): MemoryMaintenanceResult {
-        val messages = session.messages.filter { it.role == Role.USER || it.role == Role.ASSISTANT }
+        val messages = session.messages.filter { it.taskEventId == null && (it.role == Role.USER || it.role == Role.ASSISTANT) }
         val cursor = store.extractionCursor(session.sessionId)
         if (messages.size - cursor < 2 || messages.lastOrNull()?.role != Role.ASSISTANT) return MemoryMaintenanceResult()
         val completion = complete ?: return MemoryMaintenanceResult(unavailable = true)

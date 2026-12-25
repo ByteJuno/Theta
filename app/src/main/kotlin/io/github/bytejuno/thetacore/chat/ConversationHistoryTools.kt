@@ -310,6 +310,7 @@ internal class ConversationReadTool(
 }
 
 private fun formatTranscriptMessage(message: Message): String? {
+    if (message.taskEventId != null) return null
     if (message.role != Role.USER && message.role != Role.ASSISTANT) return null
     val chunks = mutableListOf<String>()
     val toolCalls = mutableListOf<String>()

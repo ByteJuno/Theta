@@ -202,9 +202,9 @@ class SessionWakeupCoordinatorTest {
                 ),
             )
             await { delivered.size == 1 }
-            val msg = delivered[0].formatAsWakeupMessage()
+            val msg = delivered[0].taskPayload()
             assertTrue(msg.contains("PROCESS_EXIT"))
-            assertTrue(msg.contains("exited with code 0"))
+            assertTrue(msg.contains("\"exitCode\":0"))
             assertTrue(msg.contains("BUILD SUCCESSFUL"))
             assertTrue(scheduler.cancelled.contains(fallbackTimer.id))
             assertFalse(scheduler.cancelled.contains(persistentTimer.id))
@@ -328,6 +328,7 @@ class SessionWakeupCoordinatorTest {
             assertTrue(delivered.isEmpty())
             assertTrue(coordinator.hasPendingWakeupsNow("s1"))
 
+            assertTrue(coordinator.watchesBySession.value.getValue("s1").single().awaitingDelivery)
             busy = false
             coordinator.onSessionIdle("s1")
             // The callback records delivery before drainSession persists and publishes the empty queue.
@@ -493,7 +494,7 @@ class SessionWakeupCoordinatorTest {
             val resetEvent = delivered.firstOrNull { it.sessionId == "s-dead" }
             assertNotNull(resetEvent)
             assertTrue(resetEvent!!.processLostAfterRestart)
-            assertTrue(resetEvent.formatAsWakeupMessage().contains("PROCESS_RESET"))
+            assertTrue(resetEvent.taskPayload().contains("PROCESS_RESET"))
             assertTrue(delivered.any { it.sessionId == "s-timer" && it.watchId == "wake-overdue" })
             assertEquals(listOf("wake-live"), coordinator.listWatches("s-live").map { it.id })
         } finally {

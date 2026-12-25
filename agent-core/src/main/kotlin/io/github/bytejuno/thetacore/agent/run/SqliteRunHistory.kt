@@ -792,6 +792,12 @@ open class SqliteRunHistory private constructor(
     @Synchronized override fun append(expectedRevision: Long, messages: List<Message>) =
         appendBatch(expectedRevision, messages, null, false)
 
+    /** The coordinator admits events FIFO, one in flight per session. Commit the receipt with its batch. */
+    @Synchronized fun lastTaskEventId(): String? {
+        ready()
+        return if (hasValue("last-task-event")) read<String>("last-task-event") else null
+    }
+
     @Synchronized fun appendChatInput(expectedRevision: Long, input: Message, identity: RunIdentity,
         draft: ComposerConsumption? = null, modelRoute: ChatModelRoute? = null) {
         ready()
@@ -926,6 +932,7 @@ open class SqliteRunHistory private constructor(
             }
             require(db.longValue("SELECT changes()") == 1L) { "Revision conflict" }
             writeValue(batchPath(value.revision), value)
+            next.singleOrNull()?.taskEventId?.let { writeValue("last-task-event", it) }
             if (next.first().role == Role.ASSISTANT && pending == null) recordReplyModel(replyModel)
             for (id in calls) writeValue(callPath(id), CallLocation(id, value.revision, hash))
             writeValue("head", newHead)

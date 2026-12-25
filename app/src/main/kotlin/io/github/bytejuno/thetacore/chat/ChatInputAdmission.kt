@@ -26,3 +26,16 @@ internal fun SqliteRunHistory.appendUserInput(text: String, media: List<ContentP
     appendChatInput(revision(), message(Role.USER, *parts.toTypedArray()), identity, draft?.consumption(hasTypedText), modelRoute)
     return identity
 }
+
+/** Use the provider-compatible input slot without consuming a draft or impersonating a typed turn. */
+internal fun SqliteRunHistory.appendTaskEvent(event: SessionWakeupEvent): RunIdentity {
+    require(event.sessionId == sessionId)
+    val chain = chatTaskChainId()
+    val prior = chatContext()
+    if (prior == null) saveChatContext(ChatTaskContext(chain, event.label.ifBlank { event.kind.name },
+        Math.toIntExact(page(null, 1).totalMessages), chatSummaryWindow(), chatContextWindow()))
+    val identity = RunIdentity(chain, sessionId, UUID.randomUUID().toString(), unattended = false)
+    val input = message(Role.USER, textPart(event.taskPayload()), taskEventId = event.id)
+    appendChatInput(revision(), input, identity, modelRoute = prior?.modelRoute)
+    return identity
+}
