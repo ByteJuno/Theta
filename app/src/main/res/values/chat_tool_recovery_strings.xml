@@ -24,6 +24,7 @@
     <string name="chat_builtin_memory_search">Search memories</string>
     <string name="chat_builtin_memory_save">Save memory</string>
     <string name="chat_builtin_memory_delete">Delete memory</string>
+    <string name="chat_builtin_learning_propose">Propose memory or skill</string>
     <string name="chat_builtin_conversation_search">Search past chats</string>
     <string name="chat_builtin_conversation_read">Read past chat</string>
     <string name="chat_builtin_clipboard_read">Read clipboard</string>

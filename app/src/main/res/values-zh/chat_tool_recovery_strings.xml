@@ -24,6 +24,7 @@
     <string name="chat_builtin_memory_search">搜索记忆</string>
     <string name="chat_builtin_memory_save">保存记忆</string>
     <string name="chat_builtin_memory_delete">删除记忆</string>
+    <string name="chat_builtin_learning_propose">提交记忆或技能提案</string>
     <string name="chat_builtin_conversation_search">搜索历史对话</string>
     <string name="chat_builtin_conversation_read">读取历史对话</string>
     <string name="chat_builtin_clipboard_read">读取剪贴板</string>
