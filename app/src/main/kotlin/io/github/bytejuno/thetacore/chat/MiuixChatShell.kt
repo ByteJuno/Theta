@@ -72,9 +72,18 @@ internal fun MiuixChatShell(snapshot: ChatUiSnapshot, actions: ChatUiActions, au
                             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                                 .onSizeChanged { bottomHeight = it.height },
                         ) {
-                            Box(Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)
-                                .semantics { contentDescription = strings.get(R.string.chat_shell_glass_bottom) }) {
-                                MiuixComposerCabin(compact, snapshot, actions, autoStartVoiceToken, openModel, glass = enableBlur, backdrop = stageBackdrop)
+                            Column(
+                                Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                io.github.bytejuno.thetacore.browser.BrowserChatStage(
+                                    currentSessionId = snapshot.chat.sessionId,
+                                    isTurnActive = snapshot.chat.active,
+                                    isAssistantStreamingText = snapshot.chat.draft.isNotEmpty(),
+                                )
+                                Box(Modifier.semantics { contentDescription = strings.get(R.string.chat_shell_glass_bottom) }) {
+                                    MiuixComposerCabin(compact, snapshot, actions, autoStartVoiceToken, openModel, glass = enableBlur, backdrop = stageBackdrop)
+                                }
                             }
                         }
                     }

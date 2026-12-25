@@ -19,6 +19,19 @@ data class ContextSummary(val text: String, val coveredMessages: Int, val remain
 internal data class CompactionEstimates(val viewId: String, val before: Long?, val after: Long?)
 
 @Serializable
+enum class CompactionStatus { RUNNING, SUCCEEDED, FAILED }
+
+@Serializable
+data class CompactionStatusRecord(
+    val status: CompactionStatus,
+    val reason: String? = null,
+    val timestampMs: Long = 0L,
+    val beforeEstimatedTokens: Long? = null,
+    val afterEstimatedTokens: Long? = null,
+    val summarizedMessages: Int = 0,
+)
+
+@Serializable
 internal data class StoredAttempt(val sequence: Long, val requestId: String, val targetId: String,
     val mode: ModelExecutionMode, val historyRevision: Long, val partial: StoredMessage? = null,
     val finish: FinishReason? = null, val error: ModelErrorCode? = null, val cancelled: Boolean = false,

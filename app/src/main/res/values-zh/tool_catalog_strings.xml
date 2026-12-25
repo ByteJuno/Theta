@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_builtin_tool_search">检索工具目录</string>
+    <string name="chat_builtin_tool_call">调用目录工具</string>
+    <string name="mcp_catalog_mode_hint">当前已启用 %1$d 个 MCP 工具（超过 %2$d 个），运行时会自动切换为目录按需检索模式，避免超出模型工具上限并节省 Token。</string>
+</resources>

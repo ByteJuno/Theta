@@ -152,14 +152,15 @@ class SubagentOrchestrator(
             definitions: List<FrozenDefinition>,
             reasoningLevel: String? = null,
             baseRequest: ChatRequest = chatRequest(model),
+            ownerDisplayNames: Map<String, String> = emptyMap(),
         ): ChatRequest = object : ChatRequest by baseRequest {
             override val requestId = UUID.randomUUID().toString()
             override val model = model
             override val system = systemPrompt?.trim()?.takeIf { it.isNotEmpty() }
             override val reasoningLevel = reasoningLevel ?: baseRequest.reasoningLevel
-            override val tools = definitions.map {
-                modelTool(it.modelName, it.description, Json.parseToJsonElement(it.inputSchema).jsonObject)
-            }
+            override val tools = io.github.bytejuno.thetacore.agent.execution.CatalogProjection
+                .project(definitions, ownerDisplayNames)
+                .exposedTools
         }
     }
 }

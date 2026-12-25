@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_builtin_tool_search">Search tool catalog</string>
+    <string name="chat_builtin_tool_call">Call catalog tool</string>
+    <string name="mcp_catalog_mode_hint">%1$d MCP tools are enabled (above %2$d). Runs automatically switch to on-demand catalog search to stay within model limits and save tokens.</string>
+</resources>

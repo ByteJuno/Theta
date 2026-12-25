@@ -78,7 +78,12 @@ internal fun ToolCard(
     val toolName = builtinToolTitle(call.name, record)?.let { strings.get(it) } ?: call.name
     val title = if (callNumber != null) strings.get(R.string.timeline_call_number, toolName, callNumber) else toolName
     val toolKey = record?.input?.definition?.toolKey
-    val argPreview = remember(toolKey, call.argsJson) { toolTimelineArgPreview(toolKey, call.argsJson) }
+    val effectiveArgsJson = if (record?.input?.catalogMetaTool != null) {
+        record.executionArgs ?: io.github.bytejuno.thetacore.agent.ledger.extractCatalogCallArgs(call.argsJson) ?: call.argsJson
+    } else {
+        call.argsJson
+    }
+    val argPreview = remember(toolKey, effectiveArgsJson) { toolTimelineArgPreview(toolKey, effectiveArgsJson) }
     val outcomeLine = remember(record?.state, record?.result?.text, record?.result?.effect) { toolTimelineOutcomeLine(record) }
     val onExpandItem = LocalOnChatItemExpand.current
     val elapsed = durationMillis?.takeIf { it > 0 }?.let { strings.get(R.string.timeline_duration, it / 1000.0) }
@@ -263,7 +268,7 @@ internal fun ToolCard(
                             style = MaterialTheme.typography.labelMedium, color = colors.onErrorContainer)
                     }
                 }
-                SelectionContainer { Text(approval.summary.ifBlank { call.argsJson }) }
+                SelectionContainer { Text(approval.summary.ifBlank { effectiveArgsJson }) }
                 if (approval.unknownCalls.isNotEmpty()) Text(strings.get(R.string.chat_unknown_warning), color = MaterialTheme.colorScheme.error)
                 if (approval.risk == Risk.ROOT && !allowRootLongTerm) {
                     Text(strings.get(R.string.chat_root_long_term_hint), style = MaterialTheme.typography.bodySmall)
@@ -303,7 +308,7 @@ internal fun ToolCard(
             if (!forced) ThetaTextButton(onClick = { expanded = !expanded }) { Text(strings.get(if (expanded) R.string.chat_collapse else R.string.chat_expand)) }
             if (showRaw) {
                 Text(strings.get(R.string.chat_arguments), style = MaterialTheme.typography.labelSmall)
-                ToolRawDetail(call.argsJson)
+                ToolRawDetail(effectiveArgsJson)
                 record?.result?.let {
                     Text(strings.get(R.string.chat_result), style = MaterialTheme.typography.labelSmall)
                     ToolRawDetail(if (imageCall) strings.get(imageResultLabel(record) ?: R.string.chat_image_failed) else it.text)

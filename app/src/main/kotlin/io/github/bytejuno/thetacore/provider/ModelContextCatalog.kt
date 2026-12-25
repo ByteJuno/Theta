@@ -174,21 +174,8 @@ internal fun buildImportedModel(
     val base = anthropicTemplateModel(template, id)
     val alias = base.alias ?: discovered?.displayName?.takeIf(::validProfileDisplayName)
     val contextWindow = resolveAutoContextWindow(id, discovered, base.contextWindow)
-    val currentParams = base.parameters
-    val maxOutput = currentParams.maxOutputTokens ?: discovered?.maxOutputTokens?.takeIf { it > 0 }
-    val params = if (maxOutput != currentParams.maxOutputTokens) {
-        OpenAiParameters(
-            maxOutputTokens = maxOutput,
-            temperature = currentParams.temperature,
-            topP = currentParams.topP,
-            reasoningLevel = currentParams.reasoningLevel,
-            parallelToolCalls = currentParams.parallelToolCalls,
-            stopSequences = currentParams.stopSequences,
-        )
-    } else {
-        currentParams
-    }
-    return base.copy(alias = alias, contextWindow = contextWindow, parameters = params)
+    val catalogMaxOutput = base.catalogMaxOutputTokens ?: discovered?.maxOutputTokens?.takeIf { it > 0 }
+    return base.copy(alias = alias, contextWindow = contextWindow, catalogMaxOutputTokens = catalogMaxOutput)
 }
 
 /** Backfill missing metadata from remote discovery without overwriting explicit user values. */
@@ -198,24 +185,11 @@ internal fun backfillDiscoveredModelMetadata(
 ): List<EnabledModel> = models.map { model ->
     val remote = discoveredById[model.modelId]
     val nextContext = model.contextWindow ?: resolveAutoContextWindow(model.modelId, remote)
-    val currentParams = model.parameters
-    val nextOutput = currentParams.maxOutputTokens ?: remote?.maxOutputTokens?.takeIf { it > 0 }
-    if (nextContext == model.contextWindow && nextOutput == currentParams.maxOutputTokens) {
+    val nextCatalogOutput = model.catalogMaxOutputTokens ?: remote?.maxOutputTokens?.takeIf { it > 0 }
+    if (nextContext == model.contextWindow && nextCatalogOutput == model.catalogMaxOutputTokens) {
         model
     } else {
-        val nextParams = if (nextOutput != currentParams.maxOutputTokens) {
-            OpenAiParameters(
-                maxOutputTokens = nextOutput,
-                temperature = currentParams.temperature,
-                topP = currentParams.topP,
-                reasoningLevel = currentParams.reasoningLevel,
-                parallelToolCalls = currentParams.parallelToolCalls,
-                stopSequences = currentParams.stopSequences,
-            )
-        } else {
-            currentParams
-        }
-        model.copy(contextWindow = nextContext, parameters = nextParams)
+        model.copy(contextWindow = nextContext, catalogMaxOutputTokens = nextCatalogOutput)
     }
 }
 

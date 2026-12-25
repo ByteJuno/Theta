@@ -112,7 +112,7 @@ class InvocationLedger(
         persist(null, when {
             input.toolAdmissionRejected -> terminal(record, Status.REJECTED, null, "Tool unavailable for this model request: ${input.modelName}")
             input.cancelledBeforeExecution -> terminal(record, Status.CANCELLED, null, cancelledText)
-            input.definition == null -> terminal(record, Status.REJECTED, null, "Unknown tool: ${input.modelName}")
+            input.definition == null -> terminal(record, Status.REJECTED, null, input.rejectionDetail ?: "Unknown tool: ${input.modelName}")
             else -> record
         })
     }
@@ -188,10 +188,17 @@ class InvocationLedger(
         if (prior(r).any { it.state == Status.RECEIVED || it.state == Status.WAITING_APPROVAL })
             return@withGate Mutation.Blocked("Earlier call approval pending")
         definitionCheck(r)?.let { return@withGate it }
-        val parsed = try { if (r.input.argsJson.isEmpty()) JsonNull else Json.parseToJsonElement(r.input.argsJson) }
-            catch (_: IllegalArgumentException) { return@withGate update(r, terminal(r, Status.REJECTED, null, "Invalid JSON")) }
-        val args = if (parsed == JsonNull) "{}" else r.input.argsJson
-        if ((parsed != JsonNull && parsed !is JsonObject) || !validator.valid(requireNotNull(r.input.definition).inputSchema, args))
+        val args = if (r.input.catalogMetaTool != null) {
+            extractCatalogCallArgs(r.input.argsJson)
+                ?: return@withGate update(r, terminal(r, Status.REJECTED, null, "Invalid arguments"))
+        } else {
+            val parsed = try { if (r.input.argsJson.isEmpty()) JsonNull else Json.parseToJsonElement(r.input.argsJson) }
+                catch (_: IllegalArgumentException) { return@withGate update(r, terminal(r, Status.REJECTED, null, "Invalid JSON")) }
+            if (parsed != JsonNull && parsed !is JsonObject)
+                return@withGate update(r, terminal(r, Status.REJECTED, null, "Invalid arguments"))
+            if (parsed == JsonNull) "{}" else r.input.argsJson
+        }
+        if (!validator.valid(requireNotNull(r.input.definition).inputSchema, args))
             return@withGate update(r, terminal(r, Status.REJECTED, null, "Invalid arguments"))
         val prepared = r.copy(executionArgs = args)
         when (policy.evaluate(prepared, prepared.effectiveRisk, unknown(prepared), all())) {

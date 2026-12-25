@@ -73,6 +73,7 @@ internal fun toolTimelineArgPreview(toolKey: String?, argsJson: String): String?
             ?.replace(Regex("\\s+"), " ")?.take(56)?.takeIf(String::isNotBlank)
     }
     val keys = when (toolKey) {
+        io.github.bytejuno.thetacore.agent.execution.CATALOG_SEARCH_TOOL_KEY -> listOf("query", "namespace", "server")
         "host/terminal_exec", "host/root_shell" -> listOf("command", "cmd")
         "host/app_launch" -> listOf("packageName")
         "host/app_search" -> listOf("query")
@@ -125,6 +126,7 @@ internal fun timelineToolIconRes(toolKey: String?): Int = when (toolKey) {
     "host/memory_block_update",
     -> R.drawable.ic_settings_memory
     "host/generate_image" -> R.drawable.ic_chat_gallery
+    io.github.bytejuno.thetacore.agent.execution.CATALOG_SEARCH_TOOL_KEY -> R.drawable.ic_chat_search
     "host/scheduled_tasks", SESSION_WAKEUP_TOOL_KEY, SESSION_WATCH_TOOL_KEY -> R.drawable.ic_settings_automation
     "host/screen_observe", "host/screen_capture", "host/screen_ui_tree", "host/screen_zoom",
     "host/screen_wait", "host/screen_tap", "host/screen_tap_element", "host/screen_long_press",

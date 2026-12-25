@@ -72,6 +72,7 @@ internal class ChatSessionOwner(
     private val routedConfiguration: (ChatModelRoute) -> OpenAiRunSnapshot = { error("Model route unavailable") },
     private val sessionWakeups: SessionWakeupCoordinator? = null,
     private val usageLedger: io.github.bytejuno.thetacore.usage.UsageLedger? = null,
+    private val ownerDisplayNamesProvider: () -> Map<String, String> = { emptyMap() },
 ) {
     private fun resolveConfiguration(session: String, route: ChatModelRoute?) =
         if (route == null) sessionConfiguration(session) else routedConfiguration(route)
@@ -638,7 +639,7 @@ internal class ChatSessionOwner(
         if (running != null) {
             val records = mutable.value.records.values.filter { it.input.runId == running.runId }
             entrySessions.records(disk.sessionId, records)
-            running.presence(presence).update(running.executionId, taskProgress(records))
+            running.presence(presence).update(running.executionId, taskProgress(records), ChatTaskRunMeta(running.sessionId, running.modelLabel))
         }
     }
 
@@ -653,7 +654,7 @@ internal class ChatSessionOwner(
         val inputs = host.activeInputs(records.map { it.callId }.toSet())
         controls.observed(run.sessionId, records, inputs)
         entrySessions.records(run.sessionId, records)
-        run.presence(presence).update(run.executionId, taskProgress(records))
+        run.presence(presence).update(run.executionId, taskProgress(records), ChatTaskRunMeta(run.sessionId, run.modelLabel))
     }
 
     private suspend fun pageState(
@@ -719,6 +720,7 @@ internal class ChatSessionOwner(
             forkBlocked = activeForDisk || chatControlsBlocked(disk, host),
             failureDetail = effectiveFailure,
             requests = journal.requests,
+            compactionStatus = disk.compactionStatus(),
             usageStats = currentUsageStats(disk.sessionId).withRequests(journal.requests.items),
             sessionUsage = usageLedger?.sessionRecord(disk.sessionId)) }
     }
@@ -869,6 +871,12 @@ internal class ChatSessionOwner(
                 budget = budget,
                 goal = context?.goal ?: "Conversation",
                 hooks = hooks,
+                roleplay = character != null,
+                onStatus = { statusRecord ->
+                    if (history?.sessionId == sid) {
+                        mutable.update { it.copy(compactionStatus = statusRecord) }
+                    }
+                },
             )
             host.finishChatRun(identity.runId)
             if (result.compacted) {
@@ -1223,7 +1231,7 @@ internal class ChatSessionOwner(
                 check(run.job?.isActive == true && activeRuns[run.sessionId] === run)
                 val record = requireNotNull(host.ledger.get(callId))
                 check(record.input.runId == run.runId && record.input.sessionId == run.sessionId)
-                try { run.presence(presence).update(run.executionId, record.toolProgress()) }
+                try { run.presence(presence).update(run.executionId, record.toolProgress(), ChatTaskRunMeta(run.sessionId, run.modelLabel)) }
                 catch (error: Exception) {
                     reportRunError(run.sessionId, error)
                     run.job?.cancel(CancellationException("Tool foreground admission failed", error))
@@ -1236,10 +1244,18 @@ internal class ChatSessionOwner(
                 currentCoroutineContext().ensureActive()
                 val record = requireNotNull(host.ledger.get(callId))
                 check(record.input.runId == run.runId && record.input.sessionId == run.sessionId)
-                run.presence(presence).update(run.executionId, ChatTaskProgress.Model)
+                run.presence(presence).update(run.executionId, ChatTaskProgress.Model, ChatTaskRunMeta(run.sessionId, run.modelLabel))
             }
         }
-        return LedgerToolExecutor(host.ledger, host.catalog.gate, definitions, bridge, RunApprovals { approval(run, it) }, hooks)
+        return LedgerToolExecutor(
+            host.ledger,
+            host.catalog.gate,
+            definitions,
+            bridge,
+            RunApprovals { approval(run, it) },
+            hooks,
+            ownerDisplayNames = host.catalog.ownerDisplayNames(run.runId),
+        )
     }
 
     private suspend fun withStatusUpdates(run: ChatSessionRun, action: suspend () -> Int): Int = coroutineScope {
@@ -1267,7 +1283,9 @@ internal class ChatSessionOwner(
         } else project?.workingDirectory.orEmpty()
         val run = ChatSessionRun(disk.sessionId, disk, running.runId, executionId, scheduled,
             project.guidance(), directory, if (pending == null) characters().forSession(disk.sessionId) else null,
-            model = snapshot?.settings?.model, fromWakeup = fromWakeup)
+            fromWakeup = fromWakeup,
+            model = snapshot?.settings?.model,
+            modelLabel = snapshot?.modelDisplayName)
         cancelTitle(disk.sessionId)
         activeRuns[disk.sessionId] = run
         activePreviews[disk.sessionId] = run
@@ -1295,7 +1313,7 @@ internal class ChatSessionOwner(
             try {
                 // Enter cleanup even if stopped before dispatch; publish active before any work.
                 gate.withLock { currentCoroutineContext().ensureActive() }
-                run.presence(presence).update(executionId, ChatTaskProgress.Model)
+                run.presence(presence).update(executionId, ChatTaskProgress.Model, ChatTaskRunMeta(run.sessionId, run.modelLabel))
                 notice = withStatusUpdates(run) {
                     val result = executeChat(run, snapshot, pending, identity, resumeId, readmitId, allowAutoSummary)
                     // Admission can pause after submitting a parallel sibling. Keep the
@@ -1372,6 +1390,8 @@ internal class ChatSessionOwner(
             runError = reportRunError(run.sessionId, error)
         }
         try {
+            try { io.github.bytejuno.thetacore.screen.ScreenRuntime.disarmMainScreenRun?.invoke(run.runId) }
+            catch (_: Exception) { }
             try { io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime.finish(run.runId) }
             catch (error: Exception) { failed(error) }
             val host = tools
@@ -1532,6 +1552,7 @@ internal class ChatSessionOwner(
             val definitions = requireNotNull(tools).chatDefinitions(id.runId, run.character != null, subagentsEnabled(),
                 scheduledTools = if (id.unattended) run.scheduled?.scheduledTools.orEmpty() else emptySet(),
                 taskScope = run.scheduled?.toolScope)
+            tools?.catalog?.bindOwnerDisplayNames(id.runId, ownerDisplayNamesProvider())
             val prompts = if (run.character != null) ChatPromptSnapshot() else run.prompts {
                 val query = disk.page(null, 40).messages.lastOrNull { it.role == Role.USER }?.parts
                     ?.filterIsInstance<ContentPart.Text>()?.joinToString("\n") { it.text }
@@ -1542,7 +1563,7 @@ internal class ChatSessionOwner(
                 mutable.update { it.copy(personaUnavailable = prompts.unavailable, personaRecovered = prompts.recovered) }
             }
             val character = run.character?.takeUnless { id.unattended }?.systemFor(disk, window)
-            val request = configuredRequest(config, prompts, definitions, window, run.projectInstructions, character)
+            val request = configuredRequest(config, prompts, definitions, window, run.projectInstructions, character, runId = id.runId)
             val mediaReader = MediaContentReader { blob ->
                 tools?.let { io.github.bytejuno.thetacore.plugin.sharedBlobBytes(it, blob.id) ?: it.sessionStore?.privateImages?.readUserImage(disk.sessionId, blob.id) }
             }
@@ -1623,11 +1644,17 @@ internal class ChatSessionOwner(
                     dropIncompatibleReasoning = autoCompactByDefault && !id.unattended,
                     supersedeStaleReview = autoCompactByDefault && !id.unattended,
                     trimMemoryInRequestView = autoCompactByDefault && !id.unattended,
+                    roleplay = run.character != null,
                 ),
+                onCompactionStatus = { statusRecord ->
+                    if (history?.sessionId == run.sessionId) {
+                        mutable.update { it.copy(compactionStatus = statusRecord) }
+                    }
+                },
                 requestViewLimit = runViewLimit,
                 beforeModelSubmit = { gate.withLock {
                     currentCoroutineContext().ensureActive()
-                    run.presence(presence).update(run.executionId, ChatTaskProgress.Model)
+                    run.presence(presence).update(run.executionId, ChatTaskProgress.Model, ChatTaskRunMeta(run.sessionId, run.modelLabel))
                     run.modelTiming.start(timelineNowMillis())
                 } },
                 hooks = hooks,
@@ -1718,7 +1745,7 @@ internal class ChatSessionOwner(
         val prompts = if (story == null) promptSnapshot() else ChatPromptSnapshot()
         val character = story?.takeUnless { checkpoint.nextIdentity?.unattended == true }
             ?.systemFor(disk, disk.chatContextWindow() ?: config.contextWindowTokens)
-        val request = configuredRequest(config, prompts, checkpoint.catalog, disk.chatContextWindow(), project, character)
+        val request = configuredRequest(config, prompts, checkpoint.catalog, disk.chatContextWindow(), project, character, runId = checkpoint.previousRunId)
         val reader = MediaContentReader { blob -> tools?.let { io.github.bytejuno.thetacore.plugin.sharedBlobBytes(it, blob.id) ?: it.sessionStore?.privateImages?.readUserImage(disk.sessionId, blob.id) } }
         val target = targetWithMediaForRun?.invoke(config, reader) ?: targetForRun(config)
         return !disk.checkpointSettingsMatch(checkpoint.id, target.id, request, target.provider.contextConfigurationKey())
@@ -1788,8 +1815,13 @@ internal class ChatSessionOwner(
     }
 
     private fun configuredRequest(config: OpenAiRunSnapshot, prompts: ChatPromptSnapshot,
-        definitions: List<FrozenDefinition>, window: Long?, project: String, character: String?): ChatRequest {
+        definitions: List<FrozenDefinition>, window: Long?, project: String, character: String?,
+        runId: String? = null): ChatRequest {
         val reader = definitions.firstOrNull { it.toolKey == "host/skill_read" }?.modelName
+        val projection = io.github.bytejuno.thetacore.agent.execution.CatalogProjection.project(
+            definitions,
+            runId?.let { tools?.catalog?.ownerDisplayNames(it) }?.takeIf { it.isNotEmpty() } ?: ownerDisplayNamesProvider(),
+        )
         val configured = config.request {
             val baseSystem = io.github.bytejuno.thetacore.memory.systemWithMemory(prompts, system, reader)
             val scoped = if (project.isEmpty()) baseSystem else buildString {
@@ -1803,9 +1835,7 @@ internal class ChatSessionOwner(
                 val guidance = "For long-running work (builds, tests, CI, PR checks, remote MCP/SSH jobs), do not poll in a loop or run shell sleep timers: prefer terminal_bg_manage(notifyOnExit=true) for local commands/CLI watchers (e.g. 'gh pr checks <num> --watch --interval 20'), or session_watch ('watch_tool'/'watch_http') for zero-token remote polling every ~20s (e.g. triggerWhen='not_matches', matchRegex='in_progress|queued|pending', alsoWakeOnRegex='failure|cancelled|timed_out|429'). Use session_schedule only for fixed-time reminders with no pollable condition, then end your turn so this session wakes automatically when triggered."
                 if (withScreen.isNullOrBlank()) guidance else "$withScreen\n\n$guidance"
             } else withScreen
-            tools = definitions.map {
-                modelTool(it.modelName, it.description, Json.parseToJsonElement(it.inputSchema).jsonObject)
-            }
+            tools = projection.exposedTools
         }
         val limit = chatOutputLimit(window, configured.maxOutputTokens) ?: return configured
         return object : ChatRequest by configured {

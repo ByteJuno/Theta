@@ -311,7 +311,12 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
                     enterPluginPage = host.crashRecovery::enterPluginPage,
                     leavePluginPage = host.crashRecovery::leavePluginPage,
                 )
-                else if (page == null) DefaultChatSurface(snapshot, actions, autoStartVoiceToken)
+                else if (page == null) androidx.compose.runtime.CompositionLocalProvider(
+                    io.github.bytejuno.thetacore.browser.LocalBrowserController provides
+                        io.github.bytejuno.thetacore.browser.BrowserRuntime.get(host).controller,
+                ) {
+                    DefaultChatSurface(snapshot, actions, autoStartVoiceToken)
+                }
                 else SettingsScreen(host, page, settings::open, ::backSettings, !locked(), onPluginsData ?: onPlugins,
                     onOpenPluginPage = onOpenPluginPage,
                     projectDirectory = settings.navigation.projectDirectory, search = settingsSearch,

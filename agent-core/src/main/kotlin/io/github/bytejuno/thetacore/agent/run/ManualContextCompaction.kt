@@ -32,7 +32,27 @@ suspend fun compactSessionContext(
     journal: RunJournal = StoredRunJournal(disk),
     timeouts: EventTimeouts = EventTimeouts(),
     hooks: AgentRunHooks = AgentRunHooks.NONE,
+    roleplay: Boolean = false,
+    onStatus: ((CompactionStatusRecord) -> Unit)? = null,
 ): ManualCompactionResult {
+    fun reportStatus(
+        status: CompactionStatus,
+        reason: String? = null,
+        beforeTokens: Long? = null,
+        afterTokens: Long? = null,
+        summarized: Int = 0,
+    ) {
+        val record = CompactionStatusRecord(
+            status = status,
+            reason = reason,
+            timestampMs = System.currentTimeMillis(),
+            beforeEstimatedTokens = beforeTokens,
+            afterEstimatedTokens = afterTokens,
+            summarizedMessages = summarized,
+        )
+        runCatching { disk.saveCompactionStatus(record) }
+        onStatus?.invoke(record)
+    }
     if (disk.hasPendingIntent() || disk.loadBarrier() != null || disk.retryReconciliation() != null ||
         disk.loadCheckpoint()?.serverUnresolved == true) return ManualCompactionResult(false)
     val source = disk.runSnapshot()
@@ -55,21 +75,25 @@ suspend fun compactSessionContext(
         atomicEnds += i
     }
     if (atomicEnds.isEmpty()) return ManualCompactionResult(false)
-    // Prefer keeping the latest turn verbatim; if only the full range contains a completed assistant/tool turn, compact all.
-    val splitIndex = atomicEnds.dropLast(1).lastOrNull { end ->
-        end > baseCount && source.messages.subList(baseCount, end).any { it.role != Role.USER }
-    } ?: atomicEnds.lastOrNull { end ->
-        end > baseCount && source.messages.subList(baseCount, end).any { it.role != Role.USER }
-    } ?: return ManualCompactionResult(false)
+    val splitIndex = selectRetainedTailIndex(
+        messages = source.messages,
+        baseCount = baseCount,
+        atomicEnds = atomicEnds,
+        minTailTurns = 1,
+        maxTailTurns = 1,
+        fallbackKeep = 0,
+    ) ?: return ManualCompactionResult(false)
     val toSummarize = if (existing == null) source.messages.subList(0, splitIndex)
         else listOf(existing.prefixMessage()) + source.messages.subList(existing.sourceCount, splitIndex)
     val beforeMessages = existing?.messages(source.messages) ?: source.messages
     val beforeTokens = runCatching { budget.tokens(copyRequest(request, beforeMessages)) }.getOrNull()
     val reference = "${identity.sessionId}@${source.revision}"
     val safeGoal = goal.trim().ifEmpty { "Conversation" }
+    reportStatus(CompactionStatus.RUNNING, beforeTokens = beforeTokens)
     val hookSummary = try {
         hooks.onCompactContext(identity, toSummarize, reference, safeGoal, budget.limit(request.model))
     } catch (e: CancellationException) {
+        reportStatus(CompactionStatus.FAILED, reason = "Cancelled", beforeTokens = beforeTokens)
         throw e
     } catch (_: Throwable) {
         null
@@ -79,16 +103,28 @@ suspend fun compactSessionContext(
         journal,
         timeouts,
         disk::createSummarySpool,
+        roleplay = roleplay,
+        truncateOversizedToolResults = true,
     ) { disk.revision() == source.revision }
-    val summary = hookSummary?.takeIf { it.isNotBlank() }
-        ?: summarizer.compact(toSummarize, reference)
-        ?: run {
-            // Fallback when legacy images or reasoning replay caused ContextSummarizer to reject media/memory:
-            // compact text + compact media placeholders without mutating original durable history.
-            val sanitized = stripMediaAndReplayForCompaction(toSummarize) ?: return@run null
-            summarizer.compact(sanitized, reference)
-        }
-        ?: return ManualCompactionResult(false, beforeEstimatedTokens = beforeTokens)
+    val summary = try {
+        hookSummary?.takeIf { isValidSummaryOutput(it) }
+            ?: summarizer.compact(toSummarize, reference)
+            ?: run {
+                // Fallback when legacy images or reasoning replay caused ContextSummarizer to reject media/memory:
+                // compact text + compact media placeholders without mutating original durable history.
+                val sanitized = stripMediaAndReplayForCompaction(toSummarize) ?: return@run null
+                summarizer.compact(sanitized, reference)
+            }
+    } catch (e: CancellationException) {
+        reportStatus(CompactionStatus.FAILED, reason = "Cancelled", beforeTokens = beforeTokens)
+        throw e
+    } catch (e: UncertainSummaryResponse) {
+        reportStatus(CompactionStatus.FAILED, reason = "Summary response uncertain", beforeTokens = beforeTokens)
+        return ManualCompactionResult(false, beforeEstimatedTokens = beforeTokens)
+    } ?: run {
+        reportStatus(CompactionStatus.FAILED, reason = "Summary unavailable or rejected", beforeTokens = beforeTokens)
+        return ManualCompactionResult(false, beforeEstimatedTokens = beforeTokens)
+    }
     val saved = ContextCheckpoint(
         id = UUID.randomUUID().toString(),
         sessionId = identity.sessionId,
@@ -118,11 +154,18 @@ suspend fun compactSessionContext(
         // A media-heavy conversation can still be unblocked by a summary with a similar token count.
         val limit = summaryModel.memoryLimit
         if (limit.admits(beforeMessages) || !limit.admits(afterMessages)) {
+            reportStatus(CompactionStatus.FAILED, reason = "No token reduction", beforeTokens = beforeTokens, afterTokens = afterTokens)
             return ManualCompactionResult(false, beforeEstimatedTokens = beforeTokens,
                 afterEstimatedTokens = afterTokens, noReduction = true)
         }
     }
     disk.saveCheckpoint(saved, CompactionEstimates(saved.id, beforeTokens, afterTokens))
+    reportStatus(
+        CompactionStatus.SUCCEEDED,
+        beforeTokens = beforeTokens,
+        afterTokens = afterTokens,
+        summarized = splitIndex,
+    )
     return ManualCompactionResult(
         compacted = true,
         summarizedMessages = splitIndex,

@@ -87,6 +87,16 @@ internal fun McpScreen(host: ThetaApplication, close: () -> Unit) {
                     R.drawable.ic_chat_task, !busy) { history = true }
             }
             if (connections.isNotEmpty()) SettingsHintText(strings.get(R.string.mcp_notice))
+            val enabledMcpToolCount = connections.filter { it.enabled }.sumOf { it.tools }
+            if (enabledMcpToolCount > io.github.bytejuno.thetacore.agent.execution.ToolCatalogLimits.DIRECT_TOOL_LIMIT) {
+                SettingsHintText(
+                    strings.get(
+                        R.string.mcp_catalog_mode_hint,
+                        enabledMcpToolCount,
+                        io.github.bytejuno.thetacore.agent.execution.ToolCatalogLimits.DIRECT_TOOL_LIMIT,
+                    ),
+                )
+            }
             if (recoveryBlocked) {
                 SettingsCard {
                     Text(

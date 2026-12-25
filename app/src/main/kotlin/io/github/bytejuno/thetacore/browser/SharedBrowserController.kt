@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.browser
 
+import android.view.Surface
 import android.view.ViewGroup
 import android.webkit.WebView
 import io.github.bytejuno.thetacore.sdk.BrowserActionRequest
@@ -13,11 +14,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
+import java.util.concurrent.atomic.AtomicInteger
 
 internal data class BrowserControllerState(
     val url: String = "",
     val title: String = "",
     val loading: Boolean = false,
+    val progress: Int = 0,
     val canGoBack: Boolean = false,
     val canGoForward: Boolean = false,
     val takeoverActive: Boolean = false,
@@ -26,6 +29,13 @@ internal data class BrowserControllerState(
     val fromSources: Boolean = false,
     val clearingData: Boolean = false,
     val recoverySuspended: Boolean = false,
+    val agentActive: Boolean = false,
+    val activeSessionId: String? = null,
+    val activeRunId: String? = null,
+    val lastAgentActivityMs: Long = 0L,
+    val lastVisualCue: BrowserVisualCue? = null,
+    val liveFrame: BrowserLiveFrame? = null,
+    val viewportPreset: BrowserViewportPreset = BrowserViewportPreset.DESKTOP,
 ) {
     fun toPageInfo(): BrowserPageInfo = browserPageInfo(
         url = url,
@@ -48,17 +58,98 @@ internal class SharedBrowserController(
 
     private val mutableState = MutableStateFlow(BrowserControllerState())
     val state: StateFlow<BrowserControllerState> = mutableState.asStateFlow()
+    private val agentDepth = AtomicInteger(0)
+    @Volatile private var previewSurface: Surface? = null
 
     init {
         backend.observePage { publishPage(it) }
+        backend.observeProgress { pct ->
+            mutableState.update { it.copy(progress = pct.coerceIn(0, 100)) }
+        }
+        backend.observeVisualCue { cue ->
+            mutableState.update { it.copy(lastVisualCue = cue, lastAgentActivityMs = cue.timestampMs.takeIf { ts -> ts > 0L } ?: System.currentTimeMillis()) }
+        }
+    }
+
+    suspend fun <T> runAgentAction(
+        sessionId: String?,
+        runId: String?,
+        kind: BrowserCueKind,
+        block: suspend () -> T,
+    ): T {
+        val now = System.currentTimeMillis()
+        agentDepth.incrementAndGet()
+        mutableState.update {
+            it.copy(
+                agentActive = true,
+                activeSessionId = sessionId ?: it.activeSessionId,
+                activeRunId = runId ?: it.activeRunId,
+                lastAgentActivityMs = now,
+            )
+        }
+        return try {
+            block()
+        } finally {
+            val doneAt = System.currentTimeMillis()
+            val frame = if (previewSurface == null && !mutableState.value.takeoverActive && !mutableState.value.recoverySuspended) {
+                runCatching { backend.capturePreviewFrame() }.getOrNull()
+            } else {
+                null
+            }
+            val remaining = agentDepth.decrementAndGet().coerceAtLeast(0)
+            mutableState.update {
+                it.copy(
+                    agentActive = remaining > 0,
+                    lastAgentActivityMs = doneAt,
+                    liveFrame = frame ?: it.liveFrame,
+                )
+            }
+        }
+    }
+
+    fun attachPreviewSurface(surface: Surface, width: Int, height: Int): Boolean {
+        val attached = runCatching { backend.attachPreviewSurface(surface, width, height) }.getOrDefault(false)
+        previewSurface = surface.takeIf { attached }
+        return attached
+    }
+
+    fun detachPreviewSurface(owner: Surface? = null) {
+        // AnimatedContent may dispose the outgoing viewport after its replacement attaches.
+        if (owner != null && owner !== previewSurface) return
+        previewSurface = null
+        runCatching { backend.detachPreviewSurface() }
+    }
+
+    suspend fun toggleViewportPreset() {
+        checkAvailable()
+        val next = if (mutableState.value.viewportPreset == BrowserViewportPreset.DESKTOP) {
+            BrowserViewportPreset.MOBILE
+        } else {
+            BrowserViewportPreset.DESKTOP
+        }
+        backend.setViewportPreset(next)
+        mutableState.update { it.copy(viewportPreset = next) }
+    }
+
+    fun openTakeoverFromStage() {
+        val current = mutableState.value
+        if (current.recoverySuspended || current.clearingData || current.takeoverActive) return
+        detachPreviewSurface()
+        mutableState.update {
+            it.copy(takeoverActive = true, takeoverId = it.takeoverId + 1, fromSources = false)
+        }
     }
 
     fun setRecoverySuspended(suspended: Boolean) {
+        if (suspended) detachPreviewSurface()
         mutableState.update { it.copy(
             recoverySuspended = suspended,
             takeoverActive = !suspended && it.takeoverActive,
             fromSources = !suspended && it.fromSources,
             takeoverReason = if (suspended) null else it.takeoverReason,
+            agentActive = if (suspended) false else it.agentActive,
+            liveFrame = if (suspended) null else it.liveFrame,
+            lastVisualCue = if (suspended) null else it.lastVisualCue,
         ) }
     }
 
@@ -178,7 +269,11 @@ internal class SharedBrowserController(
             it.copy(clearingData = true)
         }
         try { publishPage(backend.clearBrowsingData()) }
-        finally { mutableState.update { it.copy(clearingData = false) } }
+        finally {
+            mutableState.update {
+                it.copy(clearingData = false, liveFrame = null, lastVisualCue = null, lastAgentActivityMs = 0L, progress = 0)
+            }
+        }
     }
 
     override suspend fun finishManualTakeover() {

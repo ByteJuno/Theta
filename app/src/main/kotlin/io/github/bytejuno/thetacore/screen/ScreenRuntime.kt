@@ -14,6 +14,9 @@ internal suspend fun ToolEnv.approveRootRecheck(summary: String) = requestApprov
 
 internal object ScreenRuntime {
     @Volatile var captureVisibilityHook: ScreenCaptureVisibilityHook? = null
+    @Volatile var mainScreenGuard: MainScreenControlGuard? = null
+    @Volatile var disarmMainScreenRun: ((String?) -> Unit)? = null
+    @Volatile var onGestureCancelledByUser: (() -> Unit)? = null
 
     fun tools(context: Context): List<Tool> {
         val app = context.applicationContext
@@ -63,6 +66,7 @@ internal object ScreenRuntime {
             afterActionPolicy = DefaultScreenAfterActionPolicy,
             treeCollector = { maxNodes -> ThetaAccessibilityService.connected?.collectCompactTree(maxNodes) },
             confirmRoot = confirmRoot,
+            mainScreenGuardProvider = { mainScreenGuard },
         )
         val appBackend = object : ScreenControlBackend {
             override val ready = true

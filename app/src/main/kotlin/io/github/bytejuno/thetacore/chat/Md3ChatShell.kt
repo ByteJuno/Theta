@@ -36,6 +36,12 @@ internal fun Md3ChatShell(snapshot: ChatUiSnapshot, actions: ChatUiActions, auto
                 LocalMemoryNoticeContent.current()
                 Column(Modifier.weight(1f).fillMaxWidth()) {
                     ChatReadingFlow(snapshot, actions, chromePadding = PaddingValues(horizontal = 16.dp), compact = compact)
+                    io.github.bytejuno.thetacore.browser.BrowserChatStage(
+                        currentSessionId = snapshot.chat.sessionId,
+                        isTurnActive = snapshot.chat.active,
+                        isAssistantStreamingText = snapshot.chat.draft.isNotEmpty(),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                    )
                     Md3ComposerIsland(compact, snapshot, actions, autoStartVoiceToken, openModel,
                         Modifier.navigationBarsPadding().padding(start = 14.dp, end = 14.dp, bottom = 8.dp))
                 }

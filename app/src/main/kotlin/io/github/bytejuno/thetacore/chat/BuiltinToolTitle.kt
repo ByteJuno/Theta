@@ -56,6 +56,8 @@ internal fun builtinTitleForKey(key: String): Int? = when (key) {
     "host/clock" -> R.string.chat_builtin_clock
     "host/screen_info" -> R.string.chat_builtin_screen_info
     "host/blob_read" -> R.string.chat_builtin_blob_read
+    io.github.bytejuno.thetacore.agent.execution.CATALOG_SEARCH_TOOL_KEY -> R.string.chat_builtin_tool_search
+    io.github.bytejuno.thetacore.agent.execution.CATALOG_CALL_TOOL_KEY -> R.string.chat_builtin_tool_call
     "host/skill_read" -> R.string.chat_builtin_skill_read
     "host/subagent_run" -> R.string.sdk_v2_subagent_tool_title
     "host/fs_read" -> R.string.chat_builtin_fs_read

@@ -102,6 +102,7 @@ class OpenAiRunSnapshot(
     anthropicVersion: String? = null,
     val contextWindowTokens: Long? = null,
     private val onContextWindowDetected: (Int) -> Unit = {},
+    val modelDisplayName: String = settings.model,
 ) {
     val customHeaders: Map<String, String> = validateCustomHeaders(customHeaders)
     val anthropicVersion: String? = validateAnthropicVersion(anthropicVersion)
@@ -119,15 +120,15 @@ class OpenAiRunSnapshot(
 
     fun withImageSnapshot(image: OpenAiRunSnapshot?) = OpenAiRunSnapshot(
         requestedSettings, credentials, protocol, image, onReasoningUnsupported, customProvider, customByteEstimator,
-        customHeaders, anthropicVersion, contextWindowTokens, onContextWindowDetected,
+        customHeaders, anthropicVersion, contextWindowTokens, onContextWindowDetected, modelDisplayName,
     )
     fun withReasoningCapabilityRecorder(record: () -> Unit) = OpenAiRunSnapshot(
         requestedSettings, credentials, protocol, imageSnapshot, record, customProvider, customByteEstimator,
-        customHeaders, anthropicVersion, contextWindowTokens, onContextWindowDetected,
+        customHeaders, anthropicVersion, contextWindowTokens, onContextWindowDetected, modelDisplayName,
     )
     fun withContextWindowRecorder(record: (Int) -> Unit) = OpenAiRunSnapshot(
         requestedSettings, credentials, protocol, imageSnapshot, onReasoningUnsupported, customProvider, customByteEstimator,
-        customHeaders, anthropicVersion, contextWindowTokens, record,
+        customHeaders, anthropicVersion, contextWindowTokens, record, modelDisplayName,
     )
     fun recordUnsupportedReasoning() = onReasoningUnsupported()
     fun recordDetectedContextWindow(tokens: Int) = onContextWindowDetected(tokens)

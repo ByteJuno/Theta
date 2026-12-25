@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.provider
 
+import io.github.bytejuno.thetacore.agent.provider.CustomBodyFilter
 import io.github.bytejuno.thetacore.agent.provider.openai.*
 import io.github.bytejuno.thetacore.agent.transport.validateCustomHeaders
 import io.github.bytejuno.thetacore.agent.transport.validateAnthropicVersion
@@ -16,6 +17,7 @@ data class ProviderConnection(
     val customHeaders: Map<String, String> = emptyMap(),
     val anthropicVersion: String? = null,
     val enabled: Boolean = true,
+    val extraBodyJson: String? = null,
 ) {
     init {
         require(validProfileId(providerId) && validProfileDisplayName(displayName))
@@ -24,6 +26,16 @@ data class ProviderConnection(
         if (protocol != "plugin") OpenAiChatConfig(providerId, baseUrl, compat = compat)
         if (protocol != "plugin") validateCustomHeaders(customHeaders)
         validateAnthropicVersion(anthropicVersion)
+        require(extraBodyJson == null || extraBodyJson.toByteArray(Charsets.UTF_8).size <= CustomBodyFilter.MAX_JSON_BYTES) {
+            "Extra body exceeds size limit"
+        }
+        parsedExtraBody()
+    }
+    fun parsedExtraBody(): JsonObject {
+        if (extraBodyJson.isNullOrBlank()) return JsonObject(emptyMap())
+        return try { Json.parseToJsonElement(extraBodyJson) as? JsonObject
+            ?: throw IllegalArgumentException()
+        } catch (_: IllegalArgumentException) { throw IllegalArgumentException("Extra body must be a JSON object") }
     }
 }
 
@@ -41,6 +53,7 @@ data class EnabledModel(
     val reasoningLevels: List<String>? = null,
     val contextWindow: Int? = null,
     val extraBodyJson: String? = null,
+    val catalogMaxOutputTokens: Int? = null,
 ) {
     init {
         require(modelId.isNotBlank() && modelId.length <= 256)
@@ -48,7 +61,10 @@ data class EnabledModel(
         require(chat || image)
         require(systemPrompt == null || systemPrompt.length <= MAX_SYSTEM_PROMPT_CHARS)
         require(contextWindow == null || contextWindow in 1_024..10_000_000)
-        require(extraBodyJson == null || extraBodyJson.length <= 16_384) { "Extra body exceeds size limit" }
+        require(catalogMaxOutputTokens == null || catalogMaxOutputTokens > 0)
+        require(extraBodyJson == null || extraBodyJson.toByteArray(Charsets.UTF_8).size <= CustomBodyFilter.MAX_JSON_BYTES) {
+            "Extra body exceeds size limit"
+        }
         parsedExtraBody()
     }
     fun parsedExtraBody(): JsonObject {
@@ -57,6 +73,7 @@ data class EnabledModel(
             ?: throw IllegalArgumentException()
         } catch (_: IllegalArgumentException) { throw IllegalArgumentException("Extra body must be a JSON object") }
     }
+    val effectiveMaxOutputTokens: Int? get() = parameters.maxOutputTokens ?: catalogMaxOutputTokens
     val label: String get() = alias ?: modelId
 }
 
@@ -74,13 +91,39 @@ internal class ConnectionRecord(val connection: ProviderConnection, val models: 
         require(models.size in 1..PROVIDER_MODEL_LIMIT && models.map { it.modelId }.distinct().size == models.size)
         require(if (connection.noAuth) key.isEmpty() else validApiKey(key))
         require(connection.protocol != "anthropic" || models.none { it.image }) { "Native protocol does not generate images" }
-        models.forEach { settings(it) }
+        models.forEach { rawSettings(it); settings(it) }
     }
-    fun settings(model: EnabledModel) = OpenAiProviderSettings(
+    /** Unmerged model-only settings used for v3 persistence so overrides stay separate from defaults. */
+    fun rawSettings(model: EnabledModel) = OpenAiProviderSettings(
         model.runtimeProviderId ?: connection.providerId, connection.baseUrl, model.modelId,
         model.parameters, model.compat ?: connection.compat, model.systemPrompt, model.reasoningLevels,
         extraBody = model.parsedExtraBody(),
     )
+    /** Effective runtime settings with deep-merged extraBody, thinking-key stripping, and catalog output fallback. */
+    fun settings(model: EnabledModel): OpenAiProviderSettings {
+        val mergedExtra = CustomBodyFilter.mergeCustomBodies(connection.parsedExtraBody(), model.parsedExtraBody())
+        val reasoningDisabled = model.parameters.reasoningLevel?.lowercase() in setOf("off", "none") ||
+            model.reasoningLevels?.isEmpty() == true
+        val effectiveExtra = if (reasoningDisabled) CustomBodyFilter.stripThinkingKeys(mergedExtra) else mergedExtra
+        val effectiveOutput = model.effectiveMaxOutputTokens
+        val effectiveParams = if (effectiveOutput != model.parameters.maxOutputTokens) {
+            OpenAiParameters(
+                maxOutputTokens = effectiveOutput,
+                temperature = model.parameters.temperature,
+                topP = model.parameters.topP,
+                reasoningLevel = model.parameters.reasoningLevel,
+                parallelToolCalls = model.parameters.parallelToolCalls,
+                stopSequences = model.parameters.stopSequences,
+            )
+        } else {
+            model.parameters
+        }
+        return OpenAiProviderSettings(
+            model.runtimeProviderId ?: connection.providerId, connection.baseUrl, model.modelId,
+            effectiveParams, model.compat ?: connection.compat, model.systemPrompt, model.reasoningLevels,
+            extraBody = effectiveExtra,
+        )
+    }
     fun snapshot(model: EnabledModel, image: Boolean = false): OpenAiRunSnapshot {
         val imageSettings = model.legacyImageSettings?.takeIf { image }
         val resolved = if (imageSettings == null) settings(model) else OpenAiProviderSettings(
@@ -93,7 +136,8 @@ internal class ConnectionRecord(val connection: ProviderConnection, val models: 
         if (connection.noAuth) NoAuthCredentials else ApiKeyCredentials(key), protocol = connection.protocol,
             customHeaders = validateCustomHeaders(connection.customHeaders),
             anthropicVersion = validateAnthropicVersion(connection.anthropicVersion),
-            contextWindowTokens = (model.contextWindow ?: inferKnownContextWindow(model.modelId))?.toLong())
+            contextWindowTokens = (model.contextWindow ?: inferKnownContextWindow(model.modelId))?.toLong(),
+            modelDisplayName = model.label)
     }
     override fun toString() = "ConnectionRecord([REDACTED])"
 }
@@ -147,14 +191,16 @@ internal object ProviderConnectionsCodec {
                     c.customHeaders.forEach { (name, value) -> put(name, value) }
                 }
                 if (!c.noAuth) put("key", p.key)
+                c.extraBodyJson?.takeIf { it.isNotBlank() }?.let { put("extraBody", it) }
                 put("defaults", settingsJson(OpenAiProviderSettings(c.providerId, c.baseUrl, p.models.first().modelId, compat = c.compat)))
                 putJsonArray("models") { p.models.forEach { m -> addJsonObject {
                     put("id", m.modelId); m.alias?.let { put("alias", it) }
                     m.contextWindow?.let { put("contextWindow", it) }
+                    m.catalogMaxOutputTokens?.let { put("catalogMaxOutputTokens", it) }
                     m.extraBodyJson?.let { put("extraBody", it) }
                     put("chat", m.chat); put("image", m.image); put("overrideCompat", m.compat != null)
                     m.runtimeProviderId?.let { put("runtimeProvider", it) }
-                    put("settings", settingsJson(p.settings(m)))
+                    put("settings", settingsJson(p.rawSettings(m)))
                     m.systemPrompt?.let { put("system", it) }
                     m.legacyImageSettings?.let { image ->
                         put("legacyImage", settingsJson(image))
@@ -188,7 +234,8 @@ internal object ProviderConnectionsCodec {
                     value.jsonPrimitive.also { require(it.isString) }.content
                 } ?: emptyMap(),
                 anthropicVersion = p["anthropicVersion"]?.jsonPrimitive?.also { require(it.isString) }?.content,
-                enabled = p["enabled"]?.jsonPrimitive?.boolean ?: true)
+                enabled = p["enabled"]?.jsonPrimitive?.boolean ?: true,
+                extraBodyJson = p["extraBody"]?.jsonPrimitive?.also { require(it.isString) }?.content)
             val models = p.getValue("models").jsonArray.map { item ->
                 val m = item.jsonObject
                 val settings = ProviderSettingsCodec.decodeSettings(m.getValue("settings").jsonObject, m["system"]?.jsonPrimitive?.content)
@@ -198,7 +245,8 @@ internal object ProviderConnectionsCodec {
                     m["system"]?.jsonPrimitive?.content, settings.parameters, m["runtimeProvider"]?.jsonPrimitive?.content,
                     m["legacyImage"]?.jsonObject?.let { ProviderSettingsCodec.decodeSettings(it, m["imageSystem"]?.jsonPrimitive?.content) },
                     settings.reasoningLevels, contextWindow = m["contextWindow"]?.jsonPrimitive?.int,
-                    extraBodyJson = m["extraBody"]?.jsonPrimitive?.also { require(it.isString) }?.content)
+                    extraBodyJson = m["extraBody"]?.jsonPrimitive?.also { require(it.isString) }?.content,
+                    catalogMaxOutputTokens = m["catalogMaxOutputTokens"]?.jsonPrimitive?.int)
             }
             if (c.noAuth) require(p["key"] == null || p["key"]?.jsonPrimitive?.content == "")
             ConnectionRecord(c, models, if (c.noAuth) "" else p.getValue("key").jsonPrimitive.content)

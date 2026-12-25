@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_live_update_running_count">%1$d tasks running</string>
+    <string name="main_screen_takeover_toast">Paused AI screen control — you took over</string>
+</resources>

@@ -94,7 +94,7 @@ class OpenAiResponsesCodec(
                 request.parallelToolCalls?.let { put("parallel_tool_calls", it) }
             }
             request.reasoningLevel?.let { putJsonObject("reasoning") { put("effort", it) } }
-            request.maxOutputTokens?.let { put("max_output_tokens", it) }
+            request.maxOutputTokens?.let { put("max_output_tokens", it.coerceAtLeast(16)) }
             request.temperature?.let { put("temperature", it) }; request.topP?.let { put("top_p", it) }
             request.responseSchema?.let { schema -> putJsonObject("text") { putJsonObject("format") {
                 put("type", "json_schema"); put("name", "response"); put("schema", schema); put("strict", false)

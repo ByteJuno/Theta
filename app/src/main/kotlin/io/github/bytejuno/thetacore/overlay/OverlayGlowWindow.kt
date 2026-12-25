@@ -52,6 +52,13 @@ internal class OverlayGlowWindow(private val context: Context) {
                 y = 0
                 setFitInsetsTypes(0)
                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                if (resolved.windowType == WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY &&
+                    android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+                ) {
+                    val maxOpacity = resolved.context.getSystemService(android.hardware.input.InputManager::class.java)
+                        ?.maximumObscuringOpacityForTouch ?: 0.8f
+                    alpha = maxOpacity.coerceAtMost(0.8f)
+                }
             }
             resolved.manager.addView(created, params)
             host = resolved
