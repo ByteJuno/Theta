@@ -58,7 +58,7 @@ private fun HoldPanel(control: Dictation) {
     val colors = MaterialTheme.colorScheme
     val strings = uiStrings()
     val cancel = control.cancelling
-    val tone by animateColorAsState(if (cancel) colors.error else colors.primary, tween(100), label = "holdTint")
+    val tone by animateColorAsState(if (cancel) colors.error else colors.primary, tween(100))
     val hint = strings.get(if (cancel) R.string.voice_hold_cancel else R.string.voice_hold_release)
     val started = remember { SystemClock.elapsedRealtime() }
     var seconds by remember { mutableLongStateOf(0L) }
@@ -77,7 +77,7 @@ private fun HoldPanel(control: Dictation) {
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(painterResource(R.drawable.ic_voice_mic), null, Modifier.size(22.dp), tint = tone)
-                Text("%02d:%02d".format(seconds / 60, seconds % 60), color = tone, style = MaterialTheme.typography.titleMedium)
+                Text(android.text.format.DateUtils.formatElapsedTime(seconds), color = tone, style = MaterialTheme.typography.titleMedium)
             }
             ListeningPulse(tone, cancel)
             Text(control.preview.takeLast(120).ifBlank { strings.get(R.string.voice_listening) },
@@ -92,8 +92,8 @@ private fun HoldPanel(control: Dictation) {
 /** Listening animation, not an audio level measurement. */
 @Composable
 private fun ListeningPulse(tint: Color, paused: Boolean) {
-    val phase by rememberInfiniteTransition(label = "listening").animateFloat(
-        0f, 6.283185f, infiniteRepeatable(tween(1350, easing = LinearEasing)), label = "phase")
+    val phase by rememberInfiniteTransition().animateFloat(
+        0f, 6.283185f, infiniteRepeatable(tween(1350, easing = LinearEasing)))
     Canvas(Modifier.width(154.dp).height(32.dp)) {
         repeat(23) { i ->
             val x = size.width * (i + .5f) / 23f
