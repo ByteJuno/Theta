@@ -32,6 +32,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.SessionGroupFilter
+import io.github.bytejuno.thetacore.agent.ledger.TaskChannelPreview
+import io.github.bytejuno.thetacore.automation.formattedInstant
 import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.ThetaBrandMark
 import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
@@ -77,6 +79,20 @@ private fun externalItemKey(groupKey: ExternalGroupKey, itemId: String): String 
     append(itemId)
 }
 
+private enum class ScheduledDrawerKey { FOLDER }
+
+private fun taskChannelKey(id: String): String = buildString {
+    append('%')
+    append(':')
+    append(id)
+}
+
+private fun channelFolderKey(id: String): String = buildString {
+    append('&')
+    append(':')
+    append(id)
+}
+
 private data class ExternalGroupState(
     val loading: Boolean = false,
     val items: List<ExternalSessionItem> = emptyList(),
@@ -109,11 +125,25 @@ internal fun ColumnScope.ChatSessionDrawer(
     var collapsedGroups by remember(drawerPrefs, open) {
         mutableStateOf(drawerPrefs.collapsed())
     }
-    var channelsOpen by rememberSaveable { mutableStateOf(false) }
-    if (open && channelsOpen && actions.taskArchive != null) {
-        io.github.bytejuno.thetacore.automation.TaskArchiveSheet(actions.taskArchive, null, null, true,
-            { id -> closeDrawer { actions.selectSession(id) } }, { channelsOpen = false },
-            refresh = state.activeSessionIds, channels = state.taskChannels)
+    var tasksSectionCollapsed by rememberSaveable { mutableStateOf(true) }
+    var openTimelineTaskId by rememberSaveable { mutableStateOf<String?>(null) }
+    var openTimelineTitle by rememberSaveable { mutableStateOf<String?>(null) }
+    val groupNames = remember(state.groups) { state.groups.associate { it.id to it.name } }
+    if (open && openTimelineTaskId != null && actions.taskArchive != null) {
+        val targetId = openTimelineTaskId.orEmpty()
+        io.github.bytejuno.thetacore.automation.TaskArchiveSheet(
+            read = actions.taskArchive,
+            taskId = targetId.ifEmpty { null },
+            title = openTimelineTitle.takeIf { targetId.isNotEmpty() },
+            channelOnly = targetId.isEmpty(),
+            open = { id -> closeDrawer { actions.selectSession(id) } },
+            dismiss = { openTimelineTaskId = null; openTimelineTitle = null },
+            refresh = state.activeSessionIds,
+            channels = if (targetId.isEmpty()) state.taskChannels else emptyList(),
+            groupNames = groupNames,
+            onFollowUp = { id -> closeDrawer { actions.followUpArchivedSession(id) } },
+            onDeleteItem = actions.deleteArchivedSession,
+        )
     }
     var selectedIds by remember(open, state.selectedGroup, query) { mutableStateOf(emptySet<String>()) }
     var moving by remember(open, state.selectedGroup, query) { mutableStateOf(false) }
@@ -247,24 +277,32 @@ internal fun ColumnScope.ChatSessionDrawer(
                 }
             }
         }
-        if (!selecting && !searchActive && state.selectedGroup == SessionGroupFilter.All &&
-            state.taskChannels.isNotEmpty() && actions.taskArchive != null) item {
-            Row(Modifier.fillMaxWidth().clickable(enabled = enabled) { channelsOpen = true }
-                .padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(painterResource(R.drawable.ic_task_archive), null, Modifier.size(20.dp), tint = colors.primary)
-                Text(strings.get(R.string.task_archive_channels), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                Text(state.taskChannels.first().title, Modifier.weight(1f, fill = false), maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                ThetaRowArrow()
-            }
-        }
         val filter = query.trim()
+        val zoneIdStr = ZoneId.systemDefault().id
+        val groupIds = state.groups.mapTo(mutableSetOf()) { it.id }
+        val visibleChannels = if (!selecting && actions.taskArchive != null) {
+            state.taskChannels.filter { ch ->
+                filter.isEmpty() ||
+                    ch.title.contains(filter, true) ||
+                    ch.latestExcerpt.contains(filter, true) ||
+                    ch.groupId?.let(groupNames::get)?.contains(filter, true) == true
+            }
+        } else emptyList()
+        val boundChannelsByGroup = visibleChannels
+            .filter { it.groupId != null && it.groupId in groupIds }
+            .groupBy { requireNotNull(it.groupId) }
+        val unboundChannels = visibleChannels.filter { it.groupId == null || it.groupId !in groupIds }
+        val selectedGroupFilter = state.selectedGroup as? SessionGroupFilter.Group
+        val selectedGroupChannels = selectedGroupFilter?.let { boundChannelsByGroup[it.groupId].orEmpty() }.orEmpty()
         val externalGroups = snapshot.externalSessionGroups.takeIf {
             !selecting && state.selectedGroup == SessionGroupFilter.All
         }.orEmpty()
         val sections = drawerSessionSections(state.sessions, state.groups, query,
             System.currentTimeMillis(), ZoneId.systemDefault(), runningIds)
+        val sectionGroupIds = sections.mapNotNullTo(mutableSetOf()) { it.groupId }
+        val channelOnlyGroups = if (state.selectedGroup == SessionGroupFilter.All) {
+            state.groups.filter { it.id !in sectionGroupIds && boundChannelsByGroup[it.id].orEmpty().isNotEmpty() }
+        } else emptyList()
         val externalMatch = externalGroups.any { group ->
             val status = externalStates[ExternalGroupKey(System.identityHashCode(group), group.id)]
             status == null || status.loading || status.failed || status.items.any {
@@ -272,10 +310,20 @@ internal fun ColumnScope.ChatSessionDrawer(
                     it.title.contains(filter, true) || it.subtitle.contains(filter, true)
             }
         }
-        if (sections.isEmpty() && !externalMatch) item {
+        val hasAnyChannelVisible = selectedGroupChannels.isNotEmpty() || channelOnlyGroups.isNotEmpty() ||
+            (state.selectedGroup == SessionGroupFilter.All && unboundChannels.isNotEmpty())
+        if (sections.isEmpty() && !externalMatch && !hasAnyChannelVisible) item {
             Text(strings.get(if (filter.isEmpty()) R.string.chat_no_sessions else R.string.chat_search_empty),
                 Modifier.padding(horizontal = 12.dp, vertical = 20.dp),
                 style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+        }
+        if (selectedGroupChannels.isNotEmpty()) {
+            items(selectedGroupChannels, key = { taskChannelKey(it.id) }) { ch ->
+                DrawerTaskChannelRow(ch, zoneIdStr, enabled) {
+                    openTimelineTaskId = ch.id
+                    openTimelineTitle = ch.title
+                }
+            }
         }
         sections.forEach { section ->
             val sessions = section.sessions
@@ -296,6 +344,16 @@ internal fun ColumnScope.ChatSessionDrawer(
                     color = if (section.active) colors.primary else colors.onSurfaceVariant)
             }
             if (collapsed) return@forEach
+            val folderChannels = section.groupId?.takeIf { state.selectedGroup == SessionGroupFilter.All }
+                ?.let { boundChannelsByGroup[it].orEmpty() }.orEmpty()
+            if (folderChannels.isNotEmpty()) {
+                items(folderChannels, key = { taskChannelKey(it.id) }) { ch ->
+                    DrawerTaskChannelRow(ch, zoneIdStr, enabled) {
+                        openTimelineTaskId = ch.id
+                        openTimelineTitle = ch.title
+                    }
+                }
+            }
             items(sessions, key = { it.sessionId }) { entry ->
                 val resolvedTitle = entry.title ?: strings.get(R.string.chat_session_number, state.sessions.indexOf(entry) + 1)
                 val duplicateTitle = entry.title != null && (titleCounts[entry.title.orEmpty()] ?: 0) > 1
@@ -325,6 +383,40 @@ internal fun ColumnScope.ChatSessionDrawer(
                     canExport = enabled && !rowRunning && !rowWaiting,
                     canDelete = enabled && !rowRunning && !rowWaiting,
                 )
+            }
+        }
+        channelOnlyGroups.forEach { group ->
+            val groupChannels = boundChannelsByGroup[group.id].orEmpty()
+            val collapsed = !searchActive && group.id in collapsedGroups
+            item(key = channelFolderKey(group.id)) {
+                DrawerGroupHeader(group.name, collapsed) {
+                    collapsedGroups = drawerPrefs.toggle(group.id)
+                }
+            }
+            if (!collapsed) {
+                items(groupChannels, key = { taskChannelKey(it.id) }) { ch ->
+                    DrawerTaskChannelRow(ch, zoneIdStr, enabled) {
+                        openTimelineTaskId = ch.id
+                        openTimelineTitle = ch.title
+                    }
+                }
+            }
+        }
+        if (state.selectedGroup == SessionGroupFilter.All && unboundChannels.isNotEmpty()) {
+            val tasksCollapsed = !searchActive && tasksSectionCollapsed
+            item(key = ScheduledDrawerKey.FOLDER) {
+                DrawerTaskFolderHeader(
+                    label = strings.get(R.string.task_timeline_section_count, unboundChannels.size),
+                    collapsed = tasksCollapsed,
+                ) { tasksSectionCollapsed = !tasksSectionCollapsed }
+            }
+            if (!tasksCollapsed) {
+                items(unboundChannels, key = { taskChannelKey(it.id) }) { ch ->
+                    DrawerTaskChannelRow(ch, zoneIdStr, enabled) {
+                        openTimelineTaskId = ch.id
+                        openTimelineTitle = ch.title
+                    }
+                }
             }
         }
         if (state.moreSessionsAvailable) item {
@@ -578,6 +670,96 @@ internal fun ColumnScope.ChatSessionDrawer(
     }
     drawerFooterContent()
 
+}
+
+@Composable
+private fun DrawerTaskFolderHeader(label: String, collapsed: Boolean, toggle: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
+    val action = uiStrings().get(if (collapsed) R.string.drawer_expand_group else R.string.drawer_collapse_group, label)
+    Row(Modifier.fillMaxWidth().hyperPressScale(true, source).clip(thetaShape(Corner.CONTROL))
+        .clickable(interactionSource = source, indication = if (LocalThetaThemeTokens.current.hyper) null else ripple(),
+            role = SemanticsRole.Button, onClickLabel = action, onClick = toggle)
+        .heightIn(min = 48.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(painterResource(R.drawable.ic_task_archive), null, Modifier.size(17.dp), tint = colors.primary)
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = colors.onSurface,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Icon(painterResource(R.drawable.ic_chat_chevron_down), null,
+            Modifier.size(16.dp).rotate(if (collapsed) -90f else 0f), tint = colors.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun DrawerTaskChannelRow(
+    channel: TaskChannelPreview,
+    zone: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val strings = uiStrings()
+    val colors = MaterialTheme.colorScheme
+    val tokens = LocalThetaThemeTokens.current
+    val countLabel = strings.get(R.string.task_archive_count, channel.count)
+    val subtitle = channel.latestExcerpt.takeIf { it.isNotBlank() }
+        ?: strings.get(R.string.task_archive_newest, countLabel, formattedInstant(channel.lastAt, zone))
+    val source = remember { MutableInteractionSource() }
+    val rowContent: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 50.dp)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(painterResource(R.drawable.ic_settings_automation), null, Modifier.size(18.dp), tint = colors.primary)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    channel.title,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.onSurface,
+                )
+                Text(
+                    subtitle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+            Surface(shape = thetaShape(Corner.TAG), color = colors.surfaceContainerHigh) {
+                Text(
+                    channel.count.toString(),
+                    Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+        }
+    }
+    if (tokens.hyper) {
+        WithSafeSquircle {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .hyperPressScale(enabled, source)
+                    .squircleSurface(color = Color.Transparent, cornerRadius = thetaCorner(Corner.TILE))
+                    .clickable(enabled = enabled, role = SemanticsRole.Button, interactionSource = source, indication = null, onClick = onClick),
+            ) { rowContent() }
+        }
+    } else {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            enabled = enabled,
+            onClick = onClick,
+            shape = thetaShape(Corner.TILE),
+            color = Color.Transparent,
+        ) { rowContent() }
+    }
 }
 
 @Composable

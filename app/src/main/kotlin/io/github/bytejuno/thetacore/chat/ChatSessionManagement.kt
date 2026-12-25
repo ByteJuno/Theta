@@ -26,6 +26,7 @@ internal class ChatSessionManagement(
         id in s.activeSessionIds || (id == s.sessionId && (s.active || s.pending))
     },
     private val onManualRename: (String) -> Unit = {},
+    private val onGroupDeleted: suspend (String) -> Unit = {},
 ) {
     private var query = ""
     private var selectedGroup: SessionGroupFilter = SessionGroupFilter.All
@@ -48,13 +49,18 @@ internal class ChatSessionManagement(
         state.update { it.copy(sessions = visible((it.sessions + page.sessions).distinctBy { s -> s.sessionId }), moreSessionsAvailable = page.hasMore) }
     }
     private fun visible(page: List<SessionPreview>): List<SessionPreview> {
-        // Retain the selected-row affordance in an unfiltered drawer; search never injects non-hits.
-        val selected = state.value.sessionId?.takeIf { query.isBlank() && selectedGroup == SessionGroupFilter.All }?.let { store().sessionPreview(it) }
+        // Retain the selected-row affordance for visible chats; never inject unpromoted task archives.
+        val metadata = store().sessionMetadata
+        val selected = state.value.sessionId?.takeIf {
+            query.isBlank() && selectedGroup == SessionGroupFilter.All && metadata.isVisibleChat(it)
+        }?.let { store().sessionPreview(it) }
         return (listOfNotNull(selected) + page).distinctBy { it.sessionId }.sortedByDescending { it.pinned }
     }
     fun reloadChannels() {
-        val channels = store().sessionMetadata.taskArchives.channels()
-        state.update { it.copy(taskChannels = channels) }
+        val metadata = store().sessionMetadata
+        val channels = metadata.taskArchives.channels()
+        val archivedTask = state.value.sessionId?.let { metadata.taskArchives.forSession(it, unpromotedOnly = true) }
+        state.update { it.copy(taskChannels = channels, archivedTask = archivedTask) }
     }
 
     /** Called inside the owner's operation gate after any selection/deletion, sharing query and cursor. */
@@ -63,6 +69,7 @@ internal class ChatSessionManagement(
         val groups = metadata.listGroups()
         val channels = metadata.taskArchives.channels()
         val currentGroup = state.value.sessionId?.let(metadata::groupForSession)
+        val archivedTask = state.value.sessionId?.let { metadata.taskArchives.forSession(it, unpromotedOnly = true) }
         val group = selectedGroup as? SessionGroupFilter.Group
         if (groups.isEmpty() || (group != null && groups.none { it.id == group.groupId })) {
             selectedGroup = SessionGroupFilter.All
@@ -70,7 +77,8 @@ internal class ChatSessionManagement(
         val page = metadata.page(query = query, groupFilter = selectedGroup)
         cursor = page.cursor
         state.update { it.copy(sessions = visible(page.sessions), moreSessionsAvailable = page.hasMore,
-            groups = groups, currentGroup = currentGroup, selectedGroup = selectedGroup, taskChannels = channels) }
+            groups = groups, currentGroup = currentGroup, selectedGroup = selectedGroup,
+            taskChannels = channels, archivedTask = archivedTask) }
     }
     fun selectGroup(filter: SessionGroupFilter) = operation {
         ready()
@@ -93,6 +101,7 @@ internal class ChatSessionManagement(
     fun deleteGroup(id: String) = operation {
         ready()
         store().sessionMetadata.deleteGroup(id)
+        runCatching { onGroupDeleted(id) }
         reload()
     }
 

@@ -67,6 +67,47 @@ class ScheduledTasksTest {
         assertEquals("old", restored.sessionId)
     }
 
+    @Test fun groupBindingReuseSessionRetentionAndUnchangedGuardrailsPersistAndEvaluateCleanly() = runBlocking {
+        val root = Files.createTempDirectory("task-guardrails").toFile()
+        val store = ScheduledTaskStore(root)
+        val tasks = ScheduledTasks(store, Scheduler()) { 1777777777777L }
+        val configured = task().copy(
+            channel = true,
+            groupId = "group-news",
+            reuseSession = true,
+            retentionLimit = 50,
+            skipUnchangedArchive = false,
+            delivery = TaskDelivery.IMPORTANT,
+        )
+        tasks.save(configured)
+        val reloaded = ScheduledTaskStore(root).read().tasks.single()
+        assertEquals("group-news", reloaded.groupId)
+        assertTrue(reloaded.reuseSession)
+        assertEquals(50, reloaded.retentionLimit)
+        assertFalse(reloaded.skipUnchangedArchive)
+
+        // Switching off reuseSession clears persistentSessionId; clearing deleted group resets groupId.
+        tasks.clearGroupReferences("group-news")
+        assertNull(store.read().tasks.single().groupId)
+
+        // shouldDiscardUnchangedArchive honors delivery, trial, reuseSession, and skipUnchangedArchive guardrails.
+        val watchdog = task().copy(
+            status = ScheduledStatus.COMPLETE,
+            delivery = TaskDelivery.IMPORTANT,
+            summary = "Nothing new",
+            skipUnchangedArchive = true,
+        )
+        assertTrue(watchdog.shouldDiscardUnchangedArchive(null, TaskReport(false, "Nothing new"), trial = false))
+        assertFalse(watchdog.shouldDiscardUnchangedArchive(null, TaskReport(true, "Alert"), trial = false))
+        assertFalse(watchdog.shouldDiscardUnchangedArchive(null, TaskReport(false, "Nothing new"), trial = true))
+        assertFalse(watchdog.copy(reuseSession = true).shouldDiscardUnchangedArchive(null, TaskReport(false, "Nothing new"), trial = false))
+        assertFalse(watchdog.copy(skipUnchangedArchive = false).shouldDiscardUnchangedArchive(null, TaskReport(false, "Nothing new"), trial = false))
+
+        val changedWatcher = watchdog.copy(delivery = TaskDelivery.CHANGED)
+        assertTrue(changedWatcher.shouldDiscardUnchangedArchive(ScheduledOutcome(ScheduledStatus.COMPLETE, "Nothing new"), null, trial = false))
+        assertFalse(changedWatcher.shouldDiscardUnchangedArchive(ScheduledOutcome(ScheduledStatus.COMPLETE, "Old"), null, trial = false))
+    }
+
     @Test fun withdrawingATrialKeepsItsRecurringAlarmAndDoesNotCancelAnotherTrial() = runBlocking {
         val scheduler = Scheduler()
         var clock = Instant.parse("2026-12-14T08:00:00Z").toEpochMilli()

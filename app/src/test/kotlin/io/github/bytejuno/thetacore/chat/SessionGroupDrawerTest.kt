@@ -310,4 +310,64 @@ class SessionGroupDrawerTest {
             text(R.string.session_group_all).assertDoesNotExist()
         } finally { controller.pause().stop().destroy() }
     }
+
+    @Test @Config(qualifiers = "zh-w360dp-h760dp-mdpi")
+    fun scheduledTaskTimelinesGroupInsideFoldersCollapseByDefaultAndShowArchivePreviewBanner() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val boundTaskId = java.util.UUID.randomUUID().toString()
+            val unboundTaskId = java.util.UUID.randomUUID().toString()
+            val groups = listOf(SessionGroup("briefings", "早报", 0, 0))
+            val channels = listOf(
+                TaskChannelPreview(boundTaskId, "科技早报", 5L, 1_700_000_000_000L, groupId = "briefings", latestExcerpt = "今日摘要"),
+                TaskChannelPreview(unboundTaskId, "每日巡检", 3L, 1_700_000_000_000L, groupId = null, latestExcerpt = "一切正常"),
+            )
+            val archived = TaskArchiveItem(
+                seq = 1L,
+                sessionId = "archived-1",
+                key = TaskArchiveKey(boundTaskId, "科技早报", 1_700_000_000_000L, channel = true, groupId = "briefings"),
+                excerpt = "今日摘要",
+                opened = false,
+            )
+            var promoted: String? = null
+            val callbacks = actions().copy(
+                taskArchive = { _, _, _, _ -> TaskArchivePage(listOf(archived), null) },
+                promoteArchivedSession = { promoted = it },
+            )
+            activity.setContentView(ComposeView(activity).apply {
+                setContent {
+                    ThetaTheme {
+                        DefaultChatSurface(
+                            ChatUiSnapshot(
+                                ChatState(
+                                    loading = false,
+                                    sessionId = "archived-1",
+                                    groups = groups,
+                                    taskChannels = channels,
+                                    archivedTask = archived,
+                                ),
+                                ModelSelectionState(), ChatApprovalSettings(), ChatPersonaState(busy = false),
+                                "", ChatDraftSnapshot("", emptyList(), null), 0,
+                            ),
+                            callbacks,
+                        )
+                    }
+                }
+            })
+            // Archive preview banner is visible in chat and promotes on tap.
+            rule.onNodeWithText(activity.getString(R.string.task_timeline_preview_banner, "科技早报")).assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.task_timeline_promote)).performClick()
+            rule.runOnIdle { assertEquals("archived-1", promoted) }
+
+            // Open drawer: bound task sits inside its group folder; unbound task starts collapsed under Scheduled tasks.
+            rule.onNodeWithContentDescription(activity.getString(R.string.chat_open_drawer)).performClick()
+            rule.onNodeWithText("早报").assertIsDisplayed()
+            rule.onNodeWithText("科技早报").assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.task_timeline_section_count, 1)).assertIsDisplayed()
+            rule.onNodeWithText("每日巡检").assertDoesNotExist()
+            rule.onNodeWithText(activity.getString(R.string.task_timeline_section_count, 1)).performClick()
+            rule.onNodeWithText("每日巡检").assertIsDisplayed()
+        } finally { controller.pause().stop().destroy() }
+    }
 }

@@ -35,6 +35,9 @@ internal class TaskControls(
     val stop: (ScheduledTask) -> Unit,
     val saveNotebook: suspend (ScheduledTask, TaskNotebook) -> Boolean = { _, _ -> false },
     val archive: ReadTaskArchive? = null,
+    val followUp: ((String) -> Unit)? = null,
+    val deleteArchive: ((String) -> Unit)? = null,
+    val groupNames: Map<String, String> = emptyMap(),
 )
 
 @Composable
@@ -77,7 +80,8 @@ internal fun TaskCenter(book: TaskBook?, busy: Boolean, error: Int?, feedback: I
     }
     if (showHealth) TaskHealthSheet(tasks) { showHealth = false }
     if (showArchive && controls.archive != null) {
-        TaskArchiveSheet(controls.archive, null, null, false, controls.result, { showArchive = false }, refresh = book)
+        TaskArchiveSheet(controls.archive, null, null, false, controls.result, { showArchive = false }, refresh = book,
+            groupNames = controls.groupNames, onFollowUp = controls.followUp, onDeleteItem = controls.deleteArchive)
     }
     ToolsPage(strings.get(R.string.automation_title), back, actions = {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -219,7 +223,8 @@ private fun TaskDetails(task: ScheduledTask, busy: Boolean, controls: TaskContro
     var history by rememberSaveable(task.id) { mutableStateOf(false) }
     var showArchive by rememberSaveable(task.id) { mutableStateOf(false) }
     if (showArchive && controls.archive != null) {
-        TaskArchiveSheet(controls.archive, task.id, task.name, false, controls.result, { showArchive = false }, refresh = task)
+        TaskArchiveSheet(controls.archive, task.id, task.name, false, controls.result, { showArchive = false }, refresh = task,
+            groupNames = controls.groupNames, onFollowUp = controls.followUp, onDeleteItem = controls.deleteArchive)
     }
     var notebook by rememberSaveable(task.id) { mutableStateOf(false) }
     if (notebook) {
@@ -261,6 +266,19 @@ private fun TaskDetails(task: ScheduledTask, busy: Boolean, controls: TaskContro
                     style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 if (task.toolScope.groups != null) {
                     Text(strings.get(R.string.task_center_run_info, strings.get(R.string.task_tools_title), task.toolScope.summary(strings)),
+                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
+                task.groupId?.let { gid -> controls.groupNames[gid] }?.let { groupName ->
+                    Text(strings.get(R.string.task_center_run_info, strings.get(R.string.task_group_label), groupName),
+                        style = MaterialTheme.typography.bodySmall, color = colors.primary)
+                }
+                if (task.reuseSession) {
+                    Text(strings.get(R.string.task_reuse_session),
+                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                } else {
+                    val retentionText = if (task.retentionLimit == 0) strings.get(R.string.task_retention_unlimited)
+                    else strings.get(R.string.task_retention_count, task.retentionLimit)
+                    Text(strings.get(R.string.task_center_run_info, strings.get(R.string.task_retention_label), retentionText),
                         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
             }

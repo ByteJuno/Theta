@@ -8,11 +8,21 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-internal data class ScheduledChatContext(val model: OpenAiRunSnapshot, val prompts: ChatPromptSnapshot,
-    val presence: ChatTaskPresence, val archive: io.github.bytejuno.thetacore.agent.ledger.TaskArchiveKey,
+internal class ScheduledSessionBusyException : Exception("Reusable scheduled task session is currently busy")
+
+internal data class ScheduledChatContext(
+    val model: OpenAiRunSnapshot,
+    val prompts: ChatPromptSnapshot,
+    val presence: ChatTaskPresence,
+    val archive: io.github.bytejuno.thetacore.agent.ledger.TaskArchiveKey,
     val completion: CompletableDeferred<ScheduledOutcome> = CompletableDeferred(),
     val scheduledTools: Set<String> = emptySet(),
-    val onCancelledOutcome: (ScheduledOutcome) -> Unit = {}, val toolScope: TaskToolScope = TaskToolScope())
+    val onCancelledOutcome: (ScheduledOutcome) -> Unit = {},
+    val toolScope: TaskToolScope = TaskToolScope(),
+    val reuseSession: Boolean = false,
+    val reuseSessionId: String? = null,
+    val projectGroup: io.github.bytejuno.thetacore.agent.ledger.SessionGroup? = null,
+)
 
 internal class ChatScheduledRuns(
     private val gate: Mutex,

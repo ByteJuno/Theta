@@ -144,11 +144,116 @@ class ChatScheduledRunsTest {
             assertEquals(ids.reversed(), page.items.map { it.sessionId })
             owner.select(scheduledSession).join()
             assertEquals(scheduledSession, owner.state.value.sessionId)
-            assertEquals(setOf(scheduledSession, original), store.sessionIds().toSet())
+            // Read-only preview does not pollute the regular chat list.
+            assertEquals(listOf(original), store.sessionIds())
+            assertNotNull(owner.state.value.archivedTask)
             assertTrue(owner.state.value.messages.isNotEmpty())
             assertNull(owner.memoryConversation(scheduledSession))
+            // Explicit promotion adds it to regular chats and clears the preview banner.
+            owner.promoteArchivedSession(scheduledSession).join()
+            assertNull(owner.state.value.archivedTask)
+            assertEquals(setOf(scheduledSession, original), store.sessionIds().toSet())
             assertFalse(extracted.isCompleted)
             assertEquals(5, turns.get())
+        } finally { scope.coroutineContext[Job]!!.cancelAndJoin(); budget.close(); store.close() }
+    }
+
+    @Test fun promoteOnReplyReuseSessionAndArchiveGuardrailsWorkEndToEnd() = runBlocking {
+        val store = AndroidAgentStore.open(Files.createTempDirectory("scheduled-option-a").toFile(), BundledSQLiteDriver())
+        val budget = PluginExecutionBudget()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val host = HostToolBridgeRoot(budget).initialize(policy = ApprovalPolicy(mode = { ApprovalMode.FULL_AUTO })) { store }
+            val systemsSeen = mutableListOf<String>()
+            val turns = AtomicInteger()
+            val model = object : ModelProvider {
+                override fun executionMode(request: ChatRequest) = ModelExecutionMode.GENERATION_ONLY
+                override fun chat(request: ChatRequest, auth: Credentials) = flow {
+                    systemsSeen += request.system.orEmpty()
+                    val n = turns.incrementAndGet()
+                    emit(Events.started("step-$n", request.model))
+                    emit(Events.text(0, "Reply $n"))
+                    emit(Events.end(0))
+                    emit(Events.finished(FinishReason.STOP))
+                }
+            }
+            val snapshot = OpenAiRunSnapshot(OpenAiProviderSettings("test", "https://example.invalid/v1", "scheduled"), ApiKeyCredentials("test"))
+            val owner = ChatSessionOwner(scope, { host }, { snapshot },
+                targetForRun = { ModelTarget("test", model, Credentials { "test" }) })
+            owner.open().join()
+            val original = requireNotNull(owner.state.value.sessionId)
+            val createdGroup = store.sessionMetadata.createGroup("Briefings")
+            assertTrue(store.sessionMetadata.updateProject(createdGroup, "Always use bullet points.", ""))
+            val group = store.sessionMetadata.listGroups().single { it.id == createdGroup.id }
+
+            val taskId = java.util.UUID.randomUUID().toString()
+            val runIds = mutableListOf<String>()
+            suspend fun runIsolated(at: Long) = withTimeout(10_000) {
+                owner.scheduledRuns.run(
+                    "Check news",
+                    ScheduledChatContext(
+                        snapshot, ChatPromptSnapshot(), ChatTaskPresence.None,
+                        TaskArchiveKey(taskId, "Morning News", at, channel = true, groupId = group.id),
+                        projectGroup = group,
+                    ),
+                    { true },
+                    { runIds += it },
+                )
+            }
+            runIsolated(1_700_000_001_000L)
+            runIsolated(1_700_000_002_000L)
+            runIsolated(1_700_000_003_000L)
+            assertTrue(systemsSeen.all { "Always use bullet points." in it })
+            assertEquals(listOf(original), store.sessionIds())
+
+            // Previewing run 2 does not promote it; sending a follow-up promotes it straight into the bound group.
+            owner.select(runIds[1]).join()
+            assertNotNull(owner.state.value.archivedTask)
+            assertEquals(listOf(original), store.sessionIds())
+            owner.send("Tell me more").join()
+            withTimeout(10_000) {
+                while (owner.state.value.active) delay(20)
+            }
+            assertNull(owner.state.value.archivedTask)
+            assertEquals(group.id, store.sessionMetadata.groupForSession(runIds[1])?.id)
+            assertTrue(runIds[1] in store.sessionIds())
+
+            // Retention pruning keeps newest 1 unpromoted (runIds[2]) and deletes oldest unpromoted (runIds[0]) while keeping promoted runIds[1].
+            val pruned = owner.pruneTaskArchive(taskId, keepCount = 1)
+            assertEquals(1, pruned)
+            assertTrue(store.isSessionDeleted(runIds[0]))
+            assertFalse(store.isSessionDeleted(runIds[1]))
+            assertFalse(store.isSessionDeleted(runIds[2]))
+
+            // Discarding an unpromoted unchanged run succeeds, while discarding a promoted run is refused.
+            assertFalse(owner.discardArchivedSession(runIds[1]))
+            assertTrue(owner.discardArchivedSession(runIds[2]))
+            assertTrue(store.isSessionDeleted(runIds[2]))
+
+            // Reuse-session mode appends subsequent scheduled runs onto the same session handle.
+            val reuseTaskId = java.util.UUID.randomUUID().toString()
+            val reuseSessions = mutableListOf<String>()
+            var persistentId: String? = null
+            repeat(2) { idx ->
+                withTimeout(10_000) {
+                    owner.scheduledRuns.run(
+                        "Journal entry $idx",
+                        ScheduledChatContext(
+                            snapshot, ChatPromptSnapshot(), ChatTaskPresence.None,
+                            TaskArchiveKey(reuseTaskId, "Journal", 1_700_000_010_000L + idx * 1000L, channel = true),
+                            reuseSession = true,
+                            reuseSessionId = persistentId,
+                        ),
+                        { true },
+                        { persistentId = it; reuseSessions += it },
+                    )
+                }
+            }
+            assertEquals(1, reuseSessions.distinct().size)
+            val reusedId = reuseSessions.first()
+            store.openHistory(reusedId).use { disk ->
+                assertEquals(4, disk.snapshot().messages.size)
+            }
         } finally { scope.coroutineContext[Job]!!.cancelAndJoin(); budget.close(); store.close() }
     }
 

@@ -57,6 +57,11 @@ internal data class TaskSchedule(
     }
 }
 
+internal const val DEFAULT_TASK_RETENTION = 20
+internal const val MIN_TASK_RETENTION = 1
+internal const val MAX_TASK_RETENTION = 500
+internal val TASK_RETENTION_CHOICES = listOf(10, 20, 50, 100, 0)
+
 internal data class ScheduledTask(
     val id: String = UUID.randomUUID().toString(),
     val revision: String = UUID.randomUUID().toString(),
@@ -85,8 +90,29 @@ internal data class ScheduledTask(
     val activeModel: TaskRunModel? = null,
     val toolScope: TaskToolScope = TaskToolScope(),
     val channel: Boolean = false,
+    val groupId: String? = null,
+    val reuseSession: Boolean = false,
+    val persistentSessionId: String? = null,
+    val retentionLimit: Int = DEFAULT_TASK_RETENTION,
+    val skipUnchangedArchive: Boolean = true,
 ) {
     val modelChoice get() = QuickModelChoice(model.takeUnless { followDefault }, reasoning)
+
+    /** Guardrail: discard redundant unpromoted archive sessions when a watchdog detects no change. */
+    fun shouldDiscardUnchangedArchive(
+        previous: ScheduledOutcome?,
+        report: TaskReport?,
+        trial: Boolean,
+    ): Boolean {
+        if (trial || reuseSession || !skipUnchangedArchive || status != ScheduledStatus.COMPLETE) return false
+        return when (delivery) {
+            TaskDelivery.IMPORTANT -> report != null && !report.changed
+            TaskDelivery.CHANGED -> previous != null &&
+                previous.status == ScheduledStatus.COMPLETE &&
+                previous.summary.trim() == summary.trim()
+            else -> false
+        }
+    }
 
     // A backup cannot transfer the live owner of a run to another process or device.
     fun withoutRunOwner() = if (status != ScheduledStatus.RUNNING && activeToken == null) this else
@@ -103,6 +129,9 @@ internal data class ScheduledTask(
         require(personaId == null || personaId.length <= 512)
         require(summary.length <= 2000)
         require(runs.size <= TASK_RUN_LIMIT)
+        require(groupId == null || (groupId.isNotBlank() && groupId.length <= 64))
+        require(persistentSessionId == null || (persistentSessionId.isNotBlank() && persistentSessionId.length <= 512))
+        require(retentionLimit == 0 || retentionLimit in MIN_TASK_RETENTION..MAX_TASK_RETENTION)
     }
 }
 

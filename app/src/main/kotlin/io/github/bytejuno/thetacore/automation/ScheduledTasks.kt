@@ -61,7 +61,10 @@ internal class ScheduledTasks(
         // Only definition fields belong to the editor; retain the current outcome and pause.
         val edited = existing?.copy(name = task.name, prompt = task.prompt, schedule = task.schedule,
             model = task.model, followDefault = task.followDefault, reasoning = task.reasoning,
-            personaId = task.personaId, delivery = task.delivery, toolScope = task.toolScope, channel = task.channel) ?: task
+            personaId = task.personaId, delivery = task.delivery, toolScope = task.toolScope, channel = task.channel,
+            groupId = task.groupId, reuseSession = task.reuseSession, retentionLimit = task.retentionLimit,
+            skipUnchangedArchive = task.skipUnchangedArchive,
+            persistentSessionId = if (task.reuseSession) existing.persistentSessionId else null) ?: task
         val next = edited.schedule.next(Instant.ofEpochMilli(now()))?.toEpochMilli()
         require(!edited.enabled || next != null)
         val saved = edited.copy(revision = UUID.randomUUID().toString(), nextAt = next.takeIf { edited.enabled },
@@ -179,7 +182,35 @@ internal class ScheduledTasks(
     }
     suspend fun bound(id: String, token: String, session: String, model: TaskRunModel? = null) = gate.withLock {
         val task = requireNotNull(store.read().tasks.firstOrNull { it.id == id && it.activeToken == token })
-        store.update { b -> b.copy(tasks = b.tasks.map { if (it.id == id) task.copy(sessionId = session, activeModel = model) else it }) }
+        store.update { b -> b.copy(tasks = b.tasks.map {
+            if (it.id == id) task.copy(
+                sessionId = session,
+                activeModel = model,
+                persistentSessionId = if (task.reuseSession) session else task.persistentSessionId,
+            ) else it
+        }) }
+    }
+
+    /** Clears the session pointer after an unchanged watchdog session is discarded, retaining the lightweight TaskRun audit row. */
+    suspend fun clearDiscardedRunSession(id: String, sessionId: String) = gate.withLock {
+        store.update { book ->
+            book.copy(tasks = book.tasks.map { task ->
+                if (task.id != id) task else task.copy(
+                    sessionId = task.sessionId.takeUnless { it == sessionId },
+                    runs = task.runs.map { run -> if (run.sessionId == sessionId) run.copy(sessionId = null) else run },
+                )
+            })
+        }
+    }
+
+    /** Clears deleted group references on any scheduled tasks bound to [groupId]. */
+    suspend fun clearGroupReferences(groupId: String) = gate.withLock {
+        store.update { book ->
+            if (book.tasks.none { it.groupId == groupId }) book
+            else book.copy(tasks = book.tasks.map { task ->
+                if (task.groupId == groupId) task.copy(groupId = null) else task
+            })
+        }
     }
     suspend fun admitted(id: String, revision: String, token: String): Boolean = gate.withLock {
         store.read().tasks.any { it.id == id && it.revision == revision && it.activeToken == token && !it.stopRequested }

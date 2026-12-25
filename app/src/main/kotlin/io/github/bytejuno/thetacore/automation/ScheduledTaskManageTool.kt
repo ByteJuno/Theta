@@ -36,6 +36,8 @@ internal class ScheduledTaskManageTool(
     private val defaultModel: suspend () -> ModelRef?,
     private val defaultZone: () -> ZoneId = { ZoneId.systemDefault() },
     private val now: () -> Long = System::currentTimeMillis,
+    private val validateGroup: suspend (String) -> Boolean = { true },
+    private val onTaskSaved: suspend (ScheduledTask) -> Unit = {},
 ) : Tool {
     override val id = "scheduled_tasks"
     override val spec = ToolSpec(
@@ -85,6 +87,11 @@ internal class ScheduledTaskManageTool(
                         putJsonArray("enum") { TaskToolGroup.entries.forEach { add(it.name) } }
                     }
                 }
+                putJsonObject("group_id") { put("type", "string"); put("maxLength", 64) }
+                putJsonObject("show_in_sidebar") { put("type", "boolean") }
+                putJsonObject("reuse_session") { put("type", "boolean") }
+                putJsonObject("retention_limit") { put("type", "integer"); put("minimum", 0); put("maximum", MAX_TASK_RETENTION) }
+                putJsonObject("skip_unchanged_archive") { put("type", "boolean") }
             }
             putJsonArray("required") { add("action") }
         },
@@ -140,6 +147,14 @@ internal class ScheduledTaskManageTool(
         val delivery = parseDelivery(args.string("delivery")) ?: TaskDelivery.ALWAYS
         val enabled = args.bool("enabled") ?: true
         val toolScope = parseToolScope(args, existing = null)
+        val groupId = args.string("group_id")?.trim()?.takeIf { it.isNotEmpty() }
+        if (groupId != null && !validateGroup(groupId)) {
+            return errorResult("INVALID_GROUP", "Session group '$groupId' does not exist.")
+        }
+        val showInSidebar = args.bool("show_in_sidebar") ?: true
+        val reuseSession = args.bool("reuse_session") ?: false
+        val retentionLimit = args.int("retention_limit") ?: DEFAULT_TASK_RETENTION
+        val skipUnchanged = args.bool("skip_unchanged_archive") ?: true
         val task = ScheduledTask(
             name = name,
             prompt = prompt,
@@ -149,9 +164,15 @@ internal class ScheduledTaskManageTool(
             enabled = enabled,
             delivery = delivery,
             toolScope = toolScope,
+            channel = showInSidebar,
+            groupId = groupId,
+            reuseSession = reuseSession,
+            retentionLimit = retentionLimit,
+            skipUnchangedArchive = skipUnchanged,
         )
         tasks.save(task)
         val saved = tasks.store.read().tasks.firstOrNull { it.id == task.id } ?: task
+        runCatching { onTaskSaved(saved) }
         return ToolResult(
             text = "Created scheduled task '${saved.name}' (${saved.id}).",
             structured = buildJsonObject {
@@ -183,6 +204,17 @@ internal class ScheduledTaskManageTool(
         val nextSchedule = if (args.keys.any { it in scheduleKeys }) buildSchedule(args, existing.schedule) else existing.schedule
         val nextDelivery = args.string("delivery")?.let { parseDelivery(it) ?: error("Invalid delivery '$it'.") } ?: existing.delivery
         val nextScope = if ("tool_groups" in args || "allow_gui" in args) parseToolScope(args, existing.toolScope) else existing.toolScope
+        val nextGroupId = if ("group_id" in args) {
+            val rawGroup = args.string("group_id")?.trim()?.takeIf { it.isNotEmpty() }
+            if (rawGroup != null && !validateGroup(rawGroup)) {
+                return errorResult("INVALID_GROUP", "Session group '$rawGroup' does not exist.")
+            }
+            rawGroup
+        } else existing.groupId
+        val nextChannel = args.bool("show_in_sidebar") ?: existing.channel
+        val nextReuse = args.bool("reuse_session") ?: existing.reuseSession
+        val nextRetention = args.int("retention_limit") ?: existing.retentionLimit
+        val nextSkipUnchanged = args.bool("skip_unchanged_archive") ?: existing.skipUnchangedArchive
         val updated = existing.copy(
             name = args.string("name")?.trim()?.takeIf { it.isNotEmpty() } ?: existing.name,
             prompt = args.string("prompt")?.trim()?.takeIf { it.isNotEmpty() } ?: existing.prompt,
@@ -190,9 +222,15 @@ internal class ScheduledTaskManageTool(
             delivery = nextDelivery,
             toolScope = nextScope,
             enabled = enabledArg ?: existing.enabled,
+            channel = nextChannel,
+            groupId = nextGroupId,
+            reuseSession = nextReuse,
+            retentionLimit = nextRetention,
+            skipUnchangedArchive = nextSkipUnchanged,
         )
         tasks.save(updated)
         val saved = tasks.store.read().tasks.firstOrNull { it.id == taskId } ?: updated
+        runCatching { onTaskSaved(saved) }
         return ToolResult(
             text = "Updated scheduled task '${saved.name}' (${saved.id}).",
             structured = buildJsonObject { put("task", saved.toSummaryJson()) },
@@ -371,6 +409,11 @@ internal class ScheduledTaskManageTool(
         put("enabled", enabled)
         put("status", status.name)
         put("delivery", delivery.name)
+        put("showInSidebar", channel)
+        groupId?.let { put("groupId", it) }
+        put("reuseSession", reuseSession)
+        put("retentionLimit", retentionLimit)
+        put("skipUnchangedArchive", skipUnchangedArchive)
         put("nextAt", nextAt)
         put("lastAt", lastAt)
         put("summary", summary)
