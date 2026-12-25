@@ -286,6 +286,12 @@ internal fun ColumnScope.ChatSessionDrawer(
     if (messageSearch && !selecting) {
         val needle = query.trim()
         Column(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+            // Searching keeps the group filter. Keep the scope and the way back to All visible.
+            if (state.groups.isNotEmpty()) {
+                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    SessionGroupFilters(state, enabled, actions.selectGroup)
+                }
+            }
             if (open) key(state.selectedGroup, needle) {
                 DrawerMatches(state.selectedGroup, needle, enabled, requireNotNull(actions.searchConversations)) { hit ->
                     focus.clearFocus()
