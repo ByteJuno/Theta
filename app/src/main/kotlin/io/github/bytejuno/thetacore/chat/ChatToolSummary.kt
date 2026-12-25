@@ -60,9 +60,11 @@ internal fun formatTimelineToolTitle(baseTitle: String, argPreview: String?): St
 /** Extract a concise single-line argument preview for known tool keys inside the timeline. */
 internal fun toolTimelineArgPreview(toolKey: String?, argsJson: String): String? {
     val obj = runCatching { Json.parseToJsonElement(argsJson).jsonObject }.getOrNull() ?: return null
-    if (toolKey == "host/scheduled_tasks" || toolKey == SESSION_WAKEUP_TOOL_KEY) {
+    if (toolKey == "host/scheduled_tasks" || toolKey == SESSION_WAKEUP_TOOL_KEY || toolKey == SESSION_WATCH_TOOL_KEY) {
         val action = (obj["action"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.trim().orEmpty()
-        val name = (obj["name"] ?: obj["label"])?.let { (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.contentOrNull?.trim() }.orEmpty()
+        val name = (obj["name"] ?: obj["label"] ?: obj["tool"] ?: obj["url"])?.let {
+            (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.contentOrNull?.trim()
+        }.orEmpty()
         return listOf(action, name).filter { it.isNotEmpty() }.joinToString(" · ").take(56).takeIf(String::isNotBlank)
     }
     if (toolKey == "host/present_to_user") {
@@ -123,7 +125,7 @@ internal fun timelineToolIconRes(toolKey: String?): Int = when (toolKey) {
     "host/memory_block_update",
     -> R.drawable.ic_settings_memory
     "host/generate_image" -> R.drawable.ic_chat_gallery
-    "host/scheduled_tasks", SESSION_WAKEUP_TOOL_KEY -> R.drawable.ic_settings_automation
+    "host/scheduled_tasks", SESSION_WAKEUP_TOOL_KEY, SESSION_WATCH_TOOL_KEY -> R.drawable.ic_settings_automation
     "host/screen_observe", "host/screen_capture", "host/screen_ui_tree", "host/screen_zoom",
     "host/screen_wait", "host/screen_tap", "host/screen_tap_element", "host/screen_long_press",
     "host/screen_long_press_element", "host/screen_swipe", "host/screen_scroll",

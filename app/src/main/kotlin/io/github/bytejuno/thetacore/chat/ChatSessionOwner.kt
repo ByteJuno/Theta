@@ -1780,8 +1780,8 @@ internal class ChatSessionOwner(
             val composed = if (character == null) scoped else listOfNotNull(scoped?.takeIf { it.isNotBlank() }, character)
                 .joinToString("\n\n")
             val withScreen = io.github.bytejuno.thetacore.screen.ScreenPrompt.appendIfScreenToolsPresent(composed, definitions)
-            system = if (definitions.any { it.toolKey == SESSION_WAKEUP_TOOL_KEY || it.toolKey == "host/terminal_bg_manage" }) {
-                val guidance = "For long-running work (builds, tests, CI, PR checks, remote MCP/SSH jobs), do not poll in a loop or run shell sleep timers: use terminal_bg_manage with notifyOnExit=true for local commands or session_schedule for remote waits, then end your turn so this session wakes automatically when the event fires."
+            system = if (definitions.any { it.toolKey == SESSION_WAKEUP_TOOL_KEY || it.toolKey == SESSION_WATCH_TOOL_KEY || it.toolKey == "host/terminal_bg_manage" }) {
+                val guidance = "For long-running work (builds, tests, CI, PR checks, remote MCP/SSH jobs), do not poll in a loop or run shell sleep timers: prefer terminal_bg_manage(notifyOnExit=true) for local commands/CLI watchers (e.g. 'gh pr checks <num> --watch --interval 20'), or session_watch ('watch_tool'/'watch_http') for zero-token remote polling every ~20s (e.g. triggerWhen='not_matches', matchRegex='in_progress|queued|pending', alsoWakeOnRegex='failure|cancelled|timed_out|429'). Use session_schedule only for fixed-time reminders with no pollable condition, then end your turn so this session wakes automatically when triggered."
                 if (withScreen.isNullOrBlank()) guidance else "$withScreen\n\n$guidance"
             } else withScreen
             tools = definitions.map {

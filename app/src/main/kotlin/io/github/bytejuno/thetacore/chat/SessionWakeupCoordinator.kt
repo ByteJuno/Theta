@@ -4,6 +4,9 @@ import io.github.bytejuno.thetacore.terminal.TerminalSessionExitEvent
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,10 +24,13 @@ internal class SessionWakeupCoordinator(
     private val scope: CoroutineScope,
     private val now: () -> Long = System::currentTimeMillis,
     private val autoWakeCap: Int = DEFAULT_SESSION_AUTO_WAKE_CAP,
+    private val pollIntervalMs: (Int) -> Long = { it * 1_000L },
     private val observeProcessExit: ((String, (TerminalSessionExitEvent) -> Unit) -> Unit)? = null,
     private val unobserveProcessExit: ((String) -> Unit)? = null,
     private val isProcessRunning: ((String) -> Boolean)? = null,
     private val readProcessTail: ((String) -> String?)? = null,
+    private val runToolProbe: (suspend (sessionId: String, toolKey: String, argsJson: String) -> WatchProbeResult)? = null,
+    private val runHttpProbe: (suspend (url: String) -> WatchProbeResult)? = null,
     private val presence: ChatTaskPresence = ChatTaskPresence.None,
     private val wakeSession: suspend (String, SessionWakeupEvent) -> WakeDeliveryResult,
 ) {
@@ -34,6 +40,8 @@ internal class SessionWakeupCoordinator(
     private var book = SessionWakeupBook()
     private val draining = mutableSetOf<String>()
     private val limitReached = mutableSetOf<String>()
+    private val watchJobs = mutableMapOf<String, Job>()
+    private val watchTelemetry = mutableMapOf<String, WatchLiveTelemetry>()
     @Volatile private var pendingEventSessions: Set<String> = emptySet()
     private val mutableWatchesBySession = MutableStateFlow<Map<String, List<SessionWakeupSummary>>>(emptyMap())
     val watchesBySession: StateFlow<Map<String, List<SessionWakeupSummary>>> = mutableWatchesBySession.asStateFlow()
@@ -46,6 +54,8 @@ internal class SessionWakeupCoordinator(
         val sessionsToDrain = mutableSetOf<String>()
         val lostPresenceIds = mutableListOf<String>()
         val activePresence = mutableListOf<Pair<String, String>>()
+        val activeWatchPresence = mutableListOf<Pair<String, String>>()
+        val watchesToStart = mutableListOf<SessionWakeupWatch>()
         val toReobserve = mutableListOf<String>()
         val toCancel = mutableListOf<String>()
 
@@ -97,6 +107,29 @@ internal class SessionWakeupCoordinator(
                         if (triggerAt <= currentTime) overdueTimers += watch.id
                         else futureTimers += watch
                     }
+                    SessionWakeupKind.CONDITION_WATCH -> {
+                        val spec = watch.watchSpec
+                        if (spec == null || spec.expiresAtMs <= currentTime) {
+                            toCancel += watch.id
+                            newEvents += SessionWakeupEvent(
+                                id = UUID.randomUUID().toString(),
+                                sessionId = watch.sessionId,
+                                watchId = watch.id,
+                                kind = SessionWakeupKind.CONDITION_WATCH,
+                                label = watch.label,
+                                prompt = watch.prompt,
+                                createdAtMs = currentTime,
+                                triggerReason = "Watch expired while the app was inactive",
+                                timedOut = true,
+                            )
+                            sessionsToDrain += watch.sessionId
+                        } else {
+                            survivingWatches += watch
+                            futureTimers += watch
+                            activeWatchPresence += watch.id to watch.label
+                            watchesToStart += watch
+                        }
+                    }
                 }
             }
             newEvents.forEach { sessionsToDrain += it.sessionId }
@@ -111,7 +144,9 @@ internal class SessionWakeupCoordinator(
             observeProcessExit?.invoke(tid) { exit -> scope.launch { onProcessExited(exit) } }
         }
         activePresence.forEach { (tid, label) -> updateProcessPresence(tid, label) }
+        activeWatchPresence.forEach { (watchId, label) -> updateWatchPresence(watchId, label) }
         futureTimers.forEach { runCatching { scheduler.schedule(it) } }
+        watchesToStart.forEach { launchConditionWatchLoop(it) }
         overdueTimers.forEach { onTimerFired(it) }
         sessionsToDrain.forEach { drainSession(it) }
     }
@@ -246,6 +281,54 @@ internal class SessionWakeupCoordinator(
         return watch
     }
 
+    suspend fun registerConditionWatch(
+        sessionId: String,
+        label: String?,
+        prompt: String,
+        intervalSeconds: Int,
+        spec: SessionWatchSpec,
+        cancelCondition: WakeupCancelCondition = WakeupCancelCondition.ANY_EVENT,
+    ): SessionWakeupWatch {
+        ensureInitialized()
+        require(intervalSeconds in MIN_WATCH_INTERVAL_SECONDS..MAX_WATCH_INTERVAL_SECONDS) {
+            "intervalSeconds must be within $MIN_WATCH_INTERVAL_SECONDS..$MAX_WATCH_INTERVAL_SECONDS"
+        }
+        val trimmedPrompt = prompt.trim()
+        require(trimmedPrompt.isNotEmpty() && trimmedPrompt.length <= 2_000) {
+            "prompt must be non-empty and at most 2000 characters"
+        }
+        spec.matchRegex?.takeIf { it.isNotBlank() }?.let { compileWatchRegex(it, spec.ignoreCase) }
+        spec.alsoWakeOnRegex?.takeIf { it.isNotBlank() }?.let { compileWatchRegex(it, spec.ignoreCase) }
+        val currentTime = now()
+        val watch = SessionWakeupWatch(
+            id = "wake-" + UUID.randomUUID().toString().take(8),
+            sessionId = sessionId,
+            kind = SessionWakeupKind.CONDITION_WATCH,
+            label = sanitizeWakeupLabel(label, trimmedPrompt),
+            prompt = trimmedPrompt,
+            createdAtMs = currentTime,
+            triggerAtMs = spec.expiresAtMs,
+            intervalSeconds = intervalSeconds,
+            remainingIterations = 1,
+            cancelCondition = cancelCondition,
+            exactWakeup = false,
+            watchSpec = spec,
+        )
+        gate.withLock {
+            val existingCount = book.watches.count { it.sessionId == sessionId }
+            require(existingCount < MAX_WAKEUPS_PER_SESSION) {
+                "Too many pending wakeups for this session (limit $MAX_WAKEUPS_PER_SESSION)"
+            }
+            book = book.copy(watches = book.watches + watch)
+            watchTelemetry[watch.id] = WatchLiveTelemetry(lastCheckedAtMs = currentTime, checkCount = 0)
+            persistAndPublishLocked()
+        }
+        runCatching { scheduler.schedule(watch) }
+        updateWatchPresence(watch.id, watch.label)
+        launchConditionWatchLoop(watch)
+        return watch
+    }
+
     suspend fun listWatches(sessionId: String): List<SessionWakeupWatch> {
         ensureInitialized()
         return gate.withLock { book.watches.filter { it.sessionId == sessionId } }
@@ -256,6 +339,8 @@ internal class SessionWakeupCoordinator(
         val affectedSessions = mutableSetOf<String>()
         val cancelIds = mutableListOf<String>()
         val shouldDrain = mutableSetOf<String>()
+        val droppedJobs = mutableListOf<Job>()
+        val releaseWatchIds = mutableListOf<String>()
 
         gate.withLock {
             val matching = book.watches.filter { it.terminalSessionId == exit.sessionId }
@@ -273,6 +358,11 @@ internal class SessionWakeupCoordinator(
                 }
                 removeIds += fallback.map { it.id }
                 cancelIds += fallback.filter { it.triggerAtMs != null }.map { it.id }
+                fallback.forEach { dropped ->
+                    watchJobs.remove(dropped.id)?.let(droppedJobs::add)
+                    watchTelemetry.remove(dropped.id)
+                    if (dropped.kind == SessionWakeupKind.CONDITION_WATCH) releaseWatchIds += dropped.id
+                }
                 val primary = watches.firstOrNull { it.kind == SessionWakeupKind.PROCESS_EXIT } ?: continue
                 newEvents += SessionWakeupEvent(
                     id = UUID.randomUUID().toString(),
@@ -297,8 +387,10 @@ internal class SessionWakeupCoordinator(
             persistAndPublishLocked()
         }
 
+        droppedJobs.forEach { it.cancel() }
         unobserveProcessExit?.invoke(exit.sessionId)
         releaseProcessPresence(exit.sessionId)
+        releaseWatchIds.distinct().forEach { releaseWatchPresence(it) }
         cancelIds.distinct().forEach { runCatching { scheduler.cancel(it) } }
         shouldDrain.forEach { drainSession(it) }
     }
@@ -308,6 +400,8 @@ internal class SessionWakeupCoordinator(
         var reschedule: SessionWakeupWatch? = null
         var drainTarget: String? = null
         val cancelIds = mutableListOf<String>()
+        val droppedJobs = mutableListOf<Job>()
+        val releaseWatchIds = mutableListOf<String>()
 
         gate.withLock {
             val watch = book.watches.firstOrNull { it.id == watchId } ?: return
@@ -370,6 +464,11 @@ internal class SessionWakeupCoordinator(
                         }
                     } else emptyList()
                     cancelIds += toDrop.filter { it.triggerAtMs != null }.map { it.id }
+                    toDrop.forEach { dropped ->
+                        watchJobs.remove(dropped.id)?.let(droppedJobs::add)
+                        watchTelemetry.remove(dropped.id)
+                        if (dropped.kind == SessionWakeupKind.CONDITION_WATCH) releaseWatchIds += dropped.id
+                    }
                     val dropIds = toDrop.mapTo(mutableSetOf()) { it.id }
                     book = book.copy(
                         watches = updatedWatches.filterNot { it.id in dropIds },
@@ -378,21 +477,45 @@ internal class SessionWakeupCoordinator(
                     drainTarget = watch.sessionId
                     persistAndPublishLocked()
                 }
+                SessionWakeupKind.CONDITION_WATCH -> {
+                    val expiresAt = watch.watchSpec?.expiresAtMs ?: 0L
+                    if (currentTime < expiresAt) return
+                    val checks = watchTelemetry[watch.id]?.checkCount ?: 0
+                    val (_, jobs) = completeConditionWatchLocked(watch, timedOut = true, reason = "Backup timeout reached", outputTail = null, checkCount = checks)
+                    droppedJobs += jobs
+                    drainTarget = watch.sessionId
+                    cancelIds += watch.id
+                    releaseWatchIds += watch.id
+                }
                 SessionWakeupKind.PROCESS_EXIT -> return
             }
         }
 
-        cancelIds.distinct().forEach { runCatching { scheduler.cancel(it) } }
+        droppedJobs.forEach { it.cancel() }
+        cancelIds.distinct().forEach { id -> runCatching { scheduler.cancel(id) } }
+        releaseWatchIds.distinct().forEach { id -> releaseWatchPresence(id) }
         reschedule?.let { runCatching { scheduler.schedule(it) } }
         drainTarget?.let { drainSession(it) }
     }
 
     suspend fun triggerNow(sessionId: String, watchId: String) {
         ensureInitialized()
-        val watch = gate.withLock {
-            book.watches.firstOrNull { it.sessionId == sessionId && it.id == watchId }
-        } ?: return
-        if (watch.kind == SessionWakeupKind.PROCESS_EXIT) {
+        val (watch, prevChecks, oldJob) = gate.withLock {
+            val match = book.watches.firstOrNull { it.sessionId == sessionId && it.id == watchId } ?: return
+            val existingJob = if (match.kind == SessionWakeupKind.CONDITION_WATCH) watchJobs.remove(watchId) else null
+            Triple(match, watchTelemetry[watchId]?.checkCount ?: 0, existingJob)
+        }
+        oldJob?.cancel()
+        if (watch.kind == SessionWakeupKind.CONDITION_WATCH) {
+            val probe = executeProbe(watch)
+            completeConditionWatch(
+                watchId = watchId,
+                timedOut = false,
+                reason = "Manual check requested",
+                outputTail = probe.outputText,
+                checkCount = prevChecks + 1,
+            )
+        } else if (watch.kind == SessionWakeupKind.PROCESS_EXIT) {
             val tid = watch.terminalSessionId ?: return
             val tail = readProcessTail?.invoke(tid)
             gate.withLock {
@@ -581,23 +704,212 @@ internal class SessionWakeupCoordinator(
     private fun persistAndPublishLocked() {
         store.write(book)
         pendingEventSessions = book.pendingEvents.mapTo(mutableSetOf()) { it.sessionId }
+        publishWatchesLocked()
+    }
+
+    private fun publishWatchesLocked() {
         val grouped = book.watches
             .groupBy { it.sessionId }
             .mapValues { (_, items) ->
-                items.sortedBy { it.triggerAtMs ?: Long.MAX_VALUE }.map { it.toSummary() }
+                items.sortedWith(
+                    compareBy<SessionWakeupWatch>(
+                        {
+                            when (it.kind) {
+                                SessionWakeupKind.CONDITION_WATCH, SessionWakeupKind.PROCESS_EXIT -> 0
+                                else -> 1
+                            }
+                        },
+                        { it.triggerAtMs ?: Long.MAX_VALUE },
+                    ),
+                ).map { it.toSummary(watchTelemetry[it.id]) }
             }
         mutableWatchesBySession.value = grouped
         mutableLimitReached.value = limitReached.toSet()
     }
 
+    private suspend fun launchConditionWatchLoop(watch: SessionWakeupWatch) {
+        val spec = watch.watchSpec ?: return
+        val intervalMs = pollIntervalMs(watch.intervalSeconds ?: DEFAULT_WATCH_INTERVAL_SECONDS)
+        var oldJob: Job? = null
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            var checks = 0
+            var consecutiveErrors = 0
+            var lastOutputTail: String? = null
+            while (true) {
+                val remainingMs = spec.expiresAtMs - now()
+                if (remainingMs <= 0L) {
+                    completeConditionWatch(
+                        watchId = watch.id,
+                        timedOut = true,
+                        reason = "Watch timed out before condition was met",
+                        outputTail = lastOutputTail,
+                        checkCount = checks,
+                    )
+                    break
+                }
+                delay(minOf(intervalMs, remainingMs).coerceAtLeast(50L))
+                val stillActive = gate.withLock { book.watches.any { it.id == watch.id } }
+                if (!stillActive) break
+
+                val result = executeProbe(watch)
+                checks++
+                if (result.outputText.isNotBlank()) {
+                    lastOutputTail = result.outputText.takeLast(4_000)
+                }
+                val reason = runCatching { evaluateWatchCondition(spec, result) }.getOrNull()
+                if (reason != null) {
+                    completeConditionWatch(
+                        watchId = watch.id,
+                        timedOut = false,
+                        reason = reason,
+                        outputTail = result.outputText,
+                        checkCount = checks,
+                    )
+                    break
+                }
+                if (result.isError && spec.triggerMode != WatchTriggerMode.ERROR) {
+                    consecutiveErrors++
+                    if (consecutiveErrors >= MAX_WATCH_CONSECUTIVE_ERRORS) {
+                        val err = result.errorMessage?.takeIf { it.isNotBlank() } ?: "unknown error"
+                        completeConditionWatch(
+                            watchId = watch.id,
+                            timedOut = false,
+                            reason = "Probe failed $consecutiveErrors consecutive times: $err",
+                            outputTail = result.outputText,
+                            checkCount = checks,
+                        )
+                        break
+                    }
+                } else {
+                    consecutiveErrors = 0
+                }
+                gate.withLock {
+                    if (book.watches.any { it.id == watch.id }) {
+                        watchTelemetry[watch.id] = WatchLiveTelemetry(lastCheckedAtMs = now(), checkCount = checks)
+                        publishWatchesLocked()
+                    }
+                }
+            }
+        }
+        gate.withLock {
+            if (book.watches.none { it.id == watch.id }) {
+                job.cancel()
+                return
+            }
+            oldJob = watchJobs.put(watch.id, job)
+        }
+        oldJob?.cancel()
+        job.start()
+    }
+
+    private suspend fun executeProbe(watch: SessionWakeupWatch): WatchProbeResult {
+        val spec = watch.watchSpec ?: return WatchProbeResult("", isError = true, errorMessage = "Missing watch spec")
+        return try {
+            when (spec.probeKind) {
+                WatchProbeKind.TOOL -> {
+                    val runner = runToolProbe ?: return WatchProbeResult("", isError = true, errorMessage = "Tool probe unavailable")
+                    val toolKey = spec.toolKey ?: return WatchProbeResult("", isError = true, errorMessage = "Missing tool key")
+                    runner(watch.sessionId, toolKey, spec.toolArgsJson ?: "{}")
+                }
+                WatchProbeKind.HTTP -> {
+                    val runner = runHttpProbe ?: return WatchProbeResult("", isError = true, errorMessage = "HTTP probe unavailable")
+                    val url = spec.url ?: return WatchProbeResult("", isError = true, errorMessage = "Missing watch URL")
+                    runner(url)
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            val msg = error.message ?: error.javaClass.simpleName
+            WatchProbeResult(outputText = msg, isError = true, errorMessage = msg.take(400))
+        }
+    }
+
+    private suspend fun completeConditionWatch(
+        watchId: String,
+        timedOut: Boolean,
+        reason: String,
+        outputTail: String?,
+        checkCount: Int,
+    ) {
+        val sessionToDrain: String
+        val cancelledWatches: List<SessionWakeupWatch>
+        val jobsToCancel: List<Job>
+        gate.withLock {
+            val watch = book.watches.firstOrNull { it.id == watchId } ?: return
+            sessionToDrain = watch.sessionId
+            val pair = completeConditionWatchLocked(watch, timedOut, reason, outputTail, checkCount)
+            cancelledWatches = pair.first
+            jobsToCancel = pair.second
+        }
+        jobsToCancel.forEach { it.cancel() }
+        runCatching { scheduler.cancel(watchId) }
+        releaseWatchPresence(watchId)
+        cancelledWatches.forEach { dropped ->
+            if (dropped.triggerAtMs != null) runCatching { scheduler.cancel(dropped.id) }
+            if (dropped.kind == SessionWakeupKind.CONDITION_WATCH) releaseWatchPresence(dropped.id)
+        }
+        drainSession(sessionToDrain)
+    }
+
+    private fun completeConditionWatchLocked(
+        watch: SessionWakeupWatch,
+        timedOut: Boolean,
+        reason: String,
+        outputTail: String?,
+        checkCount: Int,
+    ): Pair<List<SessionWakeupWatch>, List<Job>> {
+        val jobs = mutableListOf<Job>()
+        watchJobs.remove(watch.id)?.let(jobs::add)
+        watchTelemetry.remove(watch.id)
+        val remaining = book.watches.filterNot { it.id == watch.id }
+        val toDrop = if (!timedOut && watch.cancelCondition == WakeupCancelCondition.ANY_EVENT) {
+            remaining.filter {
+                it.sessionId == watch.sessionId && it.cancelCondition == WakeupCancelCondition.ANY_EVENT
+            }
+        } else emptyList()
+        val dropIds = toDrop.mapTo(mutableSetOf()) { it.id }
+        toDrop.forEach { dropped ->
+            watchJobs.remove(dropped.id)?.let(jobs::add)
+            watchTelemetry.remove(dropped.id)
+        }
+        val event = SessionWakeupEvent(
+            id = UUID.randomUUID().toString(),
+            sessionId = watch.sessionId,
+            watchId = watch.id,
+            kind = SessionWakeupKind.CONDITION_WATCH,
+            label = watch.label,
+            prompt = watch.prompt,
+            createdAtMs = now(),
+            outputTail = outputTail?.takeLast(4_000),
+            triggerReason = reason,
+            timedOut = timedOut,
+            checkCount = checkCount,
+        )
+        book = book.copy(
+            watches = remaining.filterNot { it.id in dropIds },
+            pendingEvents = book.pendingEvents + event,
+        )
+        persistAndPublishLocked()
+        return toDrop to jobs
+    }
+
     private suspend fun cleanupRemovedWatches(removed: List<SessionWakeupWatch>) {
         if (removed.isEmpty()) return
-        val remainingTerminals = gate.withLock {
-            book.watches.mapNotNull { it.terminalSessionId }.toSet()
+        val (remainingTerminals, jobsToCancel) = gate.withLock {
+            val jobs = removed.mapNotNull { watch ->
+                watchTelemetry.remove(watch.id)
+                watchJobs.remove(watch.id)
+            }
+            book.watches.mapNotNull { it.terminalSessionId }.toSet() to jobs
         }
+        jobsToCancel.forEach { it.cancel() }
         removed.forEach { watch ->
             if (watch.triggerAtMs != null) {
                 runCatching { scheduler.cancel(watch.id) }
+            }
+            if (watch.kind == SessionWakeupKind.CONDITION_WATCH) {
+                releaseWatchPresence(watch.id)
             }
             val tid = watch.terminalSessionId
             if (tid != null && tid !in remainingTerminals && watch.kind == SessionWakeupKind.PROCESS_EXIT) {
@@ -615,5 +927,14 @@ internal class SessionWakeupCoordinator(
         runCatching { presence.finish(presenceToken(terminalSessionId), null) }
     }
 
+    private suspend fun updateWatchPresence(watchId: String, label: String) {
+        runCatching { presence.update(watchPresenceToken(watchId), ChatTaskProgress.BackgroundWait(label)) }
+    }
+
+    private suspend fun releaseWatchPresence(watchId: String) {
+        runCatching { presence.finish(watchPresenceToken(watchId), null) }
+    }
+
     private fun presenceToken(terminalSessionId: String) = "wakeup-bg:$terminalSessionId"
+    private fun watchPresenceToken(watchId: String) = "wakeup-watch:$watchId"
 }
