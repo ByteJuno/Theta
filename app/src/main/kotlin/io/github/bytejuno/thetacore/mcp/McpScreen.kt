@@ -27,6 +27,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaCheckbox
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaSecretTextField
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -284,15 +285,17 @@ private fun McpEditor(host: ThetaApplication, selected: McpConnectionView?, pres
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (!oauth && !noAuth) {
-                        ThetaTextField(token, { token = it }, enabled = !busy, visualTransformation = if (tokenVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                            trailingIcon = { ThetaIconButton(onClick = { tokenVisible = !tokenVisible }) {
-                                Icon(painterResource(if (tokenVisible) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
-                                    strings.get(if (tokenVisible) R.string.batch_d_hide_secret else R.string.batch_d_show_secret))
-                            } },
-                            singleLine = true,
+                        ThetaSecretTextField(
+                            value = token,
+                            onValueChange = { token = it },
+                            visible = tokenVisible,
+                            onToggleVisible = { tokenVisible = !tokenVisible },
+                            toggleDescription = strings.get(if (tokenVisible) R.string.batch_d_hide_secret else R.string.batch_d_show_secret),
+                            enabled = !busy,
                             label = { Text(strings.get(R.string.mcp_token)) },
                             supportingText = { Text(strings.get(if (canReuse) R.string.mcp_reuse else R.string.mcp_new_token)) },
-                            modifier = Modifier.fillMaxWidth())
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                 }
             }

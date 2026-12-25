@@ -40,20 +40,18 @@ internal fun SkillsSettingsScreen(host: ThetaApplication, back: () -> Unit, onPl
             SettingsHintText(strings.get(R.string.skills_failed))
         }
         SettingsSectionTitle(strings.get(R.string.settings_skills))
-        if ((!loading && !failed) || data.skills.isNotEmpty()) SettingsCard {
-            if (!loading) {
-                Text(
-                    strings.get(R.string.settings_skills_empty),
-                    Modifier.fillMaxWidth().padding(tokens.pageInset),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
-                )
-            }
+        if (!loading && !failed && data.skills.isEmpty()) {
+            SettingsEmptyStateCard(
+                icon = R.drawable.ic_settings_skills,
+                title = strings.get(R.string.settings_skills),
+                message = strings.get(R.string.settings_skills_empty),
+            )
+        } else if (data.skills.isNotEmpty()) SettingsCard {
             data.skills.forEachIndexed { index, skill ->
                 if (index > 0) SettingsCardDivider()
                 Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(skill.name, style = MaterialTheme.typography.titleSmall)
-                    Text(skill.id.substringBefore('/'), style = MaterialTheme.typography.labelSmall, color = colors.primary)
+                    Text(skill.id.substringBefore('/'), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                     Text(skill.description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
             }

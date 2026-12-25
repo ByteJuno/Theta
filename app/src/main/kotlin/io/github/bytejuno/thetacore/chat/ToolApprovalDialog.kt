@@ -31,6 +31,7 @@ import io.github.bytejuno.thetacore.plugin.HostToolExecutionService
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
+import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -210,8 +211,10 @@ internal fun ToolRulesContent(data: ToolApprovalSnapshot, saved: ChatApprovalSet
                 else -> strings.get(R.string.tool_rules_effective_auto_full)
             }
             val toolSource = remember { MutableInteractionSource() }
+            val hyper = LocalThetaThemeTokens.current.hyper
             Row(Modifier.fillMaxWidth()
-                .clickable(interactionSource = toolSource, indication = LocalIndication.current) { expandedTool = if (expandedTool == tool.toolKey) null else tool.toolKey }
+                .hyperPressScale(true, toolSource)
+                .clickable(interactionSource = toolSource, indication = if (hyper) null else LocalIndication.current) { expandedTool = if (expandedTool == tool.toolKey) null else tool.toolKey }
                 .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

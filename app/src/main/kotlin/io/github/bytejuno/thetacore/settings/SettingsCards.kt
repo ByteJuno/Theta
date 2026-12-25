@@ -26,10 +26,10 @@ internal fun SettingsSectionTitle(text: String) {
 }
 
 @Composable
-internal fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     when (LocalThetaThemeTokens.current.uiStyle) {
-        UiStyle.HYPER -> MiuixSettingsCard(content = content)
-        UiStyle.MATERIAL3 -> Md3SettingsCard(content = content)
+        UiStyle.HYPER -> MiuixSettingsCard(modifier = modifier, content = content)
+        UiStyle.MATERIAL3 -> Md3SettingsCard(modifier = modifier, content = content)
     }
 }
 

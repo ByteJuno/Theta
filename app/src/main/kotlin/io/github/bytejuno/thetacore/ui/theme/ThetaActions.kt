@@ -1,10 +1,14 @@
 package io.github.bytejuno.thetacore.ui.theme
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -12,6 +16,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -237,7 +242,7 @@ internal fun ThetaActionChip(
     }
 }
 
-/** The one search box: borderless and filled, so it never reads as a form field to complete. */
+/** The one search box: filled pill with subtle focus ring, so it reads as search across light, dark, drawers, and glass modals. */
 @Composable
 internal fun ThetaSearchField(
     query: String,
@@ -245,20 +250,24 @@ internal fun ThetaSearchField(
     placeholder: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    elevatedOnSurface: Boolean = false,
     onClear: () -> Unit = { onQueryChange(String()) },
 ) {
     val colors = MaterialTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
     BasicTextField(
         value = query,
         onValueChange = onQueryChange,
         modifier = modifier.fillMaxWidth(),
         enabled = enabled,
         singleLine = true,
+        interactionSource = source,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = if (enabled) colors.onSurface else colors.disabledContentColor),
         cursorBrush = SolidColor(colors.primary),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         decorationBox = { field ->
-            ThetaSearchFrame {
+            ThetaSearchFrame(focused = focused, elevatedOnSurface = elevatedOnSurface) {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     if (query.isEmpty()) Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
@@ -283,8 +292,10 @@ internal fun ThetaSearchEntry(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    elevatedOnSurface: Boolean = false,
 ) {
-    ThetaSearchFrame(modifier, Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)) {
+    ThetaSearchFrame(modifier, Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        elevatedOnSurface = elevatedOnSurface) {
         Text(text, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -294,16 +305,31 @@ internal fun ThetaSearchEntry(
 private fun ThetaSearchFrame(
     modifier: Modifier = Modifier,
     interaction: Modifier = Modifier,
+    focused: Boolean = false,
+    elevatedOnSurface: Boolean = false,
     content: @Composable RowScope.() -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val tokens = LocalThetaThemeTokens.current
     val isDark = colors.surface.luminance() < 0.5f
-    val container = if (tokens.hyper) {
-        if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest
-    } else colors.surfaceContainerHigh
-    val borderMod = if (tokens.hyper) {
-        Modifier.border(0.5.dp, if (isDark) Color.White.copy(alpha = 0.08f) else colors.outlineVariant.copy(alpha = 0.3f), CircleShape)
+    val inGlassOverlay = LocalThetaInGlassOverlay.current
+    val container = when {
+        !tokens.hyper -> colors.surfaceContainerHigh
+        inGlassOverlay -> if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f)
+        elevatedOnSurface -> if (isDark) colors.surfaceContainerHigh else colors.surfaceContainerLowest
+        isDark -> colors.surfaceContainerLow
+        else -> colors.surfaceContainerLowest
+    }
+    val restingBorder = when {
+        inGlassOverlay -> if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
+        isDark -> Color.White.copy(alpha = 0.08f)
+        else -> colors.outlineVariant.copy(alpha = 0.30f)
+    }
+    val borderColor by animateColorAsState(if (focused) colors.primary else restingBorder, tween(160))
+    val borderWidth by animateDpAsState(if (focused) 1.5.dp else 0.5.dp, tween(160))
+    val iconTint by animateColorAsState(if (focused) colors.primary else colors.onSurfaceVariant, tween(160))
+    val borderMod = if (tokens.hyper || focused) {
+        Modifier.border(borderWidth, borderColor, CircleShape)
     } else Modifier
     Row(
         modifier.fillMaxWidth().clip(CircleShape).background(container).then(borderMod).then(interaction)
@@ -312,9 +338,9 @@ private fun ThetaSearchFrame(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (tokens.hyper) {
-            Icon(rememberSymbolPainter(MiuixIcons.Symbol.Search), null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+            Icon(rememberSymbolPainter(MiuixIcons.Symbol.Search), null, Modifier.size(18.dp), tint = iconTint)
         } else {
-            Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+            Icon(painterResource(R.drawable.ic_chat_search), null, Modifier.size(18.dp), tint = iconTint)
         }
         content()
     }

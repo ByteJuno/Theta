@@ -70,6 +70,7 @@ internal fun CustomBodyEditorCard(
                     isError = errorText != null,
                     minLines = 3,
                     maxLines = 8,
+                    monospace = true,
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text(strings.get(R.string.model_extra_body_json)) },
                     supportingText = {

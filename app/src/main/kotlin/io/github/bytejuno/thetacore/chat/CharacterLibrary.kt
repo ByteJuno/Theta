@@ -4,6 +4,9 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.material3.*
@@ -15,16 +18,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.CharacterCard
 import io.github.bytejuno.thetacore.agent.ledger.LocalCharacter
+import io.github.bytejuno.thetacore.settings.AddAction
+import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SettingsEmptyStateCard
+import io.github.bytejuno.thetacore.settings.SettingsHeaderIconAction
 import io.github.bytejuno.thetacore.settings.ToolsPage
 import io.github.bytejuno.thetacore.ui.theme.*
 import io.github.bytejuno.thetacore.uiStrings
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -128,14 +137,13 @@ internal fun CharacterLibraryScreen(actions: CharacterLibraryActions, back: () -
     }
     val matches = remember(profiles, query, favorites) { profiles.orEmpty().matchingCharacters(query, favorites) }
     ToolsPage(strings.get(R.string.identity_title), back, actions = {
-        ThetaIconButton(onClick = { importer.launch(CharacterFiles.importTypes) }, enabled = !busy) {
-            Icon(painterResource(R.drawable.ic_chat_file), strings.get(R.string.character_import),
-                tint = MaterialTheme.colorScheme.onSurface)
-        }
-        ThetaIconButton(onClick = { editing = CharacterEdit() }, enabled = !busy) {
-            Icon(painterResource(R.drawable.ic_chat_new), strings.get(R.string.character_create),
-                tint = MaterialTheme.colorScheme.onSurface)
-        }
+        SettingsHeaderIconAction(
+            symbol = MiuixIcons.Symbol.File,
+            fallbackDrawable = R.drawable.ic_chat_file,
+            description = strings.get(R.string.character_import),
+            enabled = !busy,
+        ) { importer.launch(CharacterFiles.importTypes) }
+        AddAction(R.string.character_create, enabled = !busy) { editing = CharacterEdit() }
     }) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
             io.github.bytejuno.thetacore.settings.IdentityTabs(false, !busy, onPersonas)
@@ -236,8 +244,17 @@ private fun CharacterTile(item: LocalCharacter, actions: CharacterLibraryActions
         catch (e: CancellationException) { throw e } catch (_: Exception) { null }
     }
     val tokens = LocalThetaThemeTokens.current
-    Surface(onClick = open, enabled = enabled, color = colors.surfaceContainerLowest, shape = tokens.cardShape) {
-        Box {
+    val source = remember(item.id) { MutableInteractionSource() }
+    SettingsCard(modifier = Modifier.hyperPressScale(enabled, source)) {
+        Box(
+            Modifier.fillMaxWidth().clickable(
+                interactionSource = source,
+                indication = if (tokens.hyper) null else LocalIndication.current,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = open,
+            ),
+        ) {
             Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 20.dp, bottom = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 CharacterAvatar(card.name, portrait, Modifier.size(64.dp))

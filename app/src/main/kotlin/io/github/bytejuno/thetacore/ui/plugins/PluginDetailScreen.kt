@@ -3,6 +3,7 @@ package io.github.bytejuno.thetacore.ui.plugins
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -11,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -39,11 +42,17 @@ import io.github.bytejuno.thetacore.plugin.market.MarketVersionEntry
 import io.github.bytejuno.thetacore.sdk.HookRuntimeState
 import io.github.bytejuno.thetacore.sdk.HookSlotStatus
 import io.github.bytejuno.thetacore.sdk.SettingsPage
+import io.github.bytejuno.thetacore.settings.LocalSettingsOverscrollCallback
+import io.github.bytejuno.thetacore.settings.LocalSettingsTopBarPadding
 import io.github.bytejuno.thetacore.settings.Md3SettingsShell
 import io.github.bytejuno.thetacore.settings.MiuixSettingsShell
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
+import io.github.bytejuno.thetacore.settings.SettingsReadingWidth
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
+import io.github.bytejuno.thetacore.settings.UnclippedVerticalScroll
+import top.yukonga.miuix.kmp.utils.overScrollVertical
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaRowArrow
@@ -93,15 +102,15 @@ internal fun PluginDetailScreen(
     val capabilities = manager.capabilities
     capabilities.revision // Subscribe to preference updates so switches recompute immediately.
 
-    val body: @Composable ColumnScope.() -> Unit = {
+    val innerBody: @Composable () -> Unit = {
         Column(
-            Modifier.fillMaxSize().verticalScroll(scrollState),
+            Modifier.fillMaxWidth()
+                .wrapContentWidth()
+                .widthIn(max = SettingsReadingWidth)
+                .fillMaxWidth()
+                .padding(horizontal = tokens.pageInset, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(tokens.contentGap),
         ) {
-            Column(
-                Modifier.fillMaxWidth()
-                    .padding(horizontal = tokens.pageInset, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(tokens.contentGap),
-            ) {
                 // 1. Overview
                 SettingsSectionTitle(strings.get(R.string.plugin_detail_overview))
                 PluginCard {
@@ -482,7 +491,6 @@ internal fun PluginDetailScreen(
                         showAdvisoryNotice = true,
                     )
                 }
-            }
         }
     }
 
@@ -491,14 +499,25 @@ internal fun PluginDetailScreen(
             title = plugin.manifest.name,
             subtitle = plugin.manifest.id,
             onBack = onBack,
-            content = body,
-        )
+            contentUnderTopBar = true,
+        ) {
+            val topPadding = LocalSettingsTopBarPadding.current.calculateTopPadding()
+            val onOverscroll = LocalSettingsOverscrollCallback.current
+            Box(Modifier.fillMaxSize().scrollEndHaptic().overScrollVertical(onOffsetChanged = { onOverscroll?.invoke(it) })) {
+                UnclippedVerticalScroll(Modifier.fillMaxSize().padding(top = topPadding)) {
+                    innerBody()
+                }
+            }
+        }
         UiStyle.MATERIAL3 -> Md3SettingsShell(
             title = plugin.manifest.name,
             subtitle = plugin.manifest.id,
             onBack = onBack,
             scroll = scrollState,
-            content = body,
-        )
+        ) {
+            Column(Modifier.fillMaxSize().verticalScroll(scrollState)) {
+                innerBody()
+            }
+        }
     }
 }

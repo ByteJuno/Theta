@@ -25,6 +25,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaSecretTextField
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import io.github.bytejuno.thetacore.uiStrings
@@ -158,21 +159,18 @@ internal fun WebSearchSettingsScreen(store: WebSearchSettingsStore, close: () ->
                     },
                     singleLine = true,
                 )
-                else ThetaTextField(
+                else ThetaSecretTextField(
                     value = key,
                     onValueChange = { if (it.length <= 4096) key = it },
+                    visible = keyVisible,
+                    onToggleVisible = { keyVisible = !keyVisible },
+                    toggleDescription = strings.get(if (keyVisible) R.string.provider_key_hide else R.string.provider_key_show),
                     enabled = !busy && !loading,
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text(strings.get(R.string.web_key)) },
-                    visualTransformation = if (keyVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                    trailingIcon = { ThetaIconButton(onClick = { keyVisible = !keyVisible }) {
-                        Icon(painterResource(if (keyVisible) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
-                            strings.get(if (keyVisible) R.string.provider_key_hide else R.string.provider_key_show))
-                    } },
                     supportingText = {
                         Text(strings.get(if (original?.backend == backend && !unreadable) R.string.web_keep_key else R.string.web_key_hint))
                     },
-                    singleLine = true,
                 )
                 notice?.let {
                     Text(

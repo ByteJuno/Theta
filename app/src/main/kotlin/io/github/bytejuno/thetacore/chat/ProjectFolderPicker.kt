@@ -20,6 +20,9 @@ import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.workspace.*
 import java.io.File
 import kotlinx.coroutines.*
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Folder
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 @Composable
 internal fun ProjectFolderPicker(initial: String, dismiss: () -> Unit, roots: List<File>? = null, choose: (String) -> Unit) {
@@ -121,8 +124,12 @@ internal fun ProjectFolderPicker(initial: String, dismiss: () -> Unit, roots: Li
                 }
                 ThetaTextButton(onClick = { creating = true }, enabled = current != null) { Text(strings.get(R.string.files_create)) }
             }
-            if (entries.orEmpty().size > 5) ThetaTextField(query, { query = it }, Modifier.fillMaxWidth(),
-                singleLine = true, placeholder = { Text(strings.get(R.string.project_folder_search)) })
+            if (entries.orEmpty().size > 5) ThetaSearchField(
+                query = query,
+                onQueryChange = { query = it },
+                placeholder = strings.get(R.string.project_folder_search),
+                modifier = Modifier.fillMaxWidth(),
+            )
             key(path, query) {
                 LazyColumn(Modifier.weight(1f, fill = false).heightIn(min = 96.dp, max = 330.dp)) {
                     if (error) item { Text(strings.get(R.string.project_folder_error), color = colors.error) }
@@ -136,7 +143,11 @@ internal fun ProjectFolderPicker(initial: String, dismiss: () -> Unit, roots: Li
                             if (current != null) path = File(current, entry.name).path
                         }.heightIn(min = 50.dp).padding(horizontal = 8.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Icon(painterResource(R.drawable.ic_session_groups), null, tint = colors.primary)
+                            if (LocalThetaThemeTokens.current.hyper) {
+                                Icon(rememberSymbolPainter(MiuixIcons.Symbol.Folder), null, Modifier.size(20.dp), tint = colors.primary)
+                            } else {
+                                Icon(painterResource(R.drawable.ic_session_groups), null, tint = colors.primary)
+                            }
                             Text(entry.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }

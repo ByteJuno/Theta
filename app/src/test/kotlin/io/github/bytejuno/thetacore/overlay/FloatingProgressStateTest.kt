@@ -170,10 +170,10 @@ class FloatingProgressStateTest {
         assertEquals(FloatingPosition(0, 0), floatingPosition(10, 20, 200, 30, 320, 60, true))
     }
 
-    @Test fun liveUpdateTakesPriorityAcrossBackgroundCaptureAndReturn() {
+    @Test fun liveUpdateTakesPriorityForPassiveTasksAcrossBackgroundCaptureAndReturn() {
         val s = state()
         s.foreground(true)
-        s.present(task(TaskPhase.TOOL, "screen_tap"))
+        s.present(task(TaskPhase.TOOL, "web_search"))
         s.liveUpdate("run")
         s.foreground(false)
         assertNull(visible)
@@ -185,6 +185,25 @@ class FloatingProgressStateTest {
         s.foreground(true)
         s.liveUpdate(null)
         assertNull(visible)
+    }
+
+    @Test fun screenControlAndVirtualDisplayKeepOverlayVisibleDuringLiveUpdate() {
+        val s = state()
+        s.foreground(false)
+        s.liveUpdate("run")
+        s.present(task(TaskPhase.TOOL, "screen_tap"))
+        assertNotNull(visible)
+        assertTrue(s.overlayOwned)
+        assertTrue(s.glowVisible)
+
+        s.present(task(TaskPhase.TOOL, "web_search"))
+        assertNull(visible)
+        assertFalse(s.glowVisible)
+
+        s.virtualDisplay("run")
+        assertNotNull(visible)
+        assertTrue(visible!!.virtualDisplay)
+        assertFalse(s.glowVisible)
     }
 
     @Test fun failedPromotionFallsBackOnlyWithPermissionAndOutsideCapture() {

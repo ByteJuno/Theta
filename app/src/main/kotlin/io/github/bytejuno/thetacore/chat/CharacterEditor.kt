@@ -16,9 +16,14 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.*
+import io.github.bytejuno.thetacore.settings.SettingsCard
+import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.settings.ToolsPage
 import io.github.bytejuno.thetacore.ui.theme.*
 import io.github.bytejuno.thetacore.uiStrings
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -139,30 +144,48 @@ internal fun CharacterEditor(draft: CharacterEdit, actions: CharacterLibraryActi
                     }
                 }
             }
-            item { EditorField(R.string.character_name, card.name, busy, 1) { draft.card = draft.card.copy(name = it) } }
-            item { EditorField(R.string.character_description, card.description, busy, 3) { draft.card = draft.card.copy(description = it) } }
-            item { EditorField(R.string.character_personality, card.personality, busy) { draft.card = draft.card.copy(personality = it) } }
-            item { EditorField(R.string.character_scenario, card.scenario, busy) { draft.card = draft.card.copy(scenario = it) } }
-            item { EditorField(R.string.character_greeting, card.greeting, busy, 3) { draft.card = draft.card.copy(greeting = it) } }
-            item { Text(strings.get(R.string.character_markers), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            item {
+                SettingsCard {
+                    Column(Modifier.fillMaxWidth().padding(LocalThetaThemeTokens.current.pageInset),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        EditorField(R.string.character_name, card.name, busy, 1) { draft.card = draft.card.copy(name = it) }
+                        EditorField(R.string.character_description, card.description, busy, 3) { draft.card = draft.card.copy(description = it) }
+                        EditorField(R.string.character_personality, card.personality, busy) { draft.card = draft.card.copy(personality = it) }
+                        EditorField(R.string.character_scenario, card.scenario, busy) { draft.card = draft.card.copy(scenario = it) }
+                        EditorField(R.string.character_greeting, card.greeting, busy, 3) { draft.card = draft.card.copy(greeting = it) }
+                        Text(strings.get(R.string.character_markers), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
             item {
                 ThetaSecondaryButton(onClick = { advanced = !advanced }, modifier = Modifier.fillMaxWidth()) {
                     Text(strings.get(if (advanced) R.string.character_less else R.string.character_advanced))
                 }
             }
             if (advanced) {
-                item { EditorField(R.string.character_tags, draft.tags, busy, 1) { draft.tags = it } }
-                item { EditorField(R.string.character_author, card.author, busy, 1) { draft.card = draft.card.copy(author = it) } }
-                item { EditorField(R.string.character_example, card.examples, busy) { draft.card = draft.card.copy(examples = it) } }
-                item { EditorField(R.string.character_instructions, card.instructions, busy) { draft.card = draft.card.copy(instructions = it) } }
+                item {
+                    SettingsCard {
+                        Column(Modifier.fillMaxWidth().padding(LocalThetaThemeTokens.current.pageInset),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            EditorField(R.string.character_tags, draft.tags, busy, 1) { draft.tags = it }
+                            EditorField(R.string.character_author, card.author, busy, 1) { draft.card = draft.card.copy(author = it) }
+                            EditorField(R.string.character_example, card.examples, busy) { draft.card = draft.card.copy(examples = it) }
+                            EditorField(R.string.character_instructions, card.instructions, busy) { draft.card = draft.card.copy(instructions = it) }
+                        }
+                    }
+                }
                 itemsIndexed(draft.greetings) { index, value ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) {
                             EditorField(R.string.character_alternatives, value, busy) { draft.greetings[index] = it }
                         }
                         ThetaIconButton(onClick = { draft.greetings.removeAt(index) }, enabled = !busy) {
-                            Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.character_remove))
+                            if (LocalThetaThemeTokens.current.hyper) {
+                                Icon(rememberSymbolPainter(MiuixIcons.Symbol.Close1), strings.get(R.string.character_remove), Modifier.size(18.dp))
+                            } else {
+                                Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.character_remove))
+                            }
                         }
                     }
                 }

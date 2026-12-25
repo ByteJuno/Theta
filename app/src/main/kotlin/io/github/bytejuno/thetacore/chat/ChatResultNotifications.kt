@@ -63,9 +63,12 @@ internal object ChatResultNotifications {
             .setData(Uri.fromParts("theta-chat-result", session, null))
         val open = PendingIntent.getActivity(context, 0, intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT, primaryDisplayOptions())
-        val public = Notification.Builder(context, channel).setSmallIcon(R.drawable.ic_chat_task)
+        val brandColor = io.github.bytejuno.thetacore.overlay.resolveOverlayThemePalette(context).primary
+        val public = Notification.Builder(context, channel).setSmallIcon(resultIcon)
+            .setColor(brandColor)
             .setContentTitle(title).build()
         val notification = Notification.Builder(context, channel).setSmallIcon(resultIcon)
+            .setColor(brandColor)
             .setContentTitle(title).setContentText(summary).setStyle(Notification.BigTextStyle().bigText(summary))
             .setContentIntent(open).setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(public)
             .setAutoCancel(true).build()

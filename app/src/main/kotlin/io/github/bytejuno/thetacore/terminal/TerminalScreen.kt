@@ -30,6 +30,12 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.sdk.*
 import io.github.bytejuno.thetacore.settings.*
 import io.github.bytejuno.thetacore.ui.theme.*
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Folder
+import top.yukonga.miuix.kmp.icon.symbol.ListView
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Settings
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.workspace.WorkspaceManager
 import java.io.File
@@ -148,28 +154,50 @@ internal fun TerminalScreen(executor: TerminalBridge, back: () -> Unit, settings
             selected = created.sessionId
         }
     }
+    val hyper = LocalThetaThemeTokens.current.hyper
     ToolsPage(strings.get(R.string.console_title), ::up, actions = {
-        if (!sessions.isNullOrEmpty()) ThetaIconButton(enabled = !busy, onClick = { directory = true }) {
-            Icon(painterResource(R.drawable.ic_chat_menu), strings.get(R.string.console_directory))
-        }
-        ThetaIconButton(onClick = { failed = false; refresh++ }) {
-            Icon(painterResource(R.drawable.ic_chat_refresh), strings.get(R.string.mcp_refresh))
-        }
-        ThetaIconButton(onClick = settings) {
-            Icon(painterResource(R.drawable.ic_settings_workspace), strings.get(R.string.host_cap_title))
-        }
+        if (!sessions.isNullOrEmpty()) SettingsHeaderIconAction(
+            symbol = MiuixIcons.Symbol.ListView,
+            fallbackDrawable = R.drawable.ic_chat_menu,
+            description = strings.get(R.string.console_directory),
+            enabled = !busy,
+        ) { directory = true }
+        SettingsHeaderIconAction(
+            symbol = MiuixIcons.Symbol.Refresh,
+            fallbackDrawable = R.drawable.ic_chat_refresh,
+            description = strings.get(R.string.mcp_refresh),
+        ) { failed = false; refresh++ }
+        SettingsHeaderIconAction(
+            symbol = MiuixIcons.Symbol.Settings,
+            fallbackDrawable = R.drawable.ic_settings_workspace,
+            description = strings.get(R.string.host_cap_title),
+        ) { settings() }
     }) {
         if (busy || (sessions == null && !failed)) ThetaLinearProgress(Modifier.fillMaxWidth())
         if (failed && rerun == null) SettingsHintText(strings.get(R.string.console_error))
         if (rerun == null) folderIssue?.let { SettingsHintText(strings.get(it.messageId)) }
         if (selected == null) {
-            LazyColumn(Modifier.weight(1f).imePadding(), contentPadding = PaddingValues(16.dp),
+            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item {
                     SettingsCard {
-                        SettingsLink(strings.get(R.string.shared_folders),
-                            strings.get(R.string.shared_summary, chosen?.name ?: project?.path ?: strings.get(R.string.drawer_workspace),
-                                folderView?.enabled?.size ?: 0), R.drawable.ic_session_groups, !busy) {
+                        SettingsLink(
+                            title = strings.get(R.string.shared_folders),
+                            summary = strings.get(R.string.shared_summary, chosen?.name ?: project?.path ?: strings.get(R.string.drawer_workspace),
+                                folderView?.enabled?.size ?: 0),
+                            icon = if (hyper) null else R.drawable.ic_session_groups,
+                            enabled = !busy,
+                            leadingContent = if (hyper) {
+                                {
+                                    Icon(
+                                        rememberSymbolPainter(MiuixIcons.Symbol.Folder),
+                                        null,
+                                        Modifier.size(22.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            } else null,
+                        ) {
                             folderIssue = null
                             folderSheet = true
                         }

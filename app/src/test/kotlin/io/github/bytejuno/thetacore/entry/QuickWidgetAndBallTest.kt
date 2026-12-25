@@ -445,7 +445,7 @@ class QuickWidgetAndBallTest {
                     app.getString(R.string.quick_widget_capture) to R.drawable.ic_chat_camera,
                 )
                 if (withPreset) rows += store.read().first().title to R.drawable.ic_settings_automation
-                rows += app.getString(R.string.quick_ball_hide) to R.drawable.ic_chat_remove_image
+                rows += app.getString(R.string.quick_ball_hide) to R.drawable.ic_visibility_off
                 rows.forEachIndexed { index, (title, iconResource) ->
                     val row = menu.getChildAt(index + 1) as TextView
                     assertEquals(TextView::class.java, row.javaClass)
@@ -496,16 +496,14 @@ class QuickWidgetAndBallTest {
                     RuntimeEnvironment.setQualifiers(if (dark) "+night" else "+notnight")
                     ball.refresh()
                     assertEquals(expanded, ball.state.expanded)
+                    val palette = io.github.bytejuno.thetacore.overlay.resolveOverlayThemePalette(app)
                     val content = ball.view as LinearLayout
                     if (expanded) {
-                        assertEquals(if (dark) Color.argb(242, 27, 30, 38) else Color.argb(247, 255, 255, 255),
-                            (content.background as GradientDrawable).color!!.defaultColor)
-                        assertEquals(Color.parseColor(if (dark) "#F3F5FA" else "#111827"),
-                            (content.getChildAt(1) as TextView).currentTextColor)
+                        assertEquals(palette.surface, (content.background as GradientDrawable).color!!.defaultColor)
+                        assertEquals(palette.onSurface, (content.getChildAt(1) as TextView).currentTextColor)
                     } else {
                         val background = content.getChildAt(0).background as RippleDrawable
-                        assertEquals(if (dark) Color.argb(232, 28, 32, 41) else Color.argb(245, 255, 255, 255),
-                            (background.getDrawable(0) as GradientDrawable).color!!.defaultColor)
+                        assertEquals(palette.surface, (background.getDrawable(0) as GradientDrawable).color!!.defaultColor)
                     }
                     ball.refresh()
                     assertSame(content, ball.view)

@@ -164,7 +164,7 @@ internal fun SettingsHeaderIconAction(
             Icon(
                 painter = rememberSymbolPainter(symbol),
                 contentDescription = description,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(24.dp),
                 tint = if (enabled) colors.onSurface else colors.disabledContentColor,
             )
         }
@@ -199,21 +199,35 @@ internal fun SettingsSearchBar(
 internal class ItemAction(val label: Int, val enabled: Boolean, val run: () -> Unit)
 
 @Composable
-internal fun ItemMenu(description: String, actions: List<ItemAction>) {
+internal fun ItemMenu(description: String, actions: List<ItemAction>, inTopBar: Boolean = false) {
     val strings = uiStrings()
     val hyper = LocalThetaThemeTokens.current.hyper
     var expanded by remember { mutableStateOf(false) }
     Box {
-        ThetaIconButton(onClick = { expanded = true }) {
-            if (hyper) {
+        if (hyper && inTopBar) {
+            GlassIconButton(
+                onClick = { expanded = true },
+                backdrop = LocalGlassPageBackdrop.current,
+            ) {
                 Icon(
                     painter = rememberSymbolPainter(MiuixIcons.Symbol.More),
                     contentDescription = description,
-                    modifier = Modifier.size(22.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(24.dp),
+                    tint = MaterialTheme.colorScheme.onSurface,
                 )
-            } else {
-                Icon(painterResource(R.drawable.ic_session_more), description, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else {
+            ThetaIconButton(onClick = { expanded = true }) {
+                if (hyper) {
+                    Icon(
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.More),
+                        contentDescription = description,
+                        modifier = Modifier.size(22.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Icon(painterResource(R.drawable.ic_session_more), description, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
         ThetaDropdownMenu(expanded, onDismissRequest = { expanded = false }) {

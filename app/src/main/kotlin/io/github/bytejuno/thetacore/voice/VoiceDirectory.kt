@@ -19,9 +19,9 @@ import io.github.bytejuno.thetacore.settings.SettingsHintText
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.ui.theme.ThetaChoiceIndicator
 import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaSearchField
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
-import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -99,8 +99,12 @@ internal fun ColumnScope.VoiceDirectory(config: OpenAiVoiceConfig, preview: Voic
         ThetaTextButton(onClick = back) { Text(strings.get(R.string.back)) }
         Text(strings.get(R.string.speech_voices), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
     }
-    ThetaTextField(value = query, onValueChange = { query = it.take(100) }, singleLine = true,
-        label = { Text(strings.get(R.string.speech_voice_search)) }, modifier = Modifier.fillMaxWidth())
+    ThetaSearchField(
+        query = query,
+        onQueryChange = { query = it.take(100) },
+        placeholder = strings.get(R.string.speech_voice_search),
+        modifier = Modifier.fillMaxWidth(),
+    )
     if (config.ttsEngine == VoiceEngineMode.MINIMAX || config.ttsEngine == VoiceEngineMode.GEMINI) {
         ThetaSecondaryButton(enabled = !loading, modifier = Modifier.fillMaxWidth(), onClick = {
             loading = true

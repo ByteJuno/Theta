@@ -31,6 +31,7 @@ import io.github.bytejuno.thetacore.settings.SettingsSwitchRow
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSegmentedTabs
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
+import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
@@ -563,9 +564,11 @@ internal fun AutomationEditor(
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                     )
+                    val hyper = LocalThetaThemeTokens.current.hyper
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                            .clickable(interactionSource = dstSource, indication = LocalIndication.current) { dstExpanded = !dstExpanded }.padding(vertical = 4.dp),
+                            .hyperPressScale(true, dstSource)
+                            .clickable(interactionSource = dstSource, indication = if (hyper) null else LocalIndication.current) { dstExpanded = !dstExpanded }.padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {

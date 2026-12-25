@@ -39,10 +39,12 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSegmentedTabs
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaSecretTextField
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
+import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import kotlinx.coroutines.*
 import java.util.UUID
@@ -172,7 +174,7 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
             finally { testingConnection = false }
         }
     }
-    key(page, tab) { SettingsPage(
+    key(page) { SettingsPage(
         onBack = { if (page == ProviderPage.DIRECTORY) onClose() else home() }, canGoBack = !busy && !testingConnection,
         title = when (page) {
             ProviderPage.DIRECTORY -> strings.get(R.string.providers_title)
@@ -258,7 +260,6 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                     }
                     ProviderPage.ADD -> {
                         ThetaSecondaryButton(enabled = editable, onClick = { edit(null) }) { Text(strings.get(R.string.providers_custom)) }
-                        SettingsSectionTitle(strings.get(R.string.provider_presets_title))
                         BuiltinProviderCategory.entries.forEach { category ->
                             val presets = BuiltinProviderPresets.all.filter { it.category == category }
                             SettingsSectionTitle(strings.get(category.label))
@@ -363,9 +364,13 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                                         SettingsCardDivider()
                                         Column(Modifier.fillMaxWidth().padding(LocalThetaThemeTokens.current.pageInset),
                                             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                            if (!form.noAuth) ThetaTextField(secret, { secret = it; fetched = emptyList() }, enabled = editable,
-                                                visualTransformation = if (showSecret) VisualTransformation.None else PasswordVisualTransformation(),
-                                                trailingIcon = { SecretVisibilityButton(showSecret, editable) { showSecret = !showSecret } },
+                                            if (!form.noAuth) ThetaSecretTextField(
+                                                value = secret,
+                                                onValueChange = { secret = it; fetched = emptyList() },
+                                                visible = showSecret,
+                                                onToggleVisible = { showSecret = !showSecret },
+                                                toggleDescription = strings.get(if (showSecret) R.string.provider_key_hide else R.string.provider_key_show),
+                                                enabled = editable,
                                                 label = { Text(strings.get(R.string.chat_key)) },
                                                 supportingText = {
                                                     Text(strings.get(when {
@@ -374,7 +379,8 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                                                         else -> R.string.chat_provider_new_key
                                                     }))
                                                 },
-                                                modifier = Modifier.fillMaxWidth())
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
                                             if (protocol == ProviderTemplateProtocol.ANTHROPIC.wire) ThetaTextField(version, { version = it; fetched = emptyList() },
                                                 enabled = editable, isError = !versionValid, singleLine = true, modifier = Modifier.fillMaxWidth(),
                                                 label = { Text(strings.get(R.string.provider_anthropic_version)) },
@@ -554,9 +560,10 @@ internal fun ProviderExpandRow(label: String, expanded: Boolean, enabled: Boolea
     val description = strings.get(if (expanded) R.string.system_settings_expanded else R.string.system_settings_collapsed)
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .hyperPressScale(enabled, source)
             .semantics { stateDescription = description }
             .clickable(enabled = enabled, role = Role.Button, interactionSource = source,
-                indication = LocalIndication.current, onClick = onClick)
+                indication = if (hyper) null else LocalIndication.current, onClick = onClick)
             .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
     ) {

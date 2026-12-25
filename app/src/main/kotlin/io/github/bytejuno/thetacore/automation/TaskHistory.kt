@@ -17,8 +17,11 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.settings.*
 import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
-import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
+import io.github.bytejuno.thetacore.ui.theme.ThetaSearchField
 import io.github.bytejuno.thetacore.uiStrings
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Search
 
 @Composable
 internal fun TaskHistory(task: ScheduledTask, open: (String) -> Unit, back: () -> Unit) {
@@ -39,25 +42,25 @@ internal fun TaskHistory(task: ScheduledTask, open: (String) -> Unit, back: () -
         list.requestScrollToItem(0)
     }
     ToolsPage(strings.get(R.string.task_center_history), { if (searching) reset() else back() }, actions = {
-        ThetaIconButton(onClick = {
+        SettingsHeaderIconAction(
+            symbol = if (searching) MiuixIcons.Symbol.Close1 else MiuixIcons.Symbol.Search,
+            fallbackDrawable = if (searching) R.drawable.ic_chat_remove_image else R.drawable.ic_chat_search,
+            description = strings.get(if (searching) R.string.close else R.string.task_history_search),
+        ) {
             if (searching) reset() else {
                 searching = true
                 list.requestScrollToItem(0)
             }
-        }) {
-            if (searching) Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.close), tint = colors.onSurface)
-            else Icon(painterResource(R.drawable.ic_chat_search), strings.get(R.string.task_history_search), tint = colors.onSurface)
         }
     }) {
         if (searching) {
-            ThetaTextField(query, { query = it; list.requestScrollToItem(0) },
-                Modifier.fillMaxWidth().padding(horizontal = 14.dp).focusRequester(requester), singleLine = true,
-                placeholder = { Text(strings.get(R.string.task_history_hint)) },
-                trailingIcon = if (query.isEmpty()) null else ({
-                    ThetaIconButton(onClick = { query = String(); list.requestScrollToItem(0) }) {
-                        Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.chat_search_clear), tint = colors.onSurfaceVariant)
-                    }
-                }))
+            ThetaSearchField(
+                query = query,
+                onQueryChange = { query = it; list.requestScrollToItem(0) },
+                placeholder = strings.get(R.string.task_history_hint),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).focusRequester(requester),
+                onClear = { query = String(); list.requestScrollToItem(0) },
+            )
             LaunchedEffect(requester) { if (query.isEmpty()) requester.requestFocus() }
         }
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(12.dp),

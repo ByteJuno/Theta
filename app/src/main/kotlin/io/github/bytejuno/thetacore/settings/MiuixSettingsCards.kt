@@ -29,6 +29,7 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaInGlassOverlay
 import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaChoiceIndicator
@@ -48,16 +49,19 @@ internal fun MiuixSettingsCard(
 ) {
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < .5f
+    val inGlassOverlay = LocalThetaInGlassOverlay.current
     val radius = thetaCorner(Corner.CARD)
+    val cardBg = when {
+        inGlassOverlay -> if (isDark) colors.surfaceContainerHigh else colors.surfaceContainerLow
+        isDark -> colors.surfaceContainerLow
+        else -> colors.surfaceContainerLowest
+    }
     WithSafeSquircle {
         Card(
-            modifier = modifier.fillMaxWidth().then(
-                if (isDark) Modifier.squircleBorder(0.5.dp, Color.White.copy(alpha = 0.06f), cornerRadius = radius)
-                else Modifier,
-            ),
+            modifier = modifier.fillMaxWidth(),
             cornerRadius = radius,
             colors = CardDefaults.defaultColors(
-                color = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest,
+                color = cardBg,
                 contentColor = colors.onSurface,
             ),
             content = {
@@ -102,7 +106,7 @@ internal fun MiuixLink(
             onClick = onClick,
             role = Role.Button,
             startAction = if (leadingContent != null) {
-                { Box(if (enabled) Modifier else Modifier.alpha(0.45f)) { leadingContent() } }
+                { Box(Modifier.padding(end = 8.dp).then(if (enabled) Modifier else Modifier.alpha(0.45f))) { leadingContent() } }
             } else icon?.let { resource ->
                 {
                     val accent = iconTint ?: colors.onSurfaceVariant
@@ -169,7 +173,6 @@ internal fun MiuixRadioRow(
     WithSafeSquircle {
         BasicComponent(
             modifier = modifier.fillMaxWidth()
-                .then(if (selected && enabled) Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = .07f)) else Modifier)
                 .semantics(mergeDescendants = true) {
                     role = Role.RadioButton
                     this.selected = selected
@@ -207,10 +210,10 @@ internal fun MiuixEmptyStateCard(
     ) {
         WithSafeSquircle {
             Box(
-                Modifier.size(48.dp).squircleSurface(color = colors.primary.copy(alpha = .10f), cornerRadius = thetaCorner(Corner.TILE)),
+                Modifier.size(48.dp).squircleSurface(color = colors.surfaceContainerHigh, cornerRadius = thetaCorner(Corner.TILE)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(painterResource(icon), null, Modifier.size(24.dp), tint = colors.primary)
+                Icon(painterResource(icon), null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -235,8 +238,8 @@ internal fun MiuixEmptyStateCard(
 
 @Composable
 internal fun MiuixSectionTitle(text: String) {
-    MiuixSmallTitle(text = text, textColor = MaterialTheme.colorScheme.primary,
-        insideMargin = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 0.dp))
+    MiuixSmallTitle(text = text, textColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        insideMargin = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 0.dp))
 }
 
 @Composable

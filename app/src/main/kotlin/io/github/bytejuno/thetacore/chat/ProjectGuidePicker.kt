@@ -81,8 +81,12 @@ private fun ColumnScope.GuideParagraphs(guides: List<ProjectGuide>, draft: Strin
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         for (file in guides) ThetaFilterChip(guide == file, { guide = file }, file.fileName)
     }
-    if (searchable) ThetaTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
-        placeholder = { Text(strings.get(R.string.project_guide_search)) })
+    if (searchable) ThetaSearchField(
+        query = query,
+        onQueryChange = { query = it },
+        placeholder = strings.get(R.string.project_guide_search),
+        modifier = Modifier.fillMaxWidth(),
+    )
     key(guide.fileName, query) {
         LazyColumn(Modifier.weight(1f, fill = false).height(listHeight)) {
             if (guide.truncated) item {

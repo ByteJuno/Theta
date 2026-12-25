@@ -1,10 +1,15 @@
 package io.github.bytejuno.thetacore.chat
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -60,7 +65,13 @@ internal fun ChatWaitingBanner(
     modifier: Modifier = Modifier,
     nowMs: () -> Long = System::currentTimeMillis,
 ) {
-    if (wakeups.isEmpty() && !limitReached) return
+    val visible = wakeups.isNotEmpty() || limitReached
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(180)) + expandVertically(tween(200)),
+        exit = fadeOut(tween(150)) + shrinkVertically(tween(180)),
+    ) {
+    if (!visible) return@AnimatedVisibility
     val strings = uiStrings()
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
@@ -234,6 +245,7 @@ internal fun ChatWaitingBanner(
                 content()
             }
         }
+    }
     }
 }
 

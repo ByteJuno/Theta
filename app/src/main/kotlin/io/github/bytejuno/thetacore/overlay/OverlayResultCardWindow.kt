@@ -1,24 +1,38 @@
 package io.github.bytejuno.thetacore.overlay
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.res.ColorStateList
-import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.os.Handler
+import android.os.Looper
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
+import android.view.WindowInsets
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.widget.Button
+import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import io.github.bytejuno.thetacore.R
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 internal data class OverlayResultPayload(
     val sessionId: String,
@@ -37,11 +51,12 @@ internal class OverlayResultCardWindow(
 ) {
     private var host: OverlayWindowHost? = null
     private var view: OverlayResultCardView? = null
+    private var dismissing = false
 
     val isVisible: Boolean get() = view != null
 
     fun show(payload: OverlayResultPayload) {
-        dismiss()
+        dismissImmediate()
         try {
             val resolved = resolveOverlayHost(context)
             val created = OverlayResultCardView(
@@ -52,7 +67,9 @@ internal class OverlayResultCardWindow(
                 // background launch must not discard the result or the retry button.
                 onOpen = { onOpenTheta(payload.sessionId) },
             )
-            val widthPx = (resolved.context.resources.displayMetrics.widthPixels - resolved.context.dp(24))
+            val metrics = resolved.manager.currentWindowMetrics
+            val navBottom = metrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom
+            val widthPx = (metrics.bounds.width() - resolved.context.dp(24))
                 .coerceAtMost(resolved.context.dp(420))
                 .coerceAtLeast(resolved.context.dp(260))
             val params = WindowManager.LayoutParams(
@@ -66,23 +83,40 @@ internal class OverlayResultCardWindow(
             ).apply {
                 gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
                 x = 0
-                y = resolved.context.dp(16)
+                y = navBottom + resolved.context.dp(16)
+                windowAnimations = 0
                 setTitle(resolved.context.getString(R.string.floating_progress_title))
             }
             resolved.manager.addView(created, params)
             host = resolved
             view = created
+            dismissing = false
         } catch (error: RuntimeException) {
             android.util.Log.w("ThetaOverlay", "Result card unavailable: ${error.javaClass.simpleName}")
-            dismiss()
+            dismissImmediate()
         }
     }
 
     fun dismiss() {
         val current = view ?: return
+        if (dismissing) return
+        if (!ValueAnimator.areAnimatorsEnabled() || !current.isAttachedToWindow) {
+            dismissImmediate()
+            return
+        }
+        dismissing = true
+        current.animateExit {
+            if (view === current) dismissImmediate()
+        }
+    }
+
+    private fun dismissImmediate() {
+        val current = view ?: return
         val manager = host?.manager
         view = null
         host = null
+        dismissing = false
+        current.cancelPending()
         try {
             manager?.removeViewImmediate(current)
         } catch (error: RuntimeException) {
@@ -104,30 +138,54 @@ internal class OverlayResultCardView(
     internal val openButton = Button(context)
 
     private val palette = resolveOverlayThemePalette(context)
-    private val dark = palette.dark
+    private val density = context.resources.displayMetrics.density
+    private val timerHandler = Handler(Looper.getMainLooper())
+    private val autoDismissRunnable = Runnable { onDismiss() }
+    private var backCallback: OnBackInvokedCallback? = null
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private var dragStartY = 0f
+    private var dragMoved = false
 
     init {
         orientation = VERTICAL
         elevation = context.dp(14).toFloat()
-        setPadding(context.dp(18), context.dp(16), context.dp(18), context.dp(16))
+        setPadding(context.dp(18), context.dp(10), context.dp(18), context.dp(16))
         background = GradientDrawable().apply {
             setColor(palette.surface)
-            cornerRadius = context.dp(palette.cardCornerDp).toFloat()
-            setStroke(context.dp(1).coerceAtLeast(1), palette.border)
+            cornerRadius = context.dp(palette.sheetCornerDp).toFloat()
+            setStroke((palette.borderWidthDp * density).roundToInt().coerceAtLeast(1), palette.border)
         }
 
-        // Header: status dot + title + Copy button
+        // Top drag handle for tactile swipe-to-dismiss
+        val handleWrap = LinearLayout(context).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, 0, 0, context.dp(10))
+        }
+        val handleBar = View(context).apply {
+            background = GradientDrawable().apply {
+                setColor(OverlayThemePalette.withAlpha(palette.onSurfaceVariant, 0x55))
+                cornerRadius = context.dp(2).toFloat()
+            }
+        }
+        handleWrap.addView(handleBar, LayoutParams(context.dp(36), context.dp(4)))
+        addView(handleWrap, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+
+        // Header: 20dp status icon badge + title + Copy pill
         val header = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val dot = View(context).apply {
+        val badgeColor = if (payload.failed) palette.error else palette.success
+        val statusBadge = ImageView(context).apply {
+            setImageResource(if (payload.failed) R.drawable.ic_theta_waiting else R.drawable.ic_theta_done)
+            imageTintList = ColorStateList.valueOf(badgeColor)
+            setPadding(context.dp(3), context.dp(3), context.dp(3), context.dp(3))
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(if (payload.failed) palette.error else palette.success)
+                setColor(OverlayThemePalette.withAlpha(badgeColor, 0x26))
             }
         }
-        header.addView(dot, LayoutParams(context.dp(10), context.dp(10)).apply { marginEnd = context.dp(10) })
+        header.addView(statusBadge, LayoutParams(context.dp(20), context.dp(20)).apply { marginEnd = context.dp(10) })
 
         titleView.apply {
             text = payload.title
@@ -145,16 +203,18 @@ internal class OverlayResultCardView(
             bgColor = palette.surfaceHigh,
             textColor = palette.onSurface,
         ) {
+            pauseAutoDismiss()
             val clipboard = context.getSystemService(ClipboardManager::class.java)
             clipboard?.setPrimaryClip(ClipData.newPlainText(payload.title, payload.body))
             copyButton.text = context.getString(R.string.floating_result_copied)
+            scheduleAutoDismiss()
         }
         header.addView(copyButton, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         addView(header, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = context.dp(12)
         })
 
-        // Scrollable reply body (bounded height ~36% of screen height)
+        // Scrollable reply body (bounded height ~36% of screen height) with fading edges
         val maxBodyHeight = (resources.displayMetrics.heightPixels * 0.36f).toInt().coerceAtLeast(context.dp(120))
         val scroll = object : ScrollView(context) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -163,8 +223,18 @@ internal class OverlayResultCardView(
                 } else minOf(View.MeasureSpec.getSize(heightMeasureSpec), maxBodyHeight)
                 super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(available, View.MeasureSpec.AT_MOST))
             }
-
-        }.apply { isVerticalScrollBarEnabled = true }
+        }.apply {
+            isVerticalScrollBarEnabled = true
+            isVerticalFadingEdgeEnabled = true
+            setFadingEdgeLength(context.dp(18))
+            setOnTouchListener { _, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> pauseAutoDismiss()
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> scheduleAutoDismiss()
+                }
+                false
+            }
+        }
         bodyView.apply {
             text = payload.body
             textSize = 14.5f
@@ -177,7 +247,7 @@ internal class OverlayResultCardView(
             bottomMargin = context.dp(14)
         })
 
-        // Footer: Done + Open Theta
+        // Footer: sleek borderless Done + Open Theta pills
         val footer = LinearLayout(context).apply {
             orientation = HORIZONTAL
             isBaselineAligned = false
@@ -200,17 +270,97 @@ internal class OverlayResultCardView(
         footer.addView(doneButton, LayoutParams(0, context.dp(48), 1f).apply { marginEnd = context.dp(10) })
         footer.addView(openButton, LayoutParams(0, context.dp(48), 1f))
         addView(footer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+
+        // Vertical swipe-down to dismiss on the handle/header
+        handleWrap.setOnTouchListener { _, event -> handleSwipeDismiss(event) }
+    }
+
+    private fun handleSwipeDismiss(event: MotionEvent): Boolean = when (event.actionMasked) {
+        MotionEvent.ACTION_DOWN -> {
+            pauseAutoDismiss()
+            dragStartY = event.rawY
+            dragMoved = false
+            true
+        }
+        MotionEvent.ACTION_MOVE -> {
+            val dy = (event.rawY - dragStartY).coerceAtLeast(0f)
+            if (abs(dy) > touchSlop) dragMoved = true
+            translationY = dy
+            alpha = (1f - dy / context.dp(160).toFloat()).coerceIn(0.2f, 1f)
+            true
+        }
+        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+            if (translationY > context.dp(64)) {
+                onDismiss()
+            } else {
+                animate().translationY(0f).alpha(1f).setDuration(180L)
+                    .setInterpolator(DecelerateInterpolator()).start()
+                scheduleAutoDismiss()
+            }
+            true
+        }
+        else -> false
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> pauseAutoDismiss()
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> scheduleAutoDismiss()
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    private fun pauseAutoDismiss() {
+        timerHandler.removeCallbacks(autoDismissRunnable)
+    }
+
+    private fun scheduleAutoDismiss() {
+        timerHandler.removeCallbacks(autoDismissRunnable)
+        timerHandler.postDelayed(autoDismissRunnable, AUTO_DISMISS_MS)
+    }
+
+    fun cancelPending() {
+        pauseAutoDismiss()
+        animate().cancel()
+    }
+
+    fun animateExit(onEnd: () -> Unit) {
+        pauseAutoDismiss()
+        animate().cancel()
+        animate().alpha(0f).translationY(context.dp(24).toFloat()).setDuration(200L)
+            .setListener(object : AnimatorListenerAdapter() {
+                private var cancelled = false
+                override fun onAnimationCancel(animation: Animator) { cancelled = true }
+                override fun onAnimationEnd(animation: Animator) {
+                    animate().setListener(null)
+                    if (!cancelled) onEnd()
+                }
+            }).start()
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         alpha = 0f
         translationY = context.dp(24).toFloat()
-        animate().alpha(1f).translationY(0f).setDuration(240L).start()
+        animate().alpha(1f).translationY(0f).setDuration(240L)
+            .setInterpolator(DecelerateInterpolator()).start()
+        scheduleAutoDismiss()
+        val callback = OnBackInvokedCallback { onDismiss() }
+        backCallback = callback
+        runCatching {
+            findOnBackInvokedDispatcher()?.registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                callback,
+            )
+        }
     }
 
     override fun onDetachedFromWindow() {
-        animate().cancel()
+        backCallback?.let { cb ->
+            runCatching { findOnBackInvokedDispatcher()?.unregisterOnBackInvokedCallback(cb) }
+        }
+        backCallback = null
+        cancelPending()
         super.onDetachedFromWindow()
     }
 
@@ -219,7 +369,6 @@ internal class OverlayResultCardView(
         val content = GradientDrawable().apply {
             setColor(bgColor)
             cornerRadius = radius
-            setStroke(context.dp(1).coerceAtLeast(1), palette.border)
         }
         val mask = GradientDrawable().apply {
             setColor(Color.WHITE)
@@ -244,5 +393,9 @@ internal class OverlayResultCardView(
             background = RippleDrawable(ColorStateList.valueOf(ripple), content, mask)
             setOnClickListener { onClick() }
         }
+    }
+
+    private companion object {
+        const val AUTO_DISMISS_MS = 8_000L
     }
 }

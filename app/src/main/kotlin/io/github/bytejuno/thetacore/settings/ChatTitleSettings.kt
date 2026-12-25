@@ -40,12 +40,19 @@ internal fun ChatTitleSettings(runtime: ChatTitles, models: ProviderCatalog?, ba
             finally { busy = false }
         }
     }
-    SettingsPage(strings.get(R.string.titles_page), back, canGoBack = !busy, actions = {
-        if (config != TitlePreferences()) ThetaTonalButton(onClick = { change(TitlePreferences()) },
-            modifier = Modifier.fillMaxWidth(), enabled = !busy) {
-            Text(strings.get(R.string.subagents_reset))
-        }
-    }) {
+    SettingsPage(
+        title = strings.get(R.string.titles_page),
+        onBack = back,
+        canGoBack = !busy,
+        headerAction = {
+            if (config != TitlePreferences()) {
+                SettingsHeaderTextAction(
+                    label = strings.get(R.string.subagents_reset),
+                    enabled = !busy,
+                ) { change(TitlePreferences()) }
+            }
+        },
+    ) {
         if (error) Text(strings.get(R.string.subagents_failed), color = MaterialTheme.colorScheme.error)
         SettingsCard {
             SettingsSwitchRow(strings.get(R.string.titles_enabled), config.enabled, { change(config.copy(enabled = it)) },

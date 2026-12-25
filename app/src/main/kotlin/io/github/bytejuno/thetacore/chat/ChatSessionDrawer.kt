@@ -51,6 +51,7 @@ import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.utils.overScrollVertical
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -248,7 +249,7 @@ internal fun ColumnScope.ChatSessionDrawer(
     LaunchedEffect(state.selectedGroup, query) { listState.scrollToItem(0) }
     val drawerListContent: @Composable () -> Unit = {
     LazyColumn(
-        Modifier.fillMaxSize().then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier),
+        Modifier.fillMaxSize().then(if (tokens.hyper) Modifier.scrollEndHaptic().overScrollVertical() else Modifier),
         state = listState,
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -794,12 +795,12 @@ private fun DrawerSearch(
     val strings = uiStrings()
     val label = strings.get(if (messages) R.string.chat_drawer_match_hint else R.string.chat_search_sessions)
     if (!editing && query.isEmpty()) {
-        ThetaSearchEntry(label, onClick = { onEditingChange(true) }, enabled = open)
+        ThetaSearchEntry(label, onClick = { onEditingChange(true) }, enabled = open, elevatedOnSurface = true)
         return
     }
     val requester = remember { FocusRequester() }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        ThetaSearchField(query, onChange, label, Modifier.weight(1f).focusRequester(requester))
+        ThetaSearchField(query, onChange, label, Modifier.weight(1f).focusRequester(requester), elevatedOnSurface = true)
         ThetaTextButton(onClick = onCancel) { Text(strings.get(R.string.cancel)) }
     }
     LaunchedEffect(requester, editing) { if (editing) requester.requestFocus() }

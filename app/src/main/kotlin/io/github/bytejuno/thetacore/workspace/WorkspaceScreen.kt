@@ -23,6 +23,11 @@ import io.github.bytejuno.thetacore.settings.*
 import io.github.bytejuno.thetacore.ui.theme.*
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.*
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Folder
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Settings
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 @Composable
 internal fun WorkspaceScreen(manager: WorkspaceManager, back: () -> Unit, settings: () -> Unit, terminal: () -> Unit,
@@ -90,13 +95,20 @@ private fun WorkspaceFiles(browser: WorkspaceBrowser, back: () -> Unit, settings
         if (path.isEmpty()) back() else path = path.substringBeforeLast('/', "")
     }
     val shown = remember(entries, query) { entries.orEmpty().filter { it.name.contains(query.trim(), true) } }
+    val hyper = LocalThetaThemeTokens.current.hyper
     ToolsPage(strings.get(if (projectDirectory == null) R.string.drawer_workspace else R.string.project_files), ::up, actions = {
-        ThetaIconButton(enabled = !busy, onClick = { revision++; notice = null }) {
-            Icon(painterResource(R.drawable.ic_chat_refresh), strings.get(R.string.mcp_refresh))
-        }
-        ThetaIconButton(enabled = !busy, onClick = settings) {
-            Icon(painterResource(R.drawable.ic_settings_workspace), strings.get(R.string.host_cap_title))
-        }
+        SettingsHeaderIconAction(
+            symbol = MiuixIcons.Symbol.Refresh,
+            fallbackDrawable = R.drawable.ic_chat_refresh,
+            description = strings.get(R.string.mcp_refresh),
+            enabled = !busy,
+        ) { revision++; notice = null }
+        SettingsHeaderIconAction(
+            symbol = MiuixIcons.Symbol.Settings,
+            fallbackDrawable = R.drawable.ic_settings_workspace,
+            description = strings.get(R.string.host_cap_title),
+            enabled = !busy,
+        ) { settings() }
     }) {
         val context = LocalContext.current
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
@@ -134,8 +146,26 @@ private fun WorkspaceFiles(browser: WorkspaceBrowser, back: () -> Unit, settings
                 }
                 items(shown, key = { it.path }) { entry ->
                     SettingsCard {
-                        SettingsLink(entry.name, if (entry.folder) null else Formatter.formatShortFileSize(context, entry.size),
-                            if (entry.folder) R.drawable.ic_session_groups else R.drawable.ic_chat_file, !busy) {
+                        SettingsLink(
+                            title = entry.name,
+                            summary = if (entry.folder) null else Formatter.formatShortFileSize(context, entry.size),
+                            icon = when {
+                                entry.folder && hyper -> null
+                                entry.folder -> R.drawable.ic_session_groups
+                                else -> R.drawable.ic_chat_file
+                            },
+                            enabled = !busy,
+                            leadingContent = if (entry.folder && hyper) {
+                                {
+                                    Icon(
+                                        rememberSymbolPainter(MiuixIcons.Symbol.Folder),
+                                        null,
+                                        Modifier.size(22.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            } else null,
+                        ) {
                             if (entry.folder) { notice = null; path = entry.path } else selected = entry.path
                         }
                     }

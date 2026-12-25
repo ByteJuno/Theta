@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.overlay
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.AppOpsManager
 import android.app.Application
@@ -9,6 +10,7 @@ import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
@@ -19,11 +21,14 @@ import android.os.Looper
 import android.provider.Settings
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -34,9 +39,15 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.entry.QuickEntryContract
 import io.github.bytejuno.thetacore.entry.QuickWorkflowPreset
 import io.github.bytejuno.thetacore.entry.QuickWorkflowPresets
+import io.github.bytejuno.thetacore.ui.theme.themePreferenceStore
 import io.github.bytejuno.thetacore.ui.theme.thetaMascotResource
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -163,17 +174,23 @@ internal class QuickFloatingBall(
     private var shownOptions: BallOptions? = null
     private var pendingHold: Runnable? = null
     private var shownDark = false
+    private var shownPalette: OverlayThemePalette? = null
+    private var snapAnimator: ValueAnimator? = null
+    private var themeScope: CoroutineScope? = null
+    private val idleFade = Runnable {
+        val current = view ?: return@Runnable
+        if (!state.expanded && current.isAttachedToWindow) {
+            current.animate().alpha(0.55f).setDuration(280L).start()
+        }
+    }
     private val params = WindowManager.LayoutParams(0, 0,
         WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
-        PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.LEFT }
-    private val poll = object : Runnable {
-        override fun run() {
-            refresh()
-            if (installed && enabled.value) handler.postDelayed(this, 1000)
+        PixelFormat.TRANSLUCENT).apply {
+            gravity = Gravity.TOP or Gravity.LEFT
+            windowAnimations = 0
         }
-    }
     private val appOpsListener = AppOpsManager.OnOpChangedListener { _, _ -> handler.post { if (installed) refresh() } }
     private val configurationListener = object : ComponentCallbacks {
         override fun onConfigurationChanged(newConfig: Configuration) { remove(); refresh() }
@@ -202,6 +219,13 @@ internal class QuickFloatingBall(
         application.registerComponentCallbacks(configurationListener)
         runCatching { application.getSystemService(AppOpsManager::class.java).startWatchingMode(
             AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, application.packageName, appOpsListener) }
+        themeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).also { scope ->
+            scope.launch {
+                themePreferenceStore(application).updates.collect {
+                    if (installed) refresh()
+                }
+            }
+        }
         schedule()
     }
 
@@ -233,7 +257,15 @@ internal class QuickFloatingBall(
         refresh()
     }
 
-    private fun schedule() { handler.removeCallbacks(poll); poll.run() }
+    private fun schedule() { if (installed) refresh() }
+
+    private fun resetIdleFade() {
+        handler.removeCallbacks(idleFade)
+        val current = view ?: return
+        current.animate().cancel()
+        current.alpha = 1f
+        if (!state.expanded) handler.postDelayed(idleFade, IDLE_FADE_MS)
+    }
 
     fun refresh() {
         mutablePermission.value = Settings.canDrawOverlays(application)
@@ -253,9 +285,10 @@ internal class QuickFloatingBall(
             val resolved = resolveOverlayHost(application)
             val dark = (resolved.context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
                 Configuration.UI_MODE_NIGHT_YES
+            val palette = resolveOverlayThemePalette(resolved.context)
             if (host?.context !== resolved.context || host?.windowType != resolved.windowType ||
                 shownExpanded != state.expanded || shownPreset != preset || shownDirect != style.workflow(items) ||
-                shownOptions != style || shownDark != dark) remove()
+                shownOptions != style || shownDark != dark || shownPalette != palette) remove()
             if (view == null) {
                 val content = LinearLayout(resolved.context).apply {
                     orientation = LinearLayout.VERTICAL
@@ -264,8 +297,8 @@ internal class QuickFloatingBall(
                     val padding = application.dp(if (state.expanded) 8 else 4)
                     setPadding(padding, padding, padding, padding)
                     if (state.expanded) {
-                        background = rounded(20, if (dark) Color.argb(242, 27, 30, 38) else Color.argb(247, 255, 255, 255)).apply {
-                            setStroke(application.dp(1), if (dark) Color.argb(46, 255, 255, 255) else Color.argb(26, 17, 24, 39))
+                        background = rounded(palette.cardCornerDp, palette.surface).apply {
+                            setStroke((palette.borderWidthDp * application.resources.displayMetrics.density).roundToInt().coerceAtLeast(1), palette.border)
                         }
                         elevation = application.dp(12).toFloat()
                     } else {
@@ -280,20 +313,20 @@ internal class QuickFloatingBall(
                     }
                 }
                 val handle = if (state.expanded) {
-                    header(resolved.context, dark)
+                    header(resolved.context, palette)
                 } else {
                     ImageButton(resolved.context).apply {
-                        setImageResource(thetaMascotResource(dark))
+                        setImageResource(thetaMascotResource(palette.dark))
                         imageTintList = null
                         scaleType = ImageView.ScaleType.FIT_CENTER
                         val inset = application.dp((style.targetSize - style.diameter) / 2)
                         val padding = inset + application.dp((style.diameter * .125f).roundToInt())
                         setPadding(padding, padding, padding, padding)
-                        val orb = rounded(24, if (dark) Color.argb(232, 28, 32, 41) else Color.argb(245, 255, 255, 255)).apply {
+                        val orb = rounded(24, palette.surface).apply {
                             shape = GradientDrawable.OVAL
-                            setStroke(application.dp(1), if (dark) Color.argb(56, 255, 255, 255) else Color.argb(31, 17, 24, 39))
+                            setStroke((palette.borderWidthDp * application.resources.displayMetrics.density).roundToInt().coerceAtLeast(1), palette.border)
                         }
-                        val ripple = RippleDrawable(ColorStateList.valueOf(rippleColor(dark)), orb,
+                        val ripple = RippleDrawable(ColorStateList.valueOf(palette.ripple(neutral = true)), orb,
                             GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) })
                         background = if (inset == 0) ripple else android.graphics.drawable.InsetDrawable(ripple, inset)
                         elevation = application.dp(6).toFloat()
@@ -307,6 +340,7 @@ internal class QuickFloatingBall(
                 }
                 if (!state.expanded) handle.setOnLongClickListener {
                     if (view !== content || !state.visible) return@setOnLongClickListener false
+                    handle.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                     state.toggle()
                     refresh()
                     true
@@ -325,7 +359,7 @@ internal class QuickFloatingBall(
                 installDrag(handle)
                 if (state.expanded) {
                     fun action(title: String, icon: Int, hide: Boolean = false, click: () -> Unit) {
-                        content.addView(actionRow(resolved.context, title, icon, dark, hide).apply {
+                        content.addView(actionRow(resolved.context, title, icon, palette, hide).apply {
                             setOnClickListener { click() }
                         })
                     }
@@ -335,7 +369,7 @@ internal class QuickFloatingBall(
                         val latest = workflows.read().firstOrNull()
                         if (latest == preset && view === content) launch(preset.prompt, preset.attachScreenshot) else refresh()
                     }
-                    action(application.getString(R.string.quick_ball_hide), R.drawable.ic_chat_remove_image, hide = true) { setEnabled(false) }
+                    action(application.getString(R.string.quick_ball_hide), R.drawable.ic_visibility_off, hide = true) { setEnabled(false) }
                 }
                 val metrics = resolved.manager.currentWindowMetrics
                 val insets = metrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
@@ -358,7 +392,19 @@ internal class QuickFloatingBall(
                 shownDirect = style.workflow(items)
                 shownOptions = style
                 shownDark = dark
+                shownPalette = palette
+                content.alpha = 0f
+                content.scaleX = if (state.expanded) 0.90f else 0.92f
+                content.scaleY = if (state.expanded) 0.90f else 0.92f
                 resolved.manager.addView(content, params)
+                content.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                    if (v.width > 0 && v.height > 0) {
+                        v.systemGestureExclusionRects = listOf(Rect(0, 0, v.width, v.height))
+                    }
+                }
+                content.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180L)
+                    .setInterpolator(DecelerateInterpolator()).start()
+                if (!state.expanded) handler.postDelayed(idleFade, IDLE_FADE_MS)
             }
         } catch (_: RuntimeException) { remove() }
     }
@@ -368,57 +414,55 @@ internal class QuickFloatingBall(
         setColor(color)
     }
 
-    private fun rippleColor(dark: Boolean) = if (dark) Color.argb(34, 255, 255, 255) else Color.argb(20, 17, 24, 39)
-
-    private fun rowBackground(dark: Boolean) = RippleDrawable(
-        ColorStateList.valueOf(rippleColor(dark)), rounded(12, Color.TRANSPARENT), rounded(12, Color.WHITE),
+    private fun rowBackground(palette: OverlayThemePalette) = RippleDrawable(
+        ColorStateList.valueOf(palette.ripple(neutral = true)), rounded(palette.buttonCornerDp, Color.TRANSPARENT), rounded(palette.buttonCornerDp, Color.WHITE),
     )
 
     // Keep separators in row backgrounds so the menu's direct child indices remain stable.
-    private fun separatedBackground(dark: Boolean, edge: Int) = LayerDrawable(arrayOf(
-        rowBackground(dark), GradientDrawable().apply { setColor(rippleColor(dark)) },
+    private fun separatedBackground(palette: OverlayThemePalette, edge: Int) = LayerDrawable(arrayOf(
+        rowBackground(palette), GradientDrawable().apply { setColor(palette.divider) },
     )).apply {
         setLayerHeight(1, 1)
         setLayerGravity(1, edge or Gravity.FILL_HORIZONTAL)
         setLayerInset(1, application.dp(6), 0, application.dp(6), 0)
     }
 
-    private fun header(context: Context, dark: Boolean) = LinearLayout(context).apply {
+    private fun header(context: Context, palette: OverlayThemePalette) = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, application.dp(48))
-        background = separatedBackground(dark, Gravity.BOTTOM)
+        background = separatedBackground(palette, Gravity.BOTTOM)
         setPadding(application.dp(8), 0, application.dp(8), application.dp(4))
         contentDescription = application.getString(R.string.quick_ball_collapse)
         addView(ImageView(context).apply {
-            setImageResource(thetaMascotResource(dark))
+            setImageResource(thetaMascotResource(palette.dark))
             imageTintList = null
         }, LinearLayout.LayoutParams(application.dp(20), application.dp(20)).apply { marginEnd = application.dp(8) })
         addView(TextView(context).apply {
             setText(R.string.app_name)
             textSize = 13f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            setTextColor(Color.parseColor(if (dark) "#A6ADBC" else "#5B6475"))
+            setTextColor(palette.onSurfaceVariant)
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         addView(ImageView(context).apply {
             setImageResource(R.drawable.ic_chat_remove_image)
-            imageTintList = ColorStateList.valueOf(Color.parseColor(if (dark) "#8E96A8" else "#6B7280"))
+            imageTintList = ColorStateList.valueOf(palette.onSurfaceVariant)
         }, LinearLayout.LayoutParams(application.dp(16), application.dp(16)))
     }
 
-    private fun actionRow(context: Context, title: String, iconResource: Int, dark: Boolean, hide: Boolean) = TextView(context).apply {
+    private fun actionRow(context: Context, title: String, iconResource: Int, palette: OverlayThemePalette, hide: Boolean) = TextView(context).apply {
         text = title
         gravity = Gravity.CENTER_VERTICAL or Gravity.START
         textSize = if (hide) 13f else 14f
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        val muted = Color.parseColor(if (dark) "#9AA3B5" else "#646B7A")
-        setTextColor(if (hide) muted else Color.parseColor(if (dark) "#F3F5FA" else "#111827"))
+        val muted = palette.onSurfaceVariant
+        setTextColor(if (hide) muted else palette.onSurface)
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
-        background = if (hide) separatedBackground(dark, Gravity.TOP) else rowBackground(dark)
+        background = if (hide) separatedBackground(palette, Gravity.TOP) else rowBackground(palette)
         setPadding(application.dp(10), 0, application.dp(10), 0)
         val icon = context.getDrawable(iconResource)?.let { DrawableCompat.wrap(it).mutate() }?.apply {
-            DrawableCompat.setTint(this, if (hide) muted else Color.parseColor(if (dark) "#F2F2F2" else "#111111"))
+            DrawableCompat.setTint(this, if (hide) muted else palette.onSurface)
             val size = application.dp(if (hide) 16 else 18)
             setBounds(0, 0, size, size)
         }
@@ -432,12 +476,17 @@ internal class QuickFloatingBall(
     private fun installDrag(target: View) {
         var downX = 0f; var downY = 0f; var lastX = 0f; var lastY = 0f; var dragging = false
         var held = false
+        var tracker: VelocityTracker? = null
         val slop = ViewConfiguration.get(application).scaledTouchSlop
         target.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    resetIdleFade()
                     cancelHold()
                     held = false
+                    tracker?.recycle()
+                    tracker = VelocityTracker.obtain().apply { addMovement(event) }
+                    target.animate().scaleX(0.92f).scaleY(0.92f).setDuration(90L).start()
                     if (!state.expanded) {
                         val hold = Runnable {
                             pendingHold = null
@@ -453,29 +502,68 @@ internal class QuickFloatingBall(
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    tracker?.addMovement(event)
                     if (held) return@setOnTouchListener true
                     if (!dragging && (abs(event.rawX - downX) > slop || abs(event.rawY - downY) > slop)) {
                         cancelHold()
                         dragging = true
                     }
-                    if (dragging) { state.drag(event.rawX - lastX, event.rawY - lastY); move() }
+                    if (dragging) { state.drag(event.rawX - lastX, event.rawY - lastY); move(animate = false) }
                     lastX = event.rawX; lastY = event.rawY
                     true
                 }
                 MotionEvent.ACTION_UP -> {
+                    target.animate().scaleX(1f).scaleY(1f).setDuration(140L).start()
+                    tracker?.addMovement(event)
+                    tracker?.computeCurrentVelocity(1000)
+                    val vx = tracker?.xVelocity ?: 0f
+                    tracker?.recycle(); tracker = null
                     cancelHold()
-                    if (dragging) { state.release(); move() } else if (!held) target.performClick()
+                    if (dragging) {
+                        if (abs(vx) > 600f) state.drag(vx * 0.05f, 0f)
+                        state.release()
+                        move(animate = true)
+                    } else if (!held) target.performClick()
+                    resetIdleFade()
                     true
                 }
-                MotionEvent.ACTION_CANCEL -> { cancelHold(); if (dragging) { state.release(); move() }; true }
+                MotionEvent.ACTION_CANCEL -> {
+                    target.animate().scaleX(1f).scaleY(1f).setDuration(140L).start()
+                    tracker?.recycle(); tracker = null
+                    cancelHold()
+                    if (dragging) { state.release(); move(animate = true) }
+                    resetIdleFade()
+                    true
+                }
                 else -> false
             }
         }
     }
 
-    private fun move() {
+    private fun move(animate: Boolean = false) {
         val current = view ?: return
-        params.x = state.x.roundToInt(); params.y = state.y.roundToInt()
+        val targetX = state.x.roundToInt()
+        val targetY = state.y.roundToInt()
+        snapAnimator?.cancel()
+        snapAnimator = null
+        if (animate && ValueAnimator.areAnimatorsEnabled() && (params.x != targetX || params.y != targetY)) {
+            val startX = params.x
+            val startY = params.y
+            snapAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 200L
+                interpolator = DecelerateInterpolator()
+                addUpdateListener { anim ->
+                    val target = view ?: return@addUpdateListener
+                    val f = anim.animatedValue as Float
+                    params.x = (startX + (targetX - startX) * f).roundToInt()
+                    params.y = (startY + (targetY - startY) * f).roundToInt()
+                    try { host?.manager?.updateViewLayout(target, params) } catch (_: RuntimeException) { remove() }
+                }
+                start()
+            }
+            return
+        }
+        params.x = targetX; params.y = targetY
         try { host?.manager?.updateViewLayout(current, params) } catch (_: RuntimeException) { remove() }
     }
 
@@ -493,12 +581,19 @@ internal class QuickFloatingBall(
 
     private fun remove() {
         cancelHold()
+        handler.removeCallbacks(idleFade)
+        snapAnimator?.cancel()
+        snapAnimator = null
         shownPreset = null
         shownDirect = null
+        shownPalette = null
         val previous = view
         val manager = host?.manager
         view = null; host = null
-        if (previous != null) runCatching { manager?.removeViewImmediate(previous) }
+        if (previous != null) {
+            previous.animate().cancel()
+            runCatching { manager?.removeViewImmediate(previous) }
+        }
     }
 
     fun destroy() {
@@ -506,11 +601,17 @@ internal class QuickFloatingBall(
         captures = 0
         optionsEditors = 0
         quickActivities = 0
+        themeScope?.cancel()
+        themeScope = null
         handler.removeCallbacksAndMessages(null)
         application.unregisterActivityLifecycleCallbacks(lifecycle)
         application.unregisterComponentCallbacks(configurationListener)
         runCatching { application.getSystemService(AppOpsManager::class.java).stopWatchingMode(appOpsListener) }
         state.availability(false, false, false)
         remove()
+    }
+
+    private companion object {
+        const val IDLE_FADE_MS = 3_000L
     }
 }

@@ -34,6 +34,7 @@ import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassTransformPopup
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
@@ -43,6 +44,8 @@ import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.NewMessage
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.Sidebar
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 @Composable
@@ -62,7 +65,7 @@ internal fun NewConversationButton(
             Icon(
                 painter = rememberSymbolPainter(MiuixIcons.Symbol.NewMessage),
                 contentDescription = description,
-                modifier = Modifier.size(28.dp),
+                modifier = Modifier.size(26.dp),
                 tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else .38f),
             )
         }
@@ -128,20 +131,35 @@ internal fun MiuixChatTopBar(
                 )
             }
         }
-        // Floating title + model label without an enclosing capsule.
+        // Subtle frosted pill when starting a fresh chat; clean floating title inside active conversations.
         Box(
             modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
             contentAlignment = Alignment.Center,
         ) {
             val source = remember { MutableInteractionSource() }
             val enabledModel = !snapshot.models.loading && !snapshot.models.saving && !snapshot.persona.busy
+            val isDark = colors.surface.luminance() < 0.5f
+            val emptyChatPill = if (sessionTitle == null) {
+                val pillCorner = io.github.bytejuno.thetacore.ui.theme.thetaCorner(io.github.bytejuno.thetacore.ui.theme.Corner.DOCK)
+                Modifier
+                    .squircleSurface(
+                        color = if (isDark) colors.surfaceContainerHigh.copy(alpha = 0.55f) else colors.surfaceContainerLowest.copy(alpha = 0.72f),
+                        cornerRadius = pillCorner,
+                    )
+                    .squircleBorder(
+                        0.5.dp,
+                        colors.outlineVariant.copy(alpha = if (isDark) 0.22f else 0.18f),
+                        cornerRadius = pillCorner,
+                    )
+            } else Modifier
             Row(
                 modifier = Modifier
                     .hyperPressScale(enabledModel, source)
+                    .then(emptyChatPill)
                     .clickable(enabled = enabledModel, role = Role.Button, interactionSource = source, indication = null, onClick = openModel)
                     .widthIn(max = 228.dp)
-                    .heightIn(min = 48.dp)
-                    .padding(horizontal = 8.dp),
+                    .heightIn(min = 44.dp)
+                    .padding(horizontal = if (sessionTitle == null) 12.dp else 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -211,57 +229,56 @@ internal fun MiuixChatTopBar(
                 Icon(
                     painter = rememberSymbolPainter(MiuixIcons.Symbol.More),
                     contentDescription = strings.get(R.string.chat_top_more_actions),
-                    modifier = Modifier.size(25.dp),
+                    modifier = Modifier.size(26.dp).glassPopupAnchorContent(moreAnchor),
                     tint = colors.onSurface,
                 )
             }
         }
     }
 
-    if (showMenu) {
-        val newMsgVec = rememberThetaSymbolVector(MiuixIcons.Symbol.NewMessage)
-        val modelVec = rememberThetaSymbolVector(MiuixIcons.Symbol.Edit)
-        val workspaceVec = rememberThetaSymbolVector(MiuixIcons.Symbol.Folder)
-        val settingsVec = rememberThetaSymbolVector(MiuixIcons.Symbol.Settings)
-        val popupVisuals = thetaOpaquePopupVisuals(colors, isDark)
-        ThetaOverlayLayer {
-            GlassTransformPopup(
-                show = showMenu,
-                onDismissRequest = { showMenu = false },
-                anchor = moreAnchor,
-                backdrop = null,
-                visuals = popupVisuals,
-                anchorContent = {
-                    Icon(
-                        painter = rememberSymbolPainter(MiuixIcons.Symbol.More),
-                        contentDescription = null,
-                        modifier = Modifier.size(25.dp),
-                        tint = colors.onSurface,
-                    )
-                },
-            ) {
-                GlassPopupItem(
-                    text = strings.get(R.string.chat_new),
-                    icon = newMsgVec,
-                    enabled = enabled,
-                    onClick = { showMenu = false; newSession() },
+    // Keep popup mounted so morph-back animation runs smoothly.
+    val newMsgVec = rememberThetaSymbolVector(MiuixIcons.Symbol.NewMessage)
+    val modelVec = rememberThetaSymbolVector(MiuixIcons.Symbol.Edit)
+    val workspaceVec = rememberThetaSymbolVector(MiuixIcons.Symbol.Folder)
+    val settingsVec = rememberThetaSymbolVector(MiuixIcons.Symbol.Settings)
+    val popupVisuals = thetaOpaquePopupVisuals(colors, isDark)
+    ThetaOverlayLayer {
+        GlassTransformPopup(
+            show = showMenu,
+            onDismissRequest = { showMenu = false },
+            anchor = moreAnchor,
+            backdrop = null,
+            visuals = popupVisuals,
+            anchorContent = {
+                Icon(
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.More),
+                    contentDescription = null,
+                    modifier = Modifier.size(26.dp),
+                    tint = colors.onSurface,
                 )
-                GlassPopupItem(
-                    text = strings.get(R.string.drawer_models),
-                    icon = modelVec,
-                    onClick = { showMenu = false; openModel() },
-                )
-                GlassPopupItem(
-                    text = strings.get(R.string.drawer_workspace),
-                    icon = workspaceVec,
-                    onClick = { showMenu = false; actions.workspace() },
-                )
-                GlassPopupItem(
-                    text = strings.get(R.string.chat_settings),
-                    icon = settingsVec,
-                    onClick = { showMenu = false; actions.settings() },
-                )
-            }
+            },
+        ) {
+            GlassPopupItem(
+                text = strings.get(R.string.chat_new),
+                icon = newMsgVec,
+                enabled = enabled,
+                onClick = { showMenu = false; newSession() },
+            )
+            GlassPopupItem(
+                text = strings.get(R.string.drawer_models),
+                icon = modelVec,
+                onClick = { showMenu = false; openModel() },
+            )
+            GlassPopupItem(
+                text = strings.get(R.string.drawer_workspace),
+                icon = workspaceVec,
+                onClick = { showMenu = false; actions.workspace() },
+            )
+            GlassPopupItem(
+                text = strings.get(R.string.chat_settings),
+                icon = settingsVec,
+                onClick = { showMenu = false; actions.settings() },
+            )
         }
     }
 }

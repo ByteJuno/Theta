@@ -31,12 +31,20 @@ import kotlin.math.hypot
 /** The window owns pixels and observation; the runtime owns the privileged display. */
 internal class VirtualDisplayPreviewPanel(context: Context) : LinearLayout(context) {
     private val runtime = VirtualDisplayRuntime.get(context)
-    private val image = ImageView(context).apply {
+    private val palette = resolveOverlayThemePalette(context)
+    private val density = context.resources.displayMetrics.density
+    internal val image = ImageView(context).apply {
         visibility = View.GONE
         scaleType = ImageView.ScaleType.FIT_CENTER
         contentDescription = context.getString(R.string.virtual_preview_label)
+        clipToOutline = true
+        outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: android.graphics.Outline) {
+                outline.setRoundRect(0, 0, view.width, view.height, context.dp(palette.inputCornerDp).toFloat())
+            }
+        }
     }
-    private val palette = resolveOverlayThemePalette(context)
+    var onThumbnailChanged: ((Bitmap?) -> Unit)? = null
     internal val notice = TextView(context).apply {
         textSize = 13f
         setTextColor(palette.onSurface)
@@ -142,13 +150,24 @@ internal class VirtualDisplayPreviewPanel(context: Context) : LinearLayout(conte
             }
         }
     }
+    private val previewFrame = android.widget.FrameLayout(context).apply {
+        visibility = View.GONE
+        background = GradientDrawable().apply {
+            setColor(palette.surfaceInput)
+            cornerRadius = context.dp(palette.cardCornerDp).toFloat()
+            setStroke((palette.borderWidthDp * density).toInt().coerceAtLeast(1), palette.border)
+        }
+        setPadding(context.dp(4), context.dp(4), context.dp(4), context.dp(4))
+    }
+
     init {
         orientation = VERTICAL
-        setPadding(context.dp(12), context.dp(8), context.dp(12), context.dp(8))
-        addView(image, LayoutParams(LayoutParams.MATCH_PARENT, context.dp(180)))
+        setPadding(context.dp(12), context.dp(6), context.dp(12), context.dp(6))
+        previewFrame.addView(image, android.widget.FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, context.dp(180)))
+        addView(previewFrame, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         installPreviewTouch()
-        addView(notice, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = context.dp(8) })
-        addView(takeover, LayoutParams(LayoutParams.MATCH_PARENT, context.dp(48)).apply { topMargin = context.dp(8) })
+        addView(notice, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = context.dp(6) })
+        addView(takeover, LayoutParams(LayoutParams.MATCH_PARENT, context.dp(48)).apply { topMargin = context.dp(6) })
         takeover.setOnClickListener {
             val expected = state
             if (!busy && expected.executionId == runId) {
@@ -178,7 +197,10 @@ internal class VirtualDisplayPreviewPanel(context: Context) : LinearLayout(conte
         owner.launch {
             runtime.session.latestFrame.collect { frame ->
                 val active = runId != null && state.displayId != null && state.executionId == runId && !state.closing
-                if (active && expanded && frame != null) showFrame(frame)
+                if (active && frame != null) {
+                    val decoded = withContext(Dispatchers.Default) { decodeFrameBitmap(frame) }
+                    if (expanded) applyDecodedFrame(frame, decoded) else onThumbnailChanged?.invoke(decoded)
+                }
             }
         }
     }
@@ -195,19 +217,22 @@ internal class VirtualDisplayPreviewPanel(context: Context) : LinearLayout(conte
         takeover.isEnabled = active && !busy && state.activePackageName != null
         preview?.update(state.generation.takeIf { active }, expanded, power?.isInteractive == true)
     }
-    internal fun showFrame(frame: CaptureFrame?) {
-        val next = frame?.let {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(it.jpeg, 0, it.jpeg.size, bounds)
-            if (bounds.outWidth !in 1..1600 || bounds.outHeight !in 1..1600) return@let null
-            val options = BitmapFactory.Options().apply {
-                inSampleSize = 1
-                while (maxOf(bounds.outWidth, bounds.outHeight) / inSampleSize > 480) inSampleSize *= 2
-            }
-            BitmapFactory.decodeByteArray(it.jpeg, 0, it.jpeg.size, options)
+    private fun decodeFrameBitmap(frame: CaptureFrame): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(frame.jpeg, 0, frame.jpeg.size, bounds)
+        if (bounds.outWidth !in 1..1600 || bounds.outHeight !in 1..1600) return null
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / inSampleSize > 800) inSampleSize *= 2
         }
+        return BitmapFactory.decodeByteArray(frame.jpeg, 0, frame.jpeg.size, options)
+    }
+
+    private fun applyDecodedFrame(frame: CaptureFrame?, next: Bitmap?) {
+        previewFrame.visibility = if (next == null) View.GONE else View.VISIBLE
         image.visibility = if (next == null) View.GONE else View.VISIBLE
         if (next == null) image.setImageDrawable(null) else image.setImageBitmap(next)
+        onThumbnailChanged?.invoke(next)
         val previous = bitmap
         bitmap = next
         previous?.recycle()
@@ -217,5 +242,10 @@ internal class VirtualDisplayPreviewPanel(context: Context) : LinearLayout(conte
             frame != null && next == null -> R.string.virtual_preview_failed
             else -> R.string.virtual_preview_loading
         })
+    }
+
+    internal fun showFrame(frame: CaptureFrame?) {
+        val next = frame?.let(::decodeFrameBitmap)
+        applyDecodedFrame(frame, next)
     }
 }

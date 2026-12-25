@@ -89,8 +89,10 @@ internal fun RemoteModelImportSheet(
                     val source = remember(id) { MutableInteractionSource() }
                     val checked = id in selected || id in added
                     val canToggle = enabled && id !in added && (checked || remaining > 0)
+                    val hyper = LocalThetaThemeTokens.current.hyper
                     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                        .toggleable(checked, interactionSource = source, indication = LocalIndication.current,
+                        .hyperPressScale(canToggle, source)
+                        .toggleable(checked, interactionSource = source, indication = if (hyper) null else LocalIndication.current,
                             enabled = canToggle, role = Role.Checkbox, onValueChange = { select(if (it) selected + id else selected - id) })
                         .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -111,7 +113,7 @@ internal fun RemoteModelImportSheet(
                     }
                 }
             }
-            ThetaTonalButton(enabled = enabled && chosen.isNotEmpty(), onClick = { add(chosen) }, modifier = Modifier.fillMaxWidth()) {
+            ThetaPrimaryButton(enabled = enabled && chosen.isNotEmpty(), onClick = { add(chosen) }, modifier = Modifier.fillMaxWidth()) {
                 Text(strings.get(R.string.model_remote_add_count, chosen.size))
             }
         }

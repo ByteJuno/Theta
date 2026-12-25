@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.Role
@@ -33,6 +34,7 @@ import io.github.bytejuno.thetacore.plugin.PluginToolProgress
 import io.github.bytejuno.thetacore.plugin.ToolInputRequest
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
@@ -101,9 +103,12 @@ internal fun ToolCard(
             if (inTimeline) {
                 val colors = MaterialTheme.colorScheme
                 val running = record?.state == Status.RUNNING
+                val rowSource = remember { MutableInteractionSource() }
+                val hyper = LocalThetaThemeTokens.current.hyper
                 Row(
                     Modifier.fillMaxWidth()
-                        .clickable(role = Role.Button) {
+                        .hyperPressScale(true, rowSource)
+                        .clickable(role = Role.Button, interactionSource = rowSource, indication = if (hyper) null else ripple()) {
                             onExpandItem()
                             expanded = true
                         }
@@ -214,7 +219,11 @@ internal fun ToolCard(
                         modifier = if (compactIssue) Modifier.padding(top = 2.dp) else Modifier)
                 }
             } else {
-                Row(Modifier.fillMaxWidth().clickable(role = Role.Button) {
+                val headerSource = remember { MutableInteractionSource() }
+                val hyper = LocalThetaThemeTokens.current.hyper
+                Row(Modifier.fillMaxWidth()
+                    .hyperPressScale(true, headerSource)
+                    .clickable(role = Role.Button, interactionSource = headerSource, indication = if (hyper) null else ripple()) {
                     if (!forced) expanded = false else rawExpanded = !rawExpanded
                 }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {

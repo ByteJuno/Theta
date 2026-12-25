@@ -15,6 +15,14 @@ internal data class FloatingTask(
     val needsAttention get() = phase == TaskPhase.APPROVAL || phase == TaskPhase.RECOVERY
 }
 
+internal fun isScreenControlTask(task: FloatingTask): Boolean {
+    if (task.virtualDisplay) return true
+    val builtin = task.builtinToolKey.orEmpty()
+    if (builtin.startsWith("host/screen_") || builtin == "host/app_launch") return true
+    val name = task.toolName.orEmpty()
+    return name.startsWith("screen_") || name == "app_launch" || name.contains("screen_")
+}
+
 /** Main-thread state. Capture nesting never restores an obsolete or disabled task. */
 internal class FloatingProgressState(private val render: (FloatingTask?) -> Boolean) {
     var task: FloatingTask? = null; private set
@@ -78,7 +86,7 @@ internal class FloatingProgressState(private val render: (FloatingTask?) -> Bool
     val isForeground: Boolean get() = foreground
     private fun refresh() {
         val eligible = task?.takeIf {
-            enabled && permission && !foreground && it.taskId != liveUpdateTaskId
+            enabled && permission && !foreground && (it.taskId != liveUpdateTaskId || isScreenControlTask(it))
         }
         val shown = eligible?.takeIf { captures == 0 }
         val attached = render(shown)

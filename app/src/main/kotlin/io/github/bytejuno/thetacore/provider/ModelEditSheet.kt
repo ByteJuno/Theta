@@ -155,7 +155,7 @@ internal fun ModelEditSheet(original: EnabledModel, protocol: String, providerNa
                     Text(strings.get(R.string.providers_remove_model))
                 }
             }
-            ThetaTonalButton(enabled = editable && candidate != null, onClick = { candidate?.let(save) },
+            ThetaPrimaryButton(enabled = editable && candidate != null, onClick = { candidate?.let(save) },
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) { Text(strings.get(R.string.chat_save)) }
         }
     }

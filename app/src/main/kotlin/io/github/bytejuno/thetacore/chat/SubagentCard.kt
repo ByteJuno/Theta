@@ -108,9 +108,13 @@ internal fun SubagentSheet(rows: List<Subtask>, loading: Boolean, raw: String, a
                     style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                 BatchBar(rows)
             }
-            if (rows.size > 5) ThetaTextField(query, { query = it; list.requestScrollToItem(0) },
-                modifier = Modifier.fillMaxWidth(), singleLine = true,
-                placeholder = { Text(strings.get(R.string.subagents_find)) })
+            if (rows.size > 5) ThetaSearchField(
+                query = query,
+                onQueryChange = { query = it; list.requestScrollToItem(0) },
+                placeholder = strings.get(R.string.subagents_find),
+                modifier = Modifier.fillMaxWidth(),
+                onClear = { query = String(); list.requestScrollToItem(0) },
+            )
             LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), state = list,
                 verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 14.dp)) {
                 if (rows.size > 1 && (active > 0 || issues > 0)) item {
