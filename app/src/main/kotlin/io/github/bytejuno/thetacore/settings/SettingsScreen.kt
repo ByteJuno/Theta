@@ -2,9 +2,13 @@ package io.github.bytejuno.thetacore.settings
 
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.unit.dp
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaMascot
 import io.github.bytejuno.thetacore.ui.theme.ThetaSearchField
 import io.github.bytejuno.thetacore.ui.theme.ThemeMode
 import io.github.bytejuno.thetacore.ui.theme.UiStyle
@@ -226,6 +230,14 @@ private fun SettingsGroup(sectionIndex: Int, title: Int, entries: List<SettingsE
             summary = (resolvedSummary ?: summaries[destination])?.takeIf { it.isNotBlank() },
             icon = icon,
             iconTint = tint,
+            leadingContent = if (destination == SettingsDestination.ABOUT) {
+                {
+                    val modifier = if (LocalThetaThemeTokens.current.hyper) {
+                        Modifier.padding(end = 8.dp).size(24.dp)
+                    } else Modifier.size(36.dp)
+                    ThetaMascot(modifier)
+                }
+            } else null,
             onClick = { navigate(destination) },
         )
     }

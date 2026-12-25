@@ -19,14 +19,13 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.UiStrings
 import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
-import io.github.bytejuno.thetacore.ui.theme.ThetaBrandMark
+import io.github.bytejuno.thetacore.ui.theme.ThetaMascot
 import io.github.bytejuno.thetacore.ui.theme.ThetaMonospace
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import io.github.bytejuno.thetacore.uiStrings
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Copy
-import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
@@ -55,21 +54,7 @@ internal fun AboutThetaScreen(back: () -> Unit) {
     SettingsPage(title, back) {
         Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (tokens.hyper) {
-                val dockCorner = thetaCorner(Corner.DOCK)
-                WithSafeSquircle {
-                    Box(
-                        Modifier.size(84.dp)
-                            .squircleSurface(color = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest, cornerRadius = dockCorner)
-                            .squircleBorder(0.5.dp, colors.outlineVariant.copy(alpha = if (isDark) 0.16f else 0.12f), cornerRadius = dockCorner),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        ThetaBrandMark(Modifier.size(60.dp))
-                    }
-                }
-            } else {
-                ThetaBrandMark(Modifier.size(72.dp))
-            }
+            ThetaMascot(Modifier.size(88.dp))
             Text(strings.get(R.string.app_name), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
             if (tokens.hyper) {
                 WithSafeSquircle {
