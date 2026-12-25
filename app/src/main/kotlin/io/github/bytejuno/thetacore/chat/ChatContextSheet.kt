@@ -25,6 +25,8 @@ import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+internal val LocalUsagePricing = staticCompositionLocalOf<io.github.bytejuno.thetacore.usage.UsagePricingCatalog?> { null }
+
 private enum class InsightTab(val title: Int) {
     OVERVIEW(R.string.insights_overview), REQUESTS(R.string.insights_requests), SUMMARY(R.string.insights_summary)
 }
@@ -35,11 +37,24 @@ internal fun ChatContextSheet(state: ChatState, actions: ChatUiActions, stats: C
     val strings = uiStrings()
     val hyper = LocalThetaThemeTokens.current.hyper
     val session = state.sessionId
+    val pricing = LocalUsagePricing.current
+    val pricingState = pricing?.state?.collectAsState()?.value
     var tab by rememberSaveable(session) { mutableStateOf(if (openSummary) InsightTab.SUMMARY else InsightTab.OVERVIEW) }
     var page by remember(session, state.requests) { mutableStateOf(state.requests) }
     var busy by remember(session, state.requests) { mutableStateOf(false) }
     var failed by remember(session, state.requests) { mutableStateOf(false) }
     val totals = remember(page, stats) { if (page.items.isEmpty()) stats else stats.withRequests(page.items) }
+    val sessionRecord = state.sessionUsage
+    val useFullSessionTotals = sessionRecord != null && sessionRecord.counters.requests >= page.items.size
+    val estimatedCost = remember(sessionRecord, totals, pricingState) {
+        if (pricing == null) return@remember null
+        if (sessionRecord != null && useFullSessionTotals) {
+            val resolved = pricing.resolve(sessionRecord.providerId, sessionRecord.modelId) ?: return@remember null
+            io.github.bytejuno.thetacore.usage.formatCurrencyAmount(
+                io.github.bytejuno.thetacore.usage.calculateUsageCost(sessionRecord.counters, sessionRecord.protocol, resolved.price),
+            )
+        } else null
+    }
     val scope = rememberCoroutineScope()
     ThetaBottomSheet(onDismissRequest = close, skipPartiallyExpanded = true) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.88f).navigationBarsPadding().padding(horizontal = if (hyper) 0.dp else 16.dp),
@@ -57,7 +72,9 @@ internal fun ChatContextSheet(state: ChatState, actions: ChatUiActions, stats: C
                 LazyColumn(body, verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
                     if (tab == InsightTab.OVERVIEW) {
                         item { WindowDetails(totals, window) }
-                        if (page.items.isNotEmpty() || totals.hasTokenUsage) item { UsageTotals(page, totals) }
+                        if (page.items.isNotEmpty() || totals.hasTokenUsage || useFullSessionTotals) item {
+                            UsageTotals(page, totals, sessionRecord.takeIf { useFullSessionTotals }, estimatedCost)
+                        }
                         if (stats.hasPerformanceStats) item {
                             InsightCard(strings.get(R.string.chat_context_perf_title)) {
                                 if (stats.lastTurnRequests > 0) Metric(R.string.insights_model_calls, stats.lastTurnRequests.toString())
@@ -119,8 +136,39 @@ private fun WindowDetails(stats: ChatUsageStats, window: Long?) {
 }
 
 @Composable
-private fun UsageTotals(page: RequestUsagePage, stats: ChatUsageStats) {
+private fun UsageTotals(
+    page: RequestUsagePage,
+    stats: ChatUsageStats,
+    fullSession: io.github.bytejuno.thetacore.usage.SessionUsageRecord? = null,
+    estimatedCost: String? = null,
+) {
     val strings = uiStrings()
+    if (fullSession != null) {
+        val c = fullSession.counters
+        InsightCard(strings.get(R.string.insights_all)) {
+            Text(
+                strings.get(R.string.chat_context_session_total_note, c.requests),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                strings.get(R.string.chat_context_token_unit, formatExactTokens(c.totalTokens)),
+                style = MaterialTheme.typography.titleLarge,
+            )
+            estimatedCost?.let { cost ->
+                Metric(R.string.chat_context_estimated_cost, cost)
+            }
+            Count(R.string.chat_context_input_tokens, c.inputTokens)
+            Count(R.string.chat_context_output_tokens, c.outputTokens)
+            if (c.cacheReadTokens > 0L) Count(R.string.chat_context_cache_read, c.cacheReadTokens)
+            c.cacheHitPercent(fullSession.protocol)?.let { hit ->
+                Metric(R.string.chat_context_cache_hit_pct, strings.get(R.string.chat_context_percent_value, hit))
+            }
+            if (c.cacheWriteTokens > 0L) Count(R.string.insights_write, c.cacheWriteTokens)
+            if (c.reasoningTokens > 0L) Count(R.string.chat_context_reasoning_tokens, c.reasoningTokens)
+        }
+        return
+    }
     InsightCard(strings.get(if (page.older == null) R.string.insights_all else R.string.insights_partial)) {
         if (page.items.isNotEmpty()) Text(strings.get(R.string.insights_reported, stats.steps, page.items.size),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

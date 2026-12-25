@@ -10,6 +10,9 @@ import io.github.bytejuno.thetacore.agent.transport.ModelTransport
 import io.github.bytejuno.thetacore.agent.transport.OkHttpModelTransport
 import io.github.bytejuno.thetacore.plugin.HostToolExecutionService
 import io.github.bytejuno.thetacore.provider.ProviderSettingsException
+import io.github.bytejuno.thetacore.usage.UsageLedger
+import io.github.bytejuno.thetacore.usage.UsageSource
+import io.github.bytejuno.thetacore.usage.recordingUsage
 import io.github.bytejuno.thetacore.workspace.ProjectDirectories
 import io.github.bytejuno.thetacore.workspace.requireProjectDirectory
 import java.io.File
@@ -68,6 +71,7 @@ internal class ChatSessionOwner(
     private val chatTitles: ChatTitles? = null,
     private val routedConfiguration: (ChatModelRoute) -> OpenAiRunSnapshot = { error("Model route unavailable") },
     private val sessionWakeups: SessionWakeupCoordinator? = null,
+    private val usageLedger: io.github.bytejuno.thetacore.usage.UsageLedger? = null,
 ) {
     private fun resolveConfiguration(session: String, route: ChatModelRoute?) =
         if (route == null) sessionConfiguration(session) else routedConfiguration(route)
@@ -715,7 +719,8 @@ internal class ChatSessionOwner(
             forkBlocked = activeForDisk || chatControlsBlocked(disk, host),
             failureDetail = effectiveFailure,
             requests = journal.requests,
-            usageStats = currentUsageStats(disk.sessionId).withRequests(journal.requests.items)) }
+            usageStats = currentUsageStats(disk.sessionId).withRequests(journal.requests.items),
+            sessionUsage = usageLedger?.sessionRecord(disk.sessionId)) }
     }
     private fun recoveryToken(disk: SqliteRunHistory, checkpoint: CheckpointInfo? = disk.checkpointInfo(),
         reconciliation: RetryReconciliation? = disk.retryReconciliation()): ChatRecoveryToken? {
@@ -834,7 +839,10 @@ internal class ChatSessionOwner(
                     ?: host.sessionStore?.privateImages?.readUserImage(sid, blob.id)
             }
             val screenMedia = io.github.bytejuno.thetacore.screen.ScreenModelMedia(host.ledger, sid, mediaReader)
-            val target = targetWithMediaForRun?.invoke(snapshot, screenMedia.reader) ?: targetForRun(snapshot)
+            val baseTarget = targetWithMediaForRun?.invoke(snapshot, screenMedia.reader) ?: targetForRun(snapshot)
+            val target = usageLedger?.let {
+                baseTarget.recordingUsage(it, snapshot.settings.providerId, snapshot.settings.model, snapshot.protocol, UsageSource.BACKGROUND, sid)
+            } ?: baseTarget
             val estimateRequestBytes = snapshot.requestByteEstimator(screenMedia.reader)
             val estimateTokens: (ChatRequest) -> Long? = { candidate ->
                 estimateChatRequestTokens(candidate, estimateRequestBytes)
@@ -1016,9 +1024,9 @@ internal class ChatSessionOwner(
     }
 
     private fun startAccepted(disk: SqliteRunHistory, snapshot: OpenAiRunSnapshot, identity: RunIdentity,
-        draft: ChatDraftReceipt?, scheduled: ScheduledChatContext? = null): String {
+        draft: ChatDraftReceipt?, scheduled: ScheduledChatContext? = null, fromWakeup: Boolean = false): String {
         val executionId = start(disk, snapshot, null, identity, scheduled = scheduled,
-            acceptMessage = true, acceptDraft = draft)
+            acceptMessage = true, acceptDraft = draft, fromWakeup = fromWakeup)
         refreshSessionPreview(identity.sessionId)
         return executionId
     }
@@ -1248,7 +1256,7 @@ internal class ChatSessionOwner(
     private fun start(disk: SqliteRunHistory, snapshot: OpenAiRunSnapshot?, pending: PendingHistoryStep?, identity: RunIdentity? = null,
         resumeId: String? = null, readmitId: String? = null, executionId: String = UUID.randomUUID().toString(),
         allowAutoSummary: Boolean = true, scheduled: ScheduledChatContext? = null,
-        acceptMessage: Boolean = false, acceptDraft: ChatDraftReceipt? = null): String {
+        acceptMessage: Boolean = false, acceptDraft: ChatDraftReceipt? = null, fromWakeup: Boolean = false): String {
         check(disk.sessionId !in activeRuns)
         val running = requireNotNull(identity ?: pending?.identity)
         // Snapshot membership under the operation gate. Later moves only affect future turns.
@@ -1259,7 +1267,7 @@ internal class ChatSessionOwner(
         } else project?.workingDirectory.orEmpty()
         val run = ChatSessionRun(disk.sessionId, disk, running.runId, executionId, scheduled,
             project.guidance(), directory, if (pending == null) characters().forSession(disk.sessionId) else null,
-            model = snapshot?.settings?.model)
+            model = snapshot?.settings?.model, fromWakeup = fromWakeup)
         cancelTitle(disk.sessionId)
         activeRuns[disk.sessionId] = run
         activePreviews[disk.sessionId] = run
@@ -1539,7 +1547,18 @@ internal class ChatSessionOwner(
                 tools?.let { io.github.bytejuno.thetacore.plugin.sharedBlobBytes(it, blob.id) ?: it.sessionStore?.privateImages?.readUserImage(disk.sessionId, blob.id) }
             }
             val screenMedia = io.github.bytejuno.thetacore.screen.ScreenModelMedia(tools?.ledger, disk.sessionId, mediaReader)
-            val target = targetWithMediaForRun?.invoke(config, screenMedia.reader) ?: targetForRun(config)
+            val baseTarget = targetWithMediaForRun?.invoke(config, screenMedia.reader) ?: targetForRun(config)
+            val usageSource = when {
+                run.scheduled != null -> UsageSource.AUTOMATION
+                run.fromWakeup -> UsageSource.WAKEUP
+                else -> UsageSource.CHAT
+            }
+            val target = usageLedger?.let {
+                baseTarget.recordingUsage(it, config.settings.providerId, config.settings.model, config.protocol, usageSource, disk.sessionId)
+            } ?: baseTarget
+            val summaryTarget = usageLedger?.let {
+                baseTarget.recordingUsage(it, config.settings.providerId, config.settings.model, config.protocol, UsageSource.BACKGROUND, disk.sessionId)
+            } ?: baseTarget
             val estimateRequestBytes = config.requestByteEstimator(screenMedia.reader)
             val estimateTokens: (ChatRequest) -> Long? = { candidate ->
                 estimateChatRequestTokens(candidate, estimateRequestBytes)
@@ -1553,7 +1572,7 @@ internal class ChatSessionOwner(
             }
             val runViewLimit = chatRequestViewLimit(autoCompactByDefault && !id.unattended)
             val summary = effectiveSummaryWindow?.let { summaryWindow ->
-                SummaryModel(target, chatRequest(config.settings.model) {
+                SummaryModel(summaryTarget, chatRequest(config.settings.model) {
                     toolChoice = ToolChoice.None
                     maxOutputTokens = summaryOutputLimit(summaryWindow, config.settings.parameters.maxOutputTokens)
                     system = "Write a concise handoff, not a transcript. Target at most 1500 words. " +
@@ -1740,7 +1759,7 @@ internal class ChatSessionOwner(
             }
             disk.checkChatAdmission(host)
             val identity = disk.appendUserInput(event.formatAsWakeupMessage(), emptyList(), unattended = false)
-            startAccepted(disk, snapshot, identity, null)
+            startAccepted(disk, snapshot, identity, null, fromWakeup = true)
             WakeDeliveryResult.DISPATCHED
         } catch (cancelled: CancellationException) {
             if (ownsNewHandle && activeRuns[sessionId]?.history !== disk) {

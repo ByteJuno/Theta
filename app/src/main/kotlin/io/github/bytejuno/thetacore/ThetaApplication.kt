@@ -54,6 +54,8 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
     internal val floatingProgress by lazy { io.github.bytejuno.thetacore.overlay.FloatingProgressRuntime(this) }
     internal val quickFloatingBall by lazy { io.github.bytejuno.thetacore.overlay.QuickFloatingBall(this, { crashRecovery.policy.skipCode || crashRecovery.policy.skipData }, { floatingProgress.isOverlayActive }) }
     internal val chatTaskPresence by lazy { io.github.bytejuno.thetacore.overlay.floatingTaskPresence(this) }
+    internal val usagePricing by lazy { io.github.bytejuno.thetacore.usage.UsagePricingCatalog(noBackupFilesDir) }
+    internal val usageLedger by lazy { io.github.bytejuno.thetacore.usage.UsageLedger(noBackupFilesDir) }
     private val watchWebHttp by lazy { io.github.bytejuno.thetacore.web.WebHttp() }
     internal val sessionWakeups: io.github.bytejuno.thetacore.chat.SessionWakeupCoordinator by lazy {
         val terminal = io.github.bytejuno.thetacore.terminal.TerminalRuntime.get(this).executor
@@ -128,7 +130,8 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
             onBeforeStepToolsRefresh = {
                 io.github.bytejuno.thetacore.plugin.script.ScriptRuntime.get(this).manager.refreshIfChanged()
             },
-            sessionWakeups = sessionWakeups)
+            sessionWakeups = sessionWakeups,
+            usageLedger = usageLedger)
     }
     private val hostToolsOwner = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var hostToolsStartup: Deferred<HostToolExecutionService>

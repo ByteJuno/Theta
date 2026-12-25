@@ -14,13 +14,30 @@ internal suspend fun completeMemory(host: ThetaApplication, input: String): Stri
         toolChoice = ToolChoice.None; maxOutputTokens = 4096
     }
     val text = StringBuilder(); var completed = false
-    target.provider.chat(request, target.credentials).collect { event ->
-        when (event) {
-            is ModelEvent.TextDelta -> { require(text.length + event.text.length <= 32_000); text.append(event.text) }
-            is ModelEvent.Finished -> { check(event.reason == FinishReason.STOP); completed = true }
-            is ModelEvent.Failed -> error("Memory completion failed")
-            is ModelEvent.ToolCallStart -> error("Unexpected memory tool call")
-            else -> Unit
+    var latestUsage: TokenUsage? = null
+    try {
+        target.provider.chat(request, target.credentials).collect { event ->
+            when (event) {
+                is ModelEvent.Usage -> latestUsage = event.usage
+                is ModelEvent.TextDelta -> { require(text.length + event.text.length <= 32_000); text.append(event.text) }
+                is ModelEvent.Finished -> { check(event.reason == FinishReason.STOP); completed = true }
+                is ModelEvent.Failed -> error("Memory completion failed")
+                is ModelEvent.ToolCallStart -> error("Unexpected memory tool call")
+                else -> Unit
+            }
+        }
+    } finally {
+        latestUsage?.let { usage ->
+            runCatching {
+                host.usageLedger.record(
+                    providerId = config.settings.providerId,
+                    modelId = config.settings.model,
+                    protocol = config.protocol,
+                    source = io.github.bytejuno.thetacore.usage.UsageSource.BACKGROUND,
+                    sessionId = null,
+                    usage = usage,
+                )
+            }
         }
     }
     check(completed); text.toString()

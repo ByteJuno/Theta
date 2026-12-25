@@ -286,6 +286,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
     val chatVisible = destination == null && io.github.bytejuno.thetacore.ui.theme.LocalThetaPageActive.current
     ChatSessionNavigation(owner, state.sessionId, chatVisible)
     CompositionLocalProvider(LocalToolInputDrafts provides toolInputDrafts,
+        LocalUsagePricing provides host.usagePricing,
         LocalMemoryNoticeContent provides {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 io.github.bytejuno.thetacore.memory.MemoryNoticePill(host, state.sessionId) { settings.open(SettingsDestination.MEMORY) }

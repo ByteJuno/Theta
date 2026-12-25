@@ -67,9 +67,10 @@ class SettingsIntegrationScreenTest {
     fun settingsHomeRendersSeparatedRowsAtLargeFont() {
         screen(fontScale = 1.6f, dark = true, content = { SettingsHome({}, {}) }) { activity ->
             val first = rule.onNodeWithText(activity.getString(R.string.providers_title))
-            val second = rule.onNodeWithText(activity.getString(R.string.identity_title))
-            val third = rule.onNodeWithText(activity.getString(R.string.skills_title))
-            listOf(first, second, third).zipWithNext().forEach { (above, below) ->
+            val second = rule.onNodeWithText(activity.getString(R.string.usage_title))
+            val third = rule.onNodeWithText(activity.getString(R.string.identity_title))
+            val fourth = rule.onNodeWithText(activity.getString(R.string.skills_title))
+            listOf(first, second, third, fourth).zipWithNext().forEach { (above, below) ->
                 val gap = below.fetchSemanticsNode().boundsInRoot.top - above.fetchSemanticsNode().boundsInRoot.bottom
                 assertEquals(2f, gap, .1f)
             }

@@ -57,6 +57,9 @@ class SettingsIndexTest {
         assertEquals(listOf(SettingsDestination.GALLERY), matches("generated pictures"))
         assertEquals(listOf(SettingsDestination.CHARACTERS), matches("角色卡 世界书"))
         assertEquals(listOf(SettingsDestination.CHARACTERS), matches("character roleplay"))
+        assertEquals(listOf(SettingsDestination.USAGE), matches("用量"))
+        assertEquals(listOf(SettingsDestination.USAGE), matches("token 费用"))
+        assertEquals(listOf(SettingsDestination.USAGE), matches("billing"))
         assertEquals(listOf(SettingsDestination.ABOUT), matches("版本"))
         assertTrue(matches("unmatched-keyword").isEmpty())
     }
