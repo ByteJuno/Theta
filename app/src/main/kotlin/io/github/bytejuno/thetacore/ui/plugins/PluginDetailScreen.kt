@@ -107,7 +107,7 @@ internal fun PluginDetailScreen(
                 PluginCard {
                     PluginPackageHeading(
                         strings.get(R.string.package_name_version, plugin.manifest.name, plugin.manifest.version),
-                        plugin.manifest.id,
+                        plugin.manifest.id, PluginIconSpec.code(plugin),
                     )
                     Text(
                         strings.get(

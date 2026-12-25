@@ -57,7 +57,7 @@ internal fun DataPackages(
             PluginPackageHeading(
                 manifest?.let { strings.get(R.string.package_name_version, it.name, it.version) }
                     ?: strings.get(R.string.recorded_version, plugin.id, plugin.state.version),
-                plugin.id,
+                plugin.id, PluginIconSpec.data(plugin.id, plugin.record.selection),
             )
             if (manifest != null) {
                 Text(strings.get(
@@ -114,7 +114,8 @@ internal fun CodePackages(
     }
     plugins.forEach { plugin ->
         PluginCard {
-            PluginPackageHeading(strings.get(R.string.package_name_version, plugin.manifest.name, plugin.manifest.version), plugin.manifest.id)
+            PluginPackageHeading(strings.get(R.string.package_name_version, plugin.manifest.name, plugin.manifest.version),
+                plugin.manifest.id, PluginIconSpec.code(plugin))
             val unhealthyStates = setOf(
                 io.github.bytejuno.thetacore.sdk.HookRuntimeState.QUARANTINED,
                 io.github.bytejuno.thetacore.sdk.HookRuntimeState.CIRCUIT_OPEN,
@@ -277,11 +278,15 @@ internal fun CodePackages(
 }
 
 @Composable
-internal fun PluginPackageHeading(title: String, subtitle: String) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
+internal fun PluginPackageHeading(title: String, subtitle: String?, icon: PluginIconSpec) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        PluginIcon(icon)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 

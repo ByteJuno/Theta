@@ -98,7 +98,7 @@ internal fun ScriptPluginsSection(
     }
     entries.forEach { entry ->
         PluginCard {
-            PluginPackageHeading(entry.name, entry.toolKey)
+            PluginPackageHeading(entry.name, entry.toolKey, PluginIconSpec.script(entry))
             PluginBadge(strings.get(if (entry.isZipPackage) R.string.script_plugins_kind_zip else R.string.script_plugins_kind_local))
             if (entry.description.isNotBlank()) {
                 Text(

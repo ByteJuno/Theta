@@ -43,6 +43,14 @@ dex 插件放在 `assets/theta-plugin.json`，Hook 插件放在 `assets/theta-ho
 | `requires` | 可选布尔字段：`root`、`lsposed`、`accessibility`、`shizuku`（数据插件均须为 `false`） |
 | `hooks` | 预留字段；当前运行态 Hook 使用独立的 `assets/theta-hook.json`（见第 5 节） |
 
+### 插件图标（可选）
+
+代码和混合插件把 `icon.png` 或 `icon.webp` 放进 APK 的 `assets/`，数据和脚本插件放在 ZIP 根目录。无需修改清单。建议使用 128 × 128 的透明背景静态图片，宽高各不超过 512 像素，文件不超过 64 KiB。只放一个文件即可，优先读取 PNG。
+
+已安装列表和详情页从本地包读取图片，不启动插件。读取失败时显示内置专属图标或对应类型的默认图标。单文件脚本和独立 Hook 诊断列表使用内置图标。图标不出现在数据包的文本预览中。旧版 Theta 会拒绝含图标的数据 ZIP，需要兼容旧版时只提供市场预览。
+
+市场预览单独提交到市场仓库的 `plugins/<插件 ID>/icon.png` 或 `icon.webp`，上限 12 KiB。预览只用于展示，不表示来源可信。
+
 ## 3. 入口
 
 ```kotlin

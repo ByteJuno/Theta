@@ -69,6 +69,12 @@ DEX. When both manifests name the same entry class (for example
 declare distinct `ThetaPlugin` and `HookPlugin` entry classes, it classifies the
 package as a hybrid `dex` plugin.
 
+## Optional plugin artwork
+
+Place one static `icon.png` or `icon.webp` in APK `assets/` for code and hybrid plugins, or at the root of a data or script ZIP. No manifest changes are needed. Use a transparent 128 × 128 image, at most 512 pixels per side and 64 KiB. PNG takes precedence. Single scripts and standalone Hook diagnostics use built-in artwork. Older hosts reject data ZIPs with extra files, so use only a market preview when targeting those hosts.
+
+Submit a separate image of up to 12 KiB at `plugins/<id>/icon.png` or `icon.webp` in the market repository. The optional stats companion carries the preview. It has no role in trust or installation. Missing or unreadable images fall back to built-in artwork.
+
 ## Local scan and CI
 
 ```sh

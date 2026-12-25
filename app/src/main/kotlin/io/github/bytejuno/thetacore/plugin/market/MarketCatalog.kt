@@ -171,15 +171,21 @@ internal class MarketCatalog(
             runCatching { parseMarketStats(raw) }.getOrNull()
         }
 
+    // An unsigned companion may only supply artwork for its own signed entries.
+    private var iconOwners = emptyMap<String, String>()
+
     private fun mergeStats(
-        primary: MarketStatsSnapshot?,
-        extras: List<MarketStatsSnapshot>,
+        primary: Pair<String, MarketStatsSnapshot?>,
+        extras: List<Pair<String, MarketStatsSnapshot?>>,
+        owners: Map<String, String>,
     ): Map<String, MarketPluginStats> {
         val merged = linkedMapOf<String, MarketPluginStats>()
-        primary?.plugins?.forEach { (id, value) -> merged[id] = value }
-        extras.forEach { snapshot ->
-            snapshot.plugins.forEach { (id, value) ->
-                if (id !in merged) merged[id] = value
+        (listOf(primary) + extras).forEach { (url, snapshot) ->
+            snapshot?.plugins?.forEach { (id, value) ->
+                if (id !in merged) merged[id] = value.copy(iconBase64 = null)
+                if (owners[id] == url && value.iconBase64 != null) {
+                    merged[id] = merged.getValue(id).copy(iconBase64 = value.iconBase64)
+                }
             }
         }
         return merged
@@ -269,6 +275,7 @@ internal class MarketCatalog(
             index = null
             cachedIndex = null
             stats = emptyMap()
+            iconOwners = emptyMap()
             failure = null
             loading = false
             refreshing = false
@@ -314,13 +321,17 @@ internal class MarketCatalog(
         val activeSource = source ?: return
         val activeEngine = engine ?: return
         val primaryCached = verifyCachedFiles(activeSource) ?: return
-        val extraCached = extraSources.mapNotNull { verifyCachedFiles(it) }
+        val extras = extraSources
+        val extraCached = extras.mapNotNull { source -> verifyCachedFiles(source)?.let { source.url to it } }
+        val owners = primaryCached.entries.associate { it.id to activeSource.url }.toMutableMap()
+        extraCached.forEach { (url, cached) -> cached.entries.forEach { owners.putIfAbsent(it.id, url) } }
         val primaryStats = readCachedStats(activeSource)
-        val extraStats = extraSources.mapNotNull { readCachedStats(it) }
-        val merged = mergeEntryLists(primaryCached, extraCached)
-        val mergedStats = mergeStats(primaryStats, extraStats)
+        val extraStats = extras.map { it.url to readCachedStats(it) }
+        val merged = mergeEntryLists(primaryCached, extraCached.map { it.second })
+        val mergedStats = mergeStats(activeSource.url to primaryStats, extraStats, owners)
         changes.withLock {
-            if (engine === activeEngine) {
+            if (engine === activeEngine && extras == extraSources && index == null) {
+                iconOwners = owners
                 cachedIndex = merged
                 stats = mergedStats
             }
@@ -346,8 +357,8 @@ internal class MarketCatalog(
         } catch (_: Throwable) {
             readCachedStats(selection)
         }
-        val extraStats = snapshotExtras.mapNotNull { extra ->
-            try {
+        val extraStats = snapshotExtras.map { extra ->
+            extra.url to try {
                 val raw = readMarketStats(extra, cache, transport)
                 if (raw != null) {
                     val parsed = withContext(Dispatchers.Default) { parseMarketStats(raw) }
@@ -362,10 +373,9 @@ internal class MarketCatalog(
                 readCachedStats(extra)
             }
         }
-        val merged = mergeStats(primaryStats, extraStats)
         changes.withLock {
-            if (engine === active) {
-                stats = merged
+            if (engine === active && snapshotExtras == extraSources) {
+                stats = mergeStats(selection.url to primaryStats, extraStats, iconOwners)
             }
         }
     }
@@ -410,6 +420,12 @@ internal class MarketCatalog(
                     val (merged, owners) = mergeIndexes(verifiedPrimary, active, extraResults)
                     index = merged
                     cachedIndex = merged
+                    val sourceUrls = extraEngines.entries.associate { it.value to it.key } + (active to selection.url)
+                    val nextOwners = owners.mapValues { sourceUrls[it.value].orEmpty() }
+                    stats = stats.mapValues { (id, value) ->
+                        if (nextOwners[id] == iconOwners[id]) value else value.copy(iconBase64 = null)
+                    }
+                    iconOwners = nextOwners
                     entryOwnerEngines = owners
                     extraSourceErrors = extraErrors
                     failure = null

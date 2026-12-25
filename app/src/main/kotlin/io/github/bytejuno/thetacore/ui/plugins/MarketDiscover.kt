@@ -276,7 +276,7 @@ private fun MarketListing(entry: MarketPluginEntry, model: MarketReviewModel, in
     }
     var linkFailed by remember(entry) { mutableStateOf(false) }
     PluginCard {
-        Text(entry.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        PluginPackageHeading(entry.name, null, PluginIconSpec(entry.id, entry.type, preview = pluginStats?.iconBase64))
         Text(entry.summary, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {

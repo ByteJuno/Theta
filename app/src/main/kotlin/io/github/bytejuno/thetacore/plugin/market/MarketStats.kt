@@ -42,6 +42,7 @@ internal data class MarketPluginStats(
     val stars: Long?,
     val latestPublishedAtEpochMs: Long?,
     val versions: Map<Long, MarketVersionStats> = emptyMap(),
+    val iconBase64: String? = null,
 )
 
 internal data class MarketStatsSnapshot(
@@ -101,6 +102,8 @@ internal fun parseMarketStats(bytes: ByteArray): MarketStatsSnapshot {
             stars = stars,
             latestPublishedAtEpochMs = latestPublished,
             versions = versions,
+            iconBase64 = (item["iconBase64"] as? JsonPrimitive)
+                ?.takeIf { it.isString && it.content.length in 1..16384 }?.content,
         )
     }
     return MarketStatsSnapshot(
