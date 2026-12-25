@@ -220,10 +220,11 @@ internal object LearningProposalSerializer : Serializer<LearningProposalBook> {
         fun str(key: String) = (o[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
         fun optInt(key: String) = (o[key] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
         fun optLong(key: String) = (o[key] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull
+        val decodedTitle = requireNotNull(str("title"))
         return LearningProposal(
             id = requireNotNull(str("id")),
             kind = LearningProposalKind.valueOf(requireNotNull(str("kind"))),
-            title = requireNotNull(str("title")),
+            title = decodedTitle,
             rationale = str("rationale").orEmpty(),
             content = str("content").orEmpty(),
             category = str("category") ?: "general",
