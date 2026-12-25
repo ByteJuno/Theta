@@ -129,8 +129,12 @@ internal fun SharedFolderSheet(store: SharedFolders, snapshot: FolderSnapshot, s
                 }
                 ThetaTextButton(onClick = dismiss, enabled = !busy) { Text(strings.get(R.string.cancel)) }
             }
-            if (snapshot.rows.size > 5) ThetaTextField(query, { query = it }, Modifier.fillMaxWidth(),
-                singleLine = true, placeholder = { Text(strings.get(R.string.shared_search)) })
+            if (snapshot.rows.size > 5) ThetaSearchField(
+                query = query,
+                onQueryChange = { query = it },
+                placeholder = strings.get(R.string.shared_search),
+                modifier = Modifier.fillMaxWidth(),
+            )
             issue?.let { Text(strings.get(it.messageId), color = MaterialTheme.colorScheme.error) }
             val shown = snapshot.rows.filter { it.name.contains(query.trim(), true) || it.path.contains(query.trim(), true) }
             key(query) {

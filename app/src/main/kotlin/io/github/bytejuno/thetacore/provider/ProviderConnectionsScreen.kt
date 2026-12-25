@@ -39,6 +39,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaSecondaryButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaSegmentedTabs
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaSecretTextField
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandable
@@ -363,9 +364,13 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                                         SettingsCardDivider()
                                         Column(Modifier.fillMaxWidth().padding(LocalThetaThemeTokens.current.pageInset),
                                             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                            if (!form.noAuth) ThetaTextField(secret, { secret = it; fetched = emptyList() }, enabled = editable,
-                                                visualTransformation = if (showSecret) VisualTransformation.None else PasswordVisualTransformation(),
-                                                trailingIcon = { SecretVisibilityButton(showSecret, editable) { showSecret = !showSecret } },
+                                            if (!form.noAuth) ThetaSecretTextField(
+                                                value = secret,
+                                                onValueChange = { secret = it; fetched = emptyList() },
+                                                visible = showSecret,
+                                                onToggleVisible = { showSecret = !showSecret },
+                                                toggleDescription = strings.get(if (showSecret) R.string.provider_key_hide else R.string.provider_key_show),
+                                                enabled = editable,
                                                 label = { Text(strings.get(R.string.chat_key)) },
                                                 supportingText = {
                                                     Text(strings.get(when {
@@ -374,7 +379,8 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
                                                         else -> R.string.chat_provider_new_key
                                                     }))
                                                 },
-                                                modifier = Modifier.fillMaxWidth())
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
                                             if (protocol == ProviderTemplateProtocol.ANTHROPIC.wire) ThetaTextField(version, { version = it; fetched = emptyList() },
                                                 enabled = editable, isError = !versionValid, singleLine = true, modifier = Modifier.fillMaxWidth(),
                                                 label = { Text(strings.get(R.string.provider_anthropic_version)) },

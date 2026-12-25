@@ -9,6 +9,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaSecretTextField
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -158,19 +159,13 @@ internal fun RemoteControlSettingsContent(
                         singleLine = true,
                         label = { Text(strings.get(R.string.remote_ctrl_port_label)) },
                     )
-                    ThetaTextField(
+                    ThetaSecretTextField(
                         value = tokenText,
-                        visualTransformation = if (tokenVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        trailingIcon = {
-                            ThetaIconButton(onClick = { tokenVisible = !tokenVisible }) {
-                                Icon(painterResource(if (tokenVisible) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
-                                    strings.get(if (tokenVisible) R.string.remote_ctrl_hide_token else R.string.remote_ctrl_show_token))
-                            }
-                        },
                         onValueChange = { tokenText = it },
+                        visible = tokenVisible,
+                        onToggleVisible = { tokenVisible = !tokenVisible },
+                        toggleDescription = strings.get(if (tokenVisible) R.string.remote_ctrl_hide_token else R.string.remote_ctrl_show_token),
                         modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
                         label = { Text(strings.get(R.string.remote_ctrl_token_label)) },
                         placeholder = { Text(strings.get(R.string.remote_ctrl_token_placeholder)) },
                     )
@@ -204,19 +199,13 @@ internal fun RemoteControlSettingsContent(
             ThetaExpandable(cfg.intentEnabled) {
                 SettingsCardDivider(insetStart = 0.dp)
                 Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ThetaTextField(
+                    ThetaSecretTextField(
                         value = passphraseText,
-                        visualTransformation = if (passphraseVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        trailingIcon = {
-                            ThetaIconButton(onClick = { passphraseVisible = !passphraseVisible }) {
-                                Icon(painterResource(if (passphraseVisible) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
-                                    strings.get(if (passphraseVisible) R.string.remote_ctrl_hide_passphrase else R.string.remote_ctrl_show_passphrase))
-                            }
-                        },
                         onValueChange = { passphraseText = it },
+                        visible = passphraseVisible,
+                        onToggleVisible = { passphraseVisible = !passphraseVisible },
+                        toggleDescription = strings.get(if (passphraseVisible) R.string.remote_ctrl_hide_passphrase else R.string.remote_ctrl_show_passphrase),
                         modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
                         label = { Text(strings.get(R.string.remote_ctrl_passphrase_label)) },
                         placeholder = { Text(strings.get(R.string.remote_ctrl_passphrase_placeholder)) },
                     )

@@ -118,8 +118,13 @@ internal fun ReplySourcesSheet(sources: List<ReplySource>, read: ((String) -> Un
                 Text(strings.get(R.string.sources_count, visible.size), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 ThetaTextButton(onClick = close) { Text(strings.get(R.string.chat_close)) }
             }
-            if (sources.size > 5) ThetaTextField(query, { query = it; list.requestScrollToItem(0) }, modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(strings.get(R.string.sources_hint)) }, singleLine = true)
+            if (sources.size > 5) ThetaSearchField(
+                query = query,
+                onQueryChange = { query = it; list.requestScrollToItem(0) },
+                placeholder = strings.get(R.string.sources_hint),
+                modifier = Modifier.fillMaxWidth(),
+                onClear = { query = String(); list.requestScrollToItem(0) },
+            )
             LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), state = list,
                 verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
                 if (kinds.size > 1) item {

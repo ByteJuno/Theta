@@ -4,7 +4,12 @@ import android.content.ClipData
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -40,8 +45,12 @@ import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 /** Keep the same WebView mounted while editing, searching, and navigating between pages. */
 @Composable
@@ -251,14 +260,32 @@ private fun RowScope.AddressField(value: TextFieldValue, change: (TextFieldValue
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val request = remember { FocusRequester() }
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
     val label = strings.get(hint)
     LaunchedEffect(request) { request.requestFocus() }
     val tokens = LocalThetaThemeTokens.current
+    val restingBorder = colors.outlineVariant.copy(alpha = 0.25f)
+    val borderColor by animateColorAsState(if (focused) colors.primary else restingBorder, tween(160))
+    val borderWidth by animateDpAsState(if (focused) 1.5.dp else 0.5.dp, tween(160))
+    val iconTint by animateColorAsState(if (focused) colors.primary else colors.onSurfaceVariant, tween(160))
     val fieldContent: @Composable () -> Unit = {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            BasicTextField(value, change, Modifier.weight(1f).focusRequester(request).heightIn(min = 48.dp)
-                .semantics { contentDescription = label }.padding(start = 14.dp, end = 6.dp),
-                singleLine = true, textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface),
+        Row(
+            Modifier.heightIn(min = 44.dp).padding(start = 12.dp, end = if (value.text.isNotEmpty()) 0.dp else 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (searching && tokens.hyper) {
+                Icon(rememberSymbolPainter(MiuixIcons.Symbol.Search), null, Modifier.size(18.dp), tint = iconTint)
+            } else {
+                Icon(painterResource(if (searching) R.drawable.ic_chat_search else R.drawable.ic_settings_web),
+                    null, Modifier.size(18.dp), tint = iconTint)
+            }
+            BasicTextField(value, change, Modifier.weight(1f).focusRequester(request)
+                .semantics { contentDescription = label },
+                singleLine = true,
+                interactionSource = source,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface),
                 cursorBrush = SolidColor(colors.primary),
                 keyboardOptions = KeyboardOptions(keyboardType = if (searching) KeyboardType.Text else KeyboardType.Uri,
                     imeAction = if (searching) ImeAction.Search else ImeAction.Go, autoCorrectEnabled = false),
@@ -270,7 +297,15 @@ private fun RowScope.AddressField(value: TextFieldValue, change: (TextFieldValue
                         inner()
                     }
                 })
-            if (value.text.isNotEmpty()) BrowserIcon(R.drawable.ic_chat_remove_image, R.string.chat_search_clear) { change(TextFieldValue()) }
+            if (value.text.isNotEmpty()) {
+                ThetaIconButton(onClick = { change(TextFieldValue()) }, modifier = Modifier.size(44.dp)) {
+                    if (tokens.hyper) {
+                        Icon(rememberSymbolPainter(MiuixIcons.Symbol.Close1), strings.get(R.string.chat_search_clear), Modifier.size(18.dp))
+                    } else {
+                        Icon(painterResource(R.drawable.ic_chat_remove_image), strings.get(R.string.chat_search_clear), Modifier.size(18.dp))
+                    }
+                }
+            }
         }
     }
     if (tokens.hyper) {
@@ -278,11 +313,16 @@ private fun RowScope.AddressField(value: TextFieldValue, change: (TextFieldValue
             Box(
                 Modifier.weight(1f)
                     .squircleSurface(color = tokens.composerContainer, cornerRadius = tokens.capsuleCorner)
-                    .squircleBorder(0.5.dp, colors.outlineVariant.copy(alpha = 0.25f), cornerRadius = tokens.capsuleCorner),
+                    .squircleBorder(borderWidth, borderColor, cornerRadius = tokens.capsuleCorner),
             ) { fieldContent() }
         }
     } else {
-        Surface(Modifier.weight(1f), color = colors.surfaceContainerHigh, shape = tokens.capsule) { fieldContent() }
+        Surface(
+            Modifier.weight(1f),
+            color = colors.surfaceContainerHigh,
+            shape = tokens.capsule,
+            border = if (focused) androidx.compose.foundation.BorderStroke(borderWidth, borderColor) else null,
+        ) { fieldContent() }
     }
 }
 

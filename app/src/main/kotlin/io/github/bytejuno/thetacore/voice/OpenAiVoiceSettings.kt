@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.voice
 
+import io.github.bytejuno.thetacore.ui.theme.ThetaSecretTextField
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -185,12 +186,19 @@ private fun VoiceServiceSheet(service: VoiceService, initial: VoiceServiceState,
                                 config = config.copy(baseUrl = it)
                             }
                             if (!config.noAuth) {
-                                ThetaTextField(value = key, onValueChange = { key = it; clearKey = false },
-                                    modifier = Modifier.fillMaxWidth(), enabled = !saving, singleLine = true,
+                                var keyVisible by remember(engine) { mutableStateOf(false) }
+                                ThetaSecretTextField(
+                                    value = key,
+                                    onValueChange = { key = it; clearKey = false },
+                                    visible = keyVisible,
+                                    onToggleVisible = { keyVisible = !keyVisible },
+                                    toggleDescription = strings.get(if (keyVisible) R.string.provider_key_hide else R.string.provider_key_show),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    enabled = !saving,
                                     label = { Text(strings.get(R.string.voice_api_key)) },
-                                    visualTransformation = PasswordVisualTransformation(),
                                     supportingText = { Text(strings.get(if (clearKey) R.string.voice_key_will_clear
-                                        else if (draft.hasKey) R.string.voice_key_retained else R.string.voice_key_required)) })
+                                        else if (draft.hasKey) R.string.voice_key_retained else R.string.voice_key_required)) },
+                                )
                                 if (draft.hasKey && !clearKey) ThetaSecondaryButton(enabled = !saving, onClick = {
                                     key = ""
                                     clearKey = true

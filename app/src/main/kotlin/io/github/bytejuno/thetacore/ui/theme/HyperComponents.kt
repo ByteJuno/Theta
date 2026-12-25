@@ -1,7 +1,11 @@
 package io.github.bytejuno.thetacore.ui.theme
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -16,24 +20,30 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import io.github.bytejuno.thetacore.R
 import top.yukonga.miuix.kmp.anim.folmeSpring
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
@@ -50,14 +60,21 @@ import top.yukonga.miuix.kmp.basic.SliderDefaults as MiuixSliderDefaults
 import top.yukonga.miuix.kmp.basic.Switch as MiuixSwitch
 import top.yukonga.miuix.kmp.basic.SwitchDefaults as MiuixSwitchDefaults
 import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Hide
+import top.yukonga.miuix.kmp.icon.symbol.Show
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.squircle.LocalSquircleEnabled
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.utils.SinkFeedback
 import top.yukonga.miuix.kmp.utils.pressable
 import top.yukonga.miuix.kmp.window.WindowDialog
+
+/** True inside Hyper dialogs and bottom sheets so nested cards and inputs lift cleanly above the modal plate. */
+internal val LocalThetaInGlassOverlay = compositionLocalOf { false }
 
 @Composable
 internal fun WithSafeSquircle(content: @Composable () -> Unit) {
@@ -720,10 +737,12 @@ internal fun ThetaTextField(
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     shape: Shape? = null,
     containerColor: Color? = null,
+    monospace: Boolean = false,
 ) {
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
+    val inGlassOverlay = LocalThetaInGlassOverlay.current
     if (!tokens.hyper) {
         val mdContainer = containerColor ?: if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest
         OutlinedTextField(
@@ -732,6 +751,7 @@ internal fun ThetaTextField(
             modifier = modifier,
             enabled = enabled,
             readOnly = readOnly,
+            textStyle = if (monospace) LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace) else LocalTextStyle.current,
             label = label,
             placeholder = placeholder,
             leadingIcon = leadingIcon,
@@ -757,19 +777,42 @@ internal fun ThetaTextField(
         )
         return
     }
-    val container = containerColor ?: if (isDark) colors.surfaceContainerHigh else colors.surfaceContainerLow
+    val container = containerColor ?: when {
+        inGlassOverlay -> if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.045f)
+        isDark -> colors.surfaceContainerHigh
+        else -> colors.surfaceContainerLow
+    }
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
-    val outline = when {
+    val targetOutline = when {
         isError -> colors.error
         focused -> colors.primary
-        enabled -> colors.outlineVariant.copy(alpha = 0.20f)
+        enabled -> colors.outlineVariant.copy(alpha = if (inGlassOverlay) (if (isDark) 0.24f else 0.18f) else 0.22f)
         else -> colors.outlineVariant.copy(alpha = 0.12f)
     }
+    val outline by animateColorAsState(targetOutline, tween(160))
+    val borderWidth by animateDpAsState(if (focused || isError) 1.5.dp else 0.5.dp, tween(160))
+    val resolvedCorner = tokens.corner(Corner.TILE)
+    val useCustomShape = shape != null && shape != tokens.shape(Corner.TILE)
+    val resolvedBg = if (enabled) container else container.copy(alpha = 0.62f)
+    val surfaceMod = if (useCustomShape) {
+        Modifier.clip(shape).background(resolvedBg).border(borderWidth, outline, shape)
+    } else {
+        Modifier.squircleSurface(color = resolvedBg, cornerRadius = resolvedCorner)
+            .squircleBorder(width = borderWidth, color = outline, cornerRadius = resolvedCorner)
+    }
+    val labelColor by animateColorAsState(
+        when {
+            isError -> colors.error
+            focused -> colors.primary
+            else -> colors.onSurfaceVariant
+        },
+        tween(160),
+    )
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (label != null) {
             ProvideTextStyle(MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium)) {
-                CompositionLocalProvider(LocalContentColor provides if (focused) colors.primary else colors.onSurfaceVariant) {
+                CompositionLocalProvider(LocalContentColor provides labelColor) {
                     Box(Modifier.padding(start = 4.dp, bottom = 2.dp)) { label() }
                 }
             }
@@ -778,13 +821,14 @@ internal fun ThetaTextField(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .squircleSurface(color = if (enabled) container else container.copy(alpha = 0.62f), cornerRadius = tokens.corner(Corner.TILE))
-                    .squircleBorder(
-                        width = if (focused || isError) 1.5.dp else 0.5.dp,
-                        color = outline,
-                        cornerRadius = tokens.corner(Corner.TILE),
-                    )
-                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                    .heightIn(min = 50.dp)
+                    .then(surfaceMod)
+                    .padding(
+                        start = 14.dp,
+                        end = if (trailingIcon != null) 4.dp else 14.dp,
+                        top = if (trailingIcon != null) 2.dp else 10.dp,
+                        bottom = if (trailingIcon != null) 2.dp else 10.dp,
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -796,7 +840,8 @@ internal fun ThetaTextField(
                     enabled = enabled,
                     readOnly = readOnly,
                     textStyle = MaterialTheme.typography.bodyMedium.copy(
-                        color = colors.onSurface,
+                        color = if (enabled) colors.onSurface else colors.disabledContentColor,
+                        fontFamily = if (monospace) FontFamily.Monospace else MaterialTheme.typography.bodyMedium.fontFamily,
                         lineHeightStyle = EditorialLineHeightStyle,
                     ),
                     cursorBrush = SolidColor(if (isError) colors.error else colors.primary),
@@ -807,12 +852,14 @@ internal fun ThetaTextField(
                     maxLines = maxLines,
                     interactionSource = source,
                     decorationBox = { inner ->
-                        if (value.isEmpty() && placeholder != null) {
-                            ProvideTextStyle(MaterialTheme.typography.bodyMedium.copy(lineHeightStyle = EditorialLineHeightStyle)) {
-                                CompositionLocalProvider(LocalContentColor provides colors.onSurfaceVariant.copy(alpha = 0.72f)) { placeholder() }
+                        Box(contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart) {
+                            if (value.isEmpty() && placeholder != null) {
+                                ProvideTextStyle(MaterialTheme.typography.bodyMedium.copy(lineHeightStyle = EditorialLineHeightStyle)) {
+                                    CompositionLocalProvider(LocalContentColor provides colors.onSurfaceVariant.copy(alpha = 0.72f)) { placeholder() }
+                                }
                             }
+                            inner()
                         }
-                        inner()
                     },
                 )
                 trailingIcon?.invoke()
@@ -826,6 +873,54 @@ internal fun ThetaTextField(
             }
         }
     }
+}
+
+/** Unified secret input (API key / bearer token / passphrase). Uses ASCII keyboard so OEM keyboards preserve paste and focus. */
+@Composable
+internal fun ThetaSecretTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    visible: Boolean,
+    onToggleVisible: () -> Unit,
+    toggleDescription: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    label: (@Composable () -> Unit)? = null,
+    placeholder: (@Composable () -> Unit)? = null,
+    supportingText: (@Composable () -> Unit)? = null,
+    isError: Boolean = false,
+) {
+    val hyper = LocalThetaThemeTokens.current.hyper
+    ThetaTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        enabled = enabled,
+        label = label,
+        placeholder = placeholder,
+        supportingText = supportingText,
+        isError = isError,
+        singleLine = true,
+        visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false),
+        trailingIcon = {
+            ThetaIconButton(onClick = onToggleVisible, enabled = enabled, modifier = Modifier.size(48.dp)) {
+                if (hyper) {
+                    Icon(
+                        rememberSymbolPainter(if (visible) MiuixIcons.Symbol.Hide else MiuixIcons.Symbol.Show),
+                        toggleDescription,
+                        Modifier.size(20.dp),
+                    )
+                } else {
+                    Icon(
+                        painterResource(if (visible) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
+                        toggleDescription,
+                        Modifier.size(20.dp),
+                    )
+                }
+            }
+        },
+    )
 }
 
 @Composable
@@ -954,7 +1049,10 @@ private fun MiuixDialog(
     val confirmBg = if (destructive) colors.error else colors.primary
     val confirmFg = if (destructive) colors.onError else colors.onPrimary
     val dialogBody: @Composable () -> Unit = {
-        CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
+        CompositionLocalProvider(
+            LocalContentColor provides colors.onSurface,
+            LocalThetaInGlassOverlay provides true,
+        ) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 // Reserve the action row first. A long scrollable body can otherwise consume
                 // the entire window, leaving both Miuix buttons with zero height.
@@ -1138,7 +1236,10 @@ private fun MiuixBottomSheet(
                 backgroundColor = bg,
                 onDismissRequest = onDismissRequest,
             ) {
-                CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
+                CompositionLocalProvider(
+                    LocalContentColor provides colors.onSurface,
+                    LocalThetaInGlassOverlay provides true,
+                ) {
                     Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 20.dp, vertical = 12.dp), content = content)
                 }
             }

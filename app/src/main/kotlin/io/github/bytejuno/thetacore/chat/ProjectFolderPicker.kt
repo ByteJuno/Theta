@@ -121,8 +121,12 @@ internal fun ProjectFolderPicker(initial: String, dismiss: () -> Unit, roots: Li
                 }
                 ThetaTextButton(onClick = { creating = true }, enabled = current != null) { Text(strings.get(R.string.files_create)) }
             }
-            if (entries.orEmpty().size > 5) ThetaTextField(query, { query = it }, Modifier.fillMaxWidth(),
-                singleLine = true, placeholder = { Text(strings.get(R.string.project_folder_search)) })
+            if (entries.orEmpty().size > 5) ThetaSearchField(
+                query = query,
+                onQueryChange = { query = it },
+                placeholder = strings.get(R.string.project_folder_search),
+                modifier = Modifier.fillMaxWidth(),
+            )
             key(path, query) {
                 LazyColumn(Modifier.weight(1f, fill = false).heightIn(min = 96.dp, max = 330.dp)) {
                     if (error) item { Text(strings.get(R.string.project_folder_error), color = colors.error) }

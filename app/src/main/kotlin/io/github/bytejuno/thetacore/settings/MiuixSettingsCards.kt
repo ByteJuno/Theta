@@ -29,6 +29,7 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.github.bytejuno.thetacore.ui.theme.LocalThetaInGlassOverlay
 import io.github.bytejuno.thetacore.ui.theme.ThetaSwitch
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaChoiceIndicator
@@ -48,7 +49,13 @@ internal fun MiuixSettingsCard(
 ) {
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < .5f
+    val inGlassOverlay = LocalThetaInGlassOverlay.current
     val radius = thetaCorner(Corner.CARD)
+    val cardBg = when {
+        inGlassOverlay -> if (isDark) colors.surfaceContainerHigh else colors.surfaceContainerLow
+        isDark -> colors.surfaceContainerLow
+        else -> colors.surfaceContainerLowest
+    }
     WithSafeSquircle {
         Card(
             modifier = modifier.fillMaxWidth().then(
@@ -57,7 +64,7 @@ internal fun MiuixSettingsCard(
             ),
             cornerRadius = radius,
             colors = CardDefaults.defaultColors(
-                color = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest,
+                color = cardBg,
                 contentColor = colors.onSurface,
             ),
             content = {
