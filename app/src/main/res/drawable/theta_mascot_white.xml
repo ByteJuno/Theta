@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="80dp" android:height="80dp"
+    android:viewportWidth="80" android:viewportHeight="80">
+    <!-- Resting splash paths with the system splash margins cropped for inline use. -->
+    <group android:translateX="-32" android:translateY="-34">
+        <path android:pathData="M75,61 L75,47"
+            android:strokeWidth="3.8" android:strokeLineCap="round"
+            android:strokeColor="#FFFFFF" />
+        <path android:pathData="M70,46 A5,5 0,1 1,80 46 A5,5 0,1 1,70 46 Z"
+            android:fillColor="#FFC94D" />
+        <path android:pathData="M36,91 C36,72 52,57 72,57 C92,57 108,72 108,91 C108,104 95,107 72,107 C49,107 36,104 36,91 Z"
+            android:fillColor="#FFFFFF" />
+        <path android:fillColor="#2554C7"
+            android:pathData="M64.5,74 A3.5,3.5 0,0 1,71.5 74 V82 A3.5,3.5 0,0 1,64.5 82 Z M80.5,73 A3.5,3.5 0,0 1,87.5 73 V81 A3.5,3.5 0,0 1,80.5 81 Z" />
+    </group>
+</vector>
