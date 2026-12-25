@@ -7,6 +7,9 @@ import java.util.Locale
 import java.util.zip.CRC32
 import java.util.zip.ZipInputStream
 
+internal val pluginIconNames = listOf("icon.png", "icon.webp")
+internal fun isPluginIconPath(path: String) = path in pluginIconNames
+
 /** Deliberately bounded S1 import subset, not a general-purpose ZIP implementation. */
 internal data class PluginDataLimits(
     val compressedBytes: Int = 16 * 1024 * 1024,

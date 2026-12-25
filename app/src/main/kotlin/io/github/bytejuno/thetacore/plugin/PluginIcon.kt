@@ -8,12 +8,10 @@ import java.util.Base64
 import java.util.zip.ZipFile
 
 private const val MAX_ICON_BYTES = 64 * 1024
-private val iconNames = listOf("icon.png", "icon.webp")
-internal fun isPluginIconPath(path: String) = path in iconNames
 
 internal fun readPluginIcon(archive: File, apk: Boolean): ByteArray? {
     ZipFile(archive).use { zip ->
-        for (name in iconNames) {
+        for (name in pluginIconNames) {
             val entry = zip.getEntry(if (apk) "assets/$name" else name) ?: continue
             if (entry.size !in 1L..MAX_ICON_BYTES.toLong()) continue
             val bytes = ByteArray(entry.size.toInt())
