@@ -22,7 +22,7 @@
     <string name="task_event_network_any">Any network</string>
     <string name="task_event_network_wifi">Wi-Fi</string>
     <string name="task_event_network_cellular">Mobile data</string>
-    <string name="task_event_battery_percent">Battery threshold (%)</string>
+    <string name="task_event_battery_percent">Battery threshold (1–100)</string>
     <string name="task_event_battery_hint">Enter 1–100. Fires only when battery crosses the threshold.</string>
     <string name="task_event_package_filter">App package names</string>
     <string name="task_event_package_filter_optional">App package or name filter (optional)</string>
