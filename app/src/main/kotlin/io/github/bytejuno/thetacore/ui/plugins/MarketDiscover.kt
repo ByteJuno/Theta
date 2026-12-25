@@ -45,7 +45,12 @@ internal fun MarketDiscoverRoute(catalog: MarketCatalog, inventory: List<MarketI
     var editing by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(catalog, source, catalog.isCustomSource, refresh) { if (source != null) catalog.refresh(source) }
+    LaunchedEffect(catalog, source, catalog.isCustomSource, refresh) {
+        if (source != null) {
+            catalog.refresh(source)
+            if (catalog.index != null) catalog.refreshStats(source)
+        }
+    }
     MarketDiscoverContent(
         source = source,
         isCustomSource = catalog.isCustomSource,
@@ -66,6 +71,7 @@ internal fun MarketDiscoverRoute(catalog: MarketCatalog, inventory: List<MarketI
         staleFailure = catalog.failure?.takeIf { it == R.string.market_network_failed && catalog.cachedIndex != null },
         extraSourceErrorCount = catalog.extraSourceErrors.size,
         cachedIndex = catalog.cachedIndex,
+        stats = catalog.stats,
     )
     if (editing) MarketSourceDialog(
         source = source.takeIf { catalog.isCustomSource },
@@ -92,12 +98,13 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
     staging: Boolean, blocked: Boolean, error: UiText?, stage: (String, Long) -> Unit, cancel: () -> Unit,
     configure: () -> Unit, refresh: () -> Unit,
     refreshing: Boolean = false, staleFailure: Int? = null, extraSourceErrorCount: Int = 0,
-    cachedIndex: MarketIndex? = null) {
+    cachedIndex: MarketIndex? = null, stats: Map<String, MarketPluginStats> = emptyMap()) {
     val tokens = LocalThetaThemeTokens.current
     val context = LocalContext.current
     val strings = uiStrings()
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf<MarketPluginType?>(null) }
+    var sortOrder by remember { mutableStateOf(MarketSortOrder.DEFAULT) }
     val displayIndex = index ?: cachedIndex?.takeIf { loading || failure == R.string.market_network_failed }
     val expired by produceState(displayIndex != null && System.currentTimeMillis() > displayIndex.expiresAtEpochMs, displayIndex) {
         value = false
@@ -107,9 +114,12 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
             value = true
         }
     }
-    val entries = remember(displayIndex, query, filter) { displayIndex?.entries.orEmpty().filter { item ->
-        (filter == null || item.type == filter) && listOf(item.name, item.id, item.author, item.summary).any { it.contains(query.trim(), true) }
-    } }
+    val entries = remember(displayIndex, query, filter, stats, sortOrder) {
+        val filtered = displayIndex?.entries.orEmpty().filter { item ->
+            (filter == null || item.type == filter) && listOf(item.name, item.id, item.author, item.summary).any { it.contains(query.trim(), true) }
+        }
+        sortMarketEntries(filtered, stats, sortOrder)
+    }
     val topBarPad = io.github.bytejuno.thetacore.settings.LocalSettingsTopBarPadding.current.calculateTopPadding()
     if (staging) {
         Column(
@@ -207,13 +217,23 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
                             PluginFilterItem(filter == type, stringResource(type.label())) { filter = type }
                         }
                     }
+                    if (stats.isNotEmpty()) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(tokens.smallGap),
+                            verticalArrangement = Arrangement.spacedBy(tokens.smallGap),
+                        ) {
+                            MarketSortOrder.entries.forEach { order ->
+                                PluginFilterItem(sortOrder == order, stringResource(order.label())) { sortOrder = order }
+                            }
+                        }
+                    }
                 }
             }
             if (entries.isEmpty()) item { Text(stringResource(R.string.market_no_matches)) }
             items(entries, key = { it.id }) { entry ->
                 val installed = inventory.find { it.id == entry.id }
                 MarketListing(entry, displayIndex.reviewModel, installed, index != null && !blocked && !expired && !loading && !staging && failure == null,
-                    stage, { openMarketLink(context, it) })
+                    stage, { openMarketLink(context, it) }, pluginStats = stats[entry.id])
             }
         }
     }
@@ -227,9 +247,15 @@ private fun MarketPluginType?.label() = when (this) {
     null -> R.string.plugins_filter_all
 }
 
+private fun MarketSortOrder.label() = when (this) {
+    MarketSortOrder.DEFAULT -> R.string.market_sort_default
+    MarketSortOrder.MOST_DOWNLOADED -> R.string.market_sort_downloads
+    MarketSortOrder.RECENTLY_UPDATED -> R.string.market_sort_updated
+}
+
 @Composable
 private fun MarketListing(entry: MarketPluginEntry, model: MarketReviewModel, installed: MarketInventoryItem?, available: Boolean,
-    stage: (String, Long) -> Unit, open: (String) -> Boolean) {
+    stage: (String, Long) -> Unit, open: (String) -> Boolean, pluginStats: MarketPluginStats? = null) {
     // Prefer the latest installable version. If every compatible version was withdrawn, explain why.
     val version = remember(entry) {
         val compatible = entry.versions.filter { it.apiLevel <= THETA_API_LEVEL }
@@ -270,6 +296,29 @@ private fun MarketListing(entry: MarketPluginEntry, model: MarketReviewModel, in
                 Text(stringResource(R.string.market_reviewed), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val single = model == MarketReviewModel.SINGLE_MAINTAINER || entry.type == MarketPluginType.DATA
                 Text(stringResource(if (single) R.string.market_single else R.string.market_dual), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (pluginStats != null) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    stringResource(R.string.market_stats_downloads, formatCompactCount(pluginStats.downloads)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                pluginStats.stars?.let { stars ->
+                    Text(
+                        stringResource(R.string.market_stats_stars, formatCompactCount(stars)),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                pluginStats.latestPublishedAtEpochMs?.let { updatedMs ->
+                    Text(
+                        stringResource(R.string.market_stats_updated, formatMarketDate(updatedMs)),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
         withdrawal?.reason?.let { Text(it, color = MaterialTheme.colorScheme.error) }

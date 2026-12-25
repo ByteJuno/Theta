@@ -106,6 +106,16 @@ No GPL, AGPL or LGPL component is introduced.
 
 ## Submit a version
 
+Current hosts support SDK API levels **1..2** (`THETA_MIN_API_LEVEL = 1`, `THETA_API_LEVEL = 2`).
+`ByteJuno/theta-plugins` also publishes a static web directory (`https://bytejuno.github.io/theta-plugins/`)
+and a companion `v1/stats.json` (GitHub Releases download counts + independent-repo stars) without
+altering the strict `v1/index.json` schema.
+
+- **Fast path (recommended)**: Open the **Submit / Update Plugin** Issue Form in
+  `ByteJuno/theta-plugins`. Actions downloads the package, runs `plugin-scanner`, extracts
+  `version` / `versionCode` / `apiLevel` / `sha256` / signer fingerprints, and opens a standard PR.
+- **Manual PR path**:
+
 1. Publish the source and add the **`theta-plugin`** GitHub topic. Build the exact
    source commit in GitHub Actions, attach the package and artifact attestation.
 2. Run the scanner, review every listed URL/permission and submit the JSON report
