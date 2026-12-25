@@ -15,6 +15,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -24,7 +25,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.ScrollAxisRange
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
@@ -35,6 +39,7 @@ import kotlin.math.roundToInt
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ui.theme.LocalEnableBlur
 import io.github.bytejuno.thetacore.ui.theme.LocalGlassPageBackdrop
+import io.github.bytejuno.thetacore.ui.theme.LocalSystemDensity
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.captureThetaBackdrop
@@ -165,17 +170,19 @@ internal fun UnclippedVerticalScroll(
 @Composable
 internal fun MiuixSettingsPage(
     title: String, onBack: () -> Unit, canGoBack: Boolean,
+    compactTopBar: Boolean = false,
     headerAction: @Composable () -> Unit, actions: @Composable () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    MiuixSettingsShell(title, onBack, canGoBack, headerAction = headerAction, contentUnderTopBar = true) {
+    MiuixSettingsShell(title, onBack, canGoBack, compactTopBar = compactTopBar, headerAction = headerAction, contentUnderTopBar = true) {
         val topPadding = LocalSettingsTopBarPadding.current.calculateTopPadding()
+        val sidePadding = LocalSettingsSidePadding.current
         val onOverscroll = LocalSettingsOverscrollCallback.current
         Box(Modifier.fillMaxSize().scrollEndHaptic().overScrollVertical(onOffsetChanged = { onOverscroll?.invoke(it) })) {
             UnclippedVerticalScroll(Modifier.fillMaxSize().padding(top = topPadding)) {
                 Column(
-                    Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = SettingsReadingWidth).fillMaxWidth()
-                        .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 32.dp),
+                    Modifier.fillMaxWidth()
+                        .padding(start = sidePadding + 12.dp, end = sidePadding + 12.dp, top = 8.dp, bottom = 32.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     content()
@@ -194,6 +201,7 @@ internal fun MiuixSettingsShell(
     canGoBack: Boolean = true,
     backDescription: String = uiStrings().get(R.string.settings_back),
     subtitle: String? = null,
+    compactTopBar: Boolean = false,
     headerAction: @Composable () -> Unit = {},
     headerContent: @Composable () -> Unit = {},
     applySystemBarInsets: Boolean = true,
@@ -210,17 +218,32 @@ internal fun MiuixSettingsShell(
     val pageBackdrop = rememberThetaGlassBackdrop(tokens.canvas)
     val bandBrush = remember(tokens.canvas) { GlassTopAppBarDefaults.bandBrush(tokens.canvas) }
     val progressiveBlur = LocalEnableBlur.current && isRuntimeShaderSupported()
+    val windowSize = LocalWindowInfo.current.containerSize
+    val density = LocalDensity.current
+    val unscaledDensity = (LocalSystemDensity.current ?: density).density
+    var shellSize by remember(windowSize) { mutableStateOf(windowSize) }
+    var bodyWidthPx by remember(windowSize) { mutableIntStateOf(windowSize.width) }
+    val useCompactBar = compactTopBar || isCompactSettingsTopBar(
+        availableWidthPx = shellSize.width.toFloat(),
+        availableHeightPx = shellSize.height.toFloat(),
+        unscaledDensity = unscaledDensity,
+    )
+    val sidePadding = with(density) { settingsHorizontalCenterPadding(bodyWidthPx.toDp()) }
+    val bodySafeInsets = rememberSettingsBodySafeInsets()
     WithSafeSquircle {
         Scaffold(
-            modifier = Modifier.fillMaxSize().imePadding().nestedScroll(scrollBehavior.nestedScrollConnection),
+            modifier = Modifier.fillMaxSize().imePadding()
+                .onSizeChanged { if (it != shellSize) shellSize = it }
+                .then(if (useCompactBar) Modifier else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)),
             containerColor = tokens.canvas,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
                 GlassTopAppBar(
-                    title = if (collapsed) title else "",
-                    largeTitle = if (collapsed) largeTitlePlaceholder else title,
+                    title = if (useCompactBar || collapsed) title else "",
+                    largeTitle = if (useCompactBar) "" else if (collapsed) largeTitlePlaceholder else title,
                     subtitle = subtitle.orEmpty(),
-                    scrollBehavior = scrollBehavior,
+                    expandable = !useCompactBar,
+                    scrollBehavior = if (useCompactBar) null else scrollBehavior,
                     progressiveBlur = progressiveBlur,
                     backdrop = pageBackdrop,
                     bandBrush = bandBrush,
@@ -256,18 +279,23 @@ internal fun MiuixSettingsShell(
             val bodyModifier = if (contentUnderTopBar) {
                 Modifier.fillMaxSize()
                     .captureThetaBackdrop(pageBackdrop)
-                    .then(if (applySystemBarInsets) Modifier.navigationBarsPadding() else Modifier)
+                    .then(if (applySystemBarInsets) Modifier.windowInsetsPadding(bodySafeInsets) else Modifier)
+                    .onSizeChanged { if (it.width != bodyWidthPx) bodyWidthPx = it.width }
             } else {
                 Modifier.fillMaxSize()
                     .padding(padding)
                     .consumeWindowInsets(padding)
                     .captureThetaBackdrop(pageBackdrop)
-                    .then(if (applySystemBarInsets) Modifier.navigationBarsPadding() else Modifier)
+                    .then(if (applySystemBarInsets) Modifier.windowInsetsPadding(bodySafeInsets) else Modifier)
+                    .onSizeChanged { if (it.width != bodyWidthPx) bodyWidthPx = it.width }
             }
             CompositionLocalProvider(
                 LocalGlassPageBackdrop provides pageBackdrop,
                 LocalSettingsTopBarPadding provides topInset,
-                LocalSettingsOverscrollCallback provides { scrollBehavior.state.overscrollOffset = it },
+                LocalSettingsSidePadding provides sidePadding,
+                LocalSettingsOverscrollCallback provides {
+                    if (!useCompactBar) scrollBehavior.state.overscrollOffset = it
+                },
             ) {
                 Column(modifier = bodyModifier, content = content)
             }

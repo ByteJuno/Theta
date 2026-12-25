@@ -98,17 +98,14 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
         )
         SettingsDestination.MCP -> io.github.bytejuno.thetacore.mcp.McpScreen(host, back)
         SettingsDestination.CHARACTERS, SettingsDestination.PERSONAS -> {
-            var personas by rememberSaveable(destination) { mutableStateOf(destination == SettingsDestination.PERSONAS) }
-            val tabs = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
-            tabs.SaveableStateProvider(personas) {
-                if (personas) {
-                    PersonaSettingsScreen(host, personaEnabled, back, onPlugins) { personas = false }
-                } else {
-                    CharacterLibraryScreen(remember(host) { CharacterLibraryActions(host.chat) }, back, onCharacterStarted) {
-                        personas = true
-                    }
-                }
-            }
+            IdentitiesScreen(
+                host = host,
+                initialPersonas = destination == SettingsDestination.PERSONAS,
+                personaEnabled = personaEnabled,
+                back = back,
+                onPlugins = onPlugins,
+                onCharacterStarted = onCharacterStarted,
+            )
         }
         SettingsDestination.SKILLS -> SkillsSettingsScreen(host, back, onPlugins)
         SettingsDestination.APPEARANCE -> AppearanceSettingsScreen(back)

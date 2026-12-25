@@ -82,19 +82,28 @@ class ChatControlSurfacesTest {
                 }
                 fun open() { rule.onNodeWithContentDescription(activity.getString(R.string.chat_open_drawer)).performClick() }
                 fun label(id: Int) = rule.onNodeWithText(activity.getString(id))
+                fun settingsButton() = rule.onNodeWithContentDescription(activity.getString(R.string.chat_settings))
+                fun dismissDrawer() {
+                    rule.runOnIdle { activity.onBackPressedDispatcher.onBackPressed() }
+                    rule.waitForIdle()
+                }
                 open()
                 rule.onAllNodes(isFocused() and hasSetTextAction()).assertCountEquals(0)
                 rule.onNodeWithText("First question").assertIsDisplayed()
                 rule.onNodeWithText("0").assertDoesNotExist()
-                label(R.string.chat_settings).assertIsDisplayed()
+                settingsButton().assertIsDisplayed()
                 capture(rule.onRoot(), "drawer")
                 label(R.string.chat_search_sessions).performClick()
                 val editor = rule.onNode(isFocused() and hasSetTextAction())
                 editor.performTextInput("First")
                 label(R.string.cancel).performClick()
-                label(R.string.chat_settings).performClick()
+                settingsButton().performClick()
                 rule.runOnIdle {
                     assertEquals(1, settingsVisits)
+                }
+                rule.onNodeWithText("First question").assertIsDisplayed()
+                dismissDrawer()
+                rule.runOnIdle {
                     store.sessionMetadata.rename("s", "First manual title")
                     entry = store.sessionPreview("s")
                     plugins = 2
@@ -103,7 +112,9 @@ class ChatControlSurfacesTest {
                 rule.onAllNodes(isFocused() and hasSetTextAction()).assertCountEquals(0)
                 rule.onNodeWithText("First manual title").assertIsDisplayed()
                 rule.onNodeWithText("2").assertIsDisplayed()
-                label(R.string.chat_settings).performClick()
+                settingsButton().performClick()
+                rule.runOnIdle { assertEquals(2, settingsVisits) }
+                dismissDrawer()
                 rule.onNodeWithText("Atlas").performClick()
                 rule.onNode(isSelected() and hasText("Atlas")).assertIsDisplayed()
                 rule.onNodeWithText("Nova").assertIsNotSelected()

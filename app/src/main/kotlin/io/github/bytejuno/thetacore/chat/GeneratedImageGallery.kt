@@ -100,9 +100,10 @@ internal fun GeneratedImageGalleryScreen(
             }
         }
     }) {
+        val sidePadding = LocalSettingsSidePadding.current
         if (images == null && !failed) ThetaLinearProgress(Modifier.fillMaxWidth())
         else if (failed || images.isNullOrEmpty()) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(start = sidePadding + 16.dp, end = sidePadding + 16.dp, top = 16.dp, bottom = 16.dp)) {
                 SettingsEmptyStateCard(R.drawable.ic_chat_gallery,
                     strings.get(if (failed) R.string.gallery_unavailable else R.string.gallery_empty),
                     strings.get(if (failed) R.string.gallery_load_failed else R.string.gallery_empty_hint),
@@ -113,18 +114,19 @@ internal fun GeneratedImageGalleryScreen(
             ThetaSearchField(query, {
                 query = it
                 grid.requestScrollToItem(0)
-            }, strings.get(R.string.gallery_search), Modifier.padding(horizontal = 14.dp), onClear = clearSearch)
+            }, strings.get(R.string.gallery_search), Modifier.padding(horizontal = sidePadding + 14.dp), onClear = clearSearch)
             if (matches.isEmpty()) {
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(14.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(start = sidePadding + 14.dp, end = sidePadding + 14.dp, top = 14.dp, bottom = 14.dp)) {
                     SettingsEmptyStateCard(R.drawable.ic_chat_search, strings.get(R.string.gallery_no_matches),
                         strings.get(R.string.gallery_try_search), strings.get(R.string.chat_search_clear), onAction = clearSearch)
                 }
             } else {
-                Text(summary(matches), Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                Text(summary(matches), Modifier.padding(horizontal = sidePadding + 18.dp, vertical = 10.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
                 BoxWithConstraints(Modifier.fillMaxSize()) {
-                    LazyVerticalGrid(GridCells.Fixed((maxWidth / 165.dp).toInt().coerceIn(2, 4)),
-                        state = grid, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 20.dp),
+                    val contentWidth = (maxWidth - sidePadding * 2).coerceAtLeast(0.dp)
+                    LazyVerticalGrid(GridCells.Fixed((contentWidth / 165.dp).toInt().coerceIn(2, 4)),
+                        state = grid, contentPadding = PaddingValues(start = sidePadding + 12.dp, end = sidePadding + 12.dp, bottom = 20.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(matches, key = { it.key }) { item ->
                             GalleryTile(source, item, open = { focus.clearFocus(); preview = item.key }, delete = { remove(item) })

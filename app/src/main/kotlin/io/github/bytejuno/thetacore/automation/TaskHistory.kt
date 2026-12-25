@@ -53,17 +53,19 @@ internal fun TaskHistory(task: ScheduledTask, open: (String) -> Unit, back: () -
             }
         }
     }) {
+        val sidePadding = LocalSettingsSidePadding.current
         if (searching) {
             ThetaSearchField(
                 query = query,
                 onQueryChange = { query = it; list.requestScrollToItem(0) },
                 placeholder = strings.get(R.string.task_history_hint),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).focusRequester(requester),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = sidePadding + 14.dp).focusRequester(requester),
                 onClear = { query = String(); list.requestScrollToItem(0) },
             )
             LaunchedEffect(requester) { if (query.isEmpty()) requester.requestFocus() }
         }
-        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(12.dp),
+        LazyColumn(Modifier.fillMaxSize(), state = list,
+            contentPadding = PaddingValues(start = sidePadding + 12.dp, end = sidePadding + 12.dp, top = 12.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
                 Column(Modifier.padding(horizontal = 4.dp)) {

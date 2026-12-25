@@ -31,7 +31,12 @@ import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 @Composable
-internal fun MiuixChatShell(snapshot: ChatUiSnapshot, actions: ChatUiActions, autoStartVoiceToken: Int = 0) {
+internal fun MiuixChatShell(
+    snapshot: ChatUiSnapshot,
+    actions: ChatUiActions,
+    autoStartVoiceToken: Int = 0,
+    drawerDismissToken: Int = 0,
+) {
     val strings = uiStrings()
     val density = LocalDensity.current
     val tokens = LocalThetaThemeTokens.current
@@ -41,7 +46,7 @@ internal fun MiuixChatShell(snapshot: ChatUiSnapshot, actions: ChatUiActions, au
     val blurOverhang = if (stageBackdrop != null) ThetaBarBackdropOverhang else 0.dp
     var topHeight by remember { mutableIntStateOf(0) }
     var bottomHeight by remember { mutableIntStateOf(0) }
-    ChatNavigationHost(snapshot, actions) { openDrawer, sidebarDockedOpen, openModel ->
+    ChatNavigationHost(snapshot, actions, drawerDismissToken = drawerDismissToken) { openDrawer, sidebarDockedOpen, openModel ->
         Surface(color = tokens.canvas, modifier = Modifier.fillMaxSize()
             .semantics { contentDescription = strings.get(R.string.chat_shell_miuix) }) {
             CompositionLocalProvider(LocalGlassPageBackdrop provides stageBackdrop) {

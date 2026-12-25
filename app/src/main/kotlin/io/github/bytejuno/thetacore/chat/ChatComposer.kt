@@ -30,6 +30,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import kotlin.math.roundToInt
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -43,6 +46,7 @@ import io.github.bytejuno.thetacore.provider.availableChatModel
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.uiStrings
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
+import top.yukonga.miuix.kmp.glass.GlassPopupSizing
 import top.yukonga.miuix.kmp.glass.GlassTransformPopup
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
@@ -93,6 +97,7 @@ internal fun ChatComposerContent(
     val send = available.send && !snapshot.models.loading
     var attachments by remember { mutableStateOf(false) }
     LaunchedEffect(attach) { if (!attach) attachments = false }
+    var composerTopInWindowPx by remember { mutableIntStateOf(0) }
     var manageQueue by androidx.compose.runtime.saveable.rememberSaveable(state.sessionId) { mutableStateOf(false) }
     if (manageQueue) {
         val route = if (snapshot.quickChoice != null) snapshot.models.catalog.quickRoute() else null
@@ -132,10 +137,10 @@ internal fun ChatComposerContent(
                 ThetaAccessoryButton(onClick = { attachments = true }, enabled = attach, modifier = Modifier.size(composerButtonSize)) {
                     Icon(painterResource(R.drawable.ic_chat_attach), strings.get(R.string.chat_add_attachment), Modifier.size(20.dp))
                 }
-                ThetaDropdownMenu(
+                ThetaAbovePopupMenu(
                     expanded = attachments && attach,
                     onDismissRequest = { attachments = false },
-                    offset = DpOffset(0.dp, (-8).dp),
+                    boundaryTopWindowPx = composerTopInWindowPx,
                 ) {
                     ThetaMenuItem(
                         text = { Text(strings.get(R.string.chat_image_add_photo)) },
@@ -182,14 +187,17 @@ internal fun ChatComposerContent(
                 val cameraVec = rememberThetaSymbolVector(MiuixIcons.Symbol.Camera1)
                 val fileVec = rememberThetaSymbolVector(MiuixIcons.Symbol.File)
                 val popupVisuals = thetaOpaquePopupVisuals(colors, colors.surface.luminance() < 0.5f)
-                ThetaOverlayLayer {
+                val aboveSizing = remember { GlassPopupSizing(safeMargin = 8.dp) }
+                ThetaOverlayLayerAbove(composerTopInWindowPx) {
                     GlassTransformPopup(
                         show = attachments && attach,
                         onDismissRequest = { attachments = false },
                         anchor = attachAnchor,
                         backdrop = null,
+                        sizing = aboveSizing,
+                        horizontalAlignment = Alignment.Start,
                         visuals = popupVisuals,
-                        gap = 8.dp,
+                        gap = 0.dp,
                         anchorContent = {
                             Icon(
                                 painter = rememberSymbolPainter(MiuixIcons.Symbol.Add),
@@ -329,7 +337,11 @@ internal fun ChatComposerContent(
         }
     }
 
-    Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+    Column(
+        Modifier
+            .onGloballyPositioned { composerTopInWindowPx = it.positionInWindow().y.roundToInt() }
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+    ) {
             io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayChatStatus(state.executionId, compact = compact)
             ThetaExpandable(state.queued != null, Modifier.weight(1f, fill = false)) {
                 Column(Modifier.heightIn(max = if (compact) 120.dp else 240.dp)
@@ -579,6 +591,7 @@ internal fun ChatComposerContent(
                                 choices = reasoningChoices,
                                 enabled = !stop && edit && !snapshot.models.saving,
                                 onSelect = actions.selectReasoningLevel,
+                                aboveBoundaryWindowPx = composerTopInWindowPx,
                             )
                         }
                     }

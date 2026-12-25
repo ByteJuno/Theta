@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.protocol.ContentPart
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaMascot
 import io.github.bytejuno.thetacore.uiStrings
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator as MiuixCircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator as MiuixInfiniteProgressIndicator
@@ -28,14 +29,17 @@ internal fun chatRunIndicatorLabel(state: ChatState): Int? {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun ChatRunIndicator(label: Int) {
+internal fun ChatRunIndicator(label: Int, useMascot: Boolean = false) {
     val motionScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
     val colors = MaterialTheme.colorScheme
     val tokens = LocalThetaThemeTokens.current
     val approval = label == R.string.chat_tool_approval
     val tint = if (approval) colors.error else colors.primary
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (tokens.hyper) {
+    val showMascot = useMascot && !approval && LocalStoryName.current == null
+    Row(Modifier.heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (showMascot) {
+            ThetaMascot(Modifier.size(22.dp), active = true)
+        } else if (tokens.hyper) {
             if (motionScale == 0f || approval) {
                 MiuixCircularProgressIndicator(
                     progress = 0.5f,

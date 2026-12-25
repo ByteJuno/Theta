@@ -174,10 +174,11 @@ internal fun PluginsScreen(
                 } else {
                     // Exactly one vertical scroll owner; filters wrap instead of creating a second scroll node.
                     val topBarPad = io.github.bytejuno.thetacore.settings.LocalSettingsTopBarPadding.current.calculateTopPadding()
+                    val sidePadding = io.github.bytejuno.thetacore.settings.LocalSettingsSidePadding.current
                     Column(Modifier.fillMaxSize()
                         .then(scrollModifier)
                         .verticalScroll(scrollState)
-                        .padding(start = tokens.pageInset, end = tokens.pageInset, top = topBarPad + 10.dp, bottom = 10.dp),
+                        .padding(start = sidePadding + tokens.pageInset, end = sidePadding + tokens.pageInset, top = topBarPad + 10.dp, bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(tokens.contentGap)) {
                         val hasPendingRestart = manager.hasPendingRestart || plugins.any(manager::needsRestart)
                         if (hasPendingRestart) {
@@ -391,12 +392,19 @@ internal fun PluginsScreen(
         }
     }
     val tabs: @Composable () -> Unit = {
-        ThetaSegmentedTabs(
-            labels = listOf(strings.get(R.string.market_installed), strings.get(R.string.market_discover)),
-            selectedIndex = if (discovering) 1 else 0,
-            onSelect = { discovering = it == 1 },
-            enabled = !staging,
-        )
+        Box(
+            Modifier.fillMaxWidth()
+                .wrapContentWidth()
+                .widthIn(max = io.github.bytejuno.thetacore.settings.SettingsReadingWidth)
+                .fillMaxWidth(),
+        ) {
+            ThetaSegmentedTabs(
+                labels = listOf(strings.get(R.string.market_installed), strings.get(R.string.market_discover)),
+                selectedIndex = if (discovering) 1 else 0,
+                onSelect = { discovering = it == 1 },
+                enabled = !staging,
+            )
+        }
     }
     when (tokens.uiStyle) {
         io.github.bytejuno.thetacore.ui.theme.UiStyle.HYPER ->

@@ -28,11 +28,16 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions, autoStartVoiceToken: Int = 0) {
+internal fun DefaultChatSurface(
+    snapshot: ChatUiSnapshot,
+    actions: ChatUiActions,
+    autoStartVoiceToken: Int = 0,
+    drawerDismissToken: Int = 0,
+) {
     io.github.bytejuno.thetacore.voice.VoiceHoldHost {
         when (LocalThetaThemeTokens.current.uiStyle) {
-            io.github.bytejuno.thetacore.ui.theme.UiStyle.HYPER -> MiuixChatShell(snapshot, actions, autoStartVoiceToken)
-            io.github.bytejuno.thetacore.ui.theme.UiStyle.MATERIAL3 -> Md3ChatShell(snapshot, actions, autoStartVoiceToken)
+            io.github.bytejuno.thetacore.ui.theme.UiStyle.HYPER -> MiuixChatShell(snapshot, actions, autoStartVoiceToken, drawerDismissToken)
+            io.github.bytejuno.thetacore.ui.theme.UiStyle.MATERIAL3 -> Md3ChatShell(snapshot, actions, autoStartVoiceToken, drawerDismissToken)
         }
     }
 }
@@ -41,6 +46,7 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
 internal fun ChatNavigationHost(
     snapshot: ChatUiSnapshot,
     actions: ChatUiActions,
+    drawerDismissToken: Int = 0,
     content: @Composable (openDrawer: () -> Unit, sidebarDockedOpen: Boolean, openModel: () -> Unit) -> Unit,
 ) {
     val state = snapshot.chat
@@ -72,9 +78,32 @@ internal fun ChatNavigationHost(
         LaunchedEffect(state.error, isDocked) {
             if (!isDocked && state.error != null && visible) drawer.animateTo(DrawerValue.Closed, motion)
         }
+        var lastSessionId by rememberSaveable { mutableStateOf(state.sessionId) }
+        LaunchedEffect(state.sessionId, isDocked) {
+            val previous = lastSessionId
+            lastSessionId = state.sessionId
+            if (!isDocked && previous != null && state.sessionId != previous && drawer.currentValue != DrawerValue.Closed) {
+                drawer.snapTo(DrawerValue.Closed)
+            }
+        }
+        LaunchedEffect(drawerDismissToken, isDocked) {
+            if (!isDocked && drawerDismissToken > 0 && drawer.currentValue != DrawerValue.Closed) {
+                drawer.snapTo(DrawerValue.Closed)
+            }
+        }
         fun closeDrawer(action: () -> Unit) {
             if (isDocked) action()
-            else scope.launch { drawer.animateTo(DrawerValue.Closed, motion); action() }
+            else scope.launch {
+                try {
+                    drawer.animateTo(DrawerValue.Closed, motion)
+                } finally {
+                    action()
+                }
+            }
+        }
+        fun navigateFromDrawer(action: () -> Unit) {
+            focus.clearFocus()
+            action()
         }
         val toggleDrawer: () -> Unit = {
             if (isDocked) {
@@ -98,7 +127,8 @@ internal fun ChatNavigationHost(
                         Row(Modifier.requiredWidth(sidebarWidth).fillMaxHeight()) {
                             Box(Modifier.weight(1f).fillMaxHeight()) {
                                 val drawerBody: @Composable ColumnScope.() -> Unit = {
-                                    ChatSessionDrawer(snapshot, actions, dockedOpen, ::closeDrawer, delete = { deleting = it })
+                                    ChatSessionDrawer(snapshot, actions, dockedOpen, ::closeDrawer, delete = { deleting = it },
+                                        navigateFromDrawer = ::navigateFromDrawer)
                                 }
                                 when (tokens.uiStyle) {
                                     io.github.bytejuno.thetacore.ui.theme.UiStyle.HYPER -> MiuixSessionDrawer(docked = true, content = drawerBody)
@@ -120,7 +150,8 @@ internal fun ChatNavigationHost(
                 content = {
                     Box(if (visible) Modifier else Modifier.clearAndSetSemantics {}) {
                         val drawerBody: @Composable ColumnScope.() -> Unit = {
-                            ChatSessionDrawer(snapshot, actions, visible, ::closeDrawer, delete = { deleting = it })
+                            ChatSessionDrawer(snapshot, actions, visible, ::closeDrawer, delete = { deleting = it },
+                                navigateFromDrawer = ::navigateFromDrawer)
                         }
                         when (tokens.uiStyle) {
                             io.github.bytejuno.thetacore.ui.theme.UiStyle.HYPER -> MiuixSessionDrawer(content = drawerBody)

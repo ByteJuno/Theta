@@ -6,7 +6,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -21,10 +29,10 @@ internal fun Md3SettingsPage(
 ) {
     val scroll = rememberScrollState()
     Md3SettingsShell(title, onBack, scroll, canGoBack, headerAction = headerAction) {
+        val sidePadding = LocalSettingsSidePadding.current
         Column(
             Modifier.fillMaxSize().verticalScroll(scroll)
-                .wrapContentWidth().widthIn(max = SettingsReadingWidth).fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 32.dp),
+                .padding(start = sidePadding + 16.dp, end = sidePadding + 16.dp, top = 10.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             content()
@@ -48,6 +56,14 @@ internal fun Md3SettingsShell(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val windowSize = LocalWindowInfo.current.containerSize
+    val density = LocalDensity.current
+    var bodyWidthPx by remember(windowSize) { mutableIntStateOf(windowSize.width) }
+    val sidePadding = with(density) { settingsHorizontalCenterPadding(bodyWidthPx.toDp()) }
+    val bodySafeInsets = rememberSettingsBodySafeInsets()
+    val horizontalSafeInsets = rememberSettingsHorizontalSafeInsets()
+    val topBarInsets = TopAppBarDefaults.windowInsets
+        .union(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
     Surface(Modifier.fillMaxSize(), color = colors.surface) {
         Column(Modifier.fillMaxSize().imePadding()) {
             Surface(color = colors.surfaceContainerLow) {
@@ -71,17 +87,25 @@ internal fun Md3SettingsShell(
                             }
                         },
                         actions = { headerAction() },
-                        windowInsets = if (applySystemBarInsets) TopAppBarDefaults.windowInsets else WindowInsets(0, 0, 0, 0),
+                        windowInsets = if (applySystemBarInsets) topBarInsets else WindowInsets(0, 0, 0, 0),
                         colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.surfaceContainerLow),
                     )
-                    headerContent()
+                    Box(
+                        Modifier.fillMaxWidth()
+                            .then(if (applySystemBarInsets) Modifier.windowInsetsPadding(horizontalSafeInsets) else Modifier),
+                    ) {
+                        headerContent()
+                    }
                 }
             }
-            Column(
-                Modifier.weight(1f).fillMaxWidth()
-                    .then(if (applySystemBarInsets) Modifier.navigationBarsPadding() else Modifier),
-                content = content,
-            )
+            CompositionLocalProvider(LocalSettingsSidePadding provides sidePadding) {
+                Column(
+                    Modifier.weight(1f).fillMaxWidth()
+                        .then(if (applySystemBarInsets) Modifier.windowInsetsPadding(bodySafeInsets) else Modifier)
+                        .onSizeChanged { if (it.width != bodyWidthPx) bodyWidthPx = it.width },
+                    content = content,
+                )
+            }
         }
     }
 }

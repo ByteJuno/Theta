@@ -51,6 +51,7 @@ internal fun ChatMessage(
     isLatestAssistant: Boolean = false,
     messageIndex: Int = -1,
     revealText: Boolean = false,
+    activeAssistant: Boolean = false,
 ) {
     val tokens = LocalThetaThemeTokens.current
     val strings = uiStrings()
@@ -196,6 +197,7 @@ internal fun ChatMessage(
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (showAssistantLabel && message.role == Role.ASSISTANT) ChatAssistantLabel(
                 state.replyModel(messageIndex),
+                active = activeAssistant,
             )
             renderParts(message.parts)
             if (isAnswer && showActions) key(state.sessionId, message) {
@@ -274,7 +276,8 @@ internal fun ChatReasoning(summary: String) {
 @Composable
 internal fun ChatWelcome(access: ChatModelAccess, actions: ChatUiActions, compact: Boolean,
     showSuggestions: Boolean, chooseModel: () -> Unit, project: SessionGroup? = null,
-    character: io.github.bytejuno.thetacore.agent.ledger.CharacterChat? = null) {
+    character: io.github.bytejuno.thetacore.agent.ledger.CharacterChat? = null,
+    active: Boolean = false) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val hyper = LocalThetaThemeTokens.current.hyper
@@ -289,7 +292,7 @@ internal fun ChatWelcome(access: ChatModelAccess, actions: ChatUiActions, compac
         } else if (project != null && actions.saveProject != null) {
             ProjectWelcome(project, compact, actions.openProjectFiles, actions.openProjectTerminal, actions.saveProject)
         } else {
-            if (!compact) ThetaBrandMark(Modifier.size(48.dp))
+            if (!compact) ThetaMascot(Modifier.size(56.dp), active = active)
             Text(strings.get(R.string.reading_welcome),
                 style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)

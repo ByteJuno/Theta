@@ -127,7 +127,7 @@ class TabletSidebarTest {
         rule.onNodeWithText("Alpha Session").assertIsDisplayed()
 
         // Opening settings keeps the docked sidebar open.
-        rule.onNodeWithText(activity.getString(R.string.chat_settings)).performClick()
+        rule.onNodeWithContentDescription(activity.getString(R.string.chat_settings)).performClick()
         rule.waitForIdle()
         assertEquals(1, settingsClicks)
         rule.onNodeWithText("Alpha Session").assertIsDisplayed()
@@ -149,6 +149,54 @@ class TabletSidebarTest {
         view.setContent { ThetaTheme { DefaultChatSurface(sampleSnapshot(), actions()) } }
         rule.waitForIdle()
         rule.onNodeWithContentDescription(activity.getString(R.string.chat_open_drawer)).assertIsDisplayed()
+        assertTrue(rule.onAllNodesWithText("Alpha Session").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test @Config(qualifiers = "en-w400dp-h800dp-mdpi")
+    fun phoneDrawerNavigatesImmediatelyWithoutClosingFirst() = withActivity(UiStyle.HYPER) { activity, view ->
+        var settingsClicks = 0
+        var providerClicks = 0
+        var pluginClicks = 0
+        var current by mutableStateOf(sampleSnapshot("alpha"))
+        var dismissToken by mutableStateOf(0)
+        val callbacks = actions().copy(
+            settings = { settingsClicks++ },
+            providers = { providerClicks++ },
+            plugins = { pluginClicks++ },
+        )
+        view.setContent {
+            ThetaTheme {
+                DefaultChatSurface(current, callbacks, drawerDismissToken = dismissToken)
+            }
+        }
+        rule.onNodeWithContentDescription(activity.getString(R.string.chat_open_drawer)).performClick()
+        rule.mainClock.advanceTimeBy(1000)
+        rule.waitForIdle()
+        rule.onNodeWithText("Alpha Session").assertIsDisplayed()
+
+        // Pause clock to verify callbacks fire synchronously with zero drawer-close animation wait.
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithContentDescription(activity.getString(R.string.chat_settings)).performClick()
+        rule.onNodeWithText(activity.getString(R.string.drawer_models)).performClick()
+        rule.onNodeWithText(activity.getString(R.string.chat_plugins)).performClick()
+        assertEquals(1, settingsClicks)
+        assertEquals(1, providerClicks)
+        assertEquals(1, pluginClicks)
+        rule.onNodeWithText("Alpha Session").assertIsDisplayed()
+
+        // Explicit return-to-chat token snaps the modal drawer closed.
+        rule.mainClock.autoAdvance = true
+        rule.runOnIdle { dismissToken++ }
+        rule.waitForIdle()
+        assertTrue(rule.onAllNodesWithText("Alpha Session").fetchSemanticsNodes().isEmpty())
+
+        // Changing sessionId while drawer is open snaps it closed too.
+        rule.onNodeWithContentDescription(activity.getString(R.string.chat_open_drawer)).performClick()
+        rule.mainClock.advanceTimeBy(1000)
+        rule.waitForIdle()
+        rule.onNodeWithText("Alpha Session").assertIsDisplayed()
+        rule.runOnIdle { current = sampleSnapshot("beta") }
+        rule.waitForIdle()
         assertTrue(rule.onAllNodesWithText("Alpha Session").fetchSemanticsNodes().isEmpty())
     }
 }

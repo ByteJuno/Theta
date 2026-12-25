@@ -3,7 +3,10 @@ package io.github.bytejuno.thetacore.ui.theme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.union
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -28,6 +31,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -54,6 +58,8 @@ import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.window.LocalWindowComponentFrame
+import top.yukonga.miuix.kmp.window.WindowComponentFrame
 
 internal val LocalGlassSceneBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 internal val LocalGlassPageBackdrop = staticCompositionLocalOf<Backdrop?> { null }
@@ -196,14 +202,55 @@ internal fun ThetaOverlayLayer(content: @Composable BoxScope.() -> Unit) {
     }
 }
 
+/** Projects popups onto the overlay layer while clamping their bottom edge above [boundaryBottomWindowPx]. */
+@Composable
+internal fun ThetaOverlayLayerAbove(
+    boundaryBottomWindowPx: Int,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val windowHeight = LocalWindowInfo.current.containerSize.height
+    val extraBottom = if (boundaryBottomWindowPx > 0 && windowHeight > boundaryBottomWindowPx) {
+        windowHeight - boundaryBottomWindowPx
+    } else 0
+    ThetaOverlayLayer {
+        if (extraBottom > 0) {
+            val frame = LocalWindowComponentFrame.current
+            val clampedFrame = remember(frame, extraBottom) {
+                val extra = WindowInsets(bottom = extraBottom)
+                WindowComponentFrame(
+                    insets = frame?.insets?.union(extra) ?: extra,
+                    topCornerRadius = frame?.topCornerRadius ?: 0.dp,
+                    bottomCornerRadius = frame?.bottomCornerRadius ?: 0.dp,
+                )
+            }
+            CompositionLocalProvider(LocalWindowComponentFrame provides clampedFrame) {
+                content()
+            }
+        } else {
+            content()
+        }
+    }
+}
+
 @Composable
 internal fun ThetaOverlayLayerHost(
     state: ThetaOverlayLayerState,
     modifier: Modifier = Modifier,
 ) {
     if (state.hasEntries) {
-        Box(modifier = modifier.fillMaxSize()) {
-            state.RenderAll(this)
+        val frame = LocalWindowComponentFrame.current
+        val imeInsets = WindowInsets.ime
+        val mergedFrame = remember(frame, imeInsets) {
+            WindowComponentFrame(
+                insets = frame?.insets?.union(imeInsets) ?: imeInsets,
+                topCornerRadius = frame?.topCornerRadius ?: 0.dp,
+                bottomCornerRadius = frame?.bottomCornerRadius ?: 0.dp,
+            )
+        }
+        CompositionLocalProvider(LocalWindowComponentFrame provides mergedFrame) {
+            Box(modifier = modifier.fillMaxSize()) {
+                state.RenderAll(this)
+            }
         }
     }
 }

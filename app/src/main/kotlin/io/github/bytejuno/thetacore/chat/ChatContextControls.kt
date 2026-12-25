@@ -47,10 +47,11 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
+import io.github.bytejuno.thetacore.ui.theme.ThetaAbovePopupMenu
 import io.github.bytejuno.thetacore.ui.theme.ThetaCircularProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaDropdownMenu
 import io.github.bytejuno.thetacore.ui.theme.ThetaMenuItem
-import io.github.bytejuno.thetacore.ui.theme.ThetaOverlayLayer
+import io.github.bytejuno.thetacore.ui.theme.ThetaOverlayLayerAbove
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import io.github.bytejuno.thetacore.ui.theme.thetaCorner
@@ -58,6 +59,7 @@ import io.github.bytejuno.thetacore.ui.theme.thetaOpaquePopupVisuals
 import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import io.github.bytejuno.thetacore.uiStrings
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
+import top.yukonga.miuix.kmp.glass.GlassPopupSizing
 import top.yukonga.miuix.kmp.glass.GlassTransformPopup
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
@@ -75,6 +77,7 @@ internal fun ChatThinkingEffortChip(
     enabled: Boolean,
     onSelect: (String?) -> Unit,
     modifier: Modifier = Modifier,
+    aboveBoundaryWindowPx: Int = 0,
 ) {
     if (choices.size <= 1) return
     val strings = uiStrings()
@@ -173,13 +176,19 @@ internal fun ChatThinkingEffortChip(
         if (tokens.hyper) {
             // Keep popup mounted so morph-back animation runs smoothly.
             val popupVisuals = thetaOpaquePopupVisuals(colors, isDark)
-            ThetaOverlayLayer {
+            val popupSizing = remember(aboveBoundaryWindowPx) {
+                if (aboveBoundaryWindowPx > 0) GlassPopupSizing(safeMargin = 8.dp) else GlassPopupSizing()
+            }
+            ThetaOverlayLayerAbove(aboveBoundaryWindowPx) {
                 GlassTransformPopup(
                     show = expanded && enabled && binaryTarget == null,
                     onDismissRequest = { expanded = false },
                     anchor = popupAnchor,
                     backdrop = null,
+                    sizing = popupSizing,
+                    horizontalAlignment = Alignment.Start,
                     visuals = popupVisuals,
+                    gap = if (aboveBoundaryWindowPx > 0) 0.dp else 4.dp,
                     anchorContent = {
                         WithSafeSquircle {
                             Box(
@@ -203,6 +212,41 @@ internal fun ChatThinkingEffortChip(
                             },
                         )
                     }
+                }
+            }
+        } else if (aboveBoundaryWindowPx > 0) {
+            ThetaAbovePopupMenu(
+                expanded = expanded && enabled && binaryTarget == null,
+                onDismissRequest = { expanded = false },
+                boundaryTopWindowPx = aboveBoundaryWindowPx,
+            ) {
+                choices.forEach { option ->
+                    val selected = option == currentLevel
+                    val optionText = option?.let(::formatReasoningEffortLabel)
+                        ?: strings.get(R.string.chat_reasoning_option_off)
+                    ThetaMenuItem(
+                        text = {
+                            Text(
+                                text = optionText,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (selected) colors.primary else colors.onSurface,
+                            )
+                        },
+                        trailingIcon = if (selected) {
+                            {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_chat_check),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = colors.primary,
+                                )
+                            }
+                        } else null,
+                        onClick = {
+                            expanded = false
+                            onSelect(option)
+                        },
+                    )
                 }
             }
         } else {

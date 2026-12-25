@@ -26,16 +26,18 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.Role as SemanticsRole
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.SessionGroupFilter
 import io.github.bytejuno.thetacore.agent.ledger.TaskChannelPreview
 import io.github.bytejuno.thetacore.automation.formattedInstant
 import io.github.bytejuno.thetacore.ui.theme.Corner
-import io.github.bytejuno.thetacore.ui.theme.ThetaBrandMark
+import io.github.bytejuno.thetacore.ui.theme.ThetaMascot
 import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaRowArrow
 import io.github.bytejuno.thetacore.ui.theme.ThetaSearchEntry
@@ -49,7 +51,11 @@ import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.NewMessage
+import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.squircle.squircleSurface
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import kotlinx.coroutines.Dispatchers
@@ -104,6 +110,7 @@ private data class ExternalGroupState(
 internal fun ColumnScope.ChatSessionDrawer(
     snapshot: ChatUiSnapshot, actions: ChatUiActions, open: Boolean,
     closeDrawer: (() -> Unit) -> Unit, delete: (String) -> Unit,
+    navigateFromDrawer: (() -> Unit) -> Unit = closeDrawer,
 ) {
     val state = snapshot.chat
     val strings = uiStrings()
@@ -181,6 +188,7 @@ internal fun ColumnScope.ChatSessionDrawer(
             }
         }
     }
+    val anyRunning = state.active || state.activeSessionIds.isNotEmpty()
     val drawerHeaderContent: @Composable () -> Unit = {
         if (selecting) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -188,54 +196,110 @@ internal fun ColumnScope.ChatSessionDrawer(
                     style = MaterialTheme.typography.titleMedium, color = colors.primary)
                 ThetaTextButton(onClick = ::cancelSelection) { Text(strings.get(R.string.cancel)) }
             }
-        } else Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ThetaBrandMark(Modifier.size(28.dp))
-                Text(strings.get(R.string.app_name), style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                NewConversationButton(enabled, strings.get(R.string.chat_drawer_new_chat)) {
-                    closeDrawer(actions.newSession)
+        } else Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 8.dp)) {
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ThetaMascot(Modifier.size(38.dp), active = open && anyRunning)
+                Text(
+                    strings.get(R.string.app_name),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(start = 10.dp, end = 8.dp),
+                )
+                DrawerCircleIconButton(
+                    description = strings.get(R.string.chat_drawer_new_chat),
+                    enabled = enabled,
+                    size = 44.dp,
+                    onClick = { closeDrawer(actions.newSession) },
+                ) {
+                    if (tokens.hyper) {
+                        Icon(
+                            rememberSymbolPainter(MiuixIcons.Symbol.NewMessage),
+                            null,
+                            Modifier.size(22.dp),
+                            tint = colors.onSurface.copy(alpha = if (enabled) 1f else 0.38f),
+                        )
+                    } else {
+                        Icon(
+                            painterResource(R.drawable.ic_chat_new),
+                            null,
+                            Modifier.size(22.dp),
+                            tint = colors.onSurface.copy(alpha = if (enabled) 1f else 0.38f),
+                        )
+                    }
                 }
             }
-            DrawerSearch(
-                query = query,
-                messages = messageSearch,
-                open = open,
-                editing = searching,
-                onEditingChange = { searching = it },
-                onChange = { if (it.length <= 512) query = it },
-                onCancel = {
-                    query = String()
-                    searching = false
-                    messages = false
-                    focus.clearFocus()
-                },
-            )
+        }
+    }
+    val drawerFooterContent: @Composable () -> Unit = {
+        Column(
+            Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             if (searchActive && actions.searchConversations != null && actions.openConversationMatch != null) {
                 io.github.bytejuno.thetacore.ui.theme.ThetaSegmentedTabs(
                     listOf(strings.get(R.string.chat_drawer_match_sessions), strings.get(R.string.chat_drawer_match_messages)),
                     selectedIndex = if (messages) 1 else 0, onSelect = { messages = it == 1 },
                     compact = true, contentPadding = PaddingValues(0.dp))
             }
-            // Searching keeps the group filter. Keep the scope and the way back to All visible.
-            SessionGroupFilters(state, enabled, actions.selectGroup)
-            if (!searchActive && !enabled) Text(
-                strings.get(R.string.chat_new_wait_for_ready),
-                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(Modifier.weight(1f)) {
+                    DrawerSearch(
+                        query = query,
+                        messages = messageSearch,
+                        open = open,
+                        editing = searching,
+                        onEditingChange = { searching = it },
+                        onChange = { if (it.length <= 512) query = it },
+                        onCancel = {
+                            query = String()
+                            searching = false
+                            messages = false
+                            focus.clearFocus()
+                        },
+                    )
+                }
+                DrawerCircleIconButton(
+                    description = strings.get(R.string.chat_settings),
+                    enabled = true,
+                    size = 48.dp,
+                    onClick = { navigateFromDrawer(actions.settings) },
+                ) {
+                    if (tokens.hyper) {
+                        Icon(rememberSymbolPainter(MiuixIcons.Symbol.Settings), null, Modifier.size(22.dp), tint = colors.onSurface)
+                    } else {
+                        Icon(painterResource(R.drawable.ic_drawer_settings), null, Modifier.size(22.dp), tint = colors.onSurface)
+                    }
+                }
+            }
         }
     }
     drawerHeaderContent()
     if (messageSearch && !selecting) {
         val needle = query.trim()
-        if (open) key(state.selectedGroup, needle) {
-            DrawerMatches(state.selectedGroup, needle, enabled, requireNotNull(actions.searchConversations)) { hit ->
-                focus.clearFocus()
-                closeDrawer { actions.openConversationMatch.invoke(state.selectedGroup, needle, hit) }
+        Column(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+            // Searching keeps the group filter. Keep the scope and the way back to All visible.
+            if (state.groups.isNotEmpty()) {
+                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    SessionGroupFilters(state, enabled, actions.selectGroup)
+                }
+            }
+            if (open) key(state.selectedGroup, needle) {
+                DrawerMatches(state.selectedGroup, needle, enabled, requireNotNull(actions.searchConversations)) { hit ->
+                    focus.clearFocus()
+                    closeDrawer { actions.openConversationMatch.invoke(state.selectedGroup, needle, hit) }
+                }
             }
         }
+        drawerFooterContent()
         return
     }
     val runningIds = remember(state.activeSessionIds, state.sessionId, state.active) {
@@ -251,30 +315,95 @@ internal fun ColumnScope.ChatSessionDrawer(
     LazyColumn(
         Modifier.fillMaxSize().then(if (tokens.hyper) Modifier.scrollEndHaptic().overScrollVertical() else Modifier),
         state = listState,
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        if (!selecting && !searchActive && state.selectedGroup == SessionGroupFilter.All) item {
-            val largeType = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f
-            val shortcuts = Modifier.fillMaxWidth().padding(bottom = 6.dp)
-            FlowRow(
-                modifier = if (tokens.hyper) shortcuts.background(
-                    color = colors.surfaceContainerLowest, shape = thetaShape(Corner.TILE),
-                ).padding(vertical = 4.dp) else shortcuts,
-                maxItemsInEachRow = if (largeType) 3 else 5,
-                itemVerticalAlignment = Alignment.CenterVertically) {
-                DrawerShortcut(R.drawable.ic_settings_models, strings.get(R.string.drawer_models), Modifier.weight(1f),
-                    onClick = { closeDrawer(actions.providers) })
-                DrawerShortcut(R.drawable.ic_settings_automation, strings.get(R.string.drawer_tasks), Modifier.weight(1f),
-                    onClick = { closeDrawer(actions.automation) })
-                DrawerShortcut(R.drawable.ic_settings_workspace,
-                    strings.get(if (actions.characters == null) R.string.drawer_workspace else R.string.character_drawer_files), Modifier.weight(1f),
-                    onClick = { closeDrawer(actions.workspace) })
-                DrawerShortcut(R.drawable.ic_settings_memory, strings.get(R.string.drawer_memory), Modifier.weight(1f),
-                    onClick = { closeDrawer(actions.memory) })
-                actions.characters?.let { open ->
-                    DrawerShortcut(R.drawable.ic_settings_identities, strings.get(R.string.character_shortcut), Modifier.weight(1f),
-                        onClick = { closeDrawer(open) })
+        if (!selecting && !searchActive && state.selectedGroup == SessionGroupFilter.All) item(key = DrawerNavKey.SHORTCUTS) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                DrawerNavRow(
+                    icon = R.drawable.ic_settings_models,
+                    label = strings.get(R.string.drawer_models),
+                    onClick = { navigateFromDrawer(actions.providers) },
+                )
+                DrawerNavRow(
+                    icon = R.drawable.ic_settings_automation,
+                    label = strings.get(R.string.drawer_tasks),
+                    onClick = { navigateFromDrawer(actions.automation) },
+                )
+                actions.characters?.let { openCharacters ->
+                    DrawerNavRow(
+                        icon = R.drawable.ic_settings_identities,
+                        label = strings.get(R.string.character_shortcut),
+                        onClick = { navigateFromDrawer(openCharacters) },
+                    )
+                }
+                DrawerNavRow(
+                    icon = R.drawable.ic_drawer_plugins,
+                    label = strings.get(R.string.chat_plugins),
+                    badge = snapshot.enabledPlugins.takeIf { it > 0 },
+                    onClick = { navigateFromDrawer(actions.plugins) },
+                )
+                Spacer(Modifier.height(12.dp))
+            }
+        }
+        if (!selecting) item(key = DrawerNavKey.HISTORY_HEADING) {
+            Column(Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        strings.get(R.string.chat_drawer_history),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.onSurface,
+                        modifier = Modifier.weight(1f).semantics { heading() },
+                    )
+                    SessionGroupManager(state.groups, enabled, actions) { manage ->
+                        val groupSource = remember { MutableInteractionSource() }
+                        Row(
+                            Modifier
+                                .hyperPressScale(enabled, groupSource)
+                                .clip(thetaShape(Corner.CONTROL))
+                                .clickable(
+                                    enabled = enabled,
+                                    role = SemanticsRole.Button,
+                                    interactionSource = groupSource,
+                                    indication = if (tokens.hyper) null else ripple(),
+                                    onClick = manage,
+                                )
+                                .heightIn(min = 40.dp)
+                                .padding(horizontal = 8.dp)
+                                .semantics { contentDescription = strings.get(R.string.session_group_manage) },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_project_closed),
+                                null,
+                                Modifier.size(16.dp),
+                                tint = colors.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.38f),
+                            )
+                            Text(
+                                strings.get(R.string.chat_drawer_groups),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.38f),
+                            )
+                        }
+                    }
+                }
+                if (!searchActive && !enabled) {
+                    Text(
+                        strings.get(R.string.chat_new_wait_for_ready),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 12.dp, end = 4.dp, bottom = 4.dp),
+                    )
+                }
+                if (state.groups.isNotEmpty()) {
+                    Box(Modifier.padding(bottom = 4.dp)) {
+                        SessionGroupFilters(state, enabled, actions.selectGroup)
+                    }
                 }
             }
         }
@@ -315,8 +444,10 @@ internal fun ColumnScope.ChatSessionDrawer(
             (state.selectedGroup == SessionGroupFilter.All && unboundChannels.isNotEmpty())
         if (sections.isEmpty() && !externalMatch && !hasAnyChannelVisible) item {
             Text(strings.get(if (filter.isEmpty()) R.string.chat_no_sessions else R.string.chat_search_empty),
-                Modifier.padding(horizontal = 12.dp, vertical = 20.dp),
-                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                Modifier.padding(horizontal = 12.dp, vertical = 24.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = colors.onSurfaceVariant)
         }
         if (selectedGroupChannels.isNotEmpty()) {
             items(selectedGroupChannels, key = { taskChannelKey(it.id) }) { ch ->
@@ -340,8 +471,8 @@ internal fun ColumnScope.ChatSessionDrawer(
                 })
                 if (folder != null) DrawerGroupHeader(label, collapsed) {
                     collapsedGroups = drawerPrefs.toggle(folder)
-                } else Text(label, Modifier.padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 4.dp),
-                    style = MaterialTheme.typography.labelMedium,
+                } else Text(label, Modifier.padding(start = 12.dp, end = 4.dp, top = 12.dp, bottom = 4.dp),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
                     color = if (section.active) colors.primary else colors.onSurfaceVariant)
             }
             if (collapsed) return@forEach
@@ -381,6 +512,7 @@ internal fun ColumnScope.ChatSessionDrawer(
                         rowRunning -> strings.get(R.string.drawer_running)
                         else -> null
                     },
+                    running = rowRunning,
                     canExport = enabled && !rowRunning && !rowWaiting,
                     canDelete = enabled && !rowRunning && !rowWaiting,
                 )
@@ -605,27 +737,8 @@ internal fun ColumnScope.ChatSessionDrawer(
         }
     }
     }
-    val drawerFooterContent: @Composable () -> Unit = {
-        Row(
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            DrawerShortcut(R.drawable.ic_drawer_settings, strings.get(R.string.chat_settings),
-                Modifier.weight(1f), onClick = { closeDrawer(actions.settings) })
-            DrawerShortcut(R.drawable.ic_drawer_plugins, strings.get(R.string.chat_plugins),
-                Modifier.weight(1f), badge = snapshot.enabledPlugins.takeIf { it > 0 },
-                onClick = { closeDrawer(actions.plugins) })
-            SessionGroupManager(state.groups, enabled, actions) { manage ->
-                DrawerShortcut(R.drawable.ic_project_closed, strings.get(R.string.chat_drawer_groups),
-                    Modifier.weight(1f).semantics { contentDescription = strings.get(R.string.session_group_manage) },
-                    enabled = enabled, onClick = manage)
-            }
-        }
-    }
     // Keep scrolling and overscroll inside the viewport, never behind the fixed controls.
     Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) { drawerListContent() }
-    io.github.bytejuno.thetacore.ui.theme.ThetaDivider(thickness = 0.5.dp, color = colors.outlineVariant.copy(alpha = if (tokens.hyper) dividerAlpha else 0.4f))
     if (selecting) {
         val ready = enabled && selectedRows.size == selectedIds.size
         val allPinned = selectedRows.all { it.pinned }
@@ -804,6 +917,103 @@ private fun DrawerSearch(
         ThetaTextButton(onClick = onCancel) { Text(strings.get(R.string.cancel)) }
     }
     LaunchedEffect(requester, editing) { if (editing) requester.requestFocus() }
+}
+
+private enum class DrawerNavKey { SHORTCUTS, HISTORY_HEADING }
+
+@Composable
+private fun DrawerCircleIconButton(
+    description: String,
+    enabled: Boolean,
+    size: androidx.compose.ui.unit.Dp,
+    onClick: () -> Unit,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val source = remember { MutableInteractionSource() }
+    val colors = MaterialTheme.colorScheme
+    val tokens = LocalThetaThemeTokens.current
+    Box(
+        modifier = Modifier
+            .size(size)
+            .hyperPressScale(enabled, source)
+            .clip(CircleShape)
+            .background(colors.surfaceContainerHigh)
+            .clickable(
+                enabled = enabled,
+                role = SemanticsRole.Button,
+                interactionSource = source,
+                indication = if (tokens.hyper) null else ripple(),
+                onClick = onClick,
+            )
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+        content = content,
+    )
+}
+
+@Composable
+private fun DrawerNavRow(
+    icon: Int,
+    label: String,
+    badge: Int? = null,
+    onClick: () -> Unit,
+) {
+    val source = remember { MutableInteractionSource() }
+    val tokens = LocalThetaThemeTokens.current
+    val colors = MaterialTheme.colorScheme
+    val rowContent: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Icon(painterResource(icon), null, Modifier.size(22.dp), tint = colors.onSurface)
+            Text(
+                label,
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.5.sp),
+                fontWeight = FontWeight.Medium,
+                color = colors.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (badge != null) {
+                Box(
+                    Modifier
+                        .background(colors.primary, CircleShape)
+                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        badge.coerceAtMost(99).toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onPrimary,
+                    )
+                }
+            }
+        }
+    }
+    if (tokens.hyper) {
+        WithSafeSquircle {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .hyperPressScale(true, source)
+                    .squircleSurface(color = Color.Transparent, cornerRadius = thetaCorner(Corner.TILE))
+                    .clickable(role = SemanticsRole.Button, interactionSource = source, indication = null, onClick = onClick),
+            ) { rowContent() }
+        }
+    } else {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(thetaShape(Corner.TILE))
+                .clickable(role = SemanticsRole.Button, interactionSource = source, indication = ripple(), onClick = onClick),
+        ) { rowContent() }
+    }
 }
 
 @Composable

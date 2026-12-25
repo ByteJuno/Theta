@@ -111,12 +111,14 @@ private fun WorkspaceFiles(browser: WorkspaceBrowser, back: () -> Unit, settings
         ) { settings() }
     }) {
         val context = LocalContext.current
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        val sidePadding = LocalSettingsSidePadding.current
+        Column(Modifier.fillMaxWidth().padding(horizontal = sidePadding + 16.dp)) {
             ThetaSearchField(query, { query = it.take(128) }, strings.get(R.string.files_search))
             if (busy || (entries == null && !failed)) ThetaLinearProgress(Modifier.fillMaxWidth())
         }
         key(path, query) {
-            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp),
+            LazyColumn(Modifier.weight(1f),
+                contentPadding = PaddingValues(start = sidePadding + 16.dp, end = sidePadding + 16.dp, top = 16.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

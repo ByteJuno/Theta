@@ -164,6 +164,15 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                 state.messages[entry.messageIndex].parts.any(ContentPart::isVisibleReplyContent)
         }
     }
+    val activeAssistantTurnStart = remember(timelineEntries, state.active, state.showingOlder) {
+        if (!state.active || state.showingOlder) -1
+        else {
+            val lastUser = timelineEntries.indexOfLast { it.role == Role.USER }
+            val start = if (lastUser >= 0) lastUser + 1 else 0
+            val offset = timelineEntries.subList(start, timelineEntries.size).indexOfFirst { it.role == Role.ASSISTANT }
+            if (offset >= 0) start + offset else -1
+        }
+    }
 
     var initialScrollDone by remember(state.sessionId) { mutableStateOf(false) }
     val tail = remember(state.sessionId) { ChatTailAnchor() }
@@ -324,7 +333,8 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                     ChatWelcome(remember(snapshot.models.catalog) { snapshot.models.catalog.chatModelAccess() },
                         actions, compact, showSuggestions = draft.text.isBlank() && draft.images.isEmpty() &&
                             draft.documents.isEmpty() && !draft.importing && !state.active && !state.pending,
-                        chooseModel = { choosing = true }, project = state.currentGroup, character = state.character)
+                        chooseModel = { choosing = true }, project = state.currentGroup, character = state.character,
+                        active = state.active)
                 }
             }
             if (showGreeting) item(key = -40) {
@@ -356,7 +366,8 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                     when (entry) {
                         is ReadingTimelineEntry.WorkGroup -> ChatCompactThinkingCard(entry.messageIndices, snapshot, actions,
                             showAssistantLabel = previousRole != Role.ASSISTANT, qaOnly = qaOnly,
-                            atLiveEdge = position == timelineEntries.lastIndex && !state.showingOlder)
+                            atLiveEdge = position == timelineEntries.lastIndex && !state.showingOlder,
+                            activeAssistant = position == activeAssistantTurnStart)
                         is ReadingTimelineEntry.Single -> ChatMessage(
                             state.messages[entry.messageIndex],
                             snapshot,
@@ -366,12 +377,14 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                             isLatestAssistant = !state.showingOlder && position == latestAssistantEntryIndex,
                             revealText = isHighlighted,
                             messageIndex = entry.messageIndex,
+                            activeAssistant = position == activeAssistantTurnStart,
                         )
                         is ReadingTimelineEntry.CompletedToolGroup -> CompletedToolGroupRow(
                             entry = entry,
                             snapshot = snapshot,
                             actions = actions,
                             showAssistantLabel = previousRole != Role.ASSISTANT,
+                            activeAssistant = position == activeAssistantTurnStart,
                         )
                     }
                 }
@@ -410,7 +423,7 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                 )
             }
             if (stream.isNotEmpty()) item(key = STREAM_ITEM_KEY) {
-                if (visibleIndices.lastOrNull()?.let { state.messages[it].role } != Role.ASSISTANT) ChatAssistantLabel(state.streamingModel)
+                if (visibleIndices.lastOrNull()?.let { state.messages[it].role } != Role.ASSISTANT) ChatAssistantLabel(state.streamingModel, active = state.active)
                 ChatAssistantBody { MarkdownText(stream) }
             }
             if (!state.active && state.scheduledRecoveries.isNotEmpty()) item(key = -14) { ScheduledRecoveryCards(state, actions.resolve) }
@@ -430,7 +443,7 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
             }
             if (!state.showingOlder && entryFeedback != null) item(key = -17) { entryFeedback() }
             chatRunIndicatorLabel(state)?.takeUnless { state.active && (liveReasoning.isNotBlank() || stream.isNotEmpty()) }?.let { label ->
-                item(key = -18) { ChatRunIndicator(label) }
+                item(key = -18) { ChatRunIndicator(label, useMascot = activeAssistantTurnStart < 0) }
             }
             if (!showUnifiedErrorCard) state.error?.let { error -> item(key = -19) { TimelineNotice(strings.get(error), error = true) } }
             snapshot.draft.error?.let { error -> item(key = -21) {
@@ -670,6 +683,7 @@ private fun CompletedToolGroupRow(
     snapshot: ChatUiSnapshot,
     actions: ChatUiActions,
     showAssistantLabel: Boolean,
+    activeAssistant: Boolean = false,
 ) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
@@ -679,7 +693,7 @@ private fun CompletedToolGroupRow(
     var expanded by rememberSaveable(state.sessionId, state.messageOffset + entry.messageIndices.first()) { mutableStateOf(false) }
     ChatAssistantBody {
         Column(verticalArrangement = Arrangement.spacedBy(tokens.smallGap)) {
-            if (showAssistantLabel) ChatAssistantLabel(state.replyModel(entry.messageIndices.first()))
+            if (showAssistantLabel) ChatAssistantLabel(state.replyModel(entry.messageIndices.first()), active = activeAssistant)
             val summaryRow: @Composable () -> Unit = {
                 Row(
                     Modifier.heightIn(min = 48.dp).padding(horizontal = if (tokens.hyper) 14.dp else 12.dp, vertical = 8.dp),

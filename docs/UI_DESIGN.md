@@ -12,7 +12,7 @@ Theta 默认采用 **Miuix 0.9.5 液态玻璃（HyperOS 风格）** 界面，完
    - Material 3 侧基于 `compose-bom = 2026.09.00`（`surfaceContainer*` 分层容器、`MotionScheme.expressive()` 弹簧动效；Hyper 模式使用临界阻尼 `HyperMotion`），共同遵循系统「减弱动画」无障碍设置。
    - 图标优先采用轻量 Android Vector Drawable（`res/drawable/ic_*.xml`）、Miuix VariableSymbol 与 `material-icons-core`，**禁止引入体积庞大的 `material-icons-extended`**；常规宿主界面与聊天消息渲染不引入 WebView（WebView 仅限 [DESIGN.md](DESIGN.md) 第 2 节定义的宿主内置浏览器基础能力层受控使用）。
 2. **品牌识别、统一经典色板与排版**
-   - **品牌图标**分两种。桌面图标、聊天欢迎页和侧栏顶部保留[圆角品牌图](theta-icon.svg)，应用内用 `ThetaBrandMark`。关于页、悬浮球与助手标签使用无底板的纯色团子，浅色界面为蓝色，深色界面为白色，均保留黄色天线。角色会话沿用角色头像。思考通知使用镂空眼睛的单色蒙版。
+   - **品牌图标**：桌面图标保留[圆角品牌图](theta-icon.svg)。应用内（聊天欢迎页、侧栏顶部、助手标签、运行指示器、关于页与悬浮球）统一使用无底板的启动页团子（`ThetaMascot`）：浅色界面为蓝色，深色界面为白色，均保留黄色天线；对话或后台任务运行期间会复现启动页的起跳、天线摆动与眨眼节奏（遵循「减弱动画」无障碍设置）。角色会话沿用角色头像。思考通知使用镂空眼睛的单色蒙版。
    - **系统启动页**由 [动画矢量](../app/src/main/res/drawable/ic_theta_splash.xml) 控制团子起跳、落地眨眼和天线回弹。动作共 600 ms，系统已播放的时间计入总时长。`StartupHop.kt` 仅等待余下的动作，再淡出 140 ms。系统禁用动画时跳过自定义退出过渡。
    - **统一经典中性高对比色板（已移除早期蓝金 `#FFC94D` 界面点缀）**：Miuix 与 Material 3 默认共享 `classicScheme`，浅色底面 `#F7F7F7` / 主文字 `#111111`，深色默认炭灰 `#141414` / 主文字 `#F2F2F2`；Miuix 下用户消息气泡默认使用温和的中性容器（`surfaceContainerHigh` + `onSurface` 全墨色）保持长文本阅读舒适度。已有明确保存的外观、动态取色、明暗模式和插件主题选择不被升级覆盖。
    - **色彩与材质自定义**：内置 8 种强调色（Cobalt / Violet / Rose / Red / Orange / Amber / Green / Teal）、11 种基于 HCT 的色板风格（`ORIGINAL`、`TONAL`、`NEUTRAL`、`VIBRANT`、`EXPRESSIVE`、`RAINBOW`、`FRUIT`、`MONO`、`FIDELITY`、`CONTENT`、`CMF`），支持壁纸动态取色、数据插件主题包、全局毛玻璃开关（`LocalEnableBlur`），以及深色模式下可选「默认 / 深灰（`#141414`）/ 纯黑 AMOLED（`#000000` + 阶梯式深灰容器）」底色。保存前可独立切换深浅预览，取消不改动当前主题。

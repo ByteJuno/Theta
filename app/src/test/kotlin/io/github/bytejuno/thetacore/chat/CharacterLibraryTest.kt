@@ -227,4 +227,42 @@ class CharacterLibraryTest {
         assertEquals(first, CharacterFiles.read(CharacterFiles.withPortrait(image, first, false).inputStream()).card.copy(source = ""))
         assertThrows(IllegalArgumentException::class.java) { characterPortrait(ByteArray(3)) }
     }
+
+    @Test fun switchingBetweenCharactersAndPersonasKeepsTabsStableWithoutReloading() {
+        var listCalls = 0
+        val countingActions = CharacterLibraryActions(
+            list = { listCalls++; cards.sortedByDescending { it.favorite } },
+            portrait = { null },
+            save = actions.save,
+            delete = actions.delete,
+            start = actions.start,
+        )
+        var personas by mutableStateOf(false)
+        show(content = {
+            val charState = rememberCharacterLibraryState(countingActions)
+            io.github.bytejuno.thetacore.settings.IdentitiesContent(
+                personas = personas,
+                onSelectTab = { personas = it },
+                characterState = charState,
+                characterActions = countingActions,
+                personaState = ChatPersonaState(busy = false),
+                personaEnabled = true,
+                onReloadPersonas = {},
+                onSelectPersona = {},
+                back = {},
+                onPlugins = {},
+                onCharacterStarted = {},
+            )
+        }) {
+            val initialBounds = text("我的角色").fetchSemanticsNode().boundsInRoot
+            text(first.name).assertIsDisplayed()
+            assertEquals(1, listCalls)
+            tap("助手人设")
+            assertEquals(initialBounds, text("我的角色").fetchSemanticsNode().boundsInRoot)
+            tap("我的角色")
+            text(first.name).assertIsDisplayed()
+            assertEquals(initialBounds, text("我的角色").fetchSemanticsNode().boundsInRoot)
+            assertEquals(1, listCalls)
+        }
+    }
 }

@@ -4,11 +4,17 @@ import android.app.Application
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.agent.protocol.*
@@ -620,5 +626,35 @@ class ChatDualShellTest {
         rule.onNodeWithContentDescription(activity.getString(R.string.chat_nav_jump_bottom))
             .assertIsDisplayed()
             .assertHasClickAction()
+    }
+
+    @Test fun plusPopupOpensAboveComposerWhenKeyboardLiftsInputInHyper() = exercisePlusPopupAboveComposer(UiStyle.HYPER)
+    @Test fun plusPopupOpensAboveComposerWhenKeyboardLiftsInputInMaterial() = exercisePlusPopupAboveComposer(UiStyle.MATERIAL3)
+
+    private fun exercisePlusPopupAboveComposer(style: UiStyle) = withActivity(style) { activity, view ->
+        val current = snapshot()
+        view.setContent {
+            ThetaTheme {
+                // Leave generous empty space below to simulate an open soft keyboard lifting the composer.
+                Box(Modifier.fillMaxSize().padding(bottom = 420.dp), contentAlignment = Alignment.BottomCenter) {
+                    ChatComposerSurface(compact = false, snapshot = current, actions = actions())
+                }
+            }
+        }
+        rule.waitForIdle()
+        val inputNode = rule.onNode(hasSetTextAction()).assertIsDisplayed().fetchSemanticsNode()
+        val inputTopOnScreen = inputNode.positionOnScreen.y
+        rule.onNodeWithContentDescription(activity.getString(R.string.chat_add_attachment))
+            .assertIsDisplayed()
+            .performClick()
+        rule.waitForIdle()
+        val itemNode = rule.onNodeWithText(activity.getString(R.string.chat_image_add_photo))
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val itemBottomOnScreen = itemNode.positionOnScreen.y + itemNode.size.height
+        assertTrue(
+            "Expected '+' menu item bottom ($itemBottomOnScreen) <= input top ($inputTopOnScreen) in $style",
+            itemBottomOnScreen <= inputTopOnScreen + 1f,
+        )
     }
 }
