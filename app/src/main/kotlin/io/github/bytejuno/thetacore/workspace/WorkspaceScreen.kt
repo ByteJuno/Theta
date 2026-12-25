@@ -105,7 +105,7 @@ private fun WorkspaceFiles(browser: WorkspaceBrowser, back: () -> Unit, settings
         ) { revision++; notice = null }
         SettingsHeaderIconAction(
             symbol = MiuixIcons.Symbol.Settings,
-            fallbackDrawable = R.drawable.ic_settings_workspace,
+            fallbackDrawable = R.drawable.ic_theta_runtime,
             description = strings.get(R.string.host_cap_title),
             enabled = !busy,
         ) { settings() }
