@@ -396,23 +396,14 @@ private fun ThetaCoreApp(
                         ThetaTextButton(onClick = { leavePage() }) { Text(strings.get(R.string.back_to_plugins)) }
                     }
                 } else if (activeDataPage != null) {
-                    BackHandler { leavePage() }
-                    Box(Modifier.fillMaxSize().safeDrawingPadding()) { PluginDataPage(manager, activeDataPage) { leavePage() } }
+                    PluginDataPage(manager, activeDataPage) { leavePage() }
                 } else if (activePage != null) {
-                    BackHandler { leavePage() }
-                    Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-                        androidx.compose.runtime.CompositionLocalProvider(
-                            io.github.bytejuno.thetacore.sdk.ui.LocalThetaPageBack provides { leavePage() },
-                            io.github.bytejuno.thetacore.ui.theme.LocalHostSystemBarsConsumed provides true,
-                        ) { activePage.Content() }
+                    HostPluginPageContainer(onBack = { leavePage() }) {
+                        activePage.Content()
                     }
                 } else if (activeExternalSession != null) {
-                    BackHandler { leavePage() }
-                    Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-                        androidx.compose.runtime.CompositionLocalProvider(
-                            io.github.bytejuno.thetacore.sdk.ui.LocalThetaPageBack provides { leavePage() },
-                            io.github.bytejuno.thetacore.ui.theme.LocalHostSystemBarsConsumed provides true,
-                        ) { activeExternalSession.first.SessionDetail(activeExternalSession.second) { leavePage() } }
+                    HostPluginPageContainer(onBack = { leavePage() }) {
+                        activeExternalSession.first.SessionDetail(activeExternalSession.second) { leavePage() }
                     }
                 } else {
                     BackHandler(enabled = showPlugins && activePage == null && activeDataPage == null && activeExternalSession == null) { showPlugins = false }
@@ -775,6 +766,33 @@ private fun ThetaCoreApp(
             io.github.bytejuno.thetacore.browser.BrowserTakeoverOverlay(
                 io.github.bytejuno.thetacore.browser.BrowserRuntime.get(context).controller,
             )
+        }
+    }
+}
+
+@Composable
+internal fun HostPluginPageContainer(
+    onBack: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val registry = remember { io.github.bytejuno.thetacore.settings.HostBackSurfaceRegistry() }
+    val innerOwnsSurface = registry.activeSurfaces > 0
+    io.github.bytejuno.thetacore.settings.SettingsBackSurface(
+        onBack = onBack,
+        canGoBack = !innerOwnsSurface,
+        interceptBack = !innerOwnsSurface,
+    ) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            io.github.bytejuno.thetacore.settings.LocalHostBackSurfaceRegistry provides registry,
+            io.github.bytejuno.thetacore.sdk.ui.LocalThetaPageBack provides onBack,
+            io.github.bytejuno.thetacore.ui.theme.LocalHostSystemBarsConsumed provides !innerOwnsSurface,
+        ) {
+            Box(
+                if (innerOwnsSurface) Modifier.fillMaxSize()
+                else Modifier.fillMaxSize().safeDrawingPadding(),
+            ) {
+                content()
+            }
         }
     }
 }

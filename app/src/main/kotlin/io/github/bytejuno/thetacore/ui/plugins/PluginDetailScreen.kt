@@ -1,6 +1,5 @@
 package io.github.bytejuno.thetacore.ui.plugins
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +44,7 @@ import io.github.bytejuno.thetacore.settings.LocalSettingsSidePadding
 import io.github.bytejuno.thetacore.settings.LocalSettingsTopBarPadding
 import io.github.bytejuno.thetacore.settings.Md3SettingsShell
 import io.github.bytejuno.thetacore.settings.MiuixSettingsShell
+import io.github.bytejuno.thetacore.settings.SettingsBackSurface
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsReadingWidth
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
@@ -90,7 +90,6 @@ internal fun PluginDetailScreen(
     onResetHookQuarantine: (String) -> Unit,
     onUpdatePlugin: (String, Long) -> Unit,
 ) {
-    BackHandler(onBack = onBack)
     val strings = uiStrings()
     val tokens = LocalThetaThemeTokens.current
     val context = LocalContext.current.applicationContext
@@ -491,29 +490,31 @@ internal fun PluginDetailScreen(
         }
     }
 
-    when (tokens.uiStyle) {
-        UiStyle.HYPER -> MiuixSettingsShell(
-            title = plugin.manifest.name,
-            subtitle = plugin.manifest.id,
-            onBack = onBack,
-            contentUnderTopBar = true,
-        ) {
-            val topPadding = LocalSettingsTopBarPadding.current.calculateTopPadding()
-            val onOverscroll = LocalSettingsOverscrollCallback.current
-            Box(Modifier.fillMaxSize().scrollEndHaptic().overScrollVertical(onOffsetChanged = { onOverscroll?.invoke(it) })) {
-                UnclippedVerticalScroll(Modifier.fillMaxSize().padding(top = topPadding)) {
-                    innerBody()
+    SettingsBackSurface(onBack = onBack) {
+        when (tokens.uiStyle) {
+            UiStyle.HYPER -> MiuixSettingsShell(
+                title = plugin.manifest.name,
+                subtitle = plugin.manifest.id,
+                onBack = onBack,
+                contentUnderTopBar = true,
+            ) {
+                val topPadding = LocalSettingsTopBarPadding.current.calculateTopPadding()
+                val onOverscroll = LocalSettingsOverscrollCallback.current
+                Box(Modifier.fillMaxSize().scrollEndHaptic().overScrollVertical(onOffsetChanged = { onOverscroll?.invoke(it) })) {
+                    UnclippedVerticalScroll(Modifier.fillMaxSize().padding(top = topPadding)) {
+                        innerBody()
+                    }
                 }
             }
-        }
-        UiStyle.MATERIAL3 -> Md3SettingsShell(
-            title = plugin.manifest.name,
-            subtitle = plugin.manifest.id,
-            onBack = onBack,
-            scroll = scrollState,
-        ) {
-            Column(Modifier.fillMaxSize().verticalScroll(scrollState)) {
-                innerBody()
+            UiStyle.MATERIAL3 -> Md3SettingsShell(
+                title = plugin.manifest.name,
+                subtitle = plugin.manifest.id,
+                onBack = onBack,
+                scroll = scrollState,
+            ) {
+                Column(Modifier.fillMaxSize().verticalScroll(scrollState)) {
+                    innerBody()
+                }
             }
         }
     }

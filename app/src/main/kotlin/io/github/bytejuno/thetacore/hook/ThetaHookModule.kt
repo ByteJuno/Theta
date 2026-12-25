@@ -262,6 +262,39 @@ class ThetaHookModule : XposedModule() {
             val plugin = loader.loadClass(descriptor.entry).getDeclaredConstructor().newInstance() as HookPlugin
             plugin.install(object : HookEnvironment {
                 override val target: String = target
+                override val classLoader: ClassLoader = targetLoader
+                override val processName: String = this@ThetaHookModule.processName
+                override val appContext: Any? = context
+
+                private fun registerBefore(executable: java.lang.reflect.Executable, callback: HookMethodCallback) {
+                    check(installing.get() && handles.size < MAX_HOOK_HANDLES)
+                    handles += hook(executable).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
+                        val originalArgs = chain.args.toTypedArray()
+                        HookMethodInterceptors.invokeBeforeMethod(
+                            isEnabled = { isSlotEnabled(state, target) },
+                            breaker = breaker,
+                            callback = callback,
+                            thisObject = chain.thisObject,
+                            originalArgs = originalArgs,
+                            proceed = { updatedArgs -> chain.proceed(updatedArgs) },
+                        )
+                    }
+                }
+
+                private fun registerAfter(executable: java.lang.reflect.Executable, callback: HookMethodCallback) {
+                    check(installing.get() && handles.size < MAX_HOOK_HANDLES)
+                    handles += hook(executable).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
+                        val originalArgs = chain.args.toTypedArray()
+                        HookMethodInterceptors.invokeAfterMethod(
+                            isEnabled = { isSlotEnabled(state, target) },
+                            breaker = breaker,
+                            callback = callback,
+                            thisObject = chain.thisObject,
+                            originalArgs = originalArgs,
+                            proceed = { chain.proceed() },
+                        )
+                    }
+                }
 
                 override fun afterString(className: String, methodName: String, callback: HookStringCallback) {
                     check(installing.get() && handles.size < MAX_HOOK_HANDLES)
@@ -283,19 +316,7 @@ class ThetaHookModule : XposedModule() {
                     parameterTypes: List<String>,
                     callback: HookMethodCallback,
                 ) {
-                    check(installing.get() && handles.size < MAX_HOOK_HANDLES)
-                    val method = resolveHookMethod(targetLoader, className, methodName, parameterTypes)
-                    handles += hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
-                        val originalArgs = chain.args.toTypedArray()
-                        HookMethodInterceptors.invokeBeforeMethod(
-                            isEnabled = { isSlotEnabled(state, target) },
-                            breaker = breaker,
-                            callback = callback,
-                            thisObject = chain.thisObject,
-                            originalArgs = originalArgs,
-                            proceed = { updatedArgs -> chain.proceed(updatedArgs) },
-                        )
-                    }
+                    registerBefore(resolveHookMethod(targetLoader, className, methodName, parameterTypes), callback)
                 }
 
                 override fun afterMethod(
@@ -304,19 +325,51 @@ class ThetaHookModule : XposedModule() {
                     parameterTypes: List<String>,
                     callback: HookMethodCallback,
                 ) {
-                    check(installing.get() && handles.size < MAX_HOOK_HANDLES)
-                    val method = resolveHookMethod(targetLoader, className, methodName, parameterTypes)
-                    handles += hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
-                        val originalArgs = chain.args.toTypedArray()
-                        HookMethodInterceptors.invokeAfterMethod(
-                            isEnabled = { isSlotEnabled(state, target) },
-                            breaker = breaker,
-                            callback = callback,
-                            thisObject = chain.thisObject,
-                            originalArgs = originalArgs,
-                            proceed = { chain.proceed() },
-                        )
-                    }
+                    registerAfter(resolveHookMethod(targetLoader, className, methodName, parameterTypes), callback)
+                }
+
+                override fun beforeAllMethods(
+                    className: String,
+                    methodName: String,
+                    callback: HookMethodCallback,
+                ): Int {
+                    val methods = resolveAllHookMethods(targetLoader, className, methodName)
+                    methods.forEach { registerBefore(it, callback) }
+                    return methods.size
+                }
+
+                override fun afterAllMethods(
+                    className: String,
+                    methodName: String,
+                    callback: HookMethodCallback,
+                ): Int {
+                    val methods = resolveAllHookMethods(targetLoader, className, methodName)
+                    methods.forEach { registerAfter(it, callback) }
+                    return methods.size
+                }
+
+                override fun beforeDeclaredMethod(method: java.lang.reflect.Method, callback: HookMethodCallback) {
+                    registerBefore(method, callback)
+                }
+
+                override fun afterDeclaredMethod(method: java.lang.reflect.Method, callback: HookMethodCallback) {
+                    registerAfter(method, callback)
+                }
+
+                override fun beforeConstructor(
+                    className: String,
+                    parameterTypes: List<String>,
+                    callback: HookMethodCallback,
+                ) {
+                    registerBefore(resolveHookConstructor(targetLoader, className, parameterTypes), callback)
+                }
+
+                override fun afterConstructor(
+                    className: String,
+                    parameterTypes: List<String>,
+                    callback: HookMethodCallback,
+                ) {
+                    registerAfter(resolveHookConstructor(targetLoader, className, parameterTypes), callback)
                 }
 
                 override fun launchThetaWakeup(
@@ -324,6 +377,12 @@ class ThetaHookModule : XposedModule() {
                     initialText: String?,
                     autoSend: Boolean,
                 ): Boolean = launchThetaWakeupFromContext(context, initialText, autoSend)
+
+                override fun startThetaIntent(
+                    context: Any,
+                    action: String,
+                    extras: Map<String, String>,
+                ): Boolean = startThetaIntentFromContext(context, action, extras)
 
                 override fun logDiagnostic(message: String) {
                     runCatching {
@@ -477,6 +536,6 @@ class ThetaHookModule : XposedModule() {
     }
 
     private companion object {
-        const val MAX_HOOK_HANDLES = 64
+        const val MAX_HOOK_HANDLES = 128
     }
 }

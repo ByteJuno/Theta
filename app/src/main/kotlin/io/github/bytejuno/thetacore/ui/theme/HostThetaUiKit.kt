@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text as MaterialText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,9 +41,11 @@ import io.github.bytejuno.thetacore.settings.Md3SettingsCard
 import io.github.bytejuno.thetacore.settings.Md3SettingsShell
 import io.github.bytejuno.thetacore.settings.MiuixLink
 import io.github.bytejuno.thetacore.settings.MiuixSettingsCard
+import io.github.bytejuno.thetacore.settings.LocalHostBackSurfaceRegistry
 import io.github.bytejuno.thetacore.settings.LocalSettingsSidePadding
 import io.github.bytejuno.thetacore.settings.LocalSettingsTopBarPadding
 import io.github.bytejuno.thetacore.settings.MiuixSettingsShell
+import io.github.bytejuno.thetacore.settings.SettingsBackSurface
 import io.github.bytejuno.thetacore.settings.UnclippedVerticalScroll
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsHintText
@@ -152,47 +155,60 @@ internal object HostThetaUiKit : ThetaUiKit {
         val backEnabled = canGoBack && resolvedBack != null
         val applyInsets = !LocalHostSystemBarsConsumed.current
         val scroll = rememberScrollState()
-        when (LocalThetaThemeTokens.current.uiStyle) {
-            UiStyle.HYPER -> MiuixSettingsShell(
-                title = title,
-                onBack = { resolvedBack?.invoke() },
-                canGoBack = backEnabled,
-                subtitle = subtitle,
-                headerAction = headerAction,
-                applySystemBarInsets = applyInsets,
-                contentUnderTopBar = true,
-            ) {
-                val topPadding = LocalSettingsTopBarPadding.current.calculateTopPadding()
-                val sidePadding = LocalSettingsSidePadding.current
-                Box(Modifier.fillMaxSize().scrollEndHaptic().overScrollVertical()) {
-                    UnclippedVerticalScroll(Modifier.fillMaxSize().padding(top = topPadding)) {
-                        Column(
-                            Modifier.fillMaxWidth().padding(start = sidePadding + 12.dp, end = sidePadding + 12.dp, top = 6.dp, bottom = 28.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            content()
-                            actions()
+        val backRegistry = LocalHostBackSurfaceRegistry.current
+        if (backRegistry != null) {
+            DisposableEffect(backRegistry) {
+                backRegistry.activeSurfaces++
+                onDispose { backRegistry.activeSurfaces = (backRegistry.activeSurfaces - 1).coerceAtLeast(0) }
+            }
+        }
+        SettingsBackSurface(
+            onBack = { resolvedBack?.invoke() },
+            canGoBack = backEnabled,
+            interceptBack = resolvedBack != null,
+        ) {
+            when (LocalThetaThemeTokens.current.uiStyle) {
+                UiStyle.HYPER -> MiuixSettingsShell(
+                    title = title,
+                    onBack = { resolvedBack?.invoke() },
+                    canGoBack = backEnabled,
+                    subtitle = subtitle,
+                    headerAction = headerAction,
+                    applySystemBarInsets = applyInsets,
+                    contentUnderTopBar = true,
+                ) {
+                    val topPadding = LocalSettingsTopBarPadding.current.calculateTopPadding()
+                    val sidePadding = LocalSettingsSidePadding.current
+                    Box(Modifier.fillMaxSize().scrollEndHaptic().overScrollVertical()) {
+                        UnclippedVerticalScroll(Modifier.fillMaxSize().padding(top = topPadding)) {
+                            Column(
+                                Modifier.fillMaxWidth().padding(start = sidePadding + 12.dp, end = sidePadding + 12.dp, top = 6.dp, bottom = 28.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                content()
+                                actions()
+                            }
                         }
                     }
                 }
-            }
-            UiStyle.MATERIAL3 -> Md3SettingsShell(
-                title = title,
-                onBack = { resolvedBack?.invoke() },
-                scroll = scroll,
-                canGoBack = backEnabled,
-                subtitle = subtitle,
-                headerAction = headerAction,
-                applySystemBarInsets = applyInsets,
-            ) {
-                val sidePadding = LocalSettingsSidePadding.current
-                Column(
-                    Modifier.fillMaxSize().verticalScroll(scroll)
-                        .padding(start = sidePadding + 16.dp, end = sidePadding + 16.dp, top = 10.dp, bottom = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                UiStyle.MATERIAL3 -> Md3SettingsShell(
+                    title = title,
+                    onBack = { resolvedBack?.invoke() },
+                    scroll = scroll,
+                    canGoBack = backEnabled,
+                    subtitle = subtitle,
+                    headerAction = headerAction,
+                    applySystemBarInsets = applyInsets,
                 ) {
-                    content()
-                    actions()
+                    val sidePadding = LocalSettingsSidePadding.current
+                    Column(
+                        Modifier.fillMaxSize().verticalScroll(scroll)
+                            .padding(start = sidePadding + 16.dp, end = sidePadding + 16.dp, top = 10.dp, bottom = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        content()
+                        actions()
+                    }
                 }
             }
         }
