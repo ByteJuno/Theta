@@ -10,6 +10,7 @@ import kotlinx.serialization.json.*
 internal class SubagentReports(
     val live: (String, String) -> Flow<List<Subtask>>,
     val read: suspend (String, String) -> JsonObject?,
+    val stop: ((String, String, Int) -> Boolean)? = null,
 )
 
 internal fun InvocationRecord.hasSubagentReceipt(session: String) =
@@ -47,6 +48,8 @@ internal suspend fun subagentHistory(session: String, record: InvocationRecord,
         Subtask(prompt = task?.text("prompt").orEmpty().take(8192), stage = phase,
             model = (metrics?.text("model") ?: task?.text("model_id"))?.take(160),
             steps = result.count("steps") ?: 0, limit = metrics?.count("stepLimit"),
+            childId = result.text("sessionId").take(96),
+            elapsedMs = (metrics?.get("elapsedMs") as? JsonPrimitive)?.longOrNull ?: 0,
             tools = metrics?.count("toolCalls") ?: 0,
             tokens = (metrics?.get("tokens") as? JsonPrimitive)?.longOrNull?.takeIf { it >= 0 },
             output = result.text("output"), reason = result.text("reason").take(2048))

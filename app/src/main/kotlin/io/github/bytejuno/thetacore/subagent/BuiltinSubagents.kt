@@ -30,6 +30,39 @@ internal class BuiltinSubagents(
     val activity = counts.asStateFlow()
     private val monitor = SubagentMonitor()
     fun observe(session: String, callId: String) = monitor.observe(session, callId)
+    private val activeBatches = mutableMapOf<Pair<String, String>, DelegationBatch>()
+    private val recent = MutableStateFlow<Map<Pair<String, String>, List<Subtask>>>(emptyMap())
+    private val resuming = mutableSetOf<String>()
+    fun reports(session: String, call: String) = combine(observe(session, call), recent) { live, done ->
+        live.ifEmpty { done[session to call].orEmpty() }
+    }.distinctUntilChanged()
+    fun batches(session: String): Map<String, List<Subtask>> {
+        val active = synchronized(activeBatches) { activeBatches.values.filter { it.session == session } }
+        return recent.value.filterKeys { it.first == session }.mapKeys { it.key.second } + active.associate { it.call to it.rows() }
+    }
+    fun stop(session: String, call: String, index: Int): Boolean {
+        val batch = synchronized(activeBatches) { activeBatches[session to call] } ?: return false
+        return batch.stop(index)
+    }
+    fun forget(session: String) {
+        background?.stopSession(session)
+        val removed = synchronized(activeBatches) {
+            val matches = activeBatches.values.filter { it.session == session }
+            matches.forEach { activeBatches.remove(it.session to it.call) }
+            recent.update { all -> all.filterKeys { it.first != session } }
+            matches
+        }
+        removed.forEach { batch -> batch.trackers.indices.forEach { batch.stop(it) } }
+    }
+    internal var background: DelegationBackground? = null
+    suspend fun submit(session: String, call: String, tasks: List<SubagentTaskRequest>, resumes: List<String?>,
+        execute: suspend TaskProgress.(SubagentTaskRequest, String?) -> SubagentRunResult): io.github.bytejuno.thetacore.sdk.ToolResult {
+        require(settings.value.enabled && tasks.size in 1..64)
+        val ancestry = currentCoroutineContext()[ToolCallAncestry] ?: ToolCallAncestry()
+        return checkNotNull(background).submit(session, call, settings.value.totalMinutes, ancestry) {
+            runResumable(call, session, tasks, resumes, execute = execute)
+        }
+    }
     private val saving = Mutex()
     private val admission = Mutex()
     private val policyLock = Any()
@@ -77,12 +110,14 @@ internal class BuiltinSubagents(
 
     suspend fun runResumable(callId: String, session: String, tasks: List<SubagentTaskRequest>,
         resumeSessions: List<String?>,
+        progress: (String) -> Unit = {},
         execute: suspend TaskProgress.(SubagentTaskRequest, String?) -> SubagentRunResult): List<SubagentRunResult> {
         val ancestry = currentCoroutineContext()[ToolCallAncestry]
         synchronized(parents) {
             // A child must not queue behind the parent that is waiting for its result.
             check(ancestry?.anyCall { it in parents } != true && parents.add(callId)) { "Nested delegation is unavailable" }
         }
+        var batch: DelegationBatch? = null
         try {
             val policy = settings.value
             check(policy.enabled) { "Built-in subagents disabled" }
@@ -92,18 +127,47 @@ internal class BuiltinSubagents(
             val models = catalog(session)
             val prepared = tasks.map { policy.applyTo(it, models) }
             val trackers = monitor.start(session, callId, prepared)
-            return coroutineScope {
+            val current = DelegationBatch(session, callId, trackers)
+            batch = current
+            synchronized(activeBatches) { activeBatches[session to callId] = current }
+            return supervisorScope {
                 prepared.mapIndexed { index, task ->
+                    val tracker = trackers[index]
+                    tracker.notifyParent = { progress("Subagent ${index + 1}/${prepared.size}: ${tracker.snapshot().stage}") }
                     async {
-                        val tracker = trackers[index]
-                        tracker.finish(withSlot {
-                            tracker.running()
-                            tracker.execute(task, resumeSessions[index])
-                        })
+                        current.run(index, policy) {
+                            withSlot {
+                                val resume = resumeSessions[index]
+                                if (resume != null && (batches(session).values.any { rows ->
+                                        rows.any { it.active && it.childId == resume }
+                                    } || !synchronized(resuming) { resuming.add(resume) })) {
+                                    return@withSlot subagentRunResult(resume, "", SubagentStatus.FAILED, "", "ALREADY_RUNNING")
+                                }
+                                try {
+                                    tracker.running()
+                                    tracker.execute(task, resume)
+                                } finally {
+                                    if (resume != null) synchronized(resuming) { resuming.remove(resume) }
+                                }
+                            }
+                        }
                     }
                 }.awaitAll()
             }
         } finally {
+            batch?.let { current ->
+                current.trackers.forEach { tracker ->
+                    tracker.notifyParent = {}
+                    if (tracker.snapshot().active) tracker.interrupted("CANCELLED", false)
+                }
+                val rows = current.rows()
+                synchronized(activeBatches) {
+                    val key = session to callId
+                    if (activeBatches.remove(key) === current) recent.update { previous ->
+                        (previous.minus(key).entries.toList().takeLast(11).associate { it.toPair() } + (key to rows))
+                    }
+                }
+            }
             monitor.finish(session, callId)
             synchronized(parents) { parents.remove(callId) }
         }

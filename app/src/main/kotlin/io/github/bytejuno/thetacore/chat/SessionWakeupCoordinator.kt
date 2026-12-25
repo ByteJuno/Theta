@@ -32,6 +32,7 @@ internal class SessionWakeupCoordinator(
     private val runToolProbe: (suspend (sessionId: String, toolKey: String, argsJson: String) -> WatchProbeResult)? = null,
     private val runHttpProbe: (suspend (url: String) -> WatchProbeResult)? = null,
     private val presence: ChatTaskPresence = ChatTaskPresence.None,
+    private val stopDelegation: (String) -> Unit = {},
     private val wakeSession: suspend (String, SessionWakeupEvent) -> WakeDeliveryResult,
 ) {
     private val gate = Mutex()
@@ -588,10 +589,12 @@ internal class SessionWakeupCoordinator(
     }
 
     suspend fun onSessionStoppedByUser(sessionId: String) {
+        stopDelegation(sessionId)
         cancelAllForSession(sessionId)
     }
 
     suspend fun onSessionDeleted(sessionId: String) {
+        stopDelegation(sessionId)
         val removed = gate.withLock {
             ensureLoadedLocked()
             val matches = book.watches.filter { it.sessionId == sessionId }

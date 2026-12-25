@@ -37,7 +37,11 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
     internal val approvalSettings by lazy { io.github.bytejuno.thetacore.chat.ChatApprovalSettingsStore.android(this) }
     internal val sessionChatModels by lazy { io.github.bytejuno.thetacore.provider.SessionChatModels(this) }
     internal val quickChatModels by lazy { io.github.bytejuno.thetacore.provider.QuickChatModels(this) }
-    internal val builtinSubagents by lazy { io.github.bytejuno.thetacore.subagent.createSubagents(this) }
+    internal val builtinSubagents: io.github.bytejuno.thetacore.subagent.BuiltinSubagents by lazy {
+        io.github.bytejuno.thetacore.subagent.createSubagents(this).also {
+            it.background = io.github.bytejuno.thetacore.subagent.DelegationBackground(hostToolsOwner) { sessionWakeups }
+        }
+    }
     internal val chatTitles by lazy { io.github.bytejuno.thetacore.chat.createChatTitles(this) }
     internal val providerSettings by lazy { io.github.bytejuno.thetacore.provider.OpenAiSettingsStore.android(this) }
     internal val imageSettings by lazy { io.github.bytejuno.thetacore.provider.OpenAiSettingsStore.images(this) }
@@ -70,6 +74,7 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
             runToolProbe = io.github.bytejuno.thetacore.chat.catalogToolWatchProbe(::hostTools),
             runHttpProbe = io.github.bytejuno.thetacore.chat.httpWatchProbe(watchWebHttp),
             presence = chatTaskPresence,
+            stopDelegation = { builtinSubagents.background?.stopSession(it) },
             wakeSession = { sessionId, event -> chat.wakeFromEvent(sessionId, event) },
         )
     }
@@ -110,7 +115,7 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
                 plugins.modelProviders.snapshotForModel(ref)?.withImageSnapshot(providerSettings.optionalImageSnapshot())
                     ?: providerSettings.snapshotForQuickRun(route)
             },
-            onSessionDeleted = { sessionChatModels.set(it, null) },
+            onSessionDeleted = { builtinSubagents.forget(it); sessionChatModels.set(it, null) },
             subagentsEnabled = { builtinSubagents.preferences.value.enabled },
             chatTitles = chatTitles,
             projectDirectories = io.github.bytejuno.thetacore.workspace.WorkspaceManager.get(this).projects,

@@ -21,6 +21,8 @@ internal data class Subtask(
     val tokens: Long? = null,
     val output: String = "",
     val reason: String = "",
+    val childId: String = "",
+    val elapsedMs: Long = 0,
 ) {
     val active get() = stage == TaskStage.RUNNING || stage == TaskStage.QUEUED
     val problem get() = !active && stage != TaskStage.COMPLETED
@@ -52,9 +54,28 @@ internal class SubagentMonitor {
 
 /** Receives only counters, public model/tool names and the final reply. No reasoning or tool arguments. */
 internal class TaskProgress(private var state: Subtask, private val publish: (Subtask) -> Unit) {
+    private val created = System.nanoTime()
+    @Volatile var lastActivity = created
+        private set
+    @Volatile var notifyParent: () -> Unit = {}
+    private var runId = ""
+    @Synchronized fun bind(session: String, run: String) {
+        runId = run
+        update { it.copy(childId = session) }
+    }
+    @Synchronized fun pulse() {
+        if (System.nanoTime() - lastActivity >= 1_000_000_000L) update { it }
+    }
+    @Synchronized fun snapshot(): Subtask = state
+    @Synchronized fun interrupted(reason: String, failed: Boolean): SubagentRunResult =
+        finish(io.github.bytejuno.thetacore.sdk.subagentRunResult(state.childId, runId,
+            if (failed) SubagentStatus.FAILED else SubagentStatus.CANCELLED, "", reason, state.steps))
+
     @Synchronized private fun update(change: (Subtask) -> Subtask): Subtask {
-        state = change(state)
+        lastActivity = System.nanoTime()
+        state = change(state).copy(elapsedMs = (lastActivity - created) / 1_000_000L)
         publish(state)
+        notifyParent()
         return state
     }
 
@@ -92,7 +113,7 @@ internal class TaskProgress(private var state: Subtask, private val publish: (Su
             SubagentStatus.CANCELLED -> TaskStage.CANCELLED
             SubagentStatus.FAILED -> TaskStage.FAILED
             SubagentStatus.PAUSED -> TaskStage.PAUSED
-        }, steps = result.steps, currentTool = null, output = result.outputText.take(4096), reason = result.reason.take(512)) }
+        }, childId = result.sessionId.ifBlank { it.childId }, steps = result.steps, currentTool = null, output = result.outputText.take(4096), reason = result.reason.take(512)) }
         return TrackedResult(result, completed)
     }
 }
@@ -104,5 +125,6 @@ internal class TrackedResult(result: SubagentRunResult, private val row: Subtask
         row.limit?.let { put("stepLimit", it) }
         row.tokens?.let { put("tokens", it) }
         put("toolCalls", row.tools)
+        put("elapsedMs", row.elapsedMs)
     }
 }

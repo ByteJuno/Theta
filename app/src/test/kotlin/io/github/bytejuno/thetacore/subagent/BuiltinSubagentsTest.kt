@@ -157,4 +157,77 @@ class BuiltinSubagentsTest {
         }
         assertEquals(SubagentActivity(), runtime.activity.value)
     }
+
+    @Test fun idleDeadlineStartsOnAdmissionAndQueueHasOnlyTotalLimit() {
+        val tracker = TaskProgress(Subtask("test")) {}
+        val batch = DelegationBatch("s", "call", listOf(tracker))
+        val sixMinutes = 360_000_000_000L
+        assertTrue(batch.remainingMs(System.nanoTime() + sixMinutes, tracker, policy) > 0)
+        tracker.running()
+        assertEquals(300_000L, batch.remainingMs(tracker.lastActivity, tracker, policy))
+        assertTrue(batch.remainingMs(tracker.lastActivity + sixMinutes, tracker, policy) <= 0)
+        assertTrue(batch.remainingMs(tracker.lastActivity + sixMinutes, tracker, policy.copy(idleMinutes = 10)) > 0)
+        assertTrue(batch.remainingMs(tracker.lastActivity + 6 * sixMinutes, tracker, policy) <= 0)
+    }
+
+    @Test fun mixedBatchPreservesOrderAndSuccessfulSibling() = runBlocking {
+        val runtime = runtime()
+        val pulses = java.util.concurrent.atomic.AtomicInteger()
+        val results = runtime.runResumable("mix", "home", listOf(task, subagentTask("bad")),
+            listOf(null, null), { pulses.incrementAndGet() }) { request, _ ->
+            if (request.prompt == "bad") error("sensitive exception detail")
+            result("ok")
+        }
+        assertEquals(listOf(SubagentStatus.COMPLETED, SubagentStatus.FAILED), results.map { it.status })
+        assertEquals("ok", results.first().outputText)
+        assertFalse(results.last().reason.contains("sensitive"))
+        assertTrue(pulses.get() >= 4)
+        assertTrue(runtime.manage("other", "result", "mix", null).isError)
+        assertEquals(2, runtime.batches("home").getValue("mix").size)
+        runtime.forget("home")
+        assertTrue(runtime.batches("home").isEmpty())
+    }
+
+    @Test fun singleCancellationDoesNotCancelBatchOrLeakPermit() = runBlocking {
+        val runtime = runtime()
+        val ready = CompletableDeferred<Unit>()
+        withTimeout(5_000) {
+            val batch = async {
+                runtime.run("cancel", "home", listOf(task, subagentTask("ok"))) { request ->
+                    if (request.prompt == task.prompt) {
+                        bind("child-x", "run-x")
+                        ready.complete(Unit)
+                        awaitCancellation()
+                    }
+                    result("done")
+                }
+            }
+            ready.await()
+            assertFalse(runtime.stop("other", "cancel", 0))
+            assertTrue(runtime.stop("home", "cancel", 0))
+            val outcomes = batch.await()
+            assertEquals(SubagentStatus.CANCELLED, outcomes.first().status)
+            assertEquals("child-x", outcomes.first().sessionId)
+            assertEquals("done", outcomes.last().outputText)
+            assertEquals(SubagentActivity(), runtime.activity.value)
+        }
+    }
+
+    @Test fun cancellationDuringQueueingLeavesNoRunningJobs() = runBlocking {
+        val runtime = runtime()
+        runtime.save(policy.copy(parallel = 1))
+        withTimeout(5000) {
+            val started = CompletableDeferred<Unit>()
+            val batch = async {
+                runtime.run("queued", "home", listOf(task, task)) {
+                    started.complete(Unit)
+                    awaitCancellation()
+                }
+            }
+            started.await()
+            batch.cancelAndJoin()
+            assertEquals(SubagentActivity(), runtime.activity.value)
+            assertTrue(runtime.batches("home").getValue("queued").all { it.stage == TaskStage.CANCELLED })
+        }
+    }
 }

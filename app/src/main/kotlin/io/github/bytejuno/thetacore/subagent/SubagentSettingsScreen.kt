@@ -64,6 +64,12 @@ internal fun SubagentSettings(runtime: BuiltinSubagents, models: ProviderCatalog
                 SettingsCardDivider()
                 SettingsOptions(strings.get(R.string.subagents_steps), (listOf(1, 4, 8, 16, 24, 32, 48, 64) + config.steps).distinct().sorted(),
                     config.steps, enabled, { it.toString() }) { change(config.copy(steps = it)) }
+                SettingsCardDivider()
+                SettingsOptions(strings.get(R.string.subagents_idle_minutes), listOf(1, 2, 5, 10), config.idleMinutes,
+                    enabled, { it.toString() }) { change(config.copy(idleMinutes = it)) }
+                SettingsCardDivider()
+                SettingsOptions(strings.get(R.string.subagents_total_minutes), listOf(10, 20, 30, 60, 120), config.totalMinutes,
+                    enabled, { it.toString() }) { change(config.copy(totalMinutes = it)) }
             }
             SettingsHintText(strings.get(R.string.subagents_note))
         }
