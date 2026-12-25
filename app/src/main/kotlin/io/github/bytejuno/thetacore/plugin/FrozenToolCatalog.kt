@@ -1,7 +1,11 @@
 package io.github.bytejuno.thetacore.plugin
 
+import io.github.bytejuno.thetacore.agent.execution.CATALOG_CALL_TOOL_KEY
+import io.github.bytejuno.thetacore.agent.execution.CATALOG_SEARCH_TOOL_KEY
+import io.github.bytejuno.thetacore.agent.execution.CatalogProjection
 import io.github.bytejuno.thetacore.agent.execution.ModelToolNames
 import io.github.bytejuno.thetacore.agent.execution.Schema202012Validator
+import io.github.bytejuno.thetacore.agent.execution.ToolCatalogLimits
 import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.automation.TASK_PROGRESS_KEY
 import io.github.bytejuno.thetacore.automation.TASK_REPORT_KEY
@@ -44,6 +48,7 @@ internal class FrozenToolCatalog(
     )
     private val entries = mutableMapOf<String, Entry>()
     private val runs = mutableMapOf<String, Map<String, FrozenDefinition>>()
+    private val runOwnerDisplayNames = mutableMapOf<String, Map<String, String>>()
     private val generations = mutableMapOf<String, Long>()
     private val pluginEpochs = mutableMapOf<String, Long>()
     private class SubagentOwner(val pluginId: String, val registration: Any)
@@ -535,6 +540,15 @@ internal class FrozenToolCatalog(
     }
     fun freeze(runId: String): Map<String, FrozenDefinition> = freezeSubset(runId, null)
 
+    fun bindOwnerDisplayNames(runId: String, names: Map<String, String>) = gate.withGate {
+        if (names.isEmpty()) runOwnerDisplayNames.remove(runId)
+        else runOwnerDisplayNames[runId] = LinkedHashMap(names)
+    }
+
+    fun ownerDisplayNames(runId: String): Map<String, String> = gate.withGate {
+        runOwnerDisplayNames[runId].orEmpty()
+    }
+
     fun freezeSubset(runId: String, allowedToolKeys: Set<String>?, scheduledTools: Set<String> = emptySet()): Map<String, FrozenDefinition> = gate.withGate {
         gate.checkFreshness()
         runs[runId]?.let { return@withGate LinkedHashMap(it) }
@@ -543,8 +557,30 @@ internal class FrozenToolCatalog(
         store?.loadRunCatalog(runId)?.let { persisted ->
             return@withGate restoreLocked(runId, persisted)
         }
-        val selected = entries.filterKeys { key ->
-            (!key.isScheduledOnly() || key in scheduledTools) && (allowedToolKeys == null || key in allowedToolKeys)
+        val baseSelected = entries.filterKeys { key ->
+            (!key.isScheduledOnly() || key in scheduledTools) &&
+                !CatalogProjection.isCatalogMetaKey(key) &&
+                (allowedToolKeys == null || key in allowedToolKeys)
+        }
+        val firstParty = baseSelected.filterValues { it.definition.source == Source.FIRST_PARTY }
+        val rawExternal = baseSelected.filterValues { it.definition.source != Source.FIRST_PARTY }
+        val external = if (rawExternal.size > ToolCatalogLimits.MAX_SNAPSHOT_TOOLS) {
+            android.util.Log.w(
+                "ThetaCatalog",
+                "Run $runId external tool count ${rawExternal.size} exceeded cap ${ToolCatalogLimits.MAX_SNAPSHOT_TOOLS}; truncating.",
+            )
+            rawExternal.entries.sortedBy { it.key }.take(ToolCatalogLimits.MAX_SNAPSHOT_TOOLS)
+                .associateTo(linkedMapOf()) { it.key to it.value }
+        } else {
+            rawExternal
+        }
+        val selected = LinkedHashMap<String, Entry>(firstParty.size + external.size + 2).apply {
+            putAll(firstParty)
+            putAll(external)
+            if (external.size > ToolCatalogLimits.DIRECT_TOOL_LIMIT) {
+                this@FrozenToolCatalog.entries[CATALOG_SEARCH_TOOL_KEY]?.let { put(CATALOG_SEARCH_TOOL_KEY, it) }
+                this@FrozenToolCatalog.entries[CATALOG_CALL_TOOL_KEY]?.let { put(CATALOG_CALL_TOOL_KEY, it) }
+            }
         }
         val names = ModelToolNames.allocate(selected.keys)
         val snapshot = selected.values.map { entry ->
@@ -621,6 +657,7 @@ internal class FrozenToolCatalog(
     val frozenRunCount: Int get() = gate.withGate { runs.size }
     fun release(runId: String) = gate.withGate {
         runs.remove(runId)
+        runOwnerDisplayNames.remove(runId)
         gate.releaseRun(runId)
     }
     fun current(definition: FrozenDefinition): Entry? = gate.withGate {

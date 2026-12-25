@@ -77,6 +77,22 @@ internal fun sha256(value: String) = MessageDigest.getInstance("SHA-256")
     MODEL_PAUSED("Model turn paused: client tool not executed"),
 }
 
+/** Extracts the unwrapped JSON object string for a catalog `tool_call` wrapper. Returns `null` if invalid. */
+fun extractCatalogCallArgs(rawArgsJson: String): String? {
+    val root = if (rawArgsJson.isBlank()) return "{}" else try {
+        Json.parseToJsonElement(rawArgsJson)
+    } catch (_: IllegalArgumentException) {
+        return null
+    }
+    val obj = root as? JsonObject ?: return null
+    val nested = obj["arguments"] ?: return "{}"
+    return when (nested) {
+        is JsonNull -> "{}"
+        is JsonObject -> nested.toString()
+        else -> null
+    }
+}
+
 @Serializable data class InvocationInput(
     val binding: BindingValue, val taskChainId: String, val sessionId: String, val runId: String,
     val stepId: String, val callOrder: Int, val argsJson: String, val definition: FrozenDefinition?,
@@ -94,13 +110,24 @@ internal fun sha256(value: String) = MessageDigest.getInstance("SHA-256")
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val toolAdmissionRejected: Boolean = false,
+    /** Non-null when this record was unwrapped from a catalog meta-tool (`host/tool_call`) onto
+     * the real target [definition] so approval, schema, lease and recovery stay target-bound. */
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val catalogMetaTool: String? = null,
+    /** Structured rejection detail for unresolved/ambiguous/invalid catalog calls. */
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val rejectionDetail: String? = null,
 ) {
     init {
         require(nonExecutionReason == null || cancelledBeforeExecution)
         require(!toolAdmissionRejected || definition != null)
+        require(catalogMetaTool == null || (catalogMetaTool.isNotBlank() && definition != null))
+        require(rejectionDetail == null || definition == null)
         require(listOf(taskChainId, sessionId, runId, stepId).all { it.isNotBlank() } && callOrder >= 0)
         if (definition != null) {
-            require(modelName == definition.modelName)
+            require(modelName == (catalogMetaTool ?: definition.modelName))
             require(initialRisk >= definition.initialRisk)
             require(definition.source != Source.MCP || initialRisk >= Risk.WRITE)
         } else {
@@ -188,8 +215,14 @@ internal fun sha256(value: String) = MessageDigest.getInstance("SHA-256")
         require(state != Status.RECEIVED || (instance == null && pending == null))
         if (executionArgs != null) {
             require(Json.parseToJsonElement(executionArgs) is JsonObject)
-            val original = if (input.argsJson.isBlank()) JsonNull else Json.parseToJsonElement(input.argsJson)
-            require(executionArgs == if (original == JsonNull) "{}" else input.argsJson) { "Frozen arguments differ from original" }
+            if (input.catalogMetaTool != null) {
+                require(executionArgs == extractCatalogCallArgs(input.argsJson)) {
+                    "Frozen catalog arguments differ from wrapped arguments"
+                }
+            } else {
+                val original = if (input.argsJson.isBlank()) JsonNull else Json.parseToJsonElement(input.argsJson)
+                require(executionArgs == if (original == JsonNull) "{}" else input.argsJson) { "Frozen arguments differ from original" }
+            }
         }
         require(receipts.map { it.request.id }.distinct().size == receipts.size)
         require(receipts.all { it.reason == null || it.decision == Decision.DENY })

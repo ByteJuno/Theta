@@ -1,5 +1,7 @@
 package io.github.bytejuno.thetacore.agent.run
 
+import io.github.bytejuno.thetacore.agent.execution.CatalogProjection
+import io.github.bytejuno.thetacore.agent.execution.CatalogTargetResolution
 import io.github.bytejuno.thetacore.agent.ledger.*
 import io.github.bytejuno.thetacore.agent.protocol.*
 import kotlinx.coroutines.currentCoroutineContext
@@ -45,6 +47,7 @@ class LedgerToolExecutor(
     private val approvals: RunApprovals = RunApprovals { Decision.DENY },
     private val hooks: AgentRunHooks = AgentRunHooks.NONE,
     private val waitForResources: Boolean = false,
+    private val ownerDisplayNames: Map<String, String> = emptyMap(),
 ) {
     private class CapacityWait : RuntimeException()
     private class ResourceWait(val owners: List<String>) : RuntimeException()
@@ -52,6 +55,9 @@ class LedgerToolExecutor(
     @Volatile var definitions: List<FrozenDefinition> = frozen(definitions.toList())
         private set
     @Volatile private var byName = this.definitions.associateBy { it.modelName }
+    @Volatile var projection: CatalogProjection = CatalogProjection.project(this.definitions, ownerDisplayNames)
+        private set
+    val exposedModelTools: List<ModelTool> get() = projection.exposedTools
     init { require(byName.size == definitions.size) }
 
     /** Updates active run definitions at a complete step boundary (e.g. hot-reloaded script tools). */
@@ -61,6 +67,7 @@ class LedgerToolExecutor(
         require(map.size == next.size) { "Duplicate model tool names in updated definitions" }
         definitions = next
         byName = map
+        projection = CatalogProjection.project(next, ownerDisplayNames)
     }
 
     fun freeze(identity: RunIdentity) = gate.freezeRun(identity.runId, definitions)
@@ -123,15 +130,72 @@ class LedgerToolExecutor(
     internal fun checkpointBlocked(records: List<InvocationRecord>): Boolean = localExecutionBlocked(records)
 
     fun register(identity: RunIdentity, step: String, calls: List<CollectedCall>, cancelled: Boolean,
-        reason: NonExecutionReason? = null, admittedToolNames: Set<String> = byName.keys) {
+        reason: NonExecutionReason? = null, admittedToolNames: Set<String> = exposedModelTools.mapTo(linkedSetOf()) { it.name }) {
+        val currentProjection = projection
         calls.forEachIndexed { order, call ->
-            val d = byName[call.name]
-            record(ledger.recordInvocation(InvocationInput(BindingValue.copyOf(call.binding), identity.taskChainId,
-                identity.sessionId, identity.runId, step, order, call.argsJson, d, identity.unattended,
-                d?.initialRisk ?: Risk.READ,
-                cancelled, call.name, reason,
-                toolAdmissionRejected = !cancelled && d != null && call.name !in admittedToolNames)))
+            if (currentProjection.active && !cancelled && call.name == currentProjection.callModelName &&
+                call.name in admittedToolNames
+            ) {
+                when (val resolved = currentProjection.resolveTarget(call.argsJson)) {
+                    is CatalogTargetResolution.Matched -> {
+                        val targetDef = resolved.definition
+                        record(ledger.recordInvocation(InvocationInput(
+                            binding = BindingValue.copyOf(call.binding),
+                            taskChainId = identity.taskChainId,
+                            sessionId = identity.sessionId,
+                            runId = identity.runId,
+                            stepId = step,
+                            callOrder = order,
+                            argsJson = call.argsJson,
+                            definition = targetDef,
+                            unattended = identity.unattended,
+                            initialRisk = targetDef.initialRisk,
+                            cancelledBeforeExecution = false,
+                            modelName = call.name,
+                            nonExecutionReason = null,
+                            toolAdmissionRejected = false,
+                            catalogMetaTool = call.name,
+                        )))
+                    }
+                    is CatalogTargetResolution.Invalid -> recordRejection(identity, step, order, call, resolved.errorJson)
+                    is CatalogTargetResolution.NotFound -> recordRejection(identity, step, order, call, resolved.errorJson)
+                    is CatalogTargetResolution.Ambiguous -> recordRejection(identity, step, order, call, resolved.errorJson)
+                }
+            } else {
+                val d = byName[call.name]
+                record(ledger.recordInvocation(InvocationInput(BindingValue.copyOf(call.binding), identity.taskChainId,
+                    identity.sessionId, identity.runId, step, order, call.argsJson, d, identity.unattended,
+                    d?.initialRisk ?: Risk.READ,
+                    cancelled, call.name, reason,
+                    toolAdmissionRejected = !cancelled && d != null && call.name !in admittedToolNames)))
+            }
         }
+    }
+
+    private fun recordRejection(
+        identity: RunIdentity,
+        step: String,
+        order: Int,
+        call: CollectedCall,
+        errorJson: String,
+    ) {
+        record(ledger.recordInvocation(InvocationInput(
+            binding = BindingValue.copyOf(call.binding),
+            taskChainId = identity.taskChainId,
+            sessionId = identity.sessionId,
+            runId = identity.runId,
+            stepId = step,
+            callOrder = order,
+            argsJson = call.argsJson,
+            definition = null,
+            unattended = identity.unattended,
+            initialRisk = Risk.READ,
+            cancelledBeforeExecution = false,
+            modelName = call.name,
+            nonExecutionReason = null,
+            toolAdmissionRejected = false,
+            rejectionDetail = errorJson,
+        )))
     }
 
     suspend fun execute(calls: List<CollectedCall>) {

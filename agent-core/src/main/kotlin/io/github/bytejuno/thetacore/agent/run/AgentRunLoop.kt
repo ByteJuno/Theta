@@ -500,11 +500,12 @@ class AgentRunLoop(
     init {
         require(initialSteps >= 0 && initialRetries >= 0)
         // The executable directory and model-visible catalog cannot diverge.
-        require(config.tools.map { it.name }.toSet() == tools.definitions.map { it.modelName }.toSet())
-        require(config.tools.size == tools.definitions.size)
+        val expectedTools = tools.exposedModelTools
+        require(config.tools.map { it.name }.toSet() == expectedTools.map { it.name }.toSet())
+        require(config.tools.size == expectedTools.size)
         config.tools.forEach { t ->
-            val d = tools.definitions.single { it.modelName == t.name }
-            require(t.description == d.description && t.inputSchema == Json.parseToJsonElement(d.inputSchema))
+            val e = expectedTools.single { it.name == t.name }
+            require(t.description == e.description && t.inputSchema == e.inputSchema)
         }
     }
     private fun persistServerBarrier(reason: String) {
@@ -613,13 +614,7 @@ class AgentRunLoop(
                         requestId = config.requestId
                         system = config.system
                         messages = emptyList()
-                        tools = refreshed.map {
-                            modelTool(
-                                it.modelName,
-                                it.description,
-                                kotlinx.serialization.json.Json.parseToJsonElement(it.inputSchema) as kotlinx.serialization.json.JsonObject,
-                            )
-                        }
+                        tools = this@AgentRunLoop.tools.exposedModelTools
                         toolChoice = config.toolChoice
                         parallelToolCalls = config.parallelToolCalls
                         reasoningLevel = config.reasoningLevel

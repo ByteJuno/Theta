@@ -75,6 +75,16 @@ internal class HostToolBridgeRoot(
                     catalog.registerHost("host/screen_info", "1", io.github.bytejuno.thetacore.plugin.tools.HostScreenTool(it))
                 }
                 catalog.registerHost("host/blob_read", "1", io.github.bytejuno.thetacore.plugin.tools.HostBlobReadTool(ledger))
+                catalog.registerHost(
+                    io.github.bytejuno.thetacore.agent.execution.CATALOG_SEARCH_TOOL_KEY,
+                    "1",
+                    io.github.bytejuno.thetacore.plugin.tools.HostToolSearchTool(catalog),
+                )
+                catalog.registerHost(
+                    io.github.bytejuno.thetacore.agent.execution.CATALOG_CALL_TOOL_KEY,
+                    "1",
+                    io.github.bytejuno.thetacore.plugin.tools.HostToolCallPlaceholderTool(),
+                )
                 val runSkills = skillReader?.let(::RunSkillReader)
                 runSkills?.let { catalog.registerHost("host/skill_read", "1", io.github.bytejuno.thetacore.plugin.tools.HostSkillReadTool(it::read)) }
                 val images = imageTool?.invoke(store)

@@ -131,7 +131,14 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
                 io.github.bytejuno.thetacore.plugin.script.ScriptRuntime.get(this).manager.refreshIfChanged()
             },
             sessionWakeups = sessionWakeups,
-            usageLedger = usageLedger)
+            usageLedger = usageLedger,
+            ownerDisplayNamesProvider = {
+                buildMap {
+                    mcp.connections.value.forEach { put("mcp/${it.id}", it.name) }
+                    plugins.plugins.forEach { put(it.manifest.id, it.manifest.name) }
+                }
+            },
+        )
     }
     private val hostToolsOwner = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var hostToolsStartup: Deferred<HostToolExecutionService>
