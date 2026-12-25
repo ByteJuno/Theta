@@ -3,7 +3,6 @@ package io.github.bytejuno.thetacore.settings
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -14,6 +13,8 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
 import io.github.bytejuno.thetacore.provider.*
+import io.github.bytejuno.thetacore.ui.theme.Corner
+import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.uiStrings
@@ -180,11 +181,12 @@ internal fun ImageGenerationSettingsContent(
 
 @Composable
 private fun RatioPreview(value: String?, ink: Color) {
+    val shape = thetaShape(Corner.MICRO)
     val w = value?.substringBefore(':')?.toFloatOrNull() ?: 1f
     val h = value?.substringAfter(':')?.toFloatOrNull() ?: 1f
     val unit = 20.dp / maxOf(w, h, 1f)
     Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(unit * w, unit * h).border(1.5.dp, ink, RoundedCornerShape(3.dp)))
-        if (value == null) Box(Modifier.size(9.dp).background(ink, RoundedCornerShape(2.dp)))
+        Box(Modifier.size(unit * w, unit * h).border(1.5.dp, ink, shape))
+        if (value == null) Box(Modifier.size(9.dp).background(ink, shape))
     }
 }
