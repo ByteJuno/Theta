@@ -75,6 +75,7 @@ internal fun EventTriggerKind.titleRes(): Int = when (this) {
     EventTriggerKind.BLUETOOTH -> R.string.task_event_kind_bluetooth
     EventTriggerKind.NOTIFICATION -> R.string.task_event_kind_notification
     EventTriggerKind.FOREGROUND_APP -> R.string.task_event_kind_foreground_app
+    EventTriggerKind.SHARED_CONTENT -> R.string.task_event_kind_shared_content
 }
 
 internal fun TriggerEdge.titleRes(kind: EventTriggerKind): Int = when (kind) {
@@ -82,7 +83,7 @@ internal fun TriggerEdge.titleRes(kind: EventTriggerKind): Int = when (kind) {
     EventTriggerKind.BATTERY_LEVEL -> if (this == TriggerEdge.AT_OR_BELOW) R.string.task_event_edge_battery_below else R.string.task_event_edge_battery_above
     EventTriggerKind.NETWORK -> if (this == TriggerEdge.CONNECTED) R.string.task_event_edge_network_on else R.string.task_event_edge_network_off
     EventTriggerKind.BLUETOOTH -> if (this == TriggerEdge.CONNECTED) R.string.task_event_edge_bluetooth_on else R.string.task_event_edge_bluetooth_off
-    EventTriggerKind.NOTIFICATION, EventTriggerKind.FOREGROUND_APP -> R.string.task_event_edge_network_on
+    EventTriggerKind.NOTIFICATION, EventTriggerKind.FOREGROUND_APP, EventTriggerKind.SHARED_CONTENT -> R.string.task_event_edge_network_on
 }
 
 internal fun NetworkTransportFilter.titleRes(): Int = when (this) {
@@ -131,6 +132,11 @@ internal fun TaskEventTrigger.label(strings: UiStrings, includeCooldown: Boolean
             else strings.get(R.string.task_event_summary_notification_filtered, filter)
         }
         EventTriggerKind.FOREGROUND_APP -> strings.get(R.string.task_event_summary_foreground_app, packageFilter.trim())
+        EventTriggerKind.SHARED_CONTENT -> {
+            val filter = listOf(packageFilter.trim(), textContains.trim()).filter { it.isNotEmpty() }.joinToString(" · ")
+            if (filter.isEmpty()) strings.get(R.string.task_event_summary_shared_content_any)
+            else strings.get(R.string.task_event_summary_shared_content_filtered, filter)
+        }
     }
     return if (includeCooldown && cooldownMinutes > 0) {
         strings.get(R.string.task_event_summary_with_cooldown, base, cooldownMinutes)

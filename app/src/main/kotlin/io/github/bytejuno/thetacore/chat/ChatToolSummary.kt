@@ -63,10 +63,12 @@ internal fun toolTimelineArgPreview(toolKey: String?, argsJson: String): String?
     val obj = runCatching { Json.parseToJsonElement(argsJson).jsonObject }.getOrNull() ?: return null
     if (toolKey == "host/scheduled_tasks" || toolKey == SESSION_WAKEUP_TOOL_KEY || toolKey == SESSION_WATCH_TOOL_KEY ||
         toolKey == io.github.bytejuno.thetacore.utility.DEVICE_ALARM_TOOL_KEY ||
-        toolKey == io.github.bytejuno.thetacore.utility.DEVICE_FLASHLIGHT_TOOL_KEY
+        toolKey == io.github.bytejuno.thetacore.utility.DEVICE_FLASHLIGHT_TOOL_KEY ||
+        toolKey == io.github.bytejuno.thetacore.utility.DEVICE_VOLUME_TOOL_KEY ||
+        toolKey == io.github.bytejuno.thetacore.memory.LEARNING_PROPOSE_TOOL_KEY
     ) {
         val action = (obj["action"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.trim().orEmpty()
-        val name = (obj["name"] ?: obj["label"] ?: obj["tool"] ?: obj["url"])?.let {
+        val name = (obj["name"] ?: obj["label"] ?: obj["tool"] ?: obj["url"] ?: obj["stream"] ?: obj["ringer_mode"])?.let {
             (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.contentOrNull?.trim()
         }.orEmpty()
         return listOf(action, name).filter { it.isNotEmpty() }.joinToString(" · ").take(56).takeIf(String::isNotBlank)
@@ -81,6 +83,7 @@ internal fun toolTimelineArgPreview(toolKey: String?, argsJson: String): String?
         "host/terminal_exec", "host/root_shell" -> listOf("command", "cmd")
         "host/app_launch" -> listOf("packageName")
         "host/app_search" -> listOf("query")
+        io.github.bytejuno.thetacore.utility.APP_INFO_TOOL_KEY -> listOf("package_name", "query")
         "host/screen_input_text" -> listOf("text")
         "host/screen_scroll" -> listOf("direction")
         "host/screen_key" -> listOf("key")
@@ -128,6 +131,7 @@ internal fun timelineToolIconRes(toolKey: String?): Int = when (toolKey) {
     -> R.drawable.ic_settings_web
     "host/memory_search", "host/memory_save", "host/memory_delete", "host/memory_update",
     "host/memory_block_update", CONVERSATION_READ_TOOL_KEY,
+    io.github.bytejuno.thetacore.memory.LEARNING_PROPOSE_TOOL_KEY,
     -> R.drawable.ic_settings_memory
     "host/generate_image" -> R.drawable.ic_chat_gallery
     io.github.bytejuno.thetacore.agent.execution.CATALOG_SEARCH_TOOL_KEY,
@@ -142,6 +146,8 @@ internal fun timelineToolIconRes(toolKey: String?): Int = when (toolKey) {
     "host/screen_info", io.github.bytejuno.thetacore.utility.DEVICE_STATUS_TOOL_KEY,
     io.github.bytejuno.thetacore.utility.DEVICE_FLASHLIGHT_TOOL_KEY,
     io.github.bytejuno.thetacore.utility.DEVICE_ALARM_TOOL_KEY,
+    io.github.bytejuno.thetacore.utility.DEVICE_VOLUME_TOOL_KEY,
+    io.github.bytejuno.thetacore.utility.APP_INFO_TOOL_KEY,
     -> R.drawable.ic_settings_device
     else -> R.drawable.ic_chat_task
 }

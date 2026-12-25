@@ -35,6 +35,7 @@ internal class HostToolBridgeRoot(
         screenTools: List<Tool> = emptyList(),
         memoryTools: (InvocationStore) -> List<Tool> = { emptyList() },
         conversationTools: (InvocationStore) -> List<Tool> = { emptyList() },
+        learningTool: Tool? = null,
         utilityTools: List<Tool> = emptyList(),
         workspaceTools: List<Tool> = emptyList(),
         terminalTools: List<Tool> = emptyList(),
@@ -73,6 +74,7 @@ internal class HostToolBridgeRoot(
                 notificationTool?.let { catalog.registerHost("host/notifications_recent", "1", it) }
                 memoryTools(store).forEach { catalog.registerHost("host/${it.id}", "1", it) }
                 conversationTools(store).forEach { catalog.registerHost("host/${it.id}", "1", it) }
+                learningTool?.let { catalog.registerHost(io.github.bytejuno.thetacore.memory.LEARNING_PROPOSE_TOOL_KEY, "1", it) }
                 screenBackend?.let {
                     catalog.registerHost("host/screen_info", "1", io.github.bytejuno.thetacore.plugin.tools.HostScreenTool(it))
                 }

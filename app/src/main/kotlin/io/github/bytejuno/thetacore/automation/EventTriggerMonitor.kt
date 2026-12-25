@@ -188,6 +188,21 @@ internal class EventTriggerMonitor(
         }
     }
 
+    internal fun onSharedContent(sourcePackage: String, mimeType: String, title: String, text: String) {
+        if (title.isBlank() && text.isBlank() && mimeType.isBlank()) return
+        dispatchEvent(
+            AutomationEvent(
+                kind = EventTriggerKind.SHARED_CONTENT,
+                edge = TriggerEdge.CONNECTED,
+                occurredAtMs = now(),
+                packageName = sourcePackage.trim(),
+                mimeType = mimeType.trim(),
+                title = title.trim(),
+                text = text.trim(),
+            ),
+        )
+    }
+
     internal fun dispatchEvent(event: AutomationEvent, previousBatteryPercent: Int? = null) {
         val candidates = activeEventTasks.get().filter { it.trigger?.kind == event.kind }
         if (candidates.isEmpty()) return

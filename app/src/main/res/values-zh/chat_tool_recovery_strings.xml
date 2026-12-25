@@ -24,6 +24,7 @@
     <string name="chat_builtin_memory_search">搜索记忆</string>
     <string name="chat_builtin_memory_save">保存记忆</string>
     <string name="chat_builtin_memory_delete">删除记忆</string>
+    <string name="chat_builtin_learning_propose">提交记忆或技能提案</string>
     <string name="chat_builtin_conversation_search">搜索历史对话</string>
     <string name="chat_builtin_conversation_read">读取历史对话</string>
     <string name="chat_builtin_clipboard_read">读取剪贴板</string>
@@ -32,6 +33,8 @@
     <string name="chat_builtin_device_status">查看设备状态</string>
     <string name="chat_builtin_device_flashlight">控制手电筒</string>
     <string name="chat_builtin_device_alarm">设置闹钟或计时器</string>
+    <string name="chat_builtin_device_volume">调节音量与响铃</string>
+    <string name="chat_builtin_app_info">查看应用信息</string>
     <string name="chat_builtin_generate_image">生成图片</string>
     <string name="chat_builtin_clock">查看时间</string>
     <string name="chat_builtin_screen_info">查看屏幕信息</string>

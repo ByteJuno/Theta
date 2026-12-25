@@ -20,4 +20,12 @@
     <string name="utility_alarm_invalid">请提供有效的闹钟或计时器参数。</string>
     <string name="utility_alarm_missing">未找到可处理闹钟或计时器的时钟应用。</string>
     <string name="utility_alarm_denied">Android 阻止了打开系统时钟应用。</string>
+    <string name="utility_volume_updated">设备音量已更新。</string>
+    <string name="utility_volume_invalid">请提供有效的音量操作、音频通道、百分比（0–100）、方向或响铃模式。</string>
+    <string name="utility_volume_unavailable">当前无法访问设备音频控制。</string>
+    <string name="utility_volume_dnd_required">切换静音或勿扰相关音频状态需要在系统设置中为 Theta 开启「勿扰权限」。</string>
+    <string name="utility_volume_denied">Android 阻止了此次音量或响铃模式修改。</string>
+    <string name="utility_app_info_invalid">请提供有效的 package_name 或搜索关键词 query。</string>
+    <string name="utility_app_info_not_found">未找到匹配的已安装应用。</string>
+    <string name="utility_app_info_failed">当前无法读取已安装应用信息。</string>
 </resources>

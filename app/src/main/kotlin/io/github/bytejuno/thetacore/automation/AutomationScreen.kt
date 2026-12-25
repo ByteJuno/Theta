@@ -404,6 +404,26 @@ internal fun AutomationEditor(
                             )
                             SettingsHintText(strings.get(R.string.task_event_package_hint_required))
                         }
+                        EventTriggerKind.SHARED_CONTENT -> {
+                            ThetaTextField(
+                                eventPackage,
+                                { eventPackage = it.take(512) },
+                                Modifier.fillMaxWidth().testTag(AutomationUiKeys.EVENT_PACKAGE),
+                                singleLine = true,
+                                enabled = !busy,
+                                label = { Text(strings.get(R.string.task_event_share_source_filter)) },
+                            )
+                            SettingsHintText(strings.get(R.string.task_event_share_source_hint))
+                            ThetaTextField(
+                                eventText,
+                                { eventText = it.take(200) },
+                                Modifier.fillMaxWidth().testTag(AutomationUiKeys.EVENT_TEXT),
+                                singleLine = true,
+                                enabled = !busy,
+                                label = { Text(strings.get(R.string.task_event_text_filter)) },
+                            )
+                            SettingsHintText(strings.get(R.string.task_event_text_hint_share))
+                        }
                         EventTriggerKind.CHARGING -> Unit
                     }
                     ThetaTextField(

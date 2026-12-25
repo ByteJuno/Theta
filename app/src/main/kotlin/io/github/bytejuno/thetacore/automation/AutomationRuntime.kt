@@ -54,6 +54,9 @@ internal class AutomationRuntime(val host: ThetaApplication) {
     val tasks = ScheduledTasks(ScheduledTaskStore(host.noBackupFilesDir), WorkTaskScheduler(host))
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     internal val eventMonitor = EventTriggerMonitor(host, tasks, scope)
+    fun onSharedContent(sourcePackage: String, mimeType: String, title: String, text: String) {
+        eventMonitor.onSharedContent(sourcePackage, mimeType, title, text)
+    }
     fun install() { scope.launch {
         try {
             tasks.initialize()

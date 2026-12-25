@@ -225,4 +225,98 @@ class TaskEventTriggerTest {
         assertEquals(1, received.size)
         assertEquals("com.example.chat", received.single().packageName)
     }
+
+    @Test fun sharedContentTriggerMatchesSourceMimeKeywordAndFormatsContext() {
+        val anyShare = TaskEventTrigger(EventTriggerKind.SHARED_CONTENT, cooldownMinutes = 0)
+        assertTrue(anyShare.isConfigurationComplete())
+        assertTrue(
+            anyShare.matches(
+                AutomationEvent(
+                    kind = EventTriggerKind.SHARED_CONTENT,
+                    packageName = "com.android.chrome",
+                    mimeType = "text/plain",
+                    title = "Article",
+                    text = "https://example.com/post",
+                ),
+            ),
+        )
+
+        val mimeAndKeyword = TaskEventTrigger(
+            kind = EventTriggerKind.SHARED_CONTENT,
+            packageFilter = "image/*, com.android.chrome",
+            textContains = "invoice",
+            cooldownMinutes = 0,
+        )
+        assertTrue(
+            mimeAndKeyword.matches(
+                AutomationEvent(
+                    kind = EventTriggerKind.SHARED_CONTENT,
+                    packageName = "com.gallery",
+                    mimeType = "image/jpeg",
+                    title = "March Invoice",
+                    text = "[attachments: 1]",
+                ),
+            ),
+        )
+        assertTrue(
+            mimeAndKeyword.matches(
+                AutomationEvent(
+                    kind = EventTriggerKind.SHARED_CONTENT,
+                    packageName = "com.android.chrome",
+                    mimeType = "text/plain",
+                    text = "Download invoice pdf",
+                ),
+            ),
+        )
+        assertFalse(
+            mimeAndKeyword.matches(
+                AutomationEvent(
+                    kind = EventTriggerKind.SHARED_CONTENT,
+                    packageName = "com.other",
+                    mimeType = "application/pdf",
+                    text = "invoice",
+                ),
+            ),
+        )
+        assertFalse(
+            mimeAndKeyword.matches(
+                AutomationEvent(
+                    kind = EventTriggerKind.SHARED_CONTENT,
+                    packageName = "com.android.chrome",
+                    mimeType = "text/plain",
+                    text = "unrelated link",
+                ),
+            ),
+        )
+
+        val built = eventTriggerFromFields(
+            kindName = EventTriggerKind.SHARED_CONTENT.name,
+            edgeName = TriggerEdge.CONNECTED.name,
+            batteryPercent = "20",
+            networkTransportName = NetworkTransportFilter.WIFI.name,
+            packageFilter = "text/plain",
+            textContains = "http",
+            cooldownMinutes = "5",
+            maxTriggers = "",
+        )
+        assertNotNull(built)
+        assertEquals(EventTriggerKind.SHARED_CONTENT, built?.kind)
+        assertEquals("text/plain", built?.packageFilter)
+        assertEquals("http", built?.textContains)
+
+        val event = AutomationEvent(
+            kind = EventTriggerKind.SHARED_CONTENT,
+            occurredAtMs = Instant.parse("2026-12-26T02:00:00Z").toEpochMilli(),
+            packageName = "com.android.chrome",
+            mimeType = "text/plain",
+            title = "Weekly Digest",
+            text = "https://example.com/digest",
+        )
+        val ctx = event.formatPromptContext("UTC")
+        assertTrue(ctx.contains("kind=SHARED_CONTENT"))
+        assertTrue(ctx.contains("mime_type=text/plain"))
+        assertTrue(ctx.contains("package=com.android.chrome"))
+        assertTrue(ctx.contains("title=Weekly Digest"))
+        assertTrue(ctx.contains("body=https://example.com/digest"))
+    }
 }

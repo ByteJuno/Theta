@@ -77,6 +77,19 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
     internal val capabilityBridges by lazy { io.github.bytejuno.thetacore.plugin.HostCapabilityBridges.create(this) }
 
     internal val memoryNotices = io.github.bytejuno.thetacore.memory.MemoryNotices()
+    internal val learningProposalStore by lazy {
+        io.github.bytejuno.thetacore.memory.LearningProposalStore(noBackupFilesDir)
+    }
+    internal val learningProposals by lazy {
+        io.github.bytejuno.thetacore.memory.LearningProposalCoordinator(
+            store = learningProposalStore,
+            memoryStore = { requireNotNull(hostTools().sessionStore).memories },
+            cacheDir = cacheDir,
+            existingSkillVersion = { id -> plugins.dataInventory.firstOrNull { it.id == id }?.state?.version },
+            installSkillZip = { file -> plugins.installDataDirect(file) },
+            notices = memoryNotices,
+        )
+    }
     private val memoryExtractor: Deferred<io.github.bytejuno.thetacore.memory.MemoryExtractor> by lazy { hostToolsOwner.async {
         val store = requireNotNull(hostTools().sessionStore)
         io.github.bytejuno.thetacore.memory.MemoryExtractor(store.memories,
@@ -87,7 +100,7 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
                     catch (cancelled: CancellationException) { throw cancelled }
                     catch (_: Exception) { null }
                 }
-            }, notices = memoryNotices)
+            }, notices = memoryNotices, proposals = learningProposalStore)
     } }
     internal suspend fun memoriesExtractor(): io.github.bytejuno.thetacore.memory.MemoryExtractor = memoryExtractor.await()
     internal fun recordMemoryAccess(store: io.github.bytejuno.thetacore.agent.memory.MemoryStore, ids: List<String>) {
@@ -247,6 +260,11 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
             }
         }
         automation.install()
+        hostToolsOwner.launch {
+            try { io.github.bytejuno.thetacore.backup.AutoBackupScheduler.syncFromStore(this@ThetaApplication) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) { Log.e("ThetaAutoBackup", "Failed to sync auto backup schedule: ${error.javaClass.simpleName}") }
+        }
         hostToolsOwner.launch {
             try { sessionWakeups.initialize() }
             catch (cancelled: CancellationException) { throw cancelled }

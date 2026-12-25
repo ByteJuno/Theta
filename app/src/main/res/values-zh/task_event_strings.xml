@@ -9,6 +9,7 @@
     <string name="task_event_kind_bluetooth">蓝牙设备</string>
     <string name="task_event_kind_notification">收到通知</string>
     <string name="task_event_kind_foreground_app">打开应用</string>
+    <string name="task_event_kind_shared_content">收到分享内容</string>
     <string name="task_event_condition">触发条件</string>
     <string name="task_event_edge_charging_on">开始充电</string>
     <string name="task_event_edge_charging_off">断开充电</string>
@@ -30,6 +31,9 @@
     <string name="task_event_package_hint_optional">留空表示匹配所有应用，多个条目可用逗号分隔。</string>
     <string name="task_event_text_filter">关键词筛选（可选）</string>
     <string name="task_event_text_hint_notification">匹配通知标题、正文或应用名（不区分大小写）。</string>
+    <string name="task_event_share_source_filter">来源应用或 MIME 类型（可选）</string>
+    <string name="task_event_share_source_hint">留空表示匹配所有分享；多个条目可用逗号分隔（如 text/plain、image/*、com.android.chrome）。</string>
+    <string name="task_event_text_hint_share">匹配分享标题、正文或链接（不区分大小写）。</string>
     <string name="task_event_device_filter">设备名称或地址（可选）</string>
     <string name="task_event_device_hint">留空表示匹配任意蓝牙设备；按名称匹配需授予附近设备权限。</string>
     <string name="task_event_cooldown">冷却时间（分钟）</string>
@@ -50,6 +54,8 @@
     <string name="task_event_summary_notification_any">收到任意通知时</string>
     <string name="task_event_summary_notification_filtered">收到通知（%1$s）时</string>
     <string name="task_event_summary_foreground_app">打开应用（%1$s）时</string>
+    <string name="task_event_summary_shared_content_any">收到任意分享内容时</string>
+    <string name="task_event_summary_shared_content_filtered">收到分享内容（%1$s）时</string>
     <string name="task_event_summary_with_cooldown">%1$s · 冷却 %2$d 分钟</string>
     <string name="task_event_preview">触发规则：%1$s</string>
     <string name="task_event_preview_hint">事件触发在 Theta 保持后台存活时实时响应，建议关闭电池优化以提高稳定性。</string>

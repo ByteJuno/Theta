@@ -6,6 +6,7 @@ import io.github.bytejuno.thetacore.automation.TaskToolGroup
 import io.github.bytejuno.thetacore.automation.TaskToolScope
 import io.github.bytejuno.thetacore.chat.builtinTitleForKey
 import io.github.bytejuno.thetacore.chat.timelineToolIconRes
+import io.github.bytejuno.thetacore.chat.toolTimelineArgPreview
 import io.github.bytejuno.thetacore.plugin.HostToolBridgeRoot
 import io.github.bytejuno.thetacore.plugin.PluginExecutionBudget
 import io.github.bytejuno.thetacore.plugin.openTestStore
@@ -53,6 +54,50 @@ class DeviceToolsTest {
         val alarms = mutableListOf<AlarmRequest>()
         val timers = mutableListOf<TimerRequest>()
         var alarmFailure: RuntimeException? = null
+        var ringerMode: String = "normal"
+        val streamLevels = mutableMapOf(
+            AudioStreamKind.MEDIA to 9,
+            AudioStreamKind.RING to 6,
+            AudioStreamKind.ALARM to 7,
+            AudioStreamKind.NOTIFICATION to 5,
+        )
+        val streamMax = mapOf(
+            AudioStreamKind.MEDIA to 15,
+            AudioStreamKind.RING to 7,
+            AudioStreamKind.ALARM to 7,
+            AudioStreamKind.NOTIFICATION to 7,
+        )
+        var volumeOverrideOutcome: VolumeActionOutcome? = null
+        var volumeReadFailure: RuntimeException? = null
+        val apps = mutableListOf(
+            InstalledAppInfo(
+                packageName = "com.example.notes",
+                appName = "Notes",
+                versionName = "2.4.1",
+                versionCode = 20401L,
+                enabled = true,
+                isSystem = false,
+                launchable = true,
+                firstInstallTimeMs = 1_700_000_000_000L,
+                lastUpdateTimeMs = 1_750_000_000_000L,
+                targetSdk = 35,
+                minSdk = 26,
+            ),
+            InstalledAppInfo(
+                packageName = "com.android.settings",
+                appName = "Settings",
+                versionName = "15",
+                versionCode = 35L,
+                enabled = true,
+                isSystem = true,
+                launchable = true,
+                firstInstallTimeMs = 1_600_000_000_000L,
+                lastUpdateTimeMs = 1_700_000_000_000L,
+                targetSdk = 35,
+                minSdk = 35,
+            ),
+        )
+        var appInfoFailure: RuntimeException? = null
 
         override fun readStatus(): DeviceStatusSnapshot {
             statusFailure?.let { throw it }
@@ -76,6 +121,52 @@ class DeviceToolsTest {
         override fun setTimer(request: TimerRequest) {
             alarmFailure?.let { throw it }
             timers += request
+        }
+
+        override fun readVolume(): VolumeSnapshot {
+            volumeReadFailure?.let { throw it }
+            return VolumeSnapshot(
+                ringerMode = ringerMode,
+                streams = AudioStreamKind.entries.map { kind ->
+                    val max = streamMax.getValue(kind)
+                    val cur = streamLevels.getValue(kind)
+                    VolumeStreamState(kind, cur, 0, max, volumeIndexToPercent(cur, 0, max))
+                },
+            )
+        }
+
+        override fun setStreamVolumePercent(stream: AudioStreamKind, percent: Int, showUi: Boolean): VolumeChangeResult {
+            volumeOverrideOutcome?.let { return VolumeChangeResult(it) }
+            val max = streamMax.getValue(stream)
+            streamLevels[stream] = percentToVolumeIndex(percent, 0, max)
+            return VolumeChangeResult(VolumeActionOutcome.APPLIED, readVolume())
+        }
+
+        override fun adjustStreamVolume(stream: AudioStreamKind, directionUp: Boolean, showUi: Boolean): VolumeChangeResult {
+            volumeOverrideOutcome?.let { return VolumeChangeResult(it) }
+            val max = streamMax.getValue(stream)
+            val cur = streamLevels.getValue(stream)
+            streamLevels[stream] = (cur + if (directionUp) 1 else -1).coerceIn(0, max)
+            return VolumeChangeResult(VolumeActionOutcome.APPLIED, readVolume())
+        }
+
+        override fun setRingerMode(mode: RingerModeKind): VolumeChangeResult {
+            volumeOverrideOutcome?.let { return VolumeChangeResult(it) }
+            ringerMode = mode.id
+            return VolumeChangeResult(VolumeActionOutcome.APPLIED, readVolume())
+        }
+
+        override fun getAppInfo(packageName: String): InstalledAppInfo? {
+            appInfoFailure?.let { throw it }
+            return apps.firstOrNull { it.packageName == packageName }
+        }
+
+        override fun searchAppInfo(query: String, limit: Int): List<InstalledAppInfo> {
+            appInfoFailure?.let { throw it }
+            val q = query.lowercase()
+            return apps.filter {
+                it.packageName.lowercase().contains(q) || it.appName.lowercase().contains(q)
+            }.take(limit)
         }
     }
 
@@ -195,23 +286,123 @@ class DeviceToolsTest {
                 val actionScope = TaskToolScope(setOf(TaskToolGroup.DEVICE_ACTION))
 
                 assertTrue(readScope.allows(catalog.getValue(DEVICE_STATUS_TOOL_KEY)))
+                assertTrue(readScope.allows(catalog.getValue(APP_INFO_TOOL_KEY)))
                 assertFalse(readScope.allows(catalog.getValue(DEVICE_FLASHLIGHT_TOOL_KEY)))
                 assertFalse(readScope.allows(catalog.getValue(DEVICE_ALARM_TOOL_KEY)))
+                assertFalse(readScope.allows(catalog.getValue(DEVICE_VOLUME_TOOL_KEY)))
 
                 assertFalse(actionScope.allows(catalog.getValue(DEVICE_STATUS_TOOL_KEY)))
+                assertFalse(actionScope.allows(catalog.getValue(APP_INFO_TOOL_KEY)))
                 assertTrue(actionScope.allows(catalog.getValue(DEVICE_FLASHLIGHT_TOOL_KEY)))
                 assertTrue(actionScope.allows(catalog.getValue(DEVICE_ALARM_TOOL_KEY)))
+                assertTrue(actionScope.allows(catalog.getValue(DEVICE_VOLUME_TOOL_KEY)))
 
                 assertEquals(R.string.chat_builtin_device_status, builtinTitleForKey(DEVICE_STATUS_TOOL_KEY))
                 assertEquals(R.string.chat_builtin_device_flashlight, builtinTitleForKey(DEVICE_FLASHLIGHT_TOOL_KEY))
                 assertEquals(R.string.chat_builtin_device_alarm, builtinTitleForKey(DEVICE_ALARM_TOOL_KEY))
+                assertEquals(R.string.chat_builtin_device_volume, builtinTitleForKey(DEVICE_VOLUME_TOOL_KEY))
+                assertEquals(R.string.chat_builtin_app_info, builtinTitleForKey(APP_INFO_TOOL_KEY))
                 assertEquals(R.drawable.ic_settings_device, timelineToolIconRes(DEVICE_STATUS_TOOL_KEY))
                 assertEquals(R.drawable.ic_settings_device, timelineToolIconRes(DEVICE_FLASHLIGHT_TOOL_KEY))
                 assertEquals(R.drawable.ic_settings_device, timelineToolIconRes(DEVICE_ALARM_TOOL_KEY))
+                assertEquals(R.drawable.ic_settings_device, timelineToolIconRes(DEVICE_VOLUME_TOOL_KEY))
+                assertEquals(R.drawable.ic_settings_device, timelineToolIconRes(APP_INFO_TOOL_KEY))
+                assertEquals("set_volume · media", toolTimelineArgPreview(DEVICE_VOLUME_TOOL_KEY, """{"action":"set_volume","stream":"media","percent":50}"""))
+                assertEquals("com.example.notes", toolTimelineArgPreview(APP_INFO_TOOL_KEY, """{"package_name":"com.example.notes"}"""))
             }
         } finally {
             budget.close()
             dir.deleteRecursively()
         }
+    }
+
+    @Test fun deviceVolumeSupportsGetSetAdjustRingerAndDndErrors() = runBlocking {
+        assertEquals(0, percentToVolumeIndex(0, 0, 15))
+        assertEquals(8, percentToVolumeIndex(50, 0, 15))
+        assertEquals(15, percentToVolumeIndex(100, 0, 15))
+        assertEquals(60, volumeIndexToPercent(9, 0, 15))
+
+        val backend = FakeDeviceBackend()
+        val tool = deviceTools(backend, Int::toString).first { it.id == "device_volume" }
+
+        val getRes = tool.call(buildJsonObject { put("action", "get") }, env)
+        assertFalse(getRes.isError)
+        assertEquals(ToolEffect.NONE, getRes.effect)
+        val getJson = getRes.structured as JsonObject
+        assertEquals("normal", getJson.getValue("ringer_mode").jsonPrimitive.content)
+        assertEquals(60, getJson.getValue("streams").jsonObject.getValue("media").jsonObject.getValue("percent").jsonPrimitive.int)
+
+        val setRes = tool.call(buildJsonObject {
+            put("action", "set_volume")
+            put("stream", "media")
+            put("percent", 100)
+        }, env)
+        assertFalse(setRes.isError)
+        assertEquals(ToolEffect.APPLIED, setRes.effect)
+        assertEquals(15, backend.streamLevels[AudioStreamKind.MEDIA])
+
+        val downRes = tool.call(buildJsonObject {
+            put("action", "adjust")
+            put("stream", "media")
+            put("direction", "down")
+        }, env)
+        assertFalse(downRes.isError)
+        assertEquals(ToolEffect.APPLIED, downRes.effect)
+        assertEquals(14, backend.streamLevels[AudioStreamKind.MEDIA])
+
+        val ringerRes = tool.call(buildJsonObject {
+            put("action", "set_ringer_mode")
+            put("ringer_mode", "vibrate")
+        }, env)
+        assertFalse(ringerRes.isError)
+        assertEquals(ToolEffect.APPLIED, ringerRes.effect)
+        assertEquals("vibrate", backend.ringerMode)
+
+        // Invalid parameters rejected cleanly.
+        assertTrue(tool.call(buildJsonObject { put("action", "set_volume"); put("stream", "media"); put("percent", 120) }, env).isError)
+        assertTrue(tool.call(buildJsonObject { put("action", "adjust"); put("stream", "media"); put("direction", "sideways") }, env).isError)
+        assertTrue(tool.call(buildJsonObject { put("action", "set_ringer_mode"); put("ringer_mode", "loud") }, env).isError)
+
+        // DND policy error maps clearly without side effects.
+        backend.volumeOverrideOutcome = VolumeActionOutcome.DND_REQUIRED
+        val dnd = tool.call(buildJsonObject { put("action", "set_ringer_mode"); put("ringer_mode", "silent") }, env)
+        assertTrue(dnd.isError)
+        assertEquals(ToolEffect.NONE, dnd.effect)
+        assertEquals(R.string.utility_volume_dnd_required.toString(), dnd.text)
+    }
+
+    @Test fun appInfoSupportsExactLookupQuerySearchAndErrorHandling() = runBlocking {
+        val backend = FakeDeviceBackend()
+        val tool = deviceTools(backend, Int::toString).first { it.id == "app_info" }
+
+        val exact = tool.call(buildJsonObject { put("package_name", "com.example.notes") }, env)
+        assertFalse(exact.isError)
+        assertEquals(ToolEffect.NONE, exact.effect)
+        assertTrue(exact.text.contains("Notes"))
+        val exactJson = exact.structured as JsonObject
+        assertEquals("2.4.1", exactJson.getValue("version_name").jsonPrimitive.content)
+        assertEquals(20401L, exactJson.getValue("version_code").jsonPrimitive.long)
+        assertFalse(exactJson.getValue("is_system").jsonPrimitive.boolean)
+        assertTrue(exactJson.getValue("launchable").jsonPrimitive.boolean)
+
+        val missing = tool.call(buildJsonObject { put("package_name", "com.missing.app") }, env)
+        assertTrue(missing.isError)
+        assertEquals(R.string.utility_app_info_not_found.toString(), missing.text)
+
+        val search = tool.call(buildJsonObject { put("query", "settings"); put("limit", 3) }, env)
+        assertFalse(search.isError)
+        val searchJson = search.structured as JsonObject
+        assertEquals(1, searchJson.getValue("count").jsonPrimitive.int)
+        assertEquals("com.android.settings", searchJson.getValue("apps").jsonArray.single().jsonObject.getValue("package_name").jsonPrimitive.content)
+
+        // Validation errors.
+        assertTrue(tool.call(buildJsonObject {}, env).isError)
+        assertTrue(tool.call(buildJsonObject { put("package_name", "bad package") }, env).isError)
+        assertTrue(tool.call(buildJsonObject { put("query", "notes"); put("limit", 99) }, env).isError)
+
+        backend.appInfoFailure = IllegalStateException("pm failed")
+        val failed = tool.call(buildJsonObject { put("package_name", "com.example.notes") }, env)
+        assertTrue(failed.isError)
+        assertEquals(R.string.utility_app_info_failed.toString(), failed.text)
     }
 }
