@@ -55,6 +55,8 @@ internal class DelegationBatch(val session: String, val call: String, val tracke
             currentCoroutineContext().ensureActive()
             result
         } catch (e: Exception) {
+            // Preserve admission failures for single-call clients; isolate siblings in batches.
+            if (trackers.size == 1) throw e
             currentCoroutineContext().ensureActive()
             tracker.interrupted("Child failed: ${e.javaClass.simpleName}", true)
         } finally {
