@@ -398,7 +398,7 @@ internal fun ChatComposerContent(
                     }
                 }
             }
-            io.github.bytejuno.thetacore.voice.DictationFeedback(dictation)
+            io.github.bytejuno.thetacore.voice.ChatVoiceFeedback(dictation)
             snapshot.pluginNotice?.let { noticeText ->
                 ComposerPanel(
                     corner = 14.dp,
