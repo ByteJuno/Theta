@@ -43,7 +43,7 @@ private fun classicScheme(dark: Boolean): ColorScheme {
         background = canvas, surface = canvas, onBackground = ink, onSurface = ink,
         inverseSurface = ink, inverseOnSurface = canvas, onSurfaceVariant = muted,
         surfaceDim = if (dark) canvas else raised, surfaceBright = if (dark) raised else Color.White,
-        surfaceContainerLowest = tone("#FFFFFF", "#101010"), surfaceContainerLow = tone("#F3F3F3", "#1C1C1C"),
+        surfaceContainerLowest = tone("#FFFFFF", "#101010"), surfaceContainerLow = tone("#F3F3F3", "#222222"),
         surfaceContainer = tone("#ECECEC", "#282828"), surfaceVariant = tone("#ECECEC", "#282828"),
         surfaceContainerHigh = panel, surfaceContainerHighest = raised,
         outline = tone("#777777", "#8C8C8C"), outlineVariant = tone("#B3B3B3", "#5E5E5E"),

@@ -19,7 +19,7 @@ class BrandContrastTest {
         val dark = thetaBrandScheme(true)
         assertEquals(Color(0xFF141414), dark.surface)
         assertEquals(Color(0xFF101010), dark.surfaceContainerLowest)
-        assertEquals(Color(0xFF1C1C1C), dark.surfaceContainerLow)
+        assertEquals(Color(0xFF222222), dark.surfaceContainerLow)
         assertEquals(Color(0xFF282828), dark.surfaceContainer)
         assertEquals(Color(0xFF2F2F2F), dark.surfaceContainerHigh)
         assertEquals(Color(0xFF363636), dark.surfaceContainerHighest)
