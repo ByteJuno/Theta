@@ -52,14 +52,58 @@ internal fun DevicePermissionsScreen(back: () -> Unit,
     val access = rememberDeviceAccess()
     var settingsFailed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    DevicePermissionsContent(DevicePermissionsStatus(root, accessibility, access), checkState, settingsFailed,
-        initialSection = initialSection, back = back, checkRoot = {
+    val status = DevicePermissionsStatus(root, accessibility, access)
+    var selected by rememberSaveable(initialSection) {
+        mutableStateOf(initialSection.takeUnless { it == DeviceSection.ALL })
+    }
+    val detail = selected
+    if (detail == null) {
+        DeviceAccessHub(status, back) { settingsFailed = false; selected = it }
+        return
+    }
+    fun up() {
+        if (initialSection == DeviceSection.ALL) selected = null else back()
+    }
+    DevicePermissionsContent(status, checkState, settingsFailed,
+        initialSection = detail, back = ::up, checkRoot = {
             scope.launch { checkPermission(context) }
         }, openAccessibility = { settingsFailed = !openAccessibilitySettings(context) },
         openAccess = { settingsFailed = !openDeviceAccess(context, it) },
         accessibilityContent = { AccessibilityEnhancementControls() },
         notificationContent = { io.github.bytejuno.thetacore.notification.NotificationPermissionCard() },
         virtualDisplayContent = { io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayControls() })
+}
+
+@Composable
+private fun DeviceAccessHub(status: DevicePermissionsStatus, back: () -> Unit, open: (DeviceSection) -> Unit) {
+    val strings = uiStrings()
+    val common = listOf(DeviceSection.OPTIONAL, DeviceSection.DELIVERY, DeviceSection.ALARMS, DeviceSection.LISTENER)
+    val controls = listOf(DeviceSection.CONTROL, DeviceSection.ACCESSIBILITY, DeviceSection.VIRTUAL)
+    SettingsPage(strings.get(R.string.device_permissions_title), back) {
+        SettingsSectionTitle(strings.get(R.string.access_hub_daily))
+        SettingsItemGroup(common.size) { index ->
+            val item = common[index]
+            val summary = when (item) {
+                DeviceSection.OPTIONAL -> strings.get(R.string.access_hub_enabled,
+                    status.access.values.count { it == true }, DeviceAccess.entries.size)
+                DeviceSection.DELIVERY -> deliverySummary(rememberDeliveryStatus(status.access[DeviceAccess.NOTIFICATIONS]))
+                else -> null
+            }
+            SettingsLink(strings.get(item.label), summary) { open(item) }
+        }
+        SettingsSectionTitle(strings.get(R.string.access_hub_control))
+        SettingsItemGroup(controls.size) { index ->
+            val item = controls[index]
+            val summary = when (item) {
+                DeviceSection.CONTROL -> strings.get(status.control.label)
+                DeviceSection.ACCESSIBILITY -> strings.get(if (status.accessibility)
+                    R.string.system_settings_ready else R.string.system_settings_not_ready)
+                else -> null
+            }
+            SettingsLink(strings.get(item.label), summary) { open(item) }
+        }
+        SettingsCard { SettingsLink(strings.get(R.string.access_all), null) { open(DeviceSection.ALL) } }
+    }
 }
 
 @Composable
@@ -81,11 +125,13 @@ internal fun DevicePermissionsContent(status: DevicePermissionsStatus, checkStat
         section = it
         directory = false
     }
+    fun up() {
+        val parent = deliveryParent
+        if (parent == null) back() else { section = parent; deliveryParent = null }
+    }
+    androidx.activity.compose.BackHandler(enabled = !directory) { up() }
     key(section) {
-        SettingsPage(strings.get(title), {
-            val parent = deliveryParent
-            if (parent == null) back() else { section = parent; deliveryParent = null }
-        }, headerAction = {
+        SettingsPage(strings.get(title), ::up, headerAction = {
             SettingsHeaderIconAction(
                 symbol = MiuixIcons.Symbol.ListView,
                 fallbackDrawable = R.drawable.ic_session_groups,

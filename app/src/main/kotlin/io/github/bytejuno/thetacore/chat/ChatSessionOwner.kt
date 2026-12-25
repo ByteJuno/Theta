@@ -736,6 +736,20 @@ internal class ChatSessionOwner(
         val context = disk.chatContext() ?: return null
         return ChatRecoveryToken(identity, disk.revision(), checkpoint, reconciliation, context)
     }
+    fun deleteReplies(id: Long?) {
+        val session = mutable.value.sessionId ?: return
+        launchOperation {
+            val disk = history ?: return@launchOperation
+            if (session != disk.sessionId || session != mutable.value.sessionId || currentRun() != null) return@launchOperation
+            if (id != null && mutable.value.journal.none { it.sequence == id }) return@launchOperation
+            disk.deleteJournalReplies(id)
+            mutable.update { state ->
+                if (state.sessionId != session) state
+                else if (id == null) state.copy(journal = emptyList(), olderJournal = null)
+                else state.copy(journal = state.journal.filterNot { it.sequence == id })
+            }
+        }
+    }
     fun olderReplies() = launchOperation {
         check(currentRun() == null)
         val before = mutable.value.olderJournal ?: return@launchOperation

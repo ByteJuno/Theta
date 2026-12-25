@@ -35,12 +35,14 @@ data class CompactionStatusRecord(
 internal data class StoredAttempt(val sequence: Long, val requestId: String, val targetId: String,
     val mode: ModelExecutionMode, val historyRevision: Long, val partial: StoredMessage? = null,
     val finish: FinishReason? = null, val error: ModelErrorCode? = null, val cancelled: Boolean = false,
-    val complete: Boolean = false, val usage: List<Long?> = emptyList(), val disposition: String? = null) {
+    val complete: Boolean = false, val usage: List<Long?> = emptyList(), val disposition: String? = null,
+    val archiveDeleted: Boolean = false) {
     fun tokenCounts(): TokenUsage? = usage.takeIf { values -> values.any { it != null } }?.let {
         tokenUsage(it.getOrNull(0), it.getOrNull(1), it.getOrNull(2), it.getOrNull(3), it.getOrNull(4))
     }
 
     fun reply(): JournalReply? {
+        if (archiveDeleted) return null
         val reason = when {
             !complete || cancelled || finish == null && error == null -> "INTERRUPTED"
             error != null -> error.name

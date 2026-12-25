@@ -242,6 +242,23 @@ open class SqliteRunHistory private constructor(
             disposition = attempt.disposition?.name,
             usage = attempt.usage?.let { listOf(it.inputTokens, it.cacheReadTokens, it.cacheWriteTokens, it.outputTokens, it.reasoningTokens) } ?: emptyList())))
     }
+    // Remove only archived content. Request indices, usage and committed messages are independent.
+    @Synchronized fun deleteJournalReplies(id: Long?) {
+        ready()
+        val count = if (hasValue("journal-count")) read<Long>("journal-count") else 0L
+        require(id == null || id in 1L..count)
+        transaction("journal") {
+            for (sequence in (id ?: 1L)..(id ?: count)) {
+                val path = journalPath(sequence)
+                val attempt = HistoryCodec.json.decodeFromString<StoredAttempt>(read<String>(path))
+                if (attempt.reply() != null) {
+                    writeValue(path, HistoryCodec.json.encodeToString(attempt.copy(partial = null, archiveDeleted = true)))
+                }
+            }
+            if (id == null) writeValue("journal-cleared-through", count)
+        }
+    }
+
     @Synchronized fun journalPage(before: Long? = null, limit: Int = 20, includeUnfinished: Boolean = true): JournalPage {
         ready(); require(limit in 1..100)
         val count = if (hasValue("journal-count")) read<Long>("journal-count") else 0L
@@ -265,7 +282,8 @@ open class SqliteRunHistory private constructor(
             }
         }
         val older = if (sequence > 0) sequence + 1 else null
-        return JournalPage(replies.reversed(), older, lastInput, RequestUsagePage(requests, older))
+        val cleared = if (hasValue("journal-cleared-through")) read<Long>("journal-cleared-through") else 0L
+        return JournalPage(replies.reversed(), older?.takeIf { sequence > cleared }, lastInput, RequestUsagePage(requests, older))
     }
 
     // Only a durably completed chat task rotates this pointer. Before this key existed,

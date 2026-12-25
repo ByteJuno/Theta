@@ -122,6 +122,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         deleteSessions = { ids -> navOperation { owner.deleteSessions(ids).join() } },
         pinSessions = { ids, pinned -> navOperation { owner.sessions.pinSessions(ids, pinned).join() } },
         moreSessions = { owner.sessions.more() }, older = { owner.older() }, latest = { owner.latest() },
+        deleteReplies = { if (state.sessionId == owner.state.value.sessionId) owner.deleteReplies(it) },
         olderReplies = { owner.olderReplies() }, continueSavedStep = { launchTask { owner.continueSavedStep() } },
         edit = { text ->
             if (!composer.transferring && liveComposer()) composer.edit(text)
