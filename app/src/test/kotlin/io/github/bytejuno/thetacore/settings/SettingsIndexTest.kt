@@ -18,11 +18,16 @@ class SettingsIndexTest {
         assertEquals(DeviceSection.ALL, deviceSectionFor(""))
     }
 
+    @Test fun identityAndSkillQueriesAreDistinct() {
+        assertEquals(listOf(SettingsDestination.CHARACTERS), matches("助手 人设"))
+        assertEquals(listOf(SettingsDestination.SKILLS), matches("技能管理"))
+    }
+
     @Test fun everyDirectDestinationAppearsOnce() {
         val all = matches("  ")
         assertEquals(all.distinct(), all)
         assertEquals(SettingsDestination.entries.toSet() - setOf(SettingsDestination.CHAT,
-            SettingsDestination.HOME, SettingsDestination.TOOLS), all.toSet())
+            SettingsDestination.HOME, SettingsDestination.TOOLS, SettingsDestination.PERSONAS), all.toSet())
     }
 
     @Test fun multilingualAliasesMatchAcrossWordsAndFilterOutEmptySections() {

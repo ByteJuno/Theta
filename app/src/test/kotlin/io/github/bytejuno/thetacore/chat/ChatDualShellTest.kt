@@ -192,7 +192,7 @@ class ChatDualShellTest {
         rule.runOnIdle { assertEquals("id-29", current.persona.selection.id) }
         rule.onNode(hasText("Writer 30") and hasAnyAncestor(isDialog())).assertIsDisplayed()
         rule.onNodeWithText("Beta").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithContentDescription(activity.getString(R.string.settings_personas_skills)).performScrollTo().performClick()
+        rule.onNodeWithContentDescription(activity.getString(R.string.identity_personas)).performScrollTo().performClick()
         rule.waitUntil(5000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
         rule.runOnIdle { assertEquals(1, managed) }
     }

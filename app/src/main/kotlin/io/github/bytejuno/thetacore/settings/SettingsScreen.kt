@@ -94,8 +94,20 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
             back = back,
         )
         SettingsDestination.MCP -> io.github.bytejuno.thetacore.mcp.McpScreen(host, back)
-        SettingsDestination.CHARACTERS -> CharacterLibraryScreen(remember(host) { CharacterLibraryActions(host.chat) }, back, onCharacterStarted)
-        SettingsDestination.PERSONAS -> PersonaSettingsScreen(host, personaEnabled, back, onPlugins)
+        SettingsDestination.CHARACTERS, SettingsDestination.PERSONAS -> {
+            var personas by rememberSaveable(destination) { mutableStateOf(destination == SettingsDestination.PERSONAS) }
+            val tabs = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+            tabs.SaveableStateProvider(personas) {
+                if (personas) {
+                    PersonaSettingsScreen(host, personaEnabled, back, onPlugins) { personas = false }
+                } else {
+                    CharacterLibraryScreen(remember(host) { CharacterLibraryActions(host.chat) }, back, onCharacterStarted) {
+                        personas = true
+                    }
+                }
+            }
+        }
+        SettingsDestination.SKILLS -> SkillsSettingsScreen(host, back, onPlugins)
         SettingsDestination.APPEARANCE -> AppearanceSettingsScreen(back)
         SettingsDestination.VOICE -> io.github.bytejuno.thetacore.voice.VoiceSettings(back)
         SettingsDestination.LANGUAGE -> SettingsPage(strings.get(R.string.language_title), back) { AppLanguageSetting(showTitle = false) }

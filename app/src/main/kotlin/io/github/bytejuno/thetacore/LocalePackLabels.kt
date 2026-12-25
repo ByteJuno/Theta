@@ -9,5 +9,6 @@ internal val localePackLabels = setOf(
     R.string.plugins_title, R.string.providers_title, R.string.chat_profiles_title,
     R.string.chat_image_title, R.string.checkpoint_title, R.string.background_title,
     R.string.floating_progress_title, R.string.settings_customization, R.string.settings_appearance,
-    R.string.settings_models_agent, R.string.settings_personas_skills, R.string.settings_system,
+    R.string.settings_models_agent, R.string.identity_title, R.string.identity_personas, R.string.identity_characters,
+    R.string.skills_title, R.string.skills_failed, R.string.skills_summary, R.string.settings_system,
 )

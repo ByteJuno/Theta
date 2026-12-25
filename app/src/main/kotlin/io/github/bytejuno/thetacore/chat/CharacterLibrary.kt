@@ -53,7 +53,7 @@ internal fun List<LocalCharacter>.matchingCharacters(query: String, favorites: B
 }
 
 @Composable
-internal fun CharacterLibraryScreen(actions: CharacterLibraryActions, back: () -> Unit, onCharacterStarted: () -> Unit) {
+internal fun CharacterLibraryScreen(actions: CharacterLibraryActions, back: () -> Unit, onCharacterStarted: () -> Unit, onPersonas: () -> Unit) {
     val context = LocalContext.current
     val strings = uiStrings()
     val scope = rememberCoroutineScope()
@@ -127,7 +127,7 @@ internal fun CharacterLibraryScreen(actions: CharacterLibraryActions, back: () -
         return
     }
     val matches = remember(profiles, query, favorites) { profiles.orEmpty().matchingCharacters(query, favorites) }
-    ToolsPage(strings.get(R.string.character_library), back, actions = {
+    ToolsPage(strings.get(R.string.identity_title), back, actions = {
         ThetaIconButton(onClick = { importer.launch(CharacterFiles.importTypes) }, enabled = !busy) {
             Icon(painterResource(R.drawable.ic_chat_file), strings.get(R.string.character_import),
                 tint = MaterialTheme.colorScheme.onSurface)
@@ -137,6 +137,9 @@ internal fun CharacterLibraryScreen(actions: CharacterLibraryActions, back: () -
                 tint = MaterialTheme.colorScheme.onSurface)
         }
     }) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
+            io.github.bytejuno.thetacore.settings.IdentityTabs(false, !busy, onPersonas)
+        }
         if (busy || (profiles == null && !failed)) ThetaLinearProgress(Modifier.fillMaxWidth())
         if (!profiles.isNullOrEmpty()) {
             ThetaSearchField(query, { query = it; grid.requestScrollToItem(0) }, strings.get(R.string.character_search),

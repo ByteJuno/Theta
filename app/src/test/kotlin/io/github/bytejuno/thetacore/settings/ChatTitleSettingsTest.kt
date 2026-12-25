@@ -52,8 +52,9 @@ class ChatTitleSettingsTest {
     }
 
     private fun settle() { rule.mainClock.advanceTimeBy(800); rule.waitForIdle() }
-    private fun click(text: String, saved: (TitlePreferences) -> Boolean) {
-        rule.onNodeWithText(text).performScrollTo().performClick()
+    private fun click(text: String, picker: String? = null, saved: (TitlePreferences) -> Boolean) {
+        if (picker == null) rule.onNodeWithText(text).performScrollTo().performClick()
+        else rule.chooseSetting(picker, text)
         rule.waitUntil(5000) { saved(runtime.preferences.value) }
         settle()
     }
@@ -69,7 +70,7 @@ class ChatTitleSettingsTest {
         rule.onNodeWithText("标题模型").assertDoesNotExist()
         click("自动生成标题") { it.enabled }
         capture("dark")
-        click("高") { it.reasoning == "high" }
+        click("高", "推理强度") { it.reasoning == "high" }
         click("标题模型") { true }
         rule.onNodeWithText("disabled").assertDoesNotExist()
         rule.onNodeWithText("image").assertDoesNotExist()
@@ -78,8 +79,8 @@ class ChatTitleSettingsTest {
         rule.waitUntil(5000) { runtime.preferences.value.model == secondary }
         settle()
         assertEquals(TitlePreferences.AUTO_EFFORT, runtime.preferences.value.reasoning)
-        click("中") { it.reasoning == "medium" }
-        click("12 字") { it.length == 12 }
+        click("中", "推理强度") { it.reasoning == "medium" }
+        click("12 字", "标题长度上限") { it.length == 12 }
         click("包含首条回复") { it.includeReply }
         assertEquals(TitlePreferences(true, secondary, "medium", true, 12), TitlePreferenceStore(activity).read())
         assertEquals(primary, sampleCatalog.bindings.activeChatModelRef)
@@ -98,7 +99,7 @@ class ChatTitleSettingsTest {
     @Test @Config(qualifiers = "en-w320dp-h640dp-mdpi")
     fun longLabelsAndLastOptionsAreReachableWithLargeText() = show(1.55f) { activity ->
         click("Generate titles automatically") { it.enabled }
-        click("40") { it.length == 40 }
+        click("40", "Character limit") { it.length == 40 }
         click("Include first reply") { it.includeReply }
         capture("large")
         rule.onNodeWithText("Reset").performScrollTo().assertIsDisplayed()

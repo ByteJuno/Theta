@@ -261,7 +261,7 @@ internal fun ColumnScope.ChatSessionDrawer(
                 DrawerShortcut(R.drawable.ic_settings_memory, strings.get(R.string.drawer_memory), Modifier.weight(1f),
                     onClick = { closeDrawer(actions.memory) })
                 actions.characters?.let { open ->
-                    DrawerShortcut(R.drawable.ic_settings_persona, strings.get(R.string.character_shortcut), Modifier.weight(1f),
+                    DrawerShortcut(R.drawable.ic_settings_identities, strings.get(R.string.character_shortcut), Modifier.weight(1f),
                         onClick = { closeDrawer(open) })
                 }
             }

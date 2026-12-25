@@ -50,7 +50,7 @@ class CharacterLibraryTest {
         })
 
     private fun show(style: UiStyle = UiStyle.HYPER, scale: Float = 1f, content: @Composable () -> Unit = {
-        CharacterLibraryScreen(actions, {}, { returned = true })
+        CharacterLibraryScreen(actions, {}, { returned = true }, {})
     }, body: () -> Unit) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {
