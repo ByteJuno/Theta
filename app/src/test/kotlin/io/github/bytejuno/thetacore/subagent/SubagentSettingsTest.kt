@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
+import io.github.bytejuno.thetacore.settings.chooseSetting
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.Density
 import io.github.bytejuno.thetacore.provider.ModelRef
@@ -63,10 +64,9 @@ class SubagentSettingsTest {
         }
     }
     private fun text(label: String) = rule.onNodeWithText(label)
-    private fun choose(label: String) = rule.onNodeWithContentDescription(label).performScrollTo().performClick()
 
     @Test fun modelChoiceResetsIncompatibleEffortAndPersistsWithoutChangingChat() = show { activity ->
-        text("高").performScrollTo().performClick()
+        rule.chooseSetting("推理强度", "高")
         saved { it.reasoning == "high" }
         capture("dark")
         text("子任务模型").performClick()
@@ -79,11 +79,11 @@ class SubagentSettingsTest {
         saved { it.model == secondary }
         assertNull(runtime.preferences.value.reasoning)
         text("高").assertDoesNotExist()
-        text("中").performScrollTo().performClick()
+        rule.chooseSetting("推理强度", "中")
         saved { it.reasoning == "medium" }
-        choose("同时运行 · 2")
+        rule.chooseSetting("同时运行", "2")
         saved { it.parallel == 2 }
-        choose("每个任务的步数上限 · 16")
+        rule.chooseSetting("每个任务的步数上限", "16")
         saved { it.steps == 16 }
         assertEquals(SubagentPreferences(true, secondary, "medium", 2, 16), SubagentPreferenceStore(activity).read())
         assertEquals(primary, sampleCatalog.bindings.activeChatModelRef)
@@ -96,18 +96,18 @@ class SubagentSettingsTest {
     }
 
     @Test @Config(qualifiers = "en-w320dp-h640dp-mdpi")
-    fun largeFontUnavailableModelCanBeRepairedAndBothGridsAreReachable() = show(UiStyle.MATERIAL3, 1.6f,
+    fun largeFontUnavailableModelCanBeRepairedAndBothPickersAreReachable() = show(UiStyle.MATERIAL3, 1.6f,
         SubagentPreferences(model = ModelRef("deleted", "Retired"))) {
         text("Retired unavailable. Choose another model.").performScrollTo().assertIsDisplayed()
         text("Subagent model").performScrollTo().performClick()
         settle()
         text("Use chat model").performClick()
         saved { it.model == null }
-        choose("Concurrent tasks · 8")
+        rule.chooseSetting("Concurrent tasks", "8")
         saved { it.parallel == 8 }
-        choose("Step limit per task · 64")
+        rule.chooseSetting("Step limit per task", "64")
         saved { it.steps == 64 }
-        rule.onNodeWithContentDescription("Step limit per task · 64").assertIsSelected()
+        text("64").performScrollTo().assertIsDisplayed()
         capture("large")
     }
 }

@@ -5,6 +5,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
@@ -107,12 +110,15 @@ internal fun <T> SettingsOptions(title: String, choices: List<T>, selected: T, e
             SettingsLink(title, labels[index], enabled = enabled) { expanded = true }
             ThetaDropdownMenu(expanded && enabled, { expanded = false }) {
                 labels.forEachIndexed { i, text ->
-                    DropdownMenuItem(text = { Text(text) }, leadingIcon = {
-                        RadioButton(selected = i == index, onClick = null)
-                    }, onClick = {
-                        expanded = false
-                        if (enabled && i != index) select(choices[i])
-                    })
+                    ThetaMenuItem(text = { Text(text) },
+                        modifier = Modifier.semantics { this.selected = i == index },
+                        leadingIcon = {
+                            if (i == index) Icon(painterResource(R.drawable.ic_chat_check), null)
+                        }, onClick = {
+                            expanded = false
+                            if (enabled && i != index) select(choices[i])
+                        },
+                    )
                 }
             }
         }

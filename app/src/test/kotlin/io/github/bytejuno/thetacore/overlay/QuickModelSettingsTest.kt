@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
+import io.github.bytejuno.thetacore.settings.chooseSetting
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.Density
 import io.github.bytejuno.thetacore.R
@@ -57,7 +58,7 @@ class QuickModelSettingsTest {
                 }
             } })
             settle()
-            text("高").performScrollTo().performClick()
+            rule.chooseSetting("推理强度", "高")
             rule.waitUntil(5000) { quick.choice.value.effort == "high" }
             settle()
             text("小窗模型").performClick()
@@ -69,9 +70,10 @@ class QuickModelSettingsTest {
             text("Compact").performClick()
             rule.waitUntil(5000) { quick.choice.value.model == secondary }
             settle()
-            text("沿用模型设置").assertIsSelected()
+            text("沿用模型设置").performScrollTo().assertIsDisplayed()
+            assertEquals(QuickModelChoice.CONFIGURED, quick.choice.value.effort)
             text("高").assertDoesNotExist()
-            text("中").performScrollTo().performClick()
+            rule.chooseSetting("推理强度", "中")
             rule.waitUntil(5000) { quick.choice.value.effort == "medium" }
             settle()
             capture("dark")
@@ -82,7 +84,7 @@ class QuickModelSettingsTest {
             text("跟随对话模型").performClick()
             rule.waitUntil(5000) { quick.choice.value.model == null }
             settle()
-            text("模型默认").performScrollTo().performClick()
+            rule.chooseSetting("推理强度", "模型默认")
             rule.waitUntil(5000) { quick.choice.value.effort == null }
             assertEquals(QuickModelChoice(null, null), QuickChatModels(activity).choice.value)
             assertEquals(primary, quick.choice.value.catalog(base).bindings.activeChatModelRef)
