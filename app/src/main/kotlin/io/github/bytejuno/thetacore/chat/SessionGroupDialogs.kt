@@ -46,7 +46,7 @@ internal fun SessionGroupFilters(state: ChatState, enabled: Boolean, select: (Se
         ) {
             Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(painterResource(R.drawable.ic_session_groups), strings.get(R.string.group_switch), Modifier.size(19.dp),
+                Icon(painterResource(R.drawable.ic_project_closed), strings.get(R.string.group_switch), Modifier.size(19.dp),
                     tint = colors.primary)
                 Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -104,7 +104,7 @@ internal fun SessionGroupManager(groups: List<SessionGroup>, enabled: Boolean, a
     val deleting = groups.find { it.id == deletingId }
     if (trigger != null) trigger { managing = true }
     else ThetaIconButton(onClick = { managing = true }, enabled = enabled) {
-        Icon(painterResource(R.drawable.ic_session_groups), strings.get(R.string.session_group_manage))
+        Icon(painterResource(R.drawable.ic_project_closed), strings.get(R.string.session_group_manage))
     }
     if (!managing) return
     when {
