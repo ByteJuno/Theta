@@ -32,7 +32,7 @@ import kotlinx.coroutines.delay
 
 internal typealias ReadTaskArchive = suspend (String?, Boolean, String, Long?) -> TaskArchivePage
 
-private val archiveDayFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("uuuu-MM-dd")
+private val archiveDayFormatter: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE
 
 @Composable
 internal fun TaskArchiveSheet(
@@ -101,7 +101,7 @@ internal fun TaskArchiveSheet(
                             val count = strings.get(R.string.task_archive_count, entry.count)
                             val newest = strings.get(R.string.task_archive_newest, count, formattedInstant(entry.lastAt, zone))
                             val groupName = entry.groupId?.let(groupNames::get)
-                            val subtitle = if (groupName != null) "$groupName · $newest" else newest
+                            val subtitle = if (groupName != null) strings.get(R.string.task_center_run_info, groupName, newest) else newest
                             SettingsLink(entry.title, subtitle) { chosen = entry.id }
                         }
                     }
@@ -156,7 +156,7 @@ internal fun TaskArchiveSheet(
                                 today.minusDays(1) -> strings.get(R.string.task_date_yesterday)
                                 else -> itemDate.format(archiveDayFormatter)
                             }
-                            item(key = "date:$itemDate:${item.seq}") {
+                            item(key = -(item.seq + 1L)) {
                                 Text(
                                     dateLabel,
                                     Modifier.padding(start = 4.dp, top = 4.dp),

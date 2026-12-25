@@ -78,6 +78,20 @@ private fun externalItemKey(groupKey: ExternalGroupKey, itemId: String): String 
     append(itemId)
 }
 
+private enum class ScheduledDrawerKey { FOLDER }
+
+private fun taskChannelKey(id: String): String = buildString {
+    append('%')
+    append(':')
+    append(id)
+}
+
+private fun channelFolderKey(id: String): String = buildString {
+    append('&')
+    append(':')
+    append(id)
+}
+
 private data class ExternalGroupState(
     val loading: Boolean = false,
     val items: List<ExternalSessionItem> = emptyList(),
@@ -298,7 +312,7 @@ internal fun ColumnScope.ChatSessionDrawer(
                 style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
         }
         if (selectedGroupChannels.isNotEmpty()) {
-            items(selectedGroupChannels, key = { "task-channel:${it.id}" }) { ch ->
+            items(selectedGroupChannels, key = { taskChannelKey(it.id) }) { ch ->
                 DrawerTaskChannelRow(ch, zoneIdStr, enabled) {
                     openTimelineTaskId = ch.id
                     openTimelineTitle = ch.title
@@ -327,7 +341,7 @@ internal fun ColumnScope.ChatSessionDrawer(
             val folderChannels = section.groupId?.takeIf { state.selectedGroup == SessionGroupFilter.All }
                 ?.let { boundChannelsByGroup[it].orEmpty() }.orEmpty()
             if (folderChannels.isNotEmpty()) {
-                items(folderChannels, key = { "task-channel:${it.id}" }) { ch ->
+                items(folderChannels, key = { taskChannelKey(it.id) }) { ch ->
                     DrawerTaskChannelRow(ch, zoneIdStr, enabled) {
                         openTimelineTaskId = ch.id
                         openTimelineTitle = ch.title
@@ -368,13 +382,13 @@ internal fun ColumnScope.ChatSessionDrawer(
         channelOnlyGroups.forEach { group ->
             val groupChannels = boundChannelsByGroup[group.id].orEmpty()
             val collapsed = !searchActive && group.id in collapsedGroups
-            item(key = "folder:${group.id}") {
+            item(key = channelFolderKey(group.id)) {
                 DrawerGroupHeader(group.name, collapsed) {
                     collapsedGroups = if (collapsed) collapsedGroups - group.id else collapsedGroups + group.id
                 }
             }
             if (!collapsed) {
-                items(groupChannels, key = { "task-channel:${it.id}" }) { ch ->
+                items(groupChannels, key = { taskChannelKey(it.id) }) { ch ->
                     DrawerTaskChannelRow(ch, zoneIdStr, enabled) {
                         openTimelineTaskId = ch.id
                         openTimelineTitle = ch.title
@@ -384,14 +398,14 @@ internal fun ColumnScope.ChatSessionDrawer(
         }
         if (state.selectedGroup == SessionGroupFilter.All && unboundChannels.isNotEmpty()) {
             val tasksCollapsed = !searchActive && tasksSectionCollapsed
-            item(key = "folder:scheduled-tasks") {
+            item(key = ScheduledDrawerKey.FOLDER) {
                 DrawerTaskFolderHeader(
                     label = strings.get(R.string.task_timeline_section_count, unboundChannels.size),
                     collapsed = tasksCollapsed,
                 ) { tasksSectionCollapsed = !tasksSectionCollapsed }
             }
             if (!tasksCollapsed) {
-                items(unboundChannels, key = { "task-channel:${it.id}" }) { ch ->
+                items(unboundChannels, key = { taskChannelKey(it.id) }) { ch ->
                     DrawerTaskChannelRow(ch, zoneIdStr, enabled) {
                         openTimelineTaskId = ch.id
                         openTimelineTitle = ch.title
