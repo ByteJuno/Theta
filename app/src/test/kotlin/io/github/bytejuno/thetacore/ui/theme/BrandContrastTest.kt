@@ -8,21 +8,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BrandContrastTest {
-    @Test fun materialBrandSurfacesMatchExpressiveTonalTokens() {
+    @Test fun classicSurfacesMatchNeutralTonalTokens() {
         val light = thetaBrandScheme(false)
-        assertEquals(Color(0xFFF7F8FA), light.surface)
+        assertEquals(Color(0xFFF7F7F7), light.surface)
         assertEquals(Color.White, light.surfaceContainerLowest)
-        assertEquals(Color(0xFFF3F5FA), light.surfaceContainerLow)
-        assertEquals(Color(0xFFECEFF7), light.surfaceContainer)
-        assertEquals(Color(0xFFE5E9F3), light.surfaceContainerHigh)
-        assertEquals(Color(0xFFDCE1EC), light.surfaceContainerHighest)
+        assertEquals(Color(0xFFF3F3F3), light.surfaceContainerLow)
+        assertEquals(Color(0xFFECECEC), light.surfaceContainer)
+        assertEquals(Color(0xFFE6E6E6), light.surfaceContainerHigh)
+        assertEquals(Color(0xFFDFDFDF), light.surfaceContainerHighest)
         val dark = thetaBrandScheme(true)
-        assertEquals(Color(0xFF0E1015), dark.surface)
-        assertEquals(Color(0xFF13161E), dark.surfaceContainerLowest)
-        assertEquals(Color(0xFF1B1F29), dark.surfaceContainerLow)
-        assertEquals(Color(0xFF202532), dark.surfaceContainer)
-        assertEquals(Color(0xFF272D3C), dark.surfaceContainerHigh)
-        assertEquals(Color(0xFF303748), dark.surfaceContainerHighest)
+        assertEquals(Color(0xFF141414), dark.surface)
+        assertEquals(Color(0xFF101010), dark.surfaceContainerLowest)
+        assertEquals(Color(0xFF222222), dark.surfaceContainerLow)
+        assertEquals(Color(0xFF282828), dark.surfaceContainer)
+        assertEquals(Color(0xFF2F2F2F), dark.surfaceContainerHigh)
+        assertEquals(Color(0xFF363636), dark.surfaceContainerHighest)
     }
 
     @Test fun hyperUserBubbleUsesLightNeutralSurfaceAndCharcoalDarkCanvas() {
@@ -36,7 +36,12 @@ class BrandContrastTest {
         assertEquals(brandColor("#141414"), hyperBrandScheme(true).background)
         assertEquals(brandColor("#141414"), hyperBrandScheme(true).surface)
         assertEquals(brandColor("#F7F7F7"), hyperBrandScheme(false).background)
-        assertEquals(brandColor("#0B57D0"), hyperBrandScheme(false).primary)
+        for (dark in listOf(false, true)) {
+            val classic = thetaBrandScheme(dark)
+            assertEquals(classic.primary, hyperBrandScheme(dark).primary)
+            assertEquals(classic.primary, thetaTokens(classic).brandAccent)
+            assertEquals(classic.surfaceContainerHigh, classic.primaryContainer)
+        }
     }
 
     @Test fun builtInSchemesKeepReadableRolesAndDistinctSurfaces() {

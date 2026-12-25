@@ -20,78 +20,39 @@ internal fun brandColor(hex: String): Color {
     return Color(0xFF000000 or hex.substring(1).toLong(16))
 }
 
-internal fun thetaBrandScheme(dark: Boolean): ColorScheme = if (dark) darkColorScheme(
-    primary = brandColor("#9BB9FF"),
-    onPrimary = brandColor("#0A2259"),
-    primaryContainer = brandColor("#1D3569"),
-    onPrimaryContainer = brandColor("#DCE7FF"),
-    secondary = brandColor("#94A3B8"),
-    onSecondary = brandColor("#0F172A"),
-    secondaryContainer = brandColor("#222B3E"),
-    onSecondaryContainer = brandColor("#D6E2FA"),
-    tertiary = brandColor("#5EEAD4"),
-    onTertiary = brandColor("#042F2E"),
-    tertiaryContainer = brandColor("#134E4A"),
-    onTertiaryContainer = brandColor("#CCFBF1"),
-    background = brandColor("#0E1015"),
-    onBackground = brandColor("#ECEEF4"),
-    surface = brandColor("#0E1015"),
-    onSurface = brandColor("#ECEEF4"),
-    surfaceVariant = brandColor("#1E222D"),
-    onSurfaceVariant = brandColor("#A8B1C2"),
-    surfaceContainerLowest = brandColor("#13161E"),
-    surfaceContainerLow = brandColor("#1B1F29"),
-    surfaceContainer = brandColor("#202532"),
-    surfaceContainerHigh = brandColor("#272D3C"),
-    surfaceContainerHighest = brandColor("#303748"),
-    outline = brandColor("#636D82"),
-    outlineVariant = brandColor("#505969"),
-    errorContainer = brandColor("#592328"),
-) else lightColorScheme(
-    primary = brandColor("#2554C7"),
-    onPrimary = Color.White,
-    primaryContainer = brandColor("#E4ECFF"),
-    onPrimaryContainer = brandColor("#102A6B"),
-    secondary = brandColor("#475569"),
-    onSecondary = Color.White,
-    secondaryContainer = brandColor("#E6ECF7"),
-    onSecondaryContainer = brandColor("#1A2B4C"),
-    tertiary = brandColor("#0F766E"),
-    onTertiary = Color.White,
-    tertiaryContainer = brandColor("#CCFBF1"),
-    onTertiaryContainer = brandColor("#134E4A"),
-    background = brandColor("#F8F9FC"),
-    onBackground = brandColor("#111827"),
-    surface = brandColor("#F7F8FA"),
-    onSurface = brandColor("#111827"),
-    surfaceVariant = brandColor("#ECEFF5"),
-    onSurfaceVariant = brandColor("#4B5568"),
-    surfaceContainerLowest = Color.White,
-    surfaceContainerLow = brandColor("#F3F5FA"),
-    surfaceContainer = brandColor("#ECEFF7"),
-    surfaceContainerHigh = brandColor("#E5E9F3"),
-    surfaceContainerHighest = brandColor("#DCE1EC"),
-    outline = brandColor("#7A8599"),
-    outlineVariant = brandColor("#ADB5C3"),
-    errorContainer = brandColor("#FFE2DE"),
-)
-
-/** Keep the host error roles when changing only the built-in brand palette. */
-internal fun hyperBrandScheme(dark: Boolean): ColorScheme {
-    fun tone(light: String, night: String) = brandColor(if (dark) night else light)
+/** Miuix classic is shared by both renderers. Keep text accents legible even on raised cards. */
+private fun classicScheme(dark: Boolean): ColorScheme {
+    val native = if (dark) miuixDarkColorScheme() else miuixLightColorScheme()
+    fun tone(day: String, night: String) = brandColor(if (dark) night else day)
     val canvas = tone("#F7F7F7", "#141414")
-    val text = tone("#111111", "#F2F2F2")
-    return thetaBrandScheme(dark).copy(
-        primary = tone("#0B57D0", "#87BAFF"), onPrimary = tone("#FFFFFF", "#001E4D"),
-        primaryContainer = tone("#E3EEFF", "#143266"), onPrimaryContainer = tone("#0A3685", "#DCEAFF"),
-        background = canvas, surface = canvas, onBackground = text, onSurface = text,
-        onSurfaceVariant = tone("#595959", "#A6A6A6"),
+    val ink = tone("#111111", "#F2F2F2")
+    val raised = tone("#DFDFDF", "#363636")
+    val panel = tone("#E6E6E6", "#2F2F2F")
+    val muted = tone("#555555", "#B0B0B0")
+    val accent = (0..20).firstNotNullOf { step ->
+        androidx.compose.ui.graphics.lerp(native.primary, ink, step / 20f)
+            .takeIf { themeContrast(it, raised) >= 4.7 }
+    }
+    val base = if (dark) darkColorScheme() else lightColorScheme()
+    return base.copy(
+        primary = accent, onPrimary = if (dark) Color.Black else Color.White,
+        primaryContainer = panel, onPrimaryContainer = ink, surfaceTint = accent,
+        inversePrimary = if (dark) Color.DarkGray else Color.LightGray,
+        secondary = muted, onSecondary = canvas, secondaryContainer = panel, onSecondaryContainer = ink,
+        tertiary = muted, onTertiary = canvas, tertiaryContainer = panel, onTertiaryContainer = ink,
+        background = canvas, surface = canvas, onBackground = ink, onSurface = ink,
+        inverseSurface = ink, inverseOnSurface = canvas, onSurfaceVariant = muted,
+        surfaceDim = if (dark) canvas else raised, surfaceBright = if (dark) raised else Color.White,
         surfaceContainerLowest = tone("#FFFFFF", "#101010"), surfaceContainerLow = tone("#F3F3F3", "#222222"),
         surfaceContainer = tone("#ECECEC", "#282828"), surfaceVariant = tone("#ECECEC", "#282828"),
-        surfaceContainerHigh = tone("#E6E6E6", "#2F2F2F"), surfaceContainerHighest = tone("#DFDFDF", "#363636"),
+        surfaceContainerHigh = panel, surfaceContainerHighest = raised,
         outline = tone("#777777", "#8C8C8C"), outlineVariant = tone("#B3B3B3", "#5E5E5E"),
+        errorContainer = tone("#FFE2DE", "#592328"),
     )
 }
+
+internal fun thetaBrandScheme(dark: Boolean): ColorScheme = classicScheme(dark)
+internal fun hyperBrandScheme(dark: Boolean): ColorScheme = classicScheme(dark)
 
 /** Preserve dynamic accent roles while switching to HyperOS neutral high-contrast surfaces. */
 internal fun hyperSurfaceOverlay(colors: ColorScheme, dark: Boolean): ColorScheme {
@@ -113,7 +74,7 @@ internal fun hyperSurfaceOverlay(colors: ColorScheme, dark: Boolean): ColorSchem
     )
 }
 
-/** Bridge Theta's active Material ColorScheme (brand, dynamic, or plugin) into MiuixTheme. */
+/** Bridge Theta's active Material ColorScheme (classic, dynamic, or plugin) into MiuixTheme. */
 internal fun miuixColorsFrom(colors: ColorScheme, dark: Boolean): MiuixColors {
     val cardSurface = if (dark) colors.surfaceContainerLow else colors.surfaceContainerLowest
     return if (dark) {
@@ -201,30 +162,6 @@ internal fun thetaStatusPositiveColors(dark: Boolean): Pair<Color, Color> =
     if (dark) brandColor("#183526") to brandColor("#81C995")
     else brandColor("#E6F4EA") to brandColor("#137333")
 
-/** Refined per-section accent tints for Settings Hub category icons in Hyper mode. */
-internal fun settingsCategoryTint(index: Int, dark: Boolean): Color {
-    val light = arrayOf(
-        "#2563EB", // Models & Agent — Cobalt
-        "#059669", // Tools — Emerald
-        "#D97706", // Safety — Amber
-        "#4F46E5", // Device — Indigo
-        "#7C3AED", // Preferences — Violet
-        "#0891B2", // Data — Cyan
-        "#475569", // About — Slate
-    )
-    val night = arrayOf(
-        "#70A5FF",
-        "#5CD6A3",
-        "#FBBF24",
-        "#93A4FF",
-        "#B69CFF",
-        "#5AD1E8",
-        "#94A3B8",
-    )
-    val palette = if (dark) night else light
-    return brandColor(palette[index.mod(palette.size)])
-}
-
 internal fun thetaTokens(colors: ColorScheme): ThetaThemeTokens {
     val isDark = colors.surface.luminance() < 0.5f
     val elevated = if (isDark) colors.surfaceContainer else colors.surfaceContainerLowest
@@ -233,7 +170,7 @@ internal fun thetaTokens(colors: ColorScheme): ThetaThemeTokens {
         userBubbleContainer = colors.primaryContainer,
         onUserBubble = colors.onPrimaryContainer,
         composerContainer = elevated,
-        brandAccent = brandColor("#FFC94D"),
+        brandAccent = colors.primary,
         assistantText = colors.onSurface,
         capsuleContainer = colors.surfaceContainerLow,
         onCapsule = colors.onSurfaceVariant,

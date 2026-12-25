@@ -4,10 +4,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalFocusManager
 import io.github.bytejuno.thetacore.ui.theme.ThetaSearchField
-import io.github.bytejuno.thetacore.ui.theme.settingsCategoryTint
 import io.github.bytejuno.thetacore.ui.theme.ThemeMode
 import io.github.bytejuno.thetacore.ui.theme.UiStyle
 import io.github.bytejuno.thetacore.ui.theme.LocalThemePreferenceState
@@ -196,8 +194,7 @@ internal fun SettingsHome(navigate: (SettingsDestination) -> Unit, back: () -> U
 private fun SettingsGroup(sectionIndex: Int, title: Int, entries: List<SettingsEntry>, navigate: (SettingsDestination) -> Unit,
     summaries: Map<SettingsDestination, String>, mode: ThemeMode? = null, uiStyle: UiStyle? = null) {
     val strings = uiStrings()
-    val isDark = androidx.compose.material3.MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val tint = remember(sectionIndex, isDark) { settingsCategoryTint(sectionIndex, isDark) }
+    val tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
     SettingsSectionTitle(strings.get(title))
     SettingsItemGroup(entries.size) { index ->
         val (label, destination, icon) = entries[index]

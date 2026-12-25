@@ -24,7 +24,7 @@
     <string name="palette_charcoal">深灰</string>
     <string name="palette_wallpaper">跟随壁纸</string>
     <string name="palette_wallpaper_note">强调色跟随壁纸。切回内置配色即可自选颜色。</string>
-    <string name="palette_cobalt">钴蓝</string>
+    <string name="palette_cobalt">默认</string>
     <string name="palette_violet">鸢尾紫</string>
     <string name="palette_rose">玫红</string>
     <string name="palette_red">朱红</string>
