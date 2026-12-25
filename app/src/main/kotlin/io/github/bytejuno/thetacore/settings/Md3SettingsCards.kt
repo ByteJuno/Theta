@@ -3,6 +3,7 @@ package io.github.bytejuno.thetacore.settings
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -36,6 +37,7 @@ internal fun Md3RadioRow(
     val source = remember { MutableInteractionSource() }
     Row(
         modifier.fillMaxWidth()
+            .then(if (selected && enabled) Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = .07f)) else Modifier)
             .heightIn(min = 54.dp)
             .selectable(
                 selected = selected,

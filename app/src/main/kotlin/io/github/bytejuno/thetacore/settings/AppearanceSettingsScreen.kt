@@ -1,6 +1,10 @@
 package io.github.bytejuno.thetacore.settings
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -56,10 +60,22 @@ internal fun AppearanceSettingsScreen(back: () -> Unit) {
                 ThemeMode.LIGHT to R.string.settings_theme_light,
                 ThemeMode.DARK to R.string.settings_theme_dark,
             )
-            modes.forEachIndexed { index, (mode, label) ->
-                SettingsRadioRow(strings.get(label), state.preference.mode == mode, enabled) { state.setMode(mode) }
-                if (index < modes.lastIndex) SettingsCardDivider()
-            }
+            SettingsChoiceTiles(
+                choices = modes.map { (mode, label) -> mode to strings.get(label) },
+                selected = state.preference.mode, enabled = enabled, minimum = 86.dp,
+                preview = { mode, ink ->
+                    Canvas(Modifier.size(20.dp)) {
+                        val radius = size.minDimension * .42f
+                        drawCircle(ink, radius, style = Stroke(1.5.dp.toPx()))
+                        when (mode) {
+                            ThemeMode.LIGHT -> drawCircle(ink, radius * .28f)
+                            ThemeMode.DARK -> drawCircle(ink, radius * .75f)
+                            ThemeMode.SYSTEM -> drawArc(ink, 90f, 180f, true,
+                                Offset(center.x - radius, center.y - radius), Size(radius * 2, radius * 2))
+                        }
+                    }
+                },
+            ) { state.setMode(it) }
         }
         SettingsSectionTitle(strings.get(R.string.settings_theme_palette))
         val selected = choices.themes.any { it.key == state.preference.themeKey }

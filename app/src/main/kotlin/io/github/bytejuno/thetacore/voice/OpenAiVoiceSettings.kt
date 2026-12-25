@@ -17,6 +17,7 @@ import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.settings.SettingsLink
 import io.github.bytejuno.thetacore.settings.SettingsHintText
+import io.github.bytejuno.thetacore.settings.SettingsChoiceTiles
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.settings.SettingsSwitchRow
 import io.github.bytejuno.thetacore.ui.theme.ThetaBottomSheet
@@ -223,24 +224,18 @@ private fun VoiceServiceSheet(service: VoiceService, initial: VoiceServiceState,
 @Composable
 private fun EngineChoices(service: VoiceService, selected: VoiceEngineMode, enabled: Boolean, change: (VoiceEngineMode) -> Unit) {
     val strings = uiStrings()
-    Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        service.modes.chunked(2).forEach { engines ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                engines.forEach { engine ->
-                    val label = when (engine) {
-                        VoiceEngineMode.SYSTEM -> if (service == VoiceService.INPUT) R.string.dictation_system else R.string.speech_system
-                        VoiceEngineMode.OPENAI_COMPATIBLE -> R.string.speech_openai
-                        VoiceEngineMode.MINIMAX -> R.string.speech_minimax
-                        VoiceEngineMode.GEMINI -> R.string.speech_gemini
-                        VoiceEngineMode.QWEN_FLASH -> R.string.dictation_qwen
-                        VoiceEngineMode.MIMO -> R.string.dictation_mimo
-                    }
-                    ThetaFilterChip(selected == engine, { change(engine) }, strings.get(label),
-                        modifier = Modifier.weight(1f), enabled = enabled)
-                }
-            }
+    val choices = service.modes.map { engine ->
+        val label = when (engine) {
+            VoiceEngineMode.SYSTEM -> if (service == VoiceService.INPUT) R.string.dictation_system else R.string.speech_system
+            VoiceEngineMode.OPENAI_COMPATIBLE -> R.string.speech_openai
+            VoiceEngineMode.MINIMAX -> R.string.speech_minimax
+            VoiceEngineMode.GEMINI -> R.string.speech_gemini
+            VoiceEngineMode.QWEN_FLASH -> R.string.dictation_qwen
+            VoiceEngineMode.MIMO -> R.string.dictation_mimo
         }
+        engine to strings.get(label)
     }
+    SettingsChoiceTiles(choices, selected, enabled, minimum = 126.dp, onSelect = change)
 }
 
 @Composable

@@ -16,7 +16,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.settings.*
-import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
 import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import io.github.bytejuno.thetacore.uiStrings
@@ -66,16 +65,11 @@ internal fun TaskHistory(task: ScheduledTask, open: (String) -> Unit, back: () -
             item {
                 Column(Modifier.padding(horizontal = 4.dp)) {
                     Text(task.name, color = colors.onSurface, style = MaterialTheme.typography.titleMedium)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        RunFilter.entries.forEach { item ->
-                            if (searching || item == RunFilter.ALL || item == RunFilter.REVIEW) {
-                                ThetaFilterChip(filter == item, {
-                                    filter = item
-                                    list.requestScrollToItem(0)
-                                    focus.clearFocus()
-                                }, strings.get(item.title))
-                            }
-                        }
+                    val scopes = if (searching) RunFilter.entries else listOf(RunFilter.ALL, RunFilter.REVIEW)
+                    SettingsFilterBar(scopes, filter, { strings.get(it.title) }) { item ->
+                        filter = item
+                        list.requestScrollToItem(0)
+                        focus.clearFocus()
                     }
                 }
             }
