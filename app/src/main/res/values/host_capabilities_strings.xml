@@ -1,4 +1,9 @@
 <resources>
+    <string name="host_cap_tab_mode">Mode</string>
+    <string name="host_cap_tab_install">Install</string>
+    <string name="host_cap_tab_tools">Tools</string>
+    <string name="host_cap_tab_files">Files</string>
+    <string name="host_cap_tab_browser">Browser</string>
     <string name="host_cap_title">Environment and browser</string>
     <string name="host_cap_summary">Working directory, Linux and built-in browser</string>
     <string name="host_cap_workspace_title">Shared workspace &amp; files</string>

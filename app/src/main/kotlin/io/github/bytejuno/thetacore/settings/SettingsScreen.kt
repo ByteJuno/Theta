@@ -1,5 +1,7 @@
 package io.github.bytejuno.thetacore.settings
 
+import io.github.bytejuno.thetacore.ui.plugins.PluginIcon
+import io.github.bytejuno.thetacore.ui.plugins.PluginIconSpec
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.padding
@@ -21,6 +23,7 @@ internal data class HostPluginSettingsItem(
     val pluginId: String,
     val pluginName: String,
     val page: io.github.bytejuno.thetacore.sdk.SettingsPage,
+    val iconSpec: PluginIconSpec? = null,
 ) {
     val title: String get() = page.title
     val summary: String? get() = page.summary?.takeIf { it.isNotBlank() }
@@ -40,6 +43,7 @@ internal fun collectHostPluginSettingsPages(
                         pluginId = plugin.manifest.id,
                         pluginName = plugin.manifest.name,
                         page = page,
+                        iconSpec = PluginIconSpec.code(plugin),
                     )
                 }.getOrNull()
             }
@@ -182,6 +186,9 @@ internal fun SettingsHome(navigate: (SettingsDestination) -> Unit, back: () -> U
                     title = item.title,
                     summary = item.summary ?: strings.get(R.string.plugin_settings_entry_fallback, item.pluginName),
                     icon = R.drawable.ic_drawer_plugins,
+                    leadingContent = if (item.iconSpec != null) {
+                        { PluginIcon(item.iconSpec) }
+                    } else null,
                     onClick = {
                         focus.clearFocus()
                         onOpenPluginPage(item.page)

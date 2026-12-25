@@ -5,7 +5,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +38,14 @@ import io.github.bytejuno.thetacore.uiStrings
 import io.github.bytejuno.thetacore.workspace.WorkspaceManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+
+private enum class HostPanel(val label: Int) {
+    MODE(R.string.host_cap_tab_mode),
+    INSTALL(R.string.host_cap_tab_install),
+    TOOLS(R.string.host_cap_tab_tools),
+    FILES(R.string.host_cap_tab_files),
+    BROWSER(R.string.host_cap_tab_browser),
+}
 
 @Composable
 internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
@@ -127,312 +135,331 @@ internal fun HostCapabilitiesScreen(host: ThetaApplication, back: () -> Unit) {
         },
         onDismiss = { confirmRemoveLinux = false },
     )
+    var panel by rememberSaveable { mutableStateOf(HostPanel.MODE) }
     SettingsPage(strings.get(R.string.host_cap_title), back) {
-        SettingsSectionTitle(strings.get(R.string.host_cap_workspace_title))
-        SettingsCard {
-            Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    strings.get(R.string.host_cap_workspace_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    strings.get(R.string.host_cap_workspace_active_path, workspaceConfig.activeRootPath),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                ThetaTextField(
-                    value = customWorkspaceInput,
-                    isError = workspaceError != null,
-                    onValueChange = { customWorkspaceInput = it; workspaceError = null },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = { Text(strings.get(R.string.host_cap_workspace_custom_label)) },
-                    placeholder = { Text(workspaceConfig.defaultRootPath) },
-                )
-                workspaceError?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ThetaSecondaryButton(onClick = {
-                        runCatching { workspaceManager.setCustomRoot(customWorkspaceInput) }
-                            .onFailure { workspaceError = it.message }
-                    }) { Text(strings.get(R.string.host_cap_workspace_save)) }
-                    if (workspaceConfig.usingCustomRoot) {
-                        ThetaSecondaryButton(onClick = {
-                            workspaceManager.resetToDefault()
-                            workspaceError = null
-                        }) { Text(strings.get(R.string.host_cap_workspace_reset)) }
+        SettingsFilterBar(HostPanel.entries, panel, { strings.get(it.label) }) { panel = it }
+        if (panel != HostPanel.FILES && panel != HostPanel.BROWSER) {
+            SettingsCard {
+                Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PermissionStatusHeading(
+                        strings.get(R.string.host_cap_linux_title),
+                        strings.get(if (linuxState.installed) R.string.host_cap_linux_installed else R.string.host_cap_linux_not_installed),
+                        linuxState.installed && !linuxState.recoverySuspended,
+                    )
+                    if (linuxState.installing || linuxActionBusy) {
+                        ThetaLinearProgress(Modifier.fillMaxWidth())
+                        linuxState.progressMessage?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    (linuxActionError ?: linuxState.lastError)?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
         }
-
-        SettingsSectionTitle(strings.get(R.string.host_cap_runtime_mode_title))
-        SettingsCard {
-            Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                PermissionStatusHeading(
-                    strings.get(R.string.host_cap_linux_title),
-                    strings.get(if (linuxState.installed) R.string.host_cap_linux_installed else R.string.host_cap_linux_not_installed),
-                    linuxState.installed && !linuxState.recoverySuspended,
-                )
-                Text(
-                    strings.get(R.string.host_cap_linux_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            SettingsCardDivider(insetStart = 0.dp)
-            SettingsRadioRow(
-                label = strings.get(R.string.host_cap_runtime_root),
-                selected = effectiveMode == LinuxRuntimeMode.ROOT_CHROOT,
-                enabled = linuxControlsEnabled,
-                subtitle = when {
-                    rootProbing -> strings.get(R.string.host_cap_runtime_root_probing)
-                    rootReady == true -> strings.get(R.string.host_cap_runtime_root_ready)
-                    else -> strings.get(R.string.host_cap_runtime_root_missing)
-                },
-                onClick = {
-                    runLinuxAction { terminalRuntime.linuxEnvironment.setRuntimeMode(LinuxRuntimeMode.ROOT_CHROOT) }
-                },
-            )
-            SettingsCardDivider()
-            SettingsRadioRow(
-                label = strings.get(R.string.host_cap_runtime_proot),
-                selected = effectiveMode == LinuxRuntimeMode.NO_ROOT_PROOT,
-                enabled = linuxControlsEnabled,
-                subtitle = linuxState.prootPath?.let { strings.get(R.string.host_cap_runtime_proot_ready, it) }
-                    ?: strings.get(R.string.host_cap_runtime_proot_missing),
-                onClick = {
-                    runLinuxAction { terminalRuntime.linuxEnvironment.setRuntimeMode(LinuxRuntimeMode.NO_ROOT_PROOT) }
-                },
-            )
-            SettingsCardDivider(insetStart = 0.dp)
-            if (effectiveMode == LinuxRuntimeMode.ROOT_CHROOT) {
-                Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ThetaSecondaryButton(enabled = !rootProbing, onClick = {
-                        scope.launch { recheckRoot() }
-                    }) { Text(strings.get(R.string.host_cap_root_recheck)) }
-                }
-            } else {
-                Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ThetaTextField(
-                        value = prootPathInput,
-                        onValueChange = { prootPathInput = it; prootError = null },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
+        when (panel) {
+            HostPanel.MODE -> {
+                SettingsSectionTitle(strings.get(R.string.host_cap_runtime_mode_title))
+                SettingsCard {
+                    Column(Modifier.fillMaxWidth().padding(tokens.pageInset)) {
+                        Text(
+                            strings.get(R.string.host_cap_linux_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    SettingsCardDivider(insetStart = 0.dp)
+                    SettingsRadioRow(
+                        label = strings.get(R.string.host_cap_runtime_root),
+                        selected = effectiveMode == LinuxRuntimeMode.ROOT_CHROOT,
                         enabled = linuxControlsEnabled,
-                        isError = prootError != null,
-                        label = { Text(strings.get(R.string.host_cap_proot_path_label)) },
+                        subtitle = when {
+                            rootProbing -> strings.get(R.string.host_cap_runtime_root_probing)
+                            rootReady == true -> strings.get(R.string.host_cap_runtime_root_ready)
+                            else -> strings.get(R.string.host_cap_runtime_root_missing)
+                        },
+                        onClick = {
+                            runLinuxAction { terminalRuntime.linuxEnvironment.setRuntimeMode(LinuxRuntimeMode.ROOT_CHROOT) }
+                        },
                     )
-                    prootError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ThetaSecondaryButton(enabled = linuxControlsEnabled && prootPathInput.isNotBlank(), onClick = {
-                            prootError = null
-                            runLinuxAction(onError = { prootError = it }) {
-                                terminalRuntime.linuxEnvironment.configureProot(prootPathInput)
-                            }
-                        }) { Text(strings.get(R.string.host_cap_proot_save)) }
-                        if (linuxState.configuredProotPath != null) {
-                            ThetaSecondaryButton(enabled = linuxControlsEnabled, onClick = {
-                                prootError = null
-                                runLinuxAction(onError = { prootError = it }) {
-                                    terminalRuntime.linuxEnvironment.clearProotConfiguration()
-                                    prootPathInput = ""
+                    SettingsCardDivider()
+                    SettingsRadioRow(
+                        label = strings.get(R.string.host_cap_runtime_proot),
+                        selected = effectiveMode == LinuxRuntimeMode.NO_ROOT_PROOT,
+                        enabled = linuxControlsEnabled,
+                        subtitle = linuxState.prootPath?.let { strings.get(R.string.host_cap_runtime_proot_ready, it) }
+                            ?: strings.get(R.string.host_cap_runtime_proot_missing),
+                        onClick = {
+                            runLinuxAction { terminalRuntime.linuxEnvironment.setRuntimeMode(LinuxRuntimeMode.NO_ROOT_PROOT) }
+                        },
+                    )
+                    SettingsCardDivider(insetStart = 0.dp)
+                    if (effectiveMode == LinuxRuntimeMode.ROOT_CHROOT) {
+                        Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            ThetaSecondaryButton(enabled = !rootProbing, onClick = {
+                                scope.launch { recheckRoot() }
+                            }) { Text(strings.get(R.string.host_cap_root_recheck)) }
+                        }
+                    } else {
+                        Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            ThetaTextField(
+                                value = prootPathInput,
+                                onValueChange = { prootPathInput = it; prootError = null },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                enabled = linuxControlsEnabled,
+                                isError = prootError != null,
+                                label = { Text(strings.get(R.string.host_cap_proot_path_label)) },
+                            )
+                            prootError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ThetaSecondaryButton(enabled = linuxControlsEnabled && prootPathInput.isNotBlank(), onClick = {
+                                    prootError = null
+                                    runLinuxAction(onError = { prootError = it }) {
+                                        terminalRuntime.linuxEnvironment.configureProot(prootPathInput)
+                                    }
+                                }) { Text(strings.get(R.string.host_cap_proot_save)) }
+                                if (linuxState.configuredProotPath != null) {
+                                    ThetaSecondaryButton(enabled = linuxControlsEnabled, onClick = {
+                                        prootError = null
+                                        runLinuxAction(onError = { prootError = it }) {
+                                            terminalRuntime.linuxEnvironment.clearProotConfiguration()
+                                            prootPathInput = ""
+                                        }
+                                    }) { Text(strings.get(R.string.host_cap_proot_clear)) }
                                 }
-                            }) { Text(strings.get(R.string.host_cap_proot_clear)) }
+                            }
+                        }
+                        SettingsCardDivider(insetStart = 0.dp)
+                        SettingsSwitchRow(
+                            title = strings.get(R.string.host_cap_proot_download_toggle),
+                            checked = prootDownloadOpen,
+                            onCheckedChange = { prootDownloadOpen = it },
+                            enabled = linuxControlsEnabled,
+                        )
+                        if (prootDownloadOpen) {
+                            SettingsCardDivider(insetStart = 0.dp)
+                            Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                ThetaTextField(
+                                    value = prootDownloadUrl,
+                                    onValueChange = { prootDownloadUrl = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    enabled = linuxControlsEnabled,
+                                    label = { Text(strings.get(R.string.host_cap_proot_download_url)) },
+                                )
+                                ThetaTextField(
+                                    value = prootSha256,
+                                    isError = shaInvalid,
+                                    supportingText = if (shaInvalid) ({ Text(strings.get(R.string.host_cap_sha256_invalid)) }) else null,
+                                    onValueChange = { prootSha256 = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    enabled = linuxControlsEnabled,
+                                    label = { Text(strings.get(R.string.host_cap_proot_sha256)) },
+                                )
+                                ThetaSecondaryButton(enabled = linuxControlsEnabled && !linuxState.recoverySuspended &&
+                                    prootDownloadUrl.isNotBlank() && isValidProotSha256(prootSha256.trim()), onClick = {
+                                    prootError = null
+                                    runLinuxAction(onError = { prootError = it }) {
+                                        terminalRuntime.linuxEnvironment.installProot(prootDownloadUrl.trim(), prootSha256.trim())
+                                    }
+                                }) { Text(strings.get(R.string.host_cap_proot_download)) }
+                                Text(strings.get(R.string.host_cap_proot_wx_note), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    if (linuxState.recoverySuspended) {
+                        Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                strings.get(R.string.host_cap_recovery_suspended),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
                         }
                     }
                 }
-                SettingsCardDivider(insetStart = 0.dp)
-                SettingsSwitchRow(
-                    title = strings.get(R.string.host_cap_proot_download_toggle),
-                    checked = prootDownloadOpen,
-                    onCheckedChange = { prootDownloadOpen = it },
-                    enabled = linuxControlsEnabled,
-                )
-                if (prootDownloadOpen) {
+            }
+            HostPanel.INSTALL -> {
+                SettingsSectionTitle(strings.get(R.string.host_cap_distribution_install_title))
+                SettingsCard {
+                    DEFAULT_LINUX_PROFILES.forEachIndexed { index, profile ->
+                        if (index > 0) SettingsCardDivider()
+                        SettingsRadioRow(
+                            label = profile.displayName,
+                            selected = selectedProfile.id == profile.id,
+                            enabled = linuxControlsEnabled,
+                            subtitle = strings.get(if (index == 0)
+                                R.string.host_cap_linux_alpine_license else R.string.host_cap_linux_ubuntu_license),
+                            onClick = { selectedProfile = profile },
+                        )
+                    }
+                    SettingsCardDivider()
+                    SettingsSwitchRow(
+                        title = strings.get(R.string.host_cap_linux_custom_url_toggle),
+                        checked = customArchiveOpen,
+                        onCheckedChange = { customArchiveOpen = it },
+                        enabled = linuxControlsEnabled,
+                    )
                     SettingsCardDivider(insetStart = 0.dp)
                     Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ThetaTextField(
-                            value = prootDownloadUrl,
-                            onValueChange = { prootDownloadUrl = it },
+                        if (customArchiveOpen) ThetaTextField(
+                            value = archiveUrlInput,
+                            onValueChange = { archiveUrlInput = it },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             enabled = linuxControlsEnabled,
-                            label = { Text(strings.get(R.string.host_cap_proot_download_url)) },
+                            label = { Text(strings.get(R.string.host_cap_linux_url_label)) },
                         )
-                        ThetaTextField(
-                            value = prootSha256,
-                            isError = shaInvalid,
-                            supportingText = if (shaInvalid) ({ Text(strings.get(R.string.host_cap_sha256_invalid)) }) else null,
-                            onValueChange = { prootSha256 = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            enabled = linuxControlsEnabled,
-                            label = { Text(strings.get(R.string.host_cap_proot_sha256)) },
-                        )
-                        ThetaSecondaryButton(enabled = linuxControlsEnabled && !linuxState.recoverySuspended &&
-                            prootDownloadUrl.isNotBlank() && isValidProotSha256(prootSha256.trim()), onClick = {
-                            prootError = null
-                            runLinuxAction(onError = { prootError = it }) {
-                                terminalRuntime.linuxEnvironment.installProot(prootDownloadUrl.trim(), prootSha256.trim())
-                            }
-                        }) { Text(strings.get(R.string.host_cap_proot_download)) }
-                        Text(strings.get(R.string.host_cap_proot_wx_note), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-            if (linuxState.recoverySuspended) {
-                Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        strings.get(R.string.host_cap_recovery_suspended),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            }
-        }
-        SettingsSectionTitle(strings.get(R.string.host_cap_distribution_install_title))
-        SettingsCard {
-            DEFAULT_LINUX_PROFILES.forEachIndexed { index, profile ->
-                if (index > 0) SettingsCardDivider()
-                SettingsRadioRow(
-                    label = profile.displayName,
-                    selected = selectedProfile.id == profile.id,
-                    enabled = linuxControlsEnabled,
-                    subtitle = strings.get(if (index == 0)
-                        R.string.host_cap_linux_alpine_license else R.string.host_cap_linux_ubuntu_license),
-                    onClick = { selectedProfile = profile },
-                )
-            }
-            SettingsCardDivider()
-            SettingsSwitchRow(
-                title = strings.get(R.string.host_cap_linux_custom_url_toggle),
-                checked = customArchiveOpen,
-                onCheckedChange = { customArchiveOpen = it },
-                enabled = linuxControlsEnabled,
-            )
-            SettingsCardDivider(insetStart = 0.dp)
-            Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (customArchiveOpen) ThetaTextField(
-                    value = archiveUrlInput,
-                    onValueChange = { archiveUrlInput = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    enabled = linuxControlsEnabled,
-                    label = { Text(strings.get(R.string.host_cap_linux_url_label)) },
-                )
-                if (linuxState.installing || linuxActionBusy) {
-                    ThetaLinearProgress(Modifier.fillMaxWidth())
-                    linuxState.progressMessage?.let {
-                        Text(it, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-                (linuxActionError ?: linuxState.lastError)?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ThetaPrimaryButton(
-                        enabled = linuxControlsEnabled && !linuxState.recoverySuspended &&
-                            (!customArchiveOpen || archiveUrlInput.isNotBlank()),
-                        onClick = {
-                            selfTestResult = null
-                            runLinuxAction {
-                                terminalRuntime.linuxEnvironment.installFromUrl(selectedProfile.id,
-                                    if (customArchiveOpen) archiveUrlInput else selectedProfile.defaultArchiveUrl)
-                            }
-                        },
-                    ) {
-                        Text(strings.get(if (linuxState.installed) R.string.host_cap_linux_reinstall else R.string.host_cap_linux_install))
-                    }
-                    if (linuxState.installed) {
-                        ThetaSecondaryButton(
-                            enabled = linuxControlsEnabled,
-                            onClick = { confirmRemoveLinux = true },
-                        ) { Text(strings.get(R.string.host_cap_linux_remove),
-                            color = MaterialTheme.colorScheme.error.copy(alpha = if (linuxControlsEnabled) 1f else 0.38f)) }
-                    }
-                }
-            }
-        }
-        SettingsSectionTitle(strings.get(R.string.host_cap_tools_test_title))
-        SettingsCard {
-            if (linuxState.installed) {
-                Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        strings.get(R.string.host_cap_linux_tools, linuxState.availableTools.sorted().joinToString()
-                            .ifEmpty { strings.get(R.string.none) }),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    ThetaSecondaryButton(enabled = linuxControlsEnabled && !linuxState.recoverySuspended, onClick = {
-                        selfTestResult = null
-                        runLinuxAction(onError = { selfTestResult = it }) {
-                            val result = terminalRuntime.executor.exec(terminalExecRequest(LINUX_SELF_TEST_COMMAND) {
-                                mode = TerminalMode.LINUX
-                                timeoutMs = 10_000
-                            })
-                            selfTestResult = listOf(
-                                result.stdout.trim(), result.stderr.trim(), result.error.orEmpty().trim(),
-                                when {
-                                    result.timedOut -> strings.get(R.string.host_cap_linux_test_timeout)
-                                    result.cancelled -> strings.get(R.string.host_cap_linux_test_cancelled)
-                                    else -> strings.get(R.string.host_cap_linux_test_exit, result.exitCode?.toString().orEmpty())
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ThetaPrimaryButton(
+                                enabled = linuxControlsEnabled && !linuxState.recoverySuspended &&
+                                    (!customArchiveOpen || archiveUrlInput.isNotBlank()),
+                                onClick = {
+                                    selfTestResult = null
+                                    runLinuxAction {
+                                        terminalRuntime.linuxEnvironment.installFromUrl(selectedProfile.id,
+                                            if (customArchiveOpen) archiveUrlInput else selectedProfile.defaultArchiveUrl)
+                                    }
                                 },
-                            ).filter { it.isNotBlank() }.joinToString(System.lineSeparator())
-                        }
-                    }) { Text(strings.get(R.string.host_cap_linux_self_test)) }
-                    selfTestResult?.let {
-                        SettingsCodeBlock(it)
-                    }
-                }
-                SettingsCardDivider(insetStart = 0.dp)
-            }
-            Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    strings.get(R.string.host_cap_terminal_sessions, activeSessions),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (activeSessions > 0) {
-                    ThetaSecondaryButton(onClick = {
-                        scope.launch {
-                            try {
-                                terminalRuntime.executor.stopAllSessions()
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (error: Exception) {
-                                linuxActionError = error.message ?: error.javaClass.simpleName
+                            ) {
+                                Text(strings.get(if (linuxState.installed) R.string.host_cap_linux_reinstall else R.string.host_cap_linux_install))
+                            }
+                            if (linuxState.installed) {
+                                ThetaSecondaryButton(
+                                    enabled = linuxControlsEnabled,
+                                    onClick = { confirmRemoveLinux = true },
+                                ) { Text(strings.get(R.string.host_cap_linux_remove),
+                                    color = MaterialTheme.colorScheme.error.copy(alpha = if (linuxControlsEnabled) 1f else 0.38f)) }
                             }
                         }
-                    }) { Text(strings.get(R.string.host_cap_terminal_stop_all)) }
+                    }
                 }
             }
-        }
-
-        SettingsSectionTitle(strings.get(R.string.host_cap_browser_title))
-        SettingsCard {
-            Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    strings.get(R.string.host_cap_browser_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    strings.get(
-                        R.string.host_cap_browser_current,
-                        browserState.url.ifBlank { strings.get(R.string.host_cap_browser_idle_url) },
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                ThetaSecondaryButton(
-                    enabled = !browserState.recoverySuspended,
-                    onClick = {
-                        scope.launch {
-                            runCatching { browserRuntime.controller.requestManualTakeover() }
+            HostPanel.TOOLS -> {
+                SettingsSectionTitle(strings.get(R.string.host_cap_tools_test_title))
+                SettingsCard {
+                    if (linuxState.installed) {
+                        Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                strings.get(R.string.host_cap_linux_tools, linuxState.availableTools.sorted().joinToString()
+                                    .ifEmpty { strings.get(R.string.none) }),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            ThetaSecondaryButton(enabled = linuxControlsEnabled && !linuxState.recoverySuspended, onClick = {
+                                selfTestResult = null
+                                runLinuxAction(onError = { selfTestResult = it }) {
+                                    val result = terminalRuntime.executor.exec(terminalExecRequest(LINUX_SELF_TEST_COMMAND) {
+                                        mode = TerminalMode.LINUX
+                                        timeoutMs = 10_000
+                                    })
+                                    selfTestResult = listOf(
+                                        result.stdout.trim(), result.stderr.trim(), result.error.orEmpty().trim(),
+                                        when {
+                                            result.timedOut -> strings.get(R.string.host_cap_linux_test_timeout)
+                                            result.cancelled -> strings.get(R.string.host_cap_linux_test_cancelled)
+                                            else -> strings.get(R.string.host_cap_linux_test_exit, result.exitCode?.toString().orEmpty())
+                                        },
+                                    ).filter { it.isNotBlank() }.joinToString(System.lineSeparator())
+                                }
+                            }) { Text(strings.get(R.string.host_cap_linux_self_test)) }
+                            selfTestResult?.let {
+                                SettingsCodeBlock(it)
+                            }
                         }
-                    },
-                ) { Text(strings.get(R.string.host_cap_browser_open_takeover)) }
+                        SettingsCardDivider(insetStart = 0.dp)
+                    }
+                    Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            strings.get(R.string.host_cap_terminal_sessions, activeSessions),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (activeSessions > 0) {
+                            ThetaSecondaryButton(onClick = {
+                                scope.launch {
+                                    try {
+                                        terminalRuntime.executor.stopAllSessions()
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (error: Exception) {
+                                        linuxActionError = error.message ?: error.javaClass.simpleName
+                                    }
+                                }
+                            }) { Text(strings.get(R.string.host_cap_terminal_stop_all)) }
+                        }
+                    }
+                }
+            }
+            HostPanel.FILES -> {
+                SettingsSectionTitle(strings.get(R.string.host_cap_workspace_title))
+                SettingsCard {
+                    Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            strings.get(R.string.host_cap_workspace_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            strings.get(R.string.host_cap_workspace_active_path, workspaceConfig.activeRootPath),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        ThetaTextField(
+                            value = customWorkspaceInput,
+                            isError = workspaceError != null,
+                            onValueChange = { customWorkspaceInput = it; workspaceError = null },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text(strings.get(R.string.host_cap_workspace_custom_label)) },
+                            placeholder = { Text(workspaceConfig.defaultRootPath) },
+                        )
+                        workspaceError?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ThetaPrimaryButton(onClick = {
+                                runCatching { workspaceManager.setCustomRoot(customWorkspaceInput) }
+                                    .onFailure { workspaceError = it.message }
+                            }) { Text(strings.get(R.string.host_cap_workspace_save)) }
+                            if (workspaceConfig.usingCustomRoot) {
+                                ThetaSecondaryButton(onClick = {
+                                    workspaceManager.resetToDefault()
+                                    workspaceError = null
+                                }) { Text(strings.get(R.string.host_cap_workspace_reset)) }
+                            }
+                        }
+                    }
+                }
+            }
+            HostPanel.BROWSER -> {
+                SettingsSectionTitle(strings.get(R.string.host_cap_browser_title))
+                SettingsCard {
+                    Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            strings.get(R.string.host_cap_browser_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            strings.get(
+                                R.string.host_cap_browser_current,
+                                browserState.url.ifBlank { strings.get(R.string.host_cap_browser_idle_url) },
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        ThetaPrimaryButton(
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !browserState.recoverySuspended,
+                            onClick = {
+                                scope.launch {
+                                    runCatching { browserRuntime.controller.requestManualTakeover() }
+                                }
+                            },
+                        ) { Text(strings.get(R.string.host_cap_browser_open_takeover)) }
+                    }
+                }
             }
         }
     }

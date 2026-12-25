@@ -1,4 +1,9 @@
 <resources>
+    <string name="host_cap_tab_mode">模式</string>
+    <string name="host_cap_tab_install">安装</string>
+    <string name="host_cap_tab_tools">工具</string>
+    <string name="host_cap_tab_files">工作区</string>
+    <string name="host_cap_tab_browser">浏览器</string>
     <string name="host_cap_title">运行环境与浏览器</string>
     <string name="host_cap_summary">工作目录、Linux 环境与内置浏览器</string>
     <string name="host_cap_workspace_title">共享工作区与文件直通</string>
