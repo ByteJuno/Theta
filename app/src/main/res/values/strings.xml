@@ -286,7 +286,11 @@
     <string name="chat_risk_write">Risk: changes data</string>
     <string name="chat_risk_device">Risk: controls the device</string>
     <string name="chat_risk_root">Risk: privileged root access</string>
-    <string name="chat_reply_archive">Retained response attempts</string>
+    <string name="chat_reply_archive">Incomplete replies</string>
+    <string name="chat_reply_delete">Delete</string>
+    <string name="chat_reply_clear">Clear all</string>
+    <string name="chat_reply_confirm_one">Delete this entry? Chat messages will not change.</string>
+    <string name="chat_reply_confirm_all">Clear all incomplete replies in this chat, including older entries? Chat messages will not change.</string>
     <string name="chat_reply_archive_notice">Refused, filtered, interrupted, empty and discarded truncated attempts remain available here. Discarded content is never sent in later model requests. Older truncated records may also have a committed history entry.</string>
     <string name="chat_reply_length">The response reached its output limit. Partial text is not a completed answer.</string>
     <string name="chat_reply_context">The response exceeded the context window. Partial text is not a completed answer.</string>
@@ -640,4 +644,7 @@
     <string name="model_directory_added_context">Added · %1$s context</string>
     <string name="chat_err_apply_window">Save %1$s limit</string>
     <string name="chat_err_window_applied">Saved %1$s limit</string>
+    <string name="access_hub_daily">Everyday access</string>
+    <string name="access_hub_control">Device control</string>
+    <string name="access_hub_enabled">%1$d of %2$d enabled</string>
 </resources>

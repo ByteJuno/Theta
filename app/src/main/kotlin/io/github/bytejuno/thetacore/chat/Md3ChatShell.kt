@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -131,6 +131,20 @@ private fun Md3ChatTopBar(
                 }
                 Icon(painterResource(R.drawable.ic_chat_chevron_down), null, Modifier.size(14.dp), tint = colors.onSurfaceVariant)
             }
+        }
+        if (snapshot.chat.hasReplyArchive) {
+            var menu by remember(snapshot.chat.sessionId) { mutableStateOf(false) }
+            var archive by remember(snapshot.chat.sessionId) { mutableStateOf(false) }
+            Box {
+                IconButton(onClick = { menu = true }) {
+                    Icon(painterResource(R.drawable.ic_session_more), strings.get(R.string.chat_top_more_actions))
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text(strings.get(R.string.chat_reply_archive)) },
+                        onClick = { menu = false; archive = true })
+                }
+            }
+            if (archive) ReplyArchiveSheet(snapshot.chat, actions) { archive = false }
         }
         NewConversationButton(chatShellSessionEnabled(snapshot), strings.get(R.string.chat_new), onClick = actions.newSession)
     }

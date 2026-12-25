@@ -227,6 +227,8 @@ class SettingsIntegrationScreenTest {
             assertEquals(0, checks)
             rule.runOnIdle { redraw = true }; rule.waitForIdle()
             assertEquals(0, checks)
+            rule.onNodeWithText(activity.getString(R.string.device_root_check)).assertDoesNotExist()
+            rule.onNodeWithText(activity.getString(R.string.access_control)).performScrollTo().performClick()
             rule.onNodeWithText(activity.getString(R.string.device_root_check)).performScrollTo().performClick()
             val unavailable = activity.getString(R.string.device_root_unavailable)
             rule.waitUntil(timeoutMillis = 5_000) {
@@ -305,7 +307,7 @@ class SettingsIntegrationScreenTest {
         var starts = 0
         try {
             screen(content = {
-                if (shown) DevicePermissionsScreen(back = {}, checkPermission = { context ->
+                if (shown) DevicePermissionsScreen(back = {}, initialSection = DeviceSection.CONTROL, checkPermission = { context ->
                     RootRuntime.checkPermission(context, RootBackend { starts++; started.complete(Unit); process })
                 })
             }) { activity ->

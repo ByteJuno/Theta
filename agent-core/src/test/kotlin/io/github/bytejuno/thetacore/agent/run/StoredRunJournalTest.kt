@@ -66,6 +66,16 @@ class StoredRunJournalTest {
             assertEquals("partial-0", (replies.first().partial.parts.single() as ContentPart.Text).text)
             assertEquals("legacy", replies.last().requestId)
             assertFalse(replies.any { it.requestId == "committed" })
+            disk.deleteJournalReplies(replies.first().sequence)
+            assertEquals(replies.drop(1).map { it.sequence }, disk.journalPage(limit = 100).replies.map { it.sequence })
+            disk.deleteJournalReplies(null)
+        }
+        TestRunHistory.open(root, durability).use { disk ->
+            val page = disk.journalPage()
+            assertEquals(0, page.replies.size)
+            assertNull(page.older)
+            assertEquals(20, page.requests.items.size)
+            assertEquals(7, disk.journalPage(page.requests.older).requests.items.size)
             assertEquals(1, disk.runSnapshot().messages.size)
         }
     }

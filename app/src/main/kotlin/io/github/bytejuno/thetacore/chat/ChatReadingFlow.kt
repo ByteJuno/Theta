@@ -4,7 +4,6 @@ import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import io.github.bytejuno.thetacore.ui.theme.*
 import androidx.compose.animation.AnimatedVisibility
@@ -391,9 +390,6 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
             }
             if (state.recoveries.isNotEmpty()) item(key = -10) { io.github.bytejuno.thetacore.entry.QuickCaptureRecoveryCards(snapshot, actions) }
 
-            if (!state.active && (state.journal.isNotEmpty() || state.olderJournal != null)) item(key = -11) {
-                ChatReplyArchiveCard(state, actions)
-            }
             val showUnifiedErrorCard = !state.active && !state.pending && (
                 state.checkpoint != null ||
                     state.reconciliation != null ||
@@ -401,6 +397,11 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
                     state.error != null
                 )
             if (showUnifiedErrorCard) item(key = -12) {
+                if (state.journal.lastOrNull()?.historyRevision == state.historyRevision) {
+                    var archive by remember(state.sessionId) { mutableStateOf(false) }
+                    if (archive) ReplyArchiveSheet(state, actions) { archive = false }
+                    ThetaTextButton(onClick = { archive = true }) { Text(strings.get(R.string.chat_reply_archive)) }
+                }
                 var picking by remember(state.sessionId) { mutableStateOf(false) }
                 if (picking) ChatModelSheet(snapshot, actions) { picking = false }
                 ChatRecoveryCard(
@@ -735,103 +736,60 @@ private fun CompletedToolGroupRow(
     }
 }
 
+internal val ChatState.hasReplyArchive: Boolean get() = journal.isNotEmpty() || olderJournal != null
+
 @Composable
-private fun ChatReplyArchiveCard(state: ChatState, actions: ChatUiActions) {
+internal fun ReplyArchiveSheet(state: ChatState, actions: ChatUiActions, close: () -> Unit) {
     val strings = uiStrings()
-    val colors = MaterialTheme.colorScheme
-    val isDark = colors.surface.luminance() < 0.5f
-    val tokens = LocalThetaThemeTokens.current
-    var expanded by rememberSaveable(state.sessionId) { mutableStateOf(false) }
-    val content: @Composable () -> Unit = {
-        Column(
-            Modifier.animateContentSize(thetaContentSizeSpec(tokens.uiStyle))
-                .heightIn(min = if (expanded) 40.dp else 36.dp)
-                .padding(horizontal = 12.dp, vertical = if (expanded) 10.dp else 8.dp),
-            verticalArrangement = Arrangement.spacedBy(if (expanded) 8.dp else 4.dp),
-        ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                if (tokens.hyper) {
-                    Icon(
-                        painter = rememberSymbolPainter(MiuixIcons.Symbol.ListView),
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp),
-                        tint = colors.onSurfaceVariant.copy(alpha = 0.72f),
-                    )
+    val enabled = !state.active && !state.loading && !state.pending
+    var confirming by remember(state.sessionId) { mutableStateOf(false) }
+    var target by remember(state.sessionId) { mutableStateOf<Long?>(null) }
+    LaunchedEffect(state.hasReplyArchive) { if (!state.hasReplyArchive) close() }
+    ThetaBottomSheet(onDismissRequest = close, skipPartiallyExpanded = true) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(strings.get(R.string.chat_reply_archive), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                ThetaTextButton(enabled = enabled, onClick = { target = null; confirming = true }) {
+                    Text(strings.get(R.string.chat_reply_clear), color = MaterialTheme.colorScheme.error)
                 }
-                Text(
-                    strings.get(R.string.chat_reply_archive),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.onSurfaceVariant.copy(alpha = 0.80f),
-                    modifier = Modifier.weight(1f),
-                )
-                if (state.journal.isNotEmpty()) {
-                    Text(
-                        state.journal.size.toString(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.onSurfaceVariant.copy(alpha = 0.68f),
-                    )
-                }
-                ThetaExpandChevron(expanded, Modifier.size(13.dp))
             }
-            ThetaExpandable(expanded, spacing = 8.dp) {
-                Text(
-                    strings.get(R.string.chat_reply_archive_notice),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
-                )
-                if (state.olderJournal != null && !state.active) {
-                    ThetaTextButton(onClick = { actions.olderReplies() }) {
-                        Text(strings.get(R.string.chat_reply_older))
-                    }
+            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), contentPadding = PaddingValues(bottom = 16.dp)) {
+                item {
+                    Text(strings.get(R.string.chat_reply_archive_notice), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                state.journal.forEachIndexed { index, reply ->
+                itemsIndexed(state.journal.asReversed(), key = { _, reply -> reply.sequence }) { index, reply ->
                     if (index > 0) SettingsCardDivider(insetStart = 0.dp)
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            strings.get(replyReason(reply.reason)),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.onSurfaceVariant,
-                        )
-                        reply.partial.parts.forEach { part ->
-                            when (part) {
-                                is ContentPart.Text -> ChatAssistantBody { MarkdownText(part.text) }
-                                is ContentPart.Reasoning -> part.summary?.let { ChatReasoning(it) }
-                                else -> Unit
-                            }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(strings.get(replyReason(reply.reason)), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                        ThetaTextButton(enabled = enabled, onClick = { target = reply.sequence; confirming = true }) {
+                            Text(strings.get(R.string.chat_reply_delete))
                         }
                     }
+                    reply.partial.parts.forEach { part ->
+                        when (part) {
+                            is ContentPart.Text -> ChatAssistantBody { MarkdownText(part.text) }
+                            is ContentPart.Reasoning -> part.summary?.let { ChatReasoning(it) }
+                            else -> Unit
+                        }
+                    }
+                }
+                if (state.olderJournal != null) item {
+                    ThetaTextButton(enabled = enabled, onClick = actions.olderReplies) { Text(strings.get(R.string.chat_reply_older)) }
                 }
             }
         }
     }
-    val collapsedBg = colors.onSurface.copy(alpha = if (isDark) 0.05f else 0.035f)
-    if (tokens.hyper) {
-        val source = remember { MutableInteractionSource() }
-        WithSafeSquircle {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp, bottom = 4.dp)
-                    .hyperPressScale(true, source)
-                    .squircleSurface(
-                        color = if (expanded) tokens.composerContainer else collapsedBg,
-                        cornerRadius = if (expanded) tokens.cardCorner else thetaCorner(Corner.CONTROL),
-                    )
-                    .clickable(role = SemanticsRole.Button, interactionSource = source, indication = null, onClick = { expanded = !expanded }),
-            ) { content() }
-        }
-    } else {
-        Surface(
-            onClick = { expanded = !expanded },
-            shape = if (expanded) thetaShape(Corner.DOCK) else thetaShape(Corner.CONTROL),
-            color = if (!expanded) collapsedBg else if (isDark) colors.surfaceContainerLow else colors.surfaceContainerLowest,
-            border = null,
-            modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp),
-        ) { content() }
+    if (confirming) {
+        val label = strings.get(if (target == null) R.string.chat_reply_clear else R.string.chat_reply_delete)
+        ThetaConfirmDialog(
+            title = label,
+            message = strings.get(if (target == null) R.string.chat_reply_confirm_all else R.string.chat_reply_confirm_one),
+            confirmLabel = label, dismissLabel = strings.get(R.string.cancel), destructive = true,
+            confirmEnabled = enabled,
+            onConfirm = { confirming = false; actions.deleteReplies(target) },
+            onDismiss = { confirming = false },
+        )
     }
 }
 

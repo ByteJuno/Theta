@@ -40,6 +40,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.Folder
+import top.yukonga.miuix.kmp.icon.symbol.ListView
 import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.NewMessage
 import top.yukonga.miuix.kmp.icon.symbol.Settings
@@ -98,6 +99,9 @@ internal fun MiuixChatTopBar(
         chat.sessions.firstOrNull { it.sessionId == chat.sessionId }?.title?.takeIf { it.isNotBlank() }
     }
     var showMenu by remember { mutableStateOf(false) }
+    var archive by remember(snapshot.chat.sessionId) { mutableStateOf(false) }
+    if (archive) ReplyArchiveSheet(snapshot.chat, actions) { archive = false }
+    val archiveVec = rememberThetaSymbolVector(MiuixIcons.Symbol.ListView)
     val moreAnchor = rememberGlassPopupAnchor()
 
     Row(
@@ -268,6 +272,11 @@ internal fun MiuixChatTopBar(
                 text = strings.get(R.string.drawer_models),
                 icon = modelVec,
                 onClick = { showMenu = false; openModel() },
+            )
+            if (snapshot.chat.hasReplyArchive) GlassPopupItem(
+                text = strings.get(R.string.chat_reply_archive),
+                icon = archiveVec,
+                onClick = { showMenu = false; archive = true },
             )
             GlassPopupItem(
                 text = strings.get(R.string.drawer_workspace),
