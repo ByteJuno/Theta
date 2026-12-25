@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -29,6 +30,7 @@ import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import io.github.bytejuno.thetacore.uiStrings
+import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 @Composable
@@ -63,13 +65,19 @@ internal fun ChatSessionRow(entry: SessionPreview, title: String, selected: Bool
             selectMultiple = toggleSelection, delete = delete)
     }
     if (tokens.hyper) {
-        val selectedBg = colors.primaryContainer.copy(alpha = 0.65f)
+        val isDark = colors.surface.luminance() < 0.5f
+        val rowCorner = thetaCorner(Corner.TILE)
+        val selectedBg = if (isDark) colors.primaryContainer.copy(alpha = 0.65f) else colors.surfaceContainerLowest
+        val borderMod = if (selected && !isDark) {
+            Modifier.squircleBorder(0.5.dp, colors.primary.copy(alpha = 0.22f), cornerRadius = rowCorner)
+        } else Modifier
         WithSafeSquircle {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .hyperPressScale(enabled, source)
-                    .squircleSurface(color = if (selected) selectedBg else Color.Transparent, cornerRadius = thetaCorner(Corner.TILE))
+                    .squircleSurface(color = if (selected) selectedBg else Color.Transparent, cornerRadius = rowCorner)
+                    .then(borderMod)
                     .then(interaction)
                     .heightIn(min = 54.dp)
                     .padding(start = 14.dp),

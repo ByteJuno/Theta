@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,6 +61,7 @@ import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.GlassTransformPopup
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
+import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 /**
@@ -101,11 +104,13 @@ internal fun ChatThinkingEffortChip(
     val fgColor = if (active) colors.primary else colors.onSurfaceVariant
     val borderColor = if (active) colors.primary.copy(alpha = 0.28f) else colors.outlineVariant.copy(alpha = 0.35f)
     val source = remember { MutableInteractionSource() }
+    val haptic = LocalHapticFeedback.current
     val popupAnchor = rememberGlassPopupAnchor()
     LaunchedEffect(enabled) {
         if (!enabled) expanded = false
     }
     val handleClick = {
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         if (binaryTarget != null) onSelect(binaryTarget) else expanded = true
     }
     val chipInner: @Composable () -> Unit = {
@@ -136,7 +141,7 @@ internal fun ChatThinkingEffortChip(
                 .heightIn(min = 36.dp)
                 .hyperPressScale(enabled, source)
                 .then(
-                    if (tokens.hyper) Modifier.glassPopupAnchor(popupAnchor, cornerRadius = thetaCorner(Corner.CONTROL), floating = true)
+                    if (tokens.hyper) Modifier.glassPopupAnchor(popupAnchor, cornerRadius = thetaCorner(Corner.CONTROL), floating = false)
                     else Modifier,
                 )
                 .clickable(
@@ -151,7 +156,11 @@ internal fun ChatThinkingEffortChip(
         ) {
             if (tokens.hyper) {
                 WithSafeSquircle {
-                    Box(Modifier.squircleSurface(color = bgColor, cornerRadius = thetaCorner(Corner.CONTROL))) { chipInner() }
+                    Box(
+                        Modifier
+                            .squircleSurface(color = bgColor, cornerRadius = thetaCorner(Corner.CONTROL))
+                            .squircleBorder(0.5.dp, borderColor, cornerRadius = thetaCorner(Corner.CONTROL)),
+                    ) { chipInner() }
                 }
             } else {
                 Surface(
@@ -162,34 +171,37 @@ internal fun ChatThinkingEffortChip(
             }
         }
         if (tokens.hyper) {
-            if (expanded && enabled && binaryTarget == null) {
-                val popupVisuals = thetaOpaquePopupVisuals(colors, isDark)
-                ThetaOverlayLayer {
-                    GlassTransformPopup(
-                        show = expanded && enabled && binaryTarget == null,
-                        onDismissRequest = { expanded = false },
-                        anchor = popupAnchor,
-                        backdrop = null,
-                        visuals = popupVisuals,
-                        anchorContent = {
-                            WithSafeSquircle {
-                                Box(Modifier.squircleSurface(color = bgColor, cornerRadius = thetaCorner(Corner.CONTROL))) { chipInner() }
-                            }
-                        },
-                    ) {
-                        choices.forEach { option ->
-                            val selected = option == currentLevel
-                            val optionText = option?.let(::formatReasoningEffortLabel)
-                                ?: strings.get(R.string.chat_reasoning_option_off)
-                            GlassPopupItem(
-                                text = optionText,
-                                selected = selected,
-                                onClick = {
-                                    expanded = false
-                                    onSelect(option)
-                                },
-                            )
+            // Keep popup mounted so morph-back animation runs smoothly.
+            val popupVisuals = thetaOpaquePopupVisuals(colors, isDark)
+            ThetaOverlayLayer {
+                GlassTransformPopup(
+                    show = expanded && enabled && binaryTarget == null,
+                    onDismissRequest = { expanded = false },
+                    anchor = popupAnchor,
+                    backdrop = null,
+                    visuals = popupVisuals,
+                    anchorContent = {
+                        WithSafeSquircle {
+                            Box(
+                                Modifier
+                                    .squircleSurface(color = bgColor, cornerRadius = thetaCorner(Corner.CONTROL))
+                                    .squircleBorder(0.5.dp, borderColor, cornerRadius = thetaCorner(Corner.CONTROL)),
+                            ) { chipInner() }
                         }
+                    },
+                ) {
+                    choices.forEach { option ->
+                        val selected = option == currentLevel
+                        val optionText = option?.let(::formatReasoningEffortLabel)
+                            ?: strings.get(R.string.chat_reasoning_option_off)
+                        GlassPopupItem(
+                            text = optionText,
+                            selected = selected,
+                            onClick = {
+                                expanded = false
+                                onSelect(option)
+                            },
+                        )
                     }
                 }
             }
@@ -322,12 +334,15 @@ internal fun ChatTurnStatsPill(
     var open by remember { mutableStateOf(false) }
     val desc = strings.get(R.string.chat_turn_stats_cd, label)
     val isDark = colors.surface.luminance() < 0.5f
+    val pillSource = remember { MutableInteractionSource() }
     Box(modifier = modifier) {
         Surface(
             onClick = { open = !open },
+            interactionSource = pillSource,
             shape = thetaShape(Corner.CONTROL),
             color = colors.onSurface.copy(alpha = if (isDark) 0.07f else 0.05f),
             modifier = Modifier
+                .hyperPressScale(true, pillSource)
                 .heightIn(min = 26.dp)
                 .semantics { contentDescription = desc },
         ) {

@@ -11,8 +11,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role as SemanticsRole
 import androidx.compose.ui.semantics.contentDescription
@@ -229,6 +231,7 @@ internal fun ChatMessageActions(
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val clipboard = LocalClipboard.current
+    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val text = remember(message) { messageCopyText(message) }
     val point = chatForkPoint(snapshot.chat, message)
@@ -254,6 +257,7 @@ internal fun ChatMessageActions(
     val isAssistant = message.role == Role.ASSISTANT
     val subtleIconTint = colors.onSurface.copy(alpha = if (isAssistant) { if (isDark) 0.48f else 0.44f } else 0.42f)
     fun copyText() {
+        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
         scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(String(), text))); copied = true }
     }
     Row(

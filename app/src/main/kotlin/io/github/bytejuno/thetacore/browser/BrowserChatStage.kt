@@ -11,6 +11,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -30,6 +32,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +45,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -52,17 +57,28 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ui.theme.Corner
+import io.github.bytejuno.thetacore.ui.theme.LocalEnableBlur
+import io.github.bytejuno.thetacore.ui.theme.LocalGlassPageBackdrop
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaIconButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
+import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.thetaCorner
+import io.github.bytejuno.thetacore.ui.theme.thetaGlassPanel
 import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import io.github.bytejuno.thetacore.uiStrings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.ExpandLess
+import top.yukonga.miuix.kmp.icon.symbol.ExpandMore1
+import top.yukonga.miuix.kmp.icon.symbol.OpenWithOtherApp
+import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 internal val LocalBrowserController = staticCompositionLocalOf<SharedBrowserController?> { null }
 
@@ -134,19 +150,32 @@ internal fun BrowserStageCard(
     val strings = uiStrings()
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
+    val isDark = colors.surface.luminance() < 0.5f
+    val enableBlur = LocalEnableBlur.current
+    val backdrop = LocalGlassPageBackdrop.current
     val scope = rememberCoroutineScope()
     val site = remember(state.url) { browserSite(browserLink(state.url).orEmpty()) }
     val titleText = state.title.takeIf { it.isNotBlank() } ?: site.ifBlank { strings.get(R.string.browser_stage_title) }
-    val corner = thetaCorner(Corner.CARD)
-    val shape = thetaShape(Corner.CARD)
+    val isChip = mode == BrowserStageMode.COLLAPSED_CHIP
+    val dockCorner = thetaCorner(Corner.DOCK)
+    val shape = thetaShape(Corner.DOCK)
+    val glassShape = remember(dockCorner) { GlassShape(dockCorner) }
 
+    val fallback = Modifier
+        .squircleSurface(
+            color = if (enableBlur) tokens.composerContainer.copy(alpha = 0.96f) else tokens.composerContainer,
+            cornerRadius = dockCorner,
+        )
+        .squircleBorder(0.5.dp, colors.outlineVariant.copy(alpha = if (isDark) 0.24f else 0.18f), cornerRadius = dockCorner)
     val containerModifier = if (tokens.hyper) {
         modifier
-            .fillMaxWidth()
-            .squircleSurface(color = tokens.composerContainer, cornerRadius = corner)
-            .squircleBorder(0.5.dp, colors.outlineVariant.copy(alpha = 0.28f), cornerRadius = corner)
+            .then(if (isChip) Modifier.wrapContentWidth() else Modifier.fillMaxWidth())
+            .then(
+                if (enableBlur) Modifier.thetaGlassPanel(backdrop = backdrop, shape = glassShape, isDark = isDark, fallback = fallback)
+                else fallback,
+            )
     } else {
-        modifier.fillMaxWidth()
+        modifier.then(if (isChip) Modifier.wrapContentWidth() else Modifier.fillMaxWidth())
     }
 
     val cardBody: @Composable () -> Unit = {
@@ -155,9 +184,9 @@ internal fun BrowserStageCard(
                 BrowserStageMode.COLLAPSED_CHIP -> {
                     Row(
                         modifier = Modifier
-                            .fillMaxWidth()
+                            .wrapContentWidth()
                             .clickable(role = Role.Button) { onSelectMode(BrowserStageMode.COMPACT_DOCK) }
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -169,7 +198,7 @@ internal fun BrowserStageCard(
                         )
                         Text(
                             text = titleText,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f, fill = false),
                             style = MaterialTheme.typography.labelLarge,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -188,12 +217,27 @@ internal fun BrowserStageCard(
                 }
                 BrowserStageMode.COMPACT_DOCK, BrowserStageMode.EXPANDED_PREVIEW -> {
                     val expanded = activeMode == BrowserStageMode.EXPANDED_PREVIEW
+                    var dragDelta by remember(activeMode) { mutableFloatStateOf(0f) }
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth()
+                                .pointerInput(activeMode) {
+                                    detectVerticalDragGestures(
+                                        onDragStart = { dragDelta = 0f },
+                                        onDragEnd = {
+                                            when {
+                                                dragDelta < -56f && !expanded -> onSelectMode(BrowserStageMode.EXPANDED_PREVIEW)
+                                                dragDelta > 56f && expanded -> onSelectMode(BrowserStageMode.COMPACT_DOCK)
+                                                dragDelta > 84f && !expanded -> onSelectMode(BrowserStageMode.COLLAPSED_CHIP)
+                                            }
+                                            dragDelta = 0f
+                                        },
+                                        onVerticalDrag = { _, dragAmount -> dragDelta += dragAmount },
+                                    )
+                                },
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
@@ -239,23 +283,41 @@ internal fun BrowserStageCard(
                                 },
                                 modifier = Modifier.size(32.dp),
                             ) {
-                                Icon(
-                                    painterResource(if (expanded) R.drawable.ic_chat_chevron_down else R.drawable.ic_quick_expand),
-                                    contentDescription = strings.get(
-                                        if (expanded) R.string.browser_stage_collapse else R.string.browser_stage_expand,
-                                    ),
-                                    modifier = Modifier.size(16.dp),
-                                )
+                                if (tokens.hyper) {
+                                    Icon(
+                                        rememberSymbolPainter(if (expanded) MiuixIcons.Symbol.ExpandMore1 else MiuixIcons.Symbol.ExpandLess),
+                                        contentDescription = strings.get(
+                                            if (expanded) R.string.browser_stage_collapse else R.string.browser_stage_expand,
+                                        ),
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                } else {
+                                    Icon(
+                                        painterResource(if (expanded) R.drawable.ic_chat_chevron_down else R.drawable.ic_quick_expand),
+                                        contentDescription = strings.get(
+                                            if (expanded) R.string.browser_stage_collapse else R.string.browser_stage_expand,
+                                        ),
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
                             }
                             ThetaIconButton(
                                 onClick = { controller.openTakeoverFromStage() },
                                 modifier = Modifier.size(32.dp),
                             ) {
-                                Icon(
-                                    painterResource(R.drawable.ic_settings_open_external),
-                                    contentDescription = strings.get(R.string.browser_stage_takeover),
-                                    modifier = Modifier.size(16.dp),
-                                )
+                                if (tokens.hyper) {
+                                    Icon(
+                                        rememberSymbolPainter(MiuixIcons.Symbol.OpenWithOtherApp),
+                                        contentDescription = strings.get(R.string.browser_stage_takeover),
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                } else {
+                                    Icon(
+                                        painterResource(R.drawable.ic_settings_open_external),
+                                        contentDescription = strings.get(R.string.browser_stage_takeover),
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
                             }
                         }
                         if (state.loading && state.progress in 1..99) {
@@ -293,6 +355,9 @@ internal fun BrowserStageCard(
                                 Text(strings.get(R.string.browser_stage_collapse))
                             }
                             ThetaTextButton(onClick = onDismiss) {
+                                if (tokens.hyper) {
+                                    Icon(rememberSymbolPainter(MiuixIcons.Symbol.Close1), null, Modifier.size(14.dp))
+                                }
                                 Text(strings.get(R.string.browser_stage_dismiss))
                             }
                         }
@@ -303,15 +368,19 @@ internal fun BrowserStageCard(
         }
     }
 
-    if (tokens.hyper) {
-        Box(containerModifier) { cardBody() }
-    } else {
-        Surface(
-            modifier = containerModifier,
-            shape = shape,
-            color = colors.surfaceContainerHigh,
-            tonalElevation = 1.dp,
-        ) { cardBody() }
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        if (tokens.hyper) {
+            WithSafeSquircle {
+                Box(containerModifier) { cardBody() }
+            }
+        } else {
+            Surface(
+                modifier = containerModifier,
+                shape = shape,
+                color = colors.surfaceContainerHigh,
+                tonalElevation = 1.dp,
+            ) { cardBody() }
+        }
     }
 }
 

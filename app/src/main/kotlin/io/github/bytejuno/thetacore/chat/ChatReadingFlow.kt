@@ -49,6 +49,7 @@ import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.utils.overScrollVertical
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 private const val STREAM_ITEM_KEY = -13
 private const val THINKING_ITEM_KEY = -23
@@ -270,7 +271,7 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
     Box(Modifier.weight(1f).fillMaxWidth()) {
         CompositionLocalProvider(LocalOnChatItemExpand provides { tail.following = false }) {
         LazyColumn(
-            Modifier.fillMaxSize().nestedScroll(tail).then(listModifier).then(if (tokens.hyper) Modifier.overScrollVertical() else Modifier),
+            Modifier.fillMaxSize().nestedScroll(tail).then(listModifier).then(if (tokens.hyper) Modifier.scrollEndHaptic().overScrollVertical() else Modifier),
             state = listState,
             contentPadding = PaddingValues(
                 top = chromePadding.calculateTopPadding() + if (qaOnly) 48.dp else 8.dp,
@@ -872,7 +873,7 @@ private fun ReadingNavigationPill(onClick: () -> Unit, modifier: Modifier = Modi
             .squircleSurface(color = tokens.composerContainer.copy(alpha = 0.90f), cornerRadius = pillCorner)
             .squircleBorder(0.5.dp, borderColor, cornerRadius = pillCorner)
         WithSafeSquircle {
-            Box(modifier.sizeIn(minWidth = 34.dp, minHeight = 34.dp).hyperPressScale(true, source)
+            Box(modifier.padding(2.dp).sizeIn(minWidth = 34.dp, minHeight = 34.dp).hyperPressScale(true, source)
                 .thetaGlassPanel(backdrop = LocalGlassPageBackdrop.current, shape = shape, isDark = isDark, fallback = fallback)
                 .clickable(role = SemanticsRole.Button, interactionSource = source, indication = null, onClick = onClick),
                 contentAlignment = Alignment.Center) { content() }

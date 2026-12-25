@@ -5,6 +5,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import io.github.bytejuno.thetacore.ui.theme.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -242,29 +244,47 @@ internal fun ChatComposerContent(
         AnimatedContent(stop, transitionSpec = { thetaControlMorph(tokens.uiStyle) }) { stopping ->
             ThetaMotionTarget(stopping == stop) {
                 if (stopping) {
-                    ThetaPrimaryButton(
-                        onClick = actions.stop,
-                        enabled = stop,
-                        cornerRadius = thetaCorner(Corner.DOCK),
-                        containerColor = colors.error,
-                        contentColor = colors.onError,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier.heightIn(min = composerButtonSize)
-                            .semantics { contentDescription = strings.get(R.string.chat_stop) },
+                    val stopSource = remember { MutableInteractionSource() }
+                    val stopLabel = strings.get(R.string.chat_stop)
+                    Box(
+                        modifier = Modifier.size(48.dp)
+                            .hyperPressScale(stop, stopSource)
+                            .clip(CircleShape)
+                            .clickable(
+                                enabled = stop,
+                                role = Role.Button,
+                                interactionSource = stopSource,
+                                indication = null,
+                                onClick = actions.stop,
+                            )
+                            .semantics {
+                                contentDescription = stopLabel
+                                if (!stop) disabled()
+                            },
+                        contentAlignment = Alignment.Center,
                     ) {
-                        if (tokens.hyper) {
-                            Icon(rememberSymbolPainter(MiuixIcons.Symbol.Close1), null, Modifier.size(16.dp))
-                        } else {
-                            Icon(painterResource(R.drawable.ic_chat_stop), null, Modifier.size(18.dp))
+                        Box(
+                            modifier = Modifier.size(32.dp).background(colors.error, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (tokens.hyper) {
+                                Icon(rememberSymbolPainter(MiuixIcons.Symbol.Close1), null, Modifier.size(16.dp), tint = colors.onError)
+                            } else {
+                                Icon(painterResource(R.drawable.ic_chat_stop), null, Modifier.size(16.dp), tint = colors.onError)
+                            }
                         }
-                        Spacer(Modifier.width(5.dp))
-                        Text(strings.get(R.string.chat_stop), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 } else {
                     val sendSource = remember { MutableInteractionSource() }
                     val isDark = colors.surface.luminance() < 0.5f
-                    val sendBg = if (send) colors.primary else colors.onSurface.copy(alpha = if (isDark) 0.10f else 0.06f)
-                    val sendTint = if (send) colors.onPrimary else colors.onSurfaceVariant.copy(alpha = 0.38f)
+                    val sendBg by animateColorAsState(
+                        if (send) colors.primary else colors.onSurface.copy(alpha = if (isDark) 0.10f else 0.06f),
+                        tween(160),
+                    )
+                    val sendTint by animateColorAsState(
+                        if (send) colors.onPrimary else colors.onSurfaceVariant.copy(alpha = 0.38f),
+                        tween(160),
+                    )
                     val sendLabel = strings.get(R.string.chat_send)
                     Box(
                         modifier = Modifier.size(48.dp)
@@ -553,11 +573,11 @@ internal fun ChatComposerContent(
                                 Icon(painterResource(R.drawable.ic_chat_slash), strings.get(R.string.chat_shell_commands), Modifier.size(20.dp))
                             }
                         }
-                        if (!stop && reasoningChoices.size > 1) {
+                        if (reasoningChoices.size > 1) {
                             ChatThinkingEffortChip(
                                 currentLevel = activeModel?.parameters?.reasoningLevel,
                                 choices = reasoningChoices,
-                                enabled = edit && !snapshot.models.saving,
+                                enabled = !stop && edit && !snapshot.models.saving,
                                 onSelect = actions.selectReasoningLevel,
                             )
                         }

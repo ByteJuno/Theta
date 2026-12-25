@@ -23,10 +23,10 @@ internal fun ChatWindowLayout(
     horizontalPadding: Boolean = true,
     content: @Composable ColumnScope.(Boolean) -> Unit,
 ) {
-    BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         val compact = compactChatWindow(maxHeight.value, LocalDensity.current.fontScale)
         Column(
-            Modifier.fillMaxSize().padding(horizontal = if (!horizontalPadding) 0.dp else if (compact) 8.dp else 16.dp),
+            Modifier.fillMaxSize().imePadding().padding(horizontal = if (!horizontalPadding) 0.dp else if (compact) 8.dp else 16.dp),
             verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp),
         ) { content(compact) }
     }
