@@ -23,7 +23,8 @@ internal fun Md3SettingsPage(
     Md3SettingsShell(title, onBack, scroll, canGoBack, headerAction = headerAction) {
         Column(
             Modifier.fillMaxSize().verticalScroll(scroll)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .wrapContentWidth().widthIn(max = SettingsReadingWidth).fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             content()

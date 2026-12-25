@@ -35,10 +35,9 @@ internal fun MemoryBlockEditor(title: String, text: String, original: String?, l
     SettingsPage(title, { if (dirty) discard = DiscardTarget.EXIT else back() }, canGoBack = !busy) {
         SettingsCard {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ThetaFilterChip(!preview, { preview = false }, strings.get(R.string.memory_doc_edit))
-                    ThetaFilterChip(preview, { preview = true }, strings.get(R.string.memory_doc_preview))
-                }
+                SettingsFilterBar(listOf(false, true), preview, {
+                    strings.get(if (it) R.string.memory_doc_preview else R.string.memory_doc_edit)
+                }) { preview = it }
                 if (preview) {
                     if (text.isBlank()) SettingsHintText(strings.get(R.string.memory_doc_empty))
                     else MarkdownText(text)

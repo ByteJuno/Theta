@@ -59,7 +59,7 @@ internal fun ChatModelSheet(snapshot: ChatUiSnapshot, actions: ChatUiActions, cl
                         }
                     }
                     ThetaIconButton(onClick = { close(); actions.personas() }, enabled = !busy) {
-                        Icon(painterResource(R.drawable.ic_settings_persona), strings.get(R.string.settings_personas_skills),
+                        Icon(painterResource(R.drawable.ic_settings_persona), strings.get(R.string.identity_personas),
                             Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
                     }
                 }

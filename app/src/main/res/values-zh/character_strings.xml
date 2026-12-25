@@ -5,7 +5,7 @@
     <string name="character_tag_separator">" · "</string>
     <string name="character_library">角色库</string>
     <string name="character_shortcut">角色</string>
-    <string name="character_summary">创建角色，导入角色卡，管理独立剧情</string>
+    <string name="character_summary">管理角色卡、独立剧情和助手人设</string>
     <string name="character_search">搜索名字、标签或设定</string>
     <string name="character_create">新建角色</string>
     <string name="character_edit">编辑角色</string>

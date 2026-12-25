@@ -16,7 +16,6 @@ import androidx.compose.ui.unit.Density
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.chat.*
 import io.github.bytejuno.thetacore.agent.ledger.*
-import io.github.bytejuno.thetacore.plugin.PluginPromptData
 import io.github.bytejuno.thetacore.root.*
 import io.github.bytejuno.thetacore.storage.AesGcmSecretCipher
 import io.github.bytejuno.thetacore.web.*
@@ -68,8 +67,8 @@ class SettingsIntegrationScreenTest {
     fun settingsHomeRendersSeparatedRowsAtLargeFont() {
         screen(fontScale = 1.6f, dark = true, content = { SettingsHome({}, {}) }) { activity ->
             val first = rule.onNodeWithText(activity.getString(R.string.providers_title))
-            val second = rule.onNodeWithText(activity.getString(R.string.character_library))
-            val third = rule.onNodeWithText(activity.getString(R.string.settings_personas_skills))
+            val second = rule.onNodeWithText(activity.getString(R.string.identity_title))
+            val third = rule.onNodeWithText(activity.getString(R.string.skills_title))
             listOf(first, second, third).zipWithNext().forEach { (above, below) ->
                 val gap = below.fetchSemanticsNode().boundsInRoot.top - above.fetchSemanticsNode().boundsInRoot.bottom
                 assertEquals(2f, gap, .1f)
@@ -86,8 +85,8 @@ class SettingsIntegrationScreenTest {
         var opened = false
         var enabled by mutableStateOf(false)
         screen(content = {
-            PersonaSettingsContent(ChatPersonaState(busy = false), PluginPromptData(), false, false, enabled,
-                back = {}, onPlugins = { opened = true }, reload = {}, select = {})
+            PersonaSettingsContent(ChatPersonaState(busy = false), enabled,
+                back = {}, onPlugins = { opened = true }, reload = {}, select = {}, onCharacters = {})
         }) { activity ->
             rule.onNodeWithText(activity.getString(R.string.settings_persona_busy)).assertDoesNotExist()
             rule.onNodeWithText(activity.getString(R.string.settings_open_extensions)).performScrollTo().performClick()

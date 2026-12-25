@@ -124,7 +124,13 @@ private fun WorkspaceFiles(browser: WorkspaceBrowser, back: () -> Unit, settings
                     SettingsEmptyStateCard(R.drawable.ic_chat_file, strings.get(R.string.files_unavailable),
                         strings.get(R.string.files_error), strings.get(R.string.mcp_refresh)) { revision++ }
                 } else if (entries != null && shown.isEmpty()) item {
-                    SettingsHintText(strings.get(if (query.isBlank()) R.string.files_empty else R.string.files_no_match))
+                    if (query.isBlank()) {
+                        SettingsEmptyStateCard(R.drawable.ic_session_groups, strings.get(R.string.files_empty),
+                            path.ifEmpty { projectDirectory ?: strings.get(R.string.files_root) })
+                    } else {
+                        SettingsEmptyStateCard(R.drawable.ic_chat_search, strings.get(R.string.files_no_match),
+                            query, strings.get(R.string.chat_search_clear)) { query = String() }
+                    }
                 }
                 items(shown, key = { it.path }) { entry ->
                     SettingsCard {

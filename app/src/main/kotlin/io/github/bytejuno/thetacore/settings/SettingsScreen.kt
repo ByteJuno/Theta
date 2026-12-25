@@ -92,8 +92,20 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
             back = back,
         )
         SettingsDestination.MCP -> io.github.bytejuno.thetacore.mcp.McpScreen(host, back)
-        SettingsDestination.CHARACTERS -> CharacterLibraryScreen(remember(host) { CharacterLibraryActions(host.chat) }, back, onCharacterStarted)
-        SettingsDestination.PERSONAS -> PersonaSettingsScreen(host, personaEnabled, back, onPlugins)
+        SettingsDestination.CHARACTERS, SettingsDestination.PERSONAS -> {
+            var personas by rememberSaveable(destination) { mutableStateOf(destination == SettingsDestination.PERSONAS) }
+            val tabs = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+            tabs.SaveableStateProvider(personas) {
+                if (personas) {
+                    PersonaSettingsScreen(host, personaEnabled, back, onPlugins) { personas = false }
+                } else {
+                    CharacterLibraryScreen(remember(host) { CharacterLibraryActions(host.chat) }, back, onCharacterStarted) {
+                        personas = true
+                    }
+                }
+            }
+        }
+        SettingsDestination.SKILLS -> SkillsSettingsScreen(host, back, onPlugins)
         SettingsDestination.APPEARANCE -> AppearanceSettingsScreen(back)
         SettingsDestination.VOICE -> io.github.bytejuno.thetacore.voice.VoiceSettings(back)
         SettingsDestination.LANGUAGE -> SettingsPage(strings.get(R.string.language_title), back) { AppLanguageSetting(showTitle = false) }
@@ -144,8 +156,15 @@ internal fun SettingsHome(navigate: (SettingsDestination) -> Unit, back: () -> U
     SettingsPage(strings.get(R.string.chat_settings), back) {
         ThetaSearchField(query, { query = it.take(100) }, strings.get(R.string.hub_search),
             onClear = { query = String(); focus.clearFocus() })
-        if (sections.isEmpty() && matchingPluginPages.isEmpty()) SettingsHintText(strings.get(R.string.hub_empty))
-        sections.forEachIndexed { sectionIndex, section ->
+        if (sections.isEmpty() && matchingPluginPages.isEmpty()) {
+            SettingsEmptyStateCard(
+                R.drawable.ic_chat_search, strings.get(R.string.hub_empty), query,
+                actionLabel = strings.get(R.string.chat_search_clear),
+                onAction = { query = String(); focus.clearFocus() },
+            )
+        }
+        sections.forEach { section ->
+            val sectionIndex = hubSections.indexOfFirst { it.title == section.title }.coerceAtLeast(0)
             key(section.title) {
                 SettingsGroup(sectionIndex, section.title, section.entries, { destination ->
                     focus.clearFocus()

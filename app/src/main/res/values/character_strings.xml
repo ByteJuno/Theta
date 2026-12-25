@@ -5,7 +5,7 @@
     <string name="character_tag_separator">" · "</string>
     <string name="character_library">Characters</string>
     <string name="character_shortcut">Roles</string>
-    <string name="character_summary">Create characters, import cards, and start separate stories</string>
+    <string name="character_summary">Manage character cards, stories and assistant personas</string>
     <string name="character_search">Search names, tags or settings</string>
     <string name="character_create">New character</string>
     <string name="character_edit">Edit character</string>

@@ -5,6 +5,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
@@ -90,13 +93,33 @@ internal fun TaskModelCard(title: String, models: ProviderCatalog?, failed: Bool
 @Composable
 internal fun <T> SettingsOptions(title: String, choices: List<T>, selected: T, enabled: Boolean,
     label: @Composable (T) -> String, select: (T) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            choices.forEach { choice ->
-                ThetaFilterChip(choice == selected, { select(choice) }, label(choice), enabled = enabled)
+    if (choices.isEmpty()) return
+    val index = choices.indexOf(selected).coerceAtLeast(0)
+    val labels = choices.map { label(it) }
+    if (LocalThetaThemeTokens.current.hyper) {
+        top.yukonga.miuix.kmp.glass.GlassDropdownPreference(
+            title = title, items = labels, selectedIndex = index, enabled = enabled,
+            backdrop = currentGlassOverlayBackdrop(), renderInRootScaffold = false,
+            onSelectedIndexChange = { next ->
+                if (enabled && next in choices.indices && next != index) select(choices[next])
+            },
+        )
+    } else {
+        var expanded by remember { mutableStateOf(false) }
+        Box(Modifier.fillMaxWidth()) {
+            SettingsLink(title, labels[index], enabled = enabled) { expanded = true }
+            ThetaDropdownMenu(expanded && enabled, { expanded = false }) {
+                labels.forEachIndexed { i, text ->
+                    ThetaMenuItem(text = { Text(text) },
+                        modifier = Modifier.semantics { this.selected = i == index },
+                        leadingIcon = {
+                            if (i == index) Icon(painterResource(R.drawable.ic_chat_check), null)
+                        }, onClick = {
+                            expanded = false
+                            if (enabled && i != index) select(choices[i])
+                        },
+                    )
+                }
             }
         }
     }

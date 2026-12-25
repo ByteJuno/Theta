@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
+import io.github.bytejuno.thetacore.settings.chooseSetting
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.Density
 import io.github.bytejuno.thetacore.R
@@ -380,7 +381,7 @@ class TaskCenterTest {
             rule.onNodeWithText("绑定模型").performScrollTo().performClick()
             val follow = activity.getString(R.string.task_route_follow)
             rule.onNodeWithText(follow).performClick()
-            rule.onNodeWithText("中").performScrollTo().performClick()
+            rule.chooseSetting("推理强度", "中")
             val save = rule.onNodeWithTag(AutomationUiKeys.SAVE)
             save.performScrollTo().performClick()
             assertTrue(saved!!.followDefault)
@@ -394,7 +395,7 @@ class TaskCenterTest {
             assertFalse(saved!!.followDefault)
             assertEquals(ModelRef("local", "River"), saved!!.model)
             assertEquals(QuickModelChoice.CONFIGURED, saved!!.reasoning)
-            rule.onNodeWithText("模型默认").performScrollTo().performClick()
+            rule.chooseSetting("推理强度", "模型默认")
             save.performScrollTo().performClick()
             assertNull(saved!!.reasoning)
         }

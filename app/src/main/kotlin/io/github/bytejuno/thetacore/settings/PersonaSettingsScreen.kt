@@ -8,60 +8,54 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ThetaApplication
 import io.github.bytejuno.thetacore.chat.rememberChatPersonaSelection
-import io.github.bytejuno.thetacore.plugin.PluginPromptData
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
-import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.uiStrings
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 
 @Composable
-internal fun PersonaSettingsScreen(host: ThetaApplication, enabled: Boolean, back: () -> Unit, onPlugins: (() -> Unit)? = null) {
-    val persona = rememberChatPersonaSelection(host)
-    val scope = rememberCoroutineScope()
-    var data by remember { mutableStateOf(PluginPromptData()) }
-    var loading by remember { mutableStateOf(true) }
-    var failed by remember { mutableStateOf(false) }
-    fun reload() {
-        loading = true; failed = false; persona.load()
-        scope.launch {
-            try { data = host.plugins.activePromptData() }
-            catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { failed = true }
-            finally { loading = false }
-        }
-    }
-    LaunchedEffect(host) { reload() }
-    PersonaSettingsContent(persona.state, data, loading, failed, enabled, back, onPlugins, ::reload, persona::select)
+internal fun IdentityTabs(personas: Boolean, enabled: Boolean, switch: () -> Unit) {
+    val strings = uiStrings()
+    val selected = if (personas) 1 else 0
+    io.github.bytejuno.thetacore.ui.theme.ThetaSegmentedTabs(
+        listOf(strings.get(R.string.identity_characters), strings.get(R.string.identity_personas)),
+        selected, { if (it != selected) switch() }, Modifier.fillMaxWidth(), enabled = enabled,
+    )
 }
 
 @Composable
-internal fun PersonaSettingsContent(state: io.github.bytejuno.thetacore.chat.ChatPersonaState, data: PluginPromptData,
-    loading: Boolean, failed: Boolean, enabled: Boolean, back: () -> Unit, onPlugins: (() -> Unit)?,
-    reload: () -> Unit, select: (String?) -> Unit) {
+internal fun PersonaSettingsScreen(host: ThetaApplication, enabled: Boolean, back: () -> Unit,
+    onPlugins: (() -> Unit)?, onCharacters: () -> Unit) {
+    val persona = rememberChatPersonaSelection(host)
+    PersonaSettingsContent(persona.state, enabled, back, onPlugins, persona::load, persona::select, onCharacters)
+}
+
+@Composable
+internal fun PersonaSettingsContent(state: io.github.bytejuno.thetacore.chat.ChatPersonaState,
+    enabled: Boolean, back: () -> Unit, onPlugins: (() -> Unit)?, reload: () -> Unit,
+    select: (String?) -> Unit, onCharacters: () -> Unit) {
     val strings = uiStrings()
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
     SettingsPage(
-        strings.get(R.string.settings_personas_skills),
+        strings.get(R.string.identity_title),
         back,
         canGoBack = !state.busy,
         headerAction = {
             SettingsHeaderTextAction(
                 label = strings.get(R.string.settings_persona_refresh),
-                enabled = !loading && !state.busy,
+                enabled = !state.busy,
                 onClick = reload,
             )
         },
     ) {
-        if (loading || state.busy) ThetaLinearProgress(Modifier.fillMaxWidth())
-        val isEmptyState = !loading && !state.busy && !state.error && !failed && data.errors.isEmpty() &&
-            state.personas.isEmpty() && data.skills.isEmpty() && state.selection.id == null && !state.selection.unavailable
+        IdentityTabs(true, !state.busy, onCharacters)
+        if (state.busy) ThetaLinearProgress(Modifier.fillMaxWidth())
+        val isEmptyState = !state.busy && !state.error &&
+            state.personas.isEmpty() && state.selection.id == null && !state.selection.unavailable
         if (!enabled && !isEmptyState) {
             SettingsHintText(strings.get(R.string.settings_persona_busy))
         }
-        if (state.error || failed || data.errors.isNotEmpty()) {
+        if (state.error) {
             SettingsCard {
                 Text(
                     strings.get(R.string.chat_persona_failed),
@@ -102,7 +96,7 @@ internal fun PersonaSettingsContent(state: io.github.bytejuno.thetacore.chat.Cha
                     onClick = { select(item.id) },
                 )
             }
-            if (!loading && !state.busy && state.personas.isEmpty()) {
+            if (!state.busy && state.personas.isEmpty()) {
                 SettingsCardDivider()
                 Text(
                     strings.get(R.string.chat_persona_empty),
@@ -113,30 +107,5 @@ internal fun PersonaSettingsContent(state: io.github.bytejuno.thetacore.chat.Cha
             }
         }
         SettingsHintText(strings.get(R.string.chat_persona_next_run))
-        SettingsSectionTitle(strings.get(R.string.settings_skills))
-        if (!loading || data.skills.isNotEmpty()) SettingsCard {
-            if (!loading && data.skills.isEmpty()) {
-                Text(
-                    strings.get(R.string.settings_skills_empty),
-                    Modifier.fillMaxWidth().padding(tokens.pageInset),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
-                )
-            }
-            data.skills.forEachIndexed { index, skill ->
-                if (index > 0) SettingsCardDivider()
-                Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(skill.name, style = MaterialTheme.typography.titleSmall)
-                    Text(skill.description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                }
-            }
-        }
-        SettingsHintText(strings.get(R.string.settings_skills_detail))
-        if (onPlugins != null) {
-            SettingsCard {
-                SettingsLink(strings.get(R.string.settings_open_extensions),
-                    summary = strings.get(R.string.settings_skills_detail), onClick = onPlugins)
-            }
-        }
     }
 }

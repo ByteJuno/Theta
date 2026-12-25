@@ -117,14 +117,10 @@ internal fun TaskCenter(book: TaskBook?, busy: Boolean, error: Int?, feedback: I
                                 ThetaExpandChevron(templates)
                             }
                         }
-                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            TaskScope.entries.forEach { scope ->
-                                ThetaFilterChip(filter == scope, {
-                                    filter = scope
-                                    focus.clearFocus()
-                                    list.requestScrollToItem(0)
-                                }, strings.get(scope.title))
-                            }
+                        SettingsFilterBar(TaskScope.entries, filter, { strings.get(it.title) }) { scope ->
+                            filter = scope
+                            focus.clearFocus()
+                            list.requestScrollToItem(0)
                         }
                     }
                 }
