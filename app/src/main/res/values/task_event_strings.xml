@@ -9,6 +9,7 @@
     <string name="task_event_kind_bluetooth">Bluetooth device</string>
     <string name="task_event_kind_notification">Incoming notification</string>
     <string name="task_event_kind_foreground_app">App opened</string>
+    <string name="task_event_kind_shared_content">Content shared to Theta</string>
     <string name="task_event_condition">Condition</string>
     <string name="task_event_edge_charging_on">Charger connected</string>
     <string name="task_event_edge_charging_off">Charger disconnected</string>
@@ -30,6 +31,9 @@
     <string name="task_event_package_hint_optional">Leave blank to match any app. Separate multiple entries with commas.</string>
     <string name="task_event_text_filter">Keyword filter (optional)</string>
     <string name="task_event_text_hint_notification">Match notification title, body, or app name (case-insensitive).</string>
+    <string name="task_event_share_source_filter">Source app or MIME type (optional)</string>
+    <string name="task_event_share_source_hint">Leave blank for any share. Separate entries with commas (e.g. text/plain, image/*, com.android.chrome).</string>
+    <string name="task_event_text_hint_share">Match shared subject, text, or link (case-insensitive).</string>
     <string name="task_event_device_filter">Device name or address (optional)</string>
     <string name="task_event_device_hint">Leave blank for any Bluetooth device. Grant Nearby devices permission to match by name.</string>
     <string name="task_event_cooldown">Cooldown (minutes)</string>
@@ -50,6 +54,8 @@
     <string name="task_event_summary_notification_any">On any notification</string>
     <string name="task_event_summary_notification_filtered">On notification (%1$s)</string>
     <string name="task_event_summary_foreground_app">When opening %1$s</string>
+    <string name="task_event_summary_shared_content_any">When content is shared to Theta</string>
+    <string name="task_event_summary_shared_content_filtered">When content is shared (%1$s)</string>
     <string name="task_event_summary_with_cooldown">%1$s · %2$d min cooldown</string>
     <string name="task_event_preview">Rule: %1$s</string>
     <string name="task_event_preview_hint">Event triggers run while Theta stays alive in the background. Exempt Theta from battery optimization for reliability.</string>

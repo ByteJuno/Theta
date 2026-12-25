@@ -89,8 +89,8 @@ internal fun eventTriggerFromFields(
         edge = edge,
         batteryPercent = battery,
         networkTransport = transport,
-        packageFilter = if (kind == EventTriggerKind.NOTIFICATION || kind == EventTriggerKind.FOREGROUND_APP) packageFilter.trim() else "",
-        textContains = if (kind == EventTriggerKind.NOTIFICATION || kind == EventTriggerKind.BLUETOOTH) textContains.trim() else "",
+        packageFilter = if (kind == EventTriggerKind.NOTIFICATION || kind == EventTriggerKind.FOREGROUND_APP || kind == EventTriggerKind.SHARED_CONTENT) packageFilter.trim() else "",
+        textContains = if (kind == EventTriggerKind.NOTIFICATION || kind == EventTriggerKind.BLUETOOTH || kind == EventTriggerKind.SHARED_CONTENT) textContains.trim() else "",
         cooldownMinutes = cooldown,
         maxTriggers = max,
     ).takeIf { it.isConfigurationComplete() }

@@ -15,12 +15,13 @@ internal enum class EventTriggerKind {
     NETWORK,
     BLUETOOTH,
     NOTIFICATION,
-    FOREGROUND_APP;
+    FOREGROUND_APP,
+    SHARED_CONTENT;
 
     fun allowedEdges(): Set<TriggerEdge> = when (this) {
         CHARGING, NETWORK, BLUETOOTH -> setOf(TriggerEdge.CONNECTED, TriggerEdge.DISCONNECTED)
         BATTERY_LEVEL -> setOf(TriggerEdge.AT_OR_BELOW, TriggerEdge.AT_OR_ABOVE)
-        NOTIFICATION, FOREGROUND_APP -> setOf(TriggerEdge.CONNECTED)
+        NOTIFICATION, FOREGROUND_APP, SHARED_CONTENT -> setOf(TriggerEdge.CONNECTED)
     }
 
     fun defaultEdge(): TriggerEdge = when (this) {
@@ -131,6 +132,19 @@ internal data class TaskEventTrigger(
                 val pkgs = packageTokens()
                 pkgs.isNotEmpty() && event.packageName.lowercase(Locale.ROOT) in pkgs
             }
+            EventTriggerKind.SHARED_CONTENT -> {
+                val filters = packageTokens()
+                val mime = event.mimeType.lowercase(Locale.ROOT)
+                val sourceOk = filters.isEmpty() ||
+                    event.packageName.lowercase(Locale.ROOT) in filters ||
+                    (mime.isNotEmpty() && (mime in filters || filters.any { token ->
+                        token.endsWith("/*") && mime.startsWith(token.removeSuffix("*"))
+                    }))
+                val textOk = needle.isEmpty() ||
+                    event.title.contains(needle, ignoreCase = true) ||
+                    event.text.contains(needle, ignoreCase = true)
+                sourceOk && textOk
+            }
         }
     }
 }
@@ -147,6 +161,7 @@ internal data class AutomationEvent(
     val text: String = "",
     val deviceName: String = "",
     val deviceAddress: String = "",
+    val mimeType: String = "",
 ) {
     /** Builds bounded, clearly delimited untrusted trigger metadata prepended to the task prompt. */
     fun formatPromptContext(zone: String): String {
@@ -160,6 +175,7 @@ internal data class AutomationEvent(
             }
             if (packageName.isNotBlank()) append("\npackage=").append(packageName.take(160))
             if (appName.isNotBlank()) append("\napp=").append(appName.take(120))
+            if (mimeType.isNotBlank()) append("\nmime_type=").append(mimeType.take(120))
             if (deviceName.isNotBlank()) append("\ndevice_name=").append(deviceName.take(120))
             if (deviceAddress.isNotBlank()) append("\ndevice_address=").append(deviceAddress.take(64))
             if (title.isNotBlank()) append("\ntitle=").append(title.take(240))

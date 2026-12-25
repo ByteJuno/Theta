@@ -33,6 +33,8 @@
     <string name="chat_builtin_device_status">查看设备状态</string>
     <string name="chat_builtin_device_flashlight">控制手电筒</string>
     <string name="chat_builtin_device_alarm">设置闹钟或计时器</string>
+    <string name="chat_builtin_device_volume">调节音量与响铃</string>
+    <string name="chat_builtin_app_info">查看应用信息</string>
     <string name="chat_builtin_generate_image">生成图片</string>
     <string name="chat_builtin_clock">查看时间</string>
     <string name="chat_builtin_screen_info">查看屏幕信息</string>

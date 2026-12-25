@@ -261,6 +261,11 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
         }
         automation.install()
         hostToolsOwner.launch {
+            try { io.github.bytejuno.thetacore.backup.AutoBackupScheduler.syncFromStore(this@ThetaApplication) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) { Log.e("ThetaAutoBackup", "Failed to sync auto backup schedule: ${error.javaClass.simpleName}") }
+        }
+        hostToolsOwner.launch {
             try { sessionWakeups.initialize() }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) { Log.e("ThetaWakeup", "Failed to initialize session wakeups: ${error.javaClass.simpleName}") }

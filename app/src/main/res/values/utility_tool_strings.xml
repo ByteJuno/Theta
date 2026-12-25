@@ -20,4 +20,12 @@
     <string name="utility_alarm_invalid">Provide valid alarm or timer parameters.</string>
     <string name="utility_alarm_missing">No Clock app is available to handle this alarm or timer.</string>
     <string name="utility_alarm_denied">Android blocked opening the Clock app.</string>
+    <string name="utility_volume_updated">Device volume updated.</string>
+    <string name="utility_volume_invalid">Provide valid volume action, stream, percent (0–100), direction, or ringer mode.</string>
+    <string name="utility_volume_unavailable">Unable to access device audio controls right now.</string>
+    <string name="utility_volume_dnd_required">Changing silent or Do Not Disturb audio state requires Do Not Disturb access for Theta in system settings.</string>
+    <string name="utility_volume_denied">Android blocked this volume or ringer change.</string>
+    <string name="utility_app_info_invalid">Provide a valid package_name or search query.</string>
+    <string name="utility_app_info_not_found">No matching installed app was found.</string>
+    <string name="utility_app_info_failed">Unable to read installed app metadata right now.</string>
 </resources>

@@ -169,7 +169,11 @@ class QuickAskActivity : ComponentActivity() {
                 if (drafts.readDeleted(listOf(id)).isNotEmpty()) { consumed = true; message = R.string.quick_share_invalid; return@launch }
                 focusShareSession(id)
                 // A prior Activity's cancellation cleanup may still own the parser lease.
-                if (delivered == null) importSharedContentOnce(parsed.value, drafts, id, shareRequestId) { DocumentImport.loadShared(this@QuickAskActivity, it) }
+                if (delivered == null) {
+                    importSharedContentOnce(parsed.value, drafts, id, shareRequestId) { DocumentImport.loadShared(this@QuickAskActivity, it) }
+                    val sharePayload = buildSharedContentEventPayload(intent, parsed.value, runCatching { referrer?.host }.getOrNull())
+                    host.automation.onSharedContent(sharePayload.sourcePackage, sharePayload.mimeType, sharePayload.title, sharePayload.text)
+                }
                 // A different surface may have switched during parser IO. Locate the durable
                 // target before reporting success, including receipt-only restored deliveries.
                 focusShareSession(id)

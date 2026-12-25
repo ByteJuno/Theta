@@ -1,8 +1,12 @@
 package io.github.bytejuno.thetacore.utility
 
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.hardware.camera2.CameraAccessException
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
@@ -193,5 +197,175 @@ private class AndroidDeviceToolsBackend(private val app: Context) : DeviceToolsB
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         app.startActivity(intent)
+    }
+
+    private fun AudioStreamKind.toAndroidStream(): Int = when (this) {
+        AudioStreamKind.MEDIA -> AudioManager.STREAM_MUSIC
+        AudioStreamKind.RING -> AudioManager.STREAM_RING
+        AudioStreamKind.ALARM -> AudioManager.STREAM_ALARM
+        AudioStreamKind.NOTIFICATION -> AudioManager.STREAM_NOTIFICATION
+    }
+
+    private fun readVolumeFrom(audio: AudioManager): VolumeSnapshot {
+        val ringerMode = when (audio.ringerMode) {
+            AudioManager.RINGER_MODE_NORMAL -> "normal"
+            AudioManager.RINGER_MODE_VIBRATE -> "vibrate"
+            AudioManager.RINGER_MODE_SILENT -> "silent"
+            else -> "unknown"
+        }
+        val streams = AudioStreamKind.entries.map { kind ->
+            val androidStream = kind.toAndroidStream()
+            val min = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                runCatching { audio.getStreamMinVolume(androidStream) }.getOrDefault(0)
+            } else 0
+            val max = runCatching { audio.getStreamMaxVolume(androidStream) }.getOrDefault(0)
+            val current = runCatching { audio.getStreamVolume(androidStream) }.getOrDefault(min)
+            VolumeStreamState(
+                stream = kind,
+                current = current,
+                min = min,
+                max = max,
+                percent = volumeIndexToPercent(current, min, max),
+            )
+        }
+        return VolumeSnapshot(ringerMode = ringerMode, streams = streams)
+    }
+
+    private fun isDndPolicyGranted(): Boolean {
+        val nm = runCatching { app.getSystemService(NotificationManager::class.java) }.getOrNull() ?: return false
+        return runCatching { nm.isNotificationPolicyAccessGranted }.getOrDefault(false)
+    }
+
+    override fun readVolume(): VolumeSnapshot {
+        val audio = app.getSystemService(AudioManager::class.java)
+            ?: throw IllegalStateException("AudioManager unavailable")
+        return readVolumeFrom(audio)
+    }
+
+    override fun setStreamVolumePercent(stream: AudioStreamKind, percent: Int, showUi: Boolean): VolumeChangeResult {
+        val audio = runCatching { app.getSystemService(AudioManager::class.java) }.getOrNull()
+            ?: return VolumeChangeResult(VolumeActionOutcome.UNAVAILABLE)
+        val androidStream = stream.toAndroidStream()
+        val min = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            runCatching { audio.getStreamMinVolume(androidStream) }.getOrDefault(0)
+        } else 0
+        val max = runCatching { audio.getStreamMaxVolume(androidStream) }.getOrDefault(0)
+        val target = percentToVolumeIndex(percent, min, max)
+        val flags = if (showUi) AudioManager.FLAG_SHOW_UI else 0
+        return try {
+            audio.setStreamVolume(androidStream, target, flags)
+            VolumeChangeResult(VolumeActionOutcome.APPLIED, readVolumeFrom(audio))
+        } catch (_: SecurityException) {
+            VolumeChangeResult(if (isDndPolicyGranted()) VolumeActionOutcome.DENIED else VolumeActionOutcome.DND_REQUIRED)
+        } catch (_: Exception) {
+            VolumeChangeResult(VolumeActionOutcome.UNAVAILABLE)
+        }
+    }
+
+    override fun adjustStreamVolume(stream: AudioStreamKind, directionUp: Boolean, showUi: Boolean): VolumeChangeResult {
+        val audio = runCatching { app.getSystemService(AudioManager::class.java) }.getOrNull()
+            ?: return VolumeChangeResult(VolumeActionOutcome.UNAVAILABLE)
+        val direction = if (directionUp) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
+        val flags = if (showUi) AudioManager.FLAG_SHOW_UI else 0
+        return try {
+            audio.adjustStreamVolume(stream.toAndroidStream(), direction, flags)
+            VolumeChangeResult(VolumeActionOutcome.APPLIED, readVolumeFrom(audio))
+        } catch (_: SecurityException) {
+            VolumeChangeResult(if (isDndPolicyGranted()) VolumeActionOutcome.DENIED else VolumeActionOutcome.DND_REQUIRED)
+        } catch (_: Exception) {
+            VolumeChangeResult(VolumeActionOutcome.UNAVAILABLE)
+        }
+    }
+
+    override fun setRingerMode(mode: RingerModeKind): VolumeChangeResult {
+        val audio = runCatching { app.getSystemService(AudioManager::class.java) }.getOrNull()
+            ?: return VolumeChangeResult(VolumeActionOutcome.UNAVAILABLE)
+        val target = when (mode) {
+            RingerModeKind.NORMAL -> AudioManager.RINGER_MODE_NORMAL
+            RingerModeKind.VIBRATE -> AudioManager.RINGER_MODE_VIBRATE
+            RingerModeKind.SILENT -> AudioManager.RINGER_MODE_SILENT
+        }
+        return try {
+            audio.ringerMode = target
+            VolumeChangeResult(VolumeActionOutcome.APPLIED, readVolumeFrom(audio))
+        } catch (_: SecurityException) {
+            VolumeChangeResult(if (isDndPolicyGranted()) VolumeActionOutcome.DENIED else VolumeActionOutcome.DND_REQUIRED)
+        } catch (_: Exception) {
+            VolumeChangeResult(VolumeActionOutcome.UNAVAILABLE)
+        }
+    }
+
+    private fun toInstalledAppInfo(pm: PackageManager, pkg: PackageInfo): InstalledAppInfo {
+        val appInfo = pkg.applicationInfo
+        val label = appInfo?.let { runCatching { pm.getApplicationLabel(it).toString() }.getOrNull() }
+            ?.takeIf { it.isNotBlank() }
+            ?: pkg.packageName
+        val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            pkg.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            pkg.versionCode.toLong()
+        }
+        val isSystem = appInfo != null && (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+        val launchable = runCatching { pm.getLaunchIntentForPackage(pkg.packageName) != null }.getOrDefault(false)
+        val minSdk = appInfo?.let { info ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) info.minSdkVersion else null
+        }
+        return InstalledAppInfo(
+            packageName = pkg.packageName,
+            appName = label,
+            versionName = pkg.versionName,
+            versionCode = versionCode,
+            enabled = appInfo?.enabled ?: true,
+            isSystem = isSystem,
+            launchable = launchable,
+            firstInstallTimeMs = pkg.firstInstallTime,
+            lastUpdateTimeMs = pkg.lastUpdateTime,
+            targetSdk = appInfo?.targetSdkVersion ?: 0,
+            minSdk = minSdk,
+        )
+    }
+
+    override fun getAppInfo(packageName: String): InstalledAppInfo? {
+        val pm = app.packageManager
+        val info = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(packageName, 0)
+            }
+        }.getOrNull() ?: return null
+        return toInstalledAppInfo(pm, info)
+    }
+
+    override fun searchAppInfo(query: String, limit: Int): List<InstalledAppInfo> {
+        val pm = app.packageManager
+        val packages = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getInstalledPackages(0)
+            }
+        }.getOrDefault(emptyList())
+        val needle = query.trim().lowercase(Locale.ROOT)
+        if (needle.isEmpty()) return emptyList()
+        return packages.asSequence()
+            .map { toInstalledAppInfo(pm, it) }
+            .filter { info ->
+                info.packageName.lowercase(Locale.ROOT).contains(needle) ||
+                    info.appName.lowercase(Locale.ROOT).contains(needle)
+            }
+            .sortedWith(
+                compareBy<InstalledAppInfo>(
+                    { it.packageName.lowercase(Locale.ROOT) != needle && it.appName.lowercase(Locale.ROOT) != needle },
+                    { !it.appName.lowercase(Locale.ROOT).startsWith(needle) && !it.packageName.lowercase(Locale.ROOT).startsWith(needle) },
+                    { !it.launchable },
+                    { it.appName.lowercase(Locale.ROOT) },
+                ),
+            )
+            .take(limit)
+            .toList()
     }
 }

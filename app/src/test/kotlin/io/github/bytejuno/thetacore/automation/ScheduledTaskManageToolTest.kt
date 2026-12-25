@@ -288,5 +288,24 @@ class ScheduledTaskManageToolTest {
         assertNull(timeTask["eventTrigger"])
         assertNotEquals(JsonNull, timeTask["nextAt"])
         assertTrue(scheduler.enqueued.any { it.first == id && !it.third })
+
+        val sharedTask = tool.call(
+            buildJsonObject {
+                put("action", "create")
+                put("name", "Summarize shared links")
+                put("prompt", "Summarize the shared link")
+                put("trigger_kind", "shared_content")
+                put("package_filter", "text/plain")
+                put("text_contains", "http")
+                put("cooldown_minutes", 1)
+            },
+            env(),
+        )
+        assertFalse(sharedTask.isError)
+        val sharedEvent = (sharedTask.structured as JsonObject)
+            .getValue("task").jsonObject.getValue("eventTrigger").jsonObject
+        assertEquals(EventTriggerKind.SHARED_CONTENT.name, sharedEvent.getValue("kind").jsonPrimitive.content)
+        assertEquals("text/plain", sharedEvent.getValue("packageFilter").jsonPrimitive.content)
+        assertEquals("http", sharedEvent.getValue("textContains").jsonPrimitive.content)
     }
 }
