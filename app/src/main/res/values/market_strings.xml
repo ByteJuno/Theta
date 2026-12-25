@@ -44,4 +44,10 @@
     <string name="market_disabled_name">%1$s was disabled after withdrawal</string>
     <string name="market_reenable">Re-enable manually</string>
     <string name="market_authority">I understand that this index maintainer can remotely disable withdrawn packages. I can re-enable them manually.</string>
+    <string name="market_sort_default">Default</string>
+    <string name="market_sort_downloads">Most downloaded</string>
+    <string name="market_sort_updated">Recently updated</string>
+    <string name="market_stats_downloads">Downloads %1$s</string>
+    <string name="market_stats_stars">★ %1$s</string>
+    <string name="market_stats_updated">Updated %1$s</string>
 </resources>

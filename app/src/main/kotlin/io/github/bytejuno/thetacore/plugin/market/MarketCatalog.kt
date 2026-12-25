@@ -99,6 +99,8 @@ internal class MarketCatalog(
         private set
     var cachedIndex by mutableStateOf<MarketIndex?>(null)
         private set
+    var stats by mutableStateOf<Map<String, MarketPluginStats>>(emptyMap())
+        private set
     var loading by mutableStateOf(false)
         private set
     var refreshing by mutableStateOf(false)
@@ -146,6 +148,41 @@ internal class MarketCatalog(
     private fun cacheFiles(url: String): Pair<File, File> {
         val key = marketDigest(url.toByteArray(Charsets.UTF_8))
         return File(diskCacheDir, "index-$key.json") to File(diskCacheDir, "index-$key.json.sig")
+    }
+
+    private fun statsCacheFile(url: String): File {
+        val key = marketDigest(url.toByteArray(Charsets.UTF_8))
+        return File(diskCacheDir, "stats-$key.json")
+    }
+
+    private fun saveStatsDiskCache(url: String, raw: ByteArray) {
+        runCatching {
+            if (!diskCacheDir.isDirectory) diskCacheDir.mkdirs()
+            atomicWrite(statsCacheFile(url), raw)
+        }
+    }
+
+    private suspend fun readCachedStats(selection: MarketSource): MarketStatsSnapshot? =
+        withContext(Dispatchers.IO) {
+            val file = statsCacheFile(selection.url)
+            if (!file.isFile) return@withContext null
+            val raw = runCatching { file.readBytes() }.getOrNull() ?: return@withContext null
+            if (raw.size > MARKET_STATS_MAX_BYTES) return@withContext null
+            runCatching { parseMarketStats(raw) }.getOrNull()
+        }
+
+    private fun mergeStats(
+        primary: MarketStatsSnapshot?,
+        extras: List<MarketStatsSnapshot>,
+    ): Map<String, MarketPluginStats> {
+        val merged = linkedMapOf<String, MarketPluginStats>()
+        primary?.plugins?.forEach { (id, value) -> merged[id] = value }
+        extras.forEach { snapshot ->
+            snapshot.plugins.forEach { (id, value) ->
+                if (id !in merged) merged[id] = value
+            }
+        }
+        return merged
     }
 
     private fun saveDiskCache(url: String, raw: ByteArray, signature: ByteArray) {
@@ -231,6 +268,7 @@ internal class MarketCatalog(
             generation++
             index = null
             cachedIndex = null
+            stats = emptyMap()
             failure = null
             loading = false
             refreshing = false
@@ -265,6 +303,7 @@ internal class MarketCatalog(
                 val (j, s) = cacheFiles(url)
                 j.delete()
                 s.delete()
+                statsCacheFile(url).delete()
             }
         }
         source?.let { refresh(it) }
@@ -276,10 +315,57 @@ internal class MarketCatalog(
         val activeEngine = engine ?: return
         val primaryCached = verifyCachedFiles(activeSource) ?: return
         val extraCached = extraSources.mapNotNull { verifyCachedFiles(it) }
+        val primaryStats = readCachedStats(activeSource)
+        val extraStats = extraSources.mapNotNull { readCachedStats(it) }
         val merged = mergeEntryLists(primaryCached, extraCached)
+        val mergedStats = mergeStats(primaryStats, extraStats)
         changes.withLock {
             if (engine === activeEngine) {
                 cachedIndex = merged
+                stats = mergedStats
+            }
+        }
+    }
+
+    /** Best-effort companion stats.json fetch; never modifies index or failure state. */
+    suspend fun refreshStats(selection: MarketSource) {
+        val active = engine ?: return
+        if (source != selection) return
+        val snapshotExtras = extraSources
+        val primaryStats = try {
+            val raw = readMarketStats(selection, cache, transport)
+            if (raw != null) {
+                val parsed = withContext(Dispatchers.Default) { parseMarketStats(raw) }
+                saveStatsDiskCache(selection.url, raw)
+                parsed
+            } else {
+                readCachedStats(selection)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            readCachedStats(selection)
+        }
+        val extraStats = snapshotExtras.mapNotNull { extra ->
+            try {
+                val raw = readMarketStats(extra, cache, transport)
+                if (raw != null) {
+                    val parsed = withContext(Dispatchers.Default) { parseMarketStats(raw) }
+                    saveStatsDiskCache(extra.url, raw)
+                    parsed
+                } else {
+                    readCachedStats(extra)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                readCachedStats(extra)
+            }
+        }
+        val merged = mergeStats(primaryStats, extraStats)
+        changes.withLock {
+            if (engine === active) {
+                stats = merged
             }
         }
     }

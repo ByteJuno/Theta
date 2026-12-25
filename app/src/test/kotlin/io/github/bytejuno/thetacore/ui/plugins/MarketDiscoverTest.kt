@@ -244,4 +244,59 @@ class MarketDiscoverTest {
             assertEquals(source.url, attempts.single().dataString)
         }
     }
+
+    @Test @Config(qualifiers = "en-w400dp-h1200dp-mdpi")
+    fun statsRowAndSortChipsReorderListingsAndHideWhenEmpty() {
+        val raw = fixture.json(expires = Long.MAX_VALUE)
+        val entryAlpha = fixture.verified(
+            raw.replace("\"test.market\"", "\"io.alpha\"").replace("\"Test\"", "\"Alpha Pack\""),
+        ).index.entries.single()
+        val entryBeta = fixture.verified(
+            raw.replace("\"test.market\"", "\"io.beta\"").replace("\"Test\"", "\"Beta Pack\""),
+        ).index.entries.single()
+        val index = MarketIndex(1, fixture.now, Long.MAX_VALUE, MarketReviewModel.SINGLE_MAINTAINER, listOf(entryAlpha, entryBeta))
+        val updatedAlpha = 1_796_000_000_000L
+        val updatedBeta = 1_797_000_000_000L
+        val statsMap = mapOf(
+            "io.alpha" to MarketPluginStats(downloads = 1200L, stars = 35L, latestPublishedAtEpochMs = updatedAlpha),
+            "io.beta" to MarketPluginStats(downloads = 20L, stars = null, latestPublishedAtEpochMs = updatedBeta),
+        )
+        var showStats by mutableStateOf(false)
+        render(content = {
+            MarketDiscoverContent(
+                source = source,
+                isCustomSource = true,
+                index = index,
+                loading = false,
+                failure = null,
+                inventory = emptyList(),
+                notices = emptyList(),
+                reenable = {},
+                staging = false,
+                blocked = false,
+                error = null,
+                stage = { _, _ -> },
+                cancel = {},
+                configure = {},
+                refresh = {},
+                stats = if (showStats) statsMap else emptyMap(),
+            )
+        }) { activity ->
+            rule.onNodeWithText(activity.getString(R.string.market_sort_downloads)).assertDoesNotExist()
+            rule.runOnIdle { showStats = true }
+            rule.onNodeWithText(activity.getString(R.string.market_stats_downloads, "1.2k")).assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.market_stats_stars, "35")).assertExists()
+            rule.onNodeWithText(activity.getString(R.string.market_stats_updated, formatMarketDate(updatedBeta))).assertExists()
+
+            rule.onNodeWithText(activity.getString(R.string.market_sort_updated)).performClick()
+            val betaTopUpdated = rule.onNodeWithText("Beta Pack").fetchSemanticsNode().boundsInRoot.top
+            val alphaTopUpdated = rule.onNodeWithText("Alpha Pack").fetchSemanticsNode().boundsInRoot.top
+            assertTrue("Expected Beta Pack before Alpha Pack when sorted by updated: $betaTopUpdated vs $alphaTopUpdated", betaTopUpdated < alphaTopUpdated)
+
+            rule.onNodeWithText(activity.getString(R.string.market_sort_downloads)).performClick()
+            val alphaTopDownloads = rule.onNodeWithText("Alpha Pack").fetchSemanticsNode().boundsInRoot.top
+            val betaTopDownloads = rule.onNodeWithText("Beta Pack").fetchSemanticsNode().boundsInRoot.top
+            assertTrue("Expected Alpha Pack before Beta Pack when sorted by downloads: $alphaTopDownloads vs $betaTopDownloads", alphaTopDownloads < betaTopDownloads)
+        }
+    }
 }
