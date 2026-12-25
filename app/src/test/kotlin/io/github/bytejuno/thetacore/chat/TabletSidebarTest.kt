@@ -1,0 +1,154 @@
+package io.github.bytejuno.thetacore.chat
+
+import android.app.Application
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.agent.run.SessionPreview
+import io.github.bytejuno.thetacore.provider.ConfiguredProvider
+import io.github.bytejuno.thetacore.provider.EnabledModel
+import io.github.bytejuno.thetacore.provider.ModelBindings
+import io.github.bytejuno.thetacore.provider.ModelRef
+import io.github.bytejuno.thetacore.provider.ModelSelectionState
+import io.github.bytejuno.thetacore.provider.ProviderCatalog
+import io.github.bytejuno.thetacore.provider.ProviderConnection
+import io.github.bytejuno.thetacore.ui.theme.ThetaTheme
+import io.github.bytejuno.thetacore.ui.theme.UiStyle
+import io.github.bytejuno.thetacore.ui.theme.themePreferenceStore
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [33], qualifiers = "en-w900dp-h700dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.LEGACY)
+class TabletSidebarTest {
+    @get:Rule val rule = createEmptyComposeRule()
+
+    private fun actions() = ChatUiActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
+        { _, _, _ -> }, { _, _, _ -> }, { _, _, _, _ -> }, { _, _, _ -> }, { _, _ -> null }, { _, _ -> null })
+
+    private fun sampleSnapshot(selectedId: String = "alpha"): ChatUiSnapshot {
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone).atStartOfDay(zone).toInstant().toEpochMilli()
+        val sessions = listOf(
+            SessionPreview("alpha", "First preview", "Alpha Session", updatedAtMillis = today),
+            SessionPreview("beta", "Second preview", "Beta Session", updatedAtMillis = today),
+        )
+        return ChatUiSnapshot(
+            ChatState(loading = false, sessionId = selectedId, sessions = sessions),
+            ModelSelectionState(
+                ProviderCatalog(
+                    listOf(ConfiguredProvider(ProviderConnection("p1", "Provider", "https://example.invalid"), listOf(EnabledModel("ModelA")))),
+                    ModelBindings(ModelRef("p1", "ModelA")),
+                ),
+            ),
+            ChatApprovalSettings(),
+            ChatPersonaState(busy = false),
+            "",
+            ChatDraftSnapshot("", emptyList(), null),
+            0,
+        )
+    }
+
+    private fun withActivity(style: UiStyle, block: (ComponentActivity, ComposeView) -> Unit) {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            runBlocking { themePreferenceStore(activity).setUiStyle(style) }
+            val view = ComposeView(activity)
+            activity.setContentView(view)
+            block(activity, view)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test fun breakpointAndWidthHelpersMatchTabletSpec() {
+        assertFalse(useDockedChatSidebar(599f))
+        assertTrue(useDockedChatSidebar(600f))
+        assertTrue(useDockedChatSidebar(900f))
+        assertEquals(252f, dockedChatSidebarWidthDp(600f), 0.01f)
+        assertEquals(308f, dockedChatSidebarWidthDp(800f), 0.01f)
+        assertEquals(308f, dockedChatSidebarWidthDp(1200f), 0.01f)
+    }
+
+    @Test fun hyperTabletSidebarStaysDockedAndCollapsesCleanly() = exerciseTablet(UiStyle.HYPER)
+    @Test fun materialTabletSidebarStaysDockedAndCollapsesCleanly() = exerciseTablet(UiStyle.MATERIAL3)
+
+    private fun exerciseTablet(style: UiStyle) = withActivity(style) { activity, view ->
+        var current by mutableStateOf(sampleSnapshot("alpha"))
+        var selectedId: String? = null
+        var settingsClicks = 0
+        val callbacks = actions().copy(
+            selectSession = { id ->
+                selectedId = id
+                current = sampleSnapshot(id)
+            },
+            settings = { settingsClicks++ },
+        )
+        view.setContent { ThetaTheme { DefaultChatSurface(current, callbacks) } }
+
+        val collapseCd = activity.getString(R.string.chat_collapse_drawer)
+        val openCd = activity.getString(R.string.chat_open_drawer)
+        rule.waitUntil(5000) {
+            rule.onAllNodesWithText("Alpha Session").fetchSemanticsNodes().isNotEmpty()
+        }
+        // Docked sidebar and composer are simultaneously visible and interactive (no scrim).
+        rule.onNodeWithText("Alpha Session").assertIsDisplayed()
+        rule.onNode(hasSetTextAction()).assertIsDisplayed().assertIsEnabled()
+        rule.onNodeWithContentDescription(collapseCd).assertIsDisplayed()
+
+        // Selecting a session keeps the docked sidebar open.
+        rule.onNodeWithText("Beta Session").performClick()
+        rule.waitForIdle()
+        assertEquals("beta", selectedId)
+        rule.onNodeWithText("Alpha Session").assertIsDisplayed()
+
+        // Opening settings keeps the docked sidebar open.
+        rule.onNodeWithText(activity.getString(R.string.chat_settings)).performClick()
+        rule.waitForIdle()
+        assertEquals(1, settingsClicks)
+        rule.onNodeWithText("Alpha Session").assertIsDisplayed()
+
+        // Collapsing hides sidebar content and toggles button description; re-expanding restores it.
+        rule.onNodeWithContentDescription(collapseCd).performClick()
+        rule.mainClock.advanceTimeBy(1000)
+        rule.waitForIdle()
+        assertTrue(rule.onAllNodesWithText("Alpha Session").fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithContentDescription(openCd).assertIsDisplayed().performClick()
+        rule.mainClock.advanceTimeBy(1000)
+        rule.waitForIdle()
+        rule.onNodeWithText("Alpha Session").assertIsDisplayed()
+        rule.onNodeWithContentDescription(collapseCd).assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = "en-w400dp-h800dp-mdpi")
+    fun phoneWidthStartsWithDrawerClosed() = withActivity(UiStyle.HYPER) { activity, view ->
+        view.setContent { ThetaTheme { DefaultChatSurface(sampleSnapshot(), actions()) } }
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription(activity.getString(R.string.chat_open_drawer)).assertIsDisplayed()
+        assertTrue(rule.onAllNodesWithText("Alpha Session").fetchSemanticsNodes().isEmpty())
+    }
+}

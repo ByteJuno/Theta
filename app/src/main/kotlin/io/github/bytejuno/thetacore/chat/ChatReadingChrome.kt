@@ -9,6 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
@@ -22,9 +23,9 @@ import io.github.bytejuno.thetacore.provider.resolveModelBrand
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaBrandMark
 import io.github.bytejuno.thetacore.ui.theme.ThetaOverlayLayer
-import io.github.bytejuno.thetacore.ui.theme.currentGlassOverlayBackdrop
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import io.github.bytejuno.thetacore.ui.theme.rememberThetaSymbolVector
+import io.github.bytejuno.thetacore.ui.theme.thetaOpaquePopupVisuals
 import io.github.bytejuno.thetacore.uiStrings
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.blur.Backdrop
@@ -81,19 +82,20 @@ internal fun MiuixChatTopBar(
     openModel: () -> Unit,
     newSession: () -> Unit,
     backdrop: Backdrop? = null,
+    sidebarDockedOpen: Boolean = false,
 ) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
+    val isDark = colors.surface.luminance() < 0.5f
     val activeRef = snapshot.models.catalog.bindings.activeChatModelRef
     val model = snapshot.models.catalog.availableChatModel()
     val modelLabel = model?.label ?: strings.get(if (snapshot.models.loading) R.string.chat_models_loading else R.string.chat_profile_unconfigured)
-    val otherRunning = snapshot.chat.activeSessionIds.any { it != snapshot.chat.sessionId }
+    val otherRunning = !sidebarDockedOpen && snapshot.chat.activeSessionIds.any { it != snapshot.chat.sessionId }
     val sessionTitle = snapshot.chat.character?.card?.name ?: snapshot.chat.takeIf { it.messages.isNotEmpty() }?.let { chat ->
         chat.sessions.firstOrNull { it.sessionId == chat.sessionId }?.title?.takeIf { it.isNotBlank() }
     }
     var showMenu by remember { mutableStateOf(false) }
     val moreAnchor = rememberGlassPopupAnchor()
-    val overlayBackdrop = currentGlassOverlayBackdrop() ?: backdrop
 
     Row(
         modifier = Modifier
@@ -109,7 +111,7 @@ internal fun MiuixChatTopBar(
             ) {
                 Icon(
                     painter = rememberSymbolPainter(MiuixIcons.Symbol.Sidebar),
-                    contentDescription = strings.get(R.string.chat_open_drawer),
+                    contentDescription = strings.get(if (sidebarDockedOpen) R.string.chat_collapse_drawer else R.string.chat_open_drawer),
                     modifier = Modifier.size(26.dp),
                     tint = colors.onSurface,
                 )
@@ -221,12 +223,14 @@ internal fun MiuixChatTopBar(
         val modelVec = rememberThetaSymbolVector(MiuixIcons.Symbol.Edit)
         val workspaceVec = rememberThetaSymbolVector(MiuixIcons.Symbol.Folder)
         val settingsVec = rememberThetaSymbolVector(MiuixIcons.Symbol.Settings)
+        val popupVisuals = thetaOpaquePopupVisuals(colors, isDark)
         ThetaOverlayLayer {
             GlassTransformPopup(
                 show = showMenu,
                 onDismissRequest = { showMenu = false },
                 anchor = moreAnchor,
-                backdrop = overlayBackdrop,
+                backdrop = null,
+                visuals = popupVisuals,
                 anchorContent = {
                     Icon(
                         painter = rememberSymbolPainter(MiuixIcons.Symbol.More),

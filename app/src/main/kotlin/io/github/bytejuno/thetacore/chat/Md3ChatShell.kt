@@ -24,13 +24,13 @@ import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 @Composable
 internal fun Md3ChatShell(snapshot: ChatUiSnapshot, actions: ChatUiActions, autoStartVoiceToken: Int = 0) {
     val strings = uiStrings()
-    ChatNavigationHost(snapshot, actions) { openDrawer, openModel ->
+    ChatNavigationHost(snapshot, actions) { openDrawer, sidebarDockedOpen, openModel ->
         Surface(color = LocalThetaThemeTokens.current.canvas, modifier = Modifier.fillMaxSize()
             .semantics { contentDescription = strings.get(R.string.chat_shell_md3) }) {
             ChatWindowLayout(horizontalPadding = false) { compact ->
                 Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
                     Column(Modifier.fillMaxWidth().statusBarsPadding()) {
-                        Md3ChatTopBar(snapshot, actions, openDrawer, openModel)
+                        Md3ChatTopBar(snapshot, actions, openDrawer, openModel, sidebarDockedOpen = sidebarDockedOpen)
                     }
                 }
                 LocalMemoryNoticeContent.current()
@@ -52,21 +52,30 @@ internal fun Md3ChatShell(snapshot: ChatUiSnapshot, actions: ChatUiActions, auto
 
 @Composable
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private fun Md3ChatTopBar(snapshot: ChatUiSnapshot, actions: ChatUiActions, openDrawer: () -> Unit,
-    openModel: () -> Unit) {
+private fun Md3ChatTopBar(
+    snapshot: ChatUiSnapshot,
+    actions: ChatUiActions,
+    openDrawer: () -> Unit,
+    openModel: () -> Unit,
+    sidebarDockedOpen: Boolean = false,
+) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val activeRef = snapshot.models.catalog.bindings.activeChatModelRef
     val model = snapshot.models.catalog.availableChatModel()
     val modelLabel = model?.label ?: strings.get(if (snapshot.models.loading) R.string.chat_models_loading else R.string.chat_profile_unconfigured)
-    val otherRunning = snapshot.chat.activeSessionIds.any { it != snapshot.chat.sessionId }
+    val otherRunning = !sidebarDockedOpen && snapshot.chat.activeSessionIds.any { it != snapshot.chat.sessionId }
     val sessionTitle = snapshot.chat.character?.card?.name ?: snapshot.chat.takeIf { it.messages.isNotEmpty() }?.let { chat ->
         chat.sessions.firstOrNull { it.sessionId == chat.sessionId }?.title?.takeIf { it.isNotBlank() }
     }
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Box {
             FilledTonalIconButton(onClick = openDrawer) {
-                Icon(painterResource(R.drawable.ic_chat_menu), strings.get(R.string.chat_open_drawer), Modifier.size(20.dp))
+                Icon(
+                    painterResource(R.drawable.ic_chat_menu),
+                    strings.get(if (sidebarDockedOpen) R.string.chat_collapse_drawer else R.string.chat_open_drawer),
+                    Modifier.size(20.dp),
+                )
             }
             if (otherRunning) {
                 Box(

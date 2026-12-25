@@ -1,7 +1,9 @@
 package io.github.bytejuno.thetacore.chat
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.*
 import androidx.compose.ui.draw.clipToBounds
@@ -36,72 +38,124 @@ internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions
 }
 
 @Composable
-internal fun ChatNavigationHost(snapshot: ChatUiSnapshot, actions: ChatUiActions,
-    content: @Composable (openDrawer: () -> Unit, openModel: () -> Unit) -> Unit) {
+internal fun ChatNavigationHost(
+    snapshot: ChatUiSnapshot,
+    actions: ChatUiActions,
+    content: @Composable (openDrawer: () -> Unit, sidebarDockedOpen: Boolean, openModel: () -> Unit) -> Unit,
+) {
     val state = snapshot.chat
     val strings = uiStrings()
     val tokens = LocalThetaThemeTokens.current
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < .5f
     val drawer = rememberSaveable(saver = AnchoredDraggableState.Saver<DrawerValue>()) {
         AnchoredDraggableState(DrawerValue.Closed)
     }
+    var dockedOpen by rememberSaveable { mutableStateOf(true) }
     val motion = remember { spring<Float>(dampingRatio = 1f, stiffness = 146f, visibilityThreshold = .5f) }
     val fling = AnchoredDraggableDefaults.flingBehavior(state = drawer, positionalThreshold = { it / 2 }, animationSpec = motion)
     val visible by remember(drawer) { derivedStateOf { drawer.offset > .5f } }
-    val dim = if (MaterialTheme.colorScheme.surface.luminance() < .5f) .34f else .16f
+    val dim = if (isDark) .34f else .16f
+    val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.35f else 0.25f)
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
-    LaunchedEffect(drawer.targetValue) {
-        if (drawer.targetValue == DrawerValue.Open) focus.clearFocus()
-    }
-    LaunchedEffect(state.error) {
-        if (state.error != null && visible) drawer.animateTo(DrawerValue.Closed, motion)
-    }
     var modelSheet by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     val navEnabled = !state.loading && !snapshot.models.saving && !snapshot.persona.busy
-    fun closeDrawer(action: () -> Unit) { scope.launch { drawer.animateTo(DrawerValue.Closed, motion); action() } }
-    val dismiss: () -> Unit = { closeDrawer {} }
-    BackHandler(visible && io.github.bytejuno.thetacore.ui.theme.LocalThetaPageActive.current, dismiss)
-    Layout(
-        modifier = Modifier.fillMaxSize().clipToBounds()
-            .anchoredDraggable(drawer, Orientation.Horizontal, flingBehavior = fling),
-        content = {
-            Box(if (visible) Modifier else Modifier.clearAndSetSemantics {}) {
-                val drawerBody: @Composable ColumnScope.() -> Unit = {
-                    ChatSessionDrawer(snapshot, actions, visible, ::closeDrawer, delete = { deleting = it })
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val isDocked = useDockedChatSidebar(maxWidth.value)
+        LaunchedEffect(isDocked) {
+            if (isDocked) drawer.snapTo(DrawerValue.Closed)
+        }
+        LaunchedEffect(drawer.targetValue, isDocked) {
+            if (!isDocked && drawer.targetValue == DrawerValue.Open) focus.clearFocus()
+        }
+        LaunchedEffect(state.error, isDocked) {
+            if (!isDocked && state.error != null && visible) drawer.animateTo(DrawerValue.Closed, motion)
+        }
+        fun closeDrawer(action: () -> Unit) {
+            if (isDocked) action()
+            else scope.launch { drawer.animateTo(DrawerValue.Closed, motion); action() }
+        }
+        val toggleDrawer: () -> Unit = {
+            if (isDocked) {
+                if (!dockedOpen) focus.clearFocus()
+                dockedOpen = !dockedOpen
+            } else {
+                scope.launch { drawer.animateTo(DrawerValue.Open, motion) }
+            }
+        }
+        val dismiss: () -> Unit = { closeDrawer {} }
+        BackHandler(!isDocked && visible && io.github.bytejuno.thetacore.ui.theme.LocalThetaPageActive.current, dismiss)
+        if (isDocked) {
+            val sidebarWidth = dockedChatSidebarWidthDp(maxWidth.value).dp
+            val animatedSidebarWidth by animateDpAsState(
+                targetValue = if (dockedOpen) sidebarWidth else 0.dp,
+                animationSpec = spring(dampingRatio = 1f, stiffness = 260f),
+            )
+            Row(Modifier.fillMaxSize()) {
+                if (animatedSidebarWidth > 0.5.dp) {
+                    Box(Modifier.width(animatedSidebarWidth).fillMaxHeight().clipToBounds()) {
+                        Row(Modifier.requiredWidth(sidebarWidth).fillMaxHeight()) {
+                            Box(Modifier.weight(1f).fillMaxHeight()) {
+                                val drawerBody: @Composable ColumnScope.() -> Unit = {
+                                    ChatSessionDrawer(snapshot, actions, dockedOpen, ::closeDrawer, delete = { deleting = it })
+                                }
+                                when (tokens.uiStyle) {
+                                    io.github.bytejuno.thetacore.ui.theme.UiStyle.HYPER -> MiuixSessionDrawer(docked = true, content = drawerBody)
+                                    io.github.bytejuno.thetacore.ui.theme.UiStyle.MATERIAL3 -> Md3SessionDrawer(docked = true, content = drawerBody)
+                                }
+                            }
+                            Box(Modifier.width(0.5.dp).fillMaxHeight().background(dividerColor))
+                        }
+                    }
                 }
-                when (tokens.uiStyle) {
-                    io.github.bytejuno.thetacore.ui.theme.UiStyle.HYPER -> MiuixSessionDrawer(drawerBody)
-                    io.github.bytejuno.thetacore.ui.theme.UiStyle.MATERIAL3 -> Md3SessionDrawer(drawerBody)
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    content(toggleDrawer, dockedOpen, { modelSheet = true })
                 }
             }
-            Box(Modifier.fillMaxSize()) {
-                Box(if (visible) Modifier.clearAndSetSemantics {} else Modifier) {
-                    content({ scope.launch { drawer.animateTo(DrawerValue.Open, motion) } }, { modelSheet = true })
-                }
-                if (visible) {
-                    Box(Modifier.matchParentSize().drawBehind {
-                        val fraction = drawer.progress(DrawerValue.Closed, DrawerValue.Open)
-                        drawRect(Color.Black, alpha = dim * fraction)
-                    }.clickable(interactionSource = null, indication = null, onClickLabel = androidx.compose.ui.res.stringResource(android.R.string.cancel), onClick = dismiss))
+        } else {
+            Layout(
+                modifier = Modifier.fillMaxSize().clipToBounds()
+                    .anchoredDraggable(drawer, Orientation.Horizontal, flingBehavior = fling),
+                content = {
+                    Box(if (visible) Modifier else Modifier.clearAndSetSemantics {}) {
+                        val drawerBody: @Composable ColumnScope.() -> Unit = {
+                            ChatSessionDrawer(snapshot, actions, visible, ::closeDrawer, delete = { deleting = it })
+                        }
+                        when (tokens.uiStyle) {
+                            io.github.bytejuno.thetacore.ui.theme.UiStyle.HYPER -> MiuixSessionDrawer(content = drawerBody)
+                            io.github.bytejuno.thetacore.ui.theme.UiStyle.MATERIAL3 -> Md3SessionDrawer(content = drawerBody)
+                        }
+                    }
+                    Box(Modifier.fillMaxSize()) {
+                        Box(if (visible) Modifier.clearAndSetSemantics {} else Modifier) {
+                            content(toggleDrawer, false, { modelSheet = true })
+                        }
+                        if (visible) {
+                            Box(Modifier.matchParentSize().drawBehind {
+                                val fraction = drawer.progress(DrawerValue.Closed, DrawerValue.Open)
+                                drawRect(Color.Black, alpha = dim * fraction)
+                            }.clickable(interactionSource = null, indication = null, onClickLabel = androidx.compose.ui.res.stringResource(android.R.string.cancel), onClick = dismiss))
+                        }
+                    }
+                },
+            ) { children, constraints ->
+                val panel = children[0].measure(constraints.copy(minWidth = 0))
+                val page = children[1].measure(constraints)
+                drawer.updateAnchors(DraggableAnchors {
+                    DrawerValue.Closed at 0f
+                    DrawerValue.Open at panel.width.toFloat()
+                })
+                layout(page.width, page.height) {
+                    // Read during placement only: dragging never reflows the conversation.
+                    val x = drawer.requireOffset().roundToInt().coerceIn(0, panel.width)
+                    panel.placeRelativeWithLayer(x - panel.width, 0) {
+                        clip = true
+                        compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                    }
+                    page.placeRelativeWithLayer(x, 0)
                 }
             }
-        },
-    ) { children, constraints ->
-        val panel = children[0].measure(constraints.copy(minWidth = 0))
-        val page = children[1].measure(constraints)
-        drawer.updateAnchors(DraggableAnchors {
-            DrawerValue.Closed at 0f
-            DrawerValue.Open at panel.width.toFloat()
-        })
-        layout(page.width, page.height) {
-            // Read during placement only: dragging never reflows the conversation.
-            val x = drawer.requireOffset().roundToInt().coerceIn(0, panel.width)
-            panel.placeRelativeWithLayer(x - panel.width, 0) {
-                clip = true
-                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
-            }
-            page.placeRelativeWithLayer(x, 0)
         }
     }
     if (modelSheet) ChatModelSheet(snapshot, actions) { modelSheet = false }

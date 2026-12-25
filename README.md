@@ -66,6 +66,13 @@ dex 插件和 App 同进程运行，采用与 LSPosed 模块相同的显式信�
 
 架构设计见 [docs/DESIGN.md](docs/DESIGN.md)，插件接口见 [docs/PLUGIN_API.md](docs/PLUGIN_API.md)（中文），主题包格式见 [docs/PLUGIN_THEMES.md](docs/PLUGIN_THEMES.md)（英文）。
 
+## 社区与反馈
+
+- **Telegram 频道**：[t.me/AndroidTheta](https://t.me/AndroidTheta)（版本公告、测试包与插件更新）
+- **网页版插件市场**：[bytejuno.github.io/theta-plugins](https://bytejuno.github.io/theta-plugins/)（支持搜索、分类、下载量与更新时间排序）
+- **GitHub Discussions**：[ByteJuno/Theta/discussions](https://github.com/ByteJuno/Theta/discussions)（插件/主题展示、常见问题与功能建议）
+- **GitHub Issues**：[ByteJuno/Theta/issues](https://github.com/ByteJuno/Theta/issues)（Bug 反馈）
+
 ## 许可证
 
 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)（主仓各模块含 `sdk/`、`agent-core/`、`app/` 均保持 MITNC-1.0；宿主按 [docs/DESIGN.md](docs/DESIGN.md) 的合规规则允许引入独立进程执行的 GPL / LGPL 组件及合规 LGPL 库并履行对应披露与源码义务，不在同进程直接链接 GPL 库，仍禁止 AGPL 与无许可证代码）。本项目全新编写，不复制 Eta 的代码。
