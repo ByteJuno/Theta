@@ -245,10 +245,11 @@ internal class ConversationReadTool(
                 val text = formatTranscriptMessage(message) ?: return@mapIndexedNotNull null
                 Triple(slice.startIndex + offset, message.role.name.lowercase(), text)
             }
+            val matchedIndex = slice.matchedIndex
             val selected = when {
                 readable.size <= limit -> readable
-                slice.matchedIndex != null -> {
-                    val pivot = readable.indexOfFirst { it.first >= slice.matchedIndex }.let {
+                matchedIndex != null -> {
+                    val pivot = readable.indexOfFirst { it.first >= matchedIndex }.let {
                         if (it < 0) readable.lastIndex else it
                     }
                     val start = (pivot - limit / 2).coerceIn(0, (readable.size - limit).coerceAtLeast(0))
