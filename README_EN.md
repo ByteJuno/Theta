@@ -8,22 +8,24 @@ Theta is an open, customizable Android AI assistant base. The host shares Agent 
 
 ## Shared Host Capabilities
 
-- **Agent Core**: ledger-backed execution, crash recovery and safe mode, context compaction and long-term memory, and scheduled automation; supports native OpenAI Chat / Responses, Anthropic, and Gemini protocols.
-- **Terminal and Linux**: a local terminal and on-demand Linux containers using Root `chroot` / external `proot`, with shared workspace mounts.
-- **Files and browser**: direct file tools for the shared workspace and a built-in shared WebView browser with page interaction and a manual takeover overlay.
-- **Screen and voice**: screen control and background virtual displays with Root / Shizuku / accessibility enhancements, plus system voice input and read-aloud. Availability depends on device support and granted permissions.
-- **Bidirectional external control**: direct Intent / broadcast access, a local or LAN HTTP + SSE API, and a built-in MCP Server; external programs can call the host, and the host can use external tools.
+- **Agent Core**: ledger-backed execution, crash recovery and safe mode, concurrent multi-session runs with per-session models, 3-layer automatic context-window detection, non-destructive context compaction and long-term memory; on-demand tool loading (`tool_search` / `tool_call`) when external tools exceed 64; global token usage and 3-layer cost ledger (custom overrides / `models.dev` / built-in reference pricing), scheduled automation, reactive event wakeups and zero-token condition watchers; native OpenAI Chat / Responses, Anthropic, and Gemini protocols, plus roleplay character cards (SillyTavern PNG/JSON) and backup/restore.
+- **Multimodal, typography, and voice**: pure-Compose Markdown with native LaTeX math rendering, multi-provider image generation with Gemini native reference-image editing and gallery; long-press dictation panel and multi-provider ASR / TTS voice synthesis (System, Qwen, MiMo, MiniMax, Gemini, OpenAI).
+- **Terminal and Linux**: a local terminal, persistent background processes, and on-demand Linux containers using Root `chroot` / external `proot`, with shared workspace mounts.
+- **Files and visual browser**: direct file tools for the shared workspace and a built-in shared WebView browser with an in-chat live visual stage, page interaction, and a manual takeover overlay.
+- **Screen and background virtual display**: screen control, Set-of-Mark annotations, and background virtual displays with Root / Shizuku / accessibility enhancements, featuring interactive in-chat live previews, per-action `auto / virtual / main` routing, lossless `present_to_user` transfer back to the main screen, and instant main-screen touch takeover. Availability depends on device support and granted permissions.
+- **Bidirectional external control and quick entry**: Intent / Share / Quick Settings tile / floating ball / home widget / selection quick-ask, a local or LAN HTTP + SSE API, and a built-in MCP Server; external programs can call the host, and the host can use external tools.
+- **Dual UI appearance**: defaults to **Miuix 0.9.5 liquid glass** (with glass blur toggle, charcoal / pure-black AMOLED night surfaces, multiple palette styles, and data theme packs), while preserving full **Material 3** support, full-session outline jump, and bilingual Settings search.
 
 ## Four Extension and Plugin Types
 
 | Type | Capabilities | Development |
 |---|---|---|
-| Data plugins | Skills, personas, theme packs, language packs, and model provider configs | No code; declarative data packages |
-| Lightweight script plugins | Hot-load `.sh` / `.py` / `.js` ZIP packages or local directories; the Agent can write its own tools and reload them at execution step boundaries | No compilation; uses the corresponding script runtime |
-| External MCP tools | Connect to external MCP Servers (including OAuth), or expose the host itself as an MCP Server | Configure or write an MCP service |
-| dex code plugins (SDK API Level 2) | Protocol adapters, full-pipeline read/write `AgentHook` hooks, multi-subagent orchestration, replaceable `ChatSurface`, six direct host bridges, all-target OEM hooks, and native UI | Written and compiled in Kotlin |
+| Data plugins | Skills, personas, theme packs, language packs, model provider / MCP configs, and Hook rule updates | No code; declarative data packages (`type: "data"`) |
+| Lightweight script plugins | Hot-load `.sh` / `.py` / `.js` ZIP packages (`type: "script"`) or local directories; built-in Script Workbench, and the Agent can author its own tools and reload them at step boundaries | No compilation; uses the corresponding script runtime |
+| External MCP tools | Connect to external MCP Servers (Streamable HTTP, including OAuth), or expose the host itself as an MCP Server | Configure or write an MCP service |
+| dex / Hook / hybrid code plugins (SDK API Level 1 / 2) | Protocol adapters, full-pipeline read/write `AgentHook` hooks, multi-subagent orchestration, replaceable `ChatSurface`, six direct host bridges, unified `sdk.ui` theme components, top-level host Settings mounting, multi-target (1..8) open-policy Hooks, and hybrid Dex+Hook APKs | Written and compiled in Kotlin |
 
-The SDK's six host bridges are `ModelBridge`, `TerminalBridge`, `WorkspaceBridge`, `ScreenBridge`, `BrowserBridge`, and `SessionBridge`, providing direct access to models, terminals, files, screens, the browser, and sessions respectively.
+The SDK's six host bridges are `ModelBridge`, `TerminalBridge`, `WorkspaceBridge`, `ScreenBridge`, `BrowserBridge`, and `SessionBridge`, complemented by `KeepAliveBridge` (foreground keep-alive leases), `HookStatusBridge` (live Hook runtime diagnostics), and the `io.github.bytejuno.thetacore.sdk.ui` component kit. The built-in multi-source plugin market also displays install stats and sorting in Discover.
 
 dex plugins run in-process with the host app under the same explicit trust model as LSPosed modules: install plugins only from authors you trust. Uninstalling revokes host registrations immediately; a restart may still be required for complete cleanup. Users explicitly select Hook target scopes in LSPosed.
 
@@ -64,7 +66,14 @@ These entries match the modules and included build in [settings.gradle.kts](sett
 | `samples/storage-fixture` | Storage test fixtures |
 | `samples/official-themes` | Official theme data samples; not a Gradle subproject |
 
-See [docs/DESIGN.md](docs/DESIGN.md) for the architecture, [docs/PLUGIN_API.md](docs/PLUGIN_API.md) for the plugin API (in Chinese), and [docs/PLUGIN_THEMES.md](docs/PLUGIN_THEMES.md) for the theme package format (in English).
+Documentation: see [docs/DESIGN.md](docs/DESIGN.md) for architecture, [docs/PLUGIN_API.md](docs/PLUGIN_API.md) for the plugin API (Chinese), [docs/PLUGIN_PUBLISHING.md](docs/PLUGIN_PUBLISHING.md) for building/scanning/publishing plugins (English), [docs/PLUGIN_THEMES.md](docs/PLUGIN_THEMES.md) for theme packs (English), [docs/SCREEN_TOOLS.md](docs/SCREEN_TOOLS.md) for screen and virtual display tools (English), and [docs/UI_DESIGN.md](docs/UI_DESIGN.md) for UI design guidelines (Chinese).
+
+## Community & Feedback
+
+- Telegram Group: [t.me/AndroidTheta](https://t.me/AndroidTheta)
+- Plugin Directory: [bytejuno.github.io/theta-plugins](https://bytejuno.github.io/theta-plugins/)
+- Discussions: [GitHub Discussions](https://github.com/ByteJuno/Theta/discussions)
+- Bug Reports & Feature Requests: [GitHub Issues](https://github.com/ByteJuno/Theta/issues)
 
 ## License
 

@@ -3,13 +3,14 @@
 Theta registers `screen_observe`, `screen_capture`, `screen_ui_tree`, `screen_zoom`,
 `screen_wait`, `app_list`, `app_search`, `screen_tap`, `screen_tap_element`,
 `screen_long_press`, `screen_long_press_element`, `screen_swipe`, `screen_scroll`,
-`screen_key`, `app_launch`, and `screen_input_text` alongside the unchanged `screen_info`
-tool. Existing host tool permission rules apply. Every tool shares the `screen` resource
-across sessions. Reads (`screen_observe`, `screen_capture`, `screen_ui_tree`,
-`screen_zoom`, `screen_wait`, `app_list`, `app_search`) use `READ`; mutating actions use
+`screen_key`, `app_launch`, `screen_input_text`, and `present_to_user` alongside
+the unchanged `screen_info` tool. Existing host tool permission rules apply. Every
+tool shares the `screen` resource across sessions. Reads (`screen_observe`,
+`screen_capture`, `screen_ui_tree`, `screen_zoom`, `screen_wait`, `app_list`,
+`app_search`) use `READ`; mutating actions and `present_to_user` use
 `DEVICE_CONTROL`. Discovery does not run `su` or prompt for Accessibility. Enable
 **Theta screen control** in Android's Accessibility settings, or explicitly authorize a
-Root tool invocation first.
+Root / Shizuku capability first.
 
 ## Backends, safety & observation loop
 
@@ -61,3 +62,30 @@ Root tool invocation first.
   temporary file via `ScreenClipboardMain` and sends `KEYCODE_PASTE`.
 - When any screen control tool is present in a run's frozen tool catalog, `ScreenPrompt`
   appends concise screen-automation guidance to the system prompt.
+
+## Background virtual display, routing & touch takeover
+
+- **Background virtual display (Root / Shizuku)**: Runs target apps on an isolated
+  background virtual display so automated tasks do not interrupt the user on Display 0.
+  An interactive live preview panel (available inside chat and the floating progress
+  overlay) streams frames at up to 3 fps with direct tap/swipe forwarding, and stops
+  capturing immediately whenever collapsed, hidden, or asleep.
+- **Per-action `display` routing**: Screen tools accept an optional `display` parameter:
+  `"auto"` (default), `"virtual"`, or `"main"`. Explicit `"main"` always routes to
+  Display 0. Theta itself, SystemUI, and launchers always stay on Display 0. In `"auto"`
+  mode, routing stays on Display 0 when virtual display is disabled, when the target app
+  is already visible in the foreground on Display 0, or after the current run has switched
+  to Display 0; otherwise it executes on the background virtual display.
+- **Lossless handoff to main screen (`host/present_to_user`)**: Moves the active app task
+  from the background virtual display onto physical Display 0 via
+  `ActivityTaskManager.moveRootTaskToDisplay` (preserving current page state) with package
+  launch fallback, and switches the run's active canvas to `main`. Use it for checkout,
+  QR codes, login, OTP/CAPTCHA, `FLAG_SECURE` screens, or pages requiring direct user
+  viewing/takeover. Unavailable during unattended scheduled runs (`UNATTENDED_FORBIDDEN`).
+- **Instant main-screen touch takeover**: During Display-0 automation, human touch outside
+  Theta's overlay (`ACTION_OUTSIDE`) or an Accessibility mid-stroke gesture cancellation
+  immediately triggers takeover so the user regains control without fighting the agent.
+  Self-injected gestures are filtered via depth tracking plus a 150 ms grace window, and
+  takeover never fires while Theta is in the foreground or while execution is isolated on
+  the virtual display. Floating progress and Live Update notifications display compact,
+  clean run status cards.

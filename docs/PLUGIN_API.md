@@ -1,6 +1,6 @@
 # Theta 插件 API
 
-v0.4，支持 API 等级 1 与 API 等级 2（宿主兼容范围 `THETA_MIN_API_LEVEL = 1` .. `THETA_API_LEVEL = 2`），2026-12-04。背景和取舍见 [DESIGN.md](DESIGN.md)，模型和工具调用的完整约定见 [PROTOCOL.md](PROTOCOL.md)。
+v0.5，支持 API 等级 1 与 API 等级 2（宿主兼容范围 `THETA_MIN_API_LEVEL = 1` .. `THETA_API_LEVEL = 2`），2026-12-25。背景和取舍见 [DESIGN.md](DESIGN.md)，模型和工具调用的完整约定见 [PROTOCOL.md](PROTOCOL.md)，构建扫描与发布见 [PLUGIN_PUBLISHING.md](PLUGIN_PUBLISHING.md)。
 
 ## 1. 约定
 
@@ -12,7 +12,7 @@ v0.4，支持 API 等级 1 与 API 等级 2（宿主兼容范围 `THETA_MIN_API_
 
 ## 2. 清单
 
-dex 和 Hook 插件放在 `assets/theta-plugin.json`，数据插件放在 zip 根目录。
+dex 插件放在 `assets/theta-plugin.json`，Hook 插件放在 `assets/theta-hook.json`（混合 Dex+Hook APK 同时包含两份清单），数据插件与脚本插件放在 ZIP 根目录 `theta-plugin.json`。
 
 ```json
 {
@@ -22,7 +22,7 @@ dex 和 Hook 插件放在 `assets/theta-plugin.json`，数据插件放在 zip �
   "version": "1.2.0",
   "versionCode": 12,
   "type": "dex",
-  "apiLevel": 1,
+  "apiLevel": 2,
   "entry": "io.github.alice.gemini.GeminiPlugin",
   "provides": ["provider", "settings"],
   "declares": ["network"],
@@ -35,12 +35,13 @@ dex 和 Hook 插件放在 `assets/theta-plugin.json`，数据插件放在 zip �
 |---|---|
 | `id` | 全局唯一，建议用反向域名 |
 | `versionCode` | 递增整数，只能升不能降 |
-| `type` | `data`、`dex` 或 `hook` |
-| `apiLevel` | 编译时用的 API 等级 |
-| `entry` | 实现 `ThetaPlugin` 的类，数据插件不需要 |
-| `provides` | 提供的扩展类型，用于“扩展”页面展示 |
-| `declares` | 用到的能力。只用于告知用户，不做强制 |
-| `hooks` | 见第 5 节。声明了受限目标的插件不能安装 |
+| `type` | `data`、`script`、`dex` 或 `hook` |
+| `apiLevel` | 编译时用的 API 等级（支持 `1` 或 `2`） |
+| `entry` | 实现 `ThetaPlugin` 的类（数据插件禁止填写，`script` 插件可选） |
+| `provides` | 提供的扩展类型，用于“扩展与插件”页面展示 |
+| `declares` | 用到的能力，仅用于告知用户，不做强制限制 |
+| `requires` | 可选布尔字段：`root`、`lsposed`、`accessibility`、`shizuku`（数据插件均须为 `false`） |
+| `hooks` | 预留字段；当前运行态 Hook 使用独立的 `assets/theta-hook.json`（见第 5 节） |
 
 ## 3. 入口
 
@@ -57,21 +58,19 @@ interface PluginContext {
     val pluginId: String
     val hostApiLevel: Int
     val appContext: Context
-    val scope: CoroutineScope     // 停用时取消
-    val dataDir: File             // 插件私有目录
-    val assets: PluginAssets      // 读取插件包内的 assets/
-    val prefs: PluginPrefs        // 普通设置
-    val secrets: PluginSecrets    // 密钥，存在内核的加密存储里
-    val strings: PluginStrings    // 随语言切换的文字
-    val blobs: BlobStore          // 图片、音频等大内容（API 等级 2，带默认桩实现）
-    val models: ModelBridge       // 模型推理直通桥（API 等级 2，带默认桩实现）
-    val terminal: TerminalBridge  // 本地终端 / Linux 环境 / Root / Shizuku 桥（API 等级 2，带默认桩实现）
+    val scope: CoroutineScope      // 停用时取消
+    val dataDir: File              // 插件私有目录
+    val prefs: PluginPrefs         // 普通设置，与 dataDir 一同快照和回滚
+    val secrets: PluginSecrets     // 加密落盘设置（同进程插件之间不构成保密边界）
+    val blobs: BlobStore           // 图片、音频等大内容（API 等级 2，带默认桩实现）
+    val models: ModelBridge        // 模型推理直通桥（API 等级 2，带默认桩实现）
+    val terminal: TerminalBridge   // 本地终端 / Linux 环境 / Root / Shizuku 桥（API 等级 2，带默认桩实现）
     val workspace: WorkspaceBridge // 共享工作区与任意设备文件直通桥（API 等级 2，带默认桩实现）
-    val screen: ScreenBridge      // 屏幕观测、控屏与后台虚拟屏桥（API 等级 2，带默认桩实现）
-    val browser: BrowserBridge    // 内置共享浏览器桥，含主线程底层 WebView 访问（API 等级 2，带默认桩实现）
-    val sessions: SessionBridge   // 会话与多子 Agent 编排桥（API 等级 2，带默认桩实现）
-    val keepAlive: KeepAliveBridge // 宿主管理的插件后台运行租约
-    val log: PluginLog
+    val screen: ScreenBridge       // 屏幕观测、控屏与后台虚拟屏桥（API 等级 2，带默认桩实现）
+    val browser: BrowserBridge     // 内置共享浏览器桥，含主线程底层 WebView 访问（API 等级 2，带默认桩实现）
+    val sessions: SessionBridge    // 会话与多子 Agent 编排桥（API 等级 2，带默认桩实现）
+    val keepAlive: KeepAliveBridge // 宿主管理的插件后台运行租约（带默认桩实现）
+    val hooks: HookStatusBridge    // 只读 Hook 运行态与诊断信息桥（API 等级 2，带默认桩实现）
 
     fun register(extension: Extension): Registration
     fun onCleanup(action: () -> Unit): Registration   // 登记自己开的线程、广播接收器等
@@ -165,11 +164,13 @@ interface OutputSurface : Extension {
 
 ### 设置页
 
-每个插件可以注册设置页，由“扩展”页面进入。
+每个插件可以注册设置页，从“扩展与插件”页面进入；当 `showInHostSettings = true`（默认）时，正常模式下还会自动挂载到宿主一级“设置”首页的“插件设置”分组并接入设置搜索，安全模式下自动隐藏。
 
 ```kotlin
 interface SettingsPage : Extension {
     val title: String
+    val summary: String? get() = null
+    val showInHostSettings: Boolean get() = true
     @Composable fun Content()
 }
 ```
@@ -320,64 +321,101 @@ override fun Content() {
 
 ## 5. Hook 插件
 
-第三方 Hook 第一版只开放普通 App 进程，受限目标见 DESIGN.md 第 9 节。清单里声明要 Hook 的目标：
+Hook 插件采用全开放目标策略：宿主与静态扫描器不设硬编码包名黑名单，也不拒绝 `FLAG_SYSTEM` 应用，只校验目标名语法与长度（最多 200 字符、不含路径穿越）。具体生效目标完全由用户在 LSPosed Manager 中明确勾选的作用域决定；系统框架目标 `system`、`system_server`、`android` 统一规范化到 `system`。
 
-```json
-{
-  "type": "hook",
-  "requires": { "root": false, "lsposed": true },
-  "hooks": [
-    {
-      "package": "com.example.assistant",
-      "entry": "io.github.alice.xiaoai.AssistantHook",
-      "rules": "rules/assistant.json"
-    }
-  ]
-}
-```
-
-```kotlin
-interface HookEntry {
-    fun onPackageReady(env: HookEnv)
-}
-
-interface HookEnv {
-    val packageName: String
-    val versionCode: Long
-    val classLoader: ClassLoader
-    val rules: RuleSet        // 按目标版本选出的匹配规则
-    val host: HostChannel     // 回到 Theta 的调用通道，宿主校验调用方
-
-    /** SDK 包装回调：异常会被捕获并计数，停用后放行原方法。 */
-    fun hook(target: Executable, callback: HookCallback): Registration
-}
-```
-
-规则文件按目标 App 的版本范围组织：
+Hook APK 在 `assets/theta-hook.json` 中声明清单（Schema 1）：
 
 ```json
 {
   "schema": 1,
-  "ranges": [
-    { "minVersionCode": 507000000, "maxVersionCode": 507999999, "targets": { "speechEntry": { "dexkit": "..." } } }
-  ]
+  "id": "io.github.alice.assistant",
+  "version": 1,
+  "apiLevel": 2,
+  "target": "com.example.assistant",
+  "targets": ["com.example.assistant", "system"],
+  "entry": "io.github.alice.assistant.AssistantHook"
 }
 ```
 
-规则可以用数据插件单独更新，这个数据插件在清单里写 `"rulesFor": "<Hook 插件 ID>"`。匹配不到当前版本时，这个 Hook 不生效，并在“扩展”页面显示“不支持这个版本”，不会盲目 Hook。
+| 字段 | 说明 |
+|---|---|
+| `schema` | 固定为 `1` |
+| `id` | 全局唯一反向域名 ID |
+| `version` | 正整数版本号（与混合包 `theta-plugin.json` 的 `versionCode` 保持一致） |
+| `apiLevel` | 可选，支持 `1` 或 `2`；省略时默认按 API 等级 `1` 处理 |
+| `target` | 主目标槽位标识（如包名或 `"system"`） |
+| `targets` | 可选，1..8 个不重复目标槽位数组，且必须包含 `target`；支持单 APK 同时注册多个目标槽位 |
+| `entry` | 实现 `HookPlugin` 接口的类名 |
 
-Hook 插件必须通过 `env.hook` 注册回调。绕过它的 Hook 和插件自己开的线程，不受异常保护和全局开关管理，只能靠重启目标进程退出。恢复路径见 DESIGN.md 第 7 节。
+SDK 通过纯接口契约隔离底层 Xposed 类型，目标进程回调签名如下：
 
-## 6. 数据插件
+```kotlin
+interface HookPlugin {
+    fun install(environment: HookEnvironment)
+}
+
+interface HookCall {
+    val thisObject: Any?
+    val args: Array<Any?>
+    var result: Any?
+    fun returnEarly(value: Any? = null)
+}
+
+fun interface HookMethodCallback {
+    fun handle(call: HookCall)
+}
+
+interface HookEnvironment {
+    /** 当前正在安装的目标槽位标识（例如 "system" 或具体应用包名）。 */
+    val target: String get() = ""
+
+    fun afterString(className: String, methodName: String, callback: HookStringCallback)
+
+    fun beforeMethod(
+        className: String,
+        methodName: String,
+        parameterTypes: List<String> = emptyList(),
+        callback: HookMethodCallback,
+    )
+
+    fun afterMethod(
+        className: String,
+        methodName: String,
+        parameterTypes: List<String> = emptyList(),
+        callback: HookMethodCallback,
+    )
+
+    /** 从目标进程以显式 ACTION_ASSIST 唤醒 Theta。 */
+    fun launchThetaWakeup(
+        context: Any,
+        initialText: String? = null,
+        autoSend: Boolean = false,
+    ): Boolean = false
+
+    /** 写入目标进程环形诊断缓冲区（最多 24 条、每条截断 240 字符），不阻塞、不抛异常。 */
+    fun logDiagnostic(message: String) {}
+}
+```
+
+- 混合 Dex+Hook APK：同一 APK 同时携带 `assets/theta-plugin.json` 与 `assets/theta-hook.json` 且 `id`、`versionCode == version` 一致时，若两个清单分别指向不同的 `ThetaPlugin` 与 `HookPlugin` 类，则识别为混合 `dex` 插件，导入确认页可一步勾选同时发布内嵌 Hook；若 `entry` 相同（如 `samples/hook-fixture`），保持归类为纯 `hook` 插件。
+- 目标进程通过 `HookEnvironment` 注册的回调受异常捕获、熔断（`CIRCUIT_OPEN`）、隔离（`QUARANTINED`）与启用开关管理；绕过桥接直接调用底层 API 或私自开启的线程不受全局开关保护，需重启目标进程退出。运行态查询与诊断见第 9 节，恢复路径见 DESIGN.md 第 7 节。
+
+## 6. 数据插件与轻量脚本插件
+
+### 6.1 数据插件（`type: "data"`）
 
 ```
 theta-plugin.json
 skills/<名称>/SKILL.md
 personas/<名称>.json
+themes/<名称>.json
+locales/<语言>.json
 lang/<语言>.json
 providers/<名称>.json
 mcp/<名称>.json
 ```
+
+主题包 `themes/<名称>.json` 的完整字段与对比度规则见 [PLUGIN_THEMES.md](PLUGIN_THEMES.md)。数据插件也可通过 `rulesFor` 单独分发 Hook 规则更新。
 
 提供商配置：
 
@@ -420,6 +458,13 @@ MCP 配置：
 
 安装时，确认页会显示 `baseUrl` 和 `url` 的域名，因为它们决定 Key 和工具参数发给谁。
 
+### 6.2 轻量脚本插件（`type: "script"`）
+
+无需 Android 工具链或编译，支持两种免重启热加载形态：
+
+- **脚本 ZIP 包（Form A）**：根目录放置 `theta-plugin.json`（`type: "script"`、`apiLevel: 1` 或 `2`，可选 `tools`、`scripts`、`entry`、`description` 字段），内含 UTF-8 文本脚本（`.sh` / `.py` / `.js`）与说明文档（`.json` / `.md` / `.txt`）。支持热安装、热更新、即时启停与卸载，无需重启宿主。
+- **本地单文件热加载脚本（Form B）**：直接放置在 `files/scripts/` 或 `<workspace>/scripts/` 目录，也可在“扩展与插件”的脚本工作台编辑，或由 Agent 通过内置工具 `script_write` / `script_list` / `script_delete` 编写并在执行步边界热重载。进入故障恢复模式时，宿主自动暂停全部脚本执行并清理残留子进程。
+
 ## 7. 构建
 
 ```kotlin
@@ -432,7 +477,7 @@ plugins {
 
 theta {
     id = "io.github.alice.gemini"
-    apiLevel = 1
+    apiLevel = 2
     entry = "io.github.alice.gemini.GeminiPlugin"
 }
 ```
@@ -461,6 +506,8 @@ Gradle 插件负责：
 
 - **`PluginContext.hooks: HookStatusBridge`**（默认 `UnsupportedHookStatusBridge`）：
   插件设置页与工具可通过 `statusForPlugin(hookId)`、`statusForTarget(target)`、`listStatuses()`、`refresh()` 只读查询目标进程实际加载的 Hook 版本、运行状态（`ACTIVE`、`PENDING_RESTART`、`SCOPE_MISSING`、`QUARANTINED`、`CIRCUIT_OPEN`、`ERROR`、`DISABLED`、`NOT_PUBLISHED`、`UNKNOWN`）、是否需要重启、以及最近的诊断日志。
+- **`HookEnvironment.target` 与多目标槽位（`targets`）**：
+  `assets/theta-hook.json` 支持可选 `targets` 数组（1..8 个不重复目标，须包含主 `target`），单包即可同时发布多个目标槽位；目标进程中通过 `environment.target` 区分当前正在安装的目标槽位。
 - **`HookEnvironment.logDiagnostic(message: String)`**：
   在目标进程内向轻量环形缓冲区写入诊断信息（最多 24 条、每条截断 240 字符），不阻塞、不抛异常。
 - **系统框架作用域统一**：
