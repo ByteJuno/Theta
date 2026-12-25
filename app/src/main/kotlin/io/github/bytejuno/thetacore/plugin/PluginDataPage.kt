@@ -1,5 +1,7 @@
 package io.github.bytejuno.thetacore.plugin
 
+import io.github.bytejuno.thetacore.ui.plugins.PluginIconSpec
+import io.github.bytejuno.thetacore.ui.plugins.PluginPackageHeading
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.uiStrings
@@ -39,7 +41,10 @@ internal fun PluginDataPage(manager: PluginManager, page: ManagedPluginData, onB
     if (!manager.isDataPageActive(page)) return
     Column(Modifier.fillMaxWidth().padding(16.dp)) {
         ThetaTextButton(onClick = onBack) { Text(strings.get(R.string.back)) }
-        Text(strings.get(R.string.package_name_version, page.selection.manifest.name, page.selection.manifest.version))
+        PluginPackageHeading(
+            strings.get(R.string.package_name_version, page.selection.manifest.name, page.selection.manifest.version),
+            page.selection.manifest.id, PluginIconSpec.data(page.selection.manifest.id, page.selection),
+        )
         Text(strings.get(R.string.data_plain_text_notice))
         error?.let { Text(strings.get(it)) }
         if (path == null) {

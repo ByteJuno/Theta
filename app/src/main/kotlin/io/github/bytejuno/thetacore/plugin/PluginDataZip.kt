@@ -71,6 +71,9 @@ internal fun validatePluginDataZip(
                 dataRequire(expanded == 0L, "Directory has data")
             } else if (record.name == "theta-plugin.json") {
                 manifest = readPluginDataManifest(out.toByteArray(), hostApiLevel)
+            } else if (isPluginIconPath(record.name)) {
+                // Presentation only. Never parse as JSON or expose as text.
+                continue
             } else if (record.name.startsWith("lang/")) {
                 // The manifest may follow this entry. Only legacy packages require every
                 // lang/ file to be a JSON object before the package can be installed.
@@ -219,7 +222,7 @@ private class DataZipHeaders(private val bytes: ByteArray, private val limits: P
             (parts.size == 1 && parts[0] in setOf("skills", "personas", "lang", "providers", "mcp", "themes", "locales")) ||
                 (parts.size in 2..3 && parts[0] == "skills")
         } else {
-            clean == "theta-plugin.json" ||
+            clean == "theta-plugin.json" || isPluginIconPath(clean) ||
                 (parts.size in 3..4 && parts[0] == "skills" &&
                     (parts.last().endsWith(".md") || parts.last().endsWith(".txt"))) ||
                 (parts.size == 2 && parts[0] in setOf("personas", "lang", "providers", "mcp", "themes", "locales") &&

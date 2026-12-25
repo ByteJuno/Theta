@@ -147,6 +147,10 @@ public final class PackageScanner {
             String name = item.getKey(); byte[] content = item.getValue();
             if (name.endsWith("/")) continue;
             f.files.put(name, sha256(content));
+            if ((data || script) && (name.equals("icon.png") || name.equals("icon.webp"))) {
+                validateIcon(name, content);
+                continue;
+            }
             if (data) validateDataPath(name, content);
             if (script) validateScriptPath(name, content);
             if (codeApk && name.endsWith(".dex")) {
@@ -348,6 +352,36 @@ public final class PackageScanner {
                 require(!entry.startsWith("/") && !entry.contains("..") && entry.indexOf('\\') < 0, "INVALID_ENTRY");
             }
         } else require(string(m, "entry").matches("[A-Za-z_$][A-Za-z0-9_$.]+"), "INVALID_ENTRY");
+    }
+
+    // Inspect only the container header. Never run an image decoder in the package scanner.
+    private static void validateIcon(String name, byte[] bytes) throws Rejected {
+        require(bytes.length >= 30 && bytes.length <= 64 * 1024, "ICON_SIZE_LIMIT");
+        ByteBuffer header = ByteBuffer.wrap(bytes);
+        int width, height;
+        if (name.equals("icon.png")) {
+            require(header.getLong(0) == 0x89504E470D0A1A0AL && header.getInt(8) == 13
+                    && header.getInt(12) == 0x49484452, "INVALID_ICON");
+            width = header.getInt(16);
+            height = header.getInt(20);
+        } else {
+            require(header.getInt(0) == 0x52494646 && u32(bytes, 4) == bytes.length - 8
+                    && header.getInt(8) == 0x57454250, "INVALID_ICON");
+            String chunk = new String(bytes, 12, 4, StandardCharsets.US_ASCII);
+            if (chunk.equals("VP8X")) {
+                width = 1 + (int) (u32(bytes, 24) & 0xffffff);
+                height = 1 + u16(bytes, 27) + ((bytes[29] & 255) << 16);
+            } else if (chunk.equals("VP8L") && bytes[20] == 0x2f) {
+                long bits = u32(bytes, 21);
+                width = 1 + (int) (bits & 16383);
+                height = 1 + (int) ((bits >> 14) & 16383);
+            } else {
+                require(chunk.equals("VP8 ") && (u32(bytes, 23) & 0xffffff) == 0x2a019d, "INVALID_ICON");
+                width = u16(bytes, 26) & 16383;
+                height = u16(bytes, 28) & 16383;
+            }
+        }
+        require(width > 0 && width <= 512 && height > 0 && height <= 512, "ICON_DIMENSION_LIMIT");
     }
 
     private static void validateDataPath(String name, byte[] content) throws Rejected {

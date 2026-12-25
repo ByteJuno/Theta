@@ -49,6 +49,22 @@ public class PackageScannerTest {
         assertTrue(result.violations().contains(reason), result.toString());
     }
 
+    @Test public void packageIconsAreBoundedAndHashed() throws Exception {
+        var entries = data("skills/demo/SKILL.md", "Demo");
+        byte[] icon = java.util.Base64.getDecoder().decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=");
+        entries.put("icon.png", icon);
+        var result = scan(zip(entries, true));
+        assertTrue(result.accepted(), result.toString());
+        assertEquals(result.files().get("icon.png"), PackageScanner.sha256(icon));
+        icon[18] = 3;
+        rejects(zip(entries, true), "ICON_DIMENSION_LIMIT");
+        entries.put("icon.png", new byte[65537]);
+        rejects(zip(entries, false), "ICON_SIZE_LIMIT");
+        entries.put("icon.png", new byte[64]);
+        rejects(zip(entries, true), "INVALID_ICON");
+    }
+
     @Test public void validDataReportIsDeterministicAndBindsEveryByte() throws Exception {
         byte[] bytes = zip(data("skills/demo/SKILL.md", "Use https://example.com/path?q=one and wss://socket.example.com/live"), false);
         var first = scan(bytes); var second = scan(bytes);

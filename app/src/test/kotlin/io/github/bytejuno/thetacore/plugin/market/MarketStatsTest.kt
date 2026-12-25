@@ -157,8 +157,8 @@ class MarketStatsTest {
               "schema": 1,
               "generatedAtEpochMs": $now,
               "plugins": {
-                "test.primary": { "downloads": 999, "stars": 99, "latestPublishedAtEpochMs": 9999, "versions": {} },
-                "test.extra": { "downloads": 45, "stars": 7, "latestPublishedAtEpochMs": 3000, "versions": {} }
+                "test.primary": { "iconBase64": "wrong", "downloads": 999, "stars": 99, "latestPublishedAtEpochMs": 9999, "versions": {} },
+                "test.extra": { "iconBase64": "good", "downloads": 45, "stars": 7, "latestPublishedAtEpochMs": 3000, "versions": {} }
               }
             }
         """.trimIndent().toByteArray()
@@ -190,11 +190,16 @@ class MarketStatsTest {
         assertEquals(45L, catalog.stats.getValue("test.extra").downloads)
         assertEquals(7L, catalog.stats.getValue("test.extra").stars)
 
+        assertNull(catalog.stats.getValue("test.primary").iconBase64)
+        assertEquals("good", catalog.stats.getValue("test.extra").iconBase64)
+
         // Hydrate from disk cache offline on a fresh instance.
         val hydrated = MarketCatalog(app, manager, transport, defaultSource = primarySource)
         hydrated.hydrateCachedIndex()
         assertEquals(120L, hydrated.stats.getValue("test.primary").downloads)
         assertEquals(45L, hydrated.stats.getValue("test.extra").downloads)
+        assertEquals("good", hydrated.stats.getValue("test.extra").iconBase64)
+        assertNull(hydrated.stats.getValue("test.primary").iconBase64)
 
         // Corrupt / failed stats fetch never breaks index or sets failure.
         failStats = true

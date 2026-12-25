@@ -4,6 +4,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import io.github.bytejuno.thetacore.settings.SettingsCardDivider
 import io.github.bytejuno.thetacore.ui.theme.ThetaLinearProgress
+import io.github.bytejuno.thetacore.ui.plugins.PluginIcon
+import io.github.bytejuno.thetacore.ui.plugins.PluginIconSpec
+import io.github.bytejuno.thetacore.plugin.market.MarketPluginType
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.UiStrings
 import io.github.bytejuno.thetacore.sdk.HookRuntimeState
@@ -165,6 +168,7 @@ fun HookDiagnosticsPanel() {
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        PluginIcon(PluginIconSpec(item.id, MarketPluginType.HOOK))
                         Text(
                             strings.get(R.string.hook_item_metadata, item.id, item.version, item.target),
                             Modifier.weight(1f),

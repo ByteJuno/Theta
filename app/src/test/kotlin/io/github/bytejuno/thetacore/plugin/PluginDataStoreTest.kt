@@ -50,6 +50,16 @@ class PluginDataStoreTest {
         val staged = store.stageData(bytes.inputStream())
         return store.publishConfirmedData(staged, staged.sha256, true)
     }
+    @Test fun iconsAreExcludedFromTextAndOnlyAllowedAtRoot() {
+        val paths = mutableListOf<String>()
+        val bytes = bundle(1, "icon.png" to byteArrayOf(-1), "icon.webp" to byteArrayOf(-2))
+        validatePluginDataZip(bytes, 1, PluginDataLimits()) { name, _ -> paths += name }
+        assertEquals(listOf("theta-plugin.json"), paths)
+        for (path in listOf("skills/icon.png", "icon.svg", "other.png")) {
+            rejected { validatePluginDataZip(bundle(1, text(path, "x")), 1, PluginDataLimits()) }
+        }
+    }
+
     private fun stageFile(root: File): File = root.resolve("plugin-data-staging").listFiles()!!.single().resolve("plugin.zip")
     private fun assertNoStages(root: File) {
         assertTrue(root.resolve("plugin-data-staging").listFiles().orEmpty().isEmpty())
