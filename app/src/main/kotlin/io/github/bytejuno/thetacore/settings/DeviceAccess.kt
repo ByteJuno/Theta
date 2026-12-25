@@ -42,6 +42,11 @@ internal fun deviceAccessSnapshot(context: Context): Map<DeviceAccess, Boolean?>
     }.getOrNull()
 }
 
+internal fun openAppDetailsSettings(context: Context, launch: (Intent) -> Unit = context::startActivity): Boolean {
+    val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+    return runCatching { launch(details.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+}
+
 internal fun openDeviceAccess(context: Context, item: DeviceAccess, launch: (Intent) -> Unit = context::startActivity): Boolean {
     if (item == DeviceAccess.ASSISTANT) return openDefaultAssistantSettings(context, launch)
     val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))

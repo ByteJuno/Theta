@@ -53,8 +53,10 @@ internal fun TaskHealthSheet(tasks: List<ScheduledTask>, dismiss: () -> Unit) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val count = tasks.count { it.enabled }
+                val eventCount = tasks.count { it.enabled && it.isEventDriven }
                 SettingsHintText(if (count == 0) strings.get(R.string.task_health_empty) else
-                    strings.get(R.string.task_health_count, count, tasks.count { it.enabled && it.schedule.exactWakeup }))
+                    strings.get(R.string.task_health_count, count, tasks.count { it.enabled && !it.isEventDriven && it.schedule.exactWakeup }))
+                if (eventCount > 0) SettingsHintText(strings.get(R.string.task_event_health_count, eventCount))
                 SettingsCard {
                     TaskAlarmLink()
                     SettingsCardDivider()
@@ -81,6 +83,9 @@ internal fun TaskHealthSheet(tasks: List<ScheduledTask>, dismiss: () -> Unit) {
                     SettingsLink(strings.get(R.string.task_health_channel), strings.get(
                         if (channel == DeliveryState.NEW) R.string.task_health_channel_new else channel.label
                     )) { failed = !openDeliverySettings(context, TaskChannel.SCHEDULES) }
+                }
+                if (tasks.any { it.isEventDriven }) {
+                    TaskEventHealthCard(tasks) { failed = true }
                 }
                 if (failed) Text(strings.get(R.string.device_settings_failed), color = MaterialTheme.colorScheme.error)
             }

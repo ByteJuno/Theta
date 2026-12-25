@@ -96,7 +96,7 @@ internal fun TaskHistory(task: ScheduledTask, open: (String) -> Unit, back: () -
                                 color = if (run.status.needsReview) colors.error else colors.onSurface)
                             Text(strings.get(when (run.trial) {
                                 true -> R.string.task_center_trial
-                                false -> R.string.task_center_scheduled
+                                false -> if (task.isEventDriven) R.string.task_event_run_tag else R.string.task_center_scheduled
                                 null -> R.string.task_center_legacy
                             }), color = colors.primary, style = MaterialTheme.typography.labelLarge)
                         }

@@ -88,6 +88,11 @@ internal object TaskBookSerializer : Serializer<TaskBook> {
                     retentionLimit = optional("retentionLimit")?.toIntOrNull()
                         ?.takeIf { it == 0 || it in MIN_TASK_RETENTION..MAX_TASK_RETENTION } ?: DEFAULT_TASK_RETENTION,
                     skipUnchangedArchive = o["skipUnchangedArchive"] != JsonPrimitive(false),
+                    trigger = decodeEventTrigger(o),
+                    triggerCount = optional("triggerCount")?.toIntOrNull()?.coerceAtLeast(0) ?: 0,
+                    lastTriggeredAt = optional("lastTriggeredAt")?.toLongOrNull(),
+                    pendingEventToken = optional("pendingEventToken"),
+                    pendingEventContext = optional("pendingEventContext")?.take(MAX_EVENT_CONTEXT_CHARS),
                     reasoning = when (val effort = o["reasoning"]) {
                         JsonNull -> null
                         else -> (effort as? JsonPrimitive)?.takeIf { it.isString }?.content
@@ -97,6 +102,7 @@ internal object TaskBookSerializer : Serializer<TaskBook> {
                 // Older backups could retain RUNNING after removing the occurrence token.
                 val restored = if (task.activeToken == null || review) task.withoutRunOwner() else task
                 if (review) restored.copy(enabled = false, nextAt = null, activeToken = null, pendingTrial = null,
+                    pendingEventToken = null, pendingEventContext = null,
                     notebookNeedsReview = true, activeDispatch = null, activeModel = null, stopRequested = false) else restored
             }
             require(tasks.size <= 100 && tasks.distinctBy { it.id }.size == tasks.size)
@@ -118,6 +124,22 @@ internal object TaskBookSerializer : Serializer<TaskBook> {
         val value = ScheduledStatus.valueOf(row.getValue("status").jsonPrimitive.content)
         if (value == ScheduledStatus.FAILED && row["missingModel"] == JsonPrimitive(true)) return ScheduledStatus.NO_MODEL
         return if (value == ScheduledStatus.INTERRUPTED && row["stopped"] == JsonPrimitive(true)) ScheduledStatus.STOPPED else value
+    }
+
+    private fun decodeEventTrigger(row: JsonObject): TaskEventTrigger? {
+        val obj = row["eventTrigger"] as? JsonObject ?: return null
+        return runCatching {
+            val kind = EventTriggerKind.valueOf(obj.getValue("kind").jsonPrimitive.content)
+            val edge = obj["edge"]?.jsonPrimitive?.contentOrNull?.let(TriggerEdge::valueOf) ?: kind.defaultEdge()
+            val battery = obj["batteryPercent"]?.jsonPrimitive?.intOrNull ?: 20
+            val transport = obj["networkTransport"]?.jsonPrimitive?.contentOrNull?.let(NetworkTransportFilter::valueOf)
+                ?: NetworkTransportFilter.WIFI
+            val pkg = obj["packageFilter"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val text = obj["textContains"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val cooldown = obj["cooldownMinutes"]?.jsonPrimitive?.intOrNull ?: DEFAULT_TRIGGER_COOLDOWN_MINUTES
+            val max = obj["maxTriggers"]?.jsonPrimitive?.intOrNull
+            TaskEventTrigger(kind, edge, battery, transport, pkg, text, cooldown, max)
+        }.getOrNull()
     }
 
     private fun decodeScope(row: JsonObject): TaskToolScope {
@@ -213,6 +235,22 @@ internal object TaskBookSerializer : Serializer<TaskBook> {
                 task.persistentSessionId?.let { put("persistentSessionId", it) }
                 if (task.retentionLimit != DEFAULT_TASK_RETENTION) put("retentionLimit", task.retentionLimit)
                 if (!task.skipUnchangedArchive) put("skipUnchangedArchive", false)
+                task.trigger?.let { tr ->
+                    putJsonObject("eventTrigger") {
+                        put("kind", tr.kind.name)
+                        put("edge", tr.edge.name)
+                        if (tr.kind == EventTriggerKind.BATTERY_LEVEL) put("batteryPercent", tr.batteryPercent)
+                        if (tr.kind == EventTriggerKind.NETWORK) put("networkTransport", tr.networkTransport.name)
+                        if (tr.packageFilter.isNotEmpty()) put("packageFilter", tr.packageFilter)
+                        if (tr.textContains.isNotEmpty()) put("textContains", tr.textContains)
+                        if (tr.cooldownMinutes != DEFAULT_TRIGGER_COOLDOWN_MINUTES) put("cooldownMinutes", tr.cooldownMinutes)
+                        tr.maxTriggers?.let { put("maxTriggers", it) }
+                    }
+                }
+                if (task.triggerCount > 0) put("triggerCount", task.triggerCount)
+                task.lastTriggeredAt?.let { put("lastTriggeredAt", it) }
+                task.pendingEventToken?.let { put("pendingEventToken", it) }
+                task.pendingEventContext?.let { put("pendingEventContext", it) }
                 task.toolScope.encoded()?.let { groups -> putJsonArray("toolGroups") { groups.forEach { add(it) } } }
                 if (task.reasoning != QuickModelChoice.CONFIGURED) put("reasoning", task.reasoning)
                 task.activeModel?.let { put("activeModel", it.model); putModel(it) }

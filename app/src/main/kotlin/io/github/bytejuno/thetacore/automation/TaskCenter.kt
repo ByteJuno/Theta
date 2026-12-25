@@ -185,7 +185,7 @@ private fun TaskRow(task: ScheduledTask, busy: Boolean, controls: TaskControls, 
                 horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(task.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(task.schedule.label(strings), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    Text(task.scheduleOrTriggerLabel(strings), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
                 ThetaSwitch(task.enabled, { controls.toggle(task, it) }, enabled = !busy && !task.expired &&
                     !task.notebookNeedsReview && (!task.inProgress || task.enabled),
@@ -204,9 +204,18 @@ private fun TaskRow(task: ScheduledTask, busy: Boolean, controls: TaskControls, 
                 ThetaRowArrow()
             }
             if (task.expired) Text(strings.get(R.string.task_center_expired), style = MaterialTheme.typography.bodySmall, color = colors.error)
-            if (task.enabled) task.nextAt?.let {
+            if (!task.isEventDriven && task.enabled) task.nextAt?.let {
                 Text(strings.get(R.string.automation_next, formattedInstant(it, task.schedule.zone)),
                     style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
+            val rowTrigger = task.trigger
+            if (rowTrigger != null && (task.triggerCount > 0 || rowTrigger.maxTriggers != null)) {
+                Text(
+                    if (rowTrigger.maxTriggers != null) strings.get(R.string.task_event_count_capped, task.triggerCount, rowTrigger.maxTriggers)
+                    else strings.get(R.string.task_event_count_unlimited, task.triggerCount),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
             }
             if (task.summary.isNotBlank()) Text(taskPreview(task.summary), maxLines = 2, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
@@ -245,17 +254,33 @@ private fun TaskDetails(task: ScheduledTask, busy: Boolean, controls: TaskContro
         SettingsCard {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(task.name, style = MaterialTheme.typography.titleLarge)
-                Text(task.schedule.label(strings), color = colors.onSurfaceVariant)
+                Text(task.scheduleOrTriggerLabel(strings), color = colors.onSurfaceVariant)
                 task.schedule.quiet?.let {
                     Text(strings.get(R.string.task_timing_quiet_label, it.start, it.end),
                         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
-                val delayRule = task.schedule.catchUpMinutes?.takeIf { it > 0 }?.let {
-                    strings.get(R.string.task_timing_window_label, it)
-                } ?: strings.get(task.schedule.latePolicy().label)
-                Text(strings.get(R.string.task_center_run_info, strings.get(R.string.task_timing_delay), delayRule),
-                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                if (task.enabled) task.nextAt?.let { Text(strings.get(R.string.automation_next, formattedInstant(it, task.schedule.zone))) }
+                val detailTrigger = task.trigger
+                if (detailTrigger != null) {
+                    if (detailTrigger.cooldownMinutes > 0) {
+                        Text(strings.get(R.string.task_event_cooldown_detail, detailTrigger.cooldownMinutes),
+                            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    }
+                    if (task.triggerCount > 0 || detailTrigger.maxTriggers != null) {
+                        Text(
+                            if (detailTrigger.maxTriggers != null) strings.get(R.string.task_event_count_capped, task.triggerCount, detailTrigger.maxTriggers)
+                            else strings.get(R.string.task_event_count_unlimited, task.triggerCount),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    val delayRule = task.schedule.catchUpMinutes?.takeIf { it > 0 }?.let {
+                        strings.get(R.string.task_timing_window_label, it)
+                    } ?: strings.get(task.schedule.latePolicy().label)
+                    Text(strings.get(R.string.task_center_run_info, strings.get(R.string.task_timing_delay), delayRule),
+                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    if (task.enabled) task.nextAt?.let { Text(strings.get(R.string.automation_next, formattedInstant(it, task.schedule.zone))) }
+                }
                 if (expired) Text(strings.get(R.string.task_center_expired), color = colors.error)
                 val model = if (task.followDefault) strings.get(R.string.task_route_follow) else task.model.modelId
                 val effort = task.reasoning
@@ -302,7 +327,8 @@ private fun TaskDetails(task: ScheduledTask, busy: Boolean, controls: TaskContro
             }
             ThetaSecondaryButton({ controls.edit(task) }, enabled = editable) { Text(strings.get(R.string.automation_edit)) }
         }
-        if (task.schedule.exactWakeup) TaskAlarmAccess(selected = true)
+        if (!task.isEventDriven && task.schedule.exactWakeup) TaskAlarmAccess(selected = true)
+        task.trigger?.let { TaskEventPermissionCard(it.kind) }
         if (task.notebookNeedsReview) SettingsHintText(strings.get(R.string.task_notebook_damaged))
         SettingsSectionTitle(strings.get(R.string.task_center_last_result))
         SettingsCard {

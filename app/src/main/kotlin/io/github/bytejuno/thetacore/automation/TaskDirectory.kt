@@ -29,9 +29,9 @@ internal val ScheduledStatus.needsReview get() = when (this) {
     else -> false
 }
 
-internal val ScheduledTask.inProgress get() = activeToken != null || pendingTrial != null
+internal val ScheduledTask.inProgress get() = activeToken != null || pendingTrial != null || pendingEventToken != null
 
-internal val ScheduledTask.expired get() = !enabled && !inProgress && schedule.kind == ScheduleKind.ONCE && schedule.next(Instant.now()) == null
+internal val ScheduledTask.expired get() = !isEventDriven && !enabled && !inProgress && schedule.kind == ScheduleKind.ONCE && schedule.next(Instant.now()) == null
 
 internal fun ScheduledStatus.runLabel() = when (this) {
     ScheduledStatus.FAILED -> R.string.task_center_failed
@@ -46,11 +46,13 @@ internal fun ScheduledTask.shortStatus() = when {
     notebookNeedsReview -> R.string.task_center_review
     stopRequested -> R.string.task_stop_requested
     activeToken != null -> R.string.automation_running
-    pendingTrial != null -> R.string.task_center_pending
+    pendingTrial != null || pendingEventToken != null -> R.string.task_center_pending
     needsReview -> status.runLabel()
     status == ScheduledStatus.MISSED || status == ScheduledStatus.QUIET -> R.string.task_center_skipped
-    status == ScheduledStatus.COMPLETE && schedule.kind == ScheduleKind.ONCE && !enabled -> R.string.automation_complete
+    isEventDriven && triggerCapReached && !enabled -> R.string.task_event_cap_reached
+    status == ScheduledStatus.COMPLETE && !isEventDriven && schedule.kind == ScheduleKind.ONCE && !enabled -> R.string.automation_complete
     !enabled -> R.string.task_center_paused
+    isEventDriven && status == ScheduledStatus.READY -> R.string.task_event_listening
     status == ScheduledStatus.BUSY -> R.string.task_center_skipped
     else -> scheduledStatusLabel(status)
 }
@@ -66,6 +68,78 @@ internal fun TaskSchedule.label(strings: UiStrings): String {
     return strings.get(R.string.task_center_schedule, day, time, zone)
 }
 
+internal fun EventTriggerKind.titleRes(): Int = when (this) {
+    EventTriggerKind.CHARGING -> R.string.task_event_kind_charging
+    EventTriggerKind.BATTERY_LEVEL -> R.string.task_event_kind_battery
+    EventTriggerKind.NETWORK -> R.string.task_event_kind_network
+    EventTriggerKind.BLUETOOTH -> R.string.task_event_kind_bluetooth
+    EventTriggerKind.NOTIFICATION -> R.string.task_event_kind_notification
+    EventTriggerKind.FOREGROUND_APP -> R.string.task_event_kind_foreground_app
+}
+
+internal fun TriggerEdge.titleRes(kind: EventTriggerKind): Int = when (kind) {
+    EventTriggerKind.CHARGING -> if (this == TriggerEdge.CONNECTED) R.string.task_event_edge_charging_on else R.string.task_event_edge_charging_off
+    EventTriggerKind.BATTERY_LEVEL -> if (this == TriggerEdge.AT_OR_BELOW) R.string.task_event_edge_battery_below else R.string.task_event_edge_battery_above
+    EventTriggerKind.NETWORK -> if (this == TriggerEdge.CONNECTED) R.string.task_event_edge_network_on else R.string.task_event_edge_network_off
+    EventTriggerKind.BLUETOOTH -> if (this == TriggerEdge.CONNECTED) R.string.task_event_edge_bluetooth_on else R.string.task_event_edge_bluetooth_off
+    EventTriggerKind.NOTIFICATION, EventTriggerKind.FOREGROUND_APP -> R.string.task_event_edge_network_on
+}
+
+internal fun NetworkTransportFilter.titleRes(): Int = when (this) {
+    NetworkTransportFilter.ANY -> R.string.task_event_network_any
+    NetworkTransportFilter.WIFI -> R.string.task_event_network_wifi
+    NetworkTransportFilter.CELLULAR -> R.string.task_event_network_cellular
+}
+
+internal fun TaskEventTrigger.label(strings: UiStrings, includeCooldown: Boolean = false): String {
+    val base = when (kind) {
+        EventTriggerKind.CHARGING -> strings.get(
+            if (edge == TriggerEdge.CONNECTED) R.string.task_event_summary_charging_on
+            else R.string.task_event_summary_charging_off,
+        )
+        EventTriggerKind.BATTERY_LEVEL -> strings.get(
+            if (edge == TriggerEdge.AT_OR_BELOW) R.string.task_event_summary_battery_below
+            else R.string.task_event_summary_battery_above,
+            batteryPercent,
+        )
+        EventTriggerKind.NETWORK -> {
+            val net = strings.get(networkTransport.titleRes())
+            strings.get(
+                if (edge == TriggerEdge.CONNECTED) R.string.task_event_summary_network_on
+                else R.string.task_event_summary_network_off,
+                net,
+            )
+        }
+        EventTriggerKind.BLUETOOTH -> {
+            val device = textContains.trim()
+            if (device.isEmpty()) {
+                strings.get(
+                    if (edge == TriggerEdge.CONNECTED) R.string.task_event_summary_bluetooth_on
+                    else R.string.task_event_summary_bluetooth_off,
+                )
+            } else {
+                strings.get(
+                    if (edge == TriggerEdge.CONNECTED) R.string.task_event_summary_bluetooth_on_filter
+                    else R.string.task_event_summary_bluetooth_off_filter,
+                    device,
+                )
+            }
+        }
+        EventTriggerKind.NOTIFICATION -> {
+            val filter = listOf(packageFilter.trim(), textContains.trim()).filter { it.isNotEmpty() }.joinToString(" · ")
+            if (filter.isEmpty()) strings.get(R.string.task_event_summary_notification_any)
+            else strings.get(R.string.task_event_summary_notification_filtered, filter)
+        }
+        EventTriggerKind.FOREGROUND_APP -> strings.get(R.string.task_event_summary_foreground_app, packageFilter.trim())
+    }
+    return if (includeCooldown && cooldownMinutes > 0) {
+        strings.get(R.string.task_event_summary_with_cooldown, base, cooldownMinutes)
+    } else base
+}
+
+internal fun ScheduledTask.scheduleOrTriggerLabel(strings: UiStrings): String =
+    trigger?.label(strings) ?: schedule.label(strings)
+
 internal fun List<ScheduledTask>.directory(scope: TaskScope, query: String): List<ScheduledTask> {
     val terms = query.trim().split(Regex("""\s+""")).filter { it.isNotBlank() }
     return filter { task ->
@@ -74,6 +148,10 @@ internal fun List<ScheduledTask>.directory(scope: TaskScope, query: String): Lis
                 task.activeModel?.matches(term) == true || task.runs.any { it.requested?.matches(term) == true } ||
                 task.prompt.contains(term, true) || task.summary.contains(term, true) ||
                 task.notebook.note.contains(term, true) || task.notebook.result.contains(term, true) ||
+                task.trigger?.let { t ->
+                    t.kind.name.contains(term, true) || t.packageFilter.contains(term, true) ||
+                        t.textContains.contains(term, true)
+                } == true ||
                 task.schedule.zone.contains(term, true) || when (task.schedule.kind) {
                     ScheduleKind.CRON -> task.schedule.cron.contains(term, true)
                     ScheduleKind.INTERVAL -> task.schedule.intervalMinutes.toString().contains(term)

@@ -62,6 +62,53 @@ internal fun scheduleFromFields(kindName: String, zone: String, time: String, da
         catchUpMinutes = catchUpMinutes)
 }.getOrNull()
 
+internal const val DEFAULT_EVENT_PLACEHOLDER_TIME = "09:00"
+internal const val DEFAULT_BATTERY_PERCENT = 20
+
+internal fun eventTriggerFromFields(
+    kindName: String,
+    edgeName: String,
+    batteryPercent: String,
+    networkTransportName: String,
+    packageFilter: String,
+    textContains: String,
+    cooldownMinutes: String,
+    maxTriggers: String,
+): TaskEventTrigger? = runCatching {
+    val kind = EventTriggerKind.valueOf(kindName)
+    val edge = runCatching { TriggerEdge.valueOf(edgeName) }.getOrNull()
+        ?.takeIf { it in kind.allowedEdges() } ?: kind.defaultEdge()
+    val battery = if (kind == EventTriggerKind.BATTERY_LEVEL) batteryPercent.trim().toInt() else DEFAULT_BATTERY_PERCENT
+    val transport = if (kind == EventTriggerKind.NETWORK) {
+        NetworkTransportFilter.valueOf(networkTransportName)
+    } else NetworkTransportFilter.WIFI
+    val cooldown = cooldownMinutes.trim().toInt()
+    val max = maxTriggers.trim().takeIf { it.isNotEmpty() }?.toInt()
+    TaskEventTrigger(
+        kind = kind,
+        edge = edge,
+        batteryPercent = battery,
+        networkTransport = transport,
+        packageFilter = if (kind == EventTriggerKind.NOTIFICATION || kind == EventTriggerKind.FOREGROUND_APP) packageFilter.trim() else "",
+        textContains = if (kind == EventTriggerKind.NOTIFICATION || kind == EventTriggerKind.BLUETOOTH) textContains.trim() else "",
+        cooldownMinutes = cooldown,
+        maxTriggers = max,
+    ).takeIf { it.isConfigurationComplete() }
+}.getOrNull()
+
+internal fun eventScheduleFromFields(
+    zone: String,
+    quietStart: String? = null,
+    quietEnd: String? = null,
+): TaskSchedule? = runCatching {
+    TaskSchedule(
+        kind = ScheduleKind.DAILY,
+        zone = zone.trim(),
+        time = DEFAULT_EVENT_PLACEHOLDER_TIME,
+        quiet = if (quietStart == null) null else QuietHours(LocalTime.parse(quietStart), LocalTime.parse(requireNotNull(quietEnd))),
+    )
+}.getOrNull()
+
 internal object AutomationUiKeys {
     const val NAME = "automation-name"
     const val PROMPT = "automation-prompt"
@@ -69,6 +116,11 @@ internal object AutomationUiKeys {
     const val INTERVAL = "automation-interval"
     const val WINDOW = "automation-window"
     const val SAVE = "automation-save"
+    const val EVENT_BATTERY = "automation-event-battery"
+    const val EVENT_PACKAGE = "automation-event-package"
+    const val EVENT_TEXT = "automation-event-text"
+    const val EVENT_COOLDOWN = "automation-event-cooldown"
+    const val EVENT_MAX_TRIGGERS = "automation-event-max-triggers"
 }
 
 internal val automationWeekdays = listOf(

@@ -58,4 +58,40 @@ class AutomationEditorTest {
     @Test fun englishEditorValidatesThenSavesBoundModel() = edit()
     @Test @Config(qualifiers = "zh-w320dp-h640dp-mdpi")
     fun chineseSmallScreenLargeFontKeepsFieldsAndSaveReachable() = edit(2f, true)
+
+    @Test fun eventModeEditorValidatesAndSavesForegroundAppTrigger() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        var saved: ScheduledTask? = null
+        try {
+            val activity = controller.get()
+            val ref = ModelRef("local", "model")
+            val choices = AutomationChoices(ProviderCatalog(listOf(ConfiguredProvider(
+                ProviderConnection("local", "Local", "https://example.invalid/v1"), listOf(EnabledModel("model")))), ModelBindings(ref)), emptyList())
+            val view = ComposeView(activity); activity.setContentView(view)
+            view.setContent {
+                MaterialTheme(colorScheme = lightColorScheme()) {
+                    AutomationEditor({ choices }, null, false, null, {}, { saved = it })
+                }
+            }
+            rule.waitUntil(10_000) { rule.onAllNodesWithText("Local / model").fetchSemanticsNodes().isNotEmpty() }
+            rule.onNodeWithTag(AutomationUiKeys.NAME).performScrollTo().performTextInput("App helper")
+            rule.onNodeWithTag(AutomationUiKeys.PROMPT).performScrollTo().performTextInput("Check updates")
+            rule.onNodeWithText(activity.getString(R.string.task_trigger_mode_event)).performScrollTo().performClick()
+            rule.onNodeWithText(activity.getString(R.string.task_event_kind)).performScrollTo().performClick()
+            rule.onNodeWithText(activity.getString(R.string.task_event_kind_foreground_app)).performClick()
+            rule.onNodeWithTag(AutomationUiKeys.SAVE).performScrollTo().assertIsNotEnabled()
+            rule.onNodeWithTag(AutomationUiKeys.EVENT_PACKAGE).performScrollTo().performTextInput("com.example.app")
+            rule.onNodeWithTag(AutomationUiKeys.EVENT_COOLDOWN).performScrollTo().performTextReplacement("5")
+            rule.onNodeWithTag(AutomationUiKeys.EVENT_MAX_TRIGGERS).performScrollTo().performTextInput("3")
+            rule.onNodeWithTag(AutomationUiKeys.SAVE).performScrollTo().assertIsEnabled().performClick()
+            rule.runOnIdle {
+                val trigger = requireNotNull(saved?.trigger)
+                assertEquals(EventTriggerKind.FOREGROUND_APP, trigger.kind)
+                assertEquals(TriggerEdge.CONNECTED, trigger.edge)
+                assertEquals("com.example.app", trigger.packageFilter)
+                assertEquals(5, trigger.cooldownMinutes)
+                assertEquals(3, trigger.maxTriggers)
+            }
+        } finally { controller.pause().stop().destroy() }
+    }
 }
