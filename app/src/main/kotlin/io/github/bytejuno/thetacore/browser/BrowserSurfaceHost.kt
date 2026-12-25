@@ -25,7 +25,6 @@ internal class BrowserSurfaceHost(
     private var virtualDisplay: VirtualDisplay? = null
     private var presentation: BrowserPreviewPresentation? = null
     private var attachedWebView: WebView? = null
-    private var activePreset: BrowserViewportPreset = BrowserViewportPreset.DESKTOP
 
     val isAttached: Boolean get() = presentation != null && virtualDisplay != null
 
@@ -61,9 +60,11 @@ internal class BrowserSurfaceHost(
             }.getOrNull()
         } ?: return false
 
+        virtualDisplay = createdDisplay
         return try {
             val container = FrameLayout(appContext)
             val createdPresentation = BrowserPreviewPresentation(appContext, createdDisplay.display, container)
+            presentation = createdPresentation
             createdPresentation.show()
             syncWebViewContext(webView, preset)
             (webView.parent as? ViewGroup)?.removeView(webView)
@@ -74,14 +75,10 @@ internal class BrowserSurfaceHost(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                 ),
             )
-            virtualDisplay = createdDisplay
-            presentation = createdPresentation
             attachedWebView = webView
-            activePreset = preset
             true
         } catch (error: RuntimeException) {
             android.util.Log.w("ThetaBrowser", "Preview presentation unavailable: ${error.javaClass.simpleName}")
-            runCatching { createdDisplay.release() }
             detach(webView)
             false
         }

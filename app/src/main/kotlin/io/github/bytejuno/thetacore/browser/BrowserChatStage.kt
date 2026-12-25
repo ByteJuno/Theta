@@ -26,7 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -277,7 +277,9 @@ internal fun BrowserStageCard(
                                 .clickable(role = Role.Button) { controller.openTakeoverFromStage() }
                                 .semantics { contentDescription = previewDesc },
                         ) {
-                            BrowserLiveViewport(controller, state)
+                            key(controller, state.viewportPreset) {
+                                BrowserLiveViewport(controller, state)
+                            }
                             state.lastVisualCue?.let { cue ->
                                 BrowserCueOverlay(cue)
                             }
@@ -322,8 +324,35 @@ private fun BrowserLiveViewport(controller: SharedBrowserController, state: Brow
         }
     }
 
-    DisposableEffect(controller) {
-        onDispose { controller.detachPreviewSurface() }
+    val listener = remember(controller) {
+        object : TextureView.SurfaceTextureListener {
+            private var activeSurface: Surface? = null
+
+            fun releaseSurface() {
+                val surface = activeSurface ?: return
+                activeSurface = null
+                controller.detachPreviewSurface(surface)
+                surface.release()
+                surfaceAttached = false
+            }
+
+            override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
+                releaseSurface()
+                val surface = Surface(texture)
+                activeSurface = surface
+                surfaceAttached = controller.attachPreviewSurface(surface, width, height)
+                if (!surfaceAttached) releaseSurface()
+            }
+
+            override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = Unit
+
+            override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+                releaseSurface()
+                return true
+            }
+
+            override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
+        }
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -332,36 +361,10 @@ private fun BrowserLiveViewport(controller: SharedBrowserController, state: Brow
             factory = { context ->
                 TextureView(context).apply {
                     isOpaque = false
-                    surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                        private var activeSurface: Surface? = null
-                        override fun onSurfaceTextureAvailable(surfaceTexture: SurfaceTexture, width: Int, height: Int) {
-                            val surface = Surface(surfaceTexture)
-                            activeSurface = surface
-                            surfaceAttached = controller.attachPreviewSurface(surface, width, height)
-                            if (!surfaceAttached) {
-                                surface.release()
-                                activeSurface = null
-                            }
-                        }
-
-                        override fun onSurfaceTextureSizeChanged(surfaceTexture: SurfaceTexture, width: Int, height: Int) = Unit
-
-                        override fun onSurfaceTextureDestroyed(surfaceTexture: SurfaceTexture): Boolean {
-                            controller.detachPreviewSurface()
-                            surfaceAttached = false
-                            activeSurface?.release()
-                            activeSurface = null
-                            return true
-                        }
-
-                        override fun onSurfaceTextureUpdated(surfaceTexture: SurfaceTexture) = Unit
-                    }
+                    surfaceTextureListener = listener
                 }
             },
-            onRelease = {
-                controller.detachPreviewSurface()
-                surfaceAttached = false
-            },
+            onRelease = { listener.releaseSurface() },
         )
         if (!surfaceAttached && fallbackBitmap != null) {
             Image(

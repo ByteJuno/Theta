@@ -59,7 +59,7 @@ internal class SharedBrowserController(
     private val mutableState = MutableStateFlow(BrowserControllerState())
     val state: StateFlow<BrowserControllerState> = mutableState.asStateFlow()
     private val agentDepth = AtomicInteger(0)
-    @Volatile private var previewSurfaceAttached = false
+    @Volatile private var previewSurface: Surface? = null
 
     init {
         backend.observePage { publishPage(it) }
@@ -91,7 +91,7 @@ internal class SharedBrowserController(
             block()
         } finally {
             val doneAt = System.currentTimeMillis()
-            val frame = if (!previewSurfaceAttached && !mutableState.value.takeoverActive && !mutableState.value.recoverySuspended) {
+            val frame = if (previewSurface == null && !mutableState.value.takeoverActive && !mutableState.value.recoverySuspended) {
                 runCatching { backend.capturePreviewFrame() }.getOrNull()
             } else {
                 null
@@ -109,12 +109,14 @@ internal class SharedBrowserController(
 
     fun attachPreviewSurface(surface: Surface, width: Int, height: Int): Boolean {
         val attached = runCatching { backend.attachPreviewSurface(surface, width, height) }.getOrDefault(false)
-        previewSurfaceAttached = attached
+        previewSurface = surface.takeIf { attached }
         return attached
     }
 
-    fun detachPreviewSurface() {
-        previewSurfaceAttached = false
+    fun detachPreviewSurface(owner: Surface? = null) {
+        // AnimatedContent may dispose the outgoing viewport after its replacement attaches.
+        if (owner != null && owner !== previewSurface) return
+        previewSurface = null
         runCatching { backend.detachPreviewSurface() }
     }
 
@@ -125,8 +127,8 @@ internal class SharedBrowserController(
         } else {
             BrowserViewportPreset.DESKTOP
         }
-        mutableState.update { it.copy(viewportPreset = next) }
         backend.setViewportPreset(next)
+        mutableState.update { it.copy(viewportPreset = next) }
     }
 
     fun openTakeoverFromStage() {
