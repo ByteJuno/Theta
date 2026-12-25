@@ -639,7 +639,7 @@ internal class ChatSessionOwner(
         if (running != null) {
             val records = mutable.value.records.values.filter { it.input.runId == running.runId }
             entrySessions.records(disk.sessionId, records)
-            running.presence(presence).update(running.executionId, taskProgress(records))
+            running.presence(presence).update(running.executionId, taskProgress(records), ChatTaskRunMeta(running.sessionId, running.modelLabel))
         }
     }
 
@@ -654,7 +654,7 @@ internal class ChatSessionOwner(
         val inputs = host.activeInputs(records.map { it.callId }.toSet())
         controls.observed(run.sessionId, records, inputs)
         entrySessions.records(run.sessionId, records)
-        run.presence(presence).update(run.executionId, taskProgress(records))
+        run.presence(presence).update(run.executionId, taskProgress(records), ChatTaskRunMeta(run.sessionId, run.modelLabel))
     }
 
     private suspend fun pageState(
@@ -1231,7 +1231,7 @@ internal class ChatSessionOwner(
                 check(run.job?.isActive == true && activeRuns[run.sessionId] === run)
                 val record = requireNotNull(host.ledger.get(callId))
                 check(record.input.runId == run.runId && record.input.sessionId == run.sessionId)
-                try { run.presence(presence).update(run.executionId, record.toolProgress()) }
+                try { run.presence(presence).update(run.executionId, record.toolProgress(), ChatTaskRunMeta(run.sessionId, run.modelLabel)) }
                 catch (error: Exception) {
                     reportRunError(run.sessionId, error)
                     run.job?.cancel(CancellationException("Tool foreground admission failed", error))
@@ -1244,7 +1244,7 @@ internal class ChatSessionOwner(
                 currentCoroutineContext().ensureActive()
                 val record = requireNotNull(host.ledger.get(callId))
                 check(record.input.runId == run.runId && record.input.sessionId == run.sessionId)
-                run.presence(presence).update(run.executionId, ChatTaskProgress.Model)
+                run.presence(presence).update(run.executionId, ChatTaskProgress.Model, ChatTaskRunMeta(run.sessionId, run.modelLabel))
             }
         }
         return LedgerToolExecutor(
@@ -1283,7 +1283,9 @@ internal class ChatSessionOwner(
         } else project?.workingDirectory.orEmpty()
         val run = ChatSessionRun(disk.sessionId, disk, running.runId, executionId, scheduled,
             project.guidance(), directory, if (pending == null) characters().forSession(disk.sessionId) else null,
-            model = snapshot?.settings?.model, fromWakeup = fromWakeup)
+            fromWakeup = fromWakeup,
+            model = snapshot?.settings?.model,
+            modelLabel = snapshot?.modelDisplayName)
         cancelTitle(disk.sessionId)
         activeRuns[disk.sessionId] = run
         activePreviews[disk.sessionId] = run
@@ -1311,7 +1313,7 @@ internal class ChatSessionOwner(
             try {
                 // Enter cleanup even if stopped before dispatch; publish active before any work.
                 gate.withLock { currentCoroutineContext().ensureActive() }
-                run.presence(presence).update(executionId, ChatTaskProgress.Model)
+                run.presence(presence).update(executionId, ChatTaskProgress.Model, ChatTaskRunMeta(run.sessionId, run.modelLabel))
                 notice = withStatusUpdates(run) {
                     val result = executeChat(run, snapshot, pending, identity, resumeId, readmitId, allowAutoSummary)
                     // Admission can pause after submitting a parallel sibling. Keep the
@@ -1388,6 +1390,8 @@ internal class ChatSessionOwner(
             runError = reportRunError(run.sessionId, error)
         }
         try {
+            try { io.github.bytejuno.thetacore.screen.ScreenRuntime.disarmMainScreenRun?.invoke(run.runId) }
+            catch (_: Exception) { }
             try { io.github.bytejuno.thetacore.screen.virtualdisplay.VirtualDisplayRuntime.finish(run.runId) }
             catch (error: Exception) { failed(error) }
             val host = tools
@@ -1650,7 +1654,7 @@ internal class ChatSessionOwner(
                 requestViewLimit = runViewLimit,
                 beforeModelSubmit = { gate.withLock {
                     currentCoroutineContext().ensureActive()
-                    run.presence(presence).update(run.executionId, ChatTaskProgress.Model)
+                    run.presence(presence).update(run.executionId, ChatTaskProgress.Model, ChatTaskRunMeta(run.sessionId, run.modelLabel))
                     run.modelTiming.start(timelineNowMillis())
                 } },
                 hooks = hooks,

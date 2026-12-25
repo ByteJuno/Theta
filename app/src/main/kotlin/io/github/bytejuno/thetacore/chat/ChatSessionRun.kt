@@ -20,6 +20,7 @@ internal class ChatSessionRun(
     val character: io.github.bytejuno.thetacore.agent.ledger.CharacterChat? = null,
     val model: String? = null,
     val fromWakeup: Boolean = false,
+    val modelLabel: String? = null,
 ) {
     var job: Job? = null
     var stoppedByUser = false

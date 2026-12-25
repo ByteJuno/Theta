@@ -22,8 +22,14 @@ internal fun taskProgress(records: Collection<InvocationRecord>): ChatTaskProgre
     else -> ChatTaskProgress.Model
 }
 
+internal data class ChatTaskRunMeta(
+    val sessionId: String? = null,
+    val title: String? = null,
+)
+
 internal interface ChatTaskPresence {
     suspend fun update(executionId: String, progress: ChatTaskProgress)
+    suspend fun update(executionId: String, progress: ChatTaskProgress, meta: ChatTaskRunMeta?) = update(executionId, progress)
     /** Ordered resource release under the owner gate: must not re-enter chat operations. */
     suspend fun finish(executionId: String, waiting: ChatTaskProgress?)
     /** Optional presentation after finalization, outside the owner gate; failure never retries a run. */

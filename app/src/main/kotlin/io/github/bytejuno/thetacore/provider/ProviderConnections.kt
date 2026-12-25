@@ -136,7 +136,8 @@ internal class ConnectionRecord(val connection: ProviderConnection, val models: 
         if (connection.noAuth) NoAuthCredentials else ApiKeyCredentials(key), protocol = connection.protocol,
             customHeaders = validateCustomHeaders(connection.customHeaders),
             anthropicVersion = validateAnthropicVersion(connection.anthropicVersion),
-            contextWindowTokens = (model.contextWindow ?: inferKnownContextWindow(model.modelId))?.toLong())
+            contextWindowTokens = (model.contextWindow ?: inferKnownContextWindow(model.modelId))?.toLong(),
+            modelDisplayName = model.label)
     }
     override fun toString() = "ConnectionRecord([REDACTED])"
 }

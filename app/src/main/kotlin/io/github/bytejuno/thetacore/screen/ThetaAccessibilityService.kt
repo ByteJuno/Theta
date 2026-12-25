@@ -544,9 +544,15 @@ class ThetaAccessibilityService : AccessibilityService() {
         // await onCompleted/onCancelled even if the invocation is already logically cancelled.
         return withContext(Dispatchers.Main.immediate) {
             currentCoroutineContext().ensureActive()
+            val callerJob = currentCoroutineContext()[kotlinx.coroutines.Job]
             val accepted = dispatchGesture(gesture, object : GestureResultCallback() {
                 override fun onCompleted(gestureDescription: GestureDescription?) { done.complete(true) }
-                override fun onCancelled(gestureDescription: GestureDescription?) { done.complete(false) }
+                override fun onCancelled(gestureDescription: GestureDescription?) {
+                    done.complete(false)
+                    if (callerJob?.isActive == true) {
+                        ScreenRuntime.onGestureCancelledByUser?.invoke()
+                    }
+                }
             }, null)
             if (!accepted) return@withContext unavailableScreenReply(getString(R.string.screen_action_unavailable))
             try { actionReply(done.await()) }

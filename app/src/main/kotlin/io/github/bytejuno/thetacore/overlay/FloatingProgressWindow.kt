@@ -62,10 +62,29 @@ internal class FloatingProgressWindow(
     private val open: () -> Unit,
     private val supplement: ((String) -> Unit)? = null,
     private val onWindowLost: () -> Unit = {},
+    private val onOutsideTouch: () -> Unit = {},
 ) {
     private var host: OverlayWindowHost? = null
     private var view: FloatingProgressView? = null
     private var configuration: Configuration? = null
+    private var watchOutsideTouch = false
+
+    val isAttached: Boolean get() = view != null
+
+    fun setWatchOutsideTouch(active: Boolean) {
+        if (watchOutsideTouch == active) return
+        watchOutsideTouch = active
+        val nextFlags = if (active) {
+            params.flags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+        } else {
+            params.flags and WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH.inv()
+        }
+        params.flags = nextFlags
+        val current = view ?: return
+        val manager = host?.manager ?: return
+        try { manager.updateViewLayout(current, params) }
+        catch (_: RuntimeException) { remove(); onWindowLost() }
+    }
     internal val params = WindowManager.LayoutParams(
         WindowManager.LayoutParams.WRAP_CONTENT,
         WindowManager.LayoutParams.WRAP_CONTENT,
@@ -93,6 +112,7 @@ internal class FloatingProgressWindow(
             val current = view ?: FloatingProgressView(resolved.context, stop, open, supplement).also { created ->
                 created.drag = { dx, dy, snap -> move(dx, dy, snap) }
                 created.onFocusableChanged = { focusable -> setInputFocusable(focusable) }
+                created.onOutsideTouch = { if (watchOutsideTouch) onOutsideTouch() }
                 created.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> move(0, 0, false) }
                 created.bind(task)
                 configuration = Configuration(context.resources.configuration)
@@ -277,6 +297,15 @@ internal class FloatingProgressView(
     internal var supplementMode = false; private set
     var drag: (Int, Int, Boolean) -> Unit = { _, _, _ -> }
     var onFocusableChanged: (Boolean) -> Unit = {}
+    var onOutsideTouch: () -> Unit = {}
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) {
+            onOutsideTouch()
+            return false
+        }
+        return super.onTouchEvent(event)
+    }
 
     private var downX = 0f; private var downY = 0f
     private var lastX = 0f; private var lastY = 0f

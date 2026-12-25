@@ -77,6 +77,7 @@ internal class ScreenController(
     private val afterActionPolicy: ScreenAfterActionPolicy? = null,
     private val treeCollector: (suspend (Int) -> CompactTreeResult?)? = null,
     private val preferredRoute: ScreenRoute? = null,
+    private val mainScreenGuardProvider: () -> MainScreenControlGuard? = { null },
     private val confirmRoot: suspend (ToolEnv) -> Boolean = { false },
 ) {
     private val latestSnapshot = AtomicReference<ScreenObservationSnapshot?>(null)
@@ -167,6 +168,32 @@ internal class ScreenController(
         return snap
     }
 
+    private suspend inline fun <T> withMainScreenWriteGuard(
+        env: ToolEnv?,
+        actionWrites: Boolean,
+        block: () -> T,
+    ): T {
+        val guard = if (actionWrites) mainScreenGuardProvider() else null
+        if (guard == null) return block()
+        guard.armForRun(env?.runId, env?.sessionId)
+        guard.beginControlWindow(env?.runId, env?.sessionId)
+        return try {
+            block()
+        } finally {
+            guard.endControlWindow()
+        }
+    }
+
+    private suspend inline fun <T> withSelfInjection(guard: MainScreenControlGuard?, block: () -> T): T {
+        if (guard == null) return block()
+        guard.beginSelfInjection()
+        return try {
+            block()
+        } finally {
+            guard.endSelfInjection()
+        }
+    }
+
     suspend fun execute(action: ScreenAction, env: ToolEnv? = null): ToolResult {
         currentCoroutineContext().ensureActive()
         preferredRoute?.execute(action, env)?.let { return it }
@@ -175,11 +202,11 @@ internal class ScreenController(
             "screen_observe" -> observeScreen(action, env)
             "screen_zoom" -> executeZoom(action, env)
             "screen_wait" -> executeWait(action, env)
-            "screen_tap_element", "screen_long_press_element" -> executeElementTouch(action, env)
-            "screen_scroll" -> executeScroll(action, env)
-            "screen_input_text" -> executeInputText(action, env)
-            "screen_tap", "screen_long_press", "screen_swipe" -> executeCoordinateGesture(action, env)
-            else -> executeStandard(action, env)
+            "screen_tap_element", "screen_long_press_element" -> withMainScreenWriteGuard(env, action.writes) { executeElementTouch(action, env) }
+            "screen_scroll" -> withMainScreenWriteGuard(env, action.writes) { executeScroll(action, env) }
+            "screen_input_text" -> withMainScreenWriteGuard(env, action.writes) { executeInputText(action, env) }
+            "screen_tap", "screen_long_press", "screen_swipe" -> withMainScreenWriteGuard(env, action.writes) { executeCoordinateGesture(action, env) }
+            else -> withMainScreenWriteGuard(env, action.writes) { executeStandard(action, env) }
         }
     }
 
@@ -280,13 +307,14 @@ internal class ScreenController(
         if (!accessibility.ready) ensureAccessibilityReady()
         val result = try {
             visibility?.beforeCapture()
+            val guard = mainScreenGuardProvider()
             if (accessibility.ready) {
-                val reply = accessibility.execute(enriched)
+                val reply = withSelfInjection(guard) { accessibility.execute(enriched) }
                 if (!reply.unavailableBeforeStart) reply.result
-                else if (rootAvailable(env)) root.execute(enriched).result
+                else if (rootAvailable(env)) withSelfInjection(guard) { root.execute(enriched).result }
                 else reply.result
             } else if (rootAvailable(env)) {
-                root.execute(enriched).result
+                withSelfInjection(guard) { root.execute(enriched).result }
             } else {
                 ToolResult(unavailableMessage(), isError = true, effect = ToolEffect.NONE)
             }
@@ -309,13 +337,14 @@ internal class ScreenController(
         if (!accessibility.ready) ensureAccessibilityReady()
         val result = try {
             visibility?.beforeCapture()
+            val guard = mainScreenGuardProvider()
             if (accessibility.ready) {
-                val reply = accessibility.execute(enriched)
+                val reply = withSelfInjection(guard) { accessibility.execute(enriched) }
                 if (!reply.unavailableBeforeStart) reply.result
-                else if (rootAvailable(env)) root.execute(enriched).result
+                else if (rootAvailable(env)) withSelfInjection(guard) { root.execute(enriched).result }
                 else reply.result
             } else if (rootAvailable(env)) {
-                root.execute(enriched).result
+                withSelfInjection(guard) { root.execute(enriched).result }
             } else {
                 ToolResult(unavailableMessage(), isError = true, effect = ToolEffect.NONE)
             }
@@ -337,20 +366,23 @@ internal class ScreenController(
         }
         val enriched = action.copy(targetBounds = targetBounds, displayWidth = dw, displayHeight = dh)
         val before = latestSnapshot.get()
+        val guard = mainScreenGuardProvider()
         // When targeting a specific node or appending via Accessibility, prefer Accessibility directly.
         val preferAccessibility = targetBounds != null || (action.optionalText("mode") == "append")
         if (preferAccessibility) {
             if (!accessibility.ready) ensureAccessibilityReady()
             if (accessibility.ready) {
-                val reply = accessibility.execute(enriched)
+                val reply = withSelfInjection(guard) { accessibility.execute(enriched) }
                 if (!reply.unavailableBeforeStart) return maybeAttachAfterAction(action, reply.result, before)
             }
             // If only Root is available and an index was provided, tap the field first to focus it before pasting.
             if (targetCenter != null && rootAvailable(env)) {
                 val tapArgs = buildJsonObject { put("x", targetCenter.first); put("y", targetCenter.second) }
-                root.execute(ScreenAction("screen_tap", tapArgs, displayWidth = dw, displayHeight = dh))
+                withSelfInjection(guard) {
+                    root.execute(ScreenAction("screen_tap", tapArgs, displayWidth = dw, displayHeight = dh))
+                }
                 delay(200)
-                val pasteReply = root.execute(enriched)
+                val pasteReply = withSelfInjection(guard) { root.execute(enriched) }
                 return maybeAttachAfterAction(action, pasteReply.result, before)
             }
             return ToolResult(unavailableMessage(), isError = true, effect = ToolEffect.NONE)
@@ -533,8 +565,9 @@ internal class ScreenController(
         val hideOverlay = action.name in OVERLAY_HIDDEN_TOOLS
         val result = try {
             if (hideOverlay) visibility?.beforeCapture()
+            val guard = if (action.writes) mainScreenGuardProvider() else null
             if (useRoot) {
-                val reply = root.execute(action)
+                val reply = withSelfInjection(guard) { root.execute(action) }
                 if (!reply.unavailableBeforeStart) reply.result
                 else executeAccessibilityFallback(action, attemptRecovery)
             } else {
@@ -549,7 +582,8 @@ internal class ScreenController(
     private suspend fun executeAccessibilityFallback(action: ScreenAction, attemptRecovery: Boolean): ToolResult {
         currentCoroutineContext().ensureActive()
         if (!accessibility.ready && !attemptRecovery) ensureAccessibilityReady()
-        if (accessibility.ready) return accessibility.execute(action).result
+        val guard = if (action.writes) mainScreenGuardProvider() else null
+        if (accessibility.ready) return withSelfInjection(guard) { accessibility.execute(action).result }
         return ToolResult(unavailableMessage(), isError = true, effect = ToolEffect.NONE)
     }
 

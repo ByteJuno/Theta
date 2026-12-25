@@ -91,6 +91,7 @@ internal data class ResolvedPluginProvider(
             customProvider = { mediaReader ->
                 SdkModelProviderBridge(bound.pluginId, bound.provider, modelsById, mediaReader, bound.extensionId)
             },
+            modelDisplayName = info.displayName.takeIf { it.isNotBlank() } ?: info.id,
         )
     }
 }

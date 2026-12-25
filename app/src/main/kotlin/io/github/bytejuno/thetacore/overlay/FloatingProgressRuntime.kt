@@ -98,9 +98,35 @@ internal class FloatingProgressRuntime(private val host: Application,
         open = { openChat(null) },
         supplement = ::supplement,
         onWindowLost = ::windowLost,
+        onOutsideTouch = { takeoverController.onUserTouchSignal() },
+    )
+    private val touchWatcher = MainScreenTouchWatcherWindow(host) { takeoverController.onUserTouchSignal() }
+    private val takeoverController = io.github.bytejuno.thetacore.screen.MainScreenTakeoverController(
+        onActiveChanged = { active -> main.post { syncOutsideTouchWatch(active) } },
+        onTakeover = { _, sessionId -> main.post { handleUserTakeover(sessionId) } },
     )
     private val glowWindow = OverlayGlowWindow(host)
     private val resultCard = OverlayResultCardWindow(host) { openChat(it) }
+
+    private fun syncOutsideTouchWatch(active: Boolean) {
+        if (active && window.isAttached) {
+            // Mutual exclusion: reuse FloatingProgressWindow when attached, never add a second window.
+            touchWatcher.setActive(false)
+            window.setWatchOutsideTouch(true)
+        } else {
+            window.setWatchOutsideTouch(false)
+            touchWatcher.setActive(active)
+        }
+    }
+
+    private fun handleUserTakeover(sessionId: String?) {
+        val current = chat().state.value
+        val targetExecId = sessionId?.let { current.activeExecutionIds[it] } ?: current.executionId
+        if (targetExecId != null) {
+            chat().stop(targetExecId, userAction = true)
+            Toast.makeText(host, R.string.main_screen_takeover_toast, Toast.LENGTH_SHORT).show()
+        }
+    }
 
     private fun openChat(targetSession: String?) {
         try {
@@ -119,7 +145,10 @@ internal class FloatingProgressRuntime(private val host: Application,
 
     var onOverlayActiveChanged: ((Boolean) -> Unit)? = null
     private val state: FloatingProgressState = FloatingProgressState(window::render).apply {
-        onOverlayOwnedChanged = { owned -> onOverlayActiveChanged?.invoke(owned) }
+        onOverlayOwnedChanged = { owned ->
+            syncOutsideTouchWatch(takeoverController.isControlActive)
+            onOverlayActiveChanged?.invoke(owned)
+        }
         onGlowVisibleChanged = { visible -> glowWindow.render(visible) }
     }
     val isOverlayActive: Boolean get() = state.overlayOwned || state.liveUpdateTaskId != null
@@ -140,6 +169,7 @@ internal class FloatingProgressRuntime(private val host: Application,
         // A self-inspection run may have a resumed Theta activity on a private display.
         val visible = hasPrimaryActivity(started.map { it.chatDisplayId() })
         if (visible) resultCard.dismiss()
+        takeoverController.setAppForeground(visible)
         if (state.isForeground == visible) return
         // Hide before demoting on entry; reserve the system slot before rendering on exit.
         if (visible) state.foreground(true)
@@ -157,11 +187,15 @@ internal class FloatingProgressRuntime(private val host: Application,
     private fun windowLost() {
         glowWindow.remove()
         state.windowLost()
+        syncOutsideTouchWatch(takeoverController.isControlActive)
     }
 
     fun install() {
         if (installed) return
         installed = true
+        ScreenRuntime.mainScreenGuard = takeoverController
+        ScreenRuntime.disarmMainScreenRun = { runId -> takeoverController.disarmRun(runId) }
+        ScreenRuntime.onGestureCancelledByUser = { takeoverController.onGestureCancelledByUser() }
         state.enabled(enabled.value)
         refreshPermission()
         scope.launch { chat().state.collect(::refreshTask) }
@@ -182,7 +216,9 @@ internal class FloatingProgressRuntime(private val host: Application,
         scope.launch {
             virtualDisplay.session.state.collect {
                 updateForeground()
-                state.virtualDisplay(it.executionId.takeIf { _ -> it.displayId != null && !it.closing })
+                val activeVirtual = it.displayId != null && !it.closing
+                takeoverController.setVirtualDisplayActive(activeVirtual)
+                state.virtualDisplay(it.executionId.takeIf { _ -> activeVirtual })
             }
         }
         ScreenRuntime.captureVisibilityHook = this

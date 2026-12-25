@@ -219,8 +219,11 @@ internal class HostRemoteControlBackend(
         } else {
             false
         }
-        runCatching { app.chat.stop(sessionId) }
-        return stoppedLocal
+        val execId = app.chat.state.value.activeExecutionIds[sessionId]
+        if (execId != null) {
+            runCatching { app.chat.stop(execId) }
+        }
+        return stoppedLocal || execId != null
     }
 
     override suspend fun listTools(): List<McpServerToolDescriptor> {
