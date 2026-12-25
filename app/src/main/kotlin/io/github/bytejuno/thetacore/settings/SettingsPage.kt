@@ -11,13 +11,14 @@ internal fun SettingsPage(
     title: String,
     onBack: () -> Unit,
     canGoBack: Boolean = true,
+    compactTopBar: Boolean = false,
     headerAction: @Composable () -> Unit = {},
     actions: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     SettingsBackSurface(onBack, canGoBack) {
         when (LocalThetaThemeTokens.current.uiStyle) {
-            UiStyle.HYPER -> MiuixSettingsPage(title, onBack, canGoBack, headerAction, actions, content)
+            UiStyle.HYPER -> MiuixSettingsPage(title, onBack, canGoBack, compactTopBar, headerAction, actions, content)
             UiStyle.MATERIAL3 -> Md3SettingsPage(title, onBack, canGoBack, headerAction, actions, content)
         }
     }

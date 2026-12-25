@@ -173,11 +173,19 @@ internal fun TerminalScreen(executor: TerminalBridge, back: () -> Unit, settings
             description = strings.get(R.string.host_cap_title),
         ) { settings() }
     }) {
+        val sidePadding = LocalSettingsSidePadding.current
         if (busy || (sessions == null && !failed)) ThetaLinearProgress(Modifier.fillMaxWidth())
-        if (failed && rerun == null) SettingsHintText(strings.get(R.string.console_error))
-        if (rerun == null) folderIssue?.let { SettingsHintText(strings.get(it.messageId)) }
+        if (failed && rerun == null) Box(Modifier.padding(horizontal = sidePadding + 16.dp)) {
+            SettingsHintText(strings.get(R.string.console_error))
+        }
+        if (rerun == null) folderIssue?.let {
+            Box(Modifier.padding(horizontal = sidePadding + 16.dp)) {
+                SettingsHintText(strings.get(it.messageId))
+            }
+        }
         if (selected == null) {
-            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp),
+            LazyColumn(Modifier.weight(1f),
+                contentPadding = PaddingValues(start = sidePadding + 16.dp, end = sidePadding + 16.dp, top = 16.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item {
                     SettingsCard {
@@ -313,7 +321,8 @@ private fun ColumnScope.SessionOutput(session: TerminalSessionInfo, output: Cons
     LaunchedEffect(follow, scroll.maxValue) {
         if (follow && scroll.maxValue != Int.MAX_VALUE) scroll.scrollTo(scroll.maxValue)
     }
-    Column(Modifier.weight(1f).imePadding().padding(horizontal = 16.dp, vertical = 6.dp),
+    val sidePadding = LocalSettingsSidePadding.current
+    Column(Modifier.weight(1f).imePadding().padding(start = sidePadding + 16.dp, end = sidePadding + 16.dp, top = 6.dp, bottom = 6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {

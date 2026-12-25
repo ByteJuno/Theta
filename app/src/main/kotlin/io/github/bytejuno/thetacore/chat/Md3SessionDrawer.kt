@@ -27,7 +27,7 @@ internal fun Md3SessionDrawer(
     } else {
         BoxWithConstraints {
             ModalDrawerSheet(
-                modifier = Modifier.width(minOf(316.dp, maxWidth * .84f)).fillMaxHeight(),
+                modifier = Modifier.width(minOf(340.dp, maxWidth * .84f)).fillMaxHeight(),
                 drawerContainerColor = drawerColor,
                 drawerShape = RoundedCornerShape(topEnd = tokens.drawerCorner, bottomEnd = tokens.drawerCorner),
                 content = content,

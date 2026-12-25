@@ -48,7 +48,8 @@ private val TimelineDoneIconSize = 13.5.dp
 
 @Composable
 internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapshot, actions: ChatUiActions,
-    showAssistantLabel: Boolean = true, qaOnly: Boolean = false, atLiveEdge: Boolean = true) {
+    showAssistantLabel: Boolean = true, qaOnly: Boolean = false, atLiveEdge: Boolean = true,
+    activeAssistant: Boolean = false) {
     val state = snapshot.chat
     val parts = indices.flatMap { state.messages[it].parts }.filter {
         it.isTimelineContent() && (!qaOnly || it !is ContentPart.Reasoning)
@@ -111,7 +112,7 @@ internal fun ChatCompactThinkingCard(indices: List<Int>, snapshot: ChatUiSnapsho
     }
     ChatAssistantBody {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (showAssistantLabel) ChatAssistantLabel(state.replyModel(indices.first()))
+            if (showAssistantLabel) ChatAssistantLabel(state.replyModel(indices.first()), active = (activeAssistant && !requiresAction) || working)
             if (parts.size == 1 && calls.size == 1) {
                 ChatStepTimeline(parts, snapshot, actions, inlineSummary = true)
                 return@Column

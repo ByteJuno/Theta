@@ -55,7 +55,7 @@ internal fun AboutThetaScreen(back: () -> Unit) {
         Triple(R.string.theta_build_time, BuildConfig.THETA_BUILD_EPOCH.takeIf { it > 0L }
             ?.let { strings.dateTime(it * 1000L) }.orEmpty().ifBlank { strings.get(R.string.theta_build_unknown) }, false),
     )
-    SettingsPage(title, back) {
+    SettingsPage(title, back, compactTopBar = true) {
         Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             ThetaMascot(Modifier.size(88.dp))

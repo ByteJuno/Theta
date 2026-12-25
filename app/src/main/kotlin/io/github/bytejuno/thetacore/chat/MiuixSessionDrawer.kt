@@ -16,7 +16,7 @@ internal fun MiuixSessionDrawer(
 ) {
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
-    val drawerColor = if (isDark) colors.surfaceContainerLow else colors.surfaceContainer
+    val drawerColor = if (isDark) colors.surfaceContainerLow else colors.surface
     if (docked) {
         ModalDrawerSheet(
             modifier = Modifier.fillMaxSize(),
@@ -27,7 +27,7 @@ internal fun MiuixSessionDrawer(
     } else {
         BoxWithConstraints {
             ModalDrawerSheet(
-                modifier = Modifier.width(minOf(316.dp, maxWidth * .84f)).fillMaxHeight(),
+                modifier = Modifier.width(minOf(340.dp, maxWidth * .84f)).fillMaxHeight(),
                 drawerContainerColor = drawerColor,
                 drawerShape = RectangleShape,
                 content = content,

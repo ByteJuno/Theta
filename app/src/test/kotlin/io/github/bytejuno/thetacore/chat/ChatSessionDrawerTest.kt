@@ -94,7 +94,7 @@ class ChatSessionDrawerTest {
             var created = 0
             var folder: String? = null
             var searched: String? = null
-            val shortcuts = listOf(R.string.drawer_models, R.string.drawer_tasks, R.string.drawer_workspace, R.string.drawer_memory)
+            val shortcuts = listOf(R.string.drawer_models, R.string.drawer_tasks)
             val destinations = mutableListOf<Int>()
             val callbacks = actions().copy(selectSession = { selected = it }, settings = { settings++ },
                 plugins = { plugins++ }, newSession = { created++ }, createGroup = { name, _ -> folder = name },
@@ -119,17 +119,22 @@ class ChatSessionDrawerTest {
             fun text(id: Int) = rule.onNodeWithText(activity.getString(id))
             fun icon(id: Int) = rule.onNodeWithContentDescription(activity.getString(id))
             rule.onAllNodesWithContentDescription(activity.getString(R.string.chat_drawer_new_chat)).assertCountEquals(1)
-            assertTrue(icon(R.string.chat_drawer_new_chat).fetchSemanticsNode().boundsInRoot.bottom <=
+            assertTrue(icon(R.string.chat_drawer_new_chat).fetchSemanticsNode().boundsInRoot.bottom <
                 text(R.string.chat_search_sessions).fetchSemanticsNode().boundsInRoot.top)
             rule.onAllNodesWithContentDescription(activity.getString(R.string.chat_new)).assertCountEquals(0)
+            // Workspace and Memory must not appear in the redesigned sidebar.
+            rule.onAllNodesWithText(activity.getString(R.string.drawer_workspace)).assertCountEquals(0)
+            rule.onAllNodesWithText(activity.getString(R.string.drawer_memory)).assertCountEquals(0)
+            text(R.string.chat_drawer_history).assertIsDisplayed()
             text(R.string.chat_drawer_groups).assertIsDisplayed()
             shortcuts.forEach { text(it).assertIsDisplayed().performClick() }
             rule.runOnIdle { assertEquals(shortcuts, destinations) }
             text(R.string.chat_today).assertIsDisplayed()
             text(R.string.chat_recent_days).performScrollTo().assertIsDisplayed()
             text(R.string.chat_earlier).performScrollTo().assertIsDisplayed()
-            val footerY = text(R.string.chat_settings).fetchSemanticsNode().boundsInRoot.top
-            assertEquals(footerY, text(R.string.chat_drawer_groups).fetchSemanticsNode().boundsInRoot.top, 1f)
+            val footerSearchBounds = text(R.string.chat_search_sessions).fetchSemanticsNode().boundsInRoot
+            val footerSettingsBounds = icon(R.string.chat_settings).fetchSemanticsNode().boundsInRoot
+            assertEquals(footerSearchBounds.center.y, footerSettingsBounds.center.y, 8f)
             text(R.string.chat_search_sessions).performClick()
             val editor = rule.onNode(hasSetTextAction())
             editor.performTextReplacement("NEEDLE")
@@ -139,14 +144,15 @@ class ChatSessionDrawerTest {
             rule.onNodeWithText("Week").assertDoesNotExist()
             editor.performTextReplacement("nothing matches")
             text(R.string.chat_search_empty).assertIsDisplayed()
-            assertEquals(footerY, text(R.string.chat_settings).fetchSemanticsNode().boundsInRoot.top, 1f)
-            text(R.string.chat_settings).performClick()
-            text(R.string.chat_plugins).performClick()
+            assertEquals(footerSettingsBounds.top, icon(R.string.chat_settings).fetchSemanticsNode().boundsInRoot.top, 2f)
+            icon(R.string.chat_settings).performClick()
             icon(R.string.chat_drawer_new_chat).performClick()
-            rule.runOnIdle { assertEquals(1, settings); assertEquals(1, plugins); assertEquals(1, created) }
+            rule.runOnIdle { assertEquals(1, settings); assertEquals(1, created) }
             icon(R.string.chat_search_clear).performClick()
             rule.onNodeWithText("Alpha").assertIsDisplayed()
             text(R.string.cancel).performClick()
+            text(R.string.chat_plugins).performClick()
+            rule.runOnIdle { assertEquals(1, plugins) }
             icon(R.string.session_group_manage).performClick()
             text(R.string.session_group_create).performClick()
             rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement("Folder")

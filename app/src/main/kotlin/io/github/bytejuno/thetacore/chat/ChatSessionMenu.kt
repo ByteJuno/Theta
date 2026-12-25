@@ -36,7 +36,11 @@ internal fun ChatSessionMenu(entry: SessionPreview, enabled: Boolean, actions: C
     var editingProject by rememberSaveable(entry.sessionId, entry.groupId) { mutableStateOf(false) }
     Box {
         ThetaIconButton(onClick = { expanded = true }, enabled = enabled, modifier = Modifier.size(48.dp)) {
-            Icon(painterResource(R.drawable.ic_session_more), strings.get(R.string.session_more))
+            Icon(
+                painterResource(R.drawable.ic_session_more),
+                strings.get(R.string.session_more),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 0.55f else 0.38f),
+            )
         }
         ThetaDropdownMenu(expanded && enabled, { expanded = false }) {
             if (project != null && actions.saveProject != null) {

@@ -263,6 +263,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         sendDirectText = ::sendDirectText,
         dismissPluginNotice = { pluginNotice = null })
     var autoStartVoiceToken by remember { mutableIntStateOf(0) }
+    var drawerDismissToken by rememberSaveable { mutableIntStateOf(0) }
     val latestOnWakeupConsumed by rememberUpdatedState(onWakeupConsumed)
     val wakeupSession = remember(wakeupRequest?.id) { mutableStateOf<String?>(null) }
     val waitingForDraft = wakeupRequest != null && (state.loading || operating || composer.importing ||
@@ -273,6 +274,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         val session = state.sessionId ?: return@LaunchedEffect
         if (wakeupSession.value == null) wakeupSession.value = session
         if (session != wakeupSession.value) {
+            drawerDismissToken++
             latestOnWakeupConsumed()
             return@LaunchedEffect
         }
@@ -283,6 +285,7 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
         if (request.autoStartVoice && !sent) {
             autoStartVoiceToken = request.id
         }
+        drawerDismissToken++
         latestOnWakeupConsumed()
     }
     val destination = settings.navigation.current
@@ -318,16 +321,17 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
                     io.github.bytejuno.thetacore.browser.LocalBrowserController provides
                         io.github.bytejuno.thetacore.browser.BrowserRuntime.get(host).controller,
                 ) {
-                    DefaultChatSurface(snapshot, actions, autoStartVoiceToken)
+                    DefaultChatSurface(snapshot, actions, autoStartVoiceToken, drawerDismissToken)
                 }
                 else SettingsScreen(host, page, settings::open, ::backSettings, !locked(), onPluginsData ?: onPlugins,
                     onOpenPluginPage = onOpenPluginPage,
                     projectDirectory = settings.navigation.projectDirectory, search = settingsSearch,
-                    onCharacterStarted = { settings.returnToChat(); persona.load() },
+                    onCharacterStarted = { drawerDismissToken++; settings.returnToChat(); persona.load() },
                     galleryActions = if (page == SettingsDestination.GALLERY && destination == page) {
                         val currentId = state.sessionId
                         GalleryActions(currentId, openSession = { source ->
                             if (!navigationLocked()) {
+                                drawerDismissToken++
                                 settings.returnToChat()
                                 if (source != currentId) actions.selectSession(source)
                             }
@@ -335,12 +339,14 @@ internal fun ChatRouteSurface(host: ThetaApplication, drafts: ChatComposerDrafts
                             { load ->
                                 if (!draftLocked() && liveComposer()) {
                                     attach(load)
+                                    drawerDismissToken++
                                     settings.returnToChat()
                                 }
                             }
                         }, reusePrompt = { prompt ->
                             if (!draftLocked() && liveComposer()) {
                                 composer.appendDraftText(prompt)
+                                drawerDismissToken++
                                 settings.returnToChat()
                             }
                         })

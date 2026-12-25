@@ -78,7 +78,8 @@ internal fun ChatThinkingTail(
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val motionScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
-    val pulseAlpha = if (motionScale > 0f) {
+    val needsPulse = showAssistantLabel || LocalStoryName.current != null
+    val pulseAlpha = if (needsPulse && motionScale > 0f) {
         val transition = rememberInfiniteTransition()
         val animated by transition.animateFloat(
             initialValue = 0.45f,
@@ -106,7 +107,7 @@ internal fun ChatThinkingTail(
             ) {
                 // A continued reply can omit the assistant row. Show the mascot only once.
                 if (!showAssistantLabel && LocalStoryName.current == null) {
-                    ThetaMascot(Modifier.size(18.dp).graphicsLayer { alpha = pulseAlpha })
+                    ThetaMascot(Modifier.size(20.dp), active = true)
                 } else {
                     Icon(
                         painter = painterResource(R.drawable.ic_chat_thinking),
@@ -187,7 +188,7 @@ internal fun ChatThinkingTail(
     }
     ChatAssistantBody {
         Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (showAssistantLabel) ChatAssistantLabel(modelLabel)
+            if (showAssistantLabel) ChatAssistantLabel(modelLabel, active = true)
             val stateDesc = strings.get(if (expandedFull) R.string.chat_collapse else R.string.chat_expand)
             val source = remember { MutableInteractionSource() }
             Box(

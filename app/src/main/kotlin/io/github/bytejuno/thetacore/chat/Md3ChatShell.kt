@@ -22,9 +22,14 @@ import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun Md3ChatShell(snapshot: ChatUiSnapshot, actions: ChatUiActions, autoStartVoiceToken: Int = 0) {
+internal fun Md3ChatShell(
+    snapshot: ChatUiSnapshot,
+    actions: ChatUiActions,
+    autoStartVoiceToken: Int = 0,
+    drawerDismissToken: Int = 0,
+) {
     val strings = uiStrings()
-    ChatNavigationHost(snapshot, actions) { openDrawer, sidebarDockedOpen, openModel ->
+    ChatNavigationHost(snapshot, actions, drawerDismissToken = drawerDismissToken) { openDrawer, sidebarDockedOpen, openModel ->
         Surface(color = LocalThetaThemeTokens.current.canvas, modifier = Modifier.fillMaxSize()
             .semantics { contentDescription = strings.get(R.string.chat_shell_md3) }) {
             ChatWindowLayout(horizontalPadding = false) { compact ->

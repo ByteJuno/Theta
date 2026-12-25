@@ -12,8 +12,8 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.UiStyle
 
-// Limit form line lengths on tablets without restricting galleries, terminals or grids.
-internal val SettingsReadingWidth = 720.dp
+// Limit form line lengths on tablets while keeping scroll viewports full width.
+internal val SettingsReadingWidth = 800.dp
 
 @Composable
 internal fun SettingsSectionTitle(text: String) {

@@ -10,11 +10,13 @@ import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,6 +28,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -41,9 +44,19 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import io.github.bytejuno.thetacore.R
+import io.github.bytejuno.thetacore.settings.SettingsBottomSheetMaxWidth
+import io.github.bytejuno.thetacore.settings.SettingsDialogMaxWidth
+import io.github.bytejuno.thetacore.settings.SettingsWideDialogMaxWidth
 import top.yukonga.miuix.kmp.anim.folmeSpring
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
@@ -975,6 +988,69 @@ internal fun ThetaDropdownMenu(
     }
 }
 
+/** Popup menu always anchored above [boundaryTopWindowPx] (e.g. composer input box) so the IME never covers it. */
+@Composable
+internal fun ThetaAbovePopupMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    boundaryTopWindowPx: Int,
+    modifier: Modifier = Modifier,
+    gap: Dp = 8.dp,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    if (!expanded) return
+    val tokens = LocalThetaThemeTokens.current
+    val colors = MaterialTheme.colorScheme
+    val isDark = colors.surface.luminance() < 0.5f
+    val density = LocalDensity.current
+    val gapPx = with(density) { gap.roundToPx() }
+    val marginPx = with(density) { 8.dp.roundToPx() }
+    val positionProvider = remember(boundaryTopWindowPx, gapPx, marginPx) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize,
+            ): IntOffset {
+                val anchorTop = if (boundaryTopWindowPx > 0) minOf(anchorBounds.top, boundaryTopWindowPx) else anchorBounds.top
+                val targetBottom = anchorTop - gapPx
+                val maxY = (windowSize.height - popupContentSize.height - marginPx).coerceAtLeast(marginPx)
+                val y = (targetBottom - popupContentSize.height).coerceIn(marginPx, maxY)
+                val rawX = if (layoutDirection == LayoutDirection.Ltr) anchorBounds.left else anchorBounds.right - popupContentSize.width
+                val maxX = (windowSize.width - popupContentSize.width - marginPx).coerceAtLeast(marginPx)
+                val x = rawX.coerceIn(marginPx, maxX)
+                return IntOffset(x, y)
+            }
+        }
+    }
+    val container = if (tokens.hyper) thetaPopupSurfaceColors(colors, isDark).container else colors.surfaceContainerHigh
+    val border = if (tokens.hyper) BorderStroke(0.5.dp, thetaPopupSurfaceColors(colors, isDark).border) else null
+    val tonal = if (tokens.hyper) 0.dp else 2.dp
+    val shadow = if (tokens.hyper) (if (isDark) 10.dp else 8.dp) else 4.dp
+    ThetaPageWindow {
+        Popup(
+            popupPositionProvider = positionProvider,
+            onDismissRequest = onDismissRequest,
+            properties = PopupProperties(focusable = true),
+        ) {
+            Surface(
+                modifier = modifier.widthIn(min = 180.dp, max = 280.dp),
+                shape = tokens.shape(Corner.TILE),
+                color = container,
+                tonalElevation = tonal,
+                shadowElevation = shadow,
+                border = border,
+            ) {
+                Column(
+                    modifier = Modifier.width(IntrinsicSize.Max).verticalScroll(rememberScrollState()).padding(vertical = 4.dp),
+                    content = content,
+                )
+            }
+        }
+    }
+}
+
 /** Bottom-anchored Miuix dialog with custom body content in Hyper mode; AlertDialog otherwise. */
 @Composable
 internal fun ThetaDialog(
@@ -1015,7 +1091,8 @@ private fun Md3Dialog(
     ThetaPageWindow {
         AlertDialog(
             onDismissRequest = onDismissRequest,
-            modifier = if (wide) Modifier.fillMaxWidth(0.92f).widthIn(max = 560.dp) else Modifier,
+            modifier = if (wide) Modifier.fillMaxWidth(0.92f).widthIn(max = SettingsWideDialogMaxWidth)
+            else Modifier.widthIn(max = SettingsDialogMaxWidth),
             properties = if (wide) DialogProperties(usePlatformDefaultWidth = false) else DialogProperties(),
             shape = thetaShape(Corner.SHEET),
             containerColor = colors.surfaceContainerHigh,
@@ -1111,6 +1188,7 @@ private fun MiuixDialog(
                 title = title,
                 titleColor = colors.onSurface,
                 backgroundColor = dialogBg,
+                maxWidth = if (wide) SettingsWideDialogMaxWidth else SettingsDialogMaxWidth,
                 onDismissRequest = onDismissRequest,
                 content = dialogBody,
             )
@@ -1207,6 +1285,7 @@ internal fun ThetaConfirmDialog(
                 summary = message,
                 summaryColor = colors.onSurfaceVariant,
                 backgroundColor = dialogBg,
+                maxWidth = SettingsDialogMaxWidth,
                 onDismissRequest = onDismiss,
                 content = buttons,
             )
@@ -1242,6 +1321,7 @@ private fun MiuixBottomSheet(
                 show = true,
                 modifier = modifier,
                 backgroundColor = bg,
+                sheetMaxWidth = SettingsBottomSheetMaxWidth,
                 onDismissRequest = onDismissRequest,
             ) {
                 CompositionLocalProvider(

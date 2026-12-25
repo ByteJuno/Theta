@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -11,7 +12,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -30,13 +30,13 @@ import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import io.github.bytejuno.thetacore.ui.theme.thetaCorner
 import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import io.github.bytejuno.thetacore.uiStrings
-import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 @Composable
 internal fun ChatSessionRow(entry: SessionPreview, title: String, selected: Boolean, enabled: Boolean,
     actions: ChatUiActions, select: () -> Unit, delete: () -> Unit, groups: List<SessionGroup>,
     showGroupName: Boolean, duplicateTitle: Boolean = false, status: String? = null,
+    running: Boolean = false,
     canExport: Boolean = enabled, canDelete: Boolean = enabled,
     selecting: Boolean, toggleSelection: () -> Unit) {
     val tokens = LocalThetaThemeTokens.current
@@ -59,31 +59,36 @@ internal fun ChatSessionRow(entry: SessionPreview, title: String, selected: Bool
         )
     }
     val trailing: @Composable () -> Unit = {
+        if (running && !selecting) {
+            Box(
+                Modifier
+                    .padding(end = 2.dp)
+                    .size(6.dp)
+                    .background(colors.primary, CircleShape),
+            )
+        }
         if (selecting) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
             ThetaCheckbox(selected, onCheckedChange = null, enabled = enabled)
         } else ChatSessionMenu(entry, enabled, actions, groups, canExport = canExport, canDelete = canDelete,
             selectMultiple = toggleSelection, delete = delete)
     }
     if (tokens.hyper) {
-        val isDark = colors.surface.luminance() < 0.5f
         val rowCorner = thetaCorner(Corner.TILE)
-        val selectedBg = if (isDark) colors.primaryContainer.copy(alpha = 0.65f) else colors.surfaceContainerLowest
-        val borderMod = if (selected && !isDark) {
-            Modifier.squircleBorder(0.5.dp, colors.primary.copy(alpha = 0.22f), cornerRadius = rowCorner)
-        } else Modifier
         WithSafeSquircle {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .hyperPressScale(enabled, source)
-                    .squircleSurface(color = if (selected) selectedBg else Color.Transparent, cornerRadius = rowCorner)
-                    .then(borderMod)
+                    .squircleSurface(
+                        color = if (selected) colors.surfaceContainerHigh else Color.Transparent,
+                        cornerRadius = rowCorner,
+                    )
                     .then(interaction)
-                    .heightIn(min = 54.dp)
-                    .padding(start = 14.dp),
+                    .heightIn(min = 48.dp)
+                    .padding(start = 12.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(Modifier.weight(1f).padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(Modifier.weight(1f).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         title,
                         maxLines = titleLines,
@@ -109,16 +114,16 @@ internal fun ChatSessionRow(entry: SessionPreview, title: String, selected: Bool
     }
     Row(
         modifier = Modifier.fillMaxWidth().clip(thetaShape(Corner.TILE))
-            .background(if (selected) colors.secondaryContainer else Color.Transparent)
+            .background(if (selected) colors.surfaceContainerHigh else Color.Transparent)
             .then(interaction)
-            .heightIn(min = 52.dp).padding(start = 16.dp),
+            .heightIn(min = 48.dp).padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f).padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, maxLines = titleLines, overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant)
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (selected) colors.primary else colors.onSurface)
             if (subtitle != null) {
                 Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.labelSmall, color = if (status != null) colors.primary else colors.onSurfaceVariant)

@@ -98,14 +98,16 @@ internal fun TaskCenter(book: TaskBook?, busy: Boolean, error: Int?, feedback: I
             if (tasks.isNotEmpty()) AddAction(R.string.automation_add, canAdd) { controls.add(null) }
         }
     }) {
+        val sidePadding = LocalSettingsSidePadding.current
         if (busy || book == null && error == null) ThetaLinearProgress(Modifier.fillMaxWidth())
         if (error != null) TaskMessage(error, null)
         if (tasks.isNotEmpty()) {
             ThetaSearchField(query, { query = it; list.requestScrollToItem(0) }, strings.get(R.string.task_center_search),
-                Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                Modifier.padding(horizontal = sidePadding + 14.dp, vertical = 6.dp),
                 onClear = { query = String(); list.requestScrollToItem(0); focus.clearFocus() })
         }
-        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(12.dp),
+        LazyColumn(Modifier.fillMaxSize(), state = list,
+            contentPadding = PaddingValues(start = sidePadding + 12.dp, end = sidePadding + 12.dp, top = 12.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -169,7 +171,7 @@ internal fun TaskCenter(book: TaskBook?, busy: Boolean, error: Int?, feedback: I
 private fun TaskMessage(error: Int?, feedback: Int?) {
     val colors = MaterialTheme.colorScheme
     val text = error ?: feedback ?: return
-    Text(uiStrings().get(text), Modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.bodySmall,
+    Text(uiStrings().get(text), Modifier.padding(horizontal = LocalSettingsSidePadding.current + 12.dp), style = MaterialTheme.typography.bodySmall,
         color = if (error != null) colors.error else colors.primary)
 }
 

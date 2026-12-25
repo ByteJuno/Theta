@@ -121,9 +121,10 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
         sortMarketEntries(filtered, stats, sortOrder)
     }
     val topBarPad = io.github.bytejuno.thetacore.settings.LocalSettingsTopBarPadding.current.calculateTopPadding()
+    val sidePadding = io.github.bytejuno.thetacore.settings.LocalSettingsSidePadding.current
     if (staging) {
         Column(
-            Modifier.fillMaxWidth().padding(start = tokens.pageInset, end = tokens.pageInset, top = topBarPad + 6.dp),
+            Modifier.fillMaxWidth().padding(start = sidePadding + tokens.pageInset, end = sidePadding + tokens.pageInset, top = topBarPad + 6.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(stringResource(R.string.market_downloading))
@@ -135,10 +136,10 @@ internal fun MarketDiscoverContent(source: MarketSource?, isCustomSource: Boolea
         Modifier.fillMaxWidth()
             .then(if (tokens.hyper) Modifier.scrollEndHaptic().overScrollVertical() else Modifier),
         contentPadding = PaddingValues(
-            start = tokens.pageInset,
-            end = tokens.pageInset,
+            start = sidePadding + tokens.pageInset,
+            end = sidePadding + tokens.pageInset,
             top = (if (staging) 10.dp else topBarPad + 10.dp),
-            bottom = 10.dp,
+            bottom = 24.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(tokens.contentGap),
     ) {

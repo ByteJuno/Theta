@@ -13,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -26,6 +27,7 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.CharacterCard
 import io.github.bytejuno.thetacore.agent.ledger.LocalCharacter
 import io.github.bytejuno.thetacore.settings.AddAction
+import io.github.bytejuno.thetacore.settings.LocalSettingsSidePadding
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SettingsEmptyStateCard
 import io.github.bytejuno.thetacore.settings.SettingsHeaderIconAction
@@ -61,14 +63,54 @@ internal fun List<LocalCharacter>.matchingCharacters(query: String, favorites: B
     }
 }
 
+@Stable
+internal class CharacterLibraryState(
+    val grid: LazyGridState,
+    val portraits: SnapshotStateMap<Pair<String, Long>, ByteArray?>,
+    val getQuery: () -> String,
+    val setQuery: (String) -> Unit,
+    val getFavorites: () -> Boolean,
+    val setFavorites: (Boolean) -> Unit,
+    val getSelected: () -> String?,
+    val setSelected: (String?) -> Unit,
+    val getDeleting: () -> LocalCharacter?,
+    val setDeleting: (LocalCharacter?) -> Unit,
+    val getEditing: () -> CharacterEdit?,
+    val setEditing: (CharacterEdit?) -> Unit,
+    val getBusy: () -> Boolean,
+    val getProfiles: () -> List<LocalCharacter>?,
+    val getFailed: () -> Boolean,
+    val getMenu: () -> Boolean,
+    val setMenu: (Boolean) -> Unit,
+    val bumpRevision: () -> Unit,
+    val notify: (Int) -> Unit,
+    val reset: () -> Unit,
+    val perform: (Int, suspend () -> Unit) -> Unit,
+    val launchImport: () -> Unit,
+    val launchExportJson: (LocalCharacter) -> Unit,
+    val launchExportPng: (LocalCharacter) -> Unit,
+    val onSaved: (CharacterEdit, LocalCharacter) -> Unit,
+) {
+    val query: String get() = getQuery()
+    val favorites: Boolean get() = getFavorites()
+    val selected: String? get() = getSelected()
+    val deleting: LocalCharacter? get() = getDeleting()
+    val editing: CharacterEdit? get() = getEditing()
+    val busy: Boolean get() = getBusy()
+    val profiles: List<LocalCharacter>? get() = getProfiles()
+    val failed: Boolean get() = getFailed()
+    val menu: Boolean get() = getMenu()
+}
+
 @Composable
-internal fun CharacterLibraryScreen(actions: CharacterLibraryActions, back: () -> Unit, onCharacterStarted: () -> Unit, onPersonas: () -> Unit) {
+internal fun rememberCharacterLibraryState(actions: CharacterLibraryActions): CharacterLibraryState {
     val context = LocalContext.current
     val strings = uiStrings()
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val grid = rememberLazyGridState()
-    var query by rememberSaveable { mutableStateOf("") }
+    val portraits = remember { mutableStateMapOf<Pair<String, Long>, ByteArray?>() }
+    var query by rememberSaveable { mutableStateOf(String()) }
     var favorites by rememberSaveable { mutableStateOf(false) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<LocalCharacter?>(null) }
@@ -81,12 +123,12 @@ internal fun CharacterLibraryScreen(actions: CharacterLibraryActions, back: () -
     var menu by remember { mutableStateOf(false) }
     fun notify(message: Int) { Toast.makeText(context, strings.get(message), Toast.LENGTH_SHORT).show() }
     fun reset() {
-        query = ""
+        query = String()
         favorites = false
         grid.requestScrollToItem(0)
         focus.clearFocus()
     }
-    fun perform(failure: Int = R.string.character_error, block: suspend () -> Unit) {
+    fun perform(failure: Int, block: suspend () -> Unit) {
         if (busy) return
         busy = true
         scope.launch {
@@ -113,7 +155,7 @@ internal fun CharacterLibraryScreen(actions: CharacterLibraryActions, back: () -
     fun export(uri: Uri?, png: Boolean) {
         val item = exporting ?: return
         exporting = null
-        if (uri != null) perform {
+        if (uri != null) perform(R.string.character_error) {
             withContext(Dispatchers.IO) {
                 val bytes = if (png) CharacterFiles.withPortrait(requireNotNull(actions.portrait(item.id)), item.card, item.favorite)
                     else CharacterFiles.export(item.card, item.favorite)
@@ -124,124 +166,255 @@ internal fun CharacterLibraryScreen(actions: CharacterLibraryActions, back: () -
     }
     val json = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(CharacterFiles.jsonType)) { export(it, false) }
     val png = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(CharacterFiles.pngType)) { export(it, true) }
-    val editor = editing
-    if (editor != null) {
-        CharacterEditor(editor, actions, back = { editing = null }) { saved ->
-            editing = null
-            if (editor.expected == null || editor.expected.id != saved.id) reset()
-            profiles = listOf(saved) + profiles.orEmpty().filterNot { it.id == saved.id }
-            revision++
-            selected = saved.id
-        }
-        return
-    }
-    val matches = remember(profiles, query, favorites) { profiles.orEmpty().matchingCharacters(query, favorites) }
-    ToolsPage(strings.get(R.string.identity_title), back, actions = {
-        SettingsHeaderIconAction(
-            symbol = MiuixIcons.Symbol.File,
-            fallbackDrawable = R.drawable.ic_chat_file,
-            description = strings.get(R.string.character_import),
-            enabled = !busy,
-        ) { importer.launch(CharacterFiles.importTypes) }
-        AddAction(R.string.character_create, enabled = !busy) { editing = CharacterEdit() }
-    }) {
-        Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
-            io.github.bytejuno.thetacore.settings.IdentityTabs(false, !busy, onPersonas)
-        }
-        if (busy || (profiles == null && !failed)) ThetaLinearProgress(Modifier.fillMaxWidth())
-        if (!profiles.isNullOrEmpty()) {
-            ThetaSearchField(query, { query = it; grid.requestScrollToItem(0) }, strings.get(R.string.character_search),
-                Modifier.padding(horizontal = 14.dp),
-                onClear = { query = ""; grid.requestScrollToItem(0); focus.clearFocus() })
-        }
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            LazyVerticalGrid(GridCells.Fixed((maxWidth / 164.dp).toInt().coerceIn(2, 4)), state = grid,
-                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 20.dp, top = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (!profiles.isNullOrEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
-                        itemVerticalAlignment = Alignment.CenterVertically) {
-                        ThetaFilterChip(!favorites, { favorites = false }, strings.get(R.string.character_all))
-                        ThetaFilterChip(favorites, { favorites = true }, strings.get(R.string.character_favorites))
-                        Text(strings.get(R.string.character_count, matches.size), style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                if (failed || (profiles != null && matches.isEmpty())) item(span = { GridItemSpan(maxLineSpan) }) {
-                    when {
-                        failed -> SettingsEmptyStateCard(R.drawable.ic_chat_refresh, strings.get(R.string.character_error),
-                            strings.get(R.string.character_summary), strings.get(R.string.character_refresh), onAction = { revision++ })
-                        profiles.isNullOrEmpty() -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            SettingsEmptyStateCard(R.drawable.ic_settings_persona, strings.get(R.string.character_empty),
-                                strings.get(R.string.character_hint), strings.get(R.string.character_create),
-                                onAction = { if (!busy) editing = CharacterEdit() })
-                            ThetaTextButton(onClick = { importer.launch(CharacterFiles.importTypes) }, enabled = !busy) {
-                                Text(strings.get(R.string.character_import))
-                            }
-                        }
-                        else -> SettingsEmptyStateCard(R.drawable.ic_chat_search, strings.get(R.string.character_no_match),
-                            strings.get(R.string.character_no_match_hint), strings.get(R.string.chat_search_clear), onAction = ::reset)
-                    }
-                } else items(matches, key = { it.id }) { item ->
-                    CharacterTile(item, actions, !busy, open = { focus.clearFocus(); selected = item.id }, favorite = {
-                        perform {
-                            val saved = actions.save(item, item.card, !item.favorite, null)
-                            revision++
-                            if (saved == null) notify(R.string.character_changed)
-                        }
-                    })
-                }
-            }
-        }
-    }
-    profiles?.firstOrNull { it.id == selected }?.let { item ->
-        CharacterStartSheet(item, actions, dismiss = { selected = null; menu = false }, started = {
-            selected = null
-            onCharacterStarted()
-        }) {
-            ThetaIconButton(onClick = { selected = null; editing = CharacterEdit(item) }, enabled = !busy) {
-                Icon(painterResource(R.drawable.ic_chat_edit), strings.get(R.string.character_edit))
-            }
-            Box {
-                ThetaIconButton(onClick = { menu = true }, enabled = !busy) {
-                    Icon(painterResource(R.drawable.ic_session_more), strings.get(R.string.character_export))
-                }
-                ThetaDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    val file = CharacterFiles.fileName(item.card.name)
-                    ThetaMenuItem(text = { Text(strings.get(R.string.character_json)) }, onClick = {
-                        menu = false; exporting = item; json.launch(file.first)
-                    })
-                    if (item.hasPortrait) ThetaMenuItem(text = { Text(strings.get(R.string.character_png)) }, onClick = {
-                        menu = false; exporting = item; png.launch(file.second)
-                    })
-                    ThetaMenuItem(text = { Text(strings.get(R.string.character_delete), color = MaterialTheme.colorScheme.error) },
-                        onClick = { menu = false; selected = null; deleting = item })
-                }
-            }
-        }
-    }
-    deleting?.let { item ->
-        ThetaDialog(title = strings.get(R.string.character_delete), onDismissRequest = { deleting = null },
-            confirmLabel = strings.get(R.string.character_delete), dismissLabel = strings.get(R.string.cancel),
-            destructive = true, onConfirm = {
-                deleting = null
-                perform {
-                    if (!actions.delete(item)) notify(R.string.character_changed)
-                    revision++
-                }
-            }) { Text(strings.get(R.string.character_delete_detail, item.card.name)) }
+    return remember(actions, grid, portraits, strings, context, focus) {
+        CharacterLibraryState(
+            grid = grid,
+            portraits = portraits,
+            getQuery = { query },
+            setQuery = { query = it },
+            getFavorites = { favorites },
+            setFavorites = { favorites = it },
+            getSelected = { selected },
+            setSelected = { selected = it },
+            getDeleting = { deleting },
+            setDeleting = { deleting = it },
+            getEditing = { editing },
+            setEditing = { editing = it },
+            getBusy = { busy },
+            getProfiles = { profiles },
+            getFailed = { failed },
+            getMenu = { menu },
+            setMenu = { menu = it },
+            bumpRevision = { revision++ },
+            notify = ::notify,
+            reset = ::reset,
+            perform = ::perform,
+            launchImport = { importer.launch(CharacterFiles.importTypes) },
+            launchExportJson = { item ->
+                exporting = item
+                json.launch(CharacterFiles.fileName(item.card.name).first)
+            },
+            launchExportPng = { item ->
+                exporting = item
+                png.launch(CharacterFiles.fileName(item.card.name).second)
+            },
+            onSaved = { editor, saved ->
+                editing = null
+                if (editor.expected == null || editor.expected.id != saved.id) reset()
+                profiles = listOf(saved) + profiles.orEmpty().filterNot { it.id == saved.id }
+                revision++
+                selected = saved.id
+            },
+        )
     }
 }
 
 @Composable
-private fun CharacterTile(item: LocalCharacter, actions: CharacterLibraryActions, enabled: Boolean,
-    open: () -> Unit, favorite: () -> Unit) {
+internal fun CharacterLibraryHeaderActions(state: CharacterLibraryState) {
+    val strings = uiStrings()
+    SettingsHeaderIconAction(
+        symbol = MiuixIcons.Symbol.File,
+        fallbackDrawable = R.drawable.ic_chat_file,
+        description = strings.get(R.string.character_import),
+        enabled = !state.busy,
+    ) { state.launchImport() }
+    AddAction(R.string.character_create, enabled = !state.busy) { state.setEditing(CharacterEdit()) }
+}
+
+@Composable
+internal fun CharacterLibraryTabContent(
+    state: CharacterLibraryState,
+    actions: CharacterLibraryActions,
+    onCharacterStarted: () -> Unit,
+) {
+    val strings = uiStrings()
+    val focus = LocalFocusManager.current
+    val profiles = state.profiles
+    val matches = remember(profiles, state.query, state.favorites) {
+        profiles.orEmpty().matchingCharacters(state.query, state.favorites)
+    }
+    val sidePadding = LocalSettingsSidePadding.current
+    Column(Modifier.fillMaxSize()) {
+        if (state.busy || (profiles == null && !state.failed)) ThetaLinearProgress(Modifier.fillMaxWidth())
+        if (!profiles.isNullOrEmpty()) {
+            ThetaSearchField(
+                state.query,
+                { state.setQuery(it); state.grid.requestScrollToItem(0) },
+                strings.get(R.string.character_search),
+                Modifier.padding(horizontal = sidePadding + 14.dp),
+                onClear = { state.setQuery(String()); state.grid.requestScrollToItem(0); focus.clearFocus() },
+            )
+        }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val contentWidth = (maxWidth - sidePadding * 2).coerceAtLeast(0.dp)
+            LazyVerticalGrid(
+                GridCells.Fixed((contentWidth / 180.dp).toInt().coerceIn(2, 4)),
+                state = state.grid,
+                contentPadding = PaddingValues(start = sidePadding + 14.dp, end = sidePadding + 14.dp, bottom = 20.dp, top = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (!profiles.isNullOrEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ThetaFilterChip(!state.favorites, { state.setFavorites(false) }, strings.get(R.string.character_all))
+                        ThetaFilterChip(state.favorites, { state.setFavorites(true) }, strings.get(R.string.character_favorites))
+                        Text(
+                            strings.get(R.string.character_count, matches.size),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (state.failed || (profiles != null && matches.isEmpty())) item(span = { GridItemSpan(maxLineSpan) }) {
+                    when {
+                        state.failed -> SettingsEmptyStateCard(
+                            R.drawable.ic_chat_refresh,
+                            strings.get(R.string.character_error),
+                            strings.get(R.string.character_summary),
+                            strings.get(R.string.character_refresh),
+                            onAction = state.bumpRevision,
+                        )
+                        profiles.isNullOrEmpty() -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            SettingsEmptyStateCard(
+                                R.drawable.ic_settings_persona,
+                                strings.get(R.string.character_empty),
+                                strings.get(R.string.character_hint),
+                                strings.get(R.string.character_create),
+                                onAction = { if (!state.busy) state.setEditing(CharacterEdit()) },
+                            )
+                            ThetaTextButton(onClick = state.launchImport, enabled = !state.busy) {
+                                Text(strings.get(R.string.character_import))
+                            }
+                        }
+                        else -> SettingsEmptyStateCard(
+                            R.drawable.ic_chat_search,
+                            strings.get(R.string.character_no_match),
+                            strings.get(R.string.character_no_match_hint),
+                            strings.get(R.string.chat_search_clear),
+                            onAction = state.reset,
+                        )
+                    }
+                } else items(matches, key = { it.id }) { item ->
+                    CharacterTile(
+                        item = item,
+                        actions = actions,
+                        portraits = state.portraits,
+                        enabled = !state.busy,
+                        open = { focus.clearFocus(); state.setSelected(item.id) },
+                        favorite = {
+                            state.perform(R.string.character_error) {
+                                val saved = actions.save(item, item.card, !item.favorite, null)
+                                state.bumpRevision()
+                                if (saved == null) state.notify(R.string.character_changed)
+                            }
+                        },
+                    )
+                }
+            }
+        }
+    }
+    profiles?.firstOrNull { it.id == state.selected }?.let { item ->
+        CharacterStartSheet(
+            item,
+            actions,
+            dismiss = { state.setSelected(null); state.setMenu(false) },
+            started = {
+                state.setSelected(null)
+                onCharacterStarted()
+            },
+        ) {
+            ThetaIconButton(onClick = { state.setSelected(null); state.setEditing(CharacterEdit(item)) }, enabled = !state.busy) {
+                Icon(painterResource(R.drawable.ic_chat_edit), strings.get(R.string.character_edit))
+            }
+            Box {
+                ThetaIconButton(onClick = { state.setMenu(true) }, enabled = !state.busy) {
+                    Icon(painterResource(R.drawable.ic_session_more), strings.get(R.string.character_export))
+                }
+                ThetaDropdownMenu(expanded = state.menu, onDismissRequest = { state.setMenu(false) }) {
+                    ThetaMenuItem(text = { Text(strings.get(R.string.character_json)) }, onClick = {
+                        state.setMenu(false); state.launchExportJson(item)
+                    })
+                    if (item.hasPortrait) ThetaMenuItem(text = { Text(strings.get(R.string.character_png)) }, onClick = {
+                        state.setMenu(false); state.launchExportPng(item)
+                    })
+                    ThetaMenuItem(
+                        text = { Text(strings.get(R.string.character_delete), color = MaterialTheme.colorScheme.error) },
+                        onClick = { state.setMenu(false); state.setSelected(null); state.setDeleting(item) },
+                    )
+                }
+            }
+        }
+    }
+    state.deleting?.let { item ->
+        ThetaDialog(
+            title = strings.get(R.string.character_delete),
+            onDismissRequest = { state.setDeleting(null) },
+            confirmLabel = strings.get(R.string.character_delete),
+            dismissLabel = strings.get(R.string.cancel),
+            destructive = true,
+            onConfirm = {
+                state.setDeleting(null)
+                state.perform(R.string.character_error) {
+                    if (!actions.delete(item)) state.notify(R.string.character_changed)
+                    state.bumpRevision()
+                }
+            },
+        ) { Text(strings.get(R.string.character_delete_detail, item.card.name)) }
+    }
+}
+
+@Composable
+internal fun CharacterLibraryScreen(actions: CharacterLibraryActions, back: () -> Unit, onCharacterStarted: () -> Unit, onPersonas: () -> Unit) {
+    val strings = uiStrings()
+    val state = rememberCharacterLibraryState(actions)
+    val editor = state.editing
+    if (editor != null) {
+        CharacterEditor(editor, actions, back = { state.setEditing(null) }) { saved ->
+            state.onSaved(editor, saved)
+        }
+        return
+    }
+    ToolsPage(strings.get(R.string.identity_title), back, actions = { CharacterLibraryHeaderActions(state) }) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
+            io.github.bytejuno.thetacore.settings.IdentityTabs(false, !state.busy, onPersonas)
+        }
+        CharacterLibraryTabContent(state, actions, onCharacterStarted)
+    }
+}
+
+@Composable
+private fun CharacterTile(
+    item: LocalCharacter,
+    actions: CharacterLibraryActions,
+    portraits: SnapshotStateMap<Pair<String, Long>, ByteArray?>,
+    enabled: Boolean,
+    open: () -> Unit,
+    favorite: () -> Unit,
+) {
     val strings = uiStrings()
     val colors = MaterialTheme.colorScheme
     val card = item.card
-    val portrait by produceState<ByteArray?>(null, item.id, item.revision) {
-        value = if (!item.hasPortrait) null else try { actions.portrait(item.id) }
-        catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+    val key = item.id to item.revision
+    val cached = portraits[key]
+    val hasCache = key in portraits
+    val portrait by produceState(cached, key, item.hasPortrait) {
+        if (!item.hasPortrait) {
+            value = null
+            return@produceState
+        }
+        if (hasCache) {
+            value = cached
+            return@produceState
+        }
+        val loaded = try { actions.portrait(item.id) }
+        catch (e: CancellationException) { throw e }
+        catch (_: Exception) { null }
+        portraits[key] = loaded
+        value = loaded
     }
     val tokens = LocalThetaThemeTokens.current
     val source = remember(item.id) { MutableInteractionSource() }

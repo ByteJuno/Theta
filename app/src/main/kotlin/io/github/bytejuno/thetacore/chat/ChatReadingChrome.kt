@@ -286,7 +286,7 @@ internal fun MiuixChatTopBar(
 internal val LocalStoryName = androidx.compose.runtime.compositionLocalOf<String?> { null }
 
 @Composable
-internal fun ChatAssistantLabel(modelLabel: String? = null) {
+internal fun ChatAssistantLabel(modelLabel: String? = null, active: Boolean = false) {
     val strings = uiStrings()
     val storyName = LocalStoryName.current
     val appName = storyName ?: strings.get(R.string.app_name)
@@ -295,7 +295,7 @@ internal fun ChatAssistantLabel(modelLabel: String? = null) {
     val colors = MaterialTheme.colorScheme
     Row(Modifier.padding(bottom = 2.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (storyName == null) ThetaMascot(Modifier.size(18.dp))
+        if (storyName == null) ThetaMascot(Modifier.size(20.dp), active = active)
         else StoryAvatar(storyName, LocalStoryPortrait.current, Modifier.size(18.dp), small = true)
         Text(label, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant.copy(alpha = 0.78f),
             maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +41,7 @@ import io.github.bytejuno.thetacore.sdk.HookRuntimeState
 import io.github.bytejuno.thetacore.sdk.HookSlotStatus
 import io.github.bytejuno.thetacore.sdk.SettingsPage
 import io.github.bytejuno.thetacore.settings.LocalSettingsOverscrollCallback
+import io.github.bytejuno.thetacore.settings.LocalSettingsSidePadding
 import io.github.bytejuno.thetacore.settings.LocalSettingsTopBarPadding
 import io.github.bytejuno.thetacore.settings.Md3SettingsShell
 import io.github.bytejuno.thetacore.settings.MiuixSettingsShell
@@ -103,12 +102,10 @@ internal fun PluginDetailScreen(
     capabilities.revision // Subscribe to preference updates so switches recompute immediately.
 
     val innerBody: @Composable () -> Unit = {
+        val sidePadding = LocalSettingsSidePadding.current
         Column(
             Modifier.fillMaxWidth()
-                .wrapContentWidth()
-                .widthIn(max = SettingsReadingWidth)
-                .fillMaxWidth()
-                .padding(horizontal = tokens.pageInset, vertical = 10.dp),
+                .padding(start = sidePadding + tokens.pageInset, end = sidePadding + tokens.pageInset, top = 10.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(tokens.contentGap),
         ) {
                 // 1. Overview

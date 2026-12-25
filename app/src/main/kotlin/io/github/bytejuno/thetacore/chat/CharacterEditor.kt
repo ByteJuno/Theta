@@ -16,6 +16,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.agent.ledger.*
+import io.github.bytejuno.thetacore.settings.LocalSettingsSidePadding
 import io.github.bytejuno.thetacore.settings.SettingsCard
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.settings.ToolsPage
@@ -134,7 +135,9 @@ internal fun CharacterEditor(draft: CharacterEdit, actions: CharacterLibraryActi
                 tint = if (draft.favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
         }
     }) {
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = scroll, contentPadding = PaddingValues(16.dp),
+        val sidePadding = LocalSettingsSidePadding.current
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = scroll,
+            contentPadding = PaddingValues(start = sidePadding + 16.dp, end = sidePadding + 16.dp, top = 16.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -218,10 +221,10 @@ internal fun CharacterEditor(draft: CharacterEdit, actions: CharacterLibraryActi
                 }
             }
         }
-        if (!numbersValid || error != 0) Text(strings.get(if (numbersValid) error else R.string.character_world_numbers), Modifier.padding(horizontal = 16.dp),
+        if (!numbersValid || error != 0) Text(strings.get(if (numbersValid) error else R.string.character_world_numbers), Modifier.padding(horizontal = sidePadding + 16.dp),
             color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
         val copy = error == R.string.character_changed
-        ThetaPrimaryButton(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        ThetaPrimaryButton(modifier = Modifier.fillMaxWidth().padding(horizontal = sidePadding + 16.dp, vertical = 8.dp),
             enabled = numbersValid && !busy && card.name.isNotBlank(), onClick = { save(copy) }) {
             Text(strings.get(if (copy) R.string.character_copy else R.string.chat_save))
         }

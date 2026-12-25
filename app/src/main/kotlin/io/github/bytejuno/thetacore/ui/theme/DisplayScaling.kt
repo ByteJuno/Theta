@@ -4,7 +4,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 
-private val LocalSystemDensity = staticCompositionLocalOf<Density?> { null }
+internal val LocalSystemDensity = staticCompositionLocalOf<Density?> { null }
 private val LocalMessagePercent = staticCompositionLocalOf { 100 }
 
 /** Always start previews from the device density, even inside an already scaled page. */

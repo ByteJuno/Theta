@@ -40,6 +40,7 @@ import io.github.bytejuno.thetacore.settings.Md3SettingsCard
 import io.github.bytejuno.thetacore.settings.Md3SettingsShell
 import io.github.bytejuno.thetacore.settings.MiuixLink
 import io.github.bytejuno.thetacore.settings.MiuixSettingsCard
+import io.github.bytejuno.thetacore.settings.LocalSettingsSidePadding
 import io.github.bytejuno.thetacore.settings.LocalSettingsTopBarPadding
 import io.github.bytejuno.thetacore.settings.MiuixSettingsShell
 import io.github.bytejuno.thetacore.settings.UnclippedVerticalScroll
@@ -162,10 +163,11 @@ internal object HostThetaUiKit : ThetaUiKit {
                 contentUnderTopBar = true,
             ) {
                 val topPadding = LocalSettingsTopBarPadding.current.calculateTopPadding()
+                val sidePadding = LocalSettingsSidePadding.current
                 Box(Modifier.fillMaxSize().scrollEndHaptic().overScrollVertical()) {
                     UnclippedVerticalScroll(Modifier.fillMaxSize().padding(top = topPadding)) {
                         Column(
-                            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 28.dp),
+                            Modifier.fillMaxWidth().padding(start = sidePadding + 12.dp, end = sidePadding + 12.dp, top = 6.dp, bottom = 28.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             content()
@@ -183,9 +185,10 @@ internal object HostThetaUiKit : ThetaUiKit {
                 headerAction = headerAction,
                 applySystemBarInsets = applyInsets,
             ) {
+                val sidePadding = LocalSettingsSidePadding.current
                 Column(
                     Modifier.fillMaxSize().verticalScroll(scroll)
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                        .padding(start = sidePadding + 16.dp, end = sidePadding + 16.dp, top = 10.dp, bottom = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     content()
