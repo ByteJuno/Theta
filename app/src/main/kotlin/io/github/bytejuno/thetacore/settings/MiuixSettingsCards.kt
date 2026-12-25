@@ -1,5 +1,6 @@
 package io.github.bytejuno.thetacore.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LocalContentColor
@@ -108,14 +109,14 @@ internal fun MiuixLink(
                     val accent = iconTint ?: colors.primary
                     WithSafeSquircle {
                         Box(
-                            Modifier.padding(end = 4.dp).size(28.dp).squircleSurface(
+                            Modifier.padding(end = 6.dp).size(32.dp).squircleSurface(
                                 color = if (enabled) accent.copy(alpha = if (isDark) 0.20f else 0.13f) else colors.surfaceContainerHigh,
                                 cornerRadius = thetaCorner(Corner.TAG),
                             ),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                painterResource(resource), null, Modifier.size(18.dp),
+                                painterResource(resource), null, Modifier.size(20.dp),
                                 tint = if (enabled) accent else colors.disabledContentColor,
                             )
                         }
@@ -178,11 +179,13 @@ internal fun MiuixRadioRow(
     val colors = MaterialTheme.colorScheme
     WithSafeSquircle {
         BasicComponent(
-            modifier = modifier.fillMaxWidth().semantics(mergeDescendants = true) {
-                role = Role.RadioButton
-                this.selected = selected
-                if (!enabled) disabled()
-            },
+            modifier = modifier.fillMaxWidth()
+                .then(if (selected && enabled) Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = .07f)) else Modifier)
+                .semantics(mergeDescendants = true) {
+                    role = Role.RadioButton
+                    this.selected = selected
+                    if (!enabled) disabled()
+                },
             title = label,
             summary = subtitle,
             titleColor = BasicComponentColors(
@@ -208,36 +211,34 @@ internal fun MiuixEmptyStateCard(
     onAction: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
-    MiuixSettingsCard {
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            WithSafeSquircle {
-                Box(
-                    Modifier.size(48.dp).squircleSurface(color = colors.surfaceContainerHigh, cornerRadius = thetaCorner(Corner.TILE)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(painterResource(icon), null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
-                }
+    Column(
+        Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = 440.dp).padding(horizontal = 24.dp, vertical = 40.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        WithSafeSquircle {
+            Box(
+                Modifier.size(48.dp).squircleSurface(color = colors.primary.copy(alpha = .10f), cornerRadius = thetaCorner(Corner.TILE)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(icon), null, Modifier.size(24.dp), tint = colors.primary)
             }
-            Spacer(Modifier.height(2.dp))
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
-            Text(
-                message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-            if (actionLabel != null && onAction != null) {
-                Spacer(Modifier.height(4.dp))
-                ThetaTonalButton(
-                    onClick = onAction,
-                    enabled = actionEnabled,
-                ) {
-                    Text(actionLabel)
-                }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+        Text(
+            message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        if (actionLabel != null && onAction != null) {
+            Spacer(Modifier.height(10.dp))
+            ThetaTonalButton(
+                onClick = onAction,
+                enabled = actionEnabled,
+            ) {
+                Text(actionLabel)
             }
         }
     }
@@ -245,14 +246,14 @@ internal fun MiuixEmptyStateCard(
 
 @Composable
 internal fun MiuixSectionTitle(text: String) {
-    MiuixSmallTitle(text = text, textColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    MiuixSmallTitle(text = text, textColor = MaterialTheme.colorScheme.primary,
         insideMargin = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 0.dp))
 }
 
 @Composable
 internal fun MiuixHintText(text: String) {
     Text(text, Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f))
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable

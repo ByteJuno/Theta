@@ -179,13 +179,12 @@ internal fun TerminalScreen(executor: TerminalBridge, back: () -> Unit, settings
                             if (name != null) ThetaTextField(name.orEmpty(), { name = it.take(64) },
                                 Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
                                 placeholder = { Text(strings.get(R.string.console_name)) })
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                ThetaFilterChip(!linux, { linux = false }, strings.get(R.string.console_shell), enabled = !busy)
-                                ThetaFilterChip(linux, { linux = true }, strings.get(R.string.console_linux), enabled = !busy && canUseLinux)
-                                if (name == null) ThetaTextButton(onClick = { name = "" }, enabled = !busy) {
-                                    Text(strings.get(R.string.console_add_name))
-                                }
+                            SettingsChoiceTiles(
+                                choices = listOf(false to strings.get(R.string.console_shell), true to strings.get(R.string.console_linux)),
+                                selected = linux, enabled = !busy, available = { !it || canUseLinux },
+                            ) { linux = it }
+                            if (name == null) ThetaTextButton(onClick = { name = "" }, enabled = !busy) {
+                                Text(strings.get(R.string.console_add_name))
                             }
                             if (!canUseLinux && folderView != null) SettingsHintText(strings.get(R.string.project_linux_workspace))
                             ThetaPrimaryButton(enabled = !busy && command.isNotBlank() && (!linux || (canUseLinux && folderView != null)), modifier = Modifier.fillMaxWidth(),

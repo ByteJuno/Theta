@@ -77,11 +77,7 @@ internal fun McpCallsScreen(calls: McpCalls, names: Map<String, String>, incomin
                     if (rows.isNotEmpty() || query.isNotEmpty()) {
                         ThetaSearchField(query, { query = it.take(128) }, strings.get(R.string.mcp_calls_query))
                     }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        CallFilter.entries.forEach { option ->
-                            ThetaFilterChip(filter == option, { filter = option }, strings.get(option.label))
-                        }
-                    }
+                    SettingsFilterBar(CallFilter.entries, filter, { strings.get(it.label) }) { filter = it }
                 }
             }
             if (visible.isEmpty()) item {

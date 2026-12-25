@@ -8,6 +8,7 @@ import io.github.bytejuno.thetacore.settings.SettingsLink
 import io.github.bytejuno.thetacore.settings.SettingsSectionTitle
 import io.github.bytejuno.thetacore.settings.SettingsItemGroup
 import io.github.bytejuno.thetacore.settings.SettingsHintText
+import io.github.bytejuno.thetacore.settings.SettingsChoiceTiles
 import io.github.bytejuno.thetacore.settings.SettingsEmptyStateCard
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
@@ -571,12 +572,10 @@ internal fun ProviderCompat(value: OpenAiChatConfig.Compat, enabled: Boolean, ch
         expanded = !expanded
     }
     ThetaExpandable(expanded, spacing = 8.dp) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutputTokenField.entries.forEach { field ->
-                ThetaFilterChip(value.maxTokensField == field.wire, { change(next(maxTokensField = field.wire)) },
-                    strings.get(field.label), enabled = enabled)
-            }
-        }
+        SettingsChoiceTiles(
+            choices = OutputTokenField.entries.map { it.wire to strings.get(it.label) },
+            selected = value.maxTokensField, enabled = enabled, minimum = 132.dp,
+        ) { change(next(maxTokensField = it)) }
         ProviderCheck(strings.get(R.string.chat_compat_cache), value.explicitCacheControl, enabled) { change(next(cache = it)) }
         ProviderCheck(strings.get(R.string.chat_compat_usage), value.streamUsage, enabled) { change(next(streamUsage = it)) }
         ProviderCheck(strings.get(R.string.chat_compat_image_input), value.supportsImageInput, enabled) { change(next(images = it)) }
@@ -584,12 +583,10 @@ internal fun ProviderCompat(value: OpenAiChatConfig.Compat, enabled: Boolean, ch
             enabled = enabled, label = { Text(strings.get(R.string.chat_compat_reasoning)) }, modifier = Modifier.fillMaxWidth())
         ProviderCheck(strings.get(R.string.chat_compat_replay), value.replayReasoning, enabled && value.reasoningField != null) { change(next(replayReasoning = it)) }
         Text(strings.get(R.string.providers_schema))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SchemaProfile.entries.forEach { schema ->
-                ThetaFilterChip(value.schemaProfile == schema, { change(next(schema = schema)) },
-                    strings.get(schema.label), enabled = enabled)
-            }
-        }
+        SettingsChoiceTiles(
+            choices = SchemaProfile.entries.map { it to strings.get(it.label) },
+            selected = value.schemaProfile, enabled = enabled, minimum = 132.dp,
+        ) { change(next(schema = it)) }
     }
 }
 

@@ -146,8 +146,15 @@ internal fun SettingsHome(navigate: (SettingsDestination) -> Unit, back: () -> U
     SettingsPage(strings.get(R.string.chat_settings), back) {
         ThetaSearchField(query, { query = it.take(100) }, strings.get(R.string.hub_search),
             onClear = { query = String(); focus.clearFocus() })
-        if (sections.isEmpty() && matchingPluginPages.isEmpty()) SettingsHintText(strings.get(R.string.hub_empty))
-        sections.forEachIndexed { sectionIndex, section ->
+        if (sections.isEmpty() && matchingPluginPages.isEmpty()) {
+            SettingsEmptyStateCard(
+                R.drawable.ic_chat_search, strings.get(R.string.hub_empty), query,
+                actionLabel = strings.get(R.string.chat_search_clear),
+                onAction = { query = String(); focus.clearFocus() },
+            )
+        }
+        sections.forEach { section ->
+            val sectionIndex = hubSections.indexOfFirst { it.title == section.title }.coerceAtLeast(0)
             key(section.title) {
                 SettingsGroup(sectionIndex, section.title, section.entries, { destination ->
                     focus.clearFocus()

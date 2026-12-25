@@ -170,7 +170,8 @@ internal fun MiuixSettingsPage(
         Box(Modifier.fillMaxSize().scrollEndHaptic().overScrollVertical()) {
             UnclippedVerticalScroll(Modifier.fillMaxSize().padding(top = topPadding)) {
                 Column(
-                    Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 28.dp),
+                    Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = SettingsReadingWidth).fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 32.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     content()

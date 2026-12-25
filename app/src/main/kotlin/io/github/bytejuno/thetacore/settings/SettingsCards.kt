@@ -1,6 +1,9 @@
 package io.github.bytejuno.thetacore.settings
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -9,11 +12,16 @@ import androidx.compose.ui.unit.dp
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.UiStyle
 
+// Limit form line lengths on tablets without restricting galleries, terminals or grids.
+internal val SettingsReadingWidth = 720.dp
+
 @Composable
 internal fun SettingsSectionTitle(text: String) {
-    when (LocalThetaThemeTokens.current.uiStyle) {
-        UiStyle.HYPER -> MiuixSectionTitle(text)
-        UiStyle.MATERIAL3 -> Md3SectionTitle(text)
+    Box(Modifier.semantics(mergeDescendants = true) { heading() }) {
+        when (LocalThetaThemeTokens.current.uiStyle) {
+            UiStyle.HYPER -> MiuixSectionTitle(text)
+            UiStyle.MATERIAL3 -> Md3SectionTitle(text)
+        }
     }
 }
 
