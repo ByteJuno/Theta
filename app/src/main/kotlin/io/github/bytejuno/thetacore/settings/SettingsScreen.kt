@@ -80,6 +80,7 @@ internal fun SettingsScreen(host: ThetaApplication, destination: SettingsDestina
             )
         }
         SettingsDestination.PROVIDERS -> ProviderScreen(host, back)
+        SettingsDestination.USAGE -> io.github.bytejuno.thetacore.usage.UsageSettingsScreen(host, back)
         SettingsDestination.CHAT_TITLES -> ChatTitleSettingsScreen(host, back) { navigate(SettingsDestination.PROVIDERS) }
         SettingsDestination.SUBAGENTS -> io.github.bytejuno.thetacore.subagent.SubagentSettingsScreen(host, back) {
             navigate(SettingsDestination.PROVIDERS)

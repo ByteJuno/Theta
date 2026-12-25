@@ -37,6 +37,9 @@ import io.github.bytejuno.thetacore.sdk.sessionSummary
 import io.github.bytejuno.thetacore.sdk.subagentRunResult
 import io.github.bytejuno.thetacore.subagent.BUILTIN_SUBAGENT_KEY
 import io.github.bytejuno.thetacore.subagent.TaskProgress
+import io.github.bytejuno.thetacore.usage.UsageLedger
+import io.github.bytejuno.thetacore.usage.UsageSource
+import io.github.bytejuno.thetacore.usage.recordingUsage
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -56,6 +59,7 @@ internal class HostSessionBridge(
     private val hooksProvider: () -> AgentRunHooks = { AgentRunHooks.NONE },
     private val sendToSession: suspend (String, String, List<BlobRef>) -> SubagentRunResult = { _, _, _ -> error("Chat session owner unavailable") },
     private val templateLookup: (String) -> SubagentTemplate? = { null },
+    private val usageLedger: io.github.bytejuno.thetacore.usage.UsageLedger? = null,
 ) : SessionBridge {
 
     private val orchestrator = SubagentOrchestrator { prepareSubagentRun(it) }
@@ -196,7 +200,10 @@ internal class HostSessionBridge(
                     baseRequest = snapshot.request(),
                 )
                 val reader = combinedMediaReader(service, store, sessionId)
-                val target = targetForSnapshot(snapshot, reader)
+                val baseTarget = targetForSnapshot(snapshot, reader)
+                val target = usageLedger?.let {
+                    baseTarget.recordingUsage(it, snapshot.settings.providerId, snapshot.settings.model, snapshot.protocol, UsageSource.SUBAGENT, sessionId)
+                } ?: baseTarget
                 val baseHooks = hooksProvider()
                 val hooks = progress?.hooks(baseHooks) ?: baseHooks
                 val journal = StoredRunJournal(history)

@@ -24,7 +24,11 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 internal fun ModelEditSheet(original: EnabledModel, protocol: String, providerName: String, endpoint: String,
     defaults: OpenAiChatConfig.Compat, enabled: Boolean, canProbe: Boolean,
     probe: suspend (EnabledModel) -> ModelProbeResult, close: () -> Unit, save: (EnabledModel) -> Unit, remove: () -> Unit,
-    suggestedContextWindow: Int? = null) {
+    suggestedContextWindow: Int? = null,
+    resolvedPrice: io.github.bytejuno.thetacore.usage.ResolvedModelPrice? = null,
+    hasCustomPrice: Boolean = false,
+    onSavePrice: ((io.github.bytejuno.thetacore.usage.ModelPrice) -> Unit)? = null,
+    onClearPrice: (() -> Unit)? = null) {
     val strings = uiStrings()
     val hyper = LocalThetaThemeTokens.current.hyper
     val scope = rememberCoroutineScope()
@@ -37,6 +41,7 @@ internal fun ModelEditSheet(original: EnabledModel, protocol: String, providerNa
     var nativeValid by remember { mutableStateOf(true) }
     var probing by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<ModelProbeResult?>(null) }
+    var editingPrice by remember { mutableStateOf(false) }
     val aliasValid = alias.isBlank() || validProfileDisplayName(alias)
     val contextValid = validContextDraft(context)
     val outputValid = isNativeProtocol(protocol) || validOutputDraft(output)
@@ -112,6 +117,20 @@ internal fun ModelEditSheet(original: EnabledModel, protocol: String, providerNa
                         }
                     }
                 }
+                if (onSavePrice != null) {
+                    SettingsCard {
+                        SettingsLink(
+                            title = strings.get(R.string.model_pricing_row_title),
+                            summary = if (resolvedPrice == null) strings.get(R.string.model_pricing_row_unset)
+                            else strings.get(
+                                R.string.model_pricing_row_value,
+                                io.github.bytejuno.thetacore.usage.formatPriceRateSummary(resolvedPrice.price),
+                                strings.get(io.github.bytejuno.thetacore.usage.priceSourceLabelRes(resolvedPrice.source)),
+                            ),
+                            onClick = { editingPrice = true },
+                        )
+                    }
+                }
                 ThetaSecondaryButton(enabled = editable && canProbe && candidate != null, onClick = {
                     val draft = candidate ?: return@ThetaSecondaryButton
                     probing = true; result = null
@@ -131,6 +150,16 @@ internal fun ModelEditSheet(original: EnabledModel, protocol: String, providerNa
             ThetaTonalButton(enabled = editable && candidate != null, onClick = { candidate?.let(save) },
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) { Text(strings.get(R.string.chat_save)) }
         }
+    }
+    if (editingPrice && onSavePrice != null) {
+        io.github.bytejuno.thetacore.usage.ModelPriceEditSheet(
+            modelId = model.modelId,
+            resolved = resolvedPrice,
+            hasCustomOverride = hasCustomPrice,
+            onSave = onSavePrice,
+            onReset = { onClearPrice?.invoke() },
+            onDismiss = { editingPrice = false },
+        )
     }
 }
 

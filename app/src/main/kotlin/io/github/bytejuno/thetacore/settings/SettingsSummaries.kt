@@ -77,11 +77,31 @@ internal fun settingsSummaries(host: ThetaApplication): Map<SettingsDestination,
     val voice = voicePreference(voiceStore())
     val agents by host.builtinSubagents.preferences.collectAsState()
     val titles by host.chatTitles.preferences.collectAsState()
+    val usageBook by host.usageLedger.state.collectAsState()
+    val usagePrices by host.usagePricing.state.collectAsState()
+    val todayUsage = remember(usageBook, usagePrices) {
+        host.usageLedger.report(io.github.bytejuno.thetacore.usage.UsageRange.TODAY, host.usagePricing, usageBook)
+    }
     val pack = LocalLocalePacks.current.selected
     val locales = LocalContext.current.getSystemService(LocaleManager::class.java).applicationLocales
     return buildMap {
         put(SettingsDestination.BACKUP, strings.get(R.string.backup_summary))
         providers?.let { put(SettingsDestination.PROVIDERS, strings.get(it)) }
+        put(
+            SettingsDestination.USAGE,
+            when {
+                todayUsage.totals.isEmpty -> strings.get(R.string.usage_summary_empty)
+                todayUsage.costsByCurrency.isNotEmpty() -> strings.get(
+                    R.string.usage_summary_today_cost,
+                    io.github.bytejuno.thetacore.chat.formatCompactTokens(todayUsage.totals.totalTokens),
+                    io.github.bytejuno.thetacore.usage.formatCurrencyList(todayUsage.costsByCurrency),
+                )
+                else -> strings.get(
+                    R.string.usage_summary_today,
+                    io.github.bytejuno.thetacore.chat.formatCompactTokens(todayUsage.totals.totalTokens),
+                )
+            },
+        )
         memory?.let { put(SettingsDestination.MEMORY, strings.get(it)) }
         webSearch?.let { put(SettingsDestination.WEB_SEARCH, strings.get(it)) }
         automationBook?.let { book ->

@@ -493,9 +493,20 @@ internal fun ProviderConnectionsScreen(host: ThetaApplication, onClose: () -> Un
         )
     }
     selectedModel?.let { id -> models.firstOrNull { it.modelId == id }?.let { model -> key(id) {
+        val pricingState by host.usagePricing.state.collectAsState()
+        val resolvedPrice = remember(pricingState, form.profileId, model.modelId) {
+            host.usagePricing.resolve(form.profileId, model.modelId)
+        }
+        val hasCustomPrice = remember(pricingState, form.profileId, model.modelId) {
+            host.usagePricing.hasCustomOverride(form.profileId, model.modelId)
+        }
         ModelEditSheet(model, protocol, form.profileName, form.endpoint, form.providerCompat(), editable,
             canProbe = connectionValid && form.profileName.isNotBlank(),
             suggestedContextWindow = resolveAutoContextWindow(model.modelId, fetched.firstOrNull { it.id == model.modelId }),
+            resolvedPrice = resolvedPrice,
+            hasCustomPrice = hasCustomPrice,
+            onSavePrice = { price -> host.usagePricing.saveCustomPrice(form.profileId, model.modelId, price) },
+            onClearPrice = { host.usagePricing.clearCustomPrice(form.profileId, model.modelId) },
             probe = { draft -> ModelCapabilityProbe.probe(store.snapshotForModelProbe(
                 form.draftConnection(protocol, requireNotNull(headerValidation.headers), version, providerEnabled), draft, secret, form.profileId)) },
             close = { selectedModel = null },

@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="usage_title">用量统计</string>
+    <string name="usage_summary_today">今日 %1$s token</string>
+    <string name="usage_summary_today_cost">今日 %1$s token · %2$s</string>
+    <string name="usage_summary_empty">暂无用量记录</string>
+
+    <string name="usage_range_today">今日</string>
+    <string name="usage_range_7d">7 天</string>
+    <string name="usage_range_30d">30 天</string>
+    <string name="usage_range_all">全部</string>
+
+    <string name="usage_overview_section">总览</string>
+    <string name="usage_total_tokens">总 Token</string>
+    <string name="usage_estimated_cost">估算费用</string>
+    <string name="usage_cost_unpriced_hint">%1$d 个模型未设置单价</string>
+    <string name="usage_requests">调用次数</string>
+    <string name="usage_input_tokens">输入</string>
+    <string name="usage_output_tokens">输出</string>
+    <string name="usage_cache_read">缓存读取</string>
+    <string name="usage_cache_hit">缓存命中率</string>
+    <string name="usage_cache_write">缓存写入</string>
+    <string name="usage_reasoning_tokens">推理</string>
+    <string name="usage_empty_state">该时间范围内暂无用量记录。</string>
+
+    <string name="usage_trend_section">每日趋势</string>
+    <string name="usage_by_model_section">按模型</string>
+    <string name="usage_by_source_section">按来源</string>
+    <string name="usage_source_chat">对话</string>
+    <string name="usage_source_wakeup">自动唤醒</string>
+    <string name="usage_source_automation">定时任务</string>
+    <string name="usage_source_subagent">子代理</string>
+    <string name="usage_source_background">后台任务</string>
+
+    <string name="usage_price_custom">自定义</string>
+    <string name="usage_price_synced">已同步</string>
+    <string name="usage_price_builtin">参考价</string>
+    <string name="usage_price_unset">未设单价</string>
+    <string name="usage_model_tap_hint">点击任意模型可设置或覆盖单价。</string>
+    <string name="usage_model_meta">%1$s · %2$d 次调用</string>
+    <string name="usage_model_rate_line">%1$s · %2$s</string>
+
+    <string name="usage_pricing_section">价目表与数据</string>
+    <string name="usage_sync_title">公开价目表（models.dev）</string>
+    <string name="usage_sync_never">尚未同步，当前使用内置参考价。</string>
+    <string name="usage_sync_status">已缓存 %1$d 个模型 · %2$s</string>
+    <string name="usage_sync_action">同步公开价目表</string>
+    <string name="usage_syncing">同步中…</string>
+    <string name="usage_sync_success">已同步 %1$d 个模型单价。</string>
+    <string name="usage_sync_failed">同步失败，请检查网络后重试。</string>
+    <string name="usage_clear_action">清空用量记录</string>
+    <string name="usage_clear_title">清空全部用量记录？</string>
+    <string name="usage_clear_message">将删除所有每日用量与会话累计记录；自定义及已同步的模型单价会保留。</string>
+    <string name="usage_clear_confirm">清空</string>
+
+    <string name="usage_price_edit_title">设置单价</string>
+    <string name="usage_price_currency">币种</string>
+    <string name="usage_price_input">输入单价（每百万 token）</string>
+    <string name="usage_price_output">输出单价（每百万 token）</string>
+    <string name="usage_price_cache_read">缓存读取（可选，每百万）</string>
+    <string name="usage_price_cache_write">缓存写入（可选，每百万）</string>
+    <string name="usage_price_per_million_hint">免费或包月模型可填 0；缓存单价留空时默认按输入单价计算。</string>
+    <string name="usage_price_active_hint">当前来源：%1$s（%2$s）</string>
+    <string name="usage_price_reset">恢复默认</string>
+    <string name="usage_price_invalid">请输入非负的输入与输出单价。</string>
+
+    <string name="model_pricing_row_title">单价设置</string>
+    <string name="model_pricing_row_unset">未设置</string>
+    <string name="model_pricing_row_value">%1$s（%2$s）</string>
+    <string name="chat_context_estimated_cost">估算费用</string>
+    <string name="chat_context_session_total_note">整段会话累计（共 %1$d 次调用）</string>
+</resources>

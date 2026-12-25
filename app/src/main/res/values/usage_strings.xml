@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="usage_title">Usage &amp; cost</string>
+    <string name="usage_summary_today">Today: %1$s tokens</string>
+    <string name="usage_summary_today_cost">Today: %1$s tokens · %2$s</string>
+    <string name="usage_summary_empty">No usage recorded yet</string>
+
+    <string name="usage_range_today">Today</string>
+    <string name="usage_range_7d">7 days</string>
+    <string name="usage_range_30d">30 days</string>
+    <string name="usage_range_all">All</string>
+
+    <string name="usage_overview_section">Overview</string>
+    <string name="usage_total_tokens">Total tokens</string>
+    <string name="usage_estimated_cost">Estimated cost</string>
+    <string name="usage_cost_unpriced_hint">%1$d model(s) missing unit price</string>
+    <string name="usage_requests">Requests</string>
+    <string name="usage_input_tokens">Input</string>
+    <string name="usage_output_tokens">Output</string>
+    <string name="usage_cache_read">Cache read</string>
+    <string name="usage_cache_hit">Cache hit rate</string>
+    <string name="usage_cache_write">Cache write</string>
+    <string name="usage_reasoning_tokens">Reasoning</string>
+    <string name="usage_empty_state">No token usage recorded in this period.</string>
+
+    <string name="usage_trend_section">Daily trend</string>
+    <string name="usage_by_model_section">By model</string>
+    <string name="usage_by_source_section">By source</string>
+    <string name="usage_source_chat">Chat</string>
+    <string name="usage_source_wakeup">Auto wakeup</string>
+    <string name="usage_source_automation">Scheduled</string>
+    <string name="usage_source_subagent">Subagent</string>
+    <string name="usage_source_background">Background</string>
+
+    <string name="usage_price_custom">Custom</string>
+    <string name="usage_price_synced">Synced</string>
+    <string name="usage_price_builtin">Reference</string>
+    <string name="usage_price_unset">No price</string>
+    <string name="usage_model_tap_hint">Tap a model to set or override unit price.</string>
+    <string name="usage_model_meta">%1$s · %2$d req</string>
+    <string name="usage_model_rate_line">%1$s · %2$s</string>
+
+    <string name="usage_pricing_section">Pricing &amp; data</string>
+    <string name="usage_sync_title">Public price catalog (models.dev)</string>
+    <string name="usage_sync_never">Not synced yet; built-in reference prices are used.</string>
+    <string name="usage_sync_status">%1$d models cached · %2$s</string>
+    <string name="usage_sync_action">Sync public pricing</string>
+    <string name="usage_syncing">Syncing…</string>
+    <string name="usage_sync_success">Synced %1$d model prices.</string>
+    <string name="usage_sync_failed">Price sync failed. Check network and retry.</string>
+    <string name="usage_clear_action">Clear usage history</string>
+    <string name="usage_clear_title">Clear usage history?</string>
+    <string name="usage_clear_message">Removes all recorded daily token totals and session counters. Custom and synced unit prices are kept.</string>
+    <string name="usage_clear_confirm">Clear</string>
+
+    <string name="usage_price_edit_title">Unit price</string>
+    <string name="usage_price_currency">Currency</string>
+    <string name="usage_price_input">Input (per 1M tokens)</string>
+    <string name="usage_price_output">Output (per 1M tokens)</string>
+    <string name="usage_price_cache_read">Cache read (optional, per 1M)</string>
+    <string name="usage_price_cache_write">Cache write (optional, per 1M)</string>
+    <string name="usage_price_per_million_hint">Set 0 for free or subscription models. Cache fields default to input price.</string>
+    <string name="usage_price_active_hint">Current source: %1$s (%2$s)</string>
+    <string name="usage_price_reset">Reset to default</string>
+    <string name="usage_price_invalid">Enter non-negative numbers for input and output prices.</string>
+
+    <string name="model_pricing_row_title">Unit price</string>
+    <string name="model_pricing_row_unset">Not set</string>
+    <string name="model_pricing_row_value">%1$s (%2$s)</string>
+    <string name="chat_context_estimated_cost">Estimated cost</string>
+    <string name="chat_context_session_total_note">Full session total across %1$d request(s)</string>
+</resources>

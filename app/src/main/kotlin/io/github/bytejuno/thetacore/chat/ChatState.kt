@@ -67,6 +67,7 @@ internal data class ChatState(
     val followUps: List<ComposerFollowUp> = emptyList(),
     val pendingWakeups: List<SessionWakeupSummary> = emptyList(),
     val wakeupLimitReached: Boolean = false,
+    val sessionUsage: io.github.bytejuno.thetacore.usage.SessionUsageRecord? = null,
 ) {
     fun replyModel(index: Int) = if (index in messages.indices) replyModels[messageOffset + index] else null
 }
