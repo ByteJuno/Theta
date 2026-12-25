@@ -27,5 +27,5 @@ internal fun androidUtilityTools(context: Context): List<Tool> {
                 .addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
-    return utilityTools(backend, app::getString)
+    return utilityTools(backend, app::getString) + androidDeviceTools(app)
 }

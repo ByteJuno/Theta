@@ -49,6 +49,7 @@ private val FILE_TOOL_KEYS = setOf(
 private val WEB_MEMORY_TOOL_KEYS = setOf(
     "host/web_search", "host/web_fetch", "host/browser_open", "host/browser_act",
     "host/memory_search", "host/memory_save", "host/memory_update", "host/device_open_url",
+    CONVERSATION_SEARCH_TOOL_KEY, CONVERSATION_READ_TOOL_KEY,
 )
 private val TRIVIAL_SUCCESS_LABELS = setOf("ok", "done", "completed", "success", "true", "完成", "执行完成")
 
@@ -60,7 +61,10 @@ internal fun formatTimelineToolTitle(baseTitle: String, argPreview: String?): St
 /** Extract a concise single-line argument preview for known tool keys inside the timeline. */
 internal fun toolTimelineArgPreview(toolKey: String?, argsJson: String): String? {
     val obj = runCatching { Json.parseToJsonElement(argsJson).jsonObject }.getOrNull() ?: return null
-    if (toolKey == "host/scheduled_tasks" || toolKey == SESSION_WAKEUP_TOOL_KEY || toolKey == SESSION_WATCH_TOOL_KEY) {
+    if (toolKey == "host/scheduled_tasks" || toolKey == SESSION_WAKEUP_TOOL_KEY || toolKey == SESSION_WATCH_TOOL_KEY ||
+        toolKey == io.github.bytejuno.thetacore.utility.DEVICE_ALARM_TOOL_KEY ||
+        toolKey == io.github.bytejuno.thetacore.utility.DEVICE_FLASHLIGHT_TOOL_KEY
+    ) {
         val action = (obj["action"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.trim().orEmpty()
         val name = (obj["name"] ?: obj["label"] ?: obj["tool"] ?: obj["url"])?.let {
             (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.contentOrNull?.trim()
@@ -123,17 +127,21 @@ internal fun timelineToolIconRes(toolKey: String?): Int = when (toolKey) {
     "host/browser_eval_js", "host/browser_snapshot", "host/device_open_url",
     -> R.drawable.ic_settings_web
     "host/memory_search", "host/memory_save", "host/memory_delete", "host/memory_update",
-    "host/memory_block_update",
+    "host/memory_block_update", CONVERSATION_READ_TOOL_KEY,
     -> R.drawable.ic_settings_memory
     "host/generate_image" -> R.drawable.ic_chat_gallery
-    io.github.bytejuno.thetacore.agent.execution.CATALOG_SEARCH_TOOL_KEY -> R.drawable.ic_chat_search
+    io.github.bytejuno.thetacore.agent.execution.CATALOG_SEARCH_TOOL_KEY,
+    CONVERSATION_SEARCH_TOOL_KEY,
+    -> R.drawable.ic_chat_search
     "host/scheduled_tasks", SESSION_WAKEUP_TOOL_KEY, SESSION_WATCH_TOOL_KEY -> R.drawable.ic_settings_automation
     "host/screen_observe", "host/screen_capture", "host/screen_ui_tree", "host/screen_zoom",
     "host/screen_wait", "host/screen_tap", "host/screen_tap_element", "host/screen_long_press",
     "host/screen_long_press_element", "host/screen_swipe", "host/screen_scroll",
     "host/screen_input_text", "host/screen_key", "host/app_list", "host/app_search",
     "host/app_launch", "host/present_to_user", "host/clipboard_read", "host/clipboard_write", "host/notifications_recent",
-    "host/screen_info",
+    "host/screen_info", io.github.bytejuno.thetacore.utility.DEVICE_STATUS_TOOL_KEY,
+    io.github.bytejuno.thetacore.utility.DEVICE_FLASHLIGHT_TOOL_KEY,
+    io.github.bytejuno.thetacore.utility.DEVICE_ALARM_TOOL_KEY,
     -> R.drawable.ic_settings_device
     else -> R.drawable.ic_chat_task
 }

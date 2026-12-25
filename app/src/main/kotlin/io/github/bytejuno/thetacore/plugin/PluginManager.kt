@@ -406,7 +406,8 @@ internal class PluginManager(context: Context,
             subagentTool = HostSubagentRunTool((app as? io.github.bytejuno.thetacore.ThetaApplication)?.builtinSubagents,
                 ::activeSessionBridge),
             agentHooks = agentHooks,
-            memoryTools = { io.github.bytejuno.thetacore.memory.memoryTools(app, it) }) {
+            memoryTools = { io.github.bytejuno.thetacore.memory.memoryTools(app, it) },
+            conversationTools = { io.github.bytejuno.thetacore.chat.conversationHistoryTools(it) }) {
             AndroidAgentStore.open(app)
         }.also { service ->
             pluginToolBridge.toolEnabledFilter = capabilities::isToolEnabled

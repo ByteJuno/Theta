@@ -18,6 +18,8 @@ data class HistoryCursor internal constructor(val sessionId: String, val revisio
     internal val hash: String, internal val messageCount: Long)
 data class HistoryPage(val revision: Long, val totalMessages: Long, val messages: List<Message>,
     val older: HistoryCursor?, val replyModels: Map<Long, String> = emptyMap())
+data class TranscriptSlice(val revision: Long, val totalMessages: Long, val startIndex: Long,
+    val messages: List<Message>, val matchedIndex: Long? = null)
 /** Logical serialized-value I/O counters (not SQLite page or physical disk traffic). */
 data class HistoryIo(val bytesRead: Long, val bytesWritten: Long, val filesRead: Long, val filesWritten: Long,
     val messagesDecoded: Long)
@@ -1089,6 +1091,45 @@ open class SqliteRunHistory private constructor(
             checkCancelled: () -> Unit): HistoryMatch? {
             val reader = database.access { SqliteRunHistory(database, id, {}, searchOnly = true) }
             return reader.use { it.findMessages(query, 1, false, checkCancelled).items.firstOrNull() }
+        }
+
+        /** Read a bounded committed transcript window without binding a session writer. */
+        internal fun readTranscript(
+            database: AgentDatabase,
+            id: String,
+            maxRawMessages: Int = 80,
+            fromEnd: Boolean = true,
+            aroundQuery: String? = null,
+            checkCancelled: () -> Unit = {},
+        ): TranscriptSlice {
+            require(maxRawMessages in 1..400)
+            val reader = database.access { SqliteRunHistory(database, id, {}, searchOnly = true) }
+            return reader.use { history ->
+                checkCancelled()
+                val head = history.searchBoundary()
+                val needle = aroundQuery?.trim()?.takeIf { it.isNotEmpty() }
+                if (needle != null) {
+                    val hit = history.findMessages(needle, 1, false, checkCancelled).items.firstOrNull()
+                        ?: return@use TranscriptSlice(head.revision, head.messageCount, 0L, emptyList(), null)
+                    val page = history.page(hit.contextEnd, maxRawMessages)
+                    val startIndex = (page.totalMessages - page.messages.size).coerceAtLeast(0L)
+                    return@use TranscriptSlice(head.revision, head.messageCount, startIndex, page.messages, hit.absoluteIndex)
+                }
+                if (fromEnd) {
+                    val page = history.page(null, maxRawMessages)
+                    val startIndex = (page.totalMessages - page.messages.size).coerceAtLeast(0L)
+                    TranscriptSlice(head.revision, head.messageCount, startIndex, page.messages, null)
+                } else {
+                    val collected = mutableListOf<Message>()
+                    history.scanExportBatches { batch ->
+                        checkCancelled()
+                        val remaining = maxRawMessages - collected.size
+                        if (remaining > 0) collected.addAll(batch.take(remaining))
+                        collected.size < maxRawMessages
+                    }
+                    TranscriptSlice(head.revision, head.messageCount, 0L, collected, null)
+                }
+            }
         }
 
         private const val EMPTY_HASH = "ROOT"

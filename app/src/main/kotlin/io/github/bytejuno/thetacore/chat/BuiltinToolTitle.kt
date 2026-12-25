@@ -48,10 +48,15 @@ internal fun builtinTitleForKey(key: String): Int? = when (key) {
     "host/memory_delete" -> R.string.chat_builtin_memory_delete
     "host/memory_update" -> R.string.chat_builtin_memory_update
     "host/memory_block_update" -> R.string.chat_builtin_memory_block_update
+    CONVERSATION_SEARCH_TOOL_KEY -> R.string.chat_builtin_conversation_search
+    CONVERSATION_READ_TOOL_KEY -> R.string.chat_builtin_conversation_read
     "host/clipboard_read" -> R.string.chat_builtin_clipboard_read
     "host/notifications_recent" -> R.string.chat_builtin_notifications_recent
     "host/clipboard_write" -> R.string.chat_builtin_clipboard_write
     "host/device_open_url" -> R.string.chat_builtin_device_open_url
+    io.github.bytejuno.thetacore.utility.DEVICE_STATUS_TOOL_KEY -> R.string.chat_builtin_device_status
+    io.github.bytejuno.thetacore.utility.DEVICE_FLASHLIGHT_TOOL_KEY -> R.string.chat_builtin_device_flashlight
+    io.github.bytejuno.thetacore.utility.DEVICE_ALARM_TOOL_KEY -> R.string.chat_builtin_device_alarm
     "host/generate_image" -> R.string.chat_builtin_generate_image
     "host/clock" -> R.string.chat_builtin_clock
     "host/screen_info" -> R.string.chat_builtin_screen_info
