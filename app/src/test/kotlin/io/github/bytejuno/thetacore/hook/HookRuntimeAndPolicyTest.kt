@@ -512,4 +512,41 @@ class HookRuntimeAndPolicyTest {
         assertTrue("hooks" in obj)
         assertTrue("connected" in obj)
     }
+
+    @Suppress("unused")
+    private class SampleReflectTarget(val label: String) {
+        constructor() : this("default")
+        fun ping(): String = label
+        fun ping(suffix: String): String = "$label:$suffix"
+    }
+
+    @Test fun reflectionHelpersResolveAllOverloadsConstructorsAndActionIntents() {
+        val loader = SampleReflectTarget::class.java.classLoader!!
+        val name = SampleReflectTarget::class.java.name
+        val overloads = resolveAllHookMethods(loader, name, "ping")
+        assertEquals(2, overloads.size)
+        val noArgCtor = resolveHookConstructor(loader, name, emptyList())
+        assertEquals(0, noArgCtor.parameterCount)
+        val strCtor = resolveHookConstructor(loader, name, listOf("java.lang.String"))
+        assertEquals(1, strCtor.parameterCount)
+
+        val launched = mutableListOf<Intent>()
+        val recorder = object : ContextWrapper(app) {
+            override fun startActivity(intent: Intent) {
+                launched += intent
+            }
+        }
+        assertTrue(
+            startThetaIntentFromContext(
+                context = recorder,
+                action = Intent.ACTION_ASSIST,
+                extras = mapOf("source" to "coloros_direct"),
+            ),
+        )
+        val sent = launched.single()
+        assertEquals(Intent.ACTION_ASSIST, sent.action)
+        assertEquals(THETA_PACKAGE_NAME, sent.`package`)
+        assertEquals("coloros_direct", sent.getStringExtra("source"))
+        assertFalse(startThetaIntentFromContext("not-a-context", Intent.ACTION_ASSIST))
+    }
 }

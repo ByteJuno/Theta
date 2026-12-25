@@ -1,6 +1,5 @@
 package io.github.bytejuno.thetacore.ui.plugins
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -15,7 +14,7 @@ import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.sdk.THETA_API_LEVEL
 import io.github.bytejuno.thetacore.settings.Md3SettingsShell
 import io.github.bytejuno.thetacore.settings.MiuixSettingsShell
-import io.github.bytejuno.thetacore.ui.theme.LocalThetaPageActive
+import io.github.bytejuno.thetacore.settings.SettingsBackSurface
 import io.github.bytejuno.thetacore.uiStrings
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -26,16 +25,17 @@ internal fun MiuixPluginsShell(
     content: @Composable ColumnScope.(Modifier) -> Unit,
 ) {
     val strings = uiStrings()
-    BackHandler(enabled = LocalThetaPageActive.current, onBack = onBack)
-    MiuixSettingsShell(
-        title = strings.get(R.string.plugins_title),
-        onBack = onBack,
-        backDescription = strings.get(R.string.chat_back),
-        subtitle = strings.get(R.string.api_level, THETA_API_LEVEL),
-        headerAction = actions,
-        headerContent = tabs,
-        contentUnderTopBar = true,
-    ) { content(Modifier.scrollEndHaptic().overScrollVertical()) }
+    SettingsBackSurface(onBack = onBack) {
+        MiuixSettingsShell(
+            title = strings.get(R.string.plugins_title),
+            onBack = onBack,
+            backDescription = strings.get(R.string.chat_back),
+            subtitle = strings.get(R.string.api_level, THETA_API_LEVEL),
+            headerAction = actions,
+            headerContent = tabs,
+            contentUnderTopBar = true,
+        ) { content(Modifier.scrollEndHaptic().overScrollVertical()) }
+    }
 }
 
 @Composable
@@ -44,16 +44,17 @@ internal fun Md3PluginsShell(
     content: @Composable ColumnScope.(Modifier) -> Unit,
 ) {
     val strings = uiStrings()
-    BackHandler(enabled = LocalThetaPageActive.current, onBack = onBack)
-    Md3SettingsShell(
-        title = strings.get(R.string.plugins_title),
-        onBack = onBack,
-        scroll = scroll,
-        backDescription = strings.get(R.string.chat_back),
-        subtitle = strings.get(R.string.api_level, THETA_API_LEVEL),
-        headerAction = actions,
-        headerContent = tabs,
-    ) { content(Modifier) }
+    SettingsBackSurface(onBack = onBack) {
+        Md3SettingsShell(
+            title = strings.get(R.string.plugins_title),
+            onBack = onBack,
+            scroll = scroll,
+            backDescription = strings.get(R.string.chat_back),
+            subtitle = strings.get(R.string.api_level, THETA_API_LEVEL),
+            headerAction = actions,
+            headerContent = tabs,
+        ) { content(Modifier) }
+    }
 }
 
 @Composable

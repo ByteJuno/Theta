@@ -63,6 +63,77 @@ interface HookEnvironment {
     val target: String
         get() = ""
 
+    /** Target process [ClassLoader] during [HookPlugin.install], or null if unavailable. */
+    val classLoader: ClassLoader?
+        get() = null
+
+    /** Target process name (e.g. "system_server" or a package/process name). */
+    val processName: String
+        get() = ""
+
+    /** Target process Android Context when available (non-null for app targets during Application.attach). */
+    val appContext: Any?
+        get() = null
+
+    /** Intercept every declared overload of [methodName] on [className] before invocation. Returns hook count. */
+    fun beforeAllMethods(
+        className: String,
+        methodName: String,
+        callback: HookMethodCallback,
+    ): Int {
+        throw UnsupportedOperationException("beforeAllMethods is not supported by this host")
+    }
+
+    /** Intercept every declared overload of [methodName] on [className] after invocation. Returns hook count. */
+    fun afterAllMethods(
+        className: String,
+        methodName: String,
+        callback: HookMethodCallback,
+    ): Int {
+        throw UnsupportedOperationException("afterAllMethods is not supported by this host")
+    }
+
+    /** Intercept a specific reflectively discovered [java.lang.reflect.Method] before invocation. */
+    fun beforeDeclaredMethod(
+        method: java.lang.reflect.Method,
+        callback: HookMethodCallback,
+    ) {
+        throw UnsupportedOperationException("beforeDeclaredMethod is not supported by this host")
+    }
+
+    /** Intercept a specific reflectively discovered [java.lang.reflect.Method] after invocation. */
+    fun afterDeclaredMethod(
+        method: java.lang.reflect.Method,
+        callback: HookMethodCallback,
+    ) {
+        throw UnsupportedOperationException("afterDeclaredMethod is not supported by this host")
+    }
+
+    /** Intercept a constructor on [className] before execution. */
+    fun beforeConstructor(
+        className: String,
+        parameterTypes: List<String> = emptyList(),
+        callback: HookMethodCallback,
+    ) {
+        throw UnsupportedOperationException("beforeConstructor is not supported by this host")
+    }
+
+    /** Intercept a constructor on [className] after execution. */
+    fun afterConstructor(
+        className: String,
+        parameterTypes: List<String> = emptyList(),
+        callback: HookMethodCallback,
+    ) {
+        throw UnsupportedOperationException("afterConstructor is not supported by this host")
+    }
+
+    /** Launch a Theta activity intent with optional string extras from a hooked process. */
+    fun startThetaIntent(
+        context: Any,
+        action: String,
+        extras: Map<String, String> = emptyMap(),
+    ): Boolean = false
+
     /**
      * Record a lightweight diagnostic line inside the target process ring buffer for UI / AI inspection.
      * Hosts must never block or throw from this method.

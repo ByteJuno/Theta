@@ -6,6 +6,7 @@ import io.github.bytejuno.thetacore.entry.QuickEntryContract
 import io.github.bytejuno.thetacore.sdk.HookCall
 import io.github.bytejuno.thetacore.sdk.HookMethodCallback
 import io.github.bytejuno.thetacore.sdk.HookStringCallback
+import java.lang.reflect.Constructor
 import java.lang.reflect.Method
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -90,6 +91,59 @@ internal fun resolveHookMethod(
         }
     }
     throw lastError ?: NoSuchMethodException("$className.$methodName")
+}
+
+/** Resolves all overloads of [methodName] on [className] (falling back to superclasses if none directly declared). */
+internal fun resolveAllHookMethods(
+    loader: ClassLoader,
+    className: String,
+    methodName: String,
+): List<Method> {
+    require(className.isNotBlank() && methodName.isNotBlank()) { "Class and method names must be non-blank" }
+    var current: Class<*>? = Class.forName(className, false, loader)
+    while (current != null) {
+        val matches = current.declaredMethods.filter { it.name == methodName }
+        if (matches.isNotEmpty()) return matches
+        current = current.superclass
+    }
+    throw NoSuchMethodException("$className.$methodName")
+}
+
+/** Resolves a constructor with [parameterTypes] declared on [className]. */
+internal fun resolveHookConstructor(
+    loader: ClassLoader,
+    className: String,
+    parameterTypes: List<String>,
+): Constructor<*> {
+    require(className.isNotBlank()) { "Class name must be non-blank" }
+    val params = parameterTypes.map { resolveHookParameterType(it, loader) }.toTypedArray()
+    return Class.forName(className, false, loader).getDeclaredConstructor(*params)
+}
+
+/** Builds an explicit Intent targeting Theta with optional string extras. */
+internal fun buildThetaActionIntent(action: String, extras: Map<String, String> = emptyMap()): Intent {
+    require(action.isNotBlank()) { "Intent action must be non-blank" }
+    return Intent(action).apply {
+        setPackage(THETA_PACKAGE_NAME)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        extras.forEach { (key, value) ->
+            if (key.isNotBlank()) putExtra(key, value)
+        }
+    }
+}
+
+internal fun startThetaIntentFromContext(
+    context: Any,
+    action: String,
+    extras: Map<String, String> = emptyMap(),
+): Boolean {
+    val androidContext = context as? Context ?: return false
+    return try {
+        androidContext.startActivity(buildThetaActionIntent(action, extras))
+        true
+    } catch (_: Throwable) {
+        false
+    }
 }
 
 /** Builds the explicit ACTION_ASSIST wakeup intent targeting Theta. */

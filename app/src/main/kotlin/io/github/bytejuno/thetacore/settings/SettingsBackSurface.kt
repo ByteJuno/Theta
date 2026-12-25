@@ -23,11 +23,23 @@ import io.github.bytejuno.thetacore.ui.theme.LocalThetaPageActive
 import io.github.bytejuno.thetacore.ui.theme.ThetaMotion
 import kotlin.math.abs
 
+internal class HostBackSurfaceRegistry {
+    var activeSurfaces by mutableIntStateOf(0)
+}
+
+internal val LocalHostBackSurfaceRegistry = staticCompositionLocalOf<HostBackSurfaceRegistry?> { null }
+
 /** Use the same back action as the toolbar, including page-specific edit and busy checks. */
 @Composable
-internal fun SettingsBackSurface(onBack: () -> Unit, canGoBack: Boolean = true, content: @Composable () -> Unit) {
+internal fun SettingsBackSurface(
+    onBack: () -> Unit,
+    canGoBack: Boolean = true,
+    interceptBack: Boolean = true,
+    content: @Composable () -> Unit,
+) {
     val active = LocalThetaPageActive.current
-    val allowed = active && canGoBack
+    val effectiveActive = active && interceptBack
+    val allowed = effectiveActive && canGoBack
     val gestures = LocalBackGestures.current
     val currentBack by rememberUpdatedState(onBack)
     val currentAllowed by rememberUpdatedState(allowed)
@@ -36,7 +48,7 @@ internal fun SettingsBackSurface(onBack: () -> Unit, canGoBack: Boolean = true, 
     val tracking = allowed && (system != null || swipe > 0f)
     val fraction by animateFloatAsState(if (allowed) system ?: swipe else 0f,
         animationSpec = if (tracking) snap() else tween(ThetaMotion.HYPER_CONTROL, easing = ThetaMotion.hyperDecelerate))
-    PredictiveBackHandler(enabled = active) { progress ->
+    PredictiveBackHandler(enabled = effectiveActive) { progress ->
         val started = currentAllowed
         try {
             progress.collect { event ->

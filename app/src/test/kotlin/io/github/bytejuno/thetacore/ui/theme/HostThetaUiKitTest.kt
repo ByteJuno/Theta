@@ -2,7 +2,9 @@ package io.github.bytejuno.thetacore.ui.theme
 
 import android.app.Application
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -22,6 +24,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
+import io.github.bytejuno.thetacore.HostPluginPageContainer
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.sdk.ui.LocalThetaPageBack
 import io.github.bytejuno.thetacore.sdk.ui.ThetaCard
@@ -272,5 +277,66 @@ class HostThetaUiKitTest {
 
         rule.onNodeWithText("Run").performClick()
         assertEquals(1, clicked)
+    }
+
+    @Test
+    fun pluginHostContainerSupportsNativeSwipeBackForNestedAndCustomPages() = withActivity(UiStyle.HYPER) { activity, view ->
+        var subPage by mutableStateOf(false)
+        var customMode by mutableStateOf(false)
+        var leftPlugin = 0
+
+        view.setContent {
+            ThetaTheme(systemDark = false) {
+                HostPluginPageContainer(onBack = { leftPlugin++ }) {
+                    if (customMode) {
+                        Box(Modifier.fillMaxSize().testTag("custom-plugin-surface")) {
+                            ThetaText("Custom Surface")
+                        }
+                    } else if (subPage) {
+                        ThetaSettingsPage(title = "Sub Detail", onBack = { subPage = false }) {
+                            ThetaCard(Modifier.testTag("sub-surface")) {
+                                ThetaText("Sub Body")
+                            }
+                        }
+                    } else {
+                        ThetaSettingsPage(title = "Plugin Root") {
+                            ThetaCard(Modifier.testTag("root-surface")) {
+                                ThetaLinkRow(title = "Open Sub", onClick = { subPage = true })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+
+        // Navigate into nested plugin sub-page, then swipe right -> pops sub-page only.
+        rule.onNodeWithText("Open Sub").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Sub Body").assertIsDisplayed()
+        rule.onNodeWithTag("sub-surface").performTouchInput { swipeRight() }
+        rule.mainClock.advanceTimeBy(480)
+        rule.waitForIdle()
+        assertFalse(subPage)
+        assertEquals(0, leftPlugin)
+
+        // Swiping right on plugin root invokes host leavePage callback.
+        rule.onNodeWithTag("root-surface").performTouchInput { swipeRight() }
+        rule.mainClock.advanceTimeBy(480)
+        rule.waitForIdle()
+        assertEquals(1, leftPlugin)
+
+        // Custom Compose plugin page without ThetaSettingsPage still gets outer swipe-back.
+        rule.runOnIdle { customMode = true }
+        rule.waitForIdle()
+        rule.onNodeWithTag("custom-plugin-surface").performTouchInput { swipeRight() }
+        rule.mainClock.advanceTimeBy(480)
+        rule.waitForIdle()
+        assertEquals(2, leftPlugin)
+
+        // System back dispatcher also routes cleanly.
+        rule.runOnIdle { activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        assertEquals(3, leftPlugin)
     }
 }
