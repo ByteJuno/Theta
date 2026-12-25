@@ -213,4 +213,80 @@ class ScheduledTaskManageToolTest {
         assertFalse(taskJson.getValue("reuseSession").jsonPrimitive.boolean)
         assertTrue(taskJson.getValue("skipUnchangedArchive").jsonPrimitive.boolean)
     }
+
+    @Test fun createAndUpdateEventTriggeredTasksAndSwitchBackToSchedule() = runBlocking {
+        val (tool, scheduler) = setup()
+
+        val missingPkg = tool.call(
+            buildJsonObject {
+                put("action", "create")
+                put("name", "App watcher")
+                put("prompt", "Greet user")
+                put("trigger_kind", "foreground_app")
+            },
+            env(),
+        )
+        assertTrue(missingPkg.isError)
+        assertEquals("INVALID_ARGUMENT", (missingPkg.structured as JsonObject).getValue("code").jsonPrimitive.content)
+
+        val created = tool.call(
+            buildJsonObject {
+                put("action", "create")
+                put("name", "Urgent mail")
+                put("prompt", "Triage notification")
+                put("trigger_kind", "notification")
+                put("package_filter", "com.example.mail")
+                put("text_contains", "urgent")
+                put("cooldown_minutes", 5)
+                put("max_triggers", 10)
+            },
+            env(),
+        )
+        assertFalse(created.isError)
+        assertTrue(scheduler.enqueued.isEmpty())
+        val taskJson = (created.structured as JsonObject).getValue("task").jsonObject
+        val id = taskJson.getValue("id").jsonPrimitive.content
+        assertEquals(JsonNull, taskJson["nextAt"])
+        val eventJson = taskJson.getValue("eventTrigger").jsonObject
+        assertEquals(EventTriggerKind.NOTIFICATION.name, eventJson.getValue("kind").jsonPrimitive.content)
+        assertEquals("com.example.mail", eventJson.getValue("packageFilter").jsonPrimitive.content)
+        assertEquals("urgent", eventJson.getValue("textContains").jsonPrimitive.content)
+        assertEquals(5, eventJson.getValue("cooldownMinutes").jsonPrimitive.int)
+        assertEquals(10, eventJson.getValue("maxTriggers").jsonPrimitive.int)
+
+        val switchedBattery = tool.call(
+            buildJsonObject {
+                put("action", "update")
+                put("task_id", id)
+                put("trigger_kind", "battery")
+                put("trigger_edge", "at_or_below")
+                put("battery_percent", 15)
+            },
+            env(),
+        )
+        assertFalse(switchedBattery.isError)
+        val batteryEvent = (switchedBattery.structured as JsonObject)
+            .getValue("task").jsonObject.getValue("eventTrigger").jsonObject
+        assertEquals(EventTriggerKind.BATTERY_LEVEL.name, batteryEvent.getValue("kind").jsonPrimitive.content)
+        assertEquals(TriggerEdge.AT_OR_BELOW.name, batteryEvent.getValue("edge").jsonPrimitive.content)
+        assertEquals(15, batteryEvent.getValue("batteryPercent").jsonPrimitive.int)
+        assertNull(batteryEvent["packageFilter"])
+        assertNull(batteryEvent["textContains"])
+
+        val switchedTime = tool.call(
+            buildJsonObject {
+                put("action", "update")
+                put("task_id", id)
+                put("trigger_kind", "daily")
+                put("hour", 8)
+                put("minute", 30)
+            },
+            env(),
+        )
+        assertFalse(switchedTime.isError)
+        val timeTask = (switchedTime.structured as JsonObject).getValue("task").jsonObject
+        assertNull(timeTask["eventTrigger"])
+        assertNotEquals(JsonNull, timeTask["nextAt"])
+        assertTrue(scheduler.enqueued.any { it.first == id && !it.third })
+    }
 }

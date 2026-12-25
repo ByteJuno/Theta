@@ -2,6 +2,7 @@ package io.github.bytejuno.thetacore.notification
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.CopyOnWriteArraySet
 
 internal data class RecentNotification(
     val packageName: String, val appName: String, val title: String, val text: String,
@@ -24,6 +25,10 @@ internal class NotificationHistory(
     private var disablePending = false
     private val mutableState = MutableStateFlow(NotificationAccessState())
     val state = mutableState.asStateFlow()
+    private val listeners = CopyOnWriteArraySet<(RecentNotification) -> Unit>()
+
+    fun addListener(listener: (RecentNotification) -> Unit) { listeners.add(listener) }
+    fun removeListener(listener: (RecentNotification) -> Unit) { listeners.remove(listener) }
 
     @Synchronized fun refresh(): NotificationAccessState {
         val granted = try { permission() } catch (_: SecurityException) { false }
@@ -51,18 +56,26 @@ internal class NotificationHistory(
 
     @Synchronized fun remove(key: String) { entries.remove(key); refresh() }
 
-    @Synchronized fun record(key: String, extract: () -> RecentNotification?) {
-        if (!refresh().readable) return
-        if (key.length > 512) return
+    fun record(key: String, extract: () -> RecentNotification?) {
+        val recorded = recordLocked(key, extract) ?: return
+        listeners.forEach { listener -> runCatching { listener(recorded) } }
+    }
+
+    @Synchronized private fun recordLocked(key: String, extract: () -> RecentNotification?): RecentNotification? {
+        if (!refresh().readable) return null
+        if (key.length > 512) return null
         // A private/ongoing update must also remove its previously public version.
         entries.remove(key)
+        var sanitized: RecentNotification? = null
         extract()?.let { item ->
-            entries[key] = item.copy(packageName = item.packageName.take(256),
+            sanitized = item.copy(packageName = item.packageName.take(256),
                 appName = item.appName.bounded(128), title = item.title.bounded(256),
                 text = item.text.bounded(2048), category = item.category?.take(64))
+            entries[key] = sanitized!!
         }
         while (entries.size > 100) entries.remove(entries.keys.first())
         refresh()
+        return sanitized
     }
 
     @Synchronized fun recent(limit: Int = 20, packageName: String? = null, query: String? = null): List<RecentNotification>? {

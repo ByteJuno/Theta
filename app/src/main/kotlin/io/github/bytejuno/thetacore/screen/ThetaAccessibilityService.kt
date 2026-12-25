@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.Collections
 import java.util.IdentityHashMap
+import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.Executor
 
 private const val MAX_TREE_DEPTH = 32
@@ -32,12 +33,20 @@ class ThetaAccessibilityService : AccessibilityService() {
         internal val connectionGeneration = connectionGenerationState.asStateFlow()
         @Volatile internal var connected: ThetaAccessibilityService? = null
             private set(value) { field = value; readinessState.value = value != null }
+        private val foregroundListeners = CopyOnWriteArraySet<(String) -> Unit>()
+
+        internal fun addForegroundListener(listener: (String) -> Unit) { foregroundListeners.add(listener) }
+        internal fun removeForegroundListener(listener: (String) -> Unit) { foregroundListeners.remove(listener) }
     }
     override fun onServiceConnected() {
         connected = this
         connectionGenerationState.value += 1
     }
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || foregroundListeners.isEmpty()) return
+        val pkg = event.packageName?.toString()?.takeIf { it.isNotBlank() && it != packageName } ?: return
+        foregroundListeners.forEach { listener -> runCatching { listener(pkg) } }
+    }
     override fun onInterrupt() = Unit
     override fun onUnbind(intent: Intent?): Boolean { if (connected === this) connected = null; return super.onUnbind(intent) }
     override fun onDestroy() { if (connected === this) connected = null; super.onDestroy() }

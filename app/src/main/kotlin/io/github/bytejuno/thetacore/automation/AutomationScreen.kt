@@ -29,6 +29,7 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaFilterChip
 import io.github.bytejuno.thetacore.settings.SettingsHintText
 import io.github.bytejuno.thetacore.settings.SettingsSwitchRow
 import io.github.bytejuno.thetacore.ui.theme.ThetaPrimaryButton
+import io.github.bytejuno.thetacore.ui.theme.ThetaSegmentedTabs
 import io.github.bytejuno.thetacore.ui.theme.ThetaTextField
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
@@ -130,7 +131,7 @@ internal fun AutomationScreen(
         TaskCenter(book, busy, error, feedback, back, TaskControls(
             add = { startEditor(null, it) }, edit = { startEditor(it, null) },
             toggle = { task, enabled ->
-                if (enabled && task.schedule.kind == ScheduleKind.ONCE && task.schedule.next(Instant.now()) == null) {
+                if (enabled && !task.isEventDriven && task.schedule.kind == ScheduleKind.ONCE && task.schedule.next(Instant.now()) == null) {
                     error = R.string.task_center_expired
                 } else mutate(if (enabled) R.string.task_center_notice_on else R.string.task_center_notice_off) {
                     if (!runtime.tasks.enable(task, enabled)) throw StaleTaskRun()
@@ -195,6 +196,15 @@ internal fun AutomationEditor(
     val deviceZone = remember { ZoneId.systemDefault().id }
     var name by rememberSaveable { mutableStateOf(task?.name ?: preset?.let { strings.get(it.title) }.orEmpty()) }
     var prompt by rememberSaveable { mutableStateOf(task?.prompt ?: preset?.let { strings.get(it.prompt) }.orEmpty()) }
+    var eventMode by rememberSaveable { mutableStateOf(task?.isEventDriven == true) }
+    var eventKind by rememberSaveable { mutableStateOf(task?.trigger?.kind?.name ?: EventTriggerKind.CHARGING.name) }
+    var eventEdge by rememberSaveable { mutableStateOf(task?.trigger?.edge?.name ?: EventTriggerKind.CHARGING.defaultEdge().name) }
+    var eventBattery by rememberSaveable { mutableStateOf((task?.trigger?.batteryPercent ?: DEFAULT_BATTERY_PERCENT).toString()) }
+    var eventTransport by rememberSaveable { mutableStateOf(task?.trigger?.networkTransport?.name ?: NetworkTransportFilter.WIFI.name) }
+    var eventPackage by rememberSaveable { mutableStateOf(task?.trigger?.packageFilter.orEmpty()) }
+    var eventText by rememberSaveable { mutableStateOf(task?.trigger?.textContains.orEmpty()) }
+    var eventCooldown by rememberSaveable { mutableStateOf((task?.trigger?.cooldownMinutes ?: DEFAULT_TRIGGER_COOLDOWN_MINUTES).toString()) }
+    var eventMaxTriggers by rememberSaveable { mutableStateOf(task?.trigger?.maxTriggers?.toString().orEmpty()) }
     var kind by rememberSaveable { mutableStateOf(task?.schedule?.kind?.name ?: preset?.kind?.name ?: ScheduleKind.DAILY.name) }
     var time by rememberSaveable { mutableStateOf(task?.schedule?.time ?: preset?.time ?: LocalTime.of(9, 0).toString()) }
     var date by rememberSaveable { mutableStateOf(task?.schedule?.date ?: LocalDate.now().plusDays(1).toString()) }
@@ -276,6 +286,19 @@ internal fun AutomationEditor(
         scheduleFromFields(kind, zone, time, date, weekdays, interval, cron,
             quietStart.takeIf { quiet }, quietEnd.takeIf { quiet }, catchUp)?.copy(exactWakeup = exact)
     }
+    val currentEventKind = remember(eventKind) {
+        runCatching { EventTriggerKind.valueOf(eventKind) }.getOrDefault(EventTriggerKind.CHARGING)
+    }
+    val currentEventEdge = remember(currentEventKind, eventEdge) {
+        runCatching { TriggerEdge.valueOf(eventEdge) }.getOrNull()
+            ?.takeIf { it in currentEventKind.allowedEdges() } ?: currentEventKind.defaultEdge()
+    }
+    val builtTrigger = remember(eventKind, eventEdge, eventBattery, eventTransport, eventPackage, eventText, eventCooldown, eventMaxTriggers) {
+        eventTriggerFromFields(eventKind, eventEdge, eventBattery, eventTransport, eventPackage, eventText, eventCooldown, eventMaxTriggers)
+    }
+    val eventSchedule = remember(zone, quietEnabled, quietStart, quietEnd) {
+        eventScheduleFromFields(zone, quietStart.takeIf { quietEnabled }, quietEnd.takeIf { quietEnabled })
+    }
     val previews = remember(schedule) { schedule?.preview().orEmpty() }
     val nextPreview = previews.firstOrNull()
     val defaultModel = models.firstOrNull { it.first == catalog.bindings.activeChatModelRef }
@@ -289,39 +312,154 @@ internal fun AutomationEditor(
             Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 ThetaTextField(name, { name = it.take(120) }, label = { Text(strings.get(R.string.automation_name)) }, modifier = Modifier.fillMaxWidth().testTag(AutomationUiKeys.NAME), enabled = !busy)
                 ThetaTextField(prompt, { prompt = it.take(32_000) }, label = { Text(strings.get(R.string.automation_prompt)) }, modifier = Modifier.fillMaxWidth().testTag(AutomationUiKeys.PROMPT), minLines = 3, enabled = !busy)
-                AutomationChoice(strings.get(R.string.automation_schedule), kind, ScheduleKind.entries.map { it.name to strings.get(when (it) {
-                    ScheduleKind.ONCE -> R.string.automation_once
-                    ScheduleKind.DAILY -> R.string.automation_daily
-                    ScheduleKind.WEEKLY -> R.string.automation_weekly
-                    ScheduleKind.INTERVAL -> R.string.task_center_interval
-                    ScheduleKind.CRON -> R.string.task_center_cron
-                }) }, !busy) { kind = it }
-                when (kind) {
-                    ScheduleKind.CRON.name -> {
-                        ThetaTextField(cron, { cron = it },
-                            Modifier.fillMaxWidth().testTag(AutomationUiKeys.CRON), singleLine = true,
-                            enabled = !busy, label = { Text(strings.get(R.string.task_center_cron_label)) })
-                        SettingsHintText(strings.get(R.string.task_center_cron_hint, WEEKDAY_CRON))
+                ThetaSegmentedTabs(
+                    labels = listOf(strings.get(R.string.task_trigger_mode_schedule), strings.get(R.string.task_trigger_mode_event)),
+                    selectedIndex = if (eventMode) 1 else 0,
+                    onSelect = { eventMode = it == 1 },
+                    enabled = !busy,
+                    compact = true,
+                    contentPadding = PaddingValues(0.dp),
+                )
+                if (eventMode) {
+                    AutomationChoice(
+                        strings.get(R.string.task_event_kind),
+                        currentEventKind.name,
+                        EventTriggerKind.entries.map { it.name to strings.get(it.titleRes()) },
+                        !busy,
+                    ) { picked ->
+                        eventKind = picked
+                        val nextKind = runCatching { EventTriggerKind.valueOf(picked) }.getOrDefault(EventTriggerKind.CHARGING)
+                        eventEdge = nextKind.defaultEdge().name
                     }
-                    ScheduleKind.INTERVAL.name -> {
-                        ThetaTextField(interval, { interval = it }, Modifier.fillMaxWidth().testTag(AutomationUiKeys.INTERVAL),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true, enabled = !busy, label = { Text(strings.get(R.string.task_center_minutes)) })
-                        SettingsHintText(strings.get(R.string.task_center_interval_hint, MIN_INTERVAL_MINUTES, MAX_INTERVAL_MINUTES))
+                    val allowedEdges = currentEventKind.allowedEdges().toList()
+                    if (allowedEdges.size > 1) {
+                        AutomationChoice(
+                            strings.get(R.string.task_event_condition),
+                            currentEventEdge.name,
+                            allowedEdges.map { it.name to strings.get(it.titleRes(currentEventKind)) },
+                            !busy,
+                        ) { eventEdge = it }
                     }
-                    else -> AutomationSelector(strings.get(R.string.automation_pick_time), time, !busy) { timeField = R.string.automation_pick_time }
-                }
-                if (kind == ScheduleKind.ONCE.name) {
-                    AutomationSelector(strings.get(R.string.automation_pick_date), date, !busy) { showDatePicker = true }
-                }
-                if (kind == ScheduleKind.WEEKLY.name) {
-                    Text(strings.get(R.string.automation_weekday), style = MaterialTheme.typography.bodyLarge)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        automationWeekdays.forEachIndexed { index, label ->
-                            val day = index + 1
-                            ThetaFilterChip(day in weekdays, {
-                                weekdays = if (day in weekdays) weekdays - day else weekdays + day
-                            }, strings.get(label), enabled = !busy)
+                    when (currentEventKind) {
+                        EventTriggerKind.BATTERY_LEVEL -> {
+                            ThetaTextField(
+                                eventBattery,
+                                { eventBattery = it.take(3) },
+                                Modifier.fillMaxWidth().testTag(AutomationUiKeys.EVENT_BATTERY),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                enabled = !busy,
+                                label = { Text(strings.get(R.string.task_event_battery_percent)) },
+                            )
+                            SettingsHintText(strings.get(R.string.task_event_battery_hint))
+                        }
+                        EventTriggerKind.NETWORK -> {
+                            AutomationChoice(
+                                strings.get(R.string.task_event_network_type),
+                                eventTransport,
+                                NetworkTransportFilter.entries.map { it.name to strings.get(it.titleRes()) },
+                                !busy,
+                            ) { eventTransport = it }
+                        }
+                        EventTriggerKind.BLUETOOTH -> {
+                            ThetaTextField(
+                                eventText,
+                                { eventText = it.take(200) },
+                                Modifier.fillMaxWidth().testTag(AutomationUiKeys.EVENT_TEXT),
+                                singleLine = true,
+                                enabled = !busy,
+                                label = { Text(strings.get(R.string.task_event_device_filter)) },
+                            )
+                            SettingsHintText(strings.get(R.string.task_event_device_hint))
+                        }
+                        EventTriggerKind.NOTIFICATION -> {
+                            ThetaTextField(
+                                eventPackage,
+                                { eventPackage = it.take(512) },
+                                Modifier.fillMaxWidth().testTag(AutomationUiKeys.EVENT_PACKAGE),
+                                singleLine = true,
+                                enabled = !busy,
+                                label = { Text(strings.get(R.string.task_event_package_filter_optional)) },
+                            )
+                            SettingsHintText(strings.get(R.string.task_event_package_hint_optional))
+                            ThetaTextField(
+                                eventText,
+                                { eventText = it.take(200) },
+                                Modifier.fillMaxWidth().testTag(AutomationUiKeys.EVENT_TEXT),
+                                singleLine = true,
+                                enabled = !busy,
+                                label = { Text(strings.get(R.string.task_event_text_filter)) },
+                            )
+                            SettingsHintText(strings.get(R.string.task_event_text_hint_notification))
+                        }
+                        EventTriggerKind.FOREGROUND_APP -> {
+                            ThetaTextField(
+                                eventPackage,
+                                { eventPackage = it.take(512) },
+                                Modifier.fillMaxWidth().testTag(AutomationUiKeys.EVENT_PACKAGE),
+                                singleLine = true,
+                                enabled = !busy,
+                                label = { Text(strings.get(R.string.task_event_package_filter)) },
+                            )
+                            SettingsHintText(strings.get(R.string.task_event_package_hint_required))
+                        }
+                        EventTriggerKind.CHARGING -> Unit
+                    }
+                    ThetaTextField(
+                        eventCooldown,
+                        { eventCooldown = it.take(4) },
+                        Modifier.fillMaxWidth().testTag(AutomationUiKeys.EVENT_COOLDOWN),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        enabled = !busy,
+                        label = { Text(strings.get(R.string.task_event_cooldown)) },
+                    )
+                    SettingsHintText(strings.get(R.string.task_event_cooldown_hint))
+                    ThetaTextField(
+                        eventMaxTriggers,
+                        { eventMaxTriggers = it.take(5) },
+                        Modifier.fillMaxWidth().testTag(AutomationUiKeys.EVENT_MAX_TRIGGERS),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        enabled = !busy,
+                        label = { Text(strings.get(R.string.task_event_max_triggers)) },
+                    )
+                    SettingsHintText(strings.get(R.string.task_event_max_triggers_hint))
+                } else {
+                    AutomationChoice(strings.get(R.string.automation_schedule), kind, ScheduleKind.entries.map { it.name to strings.get(when (it) {
+                        ScheduleKind.ONCE -> R.string.automation_once
+                        ScheduleKind.DAILY -> R.string.automation_daily
+                        ScheduleKind.WEEKLY -> R.string.automation_weekly
+                        ScheduleKind.INTERVAL -> R.string.task_center_interval
+                        ScheduleKind.CRON -> R.string.task_center_cron
+                    }) }, !busy) { kind = it }
+                    when (kind) {
+                        ScheduleKind.CRON.name -> {
+                            ThetaTextField(cron, { cron = it },
+                                Modifier.fillMaxWidth().testTag(AutomationUiKeys.CRON), singleLine = true,
+                                enabled = !busy, label = { Text(strings.get(R.string.task_center_cron_label)) })
+                            SettingsHintText(strings.get(R.string.task_center_cron_hint, WEEKDAY_CRON))
+                        }
+                        ScheduleKind.INTERVAL.name -> {
+                            ThetaTextField(interval, { interval = it }, Modifier.fillMaxWidth().testTag(AutomationUiKeys.INTERVAL),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true, enabled = !busy, label = { Text(strings.get(R.string.task_center_minutes)) })
+                            SettingsHintText(strings.get(R.string.task_center_interval_hint, MIN_INTERVAL_MINUTES, MAX_INTERVAL_MINUTES))
+                        }
+                        else -> AutomationSelector(strings.get(R.string.automation_pick_time), time, !busy) { timeField = R.string.automation_pick_time }
+                    }
+                    if (kind == ScheduleKind.ONCE.name) {
+                        AutomationSelector(strings.get(R.string.automation_pick_date), date, !busy) { showDatePicker = true }
+                    }
+                    if (kind == ScheduleKind.WEEKLY.name) {
+                        Text(strings.get(R.string.automation_weekday), style = MaterialTheme.typography.bodyLarge)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            automationWeekdays.forEachIndexed { index, label ->
+                                val day = index + 1
+                                ThetaFilterChip(day in weekdays, {
+                                    weekdays = if (day in weekdays) weekdays - day else weekdays + day
+                                }, strings.get(label), enabled = !busy)
+                            }
                         }
                     }
                 }
@@ -339,70 +477,117 @@ internal fun AutomationEditor(
                 }
             }
         }
-        TaskAlarmOptions(exact, !busy) { exact = it }
-        SettingsCard {
-            if (kind != ScheduleKind.ONCE.name) SettingsSwitchRow(strings.get(R.string.task_timing_quiet), quiet,
-                { quietEnabled = it }, subtitle = strings.get(R.string.task_timing_quiet_help), enabled = !busy)
-            Column(Modifier.fillMaxWidth().padding(horizontal = tokens.pageInset, vertical = 8.dp)) {
-                if (quiet) {
-                    AutomationSelector(strings.get(R.string.task_timing_from), quietStart, !busy) { timeField = R.string.task_timing_from }
-                    AutomationSelector(strings.get(R.string.task_timing_until), quietEnd, !busy) { timeField = R.string.task_timing_until }
+        if (eventMode) {
+            TaskEventPermissionCard(currentEventKind)
+            SettingsCard {
+                SettingsSwitchRow(
+                    strings.get(R.string.task_timing_quiet),
+                    quietEnabled,
+                    { quietEnabled = it },
+                    subtitle = strings.get(R.string.task_event_quiet_help),
+                    enabled = !busy,
+                )
+                if (quietEnabled) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = tokens.pageInset, vertical = 8.dp)) {
+                        AutomationSelector(strings.get(R.string.task_timing_from), quietStart, !busy) { timeField = R.string.task_timing_from }
+                        AutomationSelector(strings.get(R.string.task_timing_until), quietEnd, !busy) { timeField = R.string.task_timing_until }
+                    }
                 }
-                AutomationChoice(strings.get(R.string.task_timing_delay), policy.name,
-                    LatePolicy.entries.map { it.name to strings.get(it.label) }, !busy) { policy = LatePolicy.valueOf(it) }
-                if (policy == LatePolicy.WINDOW) {
-                    ThetaTextField(window, { window = it }, Modifier.fillMaxWidth().testTag(AutomationUiKeys.WINDOW),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true,
-                        enabled = !busy, label = { Text(strings.get(R.string.task_timing_minutes)) })
-                } else if (policy == LatePolicy.SKIP) SettingsHintText(strings.get(R.string.task_timing_tolerance))
             }
-        }
-        SettingsCard {
-            Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    if (nextPreview != null) strings.get(R.string.automation_next_preview, nextPreview)
-                    else strings.get(when {
-                        catchUp == -1 -> R.string.task_timing_invalid_window
-                        quiet && quietStart == quietEnd -> R.string.task_timing_invalid_range
-                        quiet && schedule != null -> R.string.task_timing_no_slot
-                        kind == ScheduleKind.CRON.name && runCatching { ZoneId.of(zone.trim()) }.isSuccess -> R.string.task_center_invalid_cron
-                        kind == ScheduleKind.INTERVAL.name && interval.toIntOrNull() !in MIN_INTERVAL_MINUTES..MAX_INTERVAL_MINUTES -> R.string.task_center_invalid_interval
-                        kind == ScheduleKind.WEEKLY.name && weekdays.isEmpty() -> R.string.task_center_invalid_days
-                        else -> R.string.automation_next_preview_invalid
-                    }),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = if (nextPreview != null) colors.primary else colors.error,
-                )
-                previews.drop(1).forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
-                Text(
-                    strings.get(R.string.automation_delay_short),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
-                )
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .clickable(interactionSource = dstSource, indication = LocalIndication.current) { dstExpanded = !dstExpanded }.padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
+            SettingsCard {
+                Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val previewLabel = if (eventSchedule != null) builtTrigger?.label(strings, includeCooldown = true) else null
                     Text(
-                        strings.get(R.string.automation_dst_toggle),
-                        Modifier.weight(1f),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.primary,
-                    )
-                    ThetaExpandChevron(dstExpanded)
-                }
-                ThetaExpandable(dstExpanded) {
-                    Text(
-                        strings.get(when (kind) {
-                            ScheduleKind.INTERVAL.name -> R.string.task_center_interval_timing
-                            ScheduleKind.CRON.name -> R.string.task_center_cron_timing
-                            else -> R.string.automation_timing
+                        if (previewLabel != null) strings.get(R.string.task_event_preview, previewLabel)
+                        else strings.get(when {
+                            currentEventKind == EventTriggerKind.BATTERY_LEVEL && eventBattery.trim().toIntOrNull() !in 1..100 ->
+                                R.string.task_event_invalid_battery
+                            currentEventKind == EventTriggerKind.FOREGROUND_APP && eventPackage.none { it != ',' && it != ';' && !it.isWhitespace() } ->
+                                R.string.task_event_invalid_package
+                            eventCooldown.trim().toIntOrNull() !in 0..MAX_TRIGGER_COOLDOWN_MINUTES ->
+                                R.string.task_event_invalid_cooldown
+                            eventMaxTriggers.trim().isNotEmpty() && eventMaxTriggers.trim().toIntOrNull() !in 1..MAX_EVENT_TRIGGERS_CAP ->
+                                R.string.task_event_invalid_max_triggers
+                            quietEnabled && quietStart == quietEnd ->
+                                R.string.task_timing_invalid_range
+                            else -> R.string.automation_next_preview_invalid
                         }),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (previewLabel != null) colors.primary else colors.error,
+                    )
+                    Text(
+                        strings.get(R.string.task_event_preview_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                     )
+                }
+            }
+        } else {
+            TaskAlarmOptions(exact, !busy) { exact = it }
+            SettingsCard {
+                if (kind != ScheduleKind.ONCE.name) SettingsSwitchRow(strings.get(R.string.task_timing_quiet), quiet,
+                    { quietEnabled = it }, subtitle = strings.get(R.string.task_timing_quiet_help), enabled = !busy)
+                Column(Modifier.fillMaxWidth().padding(horizontal = tokens.pageInset, vertical = 8.dp)) {
+                    if (quiet) {
+                        AutomationSelector(strings.get(R.string.task_timing_from), quietStart, !busy) { timeField = R.string.task_timing_from }
+                        AutomationSelector(strings.get(R.string.task_timing_until), quietEnd, !busy) { timeField = R.string.task_timing_until }
+                    }
+                    AutomationChoice(strings.get(R.string.task_timing_delay), policy.name,
+                        LatePolicy.entries.map { it.name to strings.get(it.label) }, !busy) { policy = LatePolicy.valueOf(it) }
+                    if (policy == LatePolicy.WINDOW) {
+                        ThetaTextField(window, { window = it }, Modifier.fillMaxWidth().testTag(AutomationUiKeys.WINDOW),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true,
+                            enabled = !busy, label = { Text(strings.get(R.string.task_timing_minutes)) })
+                    } else if (policy == LatePolicy.SKIP) SettingsHintText(strings.get(R.string.task_timing_tolerance))
+                }
+            }
+            SettingsCard {
+                Column(Modifier.fillMaxWidth().padding(tokens.pageInset), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        if (nextPreview != null) strings.get(R.string.automation_next_preview, nextPreview)
+                        else strings.get(when {
+                            catchUp == -1 -> R.string.task_timing_invalid_window
+                            quiet && quietStart == quietEnd -> R.string.task_timing_invalid_range
+                            quiet && schedule != null -> R.string.task_timing_no_slot
+                            kind == ScheduleKind.CRON.name && runCatching { ZoneId.of(zone.trim()) }.isSuccess -> R.string.task_center_invalid_cron
+                            kind == ScheduleKind.INTERVAL.name && interval.toIntOrNull() !in MIN_INTERVAL_MINUTES..MAX_INTERVAL_MINUTES -> R.string.task_center_invalid_interval
+                            kind == ScheduleKind.WEEKLY.name && weekdays.isEmpty() -> R.string.task_center_invalid_days
+                            else -> R.string.automation_next_preview_invalid
+                        }),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (nextPreview != null) colors.primary else colors.error,
+                    )
+                    previews.drop(1).forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
+                    Text(
+                        strings.get(R.string.automation_delay_short),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .clickable(interactionSource = dstSource, indication = LocalIndication.current) { dstExpanded = !dstExpanded }.padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            strings.get(R.string.automation_dst_toggle),
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.primary,
+                        )
+                        ThetaExpandChevron(dstExpanded)
+                    }
+                    ThetaExpandable(dstExpanded) {
+                        Text(
+                            strings.get(when (kind) {
+                                ScheduleKind.INTERVAL.name -> R.string.task_center_interval_timing
+                                ScheduleKind.CRON.name -> R.string.task_center_cron_timing
+                                else -> R.string.automation_timing
+                            }),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
@@ -497,15 +682,23 @@ internal fun AutomationEditor(
         if (invalid) Text(strings.get(R.string.automation_invalid), color = MaterialTheme.colorScheme.error)
         error?.let { Text(strings.get(it), color = MaterialTheme.colorScheme.error) }
         val available = selected != null
-        val canSchedule = nextPreview != null || (task?.enabled == false && schedule?.kind == ScheduleKind.ONCE)
+        val canSchedule = if (eventMode) builtTrigger != null && eventSchedule != null
+            else nextPreview != null || (task?.enabled == false && schedule?.kind == ScheduleKind.ONCE)
         ThetaPrimaryButton(enabled = !busy && loaded && available && canSchedule, onClick = {
             try {
                 val ref = requireNotNull(selected).first
                 require(models.any { it.first == ref } && (persona == null || personas.any { it.first == persona }))
-                requireNotNull(schedule)
-                val next = schedule.next(Instant.now()); require(next != null || task?.enabled == false)
-                val saved = if (task == null) ScheduledTask(name = name.trim(), prompt = prompt.trim(), schedule = schedule, model = ref, personaId = persona)
-                    else task.copy(name = name.trim(), prompt = prompt.trim(), schedule = schedule, model = ref, personaId = persona)
+                val saved = if (eventMode) {
+                    val finalSchedule = requireNotNull(eventSchedule)
+                    val finalTrigger = requireNotNull(builtTrigger)
+                    if (task == null) ScheduledTask(name = name.trim(), prompt = prompt.trim(), schedule = finalSchedule, model = ref, personaId = persona, trigger = finalTrigger)
+                    else task.copy(name = name.trim(), prompt = prompt.trim(), schedule = finalSchedule, model = ref, personaId = persona, trigger = finalTrigger)
+                } else {
+                    requireNotNull(schedule)
+                    val next = schedule.next(Instant.now()); require(next != null || task?.enabled == false)
+                    if (task == null) ScheduledTask(name = name.trim(), prompt = prompt.trim(), schedule = schedule, model = ref, personaId = persona, trigger = null)
+                    else task.copy(name = name.trim(), prompt = prompt.trim(), schedule = schedule, model = ref, personaId = persona, trigger = null)
+                }
                 invalid = false
                 save(saved.copy(delivery = delivery, followDefault = followDefault, reasoning = currentEffort,
                     toolScope = toolScope, channel = channel, groupId = groupId, reuseSession = reuseSession,

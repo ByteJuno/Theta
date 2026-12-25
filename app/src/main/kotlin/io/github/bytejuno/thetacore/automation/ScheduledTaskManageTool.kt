@@ -42,7 +42,7 @@ internal class ScheduledTaskManageTool(
     override val id = "scheduled_tasks"
     override val spec = ToolSpec(
         name = id,
-        description = "Manage scheduled automation tasks in Theta. Supports action='list', 'create', 'update', 'delete', and 'run_now'. Use this tool instead of trying to operate Theta's own UI or editing files directly. Unavailable inside unattended scheduled runs.",
+        description = "Manage scheduled and event-driven automation tasks in Theta. Supports action='list', 'create', 'update', 'delete', and 'run_now'. Time triggers use trigger_kind in ['once','daily','weekdays','weekly','interval','cron']; event triggers use trigger_kind in ['charging','battery','network','bluetooth','notification','foreground_app']. Use this tool instead of trying to operate Theta's own UI or editing files directly. Unavailable inside unattended scheduled runs.",
         inputSchema = buildJsonObject {
             put("type", "object")
             put("additionalProperties", false)
@@ -56,8 +56,24 @@ internal class ScheduledTaskManageTool(
                 putJsonObject("prompt") { put("type", "string"); put("minLength", 1); put("maxLength", 32_000) }
                 putJsonObject("trigger_kind") {
                     put("type", "string")
-                    putJsonArray("enum") { listOf("once", "daily", "weekdays", "weekly", "interval", "cron").forEach { add(it) } }
+                    putJsonArray("enum") {
+                        listOf("once", "daily", "weekdays", "weekly", "interval", "cron",
+                            "charging", "battery", "network", "bluetooth", "notification", "foreground_app").forEach { add(it) }
+                    }
                 }
+                putJsonObject("trigger_edge") {
+                    put("type", "string")
+                    putJsonArray("enum") { listOf("connected", "disconnected", "at_or_below", "at_or_above").forEach { add(it) } }
+                }
+                putJsonObject("battery_percent") { put("type", "integer"); put("minimum", 1); put("maximum", 100) }
+                putJsonObject("network_transport") {
+                    put("type", "string")
+                    putJsonArray("enum") { listOf("any", "wifi", "cellular").forEach { add(it) } }
+                }
+                putJsonObject("package_filter") { put("type", "string"); put("maxLength", 512) }
+                putJsonObject("text_contains") { put("type", "string"); put("maxLength", 200) }
+                putJsonObject("cooldown_minutes") { put("type", "integer"); put("minimum", 0); put("maximum", MAX_TRIGGER_COOLDOWN_MINUTES) }
+                putJsonObject("max_triggers") { put("type", "integer"); put("minimum", 1); put("maximum", MAX_EVENT_TRIGGERS_CAP) }
                 putJsonObject("hour") { put("type", "integer"); put("minimum", 0); put("maximum", 23) }
                 putJsonObject("minute") { put("type", "integer"); put("minimum", 0); put("maximum", 59) }
                 putJsonObject("date") { put("type", "string"); put("maxLength", 16) }
@@ -143,7 +159,10 @@ internal class ScheduledTaskManageTool(
             ?: return errorResult("INVALID_ARGUMENT", "prompt is required for create.")
         val model = defaultModel()
             ?: return errorResult("NO_MODEL", "No chat model is configured yet.")
-        val schedule = buildSchedule(args, existing = null)
+        val rawTriggerKind = args.string("trigger_kind")?.trim()?.lowercase(Locale.ROOT)
+        val eventTrigger = parseEventTrigger(args, existing = null, rawKind = rawTriggerKind)
+        val schedule = if (eventTrigger != null) defaultEventSchedule(args, existing = null)
+        else buildSchedule(args, existing = null)
         val delivery = parseDelivery(args.string("delivery")) ?: TaskDelivery.ALWAYS
         val enabled = args.bool("enabled") ?: true
         val toolScope = parseToolScope(args, existing = null)
@@ -169,6 +188,7 @@ internal class ScheduledTaskManageTool(
             reuseSession = reuseSession,
             retentionLimit = retentionLimit,
             skipUnchangedArchive = skipUnchanged,
+            trigger = eventTrigger,
         )
         tasks.save(task)
         val saved = tasks.store.read().tasks.firstOrNull { it.id == task.id } ?: task
@@ -201,7 +221,20 @@ internal class ScheduledTaskManageTool(
         }
         check(existing.activeToken == null) { "Task is currently running; stop it before editing." }
         val scheduleKeys = setOf("trigger_kind", "hour", "minute", "date", "delay_minutes", "days_of_week", "interval_minutes", "cron", "zone", "exact_wakeup")
-        val nextSchedule = if (args.keys.any { it in scheduleKeys }) buildSchedule(args, existing.schedule) else existing.schedule
+        val eventKeys = setOf("trigger_edge", "battery_percent", "network_transport", "package_filter", "text_contains", "cooldown_minutes", "max_triggers")
+        val rawTriggerKind = args.string("trigger_kind")?.trim()?.lowercase(Locale.ROOT)
+        val switchToTime = rawTriggerKind in setOf("once", "daily", "weekdays", "weekly", "interval", "cron")
+        val nextEventTrigger = when {
+            switchToTime -> null
+            rawTriggerKind != null -> parseEventTrigger(args, existing.trigger, rawTriggerKind)
+            existing.trigger != null && args.keys.any { it in eventKeys } -> parseEventTrigger(args, existing.trigger, null)
+            else -> existing.trigger
+        }
+        val nextSchedule = when {
+            nextEventTrigger != null -> if ("zone" in args) defaultEventSchedule(args, existing.schedule) else existing.schedule
+            args.keys.any { it in scheduleKeys } -> buildSchedule(args, existing.schedule)
+            else -> existing.schedule
+        }
         val nextDelivery = args.string("delivery")?.let { parseDelivery(it) ?: error("Invalid delivery '$it'.") } ?: existing.delivery
         val nextScope = if ("tool_groups" in args || "allow_gui" in args) parseToolScope(args, existing.toolScope) else existing.toolScope
         val nextGroupId = if ("group_id" in args) {
@@ -227,6 +260,7 @@ internal class ScheduledTaskManageTool(
             reuseSession = nextReuse,
             retentionLimit = nextRetention,
             skipUnchangedArchive = nextSkipUnchanged,
+            trigger = nextEventTrigger,
         )
         tasks.save(updated)
         val saved = tasks.store.read().tasks.firstOrNull { it.id == taskId } ?: updated
@@ -262,6 +296,57 @@ internal class ScheduledTaskManageTool(
             structured = buildJsonObject { put("taskId", taskId); put("queued", true) },
             effect = ToolEffect.APPLIED,
         )
+    }
+
+    private fun defaultEventSchedule(args: JsonObject, existing: TaskSchedule?): TaskSchedule {
+        val zoneId = args.string("zone")?.trim()?.takeIf { it.isNotEmpty() }?.let(ZoneId::of)
+            ?: existing?.zone?.let(ZoneId::of)
+            ?: defaultZone()
+        return TaskSchedule(
+            kind = ScheduleKind.DAILY,
+            zone = zoneId.id,
+            time = existing?.time ?: DEFAULT_EVENT_PLACEHOLDER_TIME,
+            quiet = existing?.quiet,
+        )
+    }
+
+    private fun parseEventTrigger(args: JsonObject, existing: TaskEventTrigger?, rawKind: String?): TaskEventTrigger? {
+        val kind = when (rawKind) {
+            "charging" -> EventTriggerKind.CHARGING
+            "battery" -> EventTriggerKind.BATTERY_LEVEL
+            "network" -> EventTriggerKind.NETWORK
+            "bluetooth" -> EventTriggerKind.BLUETOOTH
+            "notification" -> EventTriggerKind.NOTIFICATION
+            "foreground_app" -> EventTriggerKind.FOREGROUND_APP
+            null -> existing?.kind ?: return null
+            else -> return null
+        }
+        val sameKind = existing?.takeIf { it.kind == kind }
+        val edge = args.string("trigger_edge")?.trim()?.lowercase(Locale.ROOT)?.let { raw ->
+            when (raw) {
+                "connected" -> TriggerEdge.CONNECTED
+                "disconnected" -> TriggerEdge.DISCONNECTED
+                "at_or_below" -> TriggerEdge.AT_OR_BELOW
+                "at_or_above" -> TriggerEdge.AT_OR_ABOVE
+                else -> throw IllegalArgumentException("Unsupported trigger_edge '$raw'.")
+            }
+        } ?: sameKind?.edge?.takeIf { it in kind.allowedEdges() } ?: kind.defaultEdge()
+        val battery = args.int("battery_percent") ?: sameKind?.batteryPercent ?: DEFAULT_BATTERY_PERCENT
+        val transport = args.string("network_transport")?.trim()?.lowercase(Locale.ROOT)?.let { raw ->
+            when (raw) {
+                "any" -> NetworkTransportFilter.ANY
+                "wifi" -> NetworkTransportFilter.WIFI
+                "cellular" -> NetworkTransportFilter.CELLULAR
+                else -> throw IllegalArgumentException("Unsupported network_transport '$raw'.")
+            }
+        } ?: sameKind?.networkTransport ?: NetworkTransportFilter.WIFI
+        val pkg = args.string("package_filter")?.trim() ?: sameKind?.packageFilter.orEmpty()
+        val text = args.string("text_contains")?.trim() ?: sameKind?.textContains.orEmpty()
+        val cooldown = args.int("cooldown_minutes") ?: existing?.cooldownMinutes ?: DEFAULT_TRIGGER_COOLDOWN_MINUTES
+        val maxTriggers = if ("max_triggers" in args) args.int("max_triggers") else existing?.maxTriggers
+        val trigger = TaskEventTrigger(kind, edge, battery, transport, pkg, text, cooldown, maxTriggers)
+        require(trigger.isConfigurationComplete()) { "foreground_app trigger requires package_filter." }
+        return trigger
     }
 
     private fun buildSchedule(args: JsonObject, existing: TaskSchedule?): TaskSchedule {
@@ -414,6 +499,19 @@ internal class ScheduledTaskManageTool(
         put("reuseSession", reuseSession)
         put("retentionLimit", retentionLimit)
         put("skipUnchangedArchive", skipUnchangedArchive)
+        put("triggerCount", triggerCount)
+        trigger?.let { tr ->
+            putJsonObject("eventTrigger") {
+                put("kind", tr.kind.name)
+                put("edge", tr.edge.name)
+                if (tr.kind == EventTriggerKind.BATTERY_LEVEL) put("batteryPercent", tr.batteryPercent)
+                if (tr.kind == EventTriggerKind.NETWORK) put("networkTransport", tr.networkTransport.name)
+                if (tr.packageFilter.isNotEmpty()) put("packageFilter", tr.packageFilter)
+                if (tr.textContains.isNotEmpty()) put("textContains", tr.textContains)
+                put("cooldownMinutes", tr.cooldownMinutes)
+                tr.maxTriggers?.let { put("maxTriggers", it) }
+            }
+        }
         put("nextAt", nextAt)
         put("lastAt", lastAt)
         put("summary", summary)

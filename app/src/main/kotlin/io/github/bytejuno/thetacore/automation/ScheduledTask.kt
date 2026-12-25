@@ -95,8 +95,15 @@ internal data class ScheduledTask(
     val persistentSessionId: String? = null,
     val retentionLimit: Int = DEFAULT_TASK_RETENTION,
     val skipUnchangedArchive: Boolean = true,
+    val trigger: TaskEventTrigger? = null,
+    val triggerCount: Int = 0,
+    val lastTriggeredAt: Long? = null,
+    val pendingEventToken: String? = null,
+    val pendingEventContext: String? = null,
 ) {
     val modelChoice get() = QuickModelChoice(model.takeUnless { followDefault }, reasoning)
+    val isEventDriven get() = trigger != null
+    val triggerCapReached get() = trigger?.maxTriggers?.let { triggerCount >= it } == true
 
     /** Guardrail: discard redundant unpromoted archive sessions when a watchdog detects no change. */
     fun shouldDiscardUnchangedArchive(
@@ -117,7 +124,8 @@ internal data class ScheduledTask(
     // A backup cannot transfer the live owner of a run to another process or device.
     fun withoutRunOwner() = if (status != ScheduledStatus.RUNNING && activeToken == null) this else
         copy(status = ScheduledStatus.INTERRUPTED, enabled = false, nextAt = null, pendingTrial = null,
-            activeToken = null, activeDispatch = null, activeModel = null, stopRequested = false)
+            pendingEventToken = null, pendingEventContext = null, activeToken = null,
+            activeDispatch = null, activeModel = null, stopRequested = false)
 
     init {
         require(reasoning == QuickModelChoice.CONFIGURED || reasoning == null || reasoning.matches(Regex("[A-Za-z0-9_-]{1,64}")))
@@ -132,6 +140,8 @@ internal data class ScheduledTask(
         require(groupId == null || (groupId.isNotBlank() && groupId.length <= 64))
         require(persistentSessionId == null || (persistentSessionId.isNotBlank() && persistentSessionId.length <= 512))
         require(retentionLimit == 0 || retentionLimit in MIN_TASK_RETENTION..MAX_TASK_RETENTION)
+        require(triggerCount >= 0)
+        require(pendingEventContext == null || pendingEventContext.length <= MAX_EVENT_CONTEXT_CHARS)
     }
 }
 
