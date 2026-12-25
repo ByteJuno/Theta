@@ -330,8 +330,9 @@ class SessionWakeupCoordinatorTest {
 
             busy = false
             coordinator.onSessionIdle("s1")
-            await { delivered.size == 1 }
-            assertFalse(coordinator.hasPendingWakeupsNow("s1"))
+            // The callback records delivery before drainSession persists and publishes the empty queue.
+            await { !coordinator.hasPendingWakeupsNow("s1") }
+            assertEquals(listOf(watch.id), delivered.map { it.watchId })
         } finally {
             scope.cancel()
             dir.deleteRecursively()

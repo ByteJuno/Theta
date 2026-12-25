@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <color name="splash_body">#2554C7</color>
+    <color name="splash_eyes">#FFFFFF</color>
     <style name="Theme.ThetaCore" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowSplashScreenBackground">#FFFFFF</item>
+        <item name="android:windowSplashScreenBehavior">icon_preferred</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_theta_splash</item>
     </style>
 </resources>

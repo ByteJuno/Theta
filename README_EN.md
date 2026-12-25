@@ -75,6 +75,13 @@ Documentation: see [docs/DESIGN.md](docs/DESIGN.md) for architecture, [docs/PLUG
 - Discussions: [GitHub Discussions](https://github.com/ByteJuno/Theta/discussions)
 - Bug Reports & Feature Requests: [GitHub Issues](https://github.com/ByteJuno/Theta/issues)
 
+## Community & Feedback
+
+- **Telegram Channel**: [t.me/AndroidTheta](https://t.me/AndroidTheta) (release announcements, test builds, and plugin updates)
+- **Web Plugin Directory**: [bytejuno.github.io/theta-plugins](https://bytejuno.github.io/theta-plugins/) (search, filters, downloads, and recent updates)
+- **GitHub Discussions**: [ByteJuno/Theta/discussions](https://github.com/ByteJuno/Theta/discussions) (plugin/theme showcase, FAQ, and ideas)
+- **GitHub Issues**: [ByteJuno/Theta/issues](https://github.com/ByteJuno/Theta/issues) (bug reports)
+
 ## License
 
 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) (all repository modules including `sdk/`, `agent-core/`, and `app/` remain MITNC-1.0; per [docs/DESIGN.md](docs/DESIGN.md), the host may include separate-process GPL / LGPL tools and compliant LGPL libraries with full notice/source obligations without linking GPL libraries in-process, while AGPL and unlicensed code remain prohibited). Written from scratch; does not copy code from Eta.

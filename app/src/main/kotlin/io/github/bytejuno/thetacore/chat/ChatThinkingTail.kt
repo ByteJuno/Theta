@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import io.github.bytejuno.thetacore.R
 import io.github.bytejuno.thetacore.ui.theme.Corner
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
+import io.github.bytejuno.thetacore.ui.theme.ThetaMascot
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import io.github.bytejuno.thetacore.uiStrings
@@ -103,14 +104,17 @@ internal fun ChatThinkingTail(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_chat_thinking),
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(14.dp)
-                        .graphicsLayer { alpha = pulseAlpha },
-                    tint = colors.primary,
-                )
+                // A continued reply can omit the assistant row. Show the mascot only once.
+                if (!showAssistantLabel && LocalStoryName.current == null) {
+                    ThetaMascot(Modifier.size(18.dp).graphicsLayer { alpha = pulseAlpha })
+                } else {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_chat_thinking),
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp).graphicsLayer { alpha = pulseAlpha },
+                        tint = colors.primary,
+                    )
+                }
                 Text(
                     text = strings.get(R.string.chat_thinking_live),
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),

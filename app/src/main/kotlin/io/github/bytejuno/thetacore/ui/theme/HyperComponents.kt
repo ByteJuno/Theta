@@ -50,10 +50,6 @@ import top.yukonga.miuix.kmp.basic.SliderDefaults as MiuixSliderDefaults
 import top.yukonga.miuix.kmp.basic.Switch as MiuixSwitch
 import top.yukonga.miuix.kmp.basic.SwitchDefaults as MiuixSwitchDefaults
 import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
-import top.yukonga.miuix.kmp.glass.GlassBottomSheet
-import top.yukonga.miuix.kmp.glass.GlassDialog
-import top.yukonga.miuix.kmp.glass.GlassDialogButton
-import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.squircle.LocalSquircleEnabled
@@ -62,7 +58,6 @@ import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.utils.SinkFeedback
 import top.yukonga.miuix.kmp.utils.pressable
 import top.yukonga.miuix.kmp.window.WindowDialog
-import androidx.compose.ui.semantics.dialog
 
 @Composable
 internal fun WithSafeSquircle(content: @Composable () -> Unit) {
@@ -844,37 +839,23 @@ internal fun ThetaDropdownMenu(
     val tokens = LocalThetaThemeTokens.current
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
-    val overlayBackdrop = currentGlassOverlayBackdrop()
     ThetaPageWindow {
         if (tokens.hyper) {
-            val menuCorner = tokens.corner(Corner.TILE)
-            val shape = remember(menuCorner) { GlassShape(menuCorner) }
-            val fallback = Modifier
-                .squircleSurface(
-                    color = if (isDark) colors.surfaceContainer.copy(alpha = 0.94f) else colors.surfaceContainerLowest.copy(alpha = 0.96f),
-                    cornerRadius = menuCorner,
+            val popupColors = thetaPopupSurfaceColors(colors, isDark)
+            WithSafeSquircle {
+                DropdownMenu(
+                    expanded = expanded,
+                    onDismissRequest = onDismissRequest,
+                    modifier = modifier,
+                    offset = offset,
+                    shape = tokens.shape(Corner.TILE),
+                    containerColor = popupColors.container,
+                    tonalElevation = 0.dp,
+                    shadowElevation = if (isDark) 10.dp else 8.dp,
+                    border = BorderStroke(0.5.dp, popupColors.border),
+                    content = content,
                 )
-                .squircleBorder(
-                    0.5.dp,
-                    colors.outlineVariant.copy(alpha = if (isDark) 0.24f else 0.16f),
-                    cornerRadius = menuCorner,
-                )
-            WithSafeSquircle { DropdownMenu(
-                expanded = expanded,
-                onDismissRequest = onDismissRequest,
-                modifier = modifier.thetaPopupGlassPanel(
-                    backdrop = overlayBackdrop,
-                    shape = shape,
-                    isDark = isDark,
-                    fallback = fallback,
-                ),
-                offset = offset,
-                shape = tokens.shape(Corner.TILE),
-                containerColor = Color.Transparent,
-                tonalElevation = 0.dp,
-                shadowElevation = 0.dp,
-                content = content,
-            ) }
+            }
         } else {
             DropdownMenu(
                 expanded = expanded,
@@ -968,11 +949,10 @@ private fun MiuixDialog(
 ) {
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
-    val dialogBg = if (isDark) colors.surfaceContainer else colors.surfaceContainerLowest
+    val dialogBg = thetaPopupSurfaceColors(colors, isDark).container
     val secondaryBg = if (isDark) colors.surfaceContainerHighest else colors.surfaceContainerHigh
     val confirmBg = if (destructive) colors.error else colors.primary
     val confirmFg = if (destructive) colors.onError else colors.onPrimary
-    val useGlass = LocalThetaGlassHostMounted.current && LocalEnableBlur.current
     val dialogBody: @Composable () -> Unit = {
         CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -986,60 +966,32 @@ private fun MiuixDialog(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         if (dismissLabel != null && onDismiss != null) {
-                            if (useGlass) {
-                                GlassDialogButton(
-                                    onClick = onDismiss,
-                                    enabled = dismissEnabled,
-                                    role = GlassDialogButtonRole.Normal,
-                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                ) {
-                                    Text(dismissLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                            } else {
-                                MiuixTextButton(
-                                    text = dismissLabel,
-                                    onClick = onDismiss,
-                                    enabled = dismissEnabled,
-                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                    colors = MiuixButtonDefaults.textButtonColors(
-                                        color = secondaryBg,
-                                        disabledColor = secondaryBg.copy(alpha = 0.5f),
-                                        textColor = colors.onSurface,
-                                        disabledTextColor = colors.disabledContentColor,
-                                    ),
-                                )
-                            }
+                            MiuixTextButton(
+                                text = dismissLabel,
+                                onClick = onDismiss,
+                                enabled = dismissEnabled,
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                colors = MiuixButtonDefaults.textButtonColors(
+                                    color = secondaryBg,
+                                    disabledColor = secondaryBg.copy(alpha = 0.5f),
+                                    textColor = colors.onSurface,
+                                    disabledTextColor = colors.disabledContentColor,
+                                ),
+                            )
                         }
                         if (confirmLabel != null && onConfirm != null) {
-                            if (useGlass) {
-                                GlassDialogButton(
-                                    onClick = onConfirm,
-                                    enabled = confirmEnabled,
-                                    role = GlassDialogButtonRole.Primary,
-                                    colors = if (destructive) MiuixButtonDefaults.buttonColorsPrimary(
-                                        color = confirmBg,
-                                        disabledColor = confirmBg.copy(alpha = 0.38f),
-                                        contentColor = confirmFg,
-                                        disabledContentColor = confirmFg.copy(alpha = 0.6f),
-                                    ) else MiuixButtonDefaults.buttonColorsPrimary(),
-                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                ) {
-                                    Text(confirmLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                            } else {
-                                MiuixTextButton(
-                                    text = confirmLabel,
-                                    onClick = onConfirm,
-                                    enabled = confirmEnabled,
-                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                    colors = MiuixButtonDefaults.textButtonColorsPrimary(
-                                        color = confirmBg,
-                                        disabledColor = confirmBg.copy(alpha = 0.38f),
-                                        textColor = confirmFg,
-                                        disabledTextColor = confirmFg.copy(alpha = 0.6f),
-                                    ),
-                                )
-                            }
+                            MiuixTextButton(
+                                text = confirmLabel,
+                                onClick = onConfirm,
+                                enabled = confirmEnabled,
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                colors = MiuixButtonDefaults.textButtonColorsPrimary(
+                                    color = confirmBg,
+                                    disabledColor = confirmBg.copy(alpha = 0.38f),
+                                    textColor = confirmFg,
+                                    disabledTextColor = confirmFg.copy(alpha = 0.6f),
+                                ),
+                            )
                         }
                     }
                 }
@@ -1048,27 +1000,14 @@ private fun MiuixDialog(
     }
     ThetaPageWindow {
         WithSafeSquircle {
-            if (useGlass) {
-                GlassDialog(
-                    show = true,
-                    backdrop = currentGlassOverlayBackdrop(),
-                    modifier = Modifier.semantics { dialog() },
-                    title = title,
-                    titleColor = colors.onSurface,
-                    containerColor = dialogBg,
-                    onDismissRequest = onDismissRequest,
-                    content = dialogBody,
-                )
-            } else {
-                WindowDialog(
-                    show = true,
-                    title = title,
-                    titleColor = colors.onSurface,
-                    backgroundColor = dialogBg,
-                    onDismissRequest = onDismissRequest,
-                    content = dialogBody,
-                )
-            }
+            WindowDialog(
+                show = true,
+                title = title,
+                titleColor = colors.onSurface,
+                backgroundColor = dialogBg,
+                onDismissRequest = onDismissRequest,
+                content = dialogBody,
+            )
         }
     }
 }
@@ -1118,82 +1057,43 @@ internal fun ThetaConfirmDialog(
     }
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
-    val dialogBg = if (isDark) colors.surfaceContainer else colors.surfaceContainerLowest
+    val dialogBg = thetaPopupSurfaceColors(colors, isDark).container
     val secondaryBg = if (isDark) colors.surfaceContainerHighest else colors.surfaceContainerHigh
     val confirmBg = if (destructive) colors.error else colors.primary
     val confirmFg = if (destructive) colors.onError else colors.onPrimary
-    val useGlass = LocalThetaGlassHostMounted.current && LocalEnableBlur.current
     val buttons: @Composable () -> Unit = {
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (useGlass) {
-                GlassDialogButton(
-                    onClick = onDismiss,
-                    enabled = dismissEnabled,
-                    role = GlassDialogButtonRole.Normal,
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                ) {
-                    Text(dismissLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                GlassDialogButton(
-                    onClick = onConfirm,
-                    enabled = confirmEnabled,
-                    role = GlassDialogButtonRole.Primary,
-                    colors = if (destructive) MiuixButtonDefaults.buttonColorsPrimary(
-                        color = confirmBg,
-                        disabledColor = confirmBg.copy(alpha = 0.38f),
-                        contentColor = confirmFg,
-                        disabledContentColor = confirmFg.copy(alpha = 0.6f),
-                    ) else MiuixButtonDefaults.buttonColorsPrimary(),
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                ) {
-                    Text(confirmLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            } else {
-                MiuixTextButton(
-                    text = dismissLabel,
-                    onClick = onDismiss,
-                    enabled = dismissEnabled,
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    colors = MiuixButtonDefaults.textButtonColors(
-                        color = secondaryBg,
-                        disabledColor = secondaryBg.copy(alpha = 0.5f),
-                        textColor = colors.onSurface,
-                        disabledTextColor = colors.disabledContentColor,
-                    ),
-                )
-                MiuixTextButton(
-                    text = confirmLabel,
-                    onClick = onConfirm,
-                    enabled = confirmEnabled,
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    colors = MiuixButtonDefaults.textButtonColorsPrimary(
-                        color = confirmBg,
-                        disabledColor = confirmBg.copy(alpha = 0.38f),
-                        textColor = confirmFg,
-                        disabledTextColor = confirmFg.copy(alpha = 0.6f),
-                    ),
-                )
-            }
+            MiuixTextButton(
+                text = dismissLabel,
+                onClick = onDismiss,
+                enabled = dismissEnabled,
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                colors = MiuixButtonDefaults.textButtonColors(
+                    color = secondaryBg,
+                    disabledColor = secondaryBg.copy(alpha = 0.5f),
+                    textColor = colors.onSurface,
+                    disabledTextColor = colors.disabledContentColor,
+                ),
+            )
+            MiuixTextButton(
+                text = confirmLabel,
+                onClick = onConfirm,
+                enabled = confirmEnabled,
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                colors = MiuixButtonDefaults.textButtonColorsPrimary(
+                    color = confirmBg,
+                    disabledColor = confirmBg.copy(alpha = 0.38f),
+                    textColor = confirmFg,
+                    disabledTextColor = confirmFg.copy(alpha = 0.6f),
+                ),
+            )
         }
     }
-    ThetaPageWindow { WithSafeSquircle {
-        if (useGlass) {
-            GlassDialog(
-                show = true,
-                backdrop = currentGlassOverlayBackdrop(),
-                modifier = Modifier.semantics { dialog() },
-                title = title,
-                titleColor = colors.onSurface,
-                summary = message,
-                summaryColor = colors.onSurfaceVariant,
-                containerColor = dialogBg,
-                onDismissRequest = onDismiss,
-                content = buttons,
-            )
-        } else {
+    ThetaPageWindow {
+        WithSafeSquircle {
             WindowDialog(
                 show = true,
                 title = title,
@@ -1205,7 +1105,7 @@ internal fun ThetaConfirmDialog(
                 content = buttons,
             )
         }
-    } }
+    }
 }
 
 /** A page-owned native window in each style; outgoing pages dispose it immediately. */
@@ -1229,33 +1129,17 @@ private fun MiuixBottomSheet(
 ) {
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
-    val bg = if (isDark) colors.surfaceContainer else colors.surfaceContainerLowest
-    val useGlass = LocalThetaGlassHostMounted.current && LocalEnableBlur.current
+    val bg = thetaPopupSurfaceColors(colors, isDark).container
     ThetaPageWindow {
         WithSafeSquircle {
-            if (useGlass) {
-                GlassBottomSheet(
-                    show = true,
-                    backdrop = currentGlassOverlayBackdrop(),
-                    progressiveBlur = LocalEnableBlur.current && isRuntimeShaderSupported(),
-                    modifier = modifier.semantics { dialog() },
-                    containerColor = bg,
-                    onDismissRequest = onDismissRequest,
-                ) { _ ->
-                    CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
-                        Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 20.dp, vertical = 12.dp), content = content)
-                    }
-                }
-            } else {
-                top.yukonga.miuix.kmp.window.WindowBottomSheet(
-                    show = true,
-                    modifier = modifier,
-                    backgroundColor = bg,
-                    onDismissRequest = onDismissRequest,
-                ) {
-                    CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
-                        Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 20.dp, vertical = 12.dp), content = content)
-                    }
+            top.yukonga.miuix.kmp.window.WindowBottomSheet(
+                show = true,
+                modifier = modifier,
+                backgroundColor = bg,
+                onDismissRequest = onDismissRequest,
+            ) {
+                CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
+                    Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 20.dp, vertical = 12.dp), content = content)
                 }
             }
         }

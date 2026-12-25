@@ -1,6 +1,7 @@
 package io.github.bytejuno.thetacore.ui.plugins
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
@@ -35,7 +36,6 @@ import io.github.bytejuno.thetacore.settings.SettingsCodeBlock
 import io.github.bytejuno.thetacore.settings.SettingsHeaderTextAction
 import io.github.bytejuno.thetacore.settings.SettingsStatusBadge
 import io.github.bytejuno.thetacore.ui.theme.Corner
-import io.github.bytejuno.thetacore.ui.theme.LocalGlassPageBackdrop
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
 import io.github.bytejuno.thetacore.ui.theme.ThetaDialog
 import io.github.bytejuno.thetacore.ui.theme.ThetaExpandChevron
@@ -48,10 +48,8 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaTextButton
 import io.github.bytejuno.thetacore.ui.theme.ThetaTonalButton
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
 import io.github.bytejuno.thetacore.ui.theme.thetaCorner
-import io.github.bytejuno.thetacore.ui.theme.thetaPopupGlassPanel
+import io.github.bytejuno.thetacore.ui.theme.thetaPopupSurfaceColors
 import io.github.bytejuno.thetacore.ui.theme.thetaShape
-import top.yukonga.miuix.kmp.material.GlassShape
-import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 /** Host-owned presentation only. Import, recovery, admission and confirmations stay in the host. */
@@ -360,26 +358,14 @@ internal fun PluginsScreen(
                 }
                 if (tokens.hyper) {
                     val isDark = colors.surface.luminance() < 0.5f
-                    val menuCorner = thetaCorner(Corner.TILE)
-                    val shape = remember(menuCorner) { GlassShape(menuCorner) }
-                    val fallback = Modifier
-                        .squircleSurface(
-                            color = if (isDark) colors.surfaceContainer.copy(alpha = 0.94f) else colors.surfaceContainerLowest.copy(alpha = 0.96f),
-                            cornerRadius = menuCorner,
-                        )
-                        .squircleBorder(
-                            0.5.dp,
-                            colors.outlineVariant.copy(alpha = if (isDark) 0.24f else 0.16f),
-                            cornerRadius = menuCorner,
-                        )
+                    val popupColors = thetaPopupSurfaceColors(colors, isDark)
                     WithSafeSquircle {
-                        Box(
-                            menuModifier.thetaPopupGlassPanel(
-                                backdrop = LocalGlassPageBackdrop.current,
-                                shape = shape,
-                                isDark = isDark,
-                                fallback = fallback,
-                            ),
+                        Surface(
+                            modifier = menuModifier,
+                            shape = thetaShape(Corner.TILE),
+                            color = popupColors.container,
+                            border = BorderStroke(0.5.dp, popupColors.border),
+                            shadowElevation = if (isDark) 10.dp else 8.dp,
                         ) {
                             Column(content = menuItems)
                         }

@@ -34,6 +34,49 @@ class ChatSessionDrawerTest {
     @Test fun materialDrawerSearchGroupsAndFixedActions() = exercise(UiStyle.MATERIAL3)
     @Test fun hyperDrawerSearchGroupsAndFixedActions() = exercise(UiStyle.HYPER)
 
+    @Test fun folderStateSurvivesDrawerRecreationAndRenameById() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        try {
+            val activity = controller.get()
+            val view = ComposeView(activity)
+            activity.setContentView(view)
+            var generation by mutableIntStateOf(0)
+            val rows = listOf(
+                SessionPreview("a", "First chat", groupId = "one"),
+                SessionPreview("b", "Second chat", groupId = "two"),
+            )
+            val callbacks = actions()
+            view.setContent {
+                ThetaTheme {
+                    val groups = listOf(
+                        SessionGroup("one", if (generation == 0) "First folder" else "Renamed folder", 0, 0L),
+                        SessionGroup("two", "Second folder", 1, 0L),
+                    )
+                    key(generation) {
+                        Md3SessionDrawer {
+                            ChatSessionDrawer(ChatUiSnapshot(
+                                ChatState(loading = false, sessions = rows, groups = groups),
+                                ModelSelectionState(), ChatApprovalSettings(), ChatPersonaState(busy = false), "",
+                                ChatDraftSnapshot("", emptyList(), null), 0,
+                            ), callbacks, true, { it() }, {})
+                        }
+                    }
+                }
+            }
+            rule.onNodeWithText("First chat").assertIsDisplayed()
+            rule.onNodeWithText("First folder").performClick()
+            rule.onNodeWithText("First chat").assertDoesNotExist()
+            rule.runOnIdle { generation++ }
+            rule.onNodeWithText("First chat").assertDoesNotExist()
+            rule.onNodeWithText("Second chat").assertIsDisplayed()
+            rule.onNodeWithText("Renamed folder").performClick()
+            rule.onNodeWithText("Second folder").performClick()
+            rule.runOnIdle { generation++ }
+            rule.onNodeWithText("First chat").assertIsDisplayed()
+            rule.onNodeWithText("Second chat").assertDoesNotExist()
+        } finally { controller.pause().stop().destroy() }
+    }
+
     private fun exercise(style: UiStyle) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         try {
@@ -67,8 +110,8 @@ class ChatSessionDrawerTest {
                                 ChatDraftSnapshot("", emptyList(), null), 2), callbacks, true, { it() }, {})
                         }
                         when (style) {
-                            UiStyle.HYPER -> MiuixSessionDrawer(content)
-                            UiStyle.MATERIAL3 -> Md3SessionDrawer(content)
+                            UiStyle.HYPER -> MiuixSessionDrawer(content = content)
+                            UiStyle.MATERIAL3 -> Md3SessionDrawer(content = content)
                         }
                     }
                 }

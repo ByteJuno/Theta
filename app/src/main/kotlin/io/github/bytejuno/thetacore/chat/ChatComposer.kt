@@ -122,7 +122,9 @@ internal fun ChatComposerContent(
 
     val attachmentControl: @Composable () -> Unit = {
         val attachAnchor = rememberGlassPopupAnchor()
-        val overlayBackdrop = currentGlassOverlayBackdrop()
+        LaunchedEffect(attach) {
+            if (!attach) attachments = false
+        }
         Box {
             if (!tokens.hyper) {
                 ThetaAccessoryButton(onClick = { attachments = true }, enabled = attach, modifier = Modifier.size(composerButtonSize)) {
@@ -177,12 +179,14 @@ internal fun ChatComposerContent(
                 val photoVec = rememberThetaSymbolVector(MiuixIcons.Symbol.Photos)
                 val cameraVec = rememberThetaSymbolVector(MiuixIcons.Symbol.Camera1)
                 val fileVec = rememberThetaSymbolVector(MiuixIcons.Symbol.File)
+                val popupVisuals = thetaOpaquePopupVisuals(colors, colors.surface.luminance() < 0.5f)
                 ThetaOverlayLayer {
                     GlassTransformPopup(
                         show = attachments && attach,
                         onDismissRequest = { attachments = false },
                         anchor = attachAnchor,
-                        backdrop = overlayBackdrop,
+                        backdrop = null,
+                        visuals = popupVisuals,
                         gap = 8.dp,
                         anchorContent = {
                             Icon(

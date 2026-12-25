@@ -1,17 +1,17 @@
 package io.github.bytejuno.thetacore.ui.theme
 
-import android.os.Handler
-import android.os.Looper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +43,8 @@ import top.yukonga.miuix.kmp.blur.ProgressiveBlur
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
+import top.yukonga.miuix.kmp.glass.GlassPopupVisuals
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.material.GlassDefaults
@@ -73,18 +75,16 @@ internal fun Modifier.captureThetaBackdrop(backdrop: LayerBackdrop?): Modifier =
 internal fun currentGlassOverlayBackdrop(): Backdrop? =
     LocalGlassSceneBackdrop.current ?: LocalGlassPageBackdrop.current
 
-/** Records the full scene only while a dialog, sheet, or glass popup actively samples it. */
+/** Records the full scene only while an active overlay holds a deterministic lease. */
 @Stable
 internal class ThetaDemandSceneBackdrop(
     private val delegate: LayerBackdrop,
     @Volatile var fallbackColor: Color = Color.Transparent,
 ) : Backdrop {
-    private val handler = Handler(Looper.getMainLooper())
-    @Volatile private var lastSampledNanos: Long = 0L
     @Volatile private var delegateAttached: Boolean = false
+    private var activeLeaseCount by mutableIntStateOf(0)
 
-    var isActive by mutableStateOf(false)
-        private set
+    val isActive: Boolean get() = activeLeaseCount > 0
 
     override val isCoordinatesDependent: Boolean get() = delegate.isCoordinatesDependent
     override val offsetResidualX: Float get() = delegate.offsetResidualX
@@ -94,10 +94,12 @@ internal class ThetaDemandSceneBackdrop(
         delegateAttached = attached
     }
 
-    fun refreshIdleState(nowNanos: Long = System.nanoTime()) {
-        if (isActive && nowNanos - lastSampledNanos > IDLE_TIMEOUT_NANOS) {
-            isActive = false
-        }
+    fun acquireLease() {
+        activeLeaseCount++
+    }
+
+    fun releaseLease() {
+        if (activeLeaseCount > 0) activeLeaseCount--
     }
 
     override fun DrawScope.drawBackdrop(
@@ -106,10 +108,6 @@ internal class ThetaDemandSceneBackdrop(
         layerBlock: (GraphicsLayerScope.() -> Unit)?,
         downscaleFactor: Float,
     ) {
-        lastSampledNanos = System.nanoTime()
-        if (!isActive) {
-            handler.post { if (!isActive) isActive = true }
-        }
         if (!delegateAttached) {
             if (fallbackColor.alpha > 0f) drawRect(fallbackColor)
             return
@@ -118,10 +116,45 @@ internal class ThetaDemandSceneBackdrop(
             drawBackdrop(density, coordinates, layerBlock, downscaleFactor)
         }
     }
+}
 
-    private companion object {
-        const val IDLE_TIMEOUT_NANOS = 350_000_000L
+@Composable
+internal fun ThetaGlassBackdropLease(active: Boolean) {
+    val scene = LocalGlassSceneBackdrop.current as? ThetaDemandSceneBackdrop ?: return
+    DisposableEffect(scene, active) {
+        if (active) {
+            scene.acquireLease()
+            onDispose { scene.releaseLease() }
+        } else {
+            onDispose {}
+        }
     }
+}
+
+/** Opaque high-contrast elevated container colors for floating popups, dropdowns, and dialogs. */
+@Immutable
+internal data class ThetaPopupSurfaceColors(
+    val container: Color,
+    val border: Color,
+)
+
+internal fun thetaPopupSurfaceColors(colors: ColorScheme, isDark: Boolean): ThetaPopupSurfaceColors =
+    if (isDark) {
+        ThetaPopupSurfaceColors(
+            container = colors.surfaceContainer.copy(alpha = 1f),
+            border = colors.outlineVariant.copy(alpha = 0.34f),
+        )
+    } else {
+        ThetaPopupSurfaceColors(
+            container = colors.surfaceContainerLowest.copy(alpha = 1f),
+            border = colors.outlineVariant.copy(alpha = 0.24f),
+        )
+    }
+
+@Composable
+internal fun thetaOpaquePopupVisuals(colors: ColorScheme, isDark: Boolean): GlassPopupVisuals {
+    val surface = thetaPopupSurfaceColors(colors, isDark)
+    return GlassPopupDefaults.visuals(containerColor = surface.container)
 }
 
 @Immutable
@@ -390,19 +423,11 @@ internal fun ThetaGlassRootHost(
     }
     val overlayLayer = remember { ThetaOverlayLayerState() }
     var hasPopup by remember { mutableStateOf(false) }
-    val hasActiveOverlay = sceneBackdrop != null && (hasPopup || overlayLayer.hasEntries)
-    val captureActive = sceneBackdrop != null && (hasActiveOverlay || sceneBackdrop.isActive)
+    val captureActive = sceneBackdrop != null && (hasPopup || sceneBackdrop.isActive)
     if (sceneBackdrop != null) {
         androidx.compose.runtime.SideEffect {
             sceneBackdrop.fallbackColor = canvasColor
             sceneBackdrop.setDelegateAttached(captureActive)
-        }
-        androidx.compose.runtime.LaunchedEffect(sceneBackdrop.isActive, hasActiveOverlay) {
-            if (!sceneBackdrop.isActive || hasActiveOverlay) return@LaunchedEffect
-            while (sceneBackdrop.isActive && !hasActiveOverlay) {
-                kotlinx.coroutines.delay(250L)
-                sceneBackdrop.refreshIdleState()
-            }
         }
     }
     CompositionLocalProvider(

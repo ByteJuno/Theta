@@ -41,7 +41,7 @@ internal fun MiuixChatShell(snapshot: ChatUiSnapshot, actions: ChatUiActions, au
     val blurOverhang = if (stageBackdrop != null) ThetaBarBackdropOverhang else 0.dp
     var topHeight by remember { mutableIntStateOf(0) }
     var bottomHeight by remember { mutableIntStateOf(0) }
-    ChatNavigationHost(snapshot, actions) { openDrawer, openModel ->
+    ChatNavigationHost(snapshot, actions) { openDrawer, sidebarDockedOpen, openModel ->
         Surface(color = tokens.canvas, modifier = Modifier.fillMaxSize()
             .semantics { contentDescription = strings.get(R.string.chat_shell_miuix) }) {
             CompositionLocalProvider(LocalGlassPageBackdrop provides stageBackdrop) {
@@ -62,7 +62,7 @@ internal fun MiuixChatShell(snapshot: ChatUiSnapshot, actions: ChatUiActions, au
                                 .semantics { contentDescription = strings.get(R.string.chat_shell_glass_top) },
                         ) {
                             Column(Modifier.fillMaxWidth().statusBarsPadding()) {
-                                MiuixChatTopBar(snapshot, actions, chatShellSessionEnabled(snapshot), openDrawer, openModel, actions.newSession, backdrop = stageBackdrop)
+                                MiuixChatTopBar(snapshot, actions, chatShellSessionEnabled(snapshot), openDrawer, openModel, actions.newSession, backdrop = stageBackdrop, sidebarDockedOpen = sidebarDockedOpen)
                                 LocalMemoryNoticeContent.current()
                             }
                         }

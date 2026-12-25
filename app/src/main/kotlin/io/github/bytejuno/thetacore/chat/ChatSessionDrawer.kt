@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -118,7 +119,12 @@ internal fun ColumnScope.ChatSessionDrawer(
     var externalStates by remember { mutableStateOf<Map<ExternalGroupKey, ExternalGroupState>>(emptyMap()) }
     var externalRefreshSeq by remember { mutableIntStateOf(0) }
     val enabled = !state.loading && !snapshot.models.saving && !snapshot.persona.busy && !snapshot.draft.importing
-    var collapsedGroups by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    val app = LocalContext.current.applicationContext
+    val drawerPrefs = remember(app) { DrawerGroupPreferences(app) }
+    // Searching and multi-select temporarily reveal rows without changing folder preferences.
+    var collapsedGroups by remember(drawerPrefs, open) {
+        mutableStateOf(drawerPrefs.collapsed())
+    }
     var tasksSectionCollapsed by rememberSaveable { mutableStateOf(true) }
     var openTimelineTaskId by rememberSaveable { mutableStateOf<String?>(null) }
     var openTimelineTitle by rememberSaveable { mutableStateOf<String?>(null) }
@@ -332,7 +338,7 @@ internal fun ColumnScope.ChatSessionDrawer(
                     else -> R.string.chat_earlier
                 })
                 if (folder != null) DrawerGroupHeader(label, collapsed) {
-                    collapsedGroups = if (collapsed) collapsedGroups - folder else collapsedGroups + folder
+                    collapsedGroups = drawerPrefs.toggle(folder)
                 } else Text(label, Modifier.padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 4.dp),
                     style = MaterialTheme.typography.labelMedium,
                     color = if (section.active) colors.primary else colors.onSurfaceVariant)
@@ -384,7 +390,7 @@ internal fun ColumnScope.ChatSessionDrawer(
             val collapsed = !searchActive && group.id in collapsedGroups
             item(key = channelFolderKey(group.id)) {
                 DrawerGroupHeader(group.name, collapsed) {
-                    collapsedGroups = if (collapsed) collapsedGroups - group.id else collapsedGroups + group.id
+                    collapsedGroups = drawerPrefs.toggle(group.id)
                 }
             }
             if (!collapsed) {
@@ -610,7 +616,7 @@ internal fun ColumnScope.ChatSessionDrawer(
                 Modifier.weight(1f), badge = snapshot.enabledPlugins.takeIf { it > 0 },
                 onClick = { closeDrawer(actions.plugins) })
             SessionGroupManager(state.groups, enabled, actions) { manage ->
-                DrawerShortcut(R.drawable.ic_session_groups, strings.get(R.string.chat_drawer_groups),
+                DrawerShortcut(R.drawable.ic_project_closed, strings.get(R.string.chat_drawer_groups),
                     Modifier.weight(1f).semantics { contentDescription = strings.get(R.string.session_group_manage) },
                     enabled = enabled, onClick = manage)
             }
@@ -632,7 +638,7 @@ internal fun ColumnScope.ChatSessionDrawer(
                 actions.pinSessions(selectedIds, !allPinned)
                 cancelSelection()
             }
-            DrawerShortcut(R.drawable.ic_session_groups, strings.get(R.string.session_group_move), Modifier.weight(1.4f),
+            DrawerShortcut(R.drawable.ic_project_closed, strings.get(R.string.session_group_move), Modifier.weight(1.4f),
                 enabled = ready, selectionAction = true) { moving = true }
             DrawerShortcut(R.drawable.ic_chat_delete, strings.get(R.string.drawer_batch_delete), Modifier.weight(1f),
                 enabled = ready && !busy, selectionAction = true, destructive = true) { deleting = true }
@@ -766,7 +772,8 @@ private fun DrawerGroupHeader(label: String, collapsed: Boolean, toggle: () -> U
             role = SemanticsRole.Button, onClickLabel = action, onClick = toggle)
         .heightIn(min = 48.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(painterResource(R.drawable.ic_session_groups), null, Modifier.size(17.dp), tint = colors.primary)
+        val folderIcon = if (collapsed) R.drawable.ic_project_closed else R.drawable.ic_project_open
+        Icon(painterResource(folderIcon), null, Modifier.size(19.dp), tint = colors.onSurfaceVariant)
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = colors.onSurface,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
         Icon(painterResource(R.drawable.ic_chat_chevron_down), null,

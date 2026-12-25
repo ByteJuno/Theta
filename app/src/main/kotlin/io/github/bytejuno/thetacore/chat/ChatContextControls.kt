@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -49,9 +50,9 @@ import io.github.bytejuno.thetacore.ui.theme.ThetaDropdownMenu
 import io.github.bytejuno.thetacore.ui.theme.ThetaMenuItem
 import io.github.bytejuno.thetacore.ui.theme.ThetaOverlayLayer
 import io.github.bytejuno.thetacore.ui.theme.WithSafeSquircle
-import io.github.bytejuno.thetacore.ui.theme.currentGlassOverlayBackdrop
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
 import io.github.bytejuno.thetacore.ui.theme.thetaCorner
+import io.github.bytejuno.thetacore.ui.theme.thetaOpaquePopupVisuals
 import io.github.bytejuno.thetacore.ui.theme.thetaShape
 import io.github.bytejuno.thetacore.uiStrings
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
@@ -101,7 +102,9 @@ internal fun ChatThinkingEffortChip(
     val borderColor = if (active) colors.primary.copy(alpha = 0.28f) else colors.outlineVariant.copy(alpha = 0.35f)
     val source = remember { MutableInteractionSource() }
     val popupAnchor = rememberGlassPopupAnchor()
-    val overlayBackdrop = currentGlassOverlayBackdrop()
+    LaunchedEffect(enabled) {
+        if (!enabled) expanded = false
+    }
     val handleClick = {
         if (binaryTarget != null) onSelect(binaryTarget) else expanded = true
     }
@@ -160,12 +163,14 @@ internal fun ChatThinkingEffortChip(
         }
         if (tokens.hyper) {
             if (expanded && enabled && binaryTarget == null) {
+                val popupVisuals = thetaOpaquePopupVisuals(colors, isDark)
                 ThetaOverlayLayer {
                     GlassTransformPopup(
                         show = expanded && enabled && binaryTarget == null,
                         onDismissRequest = { expanded = false },
                         anchor = popupAnchor,
-                        backdrop = overlayBackdrop,
+                        backdrop = null,
+                        visuals = popupVisuals,
                         anchorContent = {
                             WithSafeSquircle {
                                 Box(Modifier.squircleSurface(color = bgColor, cornerRadius = thetaCorner(Corner.CONTROL))) { chipInner() }
