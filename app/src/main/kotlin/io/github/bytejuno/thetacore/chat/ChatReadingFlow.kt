@@ -233,9 +233,11 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
             }
     }
 
+    val archivedTask = state.archivedTask
+    var showArchivedTimeline by rememberSaveable(archivedTask?.key?.taskId) { mutableStateOf(false) }
     val showGreeting = state.character != null && state.messages.isNotEmpty() && state.messageOffset == 0L &&
         state.character.greeting.isNotBlank()
-    val headerItemCount = listOf(state.personaUnavailable, state.personaRecovered,
+    val headerItemCount = listOf(state.personaUnavailable, state.personaRecovered, archivedTask != null,
         state.older != null || state.loadingOlder, showGreeting).count { it }
     LaunchedEffect(target, headerItemCount, state.messageOffset, pageActive, timelineEntries) {
         val absolute = target ?: return@LaunchedEffect
@@ -279,6 +281,18 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
         ) {
             if (state.personaUnavailable) item(key = -1) { TimelineNotice(strings.get(R.string.chat_persona_unavailable)) }
             if (state.personaRecovered) item(key = -2) { TimelineNotice(strings.get(R.string.chat_persona_recovered)) }
+            if (archivedTask != null) item(key = -4) {
+                val boundGroupName = archivedTask.key.groupId?.let { gid ->
+                    state.groups.firstOrNull { it.id == gid }?.name
+                }
+                ArchivedTaskPreviewBanner(
+                    taskName = archivedTask.key.name,
+                    groupName = boundGroupName,
+                    canOpenTimeline = actions.taskArchive != null,
+                    onOpenTimeline = { showArchivedTimeline = true },
+                    onPromote = { actions.promoteArchivedSession(archivedTask.sessionId) },
+                )
+            }
             if (state.older != null || state.loadingOlder) item(key = -3) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     if (state.loadingOlder) {
@@ -574,6 +588,78 @@ private fun ColumnScope.ChatReadingTimeline(live: ChatUiSnapshot, actions: ChatU
             },
             onDismiss = { showOutline = false },
         )
+    }
+    if (showArchivedTimeline && pageActive && archivedTask != null && actions.taskArchive != null) {
+        io.github.bytejuno.thetacore.automation.TaskArchiveSheet(
+            read = actions.taskArchive,
+            taskId = archivedTask.key.taskId,
+            title = archivedTask.key.name,
+            channelOnly = false,
+            open = { id ->
+                showArchivedTimeline = false
+                if (id != state.sessionId) actions.selectSession(id)
+            },
+            dismiss = { showArchivedTimeline = false },
+            refresh = state.activeSessionIds,
+            groupNames = state.groups.associate { it.id to it.name },
+            onFollowUp = { id ->
+                showArchivedTimeline = false
+                actions.followUpArchivedSession(id)
+            },
+            onDeleteItem = actions.deleteArchivedSession,
+        )
+    }
+}
+
+@Composable
+private fun ArchivedTaskPreviewBanner(
+    taskName: String,
+    groupName: String?,
+    canOpenTimeline: Boolean,
+    onOpenTimeline: () -> Unit,
+    onPromote: () -> Unit,
+) {
+    val strings = uiStrings()
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+        shape = thetaShape(Corner.CARD),
+        color = colors.surfaceContainerLow,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(painterResource(R.drawable.ic_task_archive), null, Modifier.size(18.dp), tint = colors.primary)
+                Text(
+                    strings.get(R.string.task_timeline_preview_banner, taskName),
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.onSurface,
+                )
+            }
+            Text(
+                if (groupName != null) strings.get(R.string.task_timeline_preview_hint_group, groupName)
+                else strings.get(R.string.task_timeline_preview_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (canOpenTimeline) {
+                    ThetaTextButton(onClick = onOpenTimeline) {
+                        Text(strings.get(R.string.task_timeline_open_timeline))
+                    }
+                }
+                ThetaTextButton(onClick = onPromote) {
+                    Text(strings.get(R.string.task_timeline_promote))
+                }
+            }
+        }
     }
 }
 

@@ -166,4 +166,51 @@ class ScheduledTaskManageToolTest {
         assertFalse(TaskToolScope().allows(def))
         assertFalse(TaskToolScope(TaskToolGroup.entries.toSet()).allows(def))
     }
+
+    @Test fun createAndUpdateSupportGroupBindingReuseAndGuardrails() = runBlocking {
+        val scheduler = RecordingScheduler()
+        val tasks = ScheduledTasks(ScheduledTaskStore(temp.newFolder()), scheduler) { 1_700_000_000_000L }
+        val tool = ScheduledTaskManageTool(
+            tasks = tasks,
+            defaultModel = { ModelRef("p", "m") },
+            defaultZone = { ZoneId.of("Asia/Shanghai") },
+            now = { 1_700_000_000_000L },
+            validateGroup = { it == "group-1" },
+        )
+        val badGroup = tool.call(
+            buildJsonObject {
+                put("action", "create")
+                put("name", "Bad")
+                put("prompt", "Check")
+                put("trigger_kind", "daily")
+                put("hour", 8)
+                put("group_id", "missing")
+            },
+            env(),
+        )
+        assertTrue(badGroup.isError)
+        assertEquals("INVALID_GROUP", (badGroup.structured as JsonObject).getValue("code").jsonPrimitive.content)
+
+        val ok = tool.call(
+            buildJsonObject {
+                put("action", "create")
+                put("name", "Morning Brief")
+                put("prompt", "Summarize")
+                put("trigger_kind", "daily")
+                put("hour", 8)
+                put("group_id", "group-1")
+                put("retention_limit", 10)
+                put("reuse_session", false)
+                put("skip_unchanged_archive", true)
+            },
+            env(),
+        )
+        assertFalse(ok.isError)
+        val taskJson = (ok.structured as JsonObject).getValue("task").jsonObject
+        assertEquals("group-1", taskJson.getValue("groupId").jsonPrimitive.content)
+        assertTrue(taskJson.getValue("showInSidebar").jsonPrimitive.boolean)
+        assertEquals(10, taskJson.getValue("retentionLimit").jsonPrimitive.int)
+        assertFalse(taskJson.getValue("reuseSession").jsonPrimitive.boolean)
+        assertTrue(taskJson.getValue("skipUnchangedArchive").jsonPrimitive.boolean)
+    }
 }

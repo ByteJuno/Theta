@@ -77,10 +77,17 @@ internal val automationWeekdays = listOf(
     io.github.bytejuno.thetacore.R.string.automation_friday, io.github.bytejuno.thetacore.R.string.automation_saturday,
     io.github.bytejuno.thetacore.R.string.automation_sunday)
 
-internal data class AutomationChoices(val catalog: io.github.bytejuno.thetacore.provider.ProviderCatalog,
-    val personas: List<Pair<String?, String>>)
+internal data class AutomationChoices(
+    val catalog: io.github.bytejuno.thetacore.provider.ProviderCatalog,
+    val personas: List<Pair<String?, String>>,
+    val groups: List<io.github.bytejuno.thetacore.agent.ledger.SessionGroup> = emptyList(),
+)
 
 internal suspend fun loadAutomationChoices(host: io.github.bytejuno.thetacore.ThetaApplication): AutomationChoices {
-    val catalog = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { host.providerSettings.readProviderCatalog() }
-    return AutomationChoices(catalog, host.plugins.activePromptData().personas.map { it.id to it.name })
+    val (catalog, groups) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val c = host.providerSettings.readProviderCatalog()
+        val g = runCatching { host.hostTools().sessionStore?.sessionMetadata?.listGroups().orEmpty() }.getOrDefault(emptyList())
+        c to g
+    }
+    return AutomationChoices(catalog, host.plugins.activePromptData().personas.map { it.id to it.name }, groups)
 }

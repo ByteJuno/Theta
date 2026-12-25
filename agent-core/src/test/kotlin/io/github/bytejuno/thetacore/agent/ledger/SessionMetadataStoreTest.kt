@@ -38,7 +38,7 @@ class SessionMetadataStoreTest {
             assertEquals(listOf("original"), metadata.page().sessions.map { it.sessionId })
             assertFalse(metadata.isVisibleChat(older))
             assertNull(metadata.latestMessageMatch(older, "bridge", SessionGroupFilter.All))
-            assertEquals(listOf(TaskChannelPreview(id, "River report", 2, 1100)), archive.channels())
+            assertEquals(listOf(TaskChannelPreview(id, "River report", 2, 1100, null, "north bank")), archive.channels())
             val page = archive.page(id, true, limit = 1)
             assertEquals(newer, page.items.single().sessionId)
             assertEquals(newer, archive.page(query = "bank RIVER").items.single().sessionId)
@@ -46,7 +46,15 @@ class SessionMetadataStoreTest {
             assertEquals(older, archive.page(id, before = assertNotNull(page.next)).items.single().sessionId)
             assertEquals(4, archive.page().items.size)
             assertEquals(2, archive.page(id, channelOnly = true).items.size)
+            // Selecting an archived run previews it without polluting the regular session list.
             metadata.selectChat(older)
+            assertEquals(older, metadata.selectedChat())
+            assertEquals(listOf("original"), db.sessionIds())
+            assertNotNull(archive.forSession(older, unpromotedOnly = true))
+            // Explicit promotion moves it into visible chats.
+            assertTrue(metadata.promoteArchivedChat(older))
+            assertFalse(metadata.promoteArchivedChat(older))
+            assertNull(archive.forSession(older, unpromotedOnly = true))
             older
         }
         AgentDatabase.open(path, BundledSQLiteDriver()).use { db ->
@@ -61,6 +69,58 @@ class SessionMetadataStoreTest {
             assertNull(metadata.selectedChat())
             assertEquals(1L, metadata.taskArchives.channels().single().count)
             assertEquals(3, metadata.taskArchives.page().items.size)
+        }
+    }
+
+    @Test fun taskArchiveGroupBindingRetentionPruningAndSchemaV22Migration() {
+        val path = file()
+        val taskId = java.util.UUID.randomUUID().toString()
+        val groupId = AgentDatabase.open(path, BundledSQLiteDriver()).use { db ->
+            val metadata = SessionMetadataStore(db)
+            val group = metadata.createGroup("Briefings")
+            db.transaction {
+                db.connection.execute("DROP INDEX IF EXISTS task_archive_group")
+                db.connection.execute("ALTER TABLE task_archives DROP COLUMN changed")
+                db.connection.execute("ALTER TABLE task_archives DROP COLUMN status")
+                db.connection.execute("ALTER TABLE task_archives DROP COLUMN group_id")
+                db.connection.execute("PRAGMA user_version=22")
+            }
+            group.id
+        }
+        AgentDatabase.open(path, BundledSQLiteDriver()).use { db ->
+            val metadata = SessionMetadataStore(db)
+            val archive = metadata.taskArchives
+            assertEquals(AgentDatabase.SCHEMA_VERSION.toLong(), db.connection.longValue("PRAGMA user_version"))
+            fun addRun(startedAt: Long, summary: String, status: String = "COMPLETE", changed: Boolean? = null): String {
+                val key = TaskArchiveKey(taskId, "Morning Brief", startedAt, channel = false, groupId = groupId)
+                return archive.create(key).use {
+                    it.append(0, listOf(message(Role.USER, textPart(summary))))
+                    archive.record(it.sessionId, summary, status = status, changed = changed)
+                    it.sessionId
+                }
+            }
+            val r1 = addRun(1000L, "day 1")
+            val r2 = addRun(2000L, "day 2 attention", status = "ATTENTION")
+            val r3 = addRun(3000L, "day 3 promoted")
+            val r4 = addRun(4000L, "day 4", changed = true)
+            val r5 = addRun(5000L, "day 5")
+            // Bound group tasks appear in channels even when channel=false.
+            val channel = archive.channels().single()
+            assertEquals(taskId, channel.id)
+            assertEquals(groupId, channel.groupId)
+            assertEquals(5L, channel.count)
+            assertEquals("day 5", channel.latestExcerpt)
+            // Promoting inherits the task's bound group automatically.
+            assertTrue(metadata.promoteArchivedChat(r3))
+            assertEquals(groupId, metadata.groupForSession(r3)?.id)
+            assertEquals(listOf(r3), metadata.page(groupFilter = SessionGroupFilter.Group(groupId)).sessions.map { it.sessionId })
+            // Retention pruning keeps newest 2 unpromoted (r5, r4), skips ATTENTION (r2), skips promoted (r3), and skips excluded IDs.
+            assertEquals(listOf(r1), archive.staleUnpromotedSessions(taskId, keepCount = 2))
+            assertTrue(archive.staleUnpromotedSessions(taskId, keepCount = 2, excludeSessionIds = setOf(r1)).isEmpty())
+            // Deleting the group clears task_archives.group_id cleanly without losing archived runs.
+            metadata.deleteGroup(groupId)
+            assertNull(archive.forSession(r5, unpromotedOnly = true)?.key?.groupId)
+            assertEquals(5, archive.page(taskId).items.size)
         }
     }
 

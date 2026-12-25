@@ -109,7 +109,12 @@ internal fun AutomationScreen(
             loadChoices = { loadAutomationChoices(host) }, task = task, preset = preset,
             busy = busy, error = error,
             back = { if (!busy) { editing = false; error = null } },
-            save = { saved -> mutate(R.string.task_center_notice_saved, saved.id.takeIf { task == null }) { runtime.tasks.save(saved) } },
+            save = { saved ->
+                mutate(R.string.task_center_notice_saved, saved.id.takeIf { task == null }) {
+                    runtime.tasks.save(saved)
+                    runCatching { host.chat.syncTaskArchiveMetadata(saved.id, saved.name, saved.channel, saved.groupId) }
+                }
+            },
         )
         return
     }
@@ -145,6 +150,15 @@ internal fun AutomationScreen(
             },
             result = { session -> host.startActivity(automationSessionIntent(host, session)
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) },
+            followUp = { session ->
+                scope.launch {
+                    host.chat.followUpArchivedSession(session).join()
+                    host.startActivity(automationSessionIntent(host, session)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            },
+            deleteArchive = { session -> host.chat.deleteArchivedSession(session) },
+            groupNames = host.chat.state.collectAsState().value.groups.associate { it.id to it.name },
         ), createdId = createdId, onCreatedShown = { createdId = null })
     }
     deleting?.let { task ->
@@ -193,7 +207,11 @@ internal fun AutomationEditor(
     var cron by rememberSaveable { mutableStateOf(task?.schedule?.cron ?: WEEKDAY_CRON) }
     var delivery by rememberSaveable { mutableStateOf(task?.delivery ?: TaskDelivery.ALWAYS) }
     var toolsOpen by rememberSaveable { mutableStateOf(false) }
-    var channel by rememberSaveable { mutableStateOf(task?.channel == true) }
+    var channel by rememberSaveable { mutableStateOf(task?.channel ?: true) }
+    var groupId by rememberSaveable { mutableStateOf(task?.groupId) }
+    var reuseSession by rememberSaveable { mutableStateOf(task?.reuseSession == true) }
+    var retentionLimit by rememberSaveable { mutableStateOf(task?.retentionLimit ?: DEFAULT_TASK_RETENTION) }
+    var skipUnchanged by rememberSaveable { mutableStateOf(task?.skipUnchangedArchive ?: true) }
     var toolNames by rememberSaveable { mutableStateOf(task?.toolScope?.encoded()) }
     val toolScope = remember(toolNames) { TaskToolScope.decode(toolNames) }
     var provider by rememberSaveable { mutableStateOf(task?.model?.providerId) }
@@ -203,9 +221,11 @@ internal fun AutomationEditor(
     var persona by rememberSaveable { mutableStateOf(task?.personaId) }
     var modelSheet by remember { mutableStateOf(false) }
     var personaSheet by remember { mutableStateOf(false) }
+    var groupSheet by remember { mutableStateOf(false) }
     var catalog by remember { mutableStateOf(ProviderCatalog()) }
     var models by remember { mutableStateOf<List<Pair<ModelRef, String>>>(emptyList()) }
     var personas by remember { mutableStateOf<List<Pair<String?, String>>>(emptyList()) }
+    var groups by remember { mutableStateOf<List<io.github.bytejuno.thetacore.agent.ledger.SessionGroup>>(emptyList()) }
     var loaded by remember { mutableStateOf(false) }
     var invalid by remember { mutableStateOf(false) }
     var loadFailed by remember { mutableStateOf(false) }
@@ -227,6 +247,8 @@ internal fun AutomationEditor(
                 ModelRef(p.connection.providerId, it.modelId) to strings.get(R.string.automation_model_label, p.connection.displayName, it.label)
             } }
             personas = choices.personas
+            groups = choices.groups
+            if (groupId != null && groups.none { it.id == groupId }) groupId = null
             if (provider == null) {
                 val default = catalog.bindings.activeChatModelRef?.takeIf { ref -> models.any { it.first == ref } }
                 provider = default?.providerId
@@ -412,9 +434,52 @@ internal fun AutomationEditor(
             }
             SettingsCardDivider()
             SettingsLink(strings.get(R.string.task_tools_title), toolScope.summary(strings), enabled = !busy) { toolsOpen = true }
+        }
+        SettingsCard {
+            Column(Modifier.fillMaxWidth().padding(horizontal = tokens.pageInset, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(strings.get(R.string.task_section_organization), style = MaterialTheme.typography.titleSmall, color = colors.primary)
+                val selectedGroup = groups.firstOrNull { it.id == groupId }
+                val groupChoices = listOf(String() to strings.get(R.string.task_group_default)) + groups.map { it.id to it.name }
+                if (groupChoices.size <= 6) {
+                    AutomationChoice(strings.get(R.string.task_group_label), groupId.orEmpty(), groupChoices, !busy) {
+                        groupId = it.ifBlank { null }
+                    }
+                } else {
+                    AutomationSelector(
+                        strings.get(R.string.task_group_label),
+                        selectedGroup?.name ?: strings.get(R.string.task_group_default),
+                        !busy,
+                    ) { groupSheet = true }
+                }
+                SettingsHintText(
+                    if (selectedGroup != null) strings.get(R.string.task_group_hint_bound, selectedGroup.name)
+                    else strings.get(R.string.task_group_hint_default),
+                )
+            }
             SettingsCardDivider()
             SettingsSwitchRow(strings.get(R.string.task_archive_channel), channel, { channel = it }, enabled = !busy,
                 subtitle = strings.get(if (channel) R.string.task_archive_channel_on else R.string.task_archive_channel_off))
+            SettingsCardDivider()
+            SettingsSwitchRow(strings.get(R.string.task_reuse_session), reuseSession, { reuseSession = it }, enabled = !busy,
+                subtitle = strings.get(if (reuseSession) R.string.task_reuse_session_on else R.string.task_reuse_session_off))
+            if (!reuseSession) {
+                SettingsCardDivider()
+                Column(Modifier.fillMaxWidth().padding(horizontal = tokens.pageInset, vertical = 8.dp)) {
+                    val retentionChoices = TASK_RETENTION_CHOICES.map { count ->
+                        count.toString() to if (count == 0) strings.get(R.string.task_retention_unlimited)
+                        else strings.get(R.string.task_retention_count, count)
+                    }
+                    AutomationChoice(strings.get(R.string.task_retention_label), retentionLimit.toString(), retentionChoices, !busy) {
+                        retentionLimit = it.toIntOrNull() ?: DEFAULT_TASK_RETENTION
+                    }
+                    SettingsHintText(strings.get(R.string.task_retention_hint))
+                }
+                if (delivery == TaskDelivery.IMPORTANT || delivery == TaskDelivery.CHANGED) {
+                    SettingsCardDivider()
+                    SettingsSwitchRow(strings.get(R.string.task_skip_unchanged), skipUnchanged, { skipUnchanged = it },
+                        enabled = !busy, subtitle = strings.get(R.string.task_skip_unchanged_hint))
+                }
+            }
         }
         SettingsCard {
             Column(Modifier.fillMaxWidth().padding(horizontal = tokens.pageInset, vertical = 8.dp)) {
@@ -443,7 +508,8 @@ internal fun AutomationEditor(
                     else task.copy(name = name.trim(), prompt = prompt.trim(), schedule = schedule, model = ref, personaId = persona)
                 invalid = false
                 save(saved.copy(delivery = delivery, followDefault = followDefault, reasoning = currentEffort,
-                    toolScope = toolScope, channel = channel))
+                    toolScope = toolScope, channel = channel, groupId = groupId, reuseSession = reuseSession,
+                    retentionLimit = retentionLimit, skipUnchangedArchive = skipUnchanged))
             } catch (_: Exception) { invalid = true }
         }, modifier = Modifier.fillMaxWidth().testTag(AutomationUiKeys.SAVE)) { Text(strings.get(R.string.automation_save)) }
     }
@@ -478,6 +544,15 @@ internal fun AutomationEditor(
                 ChatChoiceRow(strings.get(R.string.automation_no_persona), persona == null, !busy) { persona = null; personaSheet = false }
             }) { entry ->
             ChatChoiceRow(entry.second, persona == entry.first, !busy) { persona = entry.first; personaSheet = false }
+        }
+    }
+    if (groupSheet) ThetaDialog(title = strings.get(R.string.task_group_label), onDismissRequest = { groupSheet = false },
+        confirmLabel = strings.get(R.string.chat_close), onConfirm = { groupSheet = false }, wide = true) {
+        ChatChoiceDirectory(groups, { it.id }, { it.name },
+            R.string.group_search, R.string.group_no_match, shortcuts = {
+                ChatChoiceRow(strings.get(R.string.task_group_default), groupId == null, !busy) { groupId = null; groupSheet = false }
+            }) { entry ->
+            ChatChoiceRow(entry.name, groupId == entry.id, !busy) { groupId = entry.id; groupSheet = false }
         }
     }
     timeField?.let { field ->

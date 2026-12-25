@@ -122,4 +122,7 @@ internal data class ChatUiActions(
     val consumeConversationJump: (ConversationJump) -> Unit = {},
     val followChatModel: (() -> Unit)? = null,
     val taskArchive: io.github.bytejuno.thetacore.automation.ReadTaskArchive? = null,
+    val promoteArchivedSession: (String) -> Unit = {},
+    val followUpArchivedSession: (String) -> Unit = {},
+    val deleteArchivedSession: (String) -> Unit = {},
 )

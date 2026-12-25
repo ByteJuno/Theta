@@ -61,14 +61,19 @@ internal class AutomationRuntime(val host: ThetaApplication) {
             val requested = TaskRunModel(selected.providerName, snapshot.settings.model, snapshot.settings.parameters.reasoningLevel)
             val data = host.plugins.activePromptData()
             val persona = task.personaId?.let { id -> requireNotNull(data.personas.singleOrNull { it.id == id }) }
+            val store = requireNotNull(host.hostTools().sessionStore)
             val memory = if (task.toolScope.includeMemory)
-                MemoryPrompt.section(requireNotNull(host.hostTools().sessionStore).memories.promptEntries()) else ""
+                MemoryPrompt.section(store.memories.promptEntries()) else ""
+            val boundGroup = task.groupId?.let { gid -> store.sessionMetadata.listGroups().firstOrNull { it.id == gid } }
             val scheduledTools = task.runTools(token)
             val prompts = ChatPromptSnapshot(data, persona, memorySection = task.notebook.appendTo(memory, scheduledTools))
             host.chat.scheduledRuns.run(task.prompt, ScheduledChatContext(snapshot, prompts, presence,
                 scheduledTools = scheduledTools, onCancelledOutcome = onCancelledOutcome, toolScope = task.toolScope,
                 archive = io.github.bytejuno.thetacore.agent.ledger.TaskArchiveKey(task.id, task.name,
-                    requireNotNull(task.lastAt), task.channel)),
+                    requireNotNull(task.lastAt), task.channel, boundGroup?.id),
+                reuseSession = task.reuseSession,
+                reuseSessionId = task.persistentSessionId.takeIf { task.reuseSession },
+                projectGroup = boundGroup),
                 admitted = { !blocked() && tasks.admitted(task.id, task.revision, token) },
                 bound = { tasks.bound(task.id, token, it, requested) })
         }
@@ -115,6 +120,7 @@ class AutomationWorker(context: Context, parameters: WorkerParameters) : Corouti
                     ScheduledOutcome(ScheduledStatus.INTERRUPTED, cleanInterruption = final.cleanInterruption)
             }
         } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: ScheduledSessionBusyException) { outcome = ScheduledOutcome(ScheduledStatus.BUSY) }
         catch (_: Exception) { outcome = ScheduledOutcome(ScheduledStatus.FAILED) }
         finally { withContext(NonCancellable) {
             // A duplicate delivery which failed admission must never finish the live occurrence.
@@ -122,8 +128,20 @@ class AutomationWorker(context: Context, parameters: WorkerParameters) : Corouti
                 runtime.tasks.finish(id, token, outcome)?.let { result ->
                     val report = outcome.report?.takeIf { result.status == ScheduledStatus.COMPLETE &&
                         TASK_REPORT_KEY in claim.task.runTools(token) }
+                    val trial = inputData.getBoolean("trial", false)
+                    val discarded = result.sessionId?.let { sid ->
+                        if (result.shouldDiscardUnchangedArchive(claim.previous, report, trial)) {
+                            runCatching { host.chat.discardArchivedSession(sid) }.getOrDefault(false).also { removed ->
+                                if (removed) runCatching { runtime.tasks.clearDiscardedRunSession(result.id, sid) }
+                            }
+                        } else false
+                    } == true
+                    if (!discarded && !result.reuseSession && result.retentionLimit > 0) {
+                        runCatching { host.chat.pruneTaskArchive(result.id, result.retentionLimit) }
+                    }
                     if (result.delivery.shouldNotify(claim.previous, result, report)) {
-                        notifyAutomation(host, if (report == null) result else result.copy(summary = report.summary))
+                        val notified = if (discarded) result.copy(sessionId = null) else result
+                        notifyAutomation(host, if (report == null) notified else notified.copy(summary = report.summary))
                     }
                 }
             }

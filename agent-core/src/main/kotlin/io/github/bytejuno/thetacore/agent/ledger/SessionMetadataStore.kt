@@ -87,19 +87,41 @@ class SessionMetadataStore(private val database: AgentDatabase) {
         }
     }
 
-    /** Opening an older chat must not change its activity time, pinning or group. */
+    /** Opening an older chat or viewing an archived task run must not promote, mutate activity time, pinning or group. */
     fun selectChat(id: String) = database.access {
         if (selectedChat() == id) return@access
         requireSession(id)
         require(!isDelegated(id))
         database.transaction {
-            database.connection.prepare("UPDATE task_archives SET opened=1 WHERE session_id=? AND opened=0").use {
-                it.bindText(1, id); it.step()
-            }
             database.connection.prepare("INSERT OR REPLACE INTO chat_selection(slot,session_id) VALUES(1,?)").use {
                 it.bindText(1, id); it.step(); Unit
             }
         }
+    }
+
+    /** Promote an archived task session into the regular chat list (on follow-up or explicit user action), inheriting its bound group when available. */
+    fun promoteArchivedChat(sessionId: String, groupId: String? = null): Boolean = database.access {
+        requireSession(sessionId)
+        val row = database.connection.prepare("SELECT opened, group_id FROM task_archives WHERE session_id=?").use { q ->
+            q.bindText(1, sessionId)
+            if (q.step()) (q.getLong(0) == 1L) to (if (q.isNull(1)) null else q.getText(1)) else null
+        } ?: return@access false
+        if (row.first) return@access false
+        val currentGroup = database.connection.prepare("SELECT group_id FROM sessions WHERE session_id=?").use { q ->
+            q.bindText(1, sessionId)
+            if (q.step() && !q.isNull(0)) q.getText(0) else null
+        }
+        val candidateGroup = groupId ?: row.second
+        val resolvedGroup = if (currentGroup == null && candidateGroup != null && listGroups().any { it.id == candidateGroup }) {
+            candidateGroup
+        } else null
+        database.transaction {
+            database.connection.prepare("UPDATE task_archives SET opened=1 WHERE session_id=? AND opened=0").use {
+                it.bindText(1, sessionId); it.step()
+            }
+            if (resolvedGroup != null) writeMembership(sessionId, resolvedGroup)
+        }
+        true
     }
 
     fun listGroups(): List<SessionGroup> = database.access {
@@ -221,6 +243,10 @@ class SessionMetadataStore(private val database: AgentDatabase) {
                 it.bindText(1, groupId)
                 it.step()
             }
+            database.connection.prepare("UPDATE task_archives SET group_id=NULL WHERE group_id=?").use {
+                it.bindText(1, groupId)
+                it.step()
+            }
             database.connection.prepare("DELETE FROM session_groups WHERE group_id=?").use {
                 it.bindText(1, groupId)
                 it.step()
@@ -236,7 +262,14 @@ class SessionMetadataStore(private val database: AgentDatabase) {
         require(ids.isNotEmpty())
         require(groupId == null || listGroups().any { it.id == groupId })
         ids.forEach(::requireSession)
-        database.transaction { ids.forEach { writeMembership(it, groupId) } }
+        database.transaction {
+            ids.forEach {
+                writeMembership(it, groupId)
+                database.connection.prepare("UPDATE task_archives SET opened=1 WHERE session_id=? AND opened=0").use { q ->
+                    q.bindText(1, it); q.step()
+                }
+            }
+        }
     }
 
     private fun writeMembership(sessionId: String, groupId: String?) {
@@ -244,6 +277,12 @@ class SessionMetadataStore(private val database: AgentDatabase) {
             if (groupId == null) it.bindNull(1) else it.bindText(1, groupId)
             it.bindText(2, sessionId)
             it.step()
+        }
+    }
+
+    fun hasSession(id: String): Boolean = database.access {
+        !database.isSessionDeleted(id) && database.connection.prepare("SELECT 1 FROM sessions WHERE session_id=?").use {
+            it.bindText(1, id); it.step()
         }
     }
 
@@ -286,6 +325,9 @@ class SessionMetadataStore(private val database: AgentDatabase) {
         database.transaction {
             database.connection.prepare("UPDATE sessions SET $column=? WHERE session_id=?").use {
                 it.bind(); it.bindText(2, id); it.step()
+            }
+            database.connection.prepare("UPDATE task_archives SET opened=1 WHERE session_id=? AND opened=0").use {
+                it.bindText(1, id); it.step()
             }
         }
     }

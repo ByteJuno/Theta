@@ -73,6 +73,7 @@ internal class ChatSessionOwner(
     private val sessionWakeups: SessionWakeupCoordinator? = null,
     private val usageLedger: io.github.bytejuno.thetacore.usage.UsageLedger? = null,
     private val ownerDisplayNamesProvider: () -> Map<String, String> = { emptyMap() },
+    private val onGroupDeleted: suspend (String) -> Unit = {},
 ) {
     private fun resolveConfiguration(session: String, route: ChatModelRoute?) =
         if (route == null) sessionConfiguration(session) else routedConfiguration(route)
@@ -181,6 +182,7 @@ internal class ChatSessionOwner(
         { id -> tools?.ledger?.get(id)?.let { "${it.state.name} / ${it.result?.effect?.name ?: "NONE"}" } },
         { sid -> sid in activeRuns || (sid == history?.sessionId && mutable.value.pending) },
         onManualRename = ::cancelTitle,
+        onGroupDeleted = onGroupDeleted,
     )
     internal val scheduledRuns = ChatScheduledRuns(
         gate,
@@ -498,7 +500,7 @@ internal class ChatSessionOwner(
         check(expectedSessionId == null || mutable.value.sessionId == expectedSessionId)
         deleteSessionsInternal(setOf(requireNotNull(mutable.value.sessionId)))
     }
-    private suspend fun deleteSessionsInternal(ids: Set<String>) {
+    private suspend fun deleteSessionsInternal(ids: Set<String>, allowArchived: Boolean = false) {
         // Keep the existing single-session diagnostic for stale caller actions on a live run.
         if (ids.size == 1) check(ids.single() !in activeRuns)
         val host = requireNotNull(tools)
@@ -506,7 +508,10 @@ internal class ChatSessionOwner(
         val selected = history?.takeIf { it.sessionId in ids }
         // Reject the entire selection before closing the displayed writer. The ledger
         // rechecks execution records and delegated children when committing the batch.
-        if (ids.isEmpty() || ids.any { !store.sessionMetadata.isVisibleChat(it) }) {
+        if (ids.isEmpty() || ids.any { id ->
+            !store.sessionMetadata.isVisibleChat(id) &&
+                (!allowArchived || store.sessionMetadata.taskArchives.forSession(id, unpromotedOnly = false) == null)
+        }) {
             mutable.update { it.copy(error = R.string.drawer_selection_changed) }
             return
         }
@@ -958,21 +963,121 @@ internal class ChatSessionOwner(
             requireNotNull(service().sessionStore).sessionMetadata.taskArchives.page(taskId, channelOnly, query, before)
         }
 
+    fun promoteArchivedSession(sessionId: String) = launchOperation {
+        val store = requireNotNull(tools?.sessionStore)
+        if (store.sessionMetadata.promoteArchivedChat(sessionId)) {
+            sessions.reload()
+        }
+    }
+
+    fun followUpArchivedSession(sessionId: String) = launchOperation {
+        val store = requireNotNull(tools?.sessionStore)
+        store.sessionMetadata.promoteArchivedChat(sessionId)
+        selectInternal(sessionId, store.sessionPreviews())
+    }
+
+    fun deleteArchivedSession(sessionId: String) = launchOperation {
+        if (sessionId in activeRuns || (sessionId == history?.sessionId && mutable.value.pending)) return@launchOperation
+        deleteSessionsInternal(setOf(sessionId), allowArchived = true)
+    }
+
+    internal suspend fun discardArchivedSession(sessionId: String): Boolean = gate.withLock {
+        val host = tools ?: service().also { tools = it }
+        val store = host.sessionStore ?: return@withLock false
+        if (sessionId in activeRuns || history?.sessionId == sessionId) return@withLock false
+        val metadata = store.sessionMetadata
+        if (metadata.selectedChat() == sessionId) return@withLock false
+        if (metadata.taskArchives.forSession(sessionId, unpromotedOnly = true) == null) return@withLock false
+        if (store.sessionPreview(sessionId).pinned) return@withLock false
+        host.ledger.deleteSession(sessionId)
+        synchronized(sessionMetaLock) {
+            sessionFailureDetails.remove(sessionId)
+            sessionUsageStats.remove(sessionId)
+        }
+        cancelTitle(sessionId)
+        controls.deleted(sessionId)
+        sessionWakeups?.onSessionDeleted(sessionId)
+        onSessionDeleted(sessionId)
+        sessions.reloadChannels()
+        true
+    }
+
+    internal suspend fun pruneTaskArchive(taskId: String, keepCount: Int): Int = gate.withLock {
+        if (keepCount <= 0) return@withLock 0
+        val host = tools ?: service().also { tools = it }
+        val store = host.sessionStore ?: return@withLock 0
+        val metadata = store.sessionMetadata
+        val protected = buildSet {
+            addAll(activeRuns.keys)
+            history?.sessionId?.let(::add)
+            metadata.selectedChat()?.let(::add)
+        }
+        val stale = metadata.taskArchives.staleUnpromotedSessions(taskId, keepCount, protected)
+        var removed = 0
+        for (sid in stale) {
+            val ok = runCatching { host.ledger.deleteSession(sid) }.isSuccess
+            if (ok) {
+                removed++
+                synchronized(sessionMetaLock) {
+                    sessionFailureDetails.remove(sid)
+                    sessionUsageStats.remove(sid)
+                }
+                cancelTitle(sid)
+                controls.deleted(sid)
+                sessionWakeups?.onSessionDeleted(sid)
+                onSessionDeleted(sid)
+            }
+        }
+        if (removed > 0) sessions.reloadChannels()
+        removed
+    }
+
+    internal suspend fun syncTaskArchiveMetadata(taskId: String, name: String, channel: Boolean, groupId: String?) = gate.withLock {
+        val host = tools ?: service().also { tools = it }
+        val store = host.sessionStore ?: return@withLock
+        store.sessionMetadata.taskArchives.syncTaskMetadata(taskId, name, channel, groupId)
+        sessions.reload()
+    }
+
     private suspend fun bindScheduled(text: String, context: ScheduledChatContext, admit: (String) -> Unit): String {
         val host = tools ?: service().also { tools = it }
         val store = requireNotNull(host.sessionStore)
-        // Never bind the foreground chat to work arriving from a worker, even when idle.
-        val disk = store.sessionMetadata.taskArchives.create(context.archive)
+        val metadata = store.sessionMetadata
+        val reusableId = context.reuseSessionId?.takeIf {
+            context.reuseSession && metadata.hasSession(it) && !metadata.isDelegated(it)
+        }
+        var createdFresh = false
+        var ownsNewHandle = true
+        val disk: SqliteRunHistory = if (reusableId != null) {
+            if (reusableId in activeRuns || (history?.sessionId == reusableId && mutable.value.pending)) {
+                throw ScheduledSessionBusyException()
+            }
+            val borrowed = history?.takeIf { it.sessionId == reusableId }
+            if (borrowed != null) {
+                ownsNewHandle = false
+                borrowed
+            } else {
+                store.openHistory(reusableId)
+            }
+        } else {
+            createdFresh = true
+            // Never bind the foreground chat to work arriving from a worker, even when idle.
+            metadata.taskArchives.create(context.archive)
+        }
         val identity = try {
+            if (!createdFresh) {
+                if (ownsNewHandle) prepareSelectedHistory(disk, host)
+                metadata.taskArchives.touchReusable(disk.sessionId, context.archive)
+            }
             admit(disk.sessionId)
             disk.checkChatAdmission(host)
             disk.appendUserInput(text, emptyList(), unattended = true)
         } catch (error: Throwable) {
-            disk.close()
-            host.ledger.deleteSession(disk.sessionId)
+            if (ownsNewHandle) disk.close()
+            if (createdFresh) host.ledger.deleteSession(disk.sessionId)
             throw error
         }
-        if (context.archive.channel) try { sessions.reloadChannels() }
+        if (context.archive.channel || context.archive.groupId != null) try { sessions.reloadChannels() }
         catch (error: Exception) { recordDiagnostic(error) }
         return startAccepted(disk, context.model, identity, null, scheduled = context)
     }
@@ -1022,6 +1127,9 @@ internal class ChatSessionOwner(
         }
         val identity = disk.appendUserInput(documentMessage(text, documents, store.documentBlobs, disk.sessionId),
             mediaParts, draft, hasTypedText = text.isNotBlank(), modelRoute = modelRoute)
+        if (store.sessionMetadata.promoteArchivedChat(disk.sessionId)) {
+            try { sessions.reload() } catch (error: Exception) { recordDiagnostic(error) }
+        }
         sessionWakeups?.onUserMessageSent(disk.sessionId)
         startAccepted(disk, snapshot, identity, draft)
         val run = activeRuns[disk.sessionId]
@@ -1277,7 +1385,8 @@ internal class ChatSessionOwner(
         val running = requireNotNull(identity ?: pending?.identity)
         // Snapshot membership under the operation gate. Later moves only affect future turns.
         val interactive = !running.unattended && scheduled == null
-        val project = if (interactive && pending == null) projectForSession(disk.sessionId) else null
+        val project = if (interactive && pending == null) projectForSession(disk.sessionId)
+            else scheduled?.projectGroup
         val directory = if (interactive && pending != null) {
             tools?.sessionStore?.sessionMetadata?.runDirectory(disk.sessionId, running.runId).orEmpty()
         } else project?.workingDirectory.orEmpty()
@@ -1453,7 +1562,15 @@ internal class ChatSessionOwner(
             run.scheduled?.let { scheduled ->
                 val outcome = scheduledOutcome(host, run.history, identity, finalSnapshot.error, run.stoppedByUser)
                 try {
-                    host?.sessionStore?.sessionMetadata?.taskArchives?.record(run.sessionId, outcome.summary)
+                    host?.sessionStore?.sessionMetadata?.taskArchives?.record(
+                        run.sessionId,
+                        outcome.summary,
+                        status = outcome.status.name,
+                        changed = outcome.report?.changed,
+                    )
+                    if (scheduled.archive.channel || scheduled.archive.groupId != null) {
+                        sessions.reloadChannels()
+                    }
                 } catch (error: Exception) { recordDiagnostic(error) }
                 scheduled.completion.complete(outcome)
             }

@@ -18,6 +18,7 @@ internal data class ChatState(
     val loading: Boolean = true,
     val sessions: List<SessionPreview> = emptyList(),
     val taskChannels: List<TaskChannelPreview> = emptyList(),
+    val archivedTask: TaskArchiveItem? = null,
     val moreSessionsAvailable: Boolean = false,
     val sessionId: String? = null,
     val messages: List<Message> = emptyList(),

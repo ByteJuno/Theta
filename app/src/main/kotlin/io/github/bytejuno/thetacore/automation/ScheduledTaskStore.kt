@@ -82,6 +82,12 @@ internal object TaskBookSerializer : Serializer<TaskBook> {
                     stopRequested = optional("active") != null && o["stopping"] == JsonPrimitive(true),
                     followDefault = o["followDefault"] == JsonPrimitive(true),
                     channel = o["channel"] == JsonPrimitive(true),
+                    groupId = optional("groupId")?.takeIf { it.isNotBlank() && it.length <= 64 },
+                    reuseSession = o["reuseSession"] == JsonPrimitive(true),
+                    persistentSessionId = optional("persistentSessionId")?.takeIf { it.isNotBlank() && it.length <= 512 },
+                    retentionLimit = optional("retentionLimit")?.toIntOrNull()
+                        ?.takeIf { it == 0 || it in MIN_TASK_RETENTION..MAX_TASK_RETENTION } ?: DEFAULT_TASK_RETENTION,
+                    skipUnchangedArchive = o["skipUnchangedArchive"] != JsonPrimitive(false),
                     reasoning = when (val effort = o["reasoning"]) {
                         JsonNull -> null
                         else -> (effort as? JsonPrimitive)?.takeIf { it.isString }?.content
@@ -202,6 +208,11 @@ internal object TaskBookSerializer : Serializer<TaskBook> {
                 put("provider", task.model.providerId); put("model", task.model.modelId); put("persona", task.personaId)
                 if (task.followDefault) put("followDefault", true)
                 if (task.channel) put("channel", true)
+                task.groupId?.let { put("groupId", it) }
+                if (task.reuseSession) put("reuseSession", true)
+                task.persistentSessionId?.let { put("persistentSessionId", it) }
+                if (task.retentionLimit != DEFAULT_TASK_RETENTION) put("retentionLimit", task.retentionLimit)
+                if (!task.skipUnchangedArchive) put("skipUnchangedArchive", false)
                 task.toolScope.encoded()?.let { groups -> putJsonArray("toolGroups") { groups.forEach { add(it) } } }
                 if (task.reasoning != QuickModelChoice.CONFIGURED) put("reasoning", task.reasoning)
                 task.activeModel?.let { put("activeModel", it.model); putModel(it) }

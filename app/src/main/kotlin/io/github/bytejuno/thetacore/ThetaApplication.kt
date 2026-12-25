@@ -138,6 +138,7 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
                     plugins.plugins.forEach { put(it.manifest.id, it.manifest.name) }
                 }
             },
+            onGroupDeleted = { gid -> automation.tasks.clearGroupReferences(gid) },
         )
     }
     private val hostToolsOwner = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -222,6 +223,12 @@ class ThetaApplication : Application(), androidx.work.Configuration.Provider {
                                             .map { m -> io.github.bytejuno.thetacore.provider.ModelRef(p.connection.providerId, m.modelId) }
                                     }
                                     .firstOrNull()
+                            },
+                            validateGroup = { gid ->
+                                it.sessionStore?.sessionMetadata?.listGroups()?.any { g -> g.id == gid } == true
+                            },
+                            onTaskSaved = { saved ->
+                                chat.syncTaskArchiveMetadata(saved.id, saved.name, saved.channel, saved.groupId)
                             },
                         ))
                     it.catalog.registerHost(io.github.bytejuno.thetacore.hook.HOOK_STATUS_TOOL_KEY, "1",
