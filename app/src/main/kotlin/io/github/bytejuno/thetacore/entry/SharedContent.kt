@@ -7,6 +7,34 @@ import io.github.bytejuno.thetacore.agent.ledger.DocumentLimits
 import io.github.bytejuno.thetacore.chat.*
 
 internal data class SharedContent(val text: String, val uris: List<Uri>)
+internal data class SharedContentEventPayload(
+    val sourcePackage: String,
+    val mimeType: String,
+    val title: String,
+    val text: String,
+)
+
+internal fun buildSharedContentEventPayload(
+    intent: Intent?,
+    content: SharedContent,
+    referrerHost: String?,
+): SharedContentEventPayload {
+    val mime = intent?.type.orEmpty().trim()
+    val subject = intent?.getCharSequenceExtra(Intent.EXTRA_SUBJECT)?.toString().orEmpty().trim()
+    val body = buildString {
+        if (content.text.isNotBlank()) append(content.text.trim())
+        if (content.uris.isNotEmpty()) {
+            if (isNotEmpty()) append('\n')
+            append("[attachments: ").append(content.uris.size).append(']')
+        }
+    }
+    return SharedContentEventPayload(
+        sourcePackage = referrerHost.orEmpty().trim(),
+        mimeType = mime,
+        title = subject,
+        text = body,
+    )
+}
 internal sealed interface SharedContentResult {
     data class Content(val value: SharedContent) : SharedContentResult
     data object Empty : SharedContentResult

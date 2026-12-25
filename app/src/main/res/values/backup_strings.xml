@@ -21,4 +21,22 @@
     <string name="backup_restoring">Restoring backup. Please keep the app open…</string>
     <string name="backup_restored">Backup restored. The app restarted to reload databases and preferences.</string>
     <string name="backup_recovery_blocked">Recovery could not finish. Original rollback files were retained. Free storage and restart the app to retry recovery.</string>
+    <string name="auto_backup_section">Scheduled auto backup</string>
+    <string name="auto_backup_enable">Enable scheduled auto backup</string>
+    <string name="auto_backup_enable_subtitle">Automatically write portable ZIP snapshots to a local folder using the sections selected above.</string>
+    <string name="auto_backup_folder">Backup folder</string>
+    <string name="auto_backup_folder_unset">Not chosen. Tap to select a folder.</string>
+    <string name="auto_backup_interval">Backup frequency</string>
+    <string name="auto_backup_interval_daily">Daily</string>
+    <string name="auto_backup_interval_3_days">Every 3 days</string>
+    <string name="auto_backup_interval_weekly">Weekly</string>
+    <string name="auto_backup_retention">Keep latest backups</string>
+    <string name="auto_backup_retention_count">%1$d files</string>
+    <string name="auto_backup_retention_hint">Older automatic backups are pruned after each successful snapshot. Manual backups are never removed.</string>
+    <string name="auto_backup_run_now">Run auto backup now</string>
+    <string name="auto_backup_last_success">Last backup: %1$s (%2$s)</string>
+    <string name="auto_backup_last_failed">Last auto backup failed (%1$s). Re-select the folder or check storage.</string>
+    <string name="auto_backup_never">No automatic backup has run yet.</string>
+    <string name="auto_backup_ran_ok">Automatic backup saved.</string>
+    <string name="auto_backup_permission_lost">Folder access was revoked. Choose the backup folder again.</string>
 </resources>

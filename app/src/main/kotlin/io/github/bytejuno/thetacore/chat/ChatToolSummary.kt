@@ -64,10 +64,11 @@ internal fun toolTimelineArgPreview(toolKey: String?, argsJson: String): String?
     if (toolKey == "host/scheduled_tasks" || toolKey == SESSION_WAKEUP_TOOL_KEY || toolKey == SESSION_WATCH_TOOL_KEY ||
         toolKey == io.github.bytejuno.thetacore.utility.DEVICE_ALARM_TOOL_KEY ||
         toolKey == io.github.bytejuno.thetacore.utility.DEVICE_FLASHLIGHT_TOOL_KEY ||
+        toolKey == io.github.bytejuno.thetacore.utility.DEVICE_VOLUME_TOOL_KEY ||
         toolKey == io.github.bytejuno.thetacore.memory.LEARNING_PROPOSE_TOOL_KEY
     ) {
         val action = (obj["action"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.trim().orEmpty()
-        val name = (obj["name"] ?: obj["label"] ?: obj["tool"] ?: obj["url"])?.let {
+        val name = (obj["name"] ?: obj["label"] ?: obj["tool"] ?: obj["url"] ?: obj["stream"] ?: obj["ringer_mode"])?.let {
             (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.contentOrNull?.trim()
         }.orEmpty()
         return listOf(action, name).filter { it.isNotEmpty() }.joinToString(" · ").take(56).takeIf(String::isNotBlank)
@@ -82,6 +83,7 @@ internal fun toolTimelineArgPreview(toolKey: String?, argsJson: String): String?
         "host/terminal_exec", "host/root_shell" -> listOf("command", "cmd")
         "host/app_launch" -> listOf("packageName")
         "host/app_search" -> listOf("query")
+        io.github.bytejuno.thetacore.utility.APP_INFO_TOOL_KEY -> listOf("package_name", "query")
         "host/screen_input_text" -> listOf("text")
         "host/screen_scroll" -> listOf("direction")
         "host/screen_key" -> listOf("key")
@@ -144,6 +146,8 @@ internal fun timelineToolIconRes(toolKey: String?): Int = when (toolKey) {
     "host/screen_info", io.github.bytejuno.thetacore.utility.DEVICE_STATUS_TOOL_KEY,
     io.github.bytejuno.thetacore.utility.DEVICE_FLASHLIGHT_TOOL_KEY,
     io.github.bytejuno.thetacore.utility.DEVICE_ALARM_TOOL_KEY,
+    io.github.bytejuno.thetacore.utility.DEVICE_VOLUME_TOOL_KEY,
+    io.github.bytejuno.thetacore.utility.APP_INFO_TOOL_KEY,
     -> R.drawable.ic_settings_device
     else -> R.drawable.ic_chat_task
 }

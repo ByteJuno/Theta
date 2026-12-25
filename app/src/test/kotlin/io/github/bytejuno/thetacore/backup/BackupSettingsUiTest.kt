@@ -84,4 +84,42 @@ class BackupSettingsUiTest {
             assertEquals(SettingsDestination.BACKUP, destination)
         }
     }
+
+    @Test fun autoBackupSectionRendersControlsAndRunNowState() {
+        var auto by mutableStateOf(AutoBackupSettings())
+        var pickedFolder = false
+        var ranNow = false
+        screen({
+            BackupSettingsContent(
+                selected = BackupSection.entries.toSet(),
+                busy = false,
+                result = null,
+                preview = null,
+                onSelect = {},
+                onExport = {},
+                onOpen = {},
+                onDismiss = {},
+                onRestore = {},
+                back = {},
+                autoBackup = AutoBackupUiState(
+                    settings = auto,
+                    onToggleEnabled = { auto = auto.copy(enabled = it) },
+                    onPickFolder = { pickedFolder = true; auto = auto.copy(treeUri = "content://tree/1", folderLabel = "Backups") },
+                    onSelectInterval = { auto = auto.copy(interval = it) },
+                    onSelectRetention = { auto = auto.copy(retentionCount = it) },
+                    onRunNow = { ranNow = true },
+                ),
+            )
+        }) { activity ->
+            rule.onNodeWithText(activity.getString(R.string.auto_backup_section)).performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText(activity.getString(R.string.auto_backup_run_now)).performScrollTo().assertIsNotEnabled()
+            click(activity, R.string.auto_backup_folder)
+            assertTrue(pickedFolder)
+            rule.waitForIdle()
+            click(activity, R.string.auto_backup_interval_weekly)
+            assertEquals(AutoBackupInterval.WEEKLY, auto.interval)
+            click(activity, R.string.auto_backup_run_now)
+            assertTrue(ranNow)
+        }
+    }
 }

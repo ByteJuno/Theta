@@ -42,7 +42,7 @@ internal class ScheduledTaskManageTool(
     override val id = "scheduled_tasks"
     override val spec = ToolSpec(
         name = id,
-        description = "Manage scheduled and event-driven automation tasks in Theta. Supports action='list', 'create', 'update', 'delete', and 'run_now'. Time triggers use trigger_kind in ['once','daily','weekdays','weekly','interval','cron']; event triggers use trigger_kind in ['charging','battery','network','bluetooth','notification','foreground_app']. Use this tool instead of trying to operate Theta's own UI or editing files directly. Unavailable inside unattended scheduled runs.",
+        description = "Manage scheduled and event-driven automation tasks in Theta. Supports action='list', 'create', 'update', 'delete', and 'run_now'. Time triggers use trigger_kind in ['once','daily','weekdays','weekly','interval','cron']; event triggers use trigger_kind in ['charging','battery','network','bluetooth','notification','foreground_app','shared_content']. Use this tool instead of trying to operate Theta's own UI or editing files directly. Unavailable inside unattended scheduled runs.",
         inputSchema = buildJsonObject {
             put("type", "object")
             put("additionalProperties", false)
@@ -58,7 +58,7 @@ internal class ScheduledTaskManageTool(
                     put("type", "string")
                     putJsonArray("enum") {
                         listOf("once", "daily", "weekdays", "weekly", "interval", "cron",
-                            "charging", "battery", "network", "bluetooth", "notification", "foreground_app").forEach { add(it) }
+                            "charging", "battery", "network", "bluetooth", "notification", "foreground_app", "shared_content").forEach { add(it) }
                     }
                 }
                 putJsonObject("trigger_edge") {
@@ -318,6 +318,7 @@ internal class ScheduledTaskManageTool(
             "bluetooth" -> EventTriggerKind.BLUETOOTH
             "notification" -> EventTriggerKind.NOTIFICATION
             "foreground_app" -> EventTriggerKind.FOREGROUND_APP
+            "shared_content" -> EventTriggerKind.SHARED_CONTENT
             null -> existing?.kind ?: return null
             else -> return null
         }

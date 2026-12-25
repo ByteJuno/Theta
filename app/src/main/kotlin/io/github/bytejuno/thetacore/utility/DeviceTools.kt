@@ -10,9 +10,15 @@ import java.util.Locale
 internal const val DEVICE_STATUS_TOOL_KEY = "host/device_status"
 internal const val DEVICE_FLASHLIGHT_TOOL_KEY = "host/device_flashlight"
 internal const val DEVICE_ALARM_TOOL_KEY = "host/device_alarm"
+internal const val DEVICE_VOLUME_TOOL_KEY = "host/device_volume"
+internal const val APP_INFO_TOOL_KEY = "host/app_info"
 
 private const val MAX_ALARM_LABEL_CHARS = 120
 private const val MAX_TIMER_SECONDS = 86_400
+private const val MAX_PACKAGE_NAME_CHARS = 256
+private const val MAX_APP_QUERY_CHARS = 120
+private const val DEFAULT_APP_INFO_LIMIT = 5
+private const val MAX_APP_INFO_LIMIT = 10
 
 internal data class DeviceStatusSnapshot(
     val batteryPercent: Int? = null,
@@ -64,6 +70,79 @@ internal data class TimerRequest(
     val skipUi: Boolean = false,
 )
 
+internal enum class AudioStreamKind(val id: String) {
+    MEDIA("media"),
+    RING("ring"),
+    ALARM("alarm"),
+    NOTIFICATION("notification");
+
+    companion object {
+        fun fromId(raw: String?): AudioStreamKind? =
+            entries.firstOrNull { it.id == raw?.trim()?.lowercase(Locale.ROOT) }
+    }
+}
+
+internal enum class RingerModeKind(val id: String) {
+    NORMAL("normal"),
+    VIBRATE("vibrate"),
+    SILENT("silent");
+
+    companion object {
+        fun fromId(raw: String?): RingerModeKind? =
+            entries.firstOrNull { it.id == raw?.trim()?.lowercase(Locale.ROOT) }
+    }
+}
+
+internal data class VolumeStreamState(
+    val stream: AudioStreamKind,
+    val current: Int,
+    val min: Int,
+    val max: Int,
+    val percent: Int,
+)
+
+internal data class VolumeSnapshot(
+    val ringerMode: String,
+    val streams: List<VolumeStreamState>,
+)
+
+internal enum class VolumeActionOutcome {
+    APPLIED,
+    UNAVAILABLE,
+    DND_REQUIRED,
+    DENIED,
+}
+
+internal data class VolumeChangeResult(
+    val outcome: VolumeActionOutcome,
+    val snapshot: VolumeSnapshot? = null,
+)
+
+internal data class InstalledAppInfo(
+    val packageName: String,
+    val appName: String,
+    val versionName: String?,
+    val versionCode: Long,
+    val enabled: Boolean,
+    val isSystem: Boolean,
+    val launchable: Boolean,
+    val firstInstallTimeMs: Long,
+    val lastUpdateTimeMs: Long,
+    val targetSdk: Int,
+    val minSdk: Int?,
+)
+
+internal fun percentToVolumeIndex(percent: Int, min: Int, max: Int): Int {
+    if (max <= min) return min
+    val clamped = percent.coerceIn(0, 100)
+    return (min + ((clamped * (max - min) + 50) / 100)).coerceIn(min, max)
+}
+
+internal fun volumeIndexToPercent(current: Int, min: Int, max: Int): Int {
+    if (max <= min) return if (current > 0) 100 else 0
+    return (((current - min) * 100) / (max - min)).coerceIn(0, 100)
+}
+
 internal interface DeviceToolsBackend {
     fun readStatus(): DeviceStatusSnapshot
     fun isFlashlightAvailable(): Boolean
@@ -71,6 +150,12 @@ internal interface DeviceToolsBackend {
     fun setFlashlight(enabled: Boolean): FlashlightOutcome
     fun setAlarm(request: AlarmRequest)
     fun setTimer(request: TimerRequest)
+    fun readVolume(): VolumeSnapshot
+    fun setStreamVolumePercent(stream: AudioStreamKind, percent: Int, showUi: Boolean): VolumeChangeResult
+    fun adjustStreamVolume(stream: AudioStreamKind, directionUp: Boolean, showUi: Boolean): VolumeChangeResult
+    fun setRingerMode(mode: RingerModeKind): VolumeChangeResult
+    fun getAppInfo(packageName: String): InstalledAppInfo?
+    fun searchAppInfo(query: String, limit: Int): List<InstalledAppInfo>
 }
 
 /** Converts ISO weekday (1=Monday .. 7=Sunday) to [Calendar] weekday constant. */
@@ -305,4 +390,178 @@ internal fun deviceTools(backend: DeviceToolsBackend, message: (Int) -> String):
             }
         }
     },
+    object : Tool {
+        override val id = "device_volume"
+        override val spec = ToolSpec(
+            name = id,
+            description = "Inspect or adjust device audio stream volumes (media, ring, alarm, notification) and ringer mode (normal, vibrate, silent). Supports action='get', 'set_volume' (requires stream and percent 0-100), 'adjust' (requires stream and direction 'up'/'down'), and 'set_ringer_mode' (requires ringer_mode). Switching to silent mode may require Do Not Disturb access on Android.",
+            inputSchema = deviceSchema(
+                """{"type":"object","properties":{"action":{"type":"string","enum":["get","set_volume","adjust","set_ringer_mode"]},"stream":{"type":"string","enum":["media","ring","alarm","notification"]},"percent":{"type":"integer","minimum":0,"maximum":100},"direction":{"type":"string","enum":["up","down"]},"ringer_mode":{"type":"string","enum":["normal","vibrate","silent"]},"show_ui":{"type":"boolean"}},"required":["action"],"additionalProperties":false}""",
+            ),
+            risk = ToolRisk.DEVICE_CONTROL,
+            idempotent = false,
+            exclusiveResource = "audio_volume",
+            timeoutMs = 10_000,
+        )
+
+        override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult {
+            val action = args.str("action")?.trim()?.lowercase(Locale.ROOT)
+                ?: return deviceFailure(message(R.string.utility_volume_invalid))
+            val showUi = args.boolVal("show_ui") ?: false
+            return when (action) {
+                "get" -> {
+                    val snapshot = try {
+                        backend.readVolume()
+                    } catch (_: Exception) {
+                        return deviceFailure(message(R.string.utility_volume_unavailable))
+                    }
+                    ToolResult(
+                        text = formatVolumeSummary(snapshot),
+                        structured = snapshot.toJson(),
+                        effect = ToolEffect.NONE,
+                    )
+                }
+                "set_volume" -> {
+                    val stream = AudioStreamKind.fromId(args.str("stream"))
+                        ?: return deviceFailure(message(R.string.utility_volume_invalid))
+                    val percent = args.intVal("percent")?.takeIf { it in 0..100 }
+                        ?: return deviceFailure(message(R.string.utility_volume_invalid))
+                    val res = backend.setStreamVolumePercent(stream, percent, showUi)
+                    volumeOutcomeResult(res, message)
+                }
+                "adjust" -> {
+                    val stream = AudioStreamKind.fromId(args.str("stream"))
+                        ?: return deviceFailure(message(R.string.utility_volume_invalid))
+                    val dir = args.str("direction")?.trim()?.lowercase(Locale.ROOT)
+                    val up = when (dir) {
+                        "up" -> true
+                        "down" -> false
+                        else -> return deviceFailure(message(R.string.utility_volume_invalid))
+                    }
+                    val res = backend.adjustStreamVolume(stream, up, showUi)
+                    volumeOutcomeResult(res, message)
+                }
+                "set_ringer_mode" -> {
+                    val mode = RingerModeKind.fromId(args.str("ringer_mode"))
+                        ?: return deviceFailure(message(R.string.utility_volume_invalid))
+                    val res = backend.setRingerMode(mode)
+                    volumeOutcomeResult(res, message)
+                }
+                else -> deviceFailure(message(R.string.utility_volume_invalid))
+            }
+        }
+    },
+    object : Tool {
+        override val id = "app_info"
+        override val spec = ToolSpec(
+            name = id,
+            description = "Inspect detailed metadata of an installed Android app via PackageManager: app name, version name/code, enabled and system flags, launchability, install/update timestamps, and target/min SDK. Provide either exact package_name or partial query (up to limit matches).",
+            inputSchema = deviceSchema(
+                """{"type":"object","properties":{"package_name":{"type":"string","minLength":1,"maxLength":256},"query":{"type":"string","minLength":1,"maxLength":120},"limit":{"type":"integer","minimum":1,"maximum":10}},"additionalProperties":false}""",
+            ),
+            risk = ToolRisk.READ,
+            idempotent = true,
+            parallelSafe = true,
+            timeoutMs = 10_000,
+        )
+
+        override suspend fun call(args: JsonObject, env: ToolEnv): ToolResult {
+            val pkg = args.str("package_name")?.trim()?.takeIf { it.isNotEmpty() }
+            val query = args.str("query")?.trim()?.takeIf { it.isNotEmpty() }
+            if (pkg == null && query == null) {
+                return deviceFailure(message(R.string.utility_app_info_invalid))
+            }
+            if (pkg != null && (pkg.length > MAX_PACKAGE_NAME_CHARS || pkg.any { it.isISOControl() || it.isWhitespace() })) {
+                return deviceFailure(message(R.string.utility_app_info_invalid))
+            }
+            if (query != null && (query.length > MAX_APP_QUERY_CHARS || query.any { it.isISOControl() })) {
+                return deviceFailure(message(R.string.utility_app_info_invalid))
+            }
+            val limit = if ("limit" in args) {
+                args.intVal("limit")?.takeIf { it in 1..MAX_APP_INFO_LIMIT }
+                    ?: return deviceFailure(message(R.string.utility_app_info_invalid))
+            } else DEFAULT_APP_INFO_LIMIT
+
+            return try {
+                if (pkg != null) {
+                    val info = backend.getAppInfo(pkg)
+                        ?: return deviceFailure(message(R.string.utility_app_info_not_found))
+                    val ver = info.versionName?.takeIf { it.isNotBlank() } ?: info.versionCode.toString()
+                    ToolResult(
+                        text = "${info.appName} (${info.packageName}) v$ver",
+                        structured = info.toJson(),
+                        effect = ToolEffect.NONE,
+                    )
+                } else {
+                    val matches = backend.searchAppInfo(requireNotNull(query), limit).take(limit)
+                    if (matches.isEmpty()) {
+                        return deviceFailure(message(R.string.utility_app_info_not_found))
+                    }
+                    val structured = buildJsonObject {
+                        put("query", query)
+                        put("count", matches.size)
+                        putJsonArray("apps") { matches.forEach { add(it.toJson()) } }
+                    }
+                    val text = matches.joinToString("\n") { info ->
+                        val ver = info.versionName?.takeIf { it.isNotBlank() } ?: info.versionCode.toString()
+                        "${info.appName} (${info.packageName}) v$ver"
+                    }
+                    ToolResult(text = text, structured = structured, effect = ToolEffect.NONE)
+                }
+            } catch (_: Exception) {
+                deviceFailure(message(R.string.utility_app_info_failed))
+            }
+        }
+    },
 )
+
+private fun volumeOutcomeResult(result: VolumeChangeResult, message: (Int) -> String): ToolResult =
+    when (result.outcome) {
+        VolumeActionOutcome.APPLIED -> {
+            val snap = result.snapshot
+            ToolResult(
+                text = snap?.let(::formatVolumeSummary) ?: message(R.string.utility_volume_updated),
+                structured = snap?.toJson() ?: buildJsonObject { put("updated", true) },
+                effect = ToolEffect.APPLIED,
+            )
+        }
+        VolumeActionOutcome.DND_REQUIRED -> deviceFailure(message(R.string.utility_volume_dnd_required))
+        VolumeActionOutcome.DENIED -> deviceFailure(message(R.string.utility_volume_denied))
+        VolumeActionOutcome.UNAVAILABLE -> deviceFailure(message(R.string.utility_volume_unavailable))
+    }
+
+private fun formatVolumeSummary(snapshot: VolumeSnapshot): String {
+    val parts = buildList {
+        add("Ringer ${snapshot.ringerMode}")
+        snapshot.streams.forEach { s -> add("${s.stream.id} ${s.percent}%") }
+    }
+    return parts.joinToString(" · ")
+}
+
+private fun VolumeSnapshot.toJson(): JsonObject = buildJsonObject {
+    put("ringer_mode", ringerMode)
+    putJsonObject("streams") {
+        streams.forEach { s ->
+            putJsonObject(s.stream.id) {
+                put("current", s.current)
+                put("min", s.min)
+                put("max", s.max)
+                put("percent", s.percent)
+            }
+        }
+    }
+}
+
+private fun InstalledAppInfo.toJson(): JsonObject = buildJsonObject {
+    put("package_name", packageName)
+    put("app_name", appName)
+    versionName?.let { put("version_name", it) }
+    put("version_code", versionCode)
+    put("enabled", enabled)
+    put("is_system", isSystem)
+    put("launchable", launchable)
+    put("first_install_time_ms", firstInstallTimeMs)
+    put("last_update_time_ms", lastUpdateTimeMs)
+    put("target_sdk", targetSdk)
+    minSdk?.let { put("min_sdk", it) }
+}
