@@ -21,7 +21,7 @@ internal fun ThetaBrandMark(modifier: Modifier = Modifier) {
 }
 
 internal fun thetaMascotResource(dark: Boolean) =
-    if (dark) R.drawable.theta_mascot_pearl else R.drawable.theta_mascot_blue
+    if (dark) R.drawable.theta_mascot_white else R.drawable.theta_mascot_blue
 
 @Composable
 internal fun ThetaMascot(modifier: Modifier = Modifier) {

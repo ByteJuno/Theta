@@ -4,6 +4,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import io.github.bytejuno.thetacore.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -31,5 +32,15 @@ class ThetaMascotTest {
                 assertTrue(if (dark) face - eye > 80 else eye - face > 80)
             }
         }
+    }
+
+    @Test fun notificationMaskKeepsTheEyesTransparentAfterTinting() {
+        val icon = requireNotNull(RuntimeEnvironment.getApplication().getDrawable(R.drawable.ic_theta_thinking))
+        val bitmap = Bitmap.createBitmap(80, 80, Bitmap.Config.ARGB_8888)
+        icon.setBounds(0, 0, 80, 80)
+        icon.draw(Canvas(bitmap))
+        assertEquals(255, Color.alpha(bitmap.getPixel(40, 42)))
+        assertEquals(0, Color.alpha(bitmap.getPixel(36, 44)))
+        assertEquals(0, Color.alpha(bitmap.getPixel(52, 43)))
     }
 }

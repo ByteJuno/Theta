@@ -20,7 +20,7 @@ import io.github.bytejuno.thetacore.provider.LlmBrandBadge
 import io.github.bytejuno.thetacore.provider.availableChatModel
 import io.github.bytejuno.thetacore.provider.resolveModelBrand
 import io.github.bytejuno.thetacore.ui.theme.LocalThetaThemeTokens
-import io.github.bytejuno.thetacore.ui.theme.ThetaBrandMark
+import io.github.bytejuno.thetacore.ui.theme.ThetaMascot
 import io.github.bytejuno.thetacore.ui.theme.ThetaOverlayLayer
 import io.github.bytejuno.thetacore.ui.theme.currentGlassOverlayBackdrop
 import io.github.bytejuno.thetacore.ui.theme.hyperPressScale
@@ -274,7 +274,7 @@ internal fun ChatAssistantLabel(modelLabel: String? = null) {
     val colors = MaterialTheme.colorScheme
     Row(Modifier.padding(bottom = 2.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (storyName == null) ThetaBrandMark(Modifier.size(18.dp))
+        if (storyName == null) ThetaMascot(Modifier.size(18.dp))
         else StoryAvatar(storyName, LocalStoryPortrait.current, Modifier.size(18.dp), small = true)
         Text(label, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant.copy(alpha = 0.78f),
             maxLines = 1, overflow = TextOverflow.Ellipsis)
