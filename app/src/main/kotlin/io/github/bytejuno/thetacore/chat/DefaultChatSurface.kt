@@ -27,9 +27,11 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DefaultChatSurface(snapshot: ChatUiSnapshot, actions: ChatUiActions, autoStartVoiceToken: Int = 0) {
-    when (LocalThetaThemeTokens.current.uiStyle) {
-        io.github.bytejuno.thetacore.ui.theme.UiStyle.HYPER -> MiuixChatShell(snapshot, actions, autoStartVoiceToken)
-        io.github.bytejuno.thetacore.ui.theme.UiStyle.MATERIAL3 -> Md3ChatShell(snapshot, actions, autoStartVoiceToken)
+    io.github.bytejuno.thetacore.voice.VoiceHoldHost {
+        when (LocalThetaThemeTokens.current.uiStyle) {
+            io.github.bytejuno.thetacore.ui.theme.UiStyle.HYPER -> MiuixChatShell(snapshot, actions, autoStartVoiceToken)
+            io.github.bytejuno.thetacore.ui.theme.UiStyle.MATERIAL3 -> Md3ChatShell(snapshot, actions, autoStartVoiceToken)
+        }
     }
 }
 

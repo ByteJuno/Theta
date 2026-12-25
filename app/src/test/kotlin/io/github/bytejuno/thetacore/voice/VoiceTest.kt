@@ -56,6 +56,21 @@ class VoiceTest {
         assertEquals(1, backend.closes)
     }
 
+    @Test fun holdPreviewDisappearsOnBackAndLateResultsStayDiscarded() {
+        val backend = Recognition()
+        val input = Dictation({ backend }) { fail("Cancelled input must not edit the draft") }
+        input.start(true, hold = true)
+        backend.partial("preview")
+        assertTrue(input.holding)
+        assertEquals("preview", input.preview)
+        input.release(aborted = true)
+        backend.finish("late", null)
+        assertFalse(input.holding)
+        assertFalse(input.listening)
+        assertEquals("", input.preview)
+        assertEquals(1, backend.closes)
+    }
+
     @Test fun holdDefersEarlyTranscriptsAndCanDiscardOnSlideOrInterruption() {
         val results = mutableListOf<String>()
         val backends = mutableListOf<Recognition>()
