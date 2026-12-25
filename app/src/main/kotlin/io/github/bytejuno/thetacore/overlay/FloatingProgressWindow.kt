@@ -98,8 +98,16 @@ internal class FloatingProgressWindow(
         gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
         x = 0
         y = context.dp(6)
+        windowAnimations = 0
         softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
         setTitle(context.getString(R.string.floating_progress_title))
+    }
+
+    private var snapAnimator: ValueAnimator? = null
+
+    fun refreshTheme() {
+        val current = view ?: return
+        current.applyTheme(resolveOverlayThemePalette(host?.context ?: context))
     }
 
     fun render(task: FloatingTask?): Boolean {
@@ -146,6 +154,8 @@ internal class FloatingProgressWindow(
     }
 
     private fun remove() {
+        snapAnimator?.cancel()
+        snapAnimator = null
         val previous = view ?: return
         val manager = host?.manager
         view = null
@@ -171,6 +181,26 @@ internal class FloatingProgressWindow(
             edgeMargin = context.dp(12),
         )
         if (params.x == next.x && params.y == next.y) return
+        snapAnimator?.cancel()
+        snapAnimator = null
+        if (snap && ValueAnimator.areAnimatorsEnabled()) {
+            val startX = params.x
+            val startY = params.y
+            snapAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 220L
+                interpolator = android.view.animation.DecelerateInterpolator()
+                addUpdateListener { anim ->
+                    val target = view ?: return@addUpdateListener
+                    val f = anim.animatedValue as Float
+                    params.x = (startX + (next.x - startX) * f).roundToInt()
+                    params.y = (startY + (next.y - startY) * f).roundToInt()
+                    try { host?.manager?.updateViewLayout(target, params) }
+                    catch (_: RuntimeException) { remove(); onWindowLost() }
+                }
+                start()
+            }
+            return
+        }
         params.x = next.x; params.y = next.y
         try { manager.updateViewLayout(current, params) }
         catch (_: RuntimeException) { remove(); onWindowLost() }
@@ -310,22 +340,56 @@ internal class FloatingProgressView(
     private var downX = 0f; private var downY = 0f
     private var lastX = 0f; private var lastY = 0f
     private var dragging = false
+    private var velocityTracker: VelocityTracker? = null
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
-    private val palette = resolveOverlayThemePalette(context)
-    private val dark = palette.dark
+    private var palette = resolveOverlayThemePalette(context)
+    private var dark = palette.dark
+    private val microThumb = android.widget.ImageView(context).apply {
+        visibility = GONE
+        scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+        clipToOutline = true
+        outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: android.graphics.Outline) {
+                outline.setRoundRect(0, 0, view.width, view.height, context.dp(4).toFloat())
+            }
+        }
+    }
+
+    fun applyTheme(next: OverlayThemePalette) {
+        palette = next
+        dark = next.dark
+        outlineAmbientShadowColor = next.shadowTint
+        outlineSpotShadowColor = next.shadowTint
+        controlsDivider.setBackgroundColor(next.divider)
+        chevron.setTint(next.onSurfaceVariant)
+        subtitle.setTextColor(next.onSurfaceVariant)
+        supplementInput.setTextColor(next.onSurface)
+        supplementInput.setHintTextColor(next.hintText)
+        supplementInput.background = GradientDrawable().apply {
+            setColor(next.surfaceInput)
+            cornerRadius = context.dp(next.inputCornerDp).toFloat()
+        }
+        task?.let(::bind)
+    }
 
     init {
         orientation = VERTICAL
         elevation = context.dp(10).toFloat()
+        outlineAmbientShadowColor = palette.shadowTint
+        outlineSpotShadowColor = palette.shadowTint
 
-        // Row 1: Compact Eta-style status pill header
+        // Row 1: Compact Eta-style status pill header (locked 48dp min height)
         val header = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = context.dp(48)
             setPadding(context.dp(14), context.dp(4), context.dp(12), context.dp(4))
         }
         header.addView(indicator, LayoutParams(context.dp(16), context.dp(16)).apply {
             marginEnd = context.dp(10)
+        })
+        header.addView(microThumb, LayoutParams(context.dp(18), context.dp(32)).apply {
+            marginEnd = context.dp(8)
         })
 
         val textColumn = LinearLayout(context).apply {
@@ -434,6 +498,8 @@ internal class FloatingProgressView(
             hint = context.getString(R.string.floating_progress_supplement_hint)
             textSize = 13.5f
             maxLines = 3
+            minHeight = context.dp(44)
+            minimumHeight = context.dp(44)
             imeOptions = EditorInfo.IME_ACTION_SEND
             setTextColor(palette.onSurface)
             setHintTextColor(palette.hintText)
@@ -442,10 +508,21 @@ internal class FloatingProgressView(
                 setColor(palette.surfaceInput)
                 cornerRadius = context.dp(palette.inputCornerDp).toFloat()
             }
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    val hasText = !s.isNullOrBlank()
+                    sendSupplementButton.isEnabled = hasText
+                    sendSupplementButton.alpha = if (hasText) 1f else 0.42f
+                }
+                override fun afterTextChanged(s: android.text.Editable?) = Unit
+            })
             setOnEditorActionListener { _, actionId, _ ->
                 if (actionId == EditorInfo.IME_ACTION_SEND) { submitSupplement(); true } else false
             }
         }
+        sendSupplementButton.isEnabled = false
+        sendSupplementButton.alpha = 0.42f
         supplementPanel.addView(supplementInput, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = context.dp(8)
         })
@@ -485,12 +562,10 @@ internal class FloatingProgressView(
         rippleColor: Int,
         onClick: () -> Unit,
     ) {
-        val radius = context.dp(15).toFloat()
-        val strokeWidth = context.dp(1).coerceAtLeast(1)
+        val radius = context.dp(palette.buttonCornerDp).toFloat()
         val content = GradientDrawable().apply {
             setColor(bgColor)
             cornerRadius = radius
-            setStroke(strokeWidth, strokeColor)
         }
         val mask = GradientDrawable().apply {
             setColor(Color.WHITE)
@@ -527,15 +602,38 @@ internal class FloatingProgressView(
     }
 
     private fun handleHeaderTouch(event: MotionEvent): Boolean = when (event.actionMasked) {
-        MotionEvent.ACTION_DOWN -> { downX = event.rawX; lastX = downX; downY = event.rawY; lastY = downY; dragging = false; true }
+        MotionEvent.ACTION_DOWN -> {
+            downX = event.rawX; lastX = downX; downY = event.rawY; lastY = downY; dragging = false
+            velocityTracker?.recycle()
+            velocityTracker = VelocityTracker.obtain().apply { addMovement(event) }
+            animate().scaleX(0.95f).scaleY(0.95f).setDuration(90L).start()
+            true
+        }
         MotionEvent.ACTION_MOVE -> {
+            velocityTracker?.addMovement(event)
             if (abs(event.rawX - downX) > slop || abs(event.rawY - downY) > slop) dragging = true
             if (dragging) drag((event.rawX - lastX).roundToInt(), (event.rawY - lastY).roundToInt(), false)
             lastX = event.rawX; lastY = event.rawY
             true
         }
-        MotionEvent.ACTION_UP -> { if (dragging) drag(0, 0, true) else status.performClick(); true }
-        MotionEvent.ACTION_CANCEL -> { if (dragging) drag(0, 0, true); true }
+        MotionEvent.ACTION_UP -> {
+            animate().scaleX(1f).scaleY(1f).setDuration(140L).start()
+            velocityTracker?.addMovement(event)
+            velocityTracker?.computeCurrentVelocity(1000)
+            val vx = velocityTracker?.xVelocity ?: 0f
+            velocityTracker?.recycle(); velocityTracker = null
+            if (dragging) {
+                val flingDx = (vx * 0.08f).roundToInt().coerceIn(-context.dp(96), context.dp(96))
+                drag(flingDx, 0, true)
+            } else status.performClick()
+            true
+        }
+        MotionEvent.ACTION_CANCEL -> {
+            animate().scaleX(1f).scaleY(1f).setDuration(140L).start()
+            velocityTracker?.recycle(); velocityTracker = null
+            if (dragging) drag(0, 0, true)
+            true
+        }
         else -> false
     }
 
@@ -566,8 +664,12 @@ internal class FloatingProgressView(
             imm?.hideSoftInputFromWindow(supplementInput.windowToken, 0)
             supplementInput.clearFocus()
             supplementInput.setText("")
-            onFocusableChanged(false)
             syncExpansionVisibility()
+            if (isAttachedToWindow) {
+                postDelayed({ if (!supplementMode) onFocusableChanged(false) }, 80L)
+            } else {
+                onFocusableChanged(false)
+            }
         }
     }
 
@@ -605,9 +707,17 @@ internal class FloatingProgressView(
         }
         task = value
         if (value.virtualDisplay && virtualPreview == null) {
-            virtualPreview = VirtualDisplayPreviewPanel(context).also {
-                addView(it, 2, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+            virtualPreview = VirtualDisplayPreviewPanel(context).also { panel ->
+                panel.onThumbnailChanged = { thumb ->
+                    val showThumb = thumb != null && !expanded && !supplementMode
+                    microThumb.setImageBitmap(thumb)
+                    microThumb.visibility = if (showThumb) VISIBLE else GONE
+                }
+                addView(panel, 2, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
             }
+        }
+        if (!value.virtualDisplay || expanded || supplementMode) {
+            microThumb.visibility = GONE
         }
         virtualPreview?.bind(value.taskId.takeIf { value.virtualDisplay }, expanded && !supplementMode)
         val text = if (value.virtualDisplay) context.getString(R.string.virtual_preview_label) else when (value.phase) {
@@ -621,9 +731,14 @@ internal class FloatingProgressView(
         val sub = value.subtitle.trim().takeIf { !value.needsAttention && it.isNotEmpty() }.orEmpty()
         if (sub.isNotEmpty()) {
             if (subtitle.text != sub) subtitle.text = sub
-            subtitle.visibility = VISIBLE
+            if (subtitle.visibility != VISIBLE) {
+                subtitle.alpha = 0f
+                subtitle.visibility = VISIBLE
+                subtitle.animate().alpha(1f).setDuration(140L).start()
+            }
             status.minHeight = context.dp(24)
         } else {
+            subtitle.animate().cancel()
             subtitle.visibility = GONE
             status.minHeight = context.dp(48)
         }
@@ -691,7 +806,11 @@ internal class ChevronIndicatorView(context: Context) : View(context) {
     fun setExpanded(value: Boolean) {
         if (expanded == value) return
         expanded = value
-        invalidate()
+        if (ValueAnimator.areAnimatorsEnabled()) {
+            animate().rotation(if (value) 180f else 0f).setDuration(180L).start()
+        } else {
+            rotation = if (value) 180f else 0f
+        }
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -700,15 +819,9 @@ internal class ChevronIndicatorView(context: Context) : View(context) {
         val dx = minOf(width, height) * 0.24f
         val dy = minOf(width, height) * 0.13f
         path.reset()
-        if (expanded) {
-            path.moveTo(cx - dx, cy + dy)
-            path.lineTo(cx, cy - dy)
-            path.lineTo(cx + dx, cy + dy)
-        } else {
-            path.moveTo(cx - dx, cy - dy)
-            path.lineTo(cx, cy + dy)
-            path.lineTo(cx + dx, cy - dy)
-        }
+        path.moveTo(cx - dx, cy - dy)
+        path.lineTo(cx, cy + dy)
+        path.lineTo(cx + dx, cy - dy)
         canvas.drawPath(path, paint)
     }
 }

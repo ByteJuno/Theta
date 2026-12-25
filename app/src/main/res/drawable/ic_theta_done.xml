@@ -1,11 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp"
-    android:viewportWidth="24" android:viewportHeight="24">
-    <path android:strokeWidth="1.8" android:strokeColor="#FFFFFFFF"
-        android:pathData="M12,9 L15,3.5" />
-    <path android:fillColor="#FFFFFFFF"
-        android:pathData="M13,3.5 a2,2 0,1 1,4 0 a2,2 0,1 1,-4 0 Z" />
-    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
-        android:pathData="M1,18 C1,11 5.6,7 12,7 S23,11 23,18 Q23,21 20,21 H4 Q1,21 1,18 Z M6.5,16 Q9,9.5 11.5,16 L10.1,17 Q9,14 7.9,17 Z M12.5,16 Q15,9.5 17.5,16 L16.1,17 Q15,14 13.9,17 Z" />
+    android:viewportWidth="80" android:viewportHeight="80">
+    <!-- Notification icons use an alpha mask. Cut out the eyes so system tint preserves them. -->
+    <group android:translateX="-32" android:translateY="-34">
+        <path android:pathData="M75,61 L82,48"
+            android:strokeWidth="4" android:strokeLineCap="round" android:strokeColor="#FFFFFF" />
+        <path android:pathData="M78,46 A5,5 0,1 1,88 46 A5,5 0,1 1,78 46 Z"
+            android:fillColor="#FFFFFF" />
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+            android:pathData="M36,91 C36,72 52,57 72,57 C92,57 108,72 108,91 C108,104 95,107 72,107 C49,107 36,104 36,91 Z M62,82 Q68,70 74,82 L70.2,83.8 Q68,76.5 65.8,83.8 Z M78,81 Q84,69 90,81 L86.2,82.8 Q84,75.5 81.8,82.8 Z" />
+    </group>
 </vector>

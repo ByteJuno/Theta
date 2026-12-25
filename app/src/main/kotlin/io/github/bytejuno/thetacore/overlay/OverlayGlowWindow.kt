@@ -1,7 +1,10 @@
 package io.github.bytejuno.thetacore.overlay
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
@@ -16,7 +19,9 @@ import android.view.Gravity
 import android.view.RoundedCorner
 import android.view.View
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
+import androidx.core.graphics.ColorUtils
 
 /**
  * Full-screen touch-through ambient edge glow following the display's physical corner radii,
@@ -25,17 +30,29 @@ import android.view.animation.LinearInterpolator
 internal class OverlayGlowWindow(private val context: Context) {
     private var host: OverlayWindowHost? = null
     private var view: OverlayGlowView? = null
+    private var fadingOut = false
+    private var attention = false
 
-    fun render(visible: Boolean) {
+    fun render(visible: Boolean, attentionMode: Boolean = false) {
+        attention = attentionMode
         if (!visible) {
-            remove()
+            fadeOutAndRemove()
             return
         }
         val resolved = resolveOverlayHost(context)
-        if (view != null && host?.windowType == resolved.windowType) return
-        remove()
+        val existing = view
+        if (existing != null && host?.windowType == resolved.windowType) {
+            if (fadingOut) {
+                fadingOut = false
+                existing.fadeIn()
+            }
+            existing.applyPalette(resolveOverlayThemePalette(resolved.context), attention)
+            return
+        }
+        removeImmediate()
         try {
-            val created = OverlayGlowView(resolved.context)
+            val palette = resolveOverlayThemePalette(resolved.context)
+            val created = OverlayGlowView(resolved.context, palette, attention)
             val params = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
@@ -50,6 +67,7 @@ internal class OverlayGlowWindow(private val context: Context) {
                 gravity = Gravity.TOP or Gravity.START
                 x = 0
                 y = 0
+                windowAnimations = 0
                 setFitInsetsTypes(0)
                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
                 if (resolved.windowType == WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY &&
@@ -63,17 +81,41 @@ internal class OverlayGlowWindow(private val context: Context) {
             resolved.manager.addView(created, params)
             host = resolved
             view = created
+            fadingOut = false
         } catch (error: RuntimeException) {
             android.util.Log.w("ThetaOverlay", "Ambient glow unavailable: ${error.javaClass.simpleName}")
-            remove()
+            removeImmediate()
         }
     }
 
-    fun remove() {
+    fun refreshTheme() {
+        val current = view ?: return
+        val resolved = host ?: return
+        current.applyPalette(resolveOverlayThemePalette(resolved.context), attention)
+    }
+
+    private fun fadeOutAndRemove() {
+        val current = view ?: return
+        if (fadingOut) return
+        if (!ValueAnimator.areAnimatorsEnabled() || !current.isAttachedToWindow) {
+            removeImmediate()
+            return
+        }
+        fadingOut = true
+        current.fadeOut {
+            if (view === current && fadingOut) removeImmediate()
+        }
+    }
+
+    fun remove() = removeImmediate()
+
+    private fun removeImmediate() {
         val current = view ?: return
         val manager = host?.manager
         view = null
         host = null
+        fadingOut = false
+        current.animate().cancel()
         try {
             manager?.removeViewImmediate(current)
         } catch (error: RuntimeException) {
@@ -82,45 +124,92 @@ internal class OverlayGlowWindow(private val context: Context) {
     }
 }
 
-internal class OverlayGlowView(context: Context) : View(context) {
+internal class OverlayGlowView(
+    context: Context,
+    initialPalette: OverlayThemePalette,
+    initialAttention: Boolean,
+) : View(context) {
     init {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     }
 
-    private val colors = intArrayOf(
-        Color.rgb(122, 184, 255), // soft sky blue
-        Color.rgb(181, 156, 255), // lavender
-        Color.rgb(255, 158, 199), // soft rose
-        Color.rgb(255, 201, 138), // warm apricot
-        Color.rgb(122, 184, 255), // seamless wrap
-    )
+    private var palette = initialPalette
+    private var attention = initialAttention
+    private var colors = buildSweepColors(initialPalette)
     private val shaderMatrix = Matrix()
     private var shader: SweepGradient? = null
     private var angle = 0f
     private var animator: ValueAnimator? = null
+    private val density = context.resources.displayMetrics.density
 
     private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = context.dp(14).toFloat()
-        alpha = 68
+        strokeWidth = context.dp(12).toFloat()
+        alpha = 82
+        maskFilter = runCatching {
+            BlurMaskFilter(context.dp(12).toFloat(), BlurMaskFilter.Blur.NORMAL)
+        }.getOrNull()
     }
     private val corePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = context.dp(3).toFloat()
+        strokeWidth = 3f * density
         alpha = 215
     }
-    private val haloPath = Path()
-    private val corePath = Path()
+    private val edgePath = Path()
     private val rect = RectF()
     private val radii = FloatArray(8)
+
+    private fun buildSweepColors(p: OverlayThemePalette): IntArray {
+        val primary = p.primary
+        val cool = ColorUtils.blendARGB(primary, Color.rgb(138, 180, 255), 0.45f)
+        val violet = ColorUtils.blendARGB(primary, Color.rgb(184, 156, 255), 0.55f)
+        val warm = ColorUtils.blendARGB(primary, Color.rgb(255, 196, 148), 0.52f)
+        return intArrayOf(cool, violet, warm, primary, cool)
+    }
+
+    fun applyPalette(next: OverlayThemePalette, nextAttention: Boolean) {
+        if (palette == next && attention == nextAttention) return
+        palette = next
+        attention = nextAttention
+        colors = buildSweepColors(next)
+        if (width > 0 && height > 0) rebuildShader(width, height)
+        if (attention) {
+            animator?.cancel()
+            animator = null
+        } else if (isAttachedToWindow && animator == null) {
+            startRotation()
+        }
+        invalidate()
+    }
+
+    fun fadeIn() {
+        animate().cancel()
+        animate().alpha(1f).setDuration(420L).setInterpolator(DecelerateInterpolator()).start()
+    }
+
+    fun fadeOut(onEnd: () -> Unit) {
+        animate().cancel()
+        animate().alpha(0f).setDuration(220L).setListener(object : AnimatorListenerAdapter() {
+            private var cancelled = false
+            override fun onAnimationCancel(animation: Animator) { cancelled = true }
+            override fun onAnimationEnd(animation: Animator) {
+                animate().setListener(null)
+                if (!cancelled) onEnd()
+            }
+        }).start()
+    }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         alpha = 0f
-        animate().alpha(1f).setDuration(240L).start()
+        fadeIn()
+        if (!attention) startRotation()
+    }
+
+    private fun startRotation() {
         animator?.cancel()
         animator = ValueAnimator.ofFloat(0f, 360f).apply {
-            duration = 4500L
+            duration = 4800L
             repeatCount = ValueAnimator.INFINITE
             interpolator = LinearInterpolator()
             addUpdateListener {
@@ -138,23 +227,37 @@ internal class OverlayGlowView(context: Context) : View(context) {
         super.onDetachedFromWindow()
     }
 
+    private fun rebuildShader(w: Int, h: Int) {
+        if (attention) {
+            shader = null
+            haloPaint.shader = null
+            corePaint.shader = null
+            haloPaint.color = OverlayThemePalette.withAlpha(palette.warning, 92)
+            corePaint.color = OverlayThemePalette.withAlpha(palette.warning, 220)
+        } else {
+            val sweep = SweepGradient(w / 2f, h / 2f, colors, null)
+            shader = sweep
+            haloPaint.shader = sweep
+            corePaint.shader = sweep
+        }
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (w <= 0 || h <= 0) return
-        shader = SweepGradient(w / 2f, h / 2f, colors, null)
-        haloPaint.shader = shader
-        corePaint.shader = shader
+        rebuildShader(w, h)
         val corners = screenCornerRadii()
-        buildInsetPath(haloPath, w, h, haloPaint.strokeWidth / 2f, corners)
-        buildInsetPath(corePath, w, h, corePaint.strokeWidth / 2f, corners)
+        buildInsetPath(edgePath, w, h, 1.5f * density, corners)
     }
 
     override fun onDraw(canvas: Canvas) {
-        val currentShader = shader ?: return
-        shaderMatrix.setRotate(angle, width / 2f, height / 2f)
-        currentShader.setLocalMatrix(shaderMatrix)
-        canvas.drawPath(haloPath, haloPaint)
-        canvas.drawPath(corePath, corePaint)
+        val currentShader = shader
+        if (currentShader != null && !attention) {
+            shaderMatrix.setRotate(angle, width / 2f, height / 2f)
+            currentShader.setLocalMatrix(shaderMatrix)
+        }
+        canvas.drawPath(edgePath, haloPaint)
+        canvas.drawPath(edgePath, corePaint)
     }
 
     private fun buildInsetPath(target: Path, w: Int, h: Int, inset: Float, corners: FloatArray) {

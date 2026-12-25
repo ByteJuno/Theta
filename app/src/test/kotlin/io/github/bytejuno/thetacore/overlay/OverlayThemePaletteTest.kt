@@ -63,7 +63,7 @@ class OverlayThemePaletteTest {
         assertNotEquals(lightHyper.surface, darkHyper.surface)
         assertNotEquals(lightHyper.onSurface, darkHyper.onSurface)
         assertNotEquals(lightHyper.primary, lightGreen.primary)
-        assertEquals(22, lightHyper.cardCornerDp)
-        assertEquals(24, lightMaterial.cardCornerDp)
+        assertEquals(io.github.bytejuno.thetacore.ui.theme.Corner.CARD.hyper, lightHyper.cardCornerDp)
+        assertEquals(io.github.bytejuno.thetacore.ui.theme.Corner.CARD.material, lightMaterial.cardCornerDp)
     }
 }

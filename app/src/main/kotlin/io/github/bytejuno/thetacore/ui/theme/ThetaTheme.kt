@@ -133,6 +133,7 @@ internal fun ThetaTheme(systemDark: Boolean = isSystemInDarkTheme(), manager: io
     val available = choices.themes.filter { theme -> listOf(false, true).all { mode ->
         resolvePluginTheme(theme, base(mode, theme.useDynamicColor), mode) != null
     } }
+    io.github.bytejuno.thetacore.overlay.updateOverlayPluginThemes(available)
     val theme = available.singleOrNull { it.key == state.preference.themeKey }
     val resolved = theme?.let { resolvePluginTheme(it, base(dark, it.useDynamicColor), dark) }
     val preference = state.preference

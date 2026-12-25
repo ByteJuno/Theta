@@ -252,6 +252,7 @@ internal class AndroidChatTaskPresence(
 
     private fun base(channel: String, text: String) = Notification.Builder(context, channel)
         .setSmallIcon(R.drawable.ic_theta_waiting)
+        .setColor(io.github.bytejuno.thetacore.overlay.resolveOverlayThemePalette(context).primary)
         .setContentTitle(context.getString(R.string.app_name))
         .setContentText(text)
         .setStyle(Notification.BigTextStyle().bigText(text))
@@ -342,13 +343,16 @@ internal class AndroidChatTaskPresence(
             !meta?.title.isNullOrBlank() -> meta!!.title!!
             else -> headline
         }
+        val brandColor = io.github.bytejuno.thetacore.overlay.resolveOverlayThemePalette(context).primary
+        val phaseIcon = when {
+            isBgWait -> R.drawable.ic_chat_task
+            progress is ChatTaskProgress.Tool -> R.drawable.ic_theta_working
+            else -> R.drawable.ic_theta_thinking
+        }
         // Let the mascot react to real phase changes without posting frames on a timer.
         val builder = Notification.Builder(context, TASK_CHANNEL)
-            .setSmallIcon(when {
-                isBgWait -> R.drawable.ic_chat_task
-                progress is ChatTaskProgress.Tool -> R.drawable.ic_theta_working
-                else -> R.drawable.ic_theta_thinking
-            })
+            .setSmallIcon(phaseIcon)
+            .setColor(brandColor)
             .setContentTitle(if (isPromoted) promotedTitle else headline)
             .setContentText(body)
             .setContentIntent(open)
@@ -358,7 +362,8 @@ internal class AndroidChatTaskPresence(
             .setCategory(Notification.CATEGORY_SERVICE)
         if (isPromoted) {
             val publicNotification = Notification.Builder(context, TASK_CHANNEL)
-                .setSmallIcon(R.drawable.ic_theta_thinking)
+                .setSmallIcon(phaseIcon)
+                .setColor(brandColor)
                 .setContentTitle(context.getString(R.string.app_name))
                 .setContentText(context.getString(R.string.chat_task_title_model))
                 .build()
@@ -367,8 +372,14 @@ internal class AndroidChatTaskPresence(
                 .setShortCriticalText(context.getString(if (progress is ChatTaskProgress.Tool)
                     R.string.chat_capsule_tool else R.string.chat_capsule_model))
                 .setPublicVersion(publicNotification)
+            // Call the official API 36+ setter when available at runtime; keep the extra for Robolectric SDK 36 stubs.
+            runCatching {
+                builder.javaClass.getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType)
+                    .invoke(builder, true)
+            }
             builder.extras.putBoolean("android.requestPromotedOngoing", true)
             // Android 16 framework revisions differ on whether a promoted style needs colorization.
+            // brandColor is already set above, so colorized fallback renders cleanly.
             val candidate = builder.build()
             if (candidate.hasPromotableCharacteristics()) return candidate
             builder.setColorized(true)
